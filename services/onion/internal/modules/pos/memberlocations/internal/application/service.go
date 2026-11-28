@@ -77,6 +77,10 @@ func (s *Service) IsAssignedToLocation(ctx context.Context, businessID, userID, 
 	return s.repo.IsAssignedToLocation(ctx, businessID, userID, locationID)
 }
 
+func (s *Service) LocationBelongsToBusiness(ctx context.Context, businessID, locationID int64) (bool, error) {
+	return s.repo.LocationBelongsToBusiness(ctx, businessID, locationID)
+}
+
 func (s *Service) Assign(ctx context.Context, businessID, userID, locationID int64, canManagePOSUsers, canManageTerminals, canViewReports bool) (int64, error) {
 	if businessID <= 0 || userID <= 0 || locationID <= 0 {
 		return 0, ErrInvalidAssignment
