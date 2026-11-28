@@ -186,7 +186,7 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 								writeUnauthorizedResponse(ctx, w, "MFA enrollment required")
 								return
 							}
-							if status.MFAEnrolled && !isMFAPath(r, true) {
+							if status.MFAEnrolled && !isMFAPath(r, true) && !status.MFAVerified {
 								mfaResolver, ok := accessResolver.(authPkg.MFAVerifiedResolver)
 								if !ok {
 									writeUnauthorizedResponse(ctx, w, "MFA verification unavailable")
