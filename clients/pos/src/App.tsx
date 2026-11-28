@@ -120,8 +120,10 @@ const AppShell = (): React.JSX.Element => {
     });
   }, [setBusiness, userBusinessProfile]);
 
+  const effectiveToken = token ?? getTokenFromCookie();
+
   useEffect(() => {
-    if (!token && !getTokenFromCookie()) return;
+    if (!effectiveToken) return;
 
     let active = true;
     setSettingsReady(false);
@@ -139,7 +141,7 @@ const AppShell = (): React.JSX.Element => {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [effectiveToken]);
 
   useEffect(() => {
     if (!locationId || !terminalId || !isActive || !employee) return;
