@@ -86,7 +86,11 @@ func (s *Service) GetOrganizationMFAEnforced(ctx context.Context, businessID int
 }
 
 func (s *Service) SetOrganizationMFAEnforced(ctx context.Context, businessID int64, enforced bool) error {
-	return s.repo.SetOrganizationMFAEnforced(ctx, businessID, enforced)
+	if err := s.repo.SetOrganizationMFAEnforced(ctx, businessID, enforced); err != nil {
+		return err
+	}
+	cacher.InvalidateScope(ctx, cacheKeys.BusinessUserPrefix(businessID))
+	return nil
 }
 
 func IsMFAEnforcedByOrganization(err error) bool {
