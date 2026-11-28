@@ -47,11 +47,26 @@ func UserMeForBusiness(userID, businessID int64) string {
 	return fmt.Sprintf("%suser:%d:business:%d:me", Namespace, userID, businessID)
 }
 
+func UserProvisioningStatus(userID, businessID int64) string {
+	return fmt.Sprintf("%suser:%d:business:%d:provisioning", Namespace, userID, businessID)
+}
+
+func UserBusinessScope(userID, businessID int64) string {
+	return fmt.Sprintf("%suser:%d:business:%d:scope", Namespace, userID, businessID)
+}
+
 // BusinessUserMePrefix matches the cached /me payload for every user of a
 // business. The /me key is user-scoped, so BusinessPrefix cannot reach it and
 // a business-wide change that alters effective access must use this instead.
 func BusinessUserMePrefix(businessID int64) string {
 	return fmt.Sprintf("%suser:*:business:%d:me", Namespace, businessID)
+}
+
+// BusinessUserPrefix matches every user-and-business-scoped key for a business
+// (/me, provisioning status, tenant scope) so business deactivation or org-wide
+// security changes wipe all affected members in one sweep.
+func BusinessUserPrefix(businessID int64) string {
+	return fmt.Sprintf("%suser:*:business:%d:*", Namespace, businessID)
 }
 
 func UserBusinesses(userID int64) string {
@@ -98,6 +113,10 @@ func BusinessEnabledAddons(businessID int64) string {
 
 func BusinessTeam(businessID int64) string {
 	return fmt.Sprintf("%sbusiness:%d:team", Namespace, businessID)
+}
+
+func BusinessActiveOwner(businessID int64) string {
+	return fmt.Sprintf("%sbusiness:%d:active_owner", Namespace, businessID)
 }
 
 func BusinessPrefix(businessID int64) string {
@@ -159,6 +178,14 @@ func CustomerPrefix(ownerID int64) string {
 
 func MenusList(ownerID int64) string {
 	return fmt.Sprintf("%smenu:%d:list", Namespace, ownerID)
+}
+
+func PublicMenuBundle(businessID, locationID int64, locale string) string {
+	return fmt.Sprintf("%smenu:%d:bundle:%d:%s", Namespace, businessID, locationID, locale)
+}
+
+func PublicMenuHost(host string) string {
+	return fmt.Sprintf("%smenu:host:%s", Namespace, host)
 }
 
 func MenuPrefix(ownerID int64) string {
