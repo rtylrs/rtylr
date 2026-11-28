@@ -73,7 +73,7 @@ test.describe('Portal Home', () => {
   });
 });
 
-test('Home keeps POS separate and excludes Menu and Recruit from the app rail', async ({
+test('Home keeps POS separate, includes Menu, and excludes Recruit from the app rail', async ({
   page,
   context,
 }) => {
@@ -85,9 +85,11 @@ test('Home keeps POS separate and excludes Menu and Recruit from the app rail', 
   const homeApps = page.locator('.portal-home-app-grid');
   await expect(homeApps.locator('a[href="http://localhost:5178"]')).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Apps', exact: true });
-  for (const name of ['Menu', 'Recruit']) {
-    await expect(rail.getByRole('link', { name, exact: true })).toHaveCount(0);
-  }
+  await expect(rail.getByRole('link', { name: 'Recruit', exact: true })).toHaveCount(0);
+  await expect(rail.getByRole('link', { name: 'Menu', exact: true })).toHaveAttribute(
+    'href',
+    '/menus'
+  );
   await expect(rail.getByRole('link', { name: 'POS', exact: true })).toHaveAttribute(
     'href',
     'http://localhost:5178'
