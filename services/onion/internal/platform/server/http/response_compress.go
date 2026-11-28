@@ -1,6 +1,7 @@
 package http
 
 import (
+	"compress/gzip"
 	"fmt"
 	"net/http"
 
@@ -27,8 +28,8 @@ var compressibleContentTypes = []string{
 // /metrics are skipped — compressing those mid-flight breaks clients.
 func responseCompressMiddleware() MiddlewareFunc {
 	wrap, err := gzhttp.NewWrapper(
-		gzhttp.CompressionLevel(5),
-		gzhttp.MinSize(0),
+		gzhttp.CompressionLevel(gzip.BestSpeed),
+		gzhttp.MinSize(1024),
 		gzhttp.ContentTypes(compressibleContentTypes),
 	)
 	if err != nil {

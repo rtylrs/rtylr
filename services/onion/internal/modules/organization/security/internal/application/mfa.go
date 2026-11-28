@@ -105,6 +105,7 @@ func (s *Service) VerifyMFA(ctx context.Context, userID int64, code string) erro
 	err := s.verifyMFAOnce(ctx, userID, code)
 	if err == nil {
 		mfaAttempts.reset(userID)
+		invalidateSecurityScope(ctx, userID)
 		return nil
 	}
 	if errors.Is(err, ErrMFAInvalidCode) {
@@ -146,6 +147,7 @@ func (s *Service) UseMFARecoveryCode(ctx context.Context, userID int64, code str
 	err := s.consumeMFARecoveryCode(ctx, userID, code)
 	if err == nil {
 		mfaAttempts.reset(userID)
+		invalidateSecurityScope(ctx, userID)
 		return nil
 	}
 	if errors.Is(err, ErrMFAInvalidCode) {

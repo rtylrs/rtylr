@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	meCacheTTL   = 5 * time.Minute
-	teamCacheTTL = 5 * time.Minute
+	meCacheTTL                 = 5 * time.Minute
+	teamCacheTTL               = 5 * time.Minute
+	provisioningStatusCacheTTL = 30 * time.Second
 )
 
 func invalidateUserScope(ctx context.Context, userID int64) {
@@ -208,18 +209,43 @@ func (s *Service) GetEffectiveAccess(ctx context.Context, businessID, userID int
 }
 
 func (s *Service) GetProvisioningStatus(ctx context.Context, userID int64) (*authorization.ProvisioningStatus, error) {
-	status, found, err := s.repo.GetProvisioningStatus(ctx, userID)
-	if err != nil || !found {
-		return nil, err
-	}
-	return status, nil
+	return s.cachedProvisioningStatus(ctx, 0, userID, func(ctx context.Context) (*authorization.ProvisioningStatus, bool, error) {
+		return s.repo.GetProvisioningStatus(ctx, userID)
+	})
 }
 
 func (s *Service) GetProvisioningStatusForBusiness(ctx context.Context, businessID, userID int64) (*authorization.ProvisioningStatus, error) {
-	status, found, err := s.repo.GetProvisioningStatusForBusiness(ctx, businessID, userID)
-	if err != nil || !found {
+	return s.cachedProvisioningStatus(ctx, businessID, userID, func(ctx context.Context) (*authorization.ProvisioningStatus, bool, error) {
+		return s.repo.GetProvisioningStatusForBusiness(ctx, businessID, userID)
+	})
+}
+
+func (s *Service) cachedProvisioningStatus(
+	ctx context.Context,
+	businessID, userID int64,
+	load func(context.Context) (*authorization.ProvisioningStatus, bool, error),
+) (*authorization.ProvisioningStatus, error) {
+	if userID <= 0 {
+		status, found, err := load(ctx)
+		if err != nil || !found {
+			return nil, err
+		}
+		return status, nil
+	}
+
+	key := cacheKeys.UserProvisioningStatus(userID, businessID)
+	cache := cacher.Of[authorization.ProvisioningStatus]()
+	if cached, ok := cache.Get(ctx, key); ok {
+		copyStatus := cached
+		return &copyStatus, nil
+	}
+
+	status, found, err := load(ctx)
+	if err != nil || !found || status == nil {
 		return nil, err
 	}
+
+	cache.Put(ctx, key, *status, cacher.WithExpiry(ctx, provisioningStatusCacheTTL))
 	return status, nil
 }
 

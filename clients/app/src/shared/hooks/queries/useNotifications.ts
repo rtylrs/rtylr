@@ -53,7 +53,6 @@ export const useNotifications = () => {
       const notifications = Array.isArray(res) ? res : (res?.notifications ?? []);
       return z.array(notificationSchema).parse(notifications);
     },
-    refetchOnWindowFocus: true,
   });
 };
 
@@ -70,7 +69,6 @@ export const useNotificationPages = () => {
       );
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-    refetchOnWindowFocus: true,
   });
 };
 
