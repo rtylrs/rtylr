@@ -61,7 +61,7 @@ var (
 )
 
 func getTimeoutContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	const defaultRedisTimeout = 3 * time.Second
+	const defaultRedisTimeout = 500 * time.Millisecond
 
 	return context.WithTimeout(ctx, defaultRedisTimeout)
 }
