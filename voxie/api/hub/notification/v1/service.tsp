@@ -89,4 +89,23 @@ interface NotificationService {
   updateNotificationProfile(
     ...UpdateNotificationProfileRequest,
   ): UpdateNotificationProfileResponse;
+
+  /** Whether this server sends pushes, and the key browsers subscribe with. */
+  @get
+  @route("/push/config")
+  getPushConfig(...GetPushConfigRequest): GetPushConfigResponse;
+
+  /** Saves this browser so the caller gets pushes on it. */
+  @post
+  @route("/push/subscriptions")
+  registerPushSubscription(
+    ...RegisterPushSubscriptionRequest,
+  ): RegisterPushSubscriptionResponse;
+
+  /** Stops pushes to this browser, for example on sign-out. */
+  @post
+  @route("/push/subscriptions/remove")
+  removePushSubscription(
+    ...RemovePushSubscriptionRequest,
+  ): RemovePushSubscriptionResponse;
 }

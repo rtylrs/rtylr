@@ -113,6 +113,18 @@
       "to": "à",
       "on": "Les jours"
     },
+    "push": {
+      "title": "Notifications sur cet appareil",
+      "description": "Une bannière sur cet ordinateur ou ce téléphone quand quelque chose vous attend et que RTYLR n’est pas ouvert devant vous. Chaque appareil s’active séparément.",
+      "on": "Activées pour ce navigateur",
+      "off": "Désactivées pour ce navigateur",
+      "turnOn": "Activer",
+      "turnOff": "Désactiver",
+      "blocked": "Ce navigateur bloque les notifications de RTYLR. Autorisez-les dans les paramètres du site (le cadenas à côté de l’adresse), puis revenez ici.",
+      "unsupported": "Ce navigateur ne peut pas afficher les notifications des sites web.",
+      "iosTab": "Sur iPhone et iPad, ajoutez RTYLR à l’écran d’accueil (Partager › Sur l’écran d’accueil) et ouvrez-le depuis là pour les activer.",
+      "failed": "Impossible d’activer les notifications sur cet appareil. Réessayez."
+    },
     "days": {
       "sun": "Dimanche",
       "sunShort": "D",

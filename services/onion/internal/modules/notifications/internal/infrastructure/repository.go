@@ -84,6 +84,8 @@ func (r *Repository) CreateEvent(ctx context.Context, n domain.Notification) (bo
 		ShowInApp:    n.ShowInApp,
 		EmailWanted:  n.EmailWanted,
 		EmailDueAt:   nullTime(n.EmailDueAt),
+		PushWanted:   n.PushWanted,
+		PushDueAt:    nullTime(n.PushDueAt),
 	})
 	if err != nil {
 		return false, err

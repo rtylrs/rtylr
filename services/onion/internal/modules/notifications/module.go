@@ -14,6 +14,8 @@ import (
 	"github.com/voxire/onion/internal/modules/notifications/internal/domain"
 	platformconfig "github.com/voxire/onion/internal/platform/config"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
+	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/webpush"
 	hubnotificationv1 "github.com/voxire/voxie/gen/go/hub/notification/v1"
 )
 
@@ -63,6 +65,22 @@ func publicAPIURL() string {
 	return platformconfig.DefaultAPIURL
 }
 
+// WithPushFromEnv turns on Web Push when WEB_PUSH_VAPID_* hold a valid key
+// pair, the same pair the pager uses. Unset leaves push off; an invalid pair
+// is logged and also leaves it off rather than failing startup.
+func (m *Module) WithPushFromEnv(ctx context.Context) *Module {
+	sender, err := webpush.FromEnv()
+	if err != nil {
+		logger.Ctx(ctx).Error("notification pushes stay off: WEB_PUSH_VAPID_* is not a valid key pair", logger.Error(err))
+		return m
+	}
+	if sender != nil {
+		m.service.SetPush(sender)
+		m.service.SetLinks(application.Links{App: platformconfig.HubAppURL, API: publicAPIURL()})
+	}
+	return m
+}
+
 // RegisterJobs schedules notification emails on the worker: instant emails
 // every minute, daily summaries every five minutes, and a nightly clean-up
 // of old "stop emails" links.
@@ -81,6 +99,12 @@ func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry
 		Description: "Send each daily notification summary at the time its reader chose.",
 		Schedule:    platformjobs.ScheduleFromEnv("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
 		Handler:     m.service.SendDigests,
+	})
+	_ = registry.Register(platformjobs.Job{
+		Name:        "notifications.send_due_pushes",
+		Description: "Push notifications that are still unread a minute later to people's devices.",
+		Schedule:    platformjobs.ScheduleFromEnv("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
+		Handler:     m.service.SendDuePushes,
 	})
 	_ = registry.Register(platformjobs.Job{
 		Name:        "notifications.clean_unsubscribe_links",
@@ -270,6 +294,9 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	// The dashboard notification socket is a WebSocket upgrade, which the JSON
 	// contract cannot carry, so it stays a raw handler.
 	mux.HandleFunc("GET /dash/ws", api.ServeDashWS)
+	// Behind the normal Bearer middleware: the signed-in session buys a
+	// one-use ticket for the socket.
+	mux.HandleFunc("POST /dash/ws-ticket", api.IssueDashWSTicket)
 	// The "stop emails like this" page is opened from an email, signed out,
 	// and answers in HTML, so it is not a JSON contract either.
 	unsubscribe := api.NewUnsubscribePage(m.service)

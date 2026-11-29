@@ -41,6 +41,7 @@ sql:
       - "schema/hub/hub_notifications.sql"
       - "schema/hub/hub_notification_preferences.sql"
       - "schema/hub/hub_notification_email.sql"
+      - "schema/hub/hub_notification_push.sql"
       - "../../webhooks/sql/schema/hub/hub_webhooks.sql"
     gen:
       go:

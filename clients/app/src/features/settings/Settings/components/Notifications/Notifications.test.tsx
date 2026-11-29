@@ -13,9 +13,17 @@ const client = vi.hoisted(() => ({
   removeMute: vi.fn(),
   snoozeNotification: vi.fn(),
   muteNotification: vi.fn(),
+  getPushConfig: vi.fn(),
+}));
+
+const push = vi.hoisted(() => ({
+  currentPushState: vi.fn(),
+  enablePush: vi.fn(),
+  disablePush: vi.fn(),
 }));
 
 vi.mock('../../../../../shared/lib/clients', () => ({ notificationClient: client }));
+vi.mock('../../../../../shared/notifications/push', () => push);
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('react-i18next', () => ({
@@ -90,6 +98,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   client.getPreferences.mockResolvedValue(response());
   client.listMutes.mockResolvedValue({ mutes: [], snoozed: [] });
+  client.getPushConfig.mockResolvedValue({ enabled: false, publicKey: '' });
+  push.currentPushState.mockResolvedValue('off');
   for (const fn of [
     client.updatePreferences,
     client.updateWorkspaceDefaults,
@@ -235,6 +245,75 @@ describe('Settings › Notifications', () => {
     await waitFor(() =>
       expect(client.snoozeNotification).toHaveBeenCalledWith({ id: '9', until: '' })
     );
+  });
+
+  it('hides the device card and keeps push marked Soon while the server has no push keys', async () => {
+    renderPage();
+    await screen.findByText('notifications.settings.quiet.title');
+    await waitFor(() => expect(client.getPushConfig).toHaveBeenCalled());
+    expect(screen.getAllByText('notifications.settings.soon')).toHaveLength(1);
+    expect(screen.queryByText('notifications.settings.push.title')).not.toBeInTheDocument();
+    expect(push.currentPushState).not.toHaveBeenCalled();
+  });
+
+  it('turns banners on for this browser with the server key, and off again', async () => {
+    client.getPushConfig.mockResolvedValue({ enabled: true, publicKey: 'BKey' });
+    push.enablePush.mockResolvedValue('on');
+    push.disablePush.mockResolvedValue('off');
+    renderPage();
+
+    const turnOn = await screen.findByRole('button', {
+      name: 'notifications.settings.push.turnOn',
+    });
+    // Push sends now, so nothing is Soon.
+    expect(screen.queryByText('notifications.settings.soon')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('notifications.settings.push.off');
+
+    fireEvent.click(turnOn);
+    await waitFor(() => expect(push.enablePush).toHaveBeenCalledWith('BKey'));
+    const turnOff = await screen.findByRole('button', {
+      name: 'notifications.settings.push.turnOff',
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('notifications.settings.push.on');
+
+    fireEvent.click(turnOff);
+    await waitFor(() => expect(push.disablePush).toHaveBeenCalled());
+    expect(
+      await screen.findByRole('button', { name: 'notifications.settings.push.turnOn' })
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['blocked', 'notifications.settings.push.blocked'],
+    ['ios-tab', 'notifications.settings.push.iosTab'],
+    ['unsupported', 'notifications.settings.push.unsupported'],
+  ])('explains what to do when this browser is %s', async (state, text) => {
+    client.getPushConfig.mockResolvedValue({ enabled: true, publicKey: 'BKey' });
+    push.currentPushState.mockResolvedValue(state);
+    renderPage();
+
+    expect(await screen.findByRole('note')).toHaveTextContent(text);
+    expect(
+      screen.queryByRole('button', { name: 'notifications.settings.push.turnOn' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('says so when turning on fails, and shows where things stand', async () => {
+    client.getPushConfig.mockResolvedValue({ enabled: true, publicKey: 'BKey' });
+    push.enablePush.mockRejectedValue(new Error('push service down'));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'notifications.settings.push.turnOn' })
+    );
+
+    const { toast } = await import('sonner');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('notifications.settings.push.failed')
+    );
+    expect(
+      await screen.findByRole('button', { name: 'notifications.settings.push.turnOn' })
+    ).toBeEnabled();
   });
 
   it('says when the settings could not load', async () => {

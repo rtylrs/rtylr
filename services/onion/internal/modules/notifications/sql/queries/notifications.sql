@@ -42,8 +42,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 INSERT INTO hub_notifications (
     owner_id, business_id, user_id, app, event_type, title, body, type,
     actor_id, subject_type, subject_id, subject_title, context_label, context_color,
-    dedupe_key, link, needs_action, show_in_app, email_wanted, email_due_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    dedupe_key, link, needs_action, show_in_app, email_wanted, email_due_at, push_wanted, push_due_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE id = id;
 
 -- name: MarkNotificationRead :exec
@@ -231,3 +231,47 @@ WHERE token_hash = ? AND created_at > sqlc.arg('not_before');
 
 -- name: DeleteOldUnsubscribeTokens :exec
 DELETE FROM hub_notification_unsubscribe_tokens WHERE created_at < ? LIMIT 5000;
+
+-- Rows whose push is due, grouped by recipient.
+-- name: ListDuePushRows :many
+SELECT id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body,
+       actor_id, subject_type, subject_id, subject_title, context_label,
+       COALESCE(link,'') AS link, is_read, resolved_at, created_at
+FROM hub_notifications
+WHERE push_due_at IS NOT NULL AND push_due_at <= sqlc.arg('now') AND pushed_at IS NULL
+ORDER BY business_id, user_id, id
+LIMIT ?;
+
+-- name: ClaimPushRows :execresult
+UPDATE hub_notifications SET pushed_at = sqlc.arg('at')
+WHERE id IN (sqlc.slice('ids')) AND pushed_at IS NULL;
+
+-- name: ReleasePushRows :exec
+UPDATE hub_notifications SET pushed_at = NULL WHERE id IN (sqlc.slice('ids'));
+
+-- name: DropPushDue :exec
+UPDATE hub_notifications SET push_due_at = NULL WHERE id IN (sqlc.slice('ids'));
+
+-- name: DeferPushDue :exec
+UPDATE hub_notifications SET push_due_at = sqlc.arg('due') WHERE id IN (sqlc.slice('ids'));
+
+-- name: UpsertPushSubscription :exec
+INSERT INTO hub_notification_push_subscriptions (user_id, endpoint, endpoint_hash, p256dh, auth)
+VALUES (?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE endpoint = VALUES(endpoint), p256dh = VALUES(p256dh), auth = VALUES(auth), updated_at = CURRENT_TIMESTAMP;
+
+-- name: ListPushSubscriptions :many
+SELECT id, endpoint, p256dh, auth FROM hub_notification_push_subscriptions
+WHERE user_id = ?
+ORDER BY updated_at DESC, id DESC;
+
+-- name: DeletePushSubscription :exec
+DELETE FROM hub_notification_push_subscriptions WHERE user_id = ? AND endpoint_hash = ?;
+
+-- name: DeletePushSubscriptionByID :exec
+DELETE FROM hub_notification_push_subscriptions WHERE id = ?;
+
+-- A browser belongs to whoever subscribed it last: someone else signing in
+-- on a shared computer takes it over.
+-- name: DeletePushEndpointForOthers :exec
+DELETE FROM hub_notification_push_subscriptions WHERE endpoint_hash = ? AND user_id <> ?;

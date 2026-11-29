@@ -324,7 +324,8 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	notificationsModule := notifications.NewModule(ctx, db).
 		WithMembers(scopes.NewReader(db)).
 		WithActorNames(notificationActorNames(scopes.NewReader(db))).
-		WithEmail(notificationRecipients(scopes.NewReader(db)))
+		WithEmail(notificationRecipients(scopes.NewReader(db))).
+		WithPushFromEnv(ctx)
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
 	teamModule := team.NewModule(ctx, db)
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))

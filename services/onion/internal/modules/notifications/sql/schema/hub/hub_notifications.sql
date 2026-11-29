@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS `hub_notifications` (
   `email_wanted` tinyint(1) NOT NULL DEFAULT '0',
   `email_due_at` timestamp NULL DEFAULT NULL,
   `emailed_at` timestamp NULL DEFAULT NULL,
+  `push_wanted` tinyint(1) NOT NULL DEFAULT '0',
+  `push_due_at` timestamp NULL DEFAULT NULL,
+  `pushed_at` timestamp NULL DEFAULT NULL,
   `link` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -33,5 +36,6 @@ CREATE TABLE IF NOT EXISTS `hub_notifications` (
   KEY `idx_hub_notifications_business_user_created` (`business_id`,`user_id`,`created_at`,`id`),
   KEY `idx_hub_notifications_business_user_app_created` (`business_id`,`user_id`,`app`,`created_at`,`id`),
   KEY `idx_hub_notifications_subject` (`business_id`,`app`,`subject_type`,`subject_id`),
-  KEY `idx_hub_notifications_email_due` (`email_due_at`)
+  KEY `idx_hub_notifications_email_due` (`email_due_at`),
+  KEY `idx_hub_notifications_push_due` (`push_due_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

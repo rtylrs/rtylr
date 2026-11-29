@@ -279,3 +279,17 @@ export const useSnoozeNotification = () => {
     onSettled: refresh,
   });
 };
+
+export const PUSH_CONFIG_KEY = ['notification-push-config'] as const;
+
+/** Whether this server sends pushes, and the key browsers subscribe with. */
+export const usePushConfig = () =>
+  useQuery({
+    queryKey: PUSH_CONFIG_KEY,
+    queryFn: async () => {
+      const res = await notificationClient.getPushConfig({});
+      return { enabled: Boolean(res.enabled), publicKey: res.publicKey ?? '' };
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
+  });

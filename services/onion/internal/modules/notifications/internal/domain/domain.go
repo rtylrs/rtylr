@@ -34,8 +34,12 @@ type Notification struct {
 	// may go out, and nil for the daily summary.
 	EmailWanted bool
 	EmailDueAt  *time.Time
-	Link        string
-	CreatedAt   time.Time
+	// PushWanted marks a row for a push to the person's devices, due at
+	// PushDueAt.
+	PushWanted bool
+	PushDueAt  *time.Time
+	Link       string
+	CreatedAt  time.Time
 }
 
 // Event is something that happened in an app that some people should hear

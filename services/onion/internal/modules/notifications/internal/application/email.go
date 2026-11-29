@@ -71,6 +71,9 @@ var (
 	ErrUnsubscribeLink = errors.New("notifications: unsubscribe link not found or expired")
 )
 
+// SetLinks sets the public origins links point at.
+func (s *Service) SetLinks(links Links) { s.links = links }
+
 // SetMail wires email sending; without it no email goes out.
 func (s *Service) SetMail(mail Mailer, recipients RecipientDirectory, links Links) {
 	s.mail, s.recipients, s.links = mail, recipients, links

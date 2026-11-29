@@ -55,6 +55,7 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 	mustExec(t, db, `INSERT INTO hub_notification_settings (business_id, user_id, timezone) VALUES (?, ?, 'Asia/Beirut')`, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hub_notification_mutes (business_id, user_id, app, subject_type, subject_id) VALUES (?, ?, 'flow', 'task', 1)`, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hub_notification_profiles (user_id, language) VALUES (?, 'ar')`, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO hub_notification_push_subscriptions (user_id, endpoint, endpoint_hash, p256dh, auth) VALUES (?, 'https://fcm.googleapis.com/fcm/send/delete-test', SHA2('delete-test', 256), 'k', 'a')`, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hub_notification_unsubscribe_tokens (token_hash, business_id, user_id, event_type) VALUES (SHA2('delete-test', 256), ?, ?, 'flow.task.assigned')`, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email) VALUES (?, ?, ?, 'Ada', 'Lovelace', 'member@delete.test')`, deleteTestBusinessID, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO pos_users (owner_id, business_id, user_id, location_id, name) VALUES (?, ?, ?, 1, 'Ada')`, deleteTestOwnerID, deleteTestBusinessID, deleteTestMemberID)
@@ -90,6 +91,7 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 		{"hub_notification_settings", "user_id = ?"},
 		{"hub_notification_mutes", "user_id = ?"},
 		{"hub_notification_profiles", "user_id = ?"},
+		{"hub_notification_push_subscriptions", "user_id = ?"},
 		{"hub_notification_unsubscribe_tokens", "user_id = ?"},
 	} {
 		if n := countRows(t, db, check.table, check.where, deleteTestMemberID); n != 0 {
@@ -246,6 +248,7 @@ func purgeDeleteUserFixtures(t *testing.T, db *sql.DB) {
 			`DELETE FROM hub_notification_settings WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM hub_notification_mutes WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM hub_notification_profiles WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM hub_notification_push_subscriptions WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM hub_notification_unsubscribe_tokens WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)`,
 		} {

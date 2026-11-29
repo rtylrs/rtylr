@@ -58,6 +58,8 @@ type Service struct {
 	mail       Mailer
 	recipients RecipientDirectory
 	links      Links
+	// push sends Web Push; nil means push is off on this server.
+	push Pusher
 }
 
 func (s *Service) clock() time.Time {
