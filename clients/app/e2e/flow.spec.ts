@@ -144,6 +144,38 @@ function wireNotification(notification: Record<string, unknown>): Record<string,
   };
 }
 
+const HUB_EVENT_TYPES: Record<string, string> = {
+  assigned: 'flow.task.assigned',
+  mention: 'flow.task.mentioned',
+  comment: 'flow.task.commented',
+  status_change: 'flow.task.status_changed',
+  due_soon: 'flow.task.due_soon',
+};
+
+/** The same notification as the shared hub list returns it to the Flow inbox. */
+function hubNotification(notification: Record<string, unknown>): Record<string, unknown> {
+  const type = String(notification.type);
+  return {
+    id: notification.id,
+    title: notification.title,
+    body: notification.description,
+    app: 'flow',
+    type: 'info',
+    read: notification.read,
+    created_at: notification.timestamp,
+    link: `/flow/task/${String(notification.taskId)}`,
+    event_type: HUB_EVENT_TYPES[type] ?? '',
+    actor_id: '7',
+    actor_name: 'Alex Owner',
+    subject_type: 'task',
+    subject_id: notification.taskId,
+    subject_title: notification.taskTitle,
+    context_label: notification.project,
+    context_color: notification.projectColor,
+    needs_action: type === 'assigned' || type === 'mention',
+  };
+}
+
 // ── Auth helpers ───────────────────────────────────────────────────────────
 
 async function primeAuthCookie(context: import('@playwright/test').BrowserContext): Promise<void> {
@@ -413,6 +445,15 @@ async function installFlowStubs(
       })
   );
 
+  // The inbox list reads the shared hub list narrowed to Flow.
+  await page.route(/localhost:9999\/hub\/notification\/v1\/notifications(\?.*)?$/, (route: Route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ notifications: notifications.map(hubNotification), next_cursor: '' }),
+    })
+  );
+
   return { captured };
 }
 
@@ -576,9 +617,14 @@ test.describe('Flow - inbox', () => {
     // The inbox heading is always rendered (i18n key inbox.title → "Inbox").
     await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10_000 });
 
-    // Both notification titles should appear.
-    await expect(page.getByText('Task assigned to you').first()).toBeAttached({ timeout: 10_000 });
-    await expect(page.getByText('You were mentioned').first()).toBeAttached({ timeout: 10_000 });
+    // Both arrive as sentences about the task, waiting under Needs you.
+    await expect(page.getByText('Alex Owner assigned you').first()).toBeAttached({
+      timeout: 10_000,
+    });
+    await expect(page.getByText('Alex Owner mentioned you in').first()).toBeAttached({
+      timeout: 10_000,
+    });
+    await expect(page.getByRole('listitem')).toHaveCount(2);
   });
 
   test('inbox shows empty state when there are no notifications', async ({ page }) => {
