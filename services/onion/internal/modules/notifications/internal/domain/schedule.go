@@ -131,6 +131,8 @@ type EmailRow struct {
 	IsRead       bool
 	Resolved     bool
 	CreatedAt    time.Time
+	// Breakthrough skips quiet hours and a pause.
+	Breakthrough bool
 }
 
 // DigestTarget is a person who chose a daily summary in one business.

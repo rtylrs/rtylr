@@ -25,7 +25,7 @@ func TestAssignmentRespectsTheSharedSetting(t *testing.T) {
 	}
 }
 
-func TestStatusChangesAreOffByDefault(t *testing.T) {
+func TestStatusChangesReachTheAssigneeByDefault(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	svc := newNotifyingService(ctx, db)
@@ -38,8 +38,18 @@ func TestStatusChangesAreOffByDefault(t *testing.T) {
 		t.Fatalf("UpdateTaskStatus: %v", err)
 	}
 
-	if row := inboxState(ctx, t, db, assignee, task.ID, statusNotification); row.found {
-		t.Fatalf("status rows = %+v, want none by default", row)
+	if row := inboxState(ctx, t, db, assignee, task.ID, statusNotification); !row.found || row.needsAction {
+		t.Fatalf("status rows = %+v, want one update by default", row)
+	}
+
+	setInApp(ctx, t, db, assignee, "flow.task.status_changed", false)
+	if err := svc.UpdateTaskStatus(ctx, domain.UpdateTaskStatusInput{
+		ID: task.ID, OwnerID: cacheTestUserA, BusinessID: cacheTestBusiness, Status: domain.TaskStatusInReview,
+	}, cacheTestUserA); err != nil {
+		t.Fatalf("UpdateTaskStatus: %v", err)
+	}
+	if row := inboxState(ctx, t, db, assignee, task.ID, statusNotification); row.count != 1 {
+		t.Fatalf("status rows = %+v, want no new row once turned off", row)
 	}
 }
 

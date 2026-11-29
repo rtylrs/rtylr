@@ -4,11 +4,15 @@ import {
   CommentInput,
   findActiveMention,
   matchMentionCandidates,
+  mentionedGroups,
   type MentionCandidate,
 } from './CommentInput';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { count?: number }) =>
+      values?.count === undefined ? key : `${key}:${values.count}`,
+  }),
 }));
 
 const people: MentionCandidate[] = [
@@ -84,5 +88,47 @@ describe('matchMentionCandidates', () => {
   it('matches the start of any word of the name, ignoring case', () => {
     expect(matchMentionCandidates(people, 'm').map((p) => p.id)).toEqual(['7', '9']);
     expect(matchMentionCandidates(people, 'HADD').map((p) => p.id)).toEqual(['9']);
+  });
+});
+
+const groups: MentionCandidate[] = [
+  { id: 'group:project', name: 'project', initials: '', people: 5 },
+  { id: 'group:Design Team', name: 'Design Team', initials: '', people: 3 },
+];
+
+describe('group mentions', () => {
+  it('offers a group with how many people it reaches', () => {
+    render(<CommentInput onSubmit={() => {}} mentionCandidates={[...people, ...groups]} />);
+    type(screen.getByRole('combobox'), 'cc @proj');
+
+    const [option] = screen.getAllByRole('option');
+    expect(option).toHaveTextContent('project');
+    expect(option).toHaveTextContent('flow.taskDetail.groupPeople:5');
+  });
+
+  it('warns how many people a group mention will notify, and stops when it is gone', () => {
+    render(<CommentInput onSubmit={() => {}} mentionCandidates={[...people, ...groups]} />);
+    const textarea = screen.getByRole('combobox');
+
+    type(textarea, 'Heads up @project and @design team ');
+    expect(screen.getByRole('status')).toHaveTextContent('flow.taskDetail.groupReach:8');
+    expect(textarea).toHaveAttribute('aria-describedby');
+
+    type(textarea, 'Heads up @Abed Karam');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('mentionedGroups', () => {
+  it('matches a group the way the server does', () => {
+    const names = (text: string) =>
+      mentionedGroups(text, [...people, ...groups]).map((g) => g.name);
+    expect(names('@project please')).toEqual(['project']);
+    expect(names('(@PROJECT)')).toEqual(['project']);
+    expect(names('see @projects')).toEqual([]);
+    expect(names('mail team@project')).toEqual([]);
+    expect(names('ping @Design Team.')).toEqual(['Design Team']);
+    // People are not groups, even when their name is mentioned.
+    expect(names('@Maya Haddad')).toEqual([]);
   });
 });

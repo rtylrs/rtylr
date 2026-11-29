@@ -14,6 +14,10 @@ const client = vi.hoisted(() => ({
   snoozeNotification: vi.fn(),
   muteNotification: vi.fn(),
   getPushConfig: vi.fn(),
+  getNotificationKeywords: vi.fn(),
+  setNotificationKeywords: vi.fn(),
+  getImportantPeople: vi.fn(),
+  setImportantPeople: vi.fn(),
 }));
 
 const push = vi.hoisted(() => ({
@@ -44,6 +48,9 @@ const EVENTS = [
   'flow.task.status_changed',
   'flow.task.due_soon',
   'flow.task.unblocked',
+  'flow.task.keyword',
+  'flow.task.reassigned',
+  'flow.task.due_changed',
 ];
 
 const pref = (eventType: string, channel: string, enabled: boolean, source = 'default') => ({
@@ -100,6 +107,8 @@ beforeEach(() => {
   client.listMutes.mockResolvedValue({ mutes: [], snoozed: [] });
   client.getPushConfig.mockResolvedValue({ enabled: false, publicKey: '' });
   push.currentPushState.mockResolvedValue('off');
+  client.getNotificationKeywords.mockResolvedValue({ keywords: [] });
+  client.getImportantPeople.mockResolvedValue({ userIds: [], people: [] });
   for (const fn of [
     client.updatePreferences,
     client.updateWorkspaceDefaults,

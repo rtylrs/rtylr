@@ -90,3 +90,11 @@ FROM users u JOIN businesses b ON b.id = sqlc.arg(business_id)
 WHERE u.id = sqlc.arg(user_id) AND b.is_active = TRUE
  AND (b.owner_id = u.id OR EXISTS (SELECT 1 FROM authorization_business_members m
  WHERE m.business_id=b.id AND m.user_id=u.id AND m.status='active'));
+
+-- name: BusinessGroupMembers :many
+SELECT g.name, m.user_id
+FROM user_groups g
+JOIN user_group_members m ON m.group_id = g.id AND m.business_id = g.business_id
+WHERE g.business_id = ?
+ORDER BY g.id, m.user_id
+LIMIT 20000;

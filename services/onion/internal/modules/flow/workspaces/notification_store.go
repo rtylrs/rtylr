@@ -135,3 +135,21 @@ func (a notificationStoreAdapter) MarkRead(ctx context.Context, businessID, user
 func (a notificationStoreAdapter) MarkAllRead(ctx context.Context, businessID, userID int64) error {
 	return a.store.MarkAllTaskNotificationsRead(ctx, businessID, userID)
 }
+
+// Targeting is who hears about a task beyond its assignee: followers,
+// per-project levels, keywords and groups.
+type Targeting interface {
+	FollowTask(ctx context.Context, businessID, userID, taskID int64, reason string) error
+	SetFollowingTask(ctx context.Context, businessID, userID, taskID int64, following bool) error
+	TaskFollows(ctx context.Context, businessID, taskID int64) (map[int64]bool, error)
+	ProjectLevels(ctx context.Context, businessID, projectID int64) (map[int64]string, error)
+	KeywordWatchers(ctx context.Context, businessID int64) (map[int64][]string, error)
+	GroupMembers(ctx context.Context, businessID int64) (map[string][]int64, error)
+}
+
+// SetTargeting turns on following, project levels, keywords and group mentions.
+func (m *Module) SetTargeting(t Targeting) {
+	if t != nil {
+		m.service.SetTargeting(t)
+	}
+}

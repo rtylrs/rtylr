@@ -261,7 +261,23 @@
     "branchCopied": "Nom de branche copié",
     "duplicate": "Dupliquer",
     "duplicateHint": "Copier cette tâche avec sa description, ses champs et ses sous-tâches",
-    "duplicateTitle": "{{title}} (copie)"
+    "duplicateTitle": "{{title}} (copie)",
+    "follow": {
+      "follow": "Suivre",
+      "unfollow": "Ne plus suivre",
+      "followed": "Vous serez averti des commentaires et changements de cette tâche",
+      "unfollowed": "Vous ne serez averti que si l’on vous mentionne ou vous assigne cette tâche",
+      "failed": "Impossible de modifier le suivi. Réessayez.",
+      "hint_one": "{{count}} abonné",
+      "hint_many": "{{count}} abonnés",
+      "hint_other": "{{count}} abonnés"
+    },
+    "groupReach_one": "Cela avertira jusqu’à {{count}} personne",
+    "groupReach_many": "Cela avertira jusqu’à {{count}} personnes",
+    "groupReach_other": "Cela avertira jusqu’à {{count}} personnes",
+    "groupPeople_one": "{{count}} personne",
+    "groupPeople_many": "{{count}} personnes",
+    "groupPeople_other": "{{count}} personnes"
   },
   "time": {
     "add": {
@@ -1725,5 +1741,35 @@
       "failed": "En échec"
     },
     "openLog": "Ouvrir le journal"
+  },
+  "notifyLevel": {
+    "button": "Notifications pour ce projet : {{level}}",
+    "menu": "M’avertir pour",
+    "failed": "Enregistrement impossible. Réessayez.",
+    "saved": {
+      "all": "Vous serez averti de chaque tâche de ce projet",
+      "default": "Retour à vos notifications habituelles pour ce projet",
+      "mentions": "Vous ne serez averti ici que des mentions et assignations",
+      "mute": "Projet en sourdine. Vous serez toujours averti si l’on vous assigne une tâche."
+    },
+    "all": {
+      "title": "Toute l’activité",
+      "description": "Chaque tâche, comme si vous les suiviez toutes"
+    },
+    "default": {
+      "title": "Par défaut",
+      "description": "Vos tâches et celles que vous suivez"
+    },
+    "mentions": {
+      "title": "Mentions uniquement",
+      "description": "Quand on vous @mentionne ou vous assigne"
+    },
+    "mute": {
+      "title": "Sourdine",
+      "description": "Uniquement quand on vous assigne"
+    },
+    "listTitle": "Projets",
+    "listDescription": "Ce que vous entendez de chaque projet. La cloche de chaque projet modifie le même réglage.",
+    "noProjects": "Aucun projet ouvert pour l’instant."
   }
 }

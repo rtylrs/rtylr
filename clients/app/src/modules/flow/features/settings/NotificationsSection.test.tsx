@@ -13,6 +13,8 @@ vi.mock('../../../../shared/lib/clients', () => ({
   notificationClient: {
     getPreferences,
     updatePreferences,
+    listNotificationLevels: async () => ({ levels: [] }),
+    setNotificationLevel: async () => ({}),
     getPushConfig: async () => ({ enabled: false, publicKey: '' }),
   },
 }));
@@ -58,6 +60,9 @@ const FLOW_EVENTS = [
   'flow.task.status_changed',
   'flow.task.due_soon',
   'flow.task.unblocked',
+  'flow.task.keyword',
+  'flow.task.reassigned',
+  'flow.task.due_changed',
 ];
 
 const preference = (eventType: string, channel: string, enabled: boolean) => ({

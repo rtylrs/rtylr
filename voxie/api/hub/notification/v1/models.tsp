@@ -327,6 +327,74 @@ model PauseNotificationsResponse {
   paused_until: string;
 }
 
+model NotificationLevel {
+  /** The app the container belongs to, for example flow. */
+  @Onkt.required
+  app: string;
+
+  /** The kind of container, for example project. */
+  @Onkt.required
+  scope_type: string;
+
+  @encode(string)
+  scope_id: int64;
+
+  /** all, default, mentions or mute. */
+  @Onkt.required
+  level: string;
+}
+
+model ListNotificationLevelsRequest {}
+
+model ListNotificationLevelsResponse {
+  /** The caller's levels in this workspace; containers without one use the normal settings. */
+  levels: NotificationLevel[];
+}
+
+model SetNotificationLevelRequest {
+  ...NotificationLevel;
+}
+
+model SetNotificationLevelResponse {
+  level: NotificationLevel;
+}
+
+model GetNotificationKeywordsRequest {}
+
+model NotificationKeywordsResponse {
+  keywords: string[];
+}
+
+model SetNotificationKeywordsRequest {
+  /** Up to 20, each 2 to 60 characters. Replaces the whole list. */
+  @maxItems(40)
+  keywords: string[];
+}
+
+model GetImportantPeopleRequest {}
+
+model ImportantPerson {
+  @encode(string)
+  user_id: int64;
+
+  name: string;
+}
+
+model ImportantPeopleResponse {
+  @Onkt.encode("string")
+  user_ids: int64[];
+
+  /** Everyone in this workspace the caller can choose from, by name. */
+  people: ImportantPerson[];
+}
+
+model SetImportantPeopleRequest {
+  /** Up to 20 people in this workspace. Replaces the whole list. */
+  @maxItems(40)
+  @Onkt.encode("string")
+  user_ids: int64[];
+}
+
 model GetNotificationProfileRequest {}
 
 model GetNotificationProfileResponse {

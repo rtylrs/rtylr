@@ -97,6 +97,7 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 			EmailDueAt:   route.emailDue,
 			PushWanted:   route.push,
 			PushDueAt:    route.pushDue,
+			Breakthrough: route.breakthrough,
 		})
 		if err != nil {
 			return created, fmt.Errorf("notifications: store notification: %w", err)

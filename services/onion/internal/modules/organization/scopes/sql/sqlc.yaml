@@ -5,6 +5,7 @@ sql:
     schema:
       - "../../sql/schema/shared/businesses.sql"
       - "../../sql/schema/shared/users.sql"
+      - "../../sql/schema/shared/user_groups.sql"
       - "../../sql/schema/shared/zz_authorization.sql"
       - "../../sql/schema/shared/subscriptions.sql"
       - "../../sql/schema/hub/hub_api_keys.sql"

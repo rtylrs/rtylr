@@ -113,6 +113,9 @@ vi.mock('../projects-v2/useDeveloperMode', () => ({
 vi.mock('./components/LinksSection', () => ({ default: () => null }));
 vi.mock('./components/RelationsSection', () => ({ default: () => null }));
 vi.mock('./useTaskLinks', () => ({ useTaskLinks: () => ({ data: [] }) }));
+// Following and group mentions read the server; they have their own tests.
+vi.mock('./components/FollowButton', () => ({ default: () => null }));
+vi.mock('./useTaskFollow', () => ({ useMentionGroups: () => ({ data: [] }) }));
 vi.mock('../projects/useCurrentProject', () => ({
   useCurrentProject: useCurrentProjectSpy,
 }));

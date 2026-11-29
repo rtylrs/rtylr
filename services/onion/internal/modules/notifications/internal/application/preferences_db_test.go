@@ -37,7 +37,8 @@ func newBusiness(ctx context.Context, t *testing.T, db *sql.DB) int64 {
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
-		for _, table := range []string{"hub_notifications", "hub_notification_preferences", "hub_notification_defaults", "hub_notification_settings", "hub_notification_mutes", "hub_notification_unsubscribe_tokens"} {
+		for _, table := range []string{"hub_notifications", "hub_notification_preferences", "hub_notification_defaults", "hub_notification_settings", "hub_notification_mutes", "hub_notification_unsubscribe_tokens",
+			"hub_notification_follows", "hub_notification_levels", "hub_notification_keywords", "hub_notification_important_people"} {
 			_, _ = db.ExecContext(bg, "DELETE FROM "+table+" WHERE business_id = ?", id)
 		}
 		_, _ = db.ExecContext(bg, "DELETE FROM businesses WHERE id = ?", id)
@@ -70,48 +71,47 @@ func TestNotifyFollowsOwnThenWorkspaceThenBuiltInChoice(t *testing.T) {
 	svc := newPrefService(db)
 	business := newBusiness(ctx, t, db)
 
-	if got := notifyOwner(ctx, t, svc, business, statusEvent, 1); got != 0 {
-		t.Fatalf("status change stored %d rows, want 0: it is off by default", got)
-	}
-	if got := notifyOwner(ctx, t, svc, business, assignEvent, 1); got != 1 {
-		t.Fatalf("assignment stored %d rows, want 1: it is on by default", got)
+	// Followers hear about status changes, so they are on unless someone
+	// turns them off.
+	if got := notifyOwner(ctx, t, svc, business, statusEvent, 1); got != 1 {
+		t.Fatalf("status change stored %d rows, want 1: it is on by default", got)
 	}
 
 	if err := svc.SaveWorkspaceDefaults(ctx, business, prefOwner, []domain.Preference{
-		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: true},
+		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: false},
 	}); err != nil {
 		t.Fatalf("SaveWorkspaceDefaults: %v", err)
 	}
-	if got := notifyOwner(ctx, t, svc, business, statusEvent, 2); got != 1 {
-		t.Fatalf("status change stored %d rows, want 1 once the workspace turned it on", got)
+	if got := notifyOwner(ctx, t, svc, business, statusEvent, 2); got != 0 {
+		t.Fatalf("status change stored %d rows, want 0 once the workspace turned it off", got)
 	}
 
 	if err := svc.SavePreferences(ctx, business, prefOwner, []domain.Preference{
-		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: false},
+		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: true},
 	}, nil); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
-	if got := notifyOwner(ctx, t, svc, business, statusEvent, 3); got != 0 {
-		t.Fatalf("status change stored %d rows, want 0 after the person turned it off", got)
+	if got := notifyOwner(ctx, t, svc, business, statusEvent, 3); got != 1 {
+		t.Fatalf("status change stored %d rows, want 1 after the person turned it on", got)
 	}
 
 	// Their own choice in one business does not follow them into another.
 	other := newBusiness(ctx, t, db)
 	if err := svc.SaveWorkspaceDefaults(ctx, other, prefOwner, []domain.Preference{
-		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: true},
+		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: false},
 	}); err != nil {
 		t.Fatalf("SaveWorkspaceDefaults other: %v", err)
 	}
-	if got := notifyOwner(ctx, t, svc, other, statusEvent, 4); got != 1 {
-		t.Fatalf("other business stored %d rows, want 1", got)
+	if got := notifyOwner(ctx, t, svc, other, statusEvent, 4); got != 0 {
+		t.Fatalf("other business stored %d rows, want 0", got)
 	}
 
 	// Reset brings back the workspace default.
 	if err := svc.ResetPreferences(ctx, business, prefOwner); err != nil {
 		t.Fatalf("ResetPreferences: %v", err)
 	}
-	if got := notifyOwner(ctx, t, svc, business, statusEvent, 5); got != 1 {
-		t.Fatalf("status change stored %d rows after reset, want 1", got)
+	if got := notifyOwner(ctx, t, svc, business, statusEvent, 5); got != 0 {
+		t.Fatalf("status change stored %d rows after reset, want 0", got)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestGetPreferencesNamesWhereEachChoiceCameFrom(t *testing.T) {
 		t.Fatalf("SaveWorkspaceDefaults: %v", err)
 	}
 	if err := svc.SavePreferences(ctx, business, prefOwner, []domain.Preference{
-		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: true},
+		{EventType: statusEvent, Channel: domain.ChannelInApp, Enabled: false},
 	}, nil); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
@@ -168,8 +168,8 @@ func TestGetPreferencesNamesWhereEachChoiceCameFrom(t *testing.T) {
 	if p := find(prefs.Mine, assignEvent, domain.ChannelEmail); p.Enabled || p.Source != domain.SourceWorkspace {
 		t.Errorf("assigned/email = %+v, want off from the workspace", p)
 	}
-	if p := find(prefs.Mine, statusEvent, domain.ChannelInApp); !p.Enabled || p.Source != domain.SourceUser || p.Workspace {
-		t.Errorf("status/in_app = %+v, want on by the person over an off default", p)
+	if p := find(prefs.Mine, statusEvent, domain.ChannelInApp); p.Enabled || p.Source != domain.SourceUser || !p.Workspace {
+		t.Errorf("status/in_app = %+v, want off by the person over an on default", p)
 	}
 	if p := find(prefs.Mine, assignEvent, domain.ChannelPush); !p.Enabled || p.Source != domain.SourceBuiltIn {
 		t.Errorf("assigned/push = %+v, want the built-in on", p)

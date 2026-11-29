@@ -52,6 +52,10 @@ func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, fil
 	if filter.Kind != "" {
 		// Kinds come from a fixed list, so the pattern has no wildcards of its own.
 		params.EventPattern = sql.NullString{String: "%." + filter.Kind, Valid: true}
+		// A keyword match reads as a mention, so the Mentions view lists it.
+		if filter.Kind == "mentioned" {
+			params.EventPatternAlso = sql.NullString{String: "%.keyword", Valid: true}
+		}
 	}
 	if filter.Unread {
 		params.IsRead = sql.NullBool{Bool: false, Valid: true}
@@ -96,6 +100,7 @@ func (r *Repository) CreateEvent(ctx context.Context, n domain.Notification) (bo
 		EmailDueAt:   nullTime(n.EmailDueAt),
 		PushWanted:   n.PushWanted,
 		PushDueAt:    nullTime(n.PushDueAt),
+		Breakthrough: n.Breakthrough,
 	})
 	if err != nil {
 		return false, err

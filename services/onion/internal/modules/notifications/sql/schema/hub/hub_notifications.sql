@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS `hub_notifications` (
   `push_wanted` tinyint(1) NOT NULL DEFAULT '0',
   `push_due_at` timestamp NULL DEFAULT NULL,
   `pushed_at` timestamp NULL DEFAULT NULL,
+  -- From someone the reader marked important: email and push skip quiet
+  -- hours and a pause.
+  `breakthrough` tinyint(1) NOT NULL DEFAULT '0',
   `link` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

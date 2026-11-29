@@ -7,7 +7,8 @@ WHERE business_id = ? AND user_id = ?
   AND show_in_app = TRUE
   AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
   AND (sqlc.narg('app') IS NULL OR app = sqlc.narg('app'))
-  AND (sqlc.narg('event_pattern') IS NULL OR event_type LIKE sqlc.narg('event_pattern'))
+  AND (sqlc.narg('event_pattern') IS NULL OR event_type LIKE sqlc.narg('event_pattern')
+       OR event_type LIKE sqlc.narg('event_pattern_also'))
   AND (sqlc.narg('is_read') IS NULL OR is_read = sqlc.narg('is_read'))
   -- Done history: handled needs-action rows since a time; NULL resolved_at fails it.
   AND (sqlc.narg('done_since') IS NULL OR (needs_action = TRUE AND resolved_at >= sqlc.narg('done_since')))
@@ -46,8 +47,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 INSERT INTO hub_notifications (
     owner_id, business_id, user_id, app, event_type, title, body, type,
     actor_id, subject_type, subject_id, subject_title, context_label, context_color,
-    dedupe_key, link, needs_action, show_in_app, email_wanted, email_due_at, push_wanted, push_due_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    dedupe_key, link, needs_action, show_in_app, email_wanted, email_due_at, push_wanted, push_due_at,
+    breakthrough
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE id = id;
 
 -- name: MarkNotificationRead :exec
@@ -219,7 +221,7 @@ WHERE id = ? AND business_id = ? AND user_id = ?;
 -- name: ListDueEmailRows :many
 SELECT id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body,
        actor_id, subject_type, subject_id, subject_title, context_label,
-       COALESCE(link,'') AS link, is_read, resolved_at, created_at
+       COALESCE(link,'') AS link, is_read, resolved_at, created_at, breakthrough
 FROM hub_notifications
 WHERE email_due_at IS NOT NULL AND email_due_at <= sqlc.arg('now') AND emailed_at IS NULL
 ORDER BY business_id, user_id, id
@@ -283,7 +285,7 @@ DELETE FROM hub_notification_unsubscribe_tokens WHERE created_at < ? LIMIT 5000;
 -- name: ListDuePushRows :many
 SELECT id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body,
        actor_id, subject_type, subject_id, subject_title, context_label,
-       COALESCE(link,'') AS link, is_read, resolved_at, created_at
+       COALESCE(link,'') AS link, is_read, resolved_at, created_at, breakthrough
 FROM hub_notifications
 WHERE push_due_at IS NOT NULL AND push_due_at <= sqlc.arg('now') AND pushed_at IS NULL
 ORDER BY business_id, user_id, id

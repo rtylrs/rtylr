@@ -149,7 +149,14 @@ func (s *Service) pushGroup(ctx context.Context, store pushStore, group []domain
 		return err
 	}
 	if until := settings.HoldUntil(now); until.After(now) {
-		return store.DeferPushDue(ctx, ids(group), until)
+		held, through := splitBreakthrough(group)
+		if err := store.DeferPushDue(ctx, ids(held), until); err != nil {
+			return err
+		}
+		if len(through) == 0 {
+			return nil
+		}
+		group = through
 	}
 	var live, done []domain.EmailRow
 	for _, row := range group {

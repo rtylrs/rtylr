@@ -20,6 +20,7 @@ import BinSection from './sections/BinSection';
 import SidebarSettingsSection from './sections/SidebarSettingsSection';
 import StatusTemplateSection from './sections/StatusTemplateSection';
 import AccountsSection from './sections/AccountsSection';
+import ProjectLevels from './ProjectLevels';
 import { canFlowPermission } from '../../shared/lib/roleUtils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
@@ -69,6 +70,7 @@ export const NotificationsSection: React.FC = () => {
           />
         </div>
       )}
+      <ProjectLevels />
     </div>
   );
 };

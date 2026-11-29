@@ -5,18 +5,21 @@ import {
   AtSign,
   Bell,
   BellOff,
+  CalendarClock,
   Check,
   CheckCheck,
   CheckCircle2,
   Clock,
+  Hash,
   MessageSquare,
   MoreHorizontal,
   Reply,
+  UserRoundCheck,
 } from 'lucide-react';
 import type { Notification } from '../schemas/notifications';
 import { avatarTone, initialsOf, kindOf, type NotificationKind } from './present';
 import { MAX_REPLY } from './reply';
-import { exactTime, friendlyTime } from './time';
+import { exactTime, friendlyTime, numberingLocale } from './time';
 import { TimeMenu, type TimeOption } from './TimeMenu';
 
 const KIND_ICON: Record<
@@ -26,7 +29,10 @@ const KIND_ICON: Record<
   assigned: { icon: CheckCircle2, color: '#d93d42' },
   mentioned: { icon: AtSign, color: '#b7791f' },
   commented: { icon: MessageSquare, color: '#2b6cb0' },
+  keyword: { icon: Hash, color: '#7c3aed' },
   status_changed: { icon: ArrowRight, color: '#16a34a' },
+  reassigned: { icon: UserRoundCheck, color: '#0e7490' },
+  due_changed: { icon: CalendarClock, color: '#c2410c' },
   due_soon: { icon: Clock, color: '#c2410c' },
   other: { icon: Bell, color: 'var(--dash-text-dim)' },
 };
@@ -72,22 +78,44 @@ export type NotificationRowProps = {
   onToggleSelect?: () => void;
 };
 
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "Dec 4" for a 2026-12-04 due date, in the reader's language. */
+export function dueDay(value: string, language: string): string | null {
+  const m = ISO_DAY.exec(value);
+  if (!m) return null;
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Intl.DateTimeFormat(numberingLocale(language), {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(at);
+}
+
 function Sentence({ notification }: { notification: Notification }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const kind = kindOf(notification);
   const subject = notification.subjectTitle || notification.body || notification.title;
   if (kind === 'other' || !notification.subjectTitle) {
     return <strong>{notification.title}</strong>;
   }
   const actor = notification.actorName || t('notifications.someone');
+  const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
   const key =
     kind === 'assigned' && !notification.actorId
       ? 'notifications.sentence.assignedNoActor'
-      : `notifications.sentence.${kind}`;
+      : kind === 'due_changed' && !day
+        ? 'notifications.sentence.due_cleared'
+        : `notifications.sentence.${kind}`;
+  // The third value: a status, a keyword, who has the task now, or a date.
   const status =
     kind === 'status_changed'
       ? t(`notifications.status.${notification.body}`, { defaultValue: notification.body })
-      : '';
+      : kind === 'keyword'
+        ? notification.title
+        : kind === 'reassigned'
+          ? notification.body
+          : (day ?? '');
   return (
     <Trans
       i18nKey={key}
@@ -101,7 +129,9 @@ function Sentence({ notification }: { notification: Notification }) {
 
 function quoteOf(notification: Notification): string {
   const kind = kindOf(notification);
-  if (kind === 'mentioned' || kind === 'commented') return notification.body;
+  // A keyword found in the task's own title is already in the sentence.
+  if (kind === 'keyword' && notification.body === notification.subjectTitle) return '';
+  if (kind === 'mentioned' || kind === 'commented' || kind === 'keyword') return notification.body;
   if (kind === 'other' && notification.body !== notification.title) return notification.body;
   return '';
 }

@@ -138,7 +138,16 @@ func (s *Service) sendInstant(ctx context.Context, store emailStore, group []dom
 		return store.DropEmailDue(ctx, ids(group))
 	}
 	if until := settings.HoldUntil(now); until.After(now) {
-		return store.DeferEmailDue(ctx, ids(group), until)
+		held, through := splitBreakthrough(group)
+		if len(held) > 0 {
+			if err := store.DeferEmailDue(ctx, ids(held), until); err != nil {
+				return err
+			}
+		}
+		if len(through) == 0 {
+			return nil
+		}
+		group = through
 	}
 	var live, done []domain.EmailRow
 	for _, row := range group {

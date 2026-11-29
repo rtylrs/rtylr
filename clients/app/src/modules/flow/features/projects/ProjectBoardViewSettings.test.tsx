@@ -27,6 +27,8 @@ const router = vi.hoisted(() => {
 
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
+// The project bell reads the caller's levels from the server; it has its own tests.
+vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),
   useSetTaskFieldValues: () => ({ mutate: vi.fn(), isPending: false }),

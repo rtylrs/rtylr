@@ -135,11 +135,12 @@ func (s *Service) CreateTask(ctx context.Context, input domain.TaskInput) (domai
 	if err := s.attachFieldValues(ctx, input.BusinessID, created); err != nil {
 		return domain.Task{}, err
 	}
+	actor := input.ReporterID
+	if actor == 0 {
+		actor = input.OwnerID
+	}
+	s.announceTitleKeywords(ctx, task, actor)
 	if next := assigneeID(input.AssigneeID); next != 0 {
-		actor := input.ReporterID
-		if actor == 0 {
-			actor = input.OwnerID
-		}
 		s.announceAssigneeChange(ctx, assigneeChange{
 			businessID:   input.BusinessID,
 			taskID:       task.ID,
@@ -340,6 +341,11 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 		}
 	}
 
+	// Followers hear about a new or removed due date, and keywords in a new
+	// title reach the people watching for them.
+	dueChanged, dueValue := dueDateChange(existing.DueDate, input.DueDate, input.ClearDueDate)
+	titleChanged := input.Title != "" && input.Title != existing.Title
+
 	// Both a status and a column write can close the task.
 	announceUnblocked := func(int64) {}
 	if input.Status != "" || input.SectionID != nil {
@@ -380,6 +386,39 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 		s.announceStatusChange(ctx, notificationTask, userID, input.Status)
 	}
 
+	if dueChanged || titleChanged {
+		updated := existing
+		if input.Title != "" {
+			updated.Title = input.Title
+		}
+		if input.AssigneeID != nil {
+			updated.AssigneeID = input.AssigneeID
+		}
+		if dueChanged {
+			s.announceDueChange(ctx, updated, userID, dueValue)
+		}
+		if titleChanged {
+			s.announceTitleKeywords(ctx, updated, userID)
+		}
+	}
+
 	announced = reassignment
 	return nil
+}
+
+// dueDateChange reports whether an update moves or removes the due date, and
+// the new day as 2006-01-02 (empty when removed).
+func dueDateChange(existing, next *time.Time, clear bool) (bool, string) {
+	const day = "2006-01-02"
+	if clear {
+		return existing != nil, ""
+	}
+	if next == nil {
+		return false, ""
+	}
+	value := next.Format(day)
+	if existing != nil && existing.Format(day) == value {
+		return false, ""
+	}
+	return true, value
 }

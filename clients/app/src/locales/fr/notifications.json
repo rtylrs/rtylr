@@ -43,7 +43,11 @@
     "mentioned": "Mention de <actor>{{actor}}</actor> dans <subject>{{subject}}</subject>",
     "commented": "Nouveau commentaire de <actor>{{actor}}</actor> sur <subject>{{subject}}</subject>",
     "status_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
-    "due_soon": "<subject>{{subject}}</subject> arrive bientôt à échéance"
+    "due_soon": "<subject>{{subject}}</subject> arrive bientôt à échéance",
+    "keyword": "<actor>{{actor}}</actor> a écrit « <status>{{status}}</status> » dans <subject>{{subject}}</subject>",
+    "reassigned": "<actor>{{actor}}</actor> a confié <subject>{{subject}}</subject> à <status>{{status}}</status>",
+    "due_changed": "<actor>{{actor}}</actor> a déplacé l’échéance de <subject>{{subject}}</subject> au <status>{{status}}</status>",
+    "due_cleared": "<actor>{{actor}}</actor> a retiré l’échéance de <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -92,12 +96,12 @@
         "description": "Quelqu’un vous @mentionne"
       },
       "flow_task_commented": {
-        "label": "Commentaire sur ma tâche",
-        "description": "Sur les tâches qui vous sont assignées"
+        "label": "Commentaires",
+        "description": "Sur les tâches que vous suivez"
       },
       "flow_task_status_changed": {
-        "label": "Statut modifié sur ma tâche",
-        "description": "Quelqu’un d’autre la déplace"
+        "label": "Changements de statut",
+        "description": "Sur les tâches que vous suivez"
       },
       "flow_task_due_soon": {
         "label": "Échéance proche",
@@ -106,6 +110,18 @@
       "flow_task_unblocked": {
         "label": "Débloquée",
         "description": "Une tâche que vous attendiez est terminée"
+      },
+      "flow_task_keyword": {
+        "label": "Mes mots-clés",
+        "description": "Un commentaire ou un titre de tâche utilise un de vos mots-clés"
+      },
+      "flow_task_reassigned": {
+        "label": "Réassignée",
+        "description": "Une tâche que vous suivez passe à quelqu’un d’autre"
+      },
+      "flow_task_due_changed": {
+        "label": "Échéance modifiée",
+        "description": "Une tâche que vous suivez change d’échéance"
       }
     },
     "email": {
@@ -163,7 +179,27 @@
       "showNow": "Afficher maintenant"
     },
     "saveFailed": "Impossible d’enregistrer. Réessayez.",
-    "loadFailed": "Impossible de charger vos paramètres de notification"
+    "loadFailed": "Impossible de charger vos paramètres de notification",
+    "keywords": {
+      "title": "Mots-clés",
+      "description": "Soyez averti des commentaires et titres de tâches contenant ces mots, sur les tâches que vous voyez. Ils arrivent comme des mentions.",
+      "placeholder": "Ajouter un mot ou une expression",
+      "add": "Ajouter",
+      "remove": "Retirer {{word}}",
+      "count": "{{n}} mots-clés sur {{max}}",
+      "tooShort": "Utilisez au moins 2 caractères.",
+      "tooLong": "Utilisez 60 caractères au maximum.",
+      "duplicate": "Ce mot-clé existe déjà.",
+      "limit": "Vous pouvez avoir jusqu’à {{n}} mots-clés."
+    },
+    "important": {
+      "title": "Personnes importantes",
+      "description": "Quand ces personnes vous mentionnent ou vous assignent une tâche, vous êtes averti par push et e-mail même pendant les heures calmes et une pause.",
+      "add": "Ajouter une personne",
+      "remove": "Retirer {{name}}",
+      "none": "Personne pour l’instant.",
+      "limit": "Jusqu’à {{n}} personnes"
+    }
   },
   "snooze": "Reporter",
   "snoozeUntil": "Reporter jusqu’à",

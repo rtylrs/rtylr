@@ -53,6 +53,42 @@ interface NotificationService {
     ...PauseNotificationsRequest,
   ): PauseNotificationsResponse;
 
+  /** The caller's per-project (or other container) levels. */
+  @get
+  @route("/levels")
+  listNotificationLevels(
+    ...ListNotificationLevelsRequest,
+  ): ListNotificationLevelsResponse;
+
+  /** Sets the caller's level for one container; default clears it. */
+  @put
+  @route("/levels")
+  setNotificationLevel(
+    ...SetNotificationLevelRequest,
+  ): SetNotificationLevelResponse;
+
+  /** The words and phrases the caller wants to hear about. */
+  @get
+  @route("/keywords")
+  getNotificationKeywords(
+    ...GetNotificationKeywordsRequest,
+  ): NotificationKeywordsResponse;
+
+  @put
+  @route("/keywords")
+  setNotificationKeywords(
+    ...SetNotificationKeywordsRequest,
+  ): NotificationKeywordsResponse;
+
+  /** People whose assignments and mentions reach the caller in quiet hours and a pause. */
+  @get
+  @route("/important-people")
+  getImportantPeople(...GetImportantPeopleRequest): ImportantPeopleResponse;
+
+  @put
+  @route("/important-people")
+  setImportantPeople(...SetImportantPeopleRequest): ImportantPeopleResponse;
+
   /** Stops notifications about the record one of the caller's notifications is about. */
   @post
   @route("/notifications/{id}/mute")

@@ -61,6 +61,8 @@ type Service struct {
 	links      Links
 	// push sends Web Push; nil means push is off on this server.
 	push Pusher
+	// people lists a business's people for the settings page.
+	people PeopleDirectory
 }
 
 func (s *Service) clock() time.Time {

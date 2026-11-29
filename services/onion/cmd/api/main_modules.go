@@ -236,8 +236,10 @@ func initializeModules(ctx context.Context) *apiModules {
 	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).
 		WithMembers(notificationScopes).
 		WithActorNames(notificationActorNames(notificationScopes)).
+		WithPeople(notificationPeople(notificationScopes)).
 		WithPushFromEnv(ctx)
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
+	workspacesModule.SetTargeting(workspaceadapters.NewTargeting(notificationsModule, notificationScopes))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
@@ -869,6 +871,26 @@ func splitLeadName(full string) (first, last string) {
 // directory, falling back to the email address the way Flow names people. It
 // lives here because notifications and organization already depend the other
 // way round.
+// notificationPeople offers the workspace's active people by name when someone
+// chooses important people.
+func notificationPeople(reader *scopes.Reader) notifications.PeopleDirectory {
+	return func(ctx context.Context, businessID int64) ([]notifications.Person, error) {
+		users, err := reader.ActiveBusinessUsers(ctx, businessID)
+		if err != nil {
+			return nil, err
+		}
+		people := make([]notifications.Person, 0, len(users))
+		for _, u := range users {
+			name := u.Name
+			if name == "" {
+				name = u.Email
+			}
+			people = append(people, notifications.Person{ID: u.ID, Name: name})
+		}
+		return people, nil
+	}
+}
+
 func notificationActorNames(reader *scopes.Reader) notifications.ActorNames {
 	return func(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error) {
 		users, err := reader.BusinessUsers(ctx, businessID, userIDs)

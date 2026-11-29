@@ -8,8 +8,11 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
     events: [
       'flow.task.assigned',
       'flow.task.mentioned',
+      'flow.task.keyword',
       'flow.task.commented',
       'flow.task.status_changed',
+      'flow.task.reassigned',
+      'flow.task.due_changed',
       'flow.task.due_soon',
       'flow.task.unblocked',
     ],

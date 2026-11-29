@@ -43,7 +43,11 @@
     "mentioned": "<actor>{{actor}}</actor> mentioned you in <subject>{{subject}}</subject>",
     "commented": "<actor>{{actor}}</actor> commented on <subject>{{subject}}</subject>",
     "status_changed": "<actor>{{actor}}</actor> moved <subject>{{subject}}</subject> to <status>{{status}}</status>",
-    "due_soon": "<subject>{{subject}}</subject> is due soon"
+    "due_soon": "<subject>{{subject}}</subject> is due soon",
+    "keyword": "<actor>{{actor}}</actor> wrote “<status>{{status}}</status>” in <subject>{{subject}}</subject>",
+    "reassigned": "<actor>{{actor}}</actor> gave <subject>{{subject}}</subject> to <status>{{status}}</status>",
+    "due_changed": "<actor>{{actor}}</actor> moved the due date of <subject>{{subject}}</subject> to <status>{{status}}</status>",
+    "due_cleared": "<actor>{{actor}}</actor> removed the due date of <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -92,12 +96,12 @@
         "description": "Someone @mentions you"
       },
       "flow_task_commented": {
-        "label": "Comment on my task",
-        "description": "On tasks assigned to you"
+        "label": "Comments",
+        "description": "On tasks you follow"
       },
       "flow_task_status_changed": {
-        "label": "Status changed on my task",
-        "description": "Someone else moves it"
+        "label": "Status changes",
+        "description": "On tasks you follow"
       },
       "flow_task_due_soon": {
         "label": "Due soon",
@@ -106,6 +110,18 @@
       "flow_task_unblocked": {
         "label": "Unblocked",
         "description": "A task you were waiting on is done"
+      },
+      "flow_task_keyword": {
+        "label": "My keywords",
+        "description": "A comment or task title uses one of your keywords"
+      },
+      "flow_task_reassigned": {
+        "label": "Reassigned",
+        "description": "A task you follow goes to someone else"
+      },
+      "flow_task_due_changed": {
+        "label": "Due date changed",
+        "description": "A task you follow gets a new due date"
       }
     },
     "email": {
@@ -163,7 +179,27 @@
       "showNow": "Show now"
     },
     "saveFailed": "Couldn’t save that. Try again.",
-    "loadFailed": "Your notification settings couldn’t load"
+    "loadFailed": "Your notification settings couldn’t load",
+    "keywords": {
+      "title": "Keywords",
+      "description": "Hear about comments and task titles that contain these words, on tasks you can see. They arrive as mentions.",
+      "placeholder": "Add a word or phrase",
+      "add": "Add",
+      "remove": "Remove {{word}}",
+      "count": "{{n}} of {{max}} keywords",
+      "tooShort": "Use at least 2 characters.",
+      "tooLong": "Use 60 characters or fewer.",
+      "duplicate": "You already have that keyword.",
+      "limit": "You can have up to {{n}} keywords."
+    },
+    "important": {
+      "title": "Important people",
+      "description": "When these people mention you or assign you a task, it still reaches you by push and email during quiet hours and a pause.",
+      "add": "Add a person",
+      "remove": "Remove {{name}}",
+      "none": "No one yet.",
+      "limit": "Up to {{n}} people"
+    }
   },
   "snooze": "Snooze",
   "snoozeUntil": "Snooze until",

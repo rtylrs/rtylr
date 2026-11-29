@@ -60,6 +60,9 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 		s.resolveTaskNotifications(ctx, change.businessID, change.taskID, change.previous, assignedNotification)
 		s.resolveTaskNotifications(ctx, change.businessID, change.taskID, change.previous, dueSoonNotification)
 	}
+	// Followers hear about the handover even when someone takes the task for
+	// themselves, the person who had it included.
+	s.announceReassignment(ctx, change)
 
 	if change.next == 0 || change.next == change.actorID {
 		return
@@ -186,14 +189,14 @@ func (s *Service) announceCommentNotifications(ctx context.Context, task domain.
 	// Replying on the task answers any mention waiting for this person there.
 	s.resolveTaskNotifications(ctx, task.BusinessID, task.ID, actorID, mentionNotification)
 
-	recipients := make([]int64, 0)
+	mentioned := make([]int64, 0)
 	seen := make(map[int64]struct{})
-	addRecipient := func(recipientID int64) {
+	addMentioned := func(recipientID int64) {
 		if _, found := seen[recipientID]; found {
 			return
 		}
 		seen[recipientID] = struct{}{}
-		recipients = append(recipients, recipientID)
+		mentioned = append(mentioned, recipientID)
 	}
 	for _, username := range mentionedUsernames(content) {
 		recipientID, found, err := s.repo.LookupUserByUsername(ctx, username, task.BusinessID)
@@ -206,28 +209,47 @@ func (s *Service) announceCommentNotifications(ctx context.Context, task domain.
 			continue
 		}
 		if found {
-			addRecipient(recipientID)
+			addMentioned(recipientID)
 		}
 	}
 	for _, recipientID := range s.mentionedProjectMembers(ctx, task, content) {
-		addRecipient(recipientID)
+		addMentioned(recipientID)
 	}
-	// One comment is one notification per person: an assignee who is also
-	// mentioned gets the mention. If they turned mentions off, or the store
-	// skipped it for another reason, the comment row is their fallback, which
-	// their comment setting then decides.
-	assignee := assigneeID(task.AssigneeID)
-	_, assigneeMentioned := seen[assignee]
-	for _, recipientID := range recipients {
-		created := s.notifyTaskRecipient(ctx, task, recipientID, actorID,
-			mentionNotification, "", mentionNotificationTitle, content)
-		if recipientID == assignee && !created {
-			assigneeMentioned = false
+
+	// One comment is one notification per person, the most personal first:
+	// a mention, then a group mention, then a keyword, then the comment itself
+	// for followers. If someone turned one kind off, the next one down is
+	// their fallback, which its own setting then decides. Project levels
+	// decide what reaches each person first: Mute keeps none of these,
+	// Mentions keeps all but the plain comment.
+	audience := s.audienceFor(ctx, task)
+	sent := map[int64]bool{}
+	for _, recipientID := range mentioned {
+		if recipientID == actorID || !levelAllows(audience.level(recipientID), reachMention) {
+			continue
+		}
+		if s.notifyTaskRecipient(ctx, task, recipientID, actorID,
+			mentionNotification, "", mentionNotificationTitle, content) {
+			sent[recipientID] = true
 		}
 	}
-	if !assigneeMentioned {
-		s.notifyTaskRecipient(ctx, task, assignee, actorID,
-			commentNotification, "", commentNotificationTitle, content)
+	for _, recipientID := range s.groupMentioned(ctx, task, content) {
+		if recipientID == actorID || sent[recipientID] || !levelAllows(audience.level(recipientID), reachMention) {
+			continue
+		}
+		if s.notifyTaskRecipient(ctx, task, recipientID, actorID,
+			mentionNotification, "", mentionNotificationTitle, content) {
+			sent[recipientID] = true
+		}
+	}
+	s.notifyKeywords(ctx, task, actorID, content, audience, sent)
+	s.notifyFollowers(ctx, task, actorID, audience, sent,
+		commentNotification, commentNotificationTitle, content)
+
+	// Taking part in a task means following it from now on.
+	s.follow(ctx, task, actorID, followCommenter)
+	for _, recipientID := range mentioned {
+		s.follow(ctx, task, recipientID, followMentioned)
 	}
 }
 
@@ -291,8 +313,8 @@ func (s *Service) announceStatusChange(ctx context.Context, task domain.Task, ac
 	if status == domain.TaskStatusDone || status == domain.TaskStatusCancelled {
 		s.resolveTaskNotifications(ctx, task.BusinessID, task.ID, 0, "")
 	}
-	s.notifyTaskRecipient(ctx, task, assigneeID(task.AssigneeID), actorID,
-		statusNotification, "", statusNotificationTitle, status)
+	s.notifyFollowers(ctx, task, actorID, s.audienceFor(ctx, task), map[int64]bool{},
+		statusNotification, statusNotificationTitle, status)
 }
 
 // publishUserTaskEvent sends a task event to one person's own user topic.

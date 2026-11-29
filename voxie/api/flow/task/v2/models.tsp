@@ -1350,6 +1350,45 @@ model ListTaskRelationsResponse {
   groups: TaskRelationGroup[];
 }
 
+model ListMentionGroupsRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+}
+
+model MentionGroup {
+  /** The group's name, as typed after "@". */
+  name: string;
+
+  /** How many people who can see the task it reaches. */
+  people: int32;
+}
+
+model ListMentionGroupsResponse {
+  groups: MentionGroup[];
+}
+
+model GetTaskFollowRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+}
+
+model SetTaskFollowRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+
+  following: boolean;
+}
+
+model TaskFollowResponse {
+  following: boolean;
+
+  /** How many people follow the task, the caller included. */
+  followers: int32;
+}
+
 model RemoveTaskRelationRequest {
   /** task_id is either end of the relation. */
   @minValueExclusive(0)

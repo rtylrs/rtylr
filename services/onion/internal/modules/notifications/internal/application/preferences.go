@@ -208,6 +208,8 @@ type delivery struct {
 	emailDue *time.Time
 	push     bool
 	pushDue  *time.Time
+	// breakthrough skips quiet hours and a pause.
+	breakthrough bool
 }
 
 // route decides where an event reaches a recipient: nowhere if they muted its
@@ -246,12 +248,24 @@ func (s *Service) route(ctx context.Context, event domain.Event, recipient int64
 		if err != nil {
 			return delivery{}, err
 		}
+		through, err := s.breaksThrough(ctx, event, recipient)
+		if err != nil {
+			return delivery{}, err
+		}
+		route.breakthrough = through
+		now := s.clock()
 		if email && settings.EmailMode != domain.EmailDigest {
-			due := settings.InstantEmailDue(s.clock())
+			due := settings.InstantEmailDue(now)
+			if through {
+				due = now.Add(domain.EmailGrace)
+			}
 			route.emailDue = &due
 		}
 		if push {
-			due := settings.PushDue(s.clock())
+			due := settings.PushDue(now)
+			if through {
+				due = now.Add(domain.PushGrace)
+			}
 			route.pushDue = &due
 		}
 	}
