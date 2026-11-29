@@ -10,7 +10,11 @@ const { getPreferences, updatePreferences } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../shared/lib/clients', () => ({
-  notificationClient: { getPreferences, updatePreferences },
+  notificationClient: {
+    getPreferences,
+    updatePreferences,
+    getPushConfig: async () => ({ enabled: false, publicKey: '' }),
+  },
 }));
 
 vi.mock('../../shared/services/flowApi', () => ({

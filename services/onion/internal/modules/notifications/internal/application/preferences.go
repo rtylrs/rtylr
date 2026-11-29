@@ -206,6 +206,8 @@ type delivery struct {
 	inApp    bool
 	email    bool
 	emailDue *time.Time
+	push     bool
+	pushDue  *time.Time
 }
 
 // route decides where an event reaches a recipient: nowhere if they muted its
@@ -232,15 +234,25 @@ func (s *Service) route(ctx context.Context, event domain.Event, recipient int64
 	if err != nil {
 		return delivery{}, err
 	}
-	route := delivery{inApp: inApp, email: email}
-	if email {
+	push := false
+	if s.push != nil {
+		if push, err = store.ChannelEnabled(ctx, event.BusinessID, recipient, event.EventType, domain.ChannelPush); err != nil {
+			return delivery{}, err
+		}
+	}
+	route := delivery{inApp: inApp, email: email, push: push}
+	if email || push {
 		settings, err := store.GetDeliverySettings(ctx, event.BusinessID, recipient)
 		if err != nil {
 			return delivery{}, err
 		}
-		if settings.EmailMode != domain.EmailDigest {
+		if email && settings.EmailMode != domain.EmailDigest {
 			due := settings.InstantEmailDue(s.clock())
 			route.emailDue = &due
+		}
+		if push {
+			due := settings.PushDue(s.clock())
+			route.pushDue = &due
 		}
 	}
 	return route, nil

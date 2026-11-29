@@ -27,6 +27,7 @@ import {
   PreferenceGrid,
   PreferenceSwitch,
 } from '../../../../../shared/notifications/settings/PreferenceGrid';
+import { PushCard } from '../../../../../shared/notifications/settings/PushCard';
 import { exactTime } from '../../../../../shared/notifications/time';
 import '../../../../../shared/notifications/notifications.css';
 
@@ -344,6 +345,7 @@ export default function NotificationSettings() {
             {!showWorkspace && (
               <>
                 <DeliveryCards delivery={data.delivery} />
+                <PushCard />
                 <MutedCard />
               </>
             )}

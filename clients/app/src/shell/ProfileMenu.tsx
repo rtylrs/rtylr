@@ -29,6 +29,7 @@ import { useConfigStore } from '../shared/stores/configStore';
 import { useThemeStore } from '../shared/stores/themeStore';
 import { selectLanguage } from '../shared/services/i18next';
 import BusinessSwitcher from '../features/business-switcher/BusinessSwitcher';
+import { disablePushBeforeSignOut } from '../shared/notifications/push';
 
 /** Account settings: avatar, name and email. The portal's profile page. */
 const PROFILE_PATH = '/settings/account';
@@ -239,7 +240,9 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
         <button
           className="portal-signout"
           type="button"
-          onClick={() => {
+          onClick={async () => {
+            // While still signed in: this browser stops getting their pushes.
+            await disablePushBeforeSignOut();
             useBusinessStore.getState().reset();
             useConfigStore.getState().reset();
             logout();

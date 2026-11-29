@@ -179,3 +179,5 @@ hub/hub_notification_preferences.sql	internal/modules/notifications/sql/schema/h
 internal/modules/notifications/sql/migration_20261130_hub_notification_preferences.sql	internal/modules/notifications/sql/migration_20261130_hub_notification_preferences.sql
 hub/hub_notification_email.sql	internal/modules/notifications/sql/schema/hub/hub_notification_email.sql
 internal/modules/notifications/sql/migration_20261201_hub_notification_email.sql	internal/modules/notifications/sql/migration_20261201_hub_notification_email.sql
+hub/hub_notification_push.sql	internal/modules/notifications/sql/schema/hub/hub_notification_push.sql
+internal/modules/notifications/sql/migration_20261202_hub_notification_push.sql	internal/modules/notifications/sql/migration_20261202_hub_notification_push.sql

@@ -70,7 +70,7 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 		if err != nil {
 			return created, fmt.Errorf("notifications: check preferences: %w", err)
 		}
-		if !route.inApp && !route.email {
+		if !route.inApp && !route.email && !route.push {
 			continue
 		}
 
@@ -95,6 +95,8 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 			ShowInApp:    route.inApp,
 			EmailWanted:  route.email,
 			EmailDueAt:   route.emailDue,
+			PushWanted:   route.push,
+			PushDueAt:    route.pushDue,
 		})
 		if err != nil {
 			return created, fmt.Errorf("notifications: store notification: %w", err)

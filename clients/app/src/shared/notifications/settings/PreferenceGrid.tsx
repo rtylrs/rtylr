@@ -1,9 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type {
-  Channel,
-  Preference,
-  PreferenceChoice,
+import {
+  usePushConfig,
+  type Channel,
+  type Preference,
+  type PreferenceChoice,
 } from '../../hooks/queries/useNotificationPreferences';
 import { CHANNELS, NOTIFICATION_APPS, SOON_CHANNELS, eventKey } from './catalog';
 
@@ -54,6 +55,10 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
   disabled,
 }) => {
   const { t } = useTranslation();
+  const { data: push } = usePushConfig();
+  // Push is "Soon" until this server has Web Push keys.
+  const soon = (channel: Channel) =>
+    SOON_CHANNELS.has(channel) && !(channel === 'push' && push?.enabled);
   const lookup = (eventType: string, channel: Channel) =>
     preferences.find((p) => p.eventType === eventType && p.channel === channel);
   const shown = NOTIFICATION_APPS.filter((group) => !apps || apps.includes(group.app));
@@ -66,7 +71,7 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
           {CHANNELS.map((channel) => (
             <th scope="col" key={channel}>
               {t(`notifications.settings.channels.${channel}`)}
-              {SOON_CHANNELS.has(channel) && (
+              {soon(channel) && (
                 <span className="notif-soon">{t('notifications.settings.soon')}</span>
               )}
             </th>
@@ -97,7 +102,7 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
                     <td key={channel}>
                       <PreferenceSwitch
                         checked={pref?.enabled ?? false}
-                        soon={SOON_CHANNELS.has(channel)}
+                        soon={soon(channel)}
                         disabled={disabled || !pref}
                         label={t('notifications.settings.switchLabel', {
                           event: label,

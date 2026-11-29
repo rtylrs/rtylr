@@ -13,12 +13,8 @@ import (
 //
 // Anonymous at the middleware level because browsers cannot set an
 // Authorization header on WebSocket handshakes. Bearer tokens are no longer
-// accepted in query parameters, so clients authenticate with a one-time ticket.
-//
-// TODO: this module has no /dash/ws-ticket issuer yet (workspaces serves
-// /flow/ws-ticket and pos_orders serves /pos/ws-ticket), so dashboard browsers
-// currently have no supported way to obtain a ticket and /dash/ws rejects
-// them. Add the exchange and migrate the dashboard client.
+// accepted in query parameters, so clients authenticate with a one-time ticket
+// from POST /dash/ws-ticket (IssueDashWSTicket).
 // ServeDashWS upgrades the HTTP request to a WebSocket and hands it off
 // to the global wsbus hub. Clients subscribe to user:{id} topics to
 // receive real-time notification invalidation hints.

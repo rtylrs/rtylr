@@ -113,6 +113,18 @@
       "to": "to",
       "on": "On"
     },
+    "push": {
+      "title": "Notifications on this device",
+      "description": "A banner on this computer or phone when something needs you and RTYLR isn’t open in front of you. Each device is turned on separately.",
+      "on": "On for this browser",
+      "off": "Off for this browser",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "blocked": "This browser blocks notifications from RTYLR. Allow them in the site settings (the lock icon beside the address), then come back.",
+      "unsupported": "This browser can’t show notifications from websites.",
+      "iosTab": "On iPhone and iPad, add RTYLR to your Home Screen (Share › Add to Home Screen) and open it from there to turn these on.",
+      "failed": "Couldn’t turn on notifications for this device. Try again."
+    },
     "days": {
       "sun": "Sunday",
       "sunShort": "S",

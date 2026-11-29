@@ -63,6 +63,7 @@ vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
     refetch: vi.fn(),
   }),
   useUpdateNotificationPreferences: () => ({ mutate: vi.fn() }),
+  usePushConfig: () => ({ data: { enabled: false, publicKey: '' } }),
 }));
 const notificationsLink = { name: 'flow.settings.notifications.openAll' };
 

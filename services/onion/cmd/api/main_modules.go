@@ -235,7 +235,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	notificationScopes := scopes.NewReader(dbclient.Pool())
 	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).
 		WithMembers(notificationScopes).
-		WithActorNames(notificationActorNames(notificationScopes))
+		WithActorNames(notificationActorNames(notificationScopes)).
+		WithPushFromEnv(ctx)
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))

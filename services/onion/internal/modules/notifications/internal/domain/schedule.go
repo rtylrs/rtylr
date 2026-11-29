@@ -68,6 +68,15 @@ func (d DeliverySettings) QuietUntil(t time.Time) time.Time {
 	return t
 }
 
+// PushGrace is how long a push waits, so something seen in an open Portal
+// does not also buzz the phone.
+const PushGrace = time.Minute
+
+// PushDue is when a push for something that happened at t may go out.
+func (d DeliverySettings) PushDue(t time.Time) time.Time {
+	return d.QuietUntil(t.Add(PushGrace))
+}
+
 // InstantEmailDue is when an instant email for something that happened at t
 // may go out: after the grace period, and not during quiet hours.
 func (d DeliverySettings) InstantEmailDue(t time.Time) time.Time {
@@ -122,4 +131,12 @@ type Unsubscribe struct {
 	BusinessID int64
 	UserID     int64
 	EventType  string
+}
+
+// PushSubscription is one browser or installed app a person gets pushes on.
+type PushSubscription struct {
+	ID       int64
+	Endpoint string
+	P256dh   string
+	Auth     string
 }

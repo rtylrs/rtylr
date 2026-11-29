@@ -299,3 +299,38 @@ model UpdateNotificationProfileRequest {
 model UpdateNotificationProfileResponse {
   message: string;
 }
+
+model GetPushConfigRequest {}
+
+model GetPushConfigResponse {
+  /** This server sends pushes. When false, the Push column stays "Soon". */
+  enabled: boolean;
+
+  /** The VAPID public key browsers subscribe with; empty when push is off. */
+  public_key: string;
+}
+
+model RegisterPushSubscriptionRequest {
+  /** The push service URL the browser gave; it must be a known push service. */
+  @Onkt.required
+  endpoint: string;
+
+  @Onkt.required
+  p256dh: string;
+
+  @Onkt.required
+  auth: string;
+}
+
+model RegisterPushSubscriptionResponse {
+  message: string;
+}
+
+model RemovePushSubscriptionRequest {
+  @Onkt.required
+  endpoint: string;
+}
+
+model RemovePushSubscriptionResponse {
+  message: string;
+}
