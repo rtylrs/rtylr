@@ -244,7 +244,7 @@ func countType(events []wsbus.Event, eventType string) int {
 func assignmentNotification(ctx context.Context, t *testing.T, svc *Service, userID, taskID int64) (domain.Notification, bool) {
 	t.Helper()
 
-	notifs, _, err := svc.ListNotifications(ctx, userID, 100, 0)
+	notifs, _, err := svc.ListNotifications(ctx, cacheTestBusiness, userID, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications(%d): %v", userID, err)
 	}
@@ -266,6 +266,7 @@ func TestUpdateTaskReassignmentPublishesToBothUserTopics(t *testing.T) {
 	initCache(t)
 	ctx := startHub(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "reassigned work", cacheTestUserA)
 
@@ -313,6 +314,7 @@ func TestUpdateTaskWithoutReassignmentPublishesToNoUserTopic(t *testing.T) {
 	initCache(t)
 	ctx := startHub(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "before rename", cacheTestUserA)
 
@@ -346,6 +348,7 @@ func TestUpdateTaskReassignmentNotifiesTheNewAssignee(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := initCache(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "needs an owner", cacheTestUserA)
 
@@ -389,6 +392,7 @@ func TestUpdateTaskSelfAssignmentSkipsTheNotification(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := initCache(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "self assigned", cacheTestUserB)
 

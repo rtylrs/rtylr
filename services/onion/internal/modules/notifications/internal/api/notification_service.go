@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/notifications/internal/application"
+	"github.com/voxire/onion/internal/modules/notifications/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/cursor"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
@@ -45,8 +46,9 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 		payloads = append(payloads, &hubnotificationv1.Notification{
 			Id:        n.ID,
 			Title:     n.Title,
-			Body:      n.Body,
+			Body:      displayBody(n),
 			Type:      n.Type,
+			App:       n.App,
 			Read:      n.IsRead,
 			Link:      n.Link,
 			CreatedAt: n.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
@@ -123,4 +125,14 @@ func (a *NotificationAPI) MarkNotificationsRead(ctx context.Context, req *hubnot
 	}
 
 	return &hubnotificationv1.MarkNotificationsReadResponse{Message: "Notifications marked as read"}, nil
+}
+
+// displayBody is the second line the bell shows. Rows written by apps often
+// carry no body (an assignment says only "Assigned to you"), so the subject
+// title stands in and the reader can see which task or record it is about.
+func displayBody(n domain.Notification) string {
+	if n.Body != "" {
+		return n.Body
+	}
+	return n.SubjectTitle
 }

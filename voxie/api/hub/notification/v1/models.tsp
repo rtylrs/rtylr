@@ -16,6 +16,9 @@ model Notification {
   /** info, warning, success, error */
   type: string;
 
+  /** The app the notification came from, for example flow; hub for platform notices. */
+  app: string;
+
   read: boolean;
 
   /** When the record was created. */

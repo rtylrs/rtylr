@@ -1,0 +1,76 @@
+package testsupport
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
+	"github.com/voxire/onion/internal/modules/notifications"
+	"github.com/voxire/onion/internal/modules/organization/scopes"
+)
+
+// NotificationStore backs Flow's inbox with the real shared notification
+// store, so integration tests exercise the same rows production writes.
+type NotificationStore struct{ module *notifications.Module }
+
+func NewNotificationStore(db *sql.DB) NotificationStore {
+	return NotificationStore{module: notifications.NewModule(context.Background(), db).WithMembers(scopes.NewReader(db))}
+}
+
+func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotificationInput, eventType, link string) error {
+	event := notifications.Event{
+		BusinessID:   input.BusinessID,
+		App:          "flow",
+		EventType:    eventType,
+		Type:         input.Type,
+		SubjectTitle: input.TaskTitle,
+		ContextLabel: input.Project,
+		ContextColor: input.ProjectColor,
+		Title:        input.Title,
+		Body:         input.Description,
+		Link:         link,
+		Recipients:   []int64{input.UserID},
+	}
+	if input.ActorID != nil {
+		event.ActorID = *input.ActorID
+	}
+	if input.TaskID != nil {
+		event.SubjectType = "task"
+		event.SubjectID = *input.TaskID
+	}
+	_, err := s.module.Notify(ctx, event)
+	return err
+}
+
+func (s NotificationStore) List(ctx context.Context, businessID, userID, limit, offset int64) ([]domain.Notification, int64, error) {
+	rows, total, err := s.module.ListApp(ctx, businessID, userID, "flow", int32(limit), int32(offset)) // #nosec G115 -- test limits are small constants.
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]domain.Notification, 0, len(rows))
+	for _, row := range rows {
+		n := domain.Notification{
+			ID: row.ID, UserID: userID, Type: row.Type, Title: row.Title, Description: row.Body,
+			TaskTitle: row.SubjectTitle, Project: row.ContextLabel, ProjectColor: row.ContextColor,
+			IsRead: row.IsRead, CreatedAt: row.CreatedAt,
+		}
+		if row.SubjectType == "task" {
+			taskID := row.SubjectID
+			n.TaskID = &taskID
+		}
+		if row.ActorID > 0 {
+			actorID := row.ActorID
+			n.ActorID = &actorID
+		}
+		out = append(out, n)
+	}
+	return out, total, nil
+}
+
+func (s NotificationStore) MarkRead(ctx context.Context, businessID, userID, id int64) error {
+	return s.module.MarkRead(ctx, businessID, userID, id)
+}
+
+func (s NotificationStore) MarkAllRead(ctx context.Context, businessID, userID int64) error {
+	return s.module.MarkAllAppRead(ctx, businessID, userID, "flow")
+}

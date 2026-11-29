@@ -33,8 +33,7 @@ const (
 	// carrying no extra information.
 	taskUpdatedEvent = "task.updated"
 
-	// assignedNotification is the flow_notifications.type enum value for "this
-	// task is yours now".
+	// assignedNotification is the Flow inbox type for "this task is yours now".
 	assignedNotification = "assigned"
 
 	// assignedNotificationTitle is the headline stored on the inbox row. The
@@ -84,6 +83,10 @@ func assigneeID(id *int64) int64 {
 
 type Service struct {
 	repo repository
+
+	// notifications is the shared inbox store. Nil until the module is wired,
+	// in which case creating or reading Flow notifications returns an error.
+	notifications NotificationStore
 
 	workdayRoster  WorkdayRosterSource
 	workdayLines   WorkDayLineStore
@@ -331,7 +334,6 @@ type repository interface {
 	CreateLabelV2(ctx context.Context, businessID int64, name, color string) (int64, error)
 	CreateMilestone(ctx context.Context, input domain.MilestoneInput) (int64, error)
 	CreateMilestoneV2(ctx context.Context, input domain.MilestoneInput) (int64, error)
-	CreateNotification(ctx context.Context, input domain.CreateNotificationInput) error
 	CreatePersonalWorkspace(ctx context.Context, userID, businessID int64) (int64, error)
 	CreateProject(ctx context.Context, input domain.ProjectInput) (int64, error)
 	CreateStatus(ctx context.Context, businessID, createdBy int64, in domain.StatusInput) (domain.Status, error)
@@ -401,6 +403,7 @@ type repository interface {
 	GetTeamWorkload(ctx context.Context, workspaceID, limit, offset int64) ([]domain.TeamMemberWorkload, int64, error)
 	GetTimeLogTaskID(ctx context.Context, id int64) (int64, error)
 	GetTimeLogsByTask(ctx context.Context, taskID int64) ([]domain.TimeLog, error)
+	FillNotificationActors(ctx context.Context, businessID int64, notifications []domain.Notification) error
 	GetUserSettings(ctx context.Context, userID int64) (domain.UserSettings, error)
 	GetUserWorkspaceRole(ctx context.Context, workspaceID, userID int64) (string, error)
 	GetWorkDay(ctx context.Context, businessID, employeeID int64, date string) (domain.WorkDay, bool, error)
@@ -417,7 +420,6 @@ type repository interface {
 	ListLabelsV2(ctx context.Context, businessID, limit, offset int64) ([]domain.Label, int64, error)
 	ListMilestones(ctx context.Context, workspaceID int64, projectID *int64, limit, offset int64) ([]domain.Milestone, int64, error)
 	ListMilestonesV2(ctx context.Context, businessID int64, projectID *int64, callerID int64, includeAll bool, limit, offset int64) ([]domain.Milestone, int64, error)
-	ListNotifications(ctx context.Context, userID, limit, offset int64) ([]domain.Notification, int64, error)
 	ListProjectMembers(ctx context.Context, projectID, limit, offset int64) ([]domain.ProjectMember, int64, error)
 	ListProjectsV2(ctx context.Context, businessID, callerID int64, includeAll bool, managedUserIDs []int64, status, visibility, q string, limit, offset int64) ([]domain.Project, int64, error)
 	ListPublicProjectsByOwnerV2(
@@ -442,8 +444,6 @@ type repository interface {
 	LogActivity(ctx context.Context, taskID, userID int64, action, oldValue, newValue string) error
 	LookupUserByEmail(ctx context.Context, email string) (int64, bool, error)
 	LookupUserByUsername(ctx context.Context, username string, businessID int64) (int64, bool, error)
-	MarkAllNotificationsRead(ctx context.Context, userID int64) error
-	MarkNotificationRead(ctx context.Context, id, userID int64) error
 	MoveProject(ctx context.Context, input domain.MoveProjectInput) error
 	MoveTaskToColumn(ctx context.Context, taskID, columnID, actorID int64) error
 	MoveTaskToColumnOrdered(ctx context.Context, taskID, columnID, actorID int64, orderedTaskIDs []int64) error

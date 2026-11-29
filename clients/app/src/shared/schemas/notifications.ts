@@ -6,7 +6,9 @@ const notifTypeEnum = z.enum(['info', 'success', 'warning', 'error']);
 export const notificationSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
   title: z.string(),
-  body: z.string(),
+  // `body` is omitempty too. One notification without it used to fail the
+  // whole page's parse and leave the bell empty.
+  body: z.string().default(''),
   app: appEnum.catch('dash'),
   type: notifTypeEnum.catch('info'),
   // The backend writes `read` with `omitempty`, so an unread notification

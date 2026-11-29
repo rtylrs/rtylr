@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"time"
 
 	moduleinfra "github.com/voxire/onion/internal/modules/notifications/internal/infrastructure"
 
@@ -44,6 +45,110 @@ func (m *Module) CreateNotification(ctx context.Context, input NotificationInput
 		Type:       input.Type,
 		Link:       input.Link,
 	})
+}
+
+// Event is something an app wants people to hear about. The app names the
+// candidate recipients; Notify drops the actor and anyone no longer active in
+// the business, and stores at most one row per recipient per DedupeKey.
+type Event struct {
+	BusinessID   int64
+	App          string
+	EventType    string
+	Type         string
+	ActorID      int64
+	SubjectType  string
+	SubjectID    int64
+	SubjectTitle string
+	ContextLabel string
+	ContextColor string
+	Title        string
+	Body         string
+	Link         string
+	DedupeKey    string
+	Recipients   []int64
+}
+
+// Stored is one recipient's copy of an event, as an app's own inbox shows it.
+type Stored struct {
+	ID           int64
+	EventType    string
+	Type         string
+	Title        string
+	Body         string
+	ActorID      int64
+	SubjectType  string
+	SubjectID    int64
+	SubjectTitle string
+	ContextLabel string
+	ContextColor string
+	Link         string
+	IsRead       bool
+	CreatedAt    time.Time
+}
+
+type MemberDirectory = application.MemberDirectory
+
+// WithMembers supplies the business owner and membership lookups Notify needs.
+func (m *Module) WithMembers(members MemberDirectory) *Module {
+	m.service.SetMemberDirectory(members)
+	return m
+}
+
+func (m *Module) Notify(ctx context.Context, event Event) (int, error) {
+	return m.service.Notify(ctx, domain.Event{
+		BusinessID:   event.BusinessID,
+		App:          event.App,
+		EventType:    event.EventType,
+		Type:         event.Type,
+		ActorID:      event.ActorID,
+		SubjectType:  event.SubjectType,
+		SubjectID:    event.SubjectID,
+		SubjectTitle: event.SubjectTitle,
+		ContextLabel: event.ContextLabel,
+		ContextColor: event.ContextColor,
+		Title:        event.Title,
+		Body:         event.Body,
+		Link:         event.Link,
+		DedupeKey:    event.DedupeKey,
+		Recipients:   event.Recipients,
+	})
+}
+
+// ListApp returns one app's notifications for the recipient, newest first,
+// with the total for pagination.
+func (m *Module) ListApp(ctx context.Context, businessID, userID int64, app string, limit, offset int32) ([]Stored, int64, error) {
+	rows, total, err := m.service.ListApp(ctx, businessID, userID, app, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Stored, 0, len(rows))
+	for _, n := range rows {
+		out = append(out, Stored{
+			ID:           n.ID,
+			EventType:    n.EventType,
+			Type:         n.Type,
+			Title:        n.Title,
+			Body:         n.Body,
+			ActorID:      n.ActorID,
+			SubjectType:  n.SubjectType,
+			SubjectID:    n.SubjectID,
+			SubjectTitle: n.SubjectTitle,
+			ContextLabel: n.ContextLabel,
+			ContextColor: n.ContextColor,
+			Link:         n.Link,
+			IsRead:       n.IsRead,
+			CreatedAt:    n.CreatedAt,
+		})
+	}
+	return out, total, nil
+}
+
+func (m *Module) MarkRead(ctx context.Context, businessID, userID, notificationID int64) error {
+	return m.service.MarkRead(ctx, businessID, userID, notificationID)
+}
+
+func (m *Module) MarkAllAppRead(ctx context.Context, businessID, userID int64, app string) error {
+	return m.service.MarkAllAppRead(ctx, businessID, userID, app)
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {

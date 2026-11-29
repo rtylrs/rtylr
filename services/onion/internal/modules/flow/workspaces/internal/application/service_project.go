@@ -311,6 +311,7 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 				title = input.Title
 			}
 			reassignment = &assigneeChange{
+				businessID:   input.BusinessID,
 				taskID:       input.ID,
 				workspaceID:  existing.WorkspaceID,
 				taskTitle:    title,

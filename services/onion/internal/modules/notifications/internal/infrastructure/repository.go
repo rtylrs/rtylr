@@ -51,23 +51,94 @@ func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, lim
 
 	notifications := make([]domain.Notification, 0, len(rows))
 	for _, row := range rows {
-		var n domain.Notification
-		n.ID = row.ID
-		n.OwnerID = row.OwnerID
-		n.BusinessID = row.BusinessID
-		n.UserID = row.UserID
-		n.Title = row.Title
-		n.Body = row.Body
-		n.Type = row.Type
-		n.IsRead = row.IsRead
-		n.Link = row.Link
-		if row.CreatedAt.Valid {
-			n.CreatedAt = row.CreatedAt.Time
-		}
-		notifications = append(notifications, n)
+		notifications = append(notifications, toDomain(sqlc.ListAppNotificationsRow(row)))
 	}
 
 	return notifications, nil
+}
+
+// CreateEvent stores one recipient's copy of an event. It reports false when
+// that recipient already has a row with the same dedupe key.
+func (r *Repository) CreateEvent(ctx context.Context, n domain.Notification) (bool, error) {
+	result, err := r.queries.CreateEventNotification(ctx, sqlc.CreateEventNotificationParams{
+		OwnerID:      n.OwnerID,
+		BusinessID:   n.BusinessID,
+		UserID:       n.UserID,
+		App:          n.App,
+		EventType:    n.EventType,
+		Title:        n.Title,
+		Body:         sql.NullString{String: n.Body, Valid: n.Body != ""},
+		Type:         n.Type,
+		ActorID:      sql.NullInt64{Int64: n.ActorID, Valid: n.ActorID > 0},
+		SubjectType:  n.SubjectType,
+		SubjectID:    sql.NullInt64{Int64: n.SubjectID, Valid: n.SubjectID > 0},
+		SubjectTitle: n.SubjectTitle,
+		ContextLabel: n.ContextLabel,
+		ContextColor: n.ContextColor,
+		DedupeKey:    sql.NullString{String: n.DedupeKey, Valid: n.DedupeKey != ""},
+		Link:         sql.NullString{String: n.Link, Valid: n.Link != ""},
+	})
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	// MySQL reports 1 for an insert and 0 for an unchanged duplicate.
+	return affected == 1, nil
+}
+
+func (r *Repository) ListApp(ctx context.Context, businessID, userID int64, app string, limit, offset int32) ([]domain.Notification, int64, error) {
+	total, err := r.queries.CountAppNotifications(ctx, sqlc.CountAppNotificationsParams{BusinessID: businessID, UserID: userID, App: app})
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.queries.ListAppNotifications(ctx, sqlc.ListAppNotificationsParams{
+		BusinessID: businessID,
+		UserID:     userID,
+		App:        app,
+		Limit:      limit,
+		Offset:     offset,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	notifications := make([]domain.Notification, 0, len(rows))
+	for _, row := range rows {
+		notifications = append(notifications, toDomain(row))
+	}
+	return notifications, total, nil
+}
+
+func (r *Repository) MarkAllAppRead(ctx context.Context, businessID, userID int64, app string) error {
+	return r.queries.MarkAppNotificationsRead(ctx, sqlc.MarkAppNotificationsReadParams{BusinessID: businessID, UserID: userID, App: app})
+}
+
+func toDomain(row sqlc.ListAppNotificationsRow) domain.Notification {
+	n := domain.Notification{
+		ID:           row.ID,
+		OwnerID:      row.OwnerID,
+		BusinessID:   row.BusinessID,
+		UserID:       row.UserID,
+		App:          row.App,
+		EventType:    row.EventType,
+		Title:        row.Title,
+		Body:         row.Body,
+		Type:         row.Type,
+		ActorID:      row.ActorID.Int64,
+		SubjectType:  row.SubjectType,
+		SubjectID:    row.SubjectID.Int64,
+		SubjectTitle: row.SubjectTitle,
+		ContextLabel: row.ContextLabel,
+		ContextColor: row.ContextColor,
+		IsRead:       row.IsRead,
+		Link:         row.Link,
+	}
+	if row.CreatedAt.Valid {
+		n.CreatedAt = row.CreatedAt.Time
+	}
+	return n
 }
 
 func nullTime(value *time.Time) sql.NullTime {

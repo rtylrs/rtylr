@@ -201,6 +201,7 @@ func (s *Service) announceUnblocked(ctx context.Context, businessID, actorID int
 		s.notifyTaskRecipient(ctx, domain.Task{
 			ID:           task.ID,
 			OwnerID:      task.OwnerID,
+			BusinessID:   businessID,
 			WorkspaceID:  task.WorkspaceID,
 			Title:        task.Title,
 			ProjectName:  task.ProjectName,

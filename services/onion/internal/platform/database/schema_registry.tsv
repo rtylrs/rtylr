@@ -172,3 +172,5 @@ shared/zz_console_owner_provisioning.sql	internal/modules/organization/sql/schem
 internal/modules/finance/invoices/sql/migration_20261117_invoice_project.sql	internal/modules/finance/invoices/sql/migration_20261117_invoice_project.sql
 pager/pager.sql	internal/modules/pager/sql/schema/pager/pager.sql
 pager/pager_push.sql	internal/modules/pager/sql/schema/pager/pager_push.sql
+internal/modules/notifications/sql/migration_20261128_hub_notification_events.sql	internal/modules/notifications/sql/migration_20261128_hub_notification_events.sql
+internal/modules/notifications/sql/migration_20261128_flow_notifications_to_hub.sql	internal/modules/notifications/sql/migration_20261128_flow_notifications_to_hub.sql

@@ -8,7 +8,9 @@ import (
 	"github.com/voxire/onion/internal/modules/erp"
 	"github.com/voxire/onion/internal/modules/finance"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
+	workspaceadapters "github.com/voxire/onion/internal/modules/flow/workspaces/adapters"
 	identityadapter "github.com/voxire/onion/internal/modules/flow/workspaces/adapters/identity"
+	"github.com/voxire/onion/internal/modules/notifications"
 	"github.com/voxire/onion/internal/modules/pos"
 	posreferences "github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/store"
@@ -316,6 +318,7 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	hrPayrollModule.SetFinancePoster(journalModule.PayrollPoster())
 	workspacesModule := workspaces.NewModule(ctx, db).WithIdentityReaders(identityadapter.NewIdentityReader(scopes.NewReader(db)), scopes.NewReader(db).AccountByEmail, scopes.NewReader(db).BusinessUserByUsername)
 	workspacesModule.Service().SetLabourCostProvider(hrPayrollModule.LabourCostProvider())
+	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notifications.NewModule(ctx, db).WithMembers(scopes.NewReader(db))))
 	teamModule := team.NewModule(ctx, db)
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
 	businessModule := business.NewModule(ctx, db)
