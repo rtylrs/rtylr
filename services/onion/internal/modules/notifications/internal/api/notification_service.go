@@ -33,7 +33,7 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	page, err := a.Service.ListPage(ctx, businessID, device.User.UserID, req.GetLimit(), req.GetCursor())
+	page, err := a.Service.ListPage(ctx, businessID, device.User.UserID, req.GetApp(), req.GetLimit(), req.GetCursor())
 	if err != nil {
 		if errors.Is(err, cursor.ErrInvalid) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid cursor")
@@ -44,14 +44,24 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 	payloads := make([]*hubnotificationv1.Notification, 0, len(page.Notifications))
 	for _, n := range page.Notifications {
 		payloads = append(payloads, &hubnotificationv1.Notification{
-			Id:        n.ID,
-			Title:     n.Title,
-			Body:      displayBody(n),
-			Type:      n.Type,
-			App:       n.App,
-			Read:      n.IsRead,
-			Link:      n.Link,
-			CreatedAt: n.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+			Id:           n.ID,
+			Title:        n.Title,
+			Body:         displayBody(n),
+			Type:         n.Type,
+			App:          n.App,
+			Read:         n.IsRead,
+			Link:         n.Link,
+			CreatedAt:    n.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+			EventType:    n.EventType,
+			ActorId:      n.ActorID,
+			ActorName:    n.ActorName,
+			SubjectType:  n.SubjectType,
+			SubjectId:    n.SubjectID,
+			SubjectTitle: n.SubjectTitle,
+			ContextLabel: n.ContextLabel,
+			ContextColor: n.ContextColor,
+			NeedsAction:  n.NeedsAction,
+			Done:         n.ResolvedAt != nil,
 		})
 	}
 
@@ -97,6 +107,29 @@ func (a *NotificationAPI) MarkNotificationRead(ctx context.Context, req *hubnoti
 	}
 
 	return &hubnotificationv1.MarkNotificationReadResponse{Message: "Notification marked as read"}, nil
+}
+
+func (a *NotificationAPI) MarkNotificationDone(ctx context.Context, req *hubnotificationv1.MarkNotificationDoneRequest) (*hubnotificationv1.MarkNotificationDoneResponse, error) {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, device.User.BusinessID, device.User.UserID)
+	if bizErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
+	id := req.GetId()
+	if id <= 0 {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid notification id")
+	}
+
+	if err := a.Service.Resolve(ctx, businessID, device.User.UserID, id); err != nil {
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to mark notification as done")
+	}
+
+	return &hubnotificationv1.MarkNotificationDoneResponse{Message: "Notification marked as done"}, nil
 }
 
 func (a *NotificationAPI) MarkNotificationsRead(ctx context.Context, req *hubnotificationv1.MarkNotificationsReadRequest) (*hubnotificationv1.MarkNotificationsReadResponse, error) {

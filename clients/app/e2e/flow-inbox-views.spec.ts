@@ -134,10 +134,40 @@ test.describe('Flow - Inbox & Features Sweep', () => {
   });
 
   test('inbox renders notifications list', async ({ page }) => {
+    // The inbox list reads the shared hub list narrowed to Flow.
+    await page.route(
+      /localhost:9999\/hub\/notification\/v1\/notifications(\?.*)?$/,
+      (route: Route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            next_cursor: '',
+            notifications: FAKE_NOTIFICATIONS.map((notification) => ({
+              id: notification.id,
+              title: notification.title,
+              body: notification.description,
+              app: 'flow',
+              read: notification.read,
+              created_at: notification.timestamp,
+              event_type: 'flow.task.assigned',
+              actor_id: '7',
+              actor_name: 'Test Owner',
+              subject_type: 'task',
+              subject_id: notification.taskId,
+              subject_title: notification.taskTitle,
+              context_label: notification.project,
+              context_color: notification.projectColor,
+              needs_action: true,
+            })),
+          }),
+        })
+    );
     await page.goto(`${FLOW_URL}/inbox`);
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByText('Task assigned to you').first()).toBeVisible();
+    await expect(page.getByText('Test Owner assigned you').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Done' }).first()).toBeVisible();
   });
 
   test('my issues renders cross-project task list', async ({ page }) => {

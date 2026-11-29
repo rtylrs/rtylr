@@ -2,5 +2,42 @@
   "emptyAllCaughtUpTitle": "All caught up",
   "emptyNoUnreadDescription": "No unread notifications.",
   "emptyNoneDescription": "No notifications yet.",
-  "viewAll": "View all notifications"
+  "viewAll": "View all notifications",
+  "needsYou": "Needs you",
+  "updates": "Updates",
+  "done": "Done",
+  "markRead": "Mark as read",
+  "markAllRead": "Mark all as read",
+  "seeAll": "See all notifications",
+  "close": "Close",
+  "someone": "Someone",
+  "swipeRead": "Read",
+  "summary": "{{unread}} unread · {{waiting}} waiting for you",
+  "moreUpdates_one": "+ {{count}} more update",
+  "moreUpdates_other": "+ {{count}} more updates",
+  "loadFailedTitle": "Couldn’t load notifications",
+  "loadFailedDescription": "Check your connection and try again.",
+  "retry": "Try again",
+  "time": {
+    "justNow": "Just now",
+    "todayAt": "Today at {{time}}",
+    "yesterdayAt": "Yesterday at {{time}}"
+  },
+  "sentence": {
+    "assigned": "<actor>{{actor}}</actor> assigned you <subject>{{subject}}</subject>",
+    "assignedNoActor": "You were given <subject>{{subject}}</subject>",
+    "mentioned": "<actor>{{actor}}</actor> mentioned you in <subject>{{subject}}</subject>",
+    "commented": "<actor>{{actor}}</actor> commented on <subject>{{subject}}</subject>",
+    "status_changed": "<actor>{{actor}}</actor> moved <subject>{{subject}}</subject> to <status>{{status}}</status>",
+    "due_soon": "<subject>{{subject}}</subject> is due soon"
+  },
+  "status": {
+    "backlog": "Backlog",
+    "todo": "To do",
+    "in_progress": "In progress",
+    "in_review": "In review",
+    "done": "Done",
+    "cancelled": "Cancelled"
+  },
+  "loadMore": "Load more"
 }

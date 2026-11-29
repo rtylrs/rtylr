@@ -65,8 +65,26 @@ type Event struct {
 	Body         string
 	Link         string
 	DedupeKey    string
-	Recipients   []int64
+	// NeedsAction keeps the row under "Needs you" until the work is done.
+	NeedsAction bool
+	Recipients  []int64
 }
+
+// Resolution settles the open needs-action rows about one record once the app
+// sees the work done. UserID 0 means every recipient; an empty EventType
+// means every event type.
+type Resolution struct {
+	BusinessID  int64
+	App         string
+	SubjectType string
+	SubjectID   int64
+	UserID      int64
+	EventType   string
+}
+
+// ActorNames returns display names for users of a business; unknown users are
+// left out.
+type ActorNames = application.ActorNames
 
 // Stored is one recipient's copy of an event, as an app's own inbox shows it.
 type Stored struct {
@@ -94,6 +112,12 @@ func (m *Module) WithMembers(members MemberDirectory) *Module {
 	return m
 }
 
+// WithActorNames supplies the names the hub list shows for who did what.
+func (m *Module) WithActorNames(names ActorNames) *Module {
+	m.service.SetActorNames(names)
+	return m
+}
+
 func (m *Module) Notify(ctx context.Context, event Event) (int, error) {
 	return m.service.Notify(ctx, domain.Event{
 		BusinessID:   event.BusinessID,
@@ -110,7 +134,20 @@ func (m *Module) Notify(ctx context.Context, event Event) (int, error) {
 		Body:         event.Body,
 		Link:         event.Link,
 		DedupeKey:    event.DedupeKey,
+		NeedsAction:  event.NeedsAction,
 		Recipients:   event.Recipients,
+	})
+}
+
+// ResolveSubject marks the matching open needs-action rows done.
+func (m *Module) ResolveSubject(ctx context.Context, res Resolution) error {
+	return m.service.ResolveSubject(ctx, domain.Resolution{
+		BusinessID:  res.BusinessID,
+		App:         res.App,
+		SubjectType: res.SubjectType,
+		SubjectID:   res.SubjectID,
+		UserID:      res.UserID,
+		EventType:   res.EventType,
 	})
 }
 
@@ -145,6 +182,11 @@ func (m *Module) ListApp(ctx context.Context, businessID, userID int64, app stri
 
 func (m *Module) MarkRead(ctx context.Context, businessID, userID, notificationID int64) error {
 	return m.service.MarkRead(ctx, businessID, userID, notificationID)
+}
+
+// MarkDone is the recipient pressing Done on a needs-action notification.
+func (m *Module) MarkDone(ctx context.Context, businessID, userID, notificationID int64) error {
+	return m.service.Resolve(ctx, businessID, userID, notificationID)
 }
 
 func (m *Module) MarkAllAppRead(ctx context.Context, businessID, userID int64, app string) error {

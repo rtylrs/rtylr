@@ -80,6 +80,7 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 			ContextLabel: event.ContextLabel,
 			ContextColor: event.ContextColor,
 			DedupeKey:    event.DedupeKey,
+			NeedsAction:  event.NeedsAction,
 			Link:         event.Link,
 		})
 		if err != nil {

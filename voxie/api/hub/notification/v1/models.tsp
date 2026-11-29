@@ -25,6 +25,37 @@ model Notification {
   created_at: string;
 
   link: string;
+
+  /** What happened, for example flow.task.assigned; empty for older platform notices. */
+  event_type: string;
+
+  /** Who caused it; 0 for system notices. */
+  @encode(string)
+  actor_id: int64;
+
+  /** The actor's display name in this business; empty when unknown. */
+  actor_name: string;
+
+  /** The kind of record it is about, for example task; empty when none. */
+  subject_type: string;
+
+  @encode(string)
+  subject_id: int64;
+
+  /** The record's name when the event happened, for example the task title. */
+  subject_title: string;
+
+  /** Where the record lives, for example the project name. */
+  context_label: string;
+
+  /** A hex colour for the context, for example the project colour. */
+  context_color: string;
+
+  /** It asks the reader to do something; shown under "Needs you" until done. */
+  needs_action: boolean;
+
+  /** The needs-action work was handled, by the reader or in the app. */
+  done: boolean;
 }
 
 model ListNotificationsRequest {
@@ -35,6 +66,10 @@ model ListNotificationsRequest {
   /** Opaque continuation token from a previous response. */
   @query("cursor")
   cursor: string;
+
+  /** Only this app's notifications, for example flow. Empty lists every app. */
+  @query("app")
+  app?: string;
 }
 
 model ListNotificationsResponse {
@@ -65,5 +100,15 @@ model MarkNotificationsReadRequest {
 }
 
 model MarkNotificationsReadResponse {
+  message: string;
+}
+
+model MarkNotificationDoneRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model MarkNotificationDoneResponse {
   message: string;
 }

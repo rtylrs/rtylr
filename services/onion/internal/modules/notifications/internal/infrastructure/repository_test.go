@@ -97,3 +97,53 @@ func TestMarkAllReadOnlyTouchesTheActingBusiness(t *testing.T) {
 		t.Fatal("notification from another business was marked read")
 	}
 }
+
+// The Flow inbox reads the hub list filtered to its app; the bell reads all.
+// A row that needs action comes back with that flag and its done state.
+func TestListPageFiltersByAppAndCarriesNeedsAction(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	repo := infrastructure.NewRepository(db)
+
+	clear := func() {
+		_, _ = db.ExecContext(ctx, "DELETE FROM hub_notifications WHERE user_id = ?", notificationsUser)
+	}
+	clear()
+	t.Cleanup(clear)
+
+	for _, row := range []struct {
+		app         string
+		needsAction bool
+		resolved    bool
+	}{{"flow", true, false}, {"flow", true, true}, {"hub", false, false}} {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO hub_notifications (owner_id, business_id, user_id, app, title, needs_action, resolved_at)
+			 VALUES (?, ?, ?, ?, 'filter test', ?, IF(?, CURRENT_TIMESTAMP, NULL))`,
+			notificationsUser, notificationsBusinessA, notificationsUser, row.app, row.needsAction, row.resolved); err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+	}
+
+	all, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, "", 10, nil, nil)
+	if err != nil || len(all) != 3 {
+		t.Fatalf("unfiltered list = %d rows, %v; want 3", len(all), err)
+	}
+	flow, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, "flow", 10, nil, nil)
+	if err != nil || len(flow) != 2 {
+		t.Fatalf("flow list = %d rows, %v; want 2", len(flow), err)
+	}
+	open, done := 0, 0
+	for _, n := range flow {
+		if n.App != "flow" || !n.NeedsAction {
+			t.Errorf("flow list returned %+v", n)
+		}
+		if n.ResolvedAt == nil {
+			open++
+		} else {
+			done++
+		}
+	}
+	if open != 1 || done != 1 {
+		t.Errorf("open %d, done %d; want one of each", open, done)
+	}
+}

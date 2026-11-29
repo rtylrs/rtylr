@@ -261,3 +261,20 @@ type UserSettings struct {
 	EmailNotifications     bool
 	SidebarPreferencesJSON string
 }
+
+// NotificationEvent is what the shared store needs beyond the inbox row.
+type NotificationEvent struct {
+	EventType string
+	Link      string
+	// NeedsAction keeps the row under "Needs you" until the work is done.
+	NeedsAction bool
+}
+
+// NotificationResolution settles open needs-action rows about one task.
+// UserID 0 means every recipient; an empty EventType means every type.
+type NotificationResolution struct {
+	BusinessID int64
+	TaskID     int64
+	UserID     int64
+	EventType  string
+}

@@ -332,7 +332,11 @@ test.describe('Flow - Task Detail', () => {
       await expect(drawer.getByLabel(flow.taskDetail.taskTitle)).toHaveValue(
         FAKE_TASK_DETAIL.task.title
       );
-      const trigger = drawer.locator('.flow-due-date-trigger');
+      // The drawer has a start date and a due date picker; this test is about the due date.
+      const dueField = drawer
+        .locator('.flow-task-detail-field')
+        .filter({ has: page.getByText(flow.taskDetail.dueDate, { exact: true }) });
+      const trigger = dueField.locator('.flow-due-date-trigger');
       if (language === 'en') await expect(trigger).toContainText('Oct 9');
       await trigger.click();
       const picker = page.getByRole('dialog', { name: flow.taskDetail.dueDate, exact: true });
@@ -382,7 +386,9 @@ test.describe('Flow - Task Detail', () => {
       await picker.getByRole('button', { name: common.datePicker.tomorrow, exact: true }).click();
       await expect.poll(() => updates.at(-1)?.due_date).toBe('2026-10-03');
       await expect(picker).not.toBeVisible();
-      await drawer.getByRole('button', { name: common.datePicker.clearDate, exact: true }).click();
+      await dueField
+        .getByRole('button', { name: common.datePicker.clearDate, exact: true })
+        .click();
       await expect.poll(() => updates.at(-1)?.due_date).toBe('');
       await expect(trigger).toContainText(common.datePicker.setDate);
       await trigger.click();

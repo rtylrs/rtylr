@@ -2,5 +2,46 @@
   "emptyAllCaughtUpTitle": "لا يوجد جديد",
   "emptyNoUnreadDescription": "لا توجد إشعارات غير مقروءة.",
   "emptyNoneDescription": "لا توجد إشعارات بعد.",
-  "viewAll": "عرض جميع الإشعارات"
+  "viewAll": "عرض جميع الإشعارات",
+  "needsYou": "بانتظارك",
+  "updates": "التحديثات",
+  "done": "تم",
+  "markRead": "تحديد كمقروء",
+  "markAllRead": "تحديد الكل كمقروء",
+  "seeAll": "عرض كل الإشعارات",
+  "close": "إغلاق",
+  "someone": "شخص ما",
+  "swipeRead": "مقروء",
+  "summary": "{{unread}} غير مقروءة · {{waiting}} بانتظارك",
+  "moreUpdates_zero": "+ {{count}} تحديث آخر",
+  "moreUpdates_one": "+ تحديث آخر",
+  "moreUpdates_two": "+ تحديثان آخران",
+  "moreUpdates_few": "+ {{count}} تحديثات أخرى",
+  "moreUpdates_many": "+ {{count}} تحديثًا آخر",
+  "moreUpdates_other": "+ {{count}} تحديث آخر",
+  "loadFailedTitle": "تعذّر تحميل الإشعارات",
+  "loadFailedDescription": "تحقّق من الاتصال ثم أعد المحاولة.",
+  "retry": "إعادة المحاولة",
+  "time": {
+    "justNow": "الآن",
+    "todayAt": "اليوم {{time}}",
+    "yesterdayAt": "أمس {{time}}"
+  },
+  "sentence": {
+    "assigned": "مهمة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "assignedNoActor": "مهمة مسندة إليك: <subject>{{subject}}</subject>",
+    "mentioned": "إشارة إليك من <actor>{{actor}}</actor> في <subject>{{subject}}</subject>",
+    "commented": "تعليق جديد من <actor>{{actor}}</actor> على <subject>{{subject}}</subject>",
+    "status_changed": "نُقلت <subject>{{subject}}</subject> إلى <status>{{status}}</status> بواسطة <actor>{{actor}}</actor>",
+    "due_soon": "موعد <subject>{{subject}}</subject> قريب"
+  },
+  "status": {
+    "backlog": "قائمة الانتظار",
+    "todo": "للتنفيذ",
+    "in_progress": "قيد التنفيذ",
+    "in_review": "قيد المراجعة",
+    "done": "تم",
+    "cancelled": "ملغاة"
+  },
+  "loadMore": "عرض المزيد"
 }

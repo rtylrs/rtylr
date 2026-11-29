@@ -2,8 +2,9 @@ import path from 'node:path';
 import i18next from 'i18next';
 import { initTestI18nFrom } from '../../../test/i18nTestInstance';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import type { Notification } from '../../shared/schemas/notifications';
 
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
@@ -13,17 +14,6 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
 }));
 
-type Notification = {
-  id: string;
-  read: boolean;
-  type: 'info' | 'success' | 'warning' | 'error';
-  title: string;
-  body: string;
-  app: string;
-  createdAt: string;
-  link?: string;
-};
-
 const makeNotification = (overrides: Partial<Notification>): Notification => ({
   id: '1',
   read: false,
@@ -32,14 +22,58 @@ const makeNotification = (overrides: Partial<Notification>): Notification => ({
   body: 'You have a new order',
   app: 'pos',
   createdAt: new Date().toISOString(),
+  eventType: '',
+  actorName: '',
+  subjectType: '',
+  subjectTitle: '',
+  contextLabel: '',
+  contextColor: '',
+  needsAction: false,
+  done: false,
   ...overrides,
 });
 
+const assignment = (overrides: Partial<Notification> = {}) =>
+  makeNotification({
+    id: '10',
+    app: 'flow',
+    title: 'Assigned to you',
+    body: 'Order winter stock',
+    eventType: 'flow.task.assigned',
+    actorId: '7',
+    actorName: 'Rana Haddad',
+    subjectType: 'task',
+    subjectId: '41',
+    subjectTitle: 'Order winter stock',
+    contextLabel: 'Storefront',
+    needsAction: true,
+    link: '/flow/task/41',
+    ...overrides,
+  });
+
+const comment = (id: string, body: string, overrides: Partial<Notification> = {}) =>
+  makeNotification({
+    id,
+    app: 'flow',
+    title: 'New comment on your task',
+    body,
+    eventType: 'flow.task.commented',
+    actorId: '7',
+    actorName: 'Rana Haddad',
+    subjectType: 'task',
+    subjectId: '42',
+    subjectTitle: 'Update the opening hours',
+    ...overrides,
+  });
+
 const navigateMock = vi.hoisted(() => vi.fn());
 const markReadMock = vi.hoisted(() => vi.fn());
+const markManyReadMock = vi.hoisted(() => vi.fn());
+const markDoneMock = vi.hoisted(() => vi.fn());
 const notificationsData = vi.hoisted(() => ({
   pages: undefined as { pages: { notifications: Notification[] }[] } | undefined,
   isLoading: false,
+  isError: false,
   refetch: vi.fn(),
 }));
 
@@ -52,12 +86,15 @@ vi.mock('../../shared/hooks/queries/useNotifications', () => ({
   useNotificationPages: () => ({
     data: notificationsData.pages,
     isLoading: notificationsData.isLoading,
+    isError: notificationsData.isError,
     fetchNextPage: vi.fn(),
     hasNextPage: false,
     isFetchingNextPage: false,
     refetch: notificationsData.refetch,
   }),
   useMarkNotificationRead: () => ({ mutate: markReadMock }),
+  useMarkNotificationsRead: () => ({ mutate: markManyReadMock }),
+  useMarkNotificationDone: () => ({ mutate: markDoneMock }),
   useMarkAllNotificationsRead: () => ({ mutate: vi.fn() }),
 }));
 
@@ -69,7 +106,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   notificationsData.pages = undefined;
   notificationsData.isLoading = false;
+  notificationsData.isError = false;
 });
+
+const section = (name: string) =>
+  screen.getByRole('heading', { name: new RegExp(`^${name}`) }).closest('section') as HTMLElement;
 
 describe('notification link safety', () => {
   it('accepts an absolute Dash URL and keeps its internal path', () => {
@@ -86,76 +127,76 @@ describe('notification link safety', () => {
   });
 });
 
-describe('Notifications empty state', () => {
-  it('shows the all-caught-up empty state with a refresh action on the "all" tab', () => {
+describe('Notifications', () => {
+  it('shows the all-caught-up empty state with a refresh action', () => {
+    setPages([]);
     render(<Notifications />);
 
     expect(screen.getByText(i18next.t('notifications.emptyAllCaughtUpTitle'))).toBeInTheDocument();
-    expect(screen.getByText(i18next.t('notifications.emptyNoneDescription'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: i18next.t('common.refresh') })).toBeInTheDocument();
-  });
-
-  it('refetches notifications when the refresh action is clicked on the "all" tab', () => {
-    render(<Notifications />);
-
     fireEvent.click(screen.getByRole('button', { name: i18next.t('common.refresh') }));
-
     expect(notificationsData.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a "view all" action instead of refresh on the "unread" tab when everything is read', () => {
-    setPages([makeNotification({ read: true })]);
+  it('says loading failed instead of claiming there is nothing', () => {
+    notificationsData.isError = true;
     render(<Notifications />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unread' }));
-
-    expect(screen.getByText(i18next.t('notifications.emptyAllCaughtUpTitle'))).toBeInTheDocument();
-    expect(
-      screen.getByText(i18next.t('notifications.emptyNoUnreadDescription'))
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: i18next.t('notifications.viewAll') })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: i18next.t('common.refresh') })
-    ).not.toBeInTheDocument();
-  });
-
-  it('switches back to the "all" tab when "view all" is clicked from the unread empty state', () => {
-    setPages([makeNotification({ read: true, title: 'Read receipt' })]);
-    render(<Notifications />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Unread' }));
-    expect(
-      screen.getByText(i18next.t('notifications.emptyNoUnreadDescription'))
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: i18next.t('notifications.viewAll') }));
-
-    // Back on the "all" tab the read notification is shown instead of the empty state.
-    expect(
-      screen.queryByText(i18next.t('notifications.emptyNoUnreadDescription'))
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('Read receipt')).toBeInTheDocument();
-  });
-
-  it('does not show the empty state when there are notifications', () => {
-    setPages([makeNotification({ read: false })]);
-    render(<Notifications />);
-
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load notifications');
     expect(
       screen.queryByText(i18next.t('notifications.emptyAllCaughtUpTitle'))
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(notificationsData.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('marks a linked notification read and navigates to its internal Hub route', () => {
-    setPages([makeNotification({ link: '/team' })]);
+  it('puts work waiting for the reader first, as a sentence, with Done', () => {
+    setPages([comment('20', 'The winter hours start on the 15th.'), assignment()]);
     render(<Notifications />);
 
-    fireEvent.click(screen.getByText('New order'));
+    const needs = section('Needs you');
+    expect(
+      within(needs).getByText(
+        (_, el) => el?.textContent === 'Rana Haddad assigned you Order winter stock'
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(section('Updates')).getByText('The winter hours start on the 15th.')
+    ).toBeInTheDocument();
 
-    expect(markReadMock).toHaveBeenCalledWith('1');
-    expect(navigateMock).toHaveBeenCalledWith({ to: '/team' });
+    fireEvent.click(within(needs).getByRole('button', { name: 'Done' }));
+    expect(markDoneMock).toHaveBeenCalledWith('10');
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('lists a handled item under updates, not under Needs you', () => {
+    setPages([assignment({ done: true, read: true })]);
+    render(<Notifications />);
+
+    expect(screen.queryByRole('heading', { name: /^Needs you/ })).not.toBeInTheDocument();
+    expect(
+      within(section('Updates')).queryByRole('button', { name: 'Done' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('folds repeated updates on one task and marks them all read together', () => {
+    setPages([comment('21', 'Newest note'), comment('20', 'Older note')]);
+    render(<Notifications />);
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('+ 1 more update')).toBeInTheDocument();
+    expect(screen.queryByText('Older note')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(markManyReadMock).toHaveBeenCalledWith(['21', '20']);
+  });
+
+  it('marks a linked notification read and navigates to its internal route', () => {
+    setPages([assignment()]);
+    render(<Notifications />);
+
+    fireEvent.click(screen.getByText('Order winter stock'));
+    expect(markReadMock).toHaveBeenCalledWith('10');
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/flow/task/41' });
   });
 
   it('does not navigate to an unsafe notification scheme', () => {
@@ -163,7 +204,6 @@ describe('Notifications empty state', () => {
     render(<Notifications />);
 
     fireEvent.click(screen.getByText('New order'));
-
     expect(markReadMock).toHaveBeenCalledWith('1');
     expect(navigateMock).not.toHaveBeenCalled();
   });

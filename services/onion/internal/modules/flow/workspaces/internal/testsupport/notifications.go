@@ -17,18 +17,19 @@ func NewNotificationStore(db *sql.DB) NotificationStore {
 	return NotificationStore{module: notifications.NewModule(context.Background(), db).WithMembers(scopes.NewReader(db))}
 }
 
-func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotificationInput, eventType, link string) error {
+func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotificationInput, meta domain.NotificationEvent) error {
 	event := notifications.Event{
 		BusinessID:   input.BusinessID,
 		App:          "flow",
-		EventType:    eventType,
+		EventType:    meta.EventType,
+		NeedsAction:  meta.NeedsAction,
 		Type:         input.Type,
 		SubjectTitle: input.TaskTitle,
 		ContextLabel: input.Project,
 		ContextColor: input.ProjectColor,
 		Title:        input.Title,
 		Body:         input.Description,
-		Link:         link,
+		Link:         meta.Link,
 		Recipients:   []int64{input.UserID},
 	}
 	if input.ActorID != nil {
@@ -65,6 +66,13 @@ func (s NotificationStore) List(ctx context.Context, businessID, userID, limit, 
 		out = append(out, n)
 	}
 	return out, total, nil
+}
+
+func (s NotificationStore) Resolve(ctx context.Context, res domain.NotificationResolution) error {
+	return s.module.ResolveSubject(ctx, notifications.Resolution{
+		BusinessID: res.BusinessID, App: "flow", SubjectType: "task", SubjectID: res.TaskID,
+		UserID: res.UserID, EventType: res.EventType,
+	})
 }
 
 func (s NotificationStore) MarkRead(ctx context.Context, businessID, userID, id int64) error {

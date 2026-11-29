@@ -232,7 +232,10 @@ func initializeModules(ctx context.Context) *apiModules {
 	// The project dashboard asks Flow who may see a project rather than
 	// restating Flow's privacy rules.
 	flowInsightsModule.SetProjectAccess(workspacesModule)
-	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).WithMembers(scopes.NewReader(dbclient.Pool()))
+	notificationScopes := scopes.NewReader(dbclient.Pool())
+	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).
+		WithMembers(notificationScopes).
+		WithActorNames(notificationActorNames(notificationScopes))
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
@@ -858,5 +861,27 @@ func splitLeadName(full string) (first, last string) {
 		return parts[0], ""
 	default:
 		return parts[0], strings.Join(parts[1:], " ")
+	}
+}
+
+// notificationActorNames names who did what in the hub list from the member
+// directory, falling back to the email address the way Flow names people. It
+// lives here because notifications and organization already depend the other
+// way round.
+func notificationActorNames(reader *scopes.Reader) notifications.ActorNames {
+	return func(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error) {
+		users, err := reader.BusinessUsers(ctx, businessID, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		names := make(map[int64]string, len(users))
+		for _, u := range users {
+			if u.Name != "" {
+				names[u.ID] = u.Name
+			} else if u.Email != "" {
+				names[u.ID] = u.Email
+			}
+		}
+		return names, nil
 	}
 }

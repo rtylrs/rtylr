@@ -3,16 +3,18 @@ package domain
 import "time"
 
 type Notification struct {
-	ID           int64
-	OwnerID      int64
-	BusinessID   int64
-	UserID       int64
-	App          string
-	EventType    string
-	Title        string
-	Body         string
-	Type         string
-	ActorID      int64
+	ID         int64
+	OwnerID    int64
+	BusinessID int64
+	UserID     int64
+	App        string
+	EventType  string
+	Title      string
+	Body       string
+	Type       string
+	ActorID    int64
+	// ActorName is filled when listing, from the business's member names.
+	ActorName    string
 	SubjectType  string
 	SubjectID    int64
 	SubjectTitle string
@@ -20,8 +22,11 @@ type Notification struct {
 	ContextColor string
 	DedupeKey    string
 	IsRead       bool
-	Link         string
-	CreatedAt    time.Time
+	NeedsAction  bool
+	// ResolvedAt is when a needs-action row was handled; nil while it is open.
+	ResolvedAt *time.Time
+	Link       string
+	CreatedAt  time.Time
 }
 
 // Event is something that happened in an app that some people should hear
@@ -42,6 +47,20 @@ type Event struct {
 	Body         string
 	Link         string
 	// DedupeKey makes the event safe to retry: one row per recipient per key.
-	DedupeKey  string
-	Recipients []int64
+	DedupeKey string
+	// NeedsAction puts the row under "Needs you" until it is resolved.
+	NeedsAction bool
+	Recipients  []int64
+}
+
+// Resolution settles the open needs-action rows about one record, after the
+// app saw the work done. UserID 0 means every recipient; an empty EventType
+// means every event type.
+type Resolution struct {
+	BusinessID  int64
+	App         string
+	SubjectType string
+	SubjectID   int64
+	UserID      int64
+	EventType   string
 }

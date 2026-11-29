@@ -107,3 +107,50 @@ func TestMarkAllRead_ForwardsBusinessScope(t *testing.T) {
 			repo.markAllBusinessID, repo.markAllUserID)
 	}
 }
+
+func TestListNamesEachActorOnce(t *testing.T) {
+	var asked [][]int64
+	s := &Service{
+		repo: &mockRepo{list: []domain.Notification{{ID: 1, ActorID: 7}, {ID: 2, ActorID: 7}, {ID: 3}, {ID: 4, ActorID: 9}}},
+		actorNames: func(_ context.Context, businessID int64, ids []int64) (map[int64]string, error) {
+			if businessID != 41 {
+				t.Errorf("names asked for business %d, want 41", businessID)
+			}
+			asked = append(asked, ids)
+			return map[int64]string{7: "Rana Haddad"}, nil
+		},
+	}
+	got, err := s.List(context.Background(), 41, 1)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(asked) != 1 || len(asked[0]) != 2 {
+		t.Fatalf("names asked %v, want one call for actors 7 and 9", asked)
+	}
+	if got[0].ActorName != "Rana Haddad" || got[1].ActorName != "Rana Haddad" {
+		t.Errorf("actor 7 named %q and %q", got[0].ActorName, got[1].ActorName)
+	}
+	if got[2].ActorName != "" || got[3].ActorName != "" {
+		t.Errorf("a system row or an unknown actor got a name: %q, %q", got[2].ActorName, got[3].ActorName)
+	}
+}
+
+func TestListFailsWhenActorNamesFail(t *testing.T) {
+	boom := errors.New("directory down")
+	s := &Service{
+		repo: &mockRepo{list: []domain.Notification{{ID: 1, ActorID: 7}}},
+		actorNames: func(context.Context, int64, []int64) (map[int64]string, error) {
+			return nil, boom
+		},
+	}
+	if _, err := s.List(context.Background(), 42, 1); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the directory error", err)
+	}
+}
+
+func TestResolveSubjectNeedsASubject(t *testing.T) {
+	s := &Service{repo: &mockRepo{}}
+	if err := s.ResolveSubject(context.Background(), domain.Resolution{BusinessID: 1, App: "flow", SubjectType: "task"}); err == nil {
+		t.Fatal("want an error without a subject id")
+	}
+}
