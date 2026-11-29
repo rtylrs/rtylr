@@ -27,10 +27,11 @@ vi.mock('./useNotifications', () => ({
   useNotifications: () => ({ data: list.data }),
   useMarkAllNotificationsRead: () => ({ mutate: markAllMutate, isPending: false }),
 }));
+vi.mock('../../shared/lib/clients', () => ({ taskV2: { addComment: vi.fn() } }));
 const snoozeMock = vi.hoisted(() => vi.fn());
 const muteMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
-  tomorrowMorning: () => new Date('2026-12-01T09:00:00'),
+  useNotificationPreferences: () => ({ data: undefined }),
   useSnoozeNotification: () => ({ mutate: snoozeMock }),
   useMuteNotification: () => ({ mutate: muteMock }),
   useUnmute: () => ({ mutate: vi.fn() }),
@@ -52,6 +53,7 @@ vi.mock('../../../../shared/hooks/queries/useNotifications', () => ({
   useMarkNotificationRead: () => ({ mutate: markReadMutate }),
   useMarkNotificationsRead: () => ({ mutate: vi.fn() }),
   useMarkNotificationDone: () => ({ mutate: vi.fn() }),
+  useBulkNotifications: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import Inbox from './Inbox';

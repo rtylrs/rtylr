@@ -41,6 +41,21 @@ func at(day time.Time, value string) time.Time {
 	return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, day.Location())
 }
 
+// Paused reports whether email and push are paused at t.
+func (d DeliverySettings) Paused(t time.Time) bool {
+	return d.PausedUntil != nil && d.PausedUntil.After(t)
+}
+
+// HoldUntil returns when email and push may go out again at t: after a pause
+// and after the quiet window that covers its end. It returns t itself when
+// nothing holds them.
+func (d DeliverySettings) HoldUntil(t time.Time) time.Time {
+	if d.Paused(t) {
+		return d.QuietUntil(d.PausedUntil.UTC())
+	}
+	return d.QuietUntil(t)
+}
+
 // QuietUntil returns when the quiet window covering t ends, or t itself when
 // t is outside quiet hours. A window belongs to the day it starts on, so
 // "22:00 to 07:00, Monday to Friday" is quiet on Friday night into Saturday
@@ -74,13 +89,13 @@ const PushGrace = time.Minute
 
 // PushDue is when a push for something that happened at t may go out.
 func (d DeliverySettings) PushDue(t time.Time) time.Time {
-	return d.QuietUntil(t.Add(PushGrace))
+	return d.HoldUntil(t.Add(PushGrace))
 }
 
 // InstantEmailDue is when an instant email for something that happened at t
 // may go out: after the grace period, and not during quiet hours.
 func (d DeliverySettings) InstantEmailDue(t time.Time) time.Time {
-	return d.QuietUntil(t.Add(EmailGrace))
+	return d.HoldUntil(t.Add(EmailGrace))
 }
 
 // DigestDue reports whether the daily summary should go out at now, and the

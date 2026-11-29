@@ -102,3 +102,39 @@ func TestUnknownZoneFallsBackToUTC(t *testing.T) {
 		t.Errorf("location = %v, want UTC", s.Location())
 	}
 }
+
+func TestHoldUntilCoversAPauseAndTheQuietHoursAfterIt(t *testing.T) {
+	s := DefaultDeliverySettings()
+	s.Timezone = "Asia/Beirut"
+	s.QuietEnabled, s.QuietStart, s.QuietEnd, s.QuietDays = true, "20:00", "08:00", 127
+
+	at := beirut(t, "2026-12-01 15:00")
+	if got := s.HoldUntil(at); !got.Equal(at) {
+		t.Fatalf("nothing holds at 15:00, got %s", got)
+	}
+
+	// Paused until 21:00, which is inside quiet hours: held until 08:00.
+	end := beirut(t, "2026-12-01 21:00")
+	s.PausedUntil = &end
+	if got, want := s.HoldUntil(at), beirut(t, "2026-12-02 08:00"); !got.Equal(want) {
+		t.Fatalf("HoldUntil = %s, want %s", got, want)
+	}
+	if !s.Paused(at) || s.Paused(end) {
+		t.Fatal("Paused should hold before the end and not at it")
+	}
+
+	// Paused until 17:00: held until 17:00.
+	end = beirut(t, "2026-12-01 17:00")
+	s.PausedUntil = &end
+	if got := s.HoldUntil(at); !got.Equal(end) {
+		t.Fatalf("HoldUntil = %s, want %s", got, end)
+	}
+	// After the pause it is only quiet hours again.
+	later := beirut(t, "2026-12-01 18:00")
+	if got := s.HoldUntil(later); !got.Equal(later) {
+		t.Fatalf("an ended pause still holds: %s", got)
+	}
+	if got, want := s.PushDue(beirut(t, "2026-12-01 16:00")), end; !got.Equal(want) {
+		t.Fatalf("PushDue during a pause = %s, want %s", got, want)
+	}
+}

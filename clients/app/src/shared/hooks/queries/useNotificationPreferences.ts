@@ -35,6 +35,8 @@ export type NotificationPreferences = {
   workspace: Preference[];
   delivery: Delivery;
   canManageWorkspace: boolean;
+  /** When email and push resume; null when they are not paused. */
+  pausedUntil: Date | null;
 };
 
 export type MutedRecord = {
@@ -90,7 +92,14 @@ export const parsePreferences = (res: GetPreferencesResponse): NotificationPrefe
   workspace: (res.workspace ?? []).map(toPreference),
   delivery: toDelivery(res.delivery),
   canManageWorkspace: Boolean(res.canManageWorkspace),
+  pausedUntil: parsePausedUntil(res.delivery?.pausedUntil),
 });
+
+function parsePausedUntil(value: string | undefined): Date | null {
+  if (!value) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) || at.getTime() <= Date.now() ? null : at;
+}
 
 export const useNotificationPreferences = () =>
   useQuery({
@@ -238,14 +247,6 @@ export const useUnmute = () => {
   });
 };
 
-/** Tomorrow at 9:00 in the reader's own time. */
-export const tomorrowMorning = (now = new Date()): Date => {
-  const at = new Date(now);
-  at.setDate(at.getDate() + 1);
-  at.setHours(9, 0, 0, 0);
-  return at;
-};
-
 /**
  * Hides a notification until `until`, or brings it back now when `until` is
  * null. The row leaves every cached list straight away.
@@ -293,3 +294,26 @@ export const usePushConfig = () =>
     staleTime: 10 * 60_000,
     retry: false,
   });
+
+/**
+ * Pauses email and push until `until`, or resumes them with null. The bell
+ * keeps filling either way.
+ */
+export const usePauseNotifications = () => {
+  const qc = useQueryClient();
+  return useMutation<unknown, Error, Date | null, Snapshot>({
+    mutationFn: (until) =>
+      notificationClient.pauseNotifications({ until: until ? until.toISOString() : '' }),
+    onMutate: async (until) => {
+      await qc.cancelQueries({ queryKey: PREFERENCES_KEY });
+      const prev = qc.getQueryData<NotificationPreferences>(PREFERENCES_KEY);
+      if (prev)
+        qc.setQueryData<NotificationPreferences>(PREFERENCES_KEY, { ...prev, pausedUntil: until });
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(PREFERENCES_KEY, ctx.prev);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: PREFERENCES_KEY }),
+  });
+};

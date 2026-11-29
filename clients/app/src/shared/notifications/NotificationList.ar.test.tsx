@@ -29,10 +29,11 @@ const base: Notification = {
 
 const pages = vi.hoisted(() => ({ list: [] as Notification[] }));
 
+vi.mock('../../modules/flow/shared/lib/clients', () => ({ taskV2: { addComment: vi.fn() } }));
 const snoozeMock = vi.hoisted(() => vi.fn());
 const muteMock = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/queries/useNotificationPreferences', () => ({
-  tomorrowMorning: () => new Date('2026-12-01T09:00:00'),
+  useNotificationPreferences: () => ({ data: undefined }),
   useSnoozeNotification: () => ({ mutate: snoozeMock }),
   useMuteNotification: () => ({ mutate: muteMock }),
   useUnmute: () => ({ mutate: vi.fn() }),
@@ -51,6 +52,7 @@ vi.mock('../hooks/queries/useNotifications', () => ({
   useMarkNotificationRead: () => ({ mutate: vi.fn() }),
   useMarkNotificationsRead: () => ({ mutate: vi.fn() }),
   useMarkNotificationDone: () => ({ mutate: vi.fn() }),
+  useBulkNotifications: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import { NotificationList } from './NotificationList';

@@ -88,6 +88,7 @@ func (r *Repository) ListDigestTargets(ctx context.Context, limit, offset int32)
 		settings.EmailMode = domain.EmailDigest
 		settings.DigestTime = row.DigestTime
 		settings.Timezone = row.Timezone
+		settings.PausedUntil = timePtr(row.PausedUntil)
 		target := domain.DigestTarget{BusinessID: row.BusinessID, UserID: row.UserID, Settings: settings}
 		if row.LastDigestAt.Valid {
 			last := row.LastDigestAt.Time

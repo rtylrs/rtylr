@@ -28,7 +28,7 @@ import {
   NEAR_WHITE,
 } from '@voxire/utils';
 import { useThemeStore } from '../shared/stores/themeStore';
-import { PanelLeft, Search, Bell, Webhook, Plus, X } from 'lucide-react';
+import { PanelLeft, Search, Bell, BellOff, Webhook, Plus, X } from 'lucide-react';
 import { AutomationsIcon } from '@voxire/ui';
 import {
   CaretHostProvider,
@@ -47,6 +47,9 @@ import { useLiveNotifications, useTitleCount } from '../shared/notifications/liv
 import { useCommandPalette } from '../shared/stores/commandPaletteStore';
 import { useNotifications } from '../shared/hooks/queries/useNotifications';
 import { BellPanel } from '../shared/notifications/BellPanel';
+import { usePaused } from '../shared/notifications/PauseControl';
+import { useReaderZone } from '../shared/notifications/timeOptions';
+import { shortWhen } from '../shared/notifications/when';
 import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
 import { useOnboardingTour } from '../shared/hooks/useOnboardingTour';
 import CommandPalette from './command-palette/CommandPalette';
@@ -182,6 +185,8 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   useLiveNotifications(user?.id ? String(user.id) : undefined);
   const unreadCount = notifications.filter((notification) => !notification.read).length;
   useTitleCount(unreadCount);
+  const pausedUntil = usePaused();
+  const readerZone = useReaderZone();
   const bellRef = useRef<HTMLButtonElement>(null);
   const [bellOpen, setBellOpen] = useState(false);
   const closeBell = useCallback(() => setBellOpen(false), []);
@@ -370,10 +375,16 @@ export default function PortalShell({ children }: { children: ReactNode }) {
         }
         aria-haspopup="dialog"
         aria-expanded={bellOpen}
-        title={t('common.nav.notifications')}
+        title={
+          pausedUntil
+            ? t('notifications.pause.bellTitle', {
+                time: shortWhen(pausedUntil, readerZone, i18n.language),
+              })
+            : t('common.nav.notifications')
+        }
         onClick={() => setBellOpen((value) => !value)}
       >
-        <Bell size={18} />
+        {pausedUntil ? <BellOff size={18} /> : <Bell size={18} />}
         {unreadCount > 0 && (
           <span className="portal-notification-count" aria-hidden="true">
             {unreadCount > 99 ? '99+' : unreadCount}

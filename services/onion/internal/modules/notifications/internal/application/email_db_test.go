@@ -249,7 +249,7 @@ func TestEmailOnlyRowsStayOutOfTheBell(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.notify("flow.task.assigned", 15)
-	page, err := h.svc.ListPage(h.ctx, h.biz, prefOwner, "", 50, "")
+	page, err := h.svc.ListPage(h.ctx, h.biz, prefOwner, domain.ListFilter{}, 50, "")
 	if err != nil {
 		t.Fatal(err)
 	}

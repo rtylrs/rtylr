@@ -39,6 +39,20 @@ interface NotificationService {
     ...SnoozeNotificationRequest,
   ): SnoozeNotificationResponse;
 
+  /** Marks several notifications read, unread or done, or snoozes them. */
+  @post
+  @route("/notifications/bulk")
+  bulkNotifications(
+    ...BulkNotificationsRequest,
+  ): BulkNotificationsResponse;
+
+  /** Pauses the caller's email and push in this workspace, or resumes them. */
+  @put
+  @route("/pause")
+  pauseNotifications(
+    ...PauseNotificationsRequest,
+  ): PauseNotificationsResponse;
+
   /** Stops notifications about the record one of the caller's notifications is about. */
   @post
   @route("/notifications/{id}/mute")

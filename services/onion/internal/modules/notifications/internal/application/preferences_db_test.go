@@ -303,7 +303,7 @@ func TestSnoozeHidesUntilLaterAndComesBackUnread(t *testing.T) {
 		t.Fatalf("Snooze: %v", err)
 	}
 
-	page, err := svc.ListPage(ctx, business, prefOwner, "", 50, "")
+	page, err := svc.ListPage(ctx, business, prefOwner, domain.ListFilter{}, 50, "")
 	if err != nil {
 		t.Fatalf("ListPage: %v", err)
 	}
@@ -324,7 +324,7 @@ func TestSnoozeHidesUntilLaterAndComesBackUnread(t *testing.T) {
 	if err := svc.Snooze(ctx, business, prefOwner, rowID, nil, now); err != nil {
 		t.Fatalf("unsnooze: %v", err)
 	}
-	page, err = svc.ListPage(ctx, business, prefOwner, "", 50, "")
+	page, err = svc.ListPage(ctx, business, prefOwner, domain.ListFilter{}, 50, "")
 	if err != nil {
 		t.Fatalf("ListPage: %v", err)
 	}

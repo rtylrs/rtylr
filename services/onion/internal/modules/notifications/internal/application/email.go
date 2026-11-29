@@ -137,7 +137,7 @@ func (s *Service) sendInstant(ctx context.Context, store emailStore, group []dom
 	if settings.EmailMode == domain.EmailDigest {
 		return store.DropEmailDue(ctx, ids(group))
 	}
-	if until := settings.QuietUntil(now); until.After(now) {
+	if until := settings.HoldUntil(now); until.After(now) {
 		return store.DeferEmailDue(ctx, ids(group), until)
 	}
 	var live, done []domain.EmailRow
@@ -204,7 +204,8 @@ func (s *Service) SendDigests(ctx context.Context) error {
 
 func (s *Service) sendDigest(ctx context.Context, store emailStore, target domain.DigestTarget, now time.Time) error {
 	due, _ := target.Settings.DigestDue(now, target.LastDigest)
-	if !due {
+	// A paused person gets today's summary once the pause ends.
+	if !due || target.Settings.Paused(now) {
 		return nil
 	}
 	since := now.Add(-24 * time.Hour)

@@ -107,7 +107,36 @@ func (r *Repository) GetDeliverySettings(ctx context.Context, businessID, userID
 		QuietStart:   row.QuietStart,
 		QuietEnd:     row.QuietEnd,
 		QuietDays:    uint8(row.QuietDays), // #nosec G115 -- the column only holds 0-127, checked on save.
+		PausedUntil:  timePtr(row.PausedUntil),
 	}, nil
+}
+
+// SetPausedUntil pauses email and push until a time, or resumes them with
+// nil, and moves anything held for later than the new end up to it.
+func (r *Repository) SetPausedUntil(ctx context.Context, businessID, userID int64, until *time.Time, releaseAt time.Time) error {
+	return r.inTx(ctx, func(q *sqlc.Queries) error {
+		if err := q.SetPausedUntil(ctx, sqlc.SetPausedUntilParams{
+			BusinessID: businessID, UserID: userID, PausedUntil: nullTime(until),
+		}); err != nil {
+			return err
+		}
+		if err := q.ReleaseHeldEmail(ctx, sqlc.ReleaseHeldEmailParams{
+			Due: releaseAt, BusinessID: businessID, UserID: userID, HeldAfter: sql.NullTime{Time: releaseAt, Valid: true},
+		}); err != nil {
+			return err
+		}
+		return q.ReleaseHeldPush(ctx, sqlc.ReleaseHeldPushParams{
+			Due: releaseAt, BusinessID: businessID, UserID: userID, HeldAfter: sql.NullTime{Time: releaseAt, Valid: true},
+		})
+	})
+}
+
+func timePtr(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	v := t.Time.UTC()
+	return &v
 }
 
 func (r *Repository) SaveDeliverySettings(ctx context.Context, businessID, userID int64, s domain.DeliverySettings) error {

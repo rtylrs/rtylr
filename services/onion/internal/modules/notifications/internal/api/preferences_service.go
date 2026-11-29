@@ -172,14 +172,9 @@ func (a *NotificationAPI) SnoozeNotification(ctx context.Context, req *hubnotifi
 	if err != nil {
 		return nil, err
 	}
-	var until *time.Time
-	if raw := req.GetUntil(); raw != "" {
-		parsed, parseErr := time.Parse(time.RFC3339, raw)
-		if parseErr != nil {
-			return nil, onekiterrors.New(http.StatusBadRequest, "until must be an RFC 3339 time")
-		}
-		parsed = parsed.UTC()
-		until = &parsed
+	until, err := parseUntil(req.GetUntil())
+	if err != nil {
+		return nil, err
 	}
 	if err := a.Service.Snooze(ctx, c.businessID, c.user.UserID, req.GetId(), until, time.Now()); err != nil {
 		return nil, preferenceError(ctx, err, "snooze the notification")
@@ -210,11 +205,16 @@ func fromChoices(choices []*hubnotificationv1.PreferenceChoice) []domain.Prefere
 }
 
 func toDeliveryPayload(d domain.DeliverySettings) *hubnotificationv1.DeliverySettings {
-	return &hubnotificationv1.DeliverySettings{
+	out := &hubnotificationv1.DeliverySettings{
 		EmailMode: d.EmailMode, DigestTime: d.DigestTime, Timezone: d.Timezone,
 		QuietEnabled: d.QuietEnabled, QuietStart: d.QuietStart, QuietEnd: d.QuietEnd,
 		QuietDays: int32(d.QuietDays),
 	}
+	if d.Paused(time.Now()) {
+		paused := d.PausedUntil.UTC().Format(time.RFC3339)
+		out.PausedUntil = &paused
+	}
+	return out
 }
 
 func fromDeliveryPayload(d *hubnotificationv1.DeliverySettings) (domain.DeliverySettings, error) {

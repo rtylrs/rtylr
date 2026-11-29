@@ -148,7 +148,7 @@ func (s *Service) pushGroup(ctx context.Context, store pushStore, group []domain
 	if err != nil {
 		return err
 	}
-	if until := settings.QuietUntil(now); until.After(now) {
+	if until := settings.HoldUntil(now); until.After(now) {
 		return store.DeferPushDue(ctx, ids(group), until)
 	}
 	var live, done []domain.EmailRow
