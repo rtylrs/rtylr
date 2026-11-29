@@ -27,8 +27,15 @@ type Notification struct {
 	ResolvedAt *time.Time
 	// SnoozedUntil hides the row from lists until then.
 	SnoozedUntil *time.Time
-	Link         string
-	CreatedAt    time.Time
+	// ShowInApp is false when the person turned this event off in the app but
+	// still wants it by email; the row then exists only to be emailed.
+	ShowInApp bool
+	// EmailWanted marks a row for email; EmailDueAt is when an instant email
+	// may go out, and nil for the daily summary.
+	EmailWanted bool
+	EmailDueAt  *time.Time
+	Link        string
+	CreatedAt   time.Time
 }
 
 // Event is something that happened in an app that some people should hear

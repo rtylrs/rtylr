@@ -98,7 +98,7 @@
     },
     "email": {
       "title": "Rythme des e-mails",
-      "description": "S’applique dès que l’e-mail sera disponible.",
+      "description": "Les e-mails attendent cinq minutes et ne partent que si vous ne les avez pas vus dans RTYLR. Plusieurs arrivent en un seul.",
       "send": "Envoyer les e-mails",
       "sendHint": "Tout de suite, ou un résumé par jour",
       "instant": "Tout de suite",
@@ -108,7 +108,7 @@
     "timezone": "Votre fuseau horaire : {{zone}}",
     "quiet": {
       "title": "Heures calmes",
-      "description": "Ni e-mail ni push pendant ces heures. La cloche continue de se remplir en silence.",
+      "description": "Ni e-mail ni push pendant ces heures. Les e-mails attendent la fin ; la cloche continue de se remplir en silence.",
       "from": "De",
       "to": "à",
       "on": "Les jours"

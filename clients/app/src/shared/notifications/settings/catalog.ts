@@ -19,7 +19,7 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
 export const CHANNELS: Channel[] = ['in_app', 'email', 'push'];
 
 /** Channels that are saved now and start sending in a later release. */
-export const SOON_CHANNELS: ReadonlySet<Channel> = new Set<Channel>(['email', 'push']);
+export const SOON_CHANNELS: ReadonlySet<Channel> = new Set<Channel>(['push']);
 
 /** The i18n key stem for an event, for example flow_task_assigned. */
 export const eventKey = (eventType: string) => eventType.replace(/\./g, '_');

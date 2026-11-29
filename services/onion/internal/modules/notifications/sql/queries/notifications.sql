@@ -4,6 +4,7 @@ SELECT id, owner_id, business_id, user_id, app, event_type, title, COALESCE(body
        is_read, needs_action, resolved_at, COALESCE(link,'') AS link, created_at
 FROM hub_notifications
 WHERE business_id = ? AND user_id = ?
+  AND show_in_app = TRUE
   AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
   AND (sqlc.narg('app') IS NULL OR app = sqlc.narg('app'))
   AND (
@@ -20,6 +21,7 @@ SELECT id, owner_id, business_id, user_id, app, event_type, title, COALESCE(body
        is_read, needs_action, resolved_at, COALESCE(link,'') AS link, created_at
 FROM hub_notifications
 WHERE business_id = ? AND user_id = ? AND app = ?
+  AND show_in_app = TRUE
   AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
 ORDER BY created_at DESC, id DESC
 LIMIT ? OFFSET ?;
@@ -27,6 +29,7 @@ LIMIT ? OFFSET ?;
 -- name: CountAppNotifications :one
 SELECT COUNT(*) FROM hub_notifications
 WHERE business_id = ? AND user_id = ? AND app = ?
+  AND show_in_app = TRUE
   AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP);
 
 -- name: CreateNotification :exec
@@ -39,8 +42,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 INSERT INTO hub_notifications (
     owner_id, business_id, user_id, app, event_type, title, body, type,
     actor_id, subject_type, subject_id, subject_title, context_label, context_color,
-    dedupe_key, link, needs_action
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    dedupe_key, link, needs_action, show_in_app, email_wanted, email_due_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE id = id;
 
 -- name: MarkNotificationRead :exec
@@ -163,3 +166,68 @@ LIMIT 200;
 -- name: GetNotificationSubject :many
 SELECT subject_type, subject_id FROM hub_notifications
 WHERE id = ? AND business_id = ? AND user_id = ?;
+
+-- Rows whose instant email is due, oldest first, grouped by recipient so a
+-- person's pending rows go out as one email.
+-- name: ListDueEmailRows :many
+SELECT id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body,
+       actor_id, subject_type, subject_id, subject_title, context_label,
+       COALESCE(link,'') AS link, is_read, resolved_at, created_at
+FROM hub_notifications
+WHERE email_due_at IS NOT NULL AND email_due_at <= sqlc.arg('now') AND emailed_at IS NULL
+ORDER BY business_id, user_id, id
+LIMIT ?;
+
+-- Claiming sets emailed_at first, so a row is never in two emails.
+-- name: ClaimEmailRows :execresult
+UPDATE hub_notifications SET emailed_at = sqlc.arg('at')
+WHERE id IN (sqlc.slice('ids')) AND emailed_at IS NULL;
+
+-- name: ReleaseEmailRows :exec
+UPDATE hub_notifications SET emailed_at = NULL WHERE id IN (sqlc.slice('ids'));
+
+-- name: DropEmailDue :exec
+UPDATE hub_notifications SET email_due_at = NULL WHERE id IN (sqlc.slice('ids'));
+
+-- name: DeferEmailDue :exec
+UPDATE hub_notifications SET email_due_at = sqlc.arg('due') WHERE id IN (sqlc.slice('ids'));
+
+-- name: ListDigestSettings :many
+SELECT business_id, user_id, digest_time, timezone, last_digest_at
+FROM hub_notification_settings
+WHERE email_mode = 'digest'
+ORDER BY business_id, user_id
+LIMIT ? OFFSET ?;
+
+-- What a daily summary covers: still unread and open, wanted by email, not
+-- sent before, and newer than the last summary.
+-- name: ListDigestRows :many
+SELECT id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body,
+       actor_id, subject_type, subject_id, subject_title, context_label,
+       COALESCE(link,'') AS link, is_read, resolved_at, created_at
+FROM hub_notifications
+WHERE business_id = ? AND user_id = ? AND email_wanted = TRUE AND emailed_at IS NULL
+  AND is_read = FALSE AND resolved_at IS NULL AND created_at > sqlc.arg('since')
+ORDER BY id DESC
+LIMIT 50;
+
+-- name: SetLastDigest :exec
+UPDATE hub_notification_settings SET last_digest_at = ? WHERE business_id = ? AND user_id = ?;
+
+-- name: GetProfileLanguage :many
+SELECT language FROM hub_notification_profiles WHERE user_id = ?;
+
+-- name: UpsertProfileLanguage :exec
+INSERT INTO hub_notification_profiles (user_id, language) VALUES (?, ?)
+ON DUPLICATE KEY UPDATE language = VALUES(language);
+
+-- name: InsertUnsubscribeToken :exec
+INSERT INTO hub_notification_unsubscribe_tokens (token_hash, business_id, user_id, event_type)
+VALUES (?, ?, ?, ?);
+
+-- name: GetUnsubscribeToken :many
+SELECT business_id, user_id, event_type FROM hub_notification_unsubscribe_tokens
+WHERE token_hash = ? AND created_at > sqlc.arg('not_before');
+
+-- name: DeleteOldUnsubscribeTokens :exec
+DELETE FROM hub_notification_unsubscribe_tokens WHERE created_at < ? LIMIT 5000;

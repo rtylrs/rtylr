@@ -201,24 +201,49 @@ func ValidateDelivery(d domain.DeliverySettings) error {
 	return nil
 }
 
-// allowedInApp says whether a recipient wants this event in the app: not
-// muted on its record, and switched on. A service without a preference store
-// lets everything through.
-func (s *Service) allowedInApp(ctx context.Context, event domain.Event, recipient int64) (bool, error) {
+// delivery is where one notification goes for one recipient.
+type delivery struct {
+	inApp    bool
+	email    bool
+	emailDue *time.Time
+}
+
+// route decides where an event reaches a recipient: nowhere if they muted its
+// record, otherwise each channel they left on. An instant email is due after
+// the grace period and outside quiet hours; a daily-summary email has no due
+// time of its own. A service without a preference store shows everything in
+// the app and sends no email.
+func (s *Service) route(ctx context.Context, event domain.Event, recipient int64) (delivery, error) {
 	store, ok := s.repo.(preferenceStore)
 	if !ok {
-		return true, nil
+		return delivery{inApp: true}, nil
 	}
 	if event.SubjectType != "" && event.SubjectID > 0 {
 		muted, err := store.IsMuted(ctx, event.BusinessID, recipient, event.App, event.SubjectType, event.SubjectID)
-		if err != nil {
-			return false, err
-		}
-		if muted {
-			return false, nil
+		if err != nil || muted {
+			return delivery{}, err
 		}
 	}
-	return store.ChannelEnabled(ctx, event.BusinessID, recipient, event.EventType, domain.ChannelInApp)
+	inApp, err := store.ChannelEnabled(ctx, event.BusinessID, recipient, event.EventType, domain.ChannelInApp)
+	if err != nil {
+		return delivery{}, err
+	}
+	email, err := store.ChannelEnabled(ctx, event.BusinessID, recipient, event.EventType, domain.ChannelEmail)
+	if err != nil {
+		return delivery{}, err
+	}
+	route := delivery{inApp: inApp, email: email}
+	if email {
+		settings, err := store.GetDeliverySettings(ctx, event.BusinessID, recipient)
+		if err != nil {
+			return delivery{}, err
+		}
+		if settings.EmailMode != domain.EmailDigest {
+			due := settings.InstantEmailDue(s.clock())
+			route.emailDue = &due
+		}
+	}
+	return route, nil
 }
 
 // Muted is what the person has muted or snoozed.

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS `hub_notification_settings` (
   `quiet_end` char(5) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '08:00',
   -- Bit 0 is Sunday through bit 6 Saturday.
   `quiet_days` smallint NOT NULL DEFAULT '127',
+  `last_digest_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`business_id`,`user_id`),
   KEY `idx_hub_notification_settings_user` (`user_id`),

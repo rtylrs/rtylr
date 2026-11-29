@@ -13,6 +13,11 @@ import (
 // so links live in the templates without hardcoding "https://<app>.rtylr.com".
 // Unknown names fall back to the landing site.
 var templateFuncs = template.FuncMap{
+	// langOf, dirOf and alignOf let a template's data choose the language and
+	// writing direction of the whole email; data without them is English.
+	"langOf":  func(data any) string { return languageOf(data).lang },
+	"dirOf":   func(data any) string { return languageOf(data).dir },
+	"alignOf": func(data any) string { return languageOf(data).align },
 	// action pairs a link with its label for the base layout's "button"
 	// template: {{template "button" (action .Link "Label")}}.
 	"action": func(url, label string) map[string]string {
@@ -69,4 +74,23 @@ func Render(tmpl Template, data any) (string, error) {
 	}
 
 	return buf.String(), nil
+}
+
+// Localized is implemented by template data written in a language other than
+// English.
+type Localized interface {
+	EmailLanguage() string
+}
+
+type direction struct{ lang, dir, align string }
+
+func languageOf(data any) direction {
+	lang := "en"
+	if l, ok := data.(Localized); ok && l.EmailLanguage() != "" {
+		lang = l.EmailLanguage()
+	}
+	if lang == "ar" {
+		return direction{lang, "rtl", "right"}
+	}
+	return direction{lang, "ltr", "left"}
 }

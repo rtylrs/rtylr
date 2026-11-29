@@ -17,14 +17,16 @@ type inboxRow struct {
 }
 
 // inboxState reads a recipient's Flow rows of one kind for a task straight from
-// the shared store, where needs-action and done live.
+// the shared store, where needs-action and done live. Only rows shown in the
+// inbox count; a row kept for email alone is not there.
 func inboxState(ctx context.Context, t *testing.T, db *sql.DB, userID, taskID int64, kind string) inboxRow {
 	t.Helper()
 	var row inboxRow
 	err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*), COALESCE(MAX(needs_action), 0), COALESCE(MIN(resolved_at IS NOT NULL), 0)
 		FROM hub_notifications
-		WHERE app = 'flow' AND business_id = ? AND user_id = ? AND subject_type = 'task' AND subject_id = ? AND event_type = ?`,
+		WHERE app = 'flow' AND business_id = ? AND user_id = ? AND subject_type = 'task' AND subject_id = ? AND event_type = ?
+		  AND show_in_app = TRUE`,
 		cacheTestBusiness, userID, taskID, notificationEventTypes[kind]).Scan(&row.count, &row.needsAction, &row.resolved)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("read %s rows for user %d: %v", kind, userID, err)

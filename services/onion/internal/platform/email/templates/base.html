@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="{{langOf .}}" dir="{{dirOf .}}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,6 +9,7 @@
   <meta name="supported-color-schemes" content="light dark" />
   <title>{{.Subject}}</title>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  {{if eq (langOf .) "ar"}}<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet" />{{end}}
   <style>
     /* rtylr.com's look: flat white card on a soft grey page, hairline border,
        ink (#131313) type and a black button. Structural styles are also
@@ -27,6 +28,8 @@
     .content .fallback { margin: 18px 0 0; font-size: 12px; line-height: 1.6; color: #8a8a8a; word-break: break-all; }
     .content .fallback a { color: #6b6b6b; }
     .logo-dark { display: none; }
+    :lang(ar) .content, .content[dir="rtl"] { font-family: 'IBM Plex Sans Arabic', 'DM Sans', Tahoma, Arial, sans-serif !important; }
+    .content[dir="rtl"] ul { padding-left: 0; padding-right: 20px; }
     @media only screen and (max-width: 600px) {
       .card { width: 100% !important; }
       .gutter { padding-left: 24px !important; padding-right: 24px !important; }
@@ -39,6 +42,8 @@
       .content h1, .content strong { color: #f0f0ee !important; }
       .content p, .content li { color: #c9c9c6 !important; }
       .content .muted, .content .fallback, .content .fallback a { color: #8a8a8a !important; }
+      .content .item-link { color: #f0f0ee !important; }
+      .content .item-rule { border-top-color: #2a2a2a !important; }
       .logo-light { display: none !important; }
       .logo-dark { display: block !important; }
       .btn-cell, .btn { background: #f0f0ee !important; color: #131313 !important; }
@@ -65,7 +70,7 @@
           </tr>
           <!-- body -->
           <tr>
-            <td class="content gutter" style="padding:28px 40px 36px;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            <td class="content gutter" dir="{{dirOf .}}" style="text-align:{{alignOf .}};padding:28px 40px 36px;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
               {{template "body" .}}
             </td>
           </tr>

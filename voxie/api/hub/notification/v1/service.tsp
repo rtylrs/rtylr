@@ -75,4 +75,18 @@ interface NotificationService {
   @post
   @route("/preferences/reset")
   resetPreferences(...ResetPreferencesRequest): ResetPreferencesResponse;
+
+  /** The language the caller's notification emails are written in. */
+  @get
+  @route("/profile")
+  getNotificationProfile(
+    ...GetNotificationProfileRequest,
+  ): GetNotificationProfileResponse;
+
+  /** Records the language the caller reads RTYLR in, for emails and pushes. */
+  @put
+  @route("/profile")
+  updateNotificationProfile(
+    ...UpdateNotificationProfileRequest,
+  ): UpdateNotificationProfileResponse;
 }

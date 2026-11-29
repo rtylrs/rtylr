@@ -42,6 +42,7 @@ import {
 } from '@voxire/caret';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUserStore } from '../shared/stores/userStore';
+import { useSyncNotificationLanguage } from '../shared/hooks/useSyncNotificationLanguage';
 import { useCommandPalette } from '../shared/stores/commandPaletteStore';
 import { useNotifications } from '../shared/hooks/queries/useNotifications';
 import { BellPanel } from '../shared/notifications/BellPanel';
@@ -176,6 +177,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   const caretWidth = useCaretSettingsStore((state) => state.panelWidth);
   const { data: notifications = [] } = useNotifications();
   const portalLayout = usePortalLayout(user?.id);
+  useSyncNotificationLanguage(user?.id ? String(user.id) : undefined, i18n.language);
   const unreadCount = notifications.filter((notification) => !notification.read).length;
   const bellRef = useRef<HTMLButtonElement>(null);
   const [bellOpen, setBellOpen] = useState(false);
