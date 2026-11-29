@@ -7,12 +7,14 @@ import {
   useNotificationPages,
   useMarkNotificationRead,
   useMarkAllNotificationsRead,
+  useMarkNotificationDone,
   type Notification,
 } from './useNotifications';
 
 const mockNotificationClient = vi.hoisted(() => ({
   listNotifications: vi.fn(),
   markNotificationRead: vi.fn(),
+  markNotificationDone: vi.fn(),
   markAllRead: vi.fn(),
 }));
 
@@ -22,7 +24,7 @@ vi.mock('@voxire/api', () => ({
 
 vi.mock('../../lib/clients', () => ({ notificationClient: mockNotificationClient }));
 
-const sampleNotifications: Notification[] = [
+const sampleNotifications: Partial<Notification>[] = [
   {
     id: '1',
     title: 'New order',
@@ -340,5 +342,32 @@ describe('useMarkAllNotificationsRead', () => {
       'pages',
     ]);
     expect(pages?.pages[0]?.notifications.filter((n) => !n.read)).toHaveLength(2);
+  });
+});
+
+describe('notification app filter and Done', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks the server for one app when the list is narrowed', async () => {
+    mockNotificationClient.listNotifications.mockResolvedValue({ notifications: [] });
+    const { result } = renderHook(() => useNotificationPages('flow'), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockNotificationClient.listNotifications).toHaveBeenCalledWith({
+      limit: 100,
+      cursor: undefined,
+      app: 'flow',
+    });
+  });
+
+  it('marks a waiting item done and read at once, and rolls back on failure', async () => {
+    mockNotificationClient.markNotificationDone.mockRejectedValue(new Error('offline'));
+    const { wrapper, client } = createWrapperWithPages();
+    const { result } = renderHook(() => useMarkNotificationDone(), { wrapper });
+
+    act(() => result.current.mutate('1'));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const cached = client.getQueryData<Notification[]>(['notifications']);
+    expect(cached?.find((n) => n.id === '1')).toMatchObject({ read: false });
+    expect(mockNotificationClient.markNotificationDone).toHaveBeenCalledWith({ id: '1' });
   });
 });

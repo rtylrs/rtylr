@@ -10,6 +10,7 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/cursor"
+	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
 // Notifications are per-user and hot-read; piggyback on UserPrefix so
@@ -24,8 +25,17 @@ type repository interface {
 }
 
 type pagedRepository interface {
-	ListPage(ctx context.Context, businessID, userID int64, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error)
+	ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error)
 }
+
+type resolvingRepository interface {
+	Resolve(ctx context.Context, businessID, userID, notificationID int64) error
+	ResolveSubject(ctx context.Context, res domain.Resolution) ([]int64, error)
+}
+
+// ActorNames returns display names for the given users in a business. Users
+// it does not know are left out.
+type ActorNames func(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error)
 
 const (
 	defaultPageSize int32 = 100
@@ -38,10 +48,13 @@ type NotificationPage struct {
 }
 
 type Service struct {
-	repo    repository
-	events  eventStore
-	members MemberDirectory
+	repo       repository
+	events     eventStore
+	members    MemberDirectory
+	actorNames ActorNames
 }
+
+func (s *Service) SetActorNames(names ActorNames) { s.actorNames = names }
 
 func NewService(_ context.Context, repo repository) *Service {
 	s := &Service{repo: repo}
@@ -51,12 +64,12 @@ func NewService(_ context.Context, repo repository) *Service {
 	return s
 }
 
-func notificationsKey(businessID, userID int64, limit int32, cursorID *int64) string {
+func notificationsKey(businessID, userID int64, app string, limit int32, cursorID *int64) string {
 	cursor := ""
 	if cursorID != nil {
 		cursor = strconv.FormatInt(*cursorID, 10)
 	}
-	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|limit:%d|cursor:%s", userID, limit, cursor))
+	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|app:%s|limit:%d|cursor:%s", userID, app, limit, cursor))
 }
 
 func invalidateNotificationsScope(ctx context.Context, businessID, userID int64) {
@@ -67,11 +80,13 @@ func invalidateNotificationsScope(ctx context.Context, businessID, userID int64)
 }
 
 func (s *Service) List(ctx context.Context, businessID, userID int64) ([]domain.Notification, error) {
-	page, err := s.ListPage(ctx, businessID, userID, 0, "")
+	page, err := s.ListPage(ctx, businessID, userID, "", 0, "")
 	return page.Notifications, err
 }
 
-func (s *Service) ListPage(ctx context.Context, businessID, userID int64, limit int32, token string) (NotificationPage, error) {
+// ListPage is one page of the recipient's notifications, newest first. An
+// empty app lists every app.
+func (s *Service) ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, token string) (NotificationPage, error) {
 	if limit <= 0 {
 		limit = defaultPageSize
 	}
@@ -90,16 +105,19 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, limit 
 	}
 
 	return cacher.Of[NotificationPage]().GetOrComputeSingle(ctx,
-		notificationsKey(businessID, userID, limit, id)+"|domain=v3",
+		notificationsKey(businessID, userID, app, limit, id)+"|domain=v4",
 		func(ctx context.Context) (NotificationPage, error) {
 			var rows []domain.Notification
 			var err error
 			if repo, ok := s.repo.(pagedRepository); ok {
-				rows, err = repo.ListPage(ctx, businessID, userID, limit+1, createdAt, id)
+				rows, err = repo.ListPage(ctx, businessID, userID, app, limit+1, createdAt, id)
 			} else {
 				rows, err = s.repo.List(ctx, businessID, userID)
 			}
 			if err != nil {
+				return NotificationPage{}, err
+			}
+			if err := s.fillActorNames(ctx, businessID, rows); err != nil {
 				return NotificationPage{}, err
 			}
 			page := NotificationPage{Notifications: rows}
@@ -139,5 +157,68 @@ func (s *Service) Create(ctx context.Context, notification domain.Notification) 
 		return err
 	}
 	invalidateNotificationsScope(ctx, notification.BusinessID, notification.UserID)
+	return nil
+}
+
+func (s *Service) fillActorNames(ctx context.Context, businessID int64, rows []domain.Notification) error {
+	if s.actorNames == nil || len(rows) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{})
+	ids := make([]int64, 0)
+	for _, n := range rows {
+		if _, dup := seen[n.ActorID]; n.ActorID > 0 && !dup {
+			seen[n.ActorID] = struct{}{}
+			ids = append(ids, n.ActorID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	names, err := s.actorNames(ctx, businessID, ids)
+	if err != nil {
+		return fmt.Errorf("notifications: actor names: %w", err)
+	}
+	for i := range rows {
+		rows[i].ActorName = names[rows[i].ActorID]
+	}
+	return nil
+}
+
+// Resolve is the reader pressing Done on a needs-action notification.
+func (s *Service) Resolve(ctx context.Context, businessID, userID, notificationID int64) error {
+	repo, ok := s.repo.(resolvingRepository)
+	if !ok {
+		return ErrNotConfigured
+	}
+	if err := repo.Resolve(ctx, businessID, userID, notificationID); err != nil {
+		return err
+	}
+	invalidateNotificationsScope(ctx, businessID, userID)
+	return nil
+}
+
+// ResolveSubject settles open needs-action rows after the app saw the work
+// done, and tells each affected recipient's open sessions to refresh.
+func (s *Service) ResolveSubject(ctx context.Context, res domain.Resolution) error {
+	if res.BusinessID <= 0 || res.App == "" || res.SubjectType == "" || res.SubjectID <= 0 {
+		return fmt.Errorf("notifications: business, app and subject are required to resolve")
+	}
+	repo, ok := s.repo.(resolvingRepository)
+	if !ok {
+		return ErrNotConfigured
+	}
+	recipients, err := repo.ResolveSubject(ctx, res)
+	if err != nil {
+		return err
+	}
+	for _, recipient := range recipients {
+		invalidateNotificationsScope(ctx, res.BusinessID, recipient)
+		wsbus.Publish(wsbus.Event{
+			Topic:    fmt.Sprintf("user:%d", recipient),
+			Type:     "notification.updated",
+			EntityID: recipient,
+		})
+	}
 	return nil
 }

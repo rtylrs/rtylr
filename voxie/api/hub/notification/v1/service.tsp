@@ -24,4 +24,11 @@ interface NotificationService {
   markNotificationRead(
     ...MarkNotificationReadRequest,
   ): MarkNotificationReadResponse;
+
+  /** Marks a needs-action notification as done, which also marks it read. */
+  @patch
+  @route("/notifications/{id}/done")
+  markNotificationDone(
+    ...MarkNotificationDoneRequest,
+  ): MarkNotificationDoneResponse;
 }

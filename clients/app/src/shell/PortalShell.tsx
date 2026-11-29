@@ -44,6 +44,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useUserStore } from '../shared/stores/userStore';
 import { useCommandPalette } from '../shared/stores/commandPaletteStore';
 import { useNotifications } from '../shared/hooks/queries/useNotifications';
+import { BellPanel } from '../shared/notifications/BellPanel';
 import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
 import { useOnboardingTour } from '../shared/hooks/useOnboardingTour';
 import CommandPalette from './command-palette/CommandPalette';
@@ -176,6 +177,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   const { data: notifications = [] } = useNotifications();
   const portalLayout = usePortalLayout(user?.id);
   const unreadCount = notifications.filter((notification) => !notification.read).length;
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const closeBell = useCallback(() => setBellOpen(false), []);
   const isInsights = pathname === '/insights' || pathname.startsWith('/insights/');
   const isAutomations = pathname === '/automations' || pathname.startsWith('/automations/');
   const isCaret = pathname === '/caret';
@@ -350,19 +354,34 @@ export default function PortalShell({ children }: { children: ReactNode }) {
       >
         <Search size={18} />
       </button>
-      <Link
-        to="/notifications"
+      <button
+        type="button"
+        ref={bellRef}
         className="portal-icon-button"
         aria-label={
           unreadCount
             ? t('common.nav.notificationsUnread', { count: unreadCount })
             : t('common.nav.notifications')
         }
+        aria-haspopup="dialog"
+        aria-expanded={bellOpen}
         title={t('common.nav.notifications')}
+        onClick={() => setBellOpen((value) => !value)}
       >
         <Bell size={18} />
-        {unreadCount > 0 && <span className="portal-notification-dot" />}
-      </Link>
+        {unreadCount > 0 && (
+          <span className="portal-notification-count" aria-hidden="true">
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
+      </button>
+      <BellPanel
+        open={bellOpen}
+        onClose={closeBell}
+        anchorRef={bellRef}
+        fullScreen={isMobile}
+        unreadCount={unreadCount}
+      />
     </div>
   );
   const isHomeApp =

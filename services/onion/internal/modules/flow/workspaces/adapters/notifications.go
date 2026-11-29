@@ -29,6 +29,7 @@ func (a flowNotificationStore) NotifyTask(ctx context.Context, n workspaces.Task
 		Title:        n.Title,
 		Body:         n.Description,
 		Link:         n.Link,
+		NeedsAction:  n.NeedsAction,
 		Recipients:   []int64{n.RecipientID},
 	}
 	if n.TaskID > 0 {
@@ -37,6 +38,17 @@ func (a flowNotificationStore) NotifyTask(ctx context.Context, n workspaces.Task
 	}
 	_, err := a.module.Notify(ctx, event)
 	return err
+}
+
+func (a flowNotificationStore) ResolveTaskNotifications(ctx context.Context, res workspaces.TaskResolution) error {
+	return a.module.ResolveSubject(ctx, notifications.Resolution{
+		BusinessID:  res.BusinessID,
+		App:         flowApp,
+		SubjectType: "task",
+		SubjectID:   res.TaskID,
+		UserID:      res.UserID,
+		EventType:   res.EventType,
+	})
 }
 
 func (a flowNotificationStore) ListTaskNotifications(ctx context.Context, businessID, userID int64, limit, offset int32) ([]workspaces.StoredTaskNotification, int64, error) {

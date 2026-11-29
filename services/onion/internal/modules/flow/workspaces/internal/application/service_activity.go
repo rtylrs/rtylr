@@ -54,6 +54,12 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 	publishUserTaskEvent(change.previous, change.taskID, change.actorID)
 	publishUserTaskEvent(change.next, change.taskID, change.actorID)
 
+	// Whoever lost the task no longer needs to act on it.
+	if change.previous != 0 && change.previous != change.next {
+		s.resolveTaskNotifications(ctx, change.businessID, change.taskID, change.previous, assignedNotification)
+		s.resolveTaskNotifications(ctx, change.businessID, change.taskID, change.previous, dueSoonNotification)
+	}
+
 	if change.next == 0 || change.next == change.actorID {
 		return
 	}
@@ -194,9 +200,8 @@ func isMentionPrefixChar(character byte) bool {
 }
 
 func (s *Service) announceCommentNotifications(ctx context.Context, task domain.Task, actorID int64, content string) {
-	s.notifyTaskRecipient(ctx, task, assigneeID(task.AssigneeID), actorID,
-		commentNotification, commentNotificationTitle, content,
-		func(settings domain.UserSettings) bool { return settings.TaskComments })
+	// Replying on the task answers any mention waiting for this person there.
+	s.resolveTaskNotifications(ctx, task.BusinessID, task.ID, actorID, mentionNotification)
 
 	recipients := make([]int64, 0)
 	seen := make(map[int64]struct{})
@@ -224,10 +229,21 @@ func (s *Service) announceCommentNotifications(ctx context.Context, task domain.
 	for _, recipientID := range s.mentionedProjectMembers(ctx, task, content) {
 		addRecipient(recipientID)
 	}
+	// One comment is one notification per person: an assignee who is also
+	// mentioned gets the mention, which they still receive if they only kept
+	// comment notifications on.
+	assignee := assigneeID(task.AssigneeID)
+	if _, mentioned := seen[assignee]; !mentioned {
+		s.notifyTaskRecipient(ctx, task, assignee, actorID,
+			commentNotification, commentNotificationTitle, content,
+			func(settings domain.UserSettings) bool { return settings.TaskComments })
+	}
 	for _, recipientID := range recipients {
 		s.notifyTaskRecipient(ctx, task, recipientID, actorID,
 			mentionNotification, mentionNotificationTitle, content,
-			func(settings domain.UserSettings) bool { return settings.Mentions })
+			func(settings domain.UserSettings) bool {
+				return settings.Mentions || (recipientID == assignee && settings.TaskComments)
+			})
 	}
 }
 
@@ -287,6 +303,10 @@ func containsNameMention(content, name string) bool {
 }
 
 func (s *Service) announceStatusChange(ctx context.Context, task domain.Task, actorID int64, status string) {
+	// A finished or cancelled task asks nothing more of anyone.
+	if status == domain.TaskStatusDone || status == domain.TaskStatusCancelled {
+		s.resolveTaskNotifications(ctx, task.BusinessID, task.ID, 0, "")
+	}
 	s.notifyTaskRecipient(ctx, task, assigneeID(task.AssigneeID), actorID,
 		statusNotification, statusNotificationTitle, status,
 		func(settings domain.UserSettings) bool { return settings.StatusChanges })

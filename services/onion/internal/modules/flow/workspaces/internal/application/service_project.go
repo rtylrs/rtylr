@@ -135,6 +135,22 @@ func (s *Service) CreateTask(ctx context.Context, input domain.TaskInput) (domai
 	if err := s.attachFieldValues(ctx, input.BusinessID, created); err != nil {
 		return domain.Task{}, err
 	}
+	if next := assigneeID(input.AssigneeID); next != 0 {
+		actor := input.ReporterID
+		if actor == 0 {
+			actor = input.OwnerID
+		}
+		s.announceAssigneeChange(ctx, assigneeChange{
+			businessID:   input.BusinessID,
+			taskID:       task.ID,
+			workspaceID:  task.WorkspaceID,
+			taskTitle:    task.Title,
+			project:      task.ProjectName,
+			projectColor: task.ProjectColor,
+			actorID:      actor,
+			next:         next,
+		})
+	}
 	return created[0], nil
 }
 

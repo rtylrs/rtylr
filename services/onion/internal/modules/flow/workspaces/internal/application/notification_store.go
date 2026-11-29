@@ -6,14 +6,15 @@ import (
 	"strconv"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	"github.com/voxire/onion/internal/platform/config"
+	"github.com/voxire/onion/internal/platform/logger"
 )
 
 // NotificationStore is the shared notification store the Flow inbox reads
 // and writes. Flow decides who should hear about a task; the store keeps the
 // rows, skips the actor and former members, and pushes the live update.
 type NotificationStore interface {
-	Notify(ctx context.Context, input domain.CreateNotificationInput, eventType, link string) error
+	Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) error
+	Resolve(ctx context.Context, resolution domain.NotificationResolution) error
 	List(ctx context.Context, businessID, userID, limit, offset int64) ([]domain.Notification, int64, error)
 	MarkRead(ctx context.Context, businessID, userID, id int64) error
 	MarkAllRead(ctx context.Context, businessID, userID int64) error
@@ -39,6 +40,14 @@ var notificationEventTypes = map[string]string{
 
 const dueSoonNotification = "due_soon"
 
+// needsActionTypes ask the reader to act: take the task, answer the mention,
+// finish before the date. They stay under "Needs you" until that happens.
+var needsActionTypes = map[string]bool{
+	assignedNotification: true,
+	mentionNotification:  true,
+	dueSoonNotification:  true,
+}
+
 func (s *Service) CreateNotification(ctx context.Context, input domain.CreateNotificationInput) error {
 	if s.notifications == nil {
 		return errNotificationStoreMissing
@@ -47,11 +56,36 @@ func (s *Service) CreateNotification(ctx context.Context, input domain.CreateNot
 	if !ok {
 		return errors.New("flow notifications: unknown notification type " + strconv.Quote(input.Type))
 	}
+	// A path rather than a full URL, so it opens in whichever Portal the
+	// reader is using; senders that leave the app add the origin.
 	link := ""
 	if input.TaskID != nil && *input.TaskID > 0 {
-		link = config.FlowAppURL + "/task/" + strconv.FormatInt(*input.TaskID, 10)
+		link = "/flow/task/" + strconv.FormatInt(*input.TaskID, 10)
 	}
-	return s.notifications.Notify(ctx, input, eventType, link)
+	return s.notifications.Notify(ctx, input, domain.NotificationEvent{
+		EventType:   eventType,
+		Link:        link,
+		NeedsAction: needsActionTypes[input.Type],
+	})
+}
+
+// resolveTaskNotifications marks open needs-action rows about a task done
+// once the work they asked for happened. kind is a Flow inbox type, or empty
+// for every type. A failure only leaves a row open, so it is logged.
+func (s *Service) resolveTaskNotifications(ctx context.Context, businessID, taskID, userID int64, kind string) {
+	if s.notifications == nil || businessID <= 0 || taskID <= 0 {
+		return
+	}
+	eventType := ""
+	if kind != "" {
+		eventType = notificationEventTypes[kind]
+	}
+	if err := s.notifications.Resolve(ctx, domain.NotificationResolution{
+		BusinessID: businessID, TaskID: taskID, UserID: userID, EventType: eventType,
+	}); err != nil {
+		logger.Ctx(ctx).Error("resolveTaskNotifications: failed to resolve notifications",
+			logger.Int("task_id", int(taskID)), logger.String("type", kind), logger.Error(err))
+	}
 }
 
 func (s *Service) ListNotifications(ctx context.Context, businessID, userID, limit, offset int64) ([]domain.Notification, int64, error) {

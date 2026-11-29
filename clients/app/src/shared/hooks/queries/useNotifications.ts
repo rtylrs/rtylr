@@ -31,6 +31,13 @@ type MutationContext = {
   prevPages: [readonly unknown[], PagesData | undefined][];
 };
 
+// The Flow sidebar badge reads Flow's own endpoint, so a change made here has
+// to refresh it too.
+const FLOW_NOTIFICATIONS_KEY = ['flow-notifications'] as const;
+
+export const notificationPagesKey = (app?: string) =>
+  ['notifications', 'pages', app ?? 'all'] as const;
+
 const snapshotPages = (
   qc: ReturnType<typeof useQueryClient>
 ): [readonly unknown[], PagesData | undefined][] =>
@@ -45,6 +52,27 @@ const restorePages = (
   }
 };
 
+/** Applies `change` to every cached copy of the notifications it selects. */
+const patchCached = (
+  qc: ReturnType<typeof useQueryClient>,
+  select: (n: Notification) => boolean,
+  change: Partial<Notification>
+) => {
+  const apply = (n: Notification) => (select(n) ? { ...n, ...change } : n);
+  qc.setQueryData<Notification[]>(['notifications'], (old) => old?.map(apply));
+  qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) =>
+    old
+      ? {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            notifications: page.notifications.map(apply),
+          })),
+        }
+      : old
+  );
+};
+
 export const useNotifications = () => {
   return useQuery<Notification[]>({
     queryKey: ['notifications'],
@@ -54,18 +82,23 @@ export const useNotifications = () => {
       return z.array(notificationSchema).parse(notifications);
     },
     refetchOnWindowFocus: true,
+    // Outside Flow the shell has no live socket; a quiet minute-long poll
+    // keeps the bell count honest without pop-ups.
+    refetchInterval: 60_000,
   });
 };
 
-export const useNotificationPages = () => {
+/** Pages of the reader's notifications, newest first; `app` narrows to one app. */
+export const useNotificationPages = (app?: string) => {
   return useInfiniteQuery<NotificationPage>({
-    queryKey: ['notifications', 'pages'],
+    queryKey: notificationPagesKey(app),
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
       return parseNotificationPage(
         await notificationClient.listNotifications({
           limit: 100,
           cursor: typeof pageParam === 'string' && pageParam ? pageParam : undefined,
+          ...(app ? { app } : {}),
         })
       );
     },
@@ -74,65 +107,19 @@ export const useNotificationPages = () => {
   });
 };
 
-export const useMarkNotificationRead = () => {
+const useOptimisticNotificationMutation = <TVars>(
+  mutationFn: (vars: TVars) => Promise<unknown>,
+  select: (vars: TVars) => (n: Notification) => boolean,
+  change: Partial<Notification>
+) => {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      await notificationClient.markNotificationRead({ id });
-      return id;
-    },
-    onMutate: async (id): Promise<MutationContext> => {
+  return useMutation<unknown, Error, TVars, MutationContext>({
+    mutationFn,
+    onMutate: async (vars) => {
       await qc.cancelQueries({ queryKey: ['notifications'] });
       const prev = qc.getQueryData<Notification[]>(['notifications']);
       const prevPages = snapshotPages(qc);
-      qc.setQueryData<Notification[]>(['notifications'], (old) =>
-        (old ?? []).map((n) => (n.id === id ? { ...n, read: true } : n))
-      );
-      qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          pages: old.pages.map((page) => ({
-            ...page,
-            notifications: page.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
-          })),
-        };
-      });
-      return { prev, prevPages };
-    },
-    onError: (_err, _id, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['notifications'], ctx.prev);
-      if (ctx?.prevPages) restorePages(qc, ctx.prevPages);
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['notifications'] });
-    },
-  });
-};
-
-export const useMarkAllNotificationsRead = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      await notificationClient.markAllRead({});
-    },
-    onMutate: async (): Promise<MutationContext> => {
-      await qc.cancelQueries({ queryKey: ['notifications'] });
-      const prev = qc.getQueryData<Notification[]>(['notifications']);
-      const prevPages = snapshotPages(qc);
-      qc.setQueryData<Notification[]>(['notifications'], (old) =>
-        (old ?? []).map((n) => ({ ...n, read: true }))
-      );
-      qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          pages: old.pages.map((page) => ({
-            ...page,
-            notifications: page.notifications.map((n) => ({ ...n, read: true })),
-          })),
-        };
-      });
+      patchCached(qc, select(vars), change);
       return { prev, prevPages };
     },
     onError: (_err, _vars, ctx) => {
@@ -141,6 +128,46 @@ export const useMarkAllNotificationsRead = () => {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['notifications'] });
+      void qc.invalidateQueries({ queryKey: FLOW_NOTIFICATIONS_KEY });
     },
   });
 };
+
+export const useMarkNotificationRead = () =>
+  useOptimisticNotificationMutation(
+    async (id: string) => {
+      await notificationClient.markNotificationRead({ id });
+      return id;
+    },
+    (id) => (n) => n.id === id,
+    { read: true }
+  );
+
+/** Marks several notifications read at once, for a folded row. */
+export const useMarkNotificationsRead = () =>
+  useOptimisticNotificationMutation(
+    async (ids: string[]) => {
+      await Promise.all(ids.map((id) => notificationClient.markNotificationRead({ id })));
+    },
+    (ids) => (n) => ids.includes(n.id),
+    { read: true }
+  );
+
+/** Done: the reader handled a "Needs you" item. It also counts as read. */
+export const useMarkNotificationDone = () =>
+  useOptimisticNotificationMutation(
+    async (id: string) => {
+      await notificationClient.markNotificationDone({ id });
+    },
+    (id) => (n) => n.id === id,
+    { read: true, done: true }
+  );
+
+export const useMarkAllNotificationsRead = () =>
+  useOptimisticNotificationMutation<void>(
+    async () => {
+      await notificationClient.markAllRead({});
+    },
+    () => () => true,
+    { read: true }
+  );

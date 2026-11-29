@@ -1,0 +1,264 @@
+:root,
+:root[data-theme='dark'] {
+  --notif-unread: #ff6b6f;
+  --notif-done: #4ade80;
+  --notif-done-bg: rgba(74, 222, 128, 0.12);
+  --notif-avatar-ink: #1f2a3d;
+}
+:root[data-theme='light'] {
+  --notif-unread: #d93d42;
+  --notif-done: #147a4a;
+  --notif-done-bg: #e6f4ec;
+}
+
+/* Arabic reads in IBM Plex Sans Arabic, a size up so both scripts look the
+   same weight; Latin task names inside a sentence keep the Latin face. */
+:lang(ar) .notif-ui {
+  font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.notif-ui {
+  color: var(--dash-text);
+}
+.notif-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dash-text-dim);
+}
+.notif-section-count {
+  font-size: 12px;
+  color: var(--notif-unread);
+  background: color-mix(in srgb, var(--notif-unread) 14%, transparent);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.notif-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  padding: 14px 18px;
+  align-items: start;
+  cursor: pointer;
+  background: var(--dash-card);
+  touch-action: pan-y;
+}
+.notif-row + .notif-row,
+.notif-swipe + .notif-swipe,
+.notif-row + .notif-swipe,
+.notif-swipe + .notif-row {
+  border-top: 1px solid var(--dash-border);
+}
+.notif-row:hover {
+  background: var(--dash-hover);
+}
+.notif-row:focus-visible {
+  outline: 2px solid var(--accent-focus, var(--accent));
+  outline-offset: -2px;
+}
+.notif-avatar {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--notif-avatar-ink);
+  flex-shrink: 0;
+}
+.notif-avatar.is-system {
+  background: var(--dash-hover);
+  color: var(--dash-text-dim);
+}
+.notif-avatar-badge {
+  position: absolute;
+  bottom: -4px;
+  inset-inline-end: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--dash-card);
+  box-shadow: 0 0 0 2px var(--dash-card);
+}
+.notif-sentence {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--dash-text-dim);
+  font-weight: 400;
+}
+:lang(ar) .notif-sentence {
+  font-size: 16px;
+  line-height: 1.75;
+}
+.notif-sentence strong {
+  color: var(--dash-text);
+  font-weight: 600;
+  /* Names and titles keep their own direction, so an English task name
+     inside an Arabic sentence never reorders the words around it. */
+  unicode-bidi: isolate;
+}
+.notif-row.is-unread .notif-sentence {
+  color: var(--dash-text);
+  font-weight: 500;
+}
+.notif-row.is-unread .notif-sentence strong {
+  font-weight: 700;
+}
+.notif-quote {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--dash-text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.notif-meta {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--dash-text-muted);
+}
+.notif-meta-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-inline-end: 4px;
+  vertical-align: middle;
+}
+.notif-fold {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--dash-text-dim);
+}
+.notif-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+.notif-unread-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--notif-unread);
+}
+.notif-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--dash-border);
+  background: var(--dash-card);
+  color: var(--dash-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 5px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.notif-done:hover,
+.notif-done:focus-visible {
+  border-color: var(--notif-done);
+  color: var(--notif-done);
+  background: var(--notif-done-bg);
+}
+.notif-done-inline {
+  margin-top: 10px;
+}
+.notif-hover-actions {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 14px;
+  display: none;
+  gap: 2px;
+  background: var(--dash-card);
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  padding: 3px;
+}
+.notif-row:hover .notif-hover-actions,
+.notif-row:focus-within .notif-hover-actions {
+  display: flex;
+}
+.notif-hover-actions button {
+  width: 32px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dash-text-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.notif-hover-actions button:hover {
+  background: var(--dash-hover);
+  color: var(--dash-text);
+}
+.notif-swipe {
+  position: relative;
+  overflow: hidden;
+}
+.notif-swipe-behind {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 22px;
+  background: var(--notif-done);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* Phone: bigger touch targets, Done under the text where a thumb reaches. */
+.notif-ui.is-compact-touch .notif-row {
+  padding: 16px 20px;
+}
+.notif-ui.is-compact-touch .notif-avatar {
+  width: 44px;
+  height: 44px;
+}
+.notif-ui.is-compact-touch .notif-done-inline {
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.notif-ui.is-compact-touch .notif-hover-actions {
+  display: none;
+}
+
+.notif-error {
+  margin: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--notif-unread) 35%, transparent);
+  background: color-mix(in srgb, var(--notif-unread) 8%, var(--dash-card));
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+.notif-error p {
+  margin: 2px 0 0;
+  color: var(--dash-text-dim);
+  font-size: 13px;
+}

@@ -21,6 +21,17 @@ type TaskNotification struct {
 	Project      string
 	ProjectColor string
 	Link         string
+	// NeedsAction keeps the row under "Needs you" until the work is done.
+	NeedsAction bool
+}
+
+// TaskResolution settles the open needs-action rows about one task. UserID 0
+// means every recipient; an empty EventType means every event type.
+type TaskResolution struct {
+	BusinessID int64
+	TaskID     int64
+	UserID     int64
+	EventType  string
 }
 
 // StoredTaskNotification is a Flow inbox row as the shared store returns it.
@@ -41,6 +52,7 @@ type StoredTaskNotification struct {
 // NotificationStore is the shared notification store behind the Flow inbox.
 type NotificationStore interface {
 	NotifyTask(ctx context.Context, notification TaskNotification) error
+	ResolveTaskNotifications(ctx context.Context, resolution TaskResolution) error
 	ListTaskNotifications(ctx context.Context, businessID, userID int64, limit, offset int32) ([]StoredTaskNotification, int64, error)
 	MarkTaskNotificationRead(ctx context.Context, businessID, userID, id int64) error
 	MarkAllTaskNotificationsRead(ctx context.Context, businessID, userID int64) error
@@ -54,18 +66,19 @@ func (m *Module) SetNotificationStore(store NotificationStore) {
 
 type notificationStoreAdapter struct{ store NotificationStore }
 
-func (a notificationStoreAdapter) Notify(ctx context.Context, input domain.CreateNotificationInput, eventType, link string) error {
+func (a notificationStoreAdapter) Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) error {
 	n := TaskNotification{
 		BusinessID:   input.BusinessID,
 		RecipientID:  input.UserID,
 		Type:         input.Type,
-		EventType:    eventType,
+		EventType:    event.EventType,
 		Title:        input.Title,
 		Description:  input.Description,
 		TaskTitle:    input.TaskTitle,
 		Project:      input.Project,
 		ProjectColor: input.ProjectColor,
-		Link:         link,
+		Link:         event.Link,
+		NeedsAction:  event.NeedsAction,
 	}
 	if input.ActorID != nil {
 		n.ActorID = *input.ActorID
@@ -106,6 +119,12 @@ func (a notificationStoreAdapter) List(ctx context.Context, businessID, userID, 
 		out = append(out, n)
 	}
 	return out, total, nil
+}
+
+func (a notificationStoreAdapter) Resolve(ctx context.Context, res domain.NotificationResolution) error {
+	return a.store.ResolveTaskNotifications(ctx, TaskResolution{
+		BusinessID: res.BusinessID, TaskID: res.TaskID, UserID: res.UserID, EventType: res.EventType,
+	})
 }
 
 func (a notificationStoreAdapter) MarkRead(ctx context.Context, businessID, userID, id int64) error {

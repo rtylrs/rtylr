@@ -202,3 +202,130 @@ func TestListAppPagesOneAppAndMarkAllReadStaysInIt(t *testing.T) {
 		t.Fatal("marking one app read touched another app's notification")
 	}
 }
+
+type rowState struct{ needsAction, read, resolved bool }
+
+func stateOf(t *testing.T, db *sql.DB, app string, userID int64, eventType string) rowState {
+	t.Helper()
+	var s rowState
+	err := db.QueryRowContext(context.Background(),
+		"SELECT needs_action, is_read, resolved_at IS NOT NULL FROM hub_notifications WHERE app = ? AND user_id = ? AND event_type = ?",
+		app, userID, eventType).Scan(&s.needsAction, &s.read, &s.resolved)
+	if err != nil {
+		t.Fatalf("read %s row for user %d: %v", eventType, userID, err)
+	}
+	return s
+}
+
+func TestResolveSubjectSettlesOnlyTheMatchingOpenRows(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	app := testApp(t, db)
+	module := newModule(db)
+	notify := func(eventType string, needsAction bool, recipients ...int64) {
+		t.Helper()
+		if _, err := module.Notify(ctx, notifications.Event{
+			BusinessID: fixtureBusiness, App: app, EventType: eventType, Title: eventType,
+			SubjectType: "task", SubjectID: 77, NeedsAction: needsAction, Recipients: recipients,
+		}); err != nil {
+			t.Fatalf("Notify %s: %v", eventType, err)
+		}
+	}
+	notify(app+".assigned", true, fixtureMember)
+	notify(app+".mentioned", true, fixtureMember, fixtureOwner)
+	notify(app+".commented", false, fixtureMember)
+
+	if err := module.ResolveSubject(ctx, notifications.Resolution{
+		BusinessID: fixtureBusiness, App: app, SubjectType: "task", SubjectID: 77,
+		UserID: fixtureMember, EventType: app + ".mentioned",
+	}); err != nil {
+		t.Fatalf("ResolveSubject: %v", err)
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".mentioned"); !s.resolved || !s.read {
+		t.Errorf("the member's mention = %+v, want resolved and read", s)
+	}
+	if s := stateOf(t, db, app, fixtureOwner, app+".mentioned"); s.resolved {
+		t.Error("resolving one recipient settled another recipient's row")
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".assigned"); s.resolved {
+		t.Error("resolving one event type settled another")
+	}
+
+	// Another business's resolution touches nothing here.
+	if err := module.ResolveSubject(ctx, notifications.Resolution{
+		BusinessID: otherBusiness, App: app, SubjectType: "task", SubjectID: 77,
+	}); err != nil {
+		t.Fatalf("ResolveSubject other business: %v", err)
+	}
+	if s := stateOf(t, db, app, fixtureOwner, app+".mentioned"); s.resolved {
+		t.Error("another business resolved this business's row")
+	}
+
+	if err := module.ResolveSubject(ctx, notifications.Resolution{
+		BusinessID: fixtureBusiness, App: app, SubjectType: "task", SubjectID: 77,
+	}); err != nil {
+		t.Fatalf("ResolveSubject all: %v", err)
+	}
+	for _, check := range []struct {
+		user  int64
+		event string
+	}{{fixtureMember, app + ".assigned"}, {fixtureOwner, app + ".mentioned"}} {
+		if s := stateOf(t, db, app, check.user, check.event); !s.resolved {
+			t.Errorf("%s for user %d is still open", check.event, check.user)
+		}
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".commented"); s.resolved || s.needsAction || s.read {
+		t.Errorf("a plain update was changed by resolution: %+v", s)
+	}
+}
+
+func TestMarkDoneOnlyAffectsTheRecipientsNeedsActionRow(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	app := testApp(t, db)
+	module := newModule(db)
+	for _, ev := range []struct {
+		eventType   string
+		needsAction bool
+	}{{app + ".assigned", true}, {app + ".commented", false}} {
+		if _, err := module.Notify(ctx, notifications.Event{
+			BusinessID: fixtureBusiness, App: app, EventType: ev.eventType, Title: ev.eventType,
+			NeedsAction: ev.needsAction, Recipients: []int64{fixtureMember},
+		}); err != nil {
+			t.Fatalf("Notify: %v", err)
+		}
+	}
+	rows, _, err := module.ListApp(ctx, fixtureBusiness, fixtureMember, app, notificationLimit, 0)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("ListApp = %d rows, %v", len(rows), err)
+	}
+	ids := map[string]int64{}
+	for _, r := range rows {
+		ids[r.EventType] = r.ID
+	}
+
+	// Someone else, and the same person in another business, cannot finish it.
+	if err := module.MarkDone(ctx, fixtureBusiness, fixtureOwner, ids[app+".assigned"]); err != nil {
+		t.Fatalf("MarkDone as another user: %v", err)
+	}
+	if err := module.MarkDone(ctx, otherBusiness, fixtureMember, ids[app+".assigned"]); err != nil {
+		t.Fatalf("MarkDone from another business: %v", err)
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".assigned"); s.resolved || s.read {
+		t.Fatalf("another user or business changed the row: %+v", s)
+	}
+
+	if err := module.MarkDone(ctx, fixtureBusiness, fixtureMember, ids[app+".assigned"]); err != nil {
+		t.Fatalf("MarkDone: %v", err)
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".assigned"); !s.resolved || !s.read {
+		t.Errorf("done row = %+v, want resolved and read", s)
+	}
+	// Done only applies to rows that asked for action.
+	if err := module.MarkDone(ctx, fixtureBusiness, fixtureMember, ids[app+".commented"]); err != nil {
+		t.Fatalf("MarkDone on an update: %v", err)
+	}
+	if s := stateOf(t, db, app, fixtureMember, app+".commented"); s.resolved {
+		t.Error("an update without needs-action was marked done")
+	}
+}

@@ -2,5 +2,42 @@
   "emptyAllCaughtUpTitle": "Tout est à jour",
   "emptyNoUnreadDescription": "Aucune notification non lue.",
   "emptyNoneDescription": "Aucune notification pour l'instant.",
-  "viewAll": "Voir toutes les notifications"
+  "viewAll": "Voir toutes les notifications",
+  "needsYou": "Pour vous",
+  "updates": "Mises à jour",
+  "done": "Fait",
+  "markRead": "Marquer comme lu",
+  "markAllRead": "Tout marquer comme lu",
+  "seeAll": "Voir toutes les notifications",
+  "close": "Fermer",
+  "someone": "Quelqu’un",
+  "swipeRead": "Lu",
+  "summary": "{{unread}} non lues · {{waiting}} en attente de vous",
+  "moreUpdates_one": "+ {{count}} autre mise à jour",
+  "moreUpdates_other": "+ {{count}} autres mises à jour",
+  "loadFailedTitle": "Impossible de charger les notifications",
+  "loadFailedDescription": "Vérifiez votre connexion et réessayez.",
+  "retry": "Réessayer",
+  "time": {
+    "justNow": "À l’instant",
+    "todayAt": "Aujourd’hui à {{time}}",
+    "yesterdayAt": "Hier à {{time}}"
+  },
+  "sentence": {
+    "assigned": "<actor>{{actor}}</actor> vous a confié <subject>{{subject}}</subject>",
+    "assignedNoActor": "Une tâche vous a été confiée : <subject>{{subject}}</subject>",
+    "mentioned": "Mention de <actor>{{actor}}</actor> dans <subject>{{subject}}</subject>",
+    "commented": "Nouveau commentaire de <actor>{{actor}}</actor> sur <subject>{{subject}}</subject>",
+    "status_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
+    "due_soon": "<subject>{{subject}}</subject> arrive bientôt à échéance"
+  },
+  "status": {
+    "backlog": "Backlog",
+    "todo": "À faire",
+    "in_progress": "En cours",
+    "in_review": "En revue",
+    "done": "Terminé",
+    "cancelled": "Annulé"
+  },
+  "loadMore": "Charger plus"
 }

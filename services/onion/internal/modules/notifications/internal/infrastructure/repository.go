@@ -33,13 +33,14 @@ func (r *Repository) Create(ctx context.Context, notification domain.Notificatio
 }
 
 func (r *Repository) List(ctx context.Context, businessID, userID int64) ([]domain.Notification, error) {
-	return r.ListPage(ctx, businessID, userID, 100, nil, nil)
+	return r.ListPage(ctx, businessID, userID, "", 100, nil, nil)
 }
 
-func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error) {
+func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error) {
 	rows, err := r.queries.ListNotifications(ctx, sqlc.ListNotificationsParams{
 		BusinessID:      businessID,
 		UserID:          userID,
+		App:             sql.NullString{String: app, Valid: app != ""},
 		Limit:           limit,
 		CursorCreatedAt: nullTime(cursorCreatedAt),
 		CursorID:        nullInt64(cursorID),
@@ -77,6 +78,7 @@ func (r *Repository) CreateEvent(ctx context.Context, n domain.Notification) (bo
 		ContextColor: n.ContextColor,
 		DedupeKey:    sql.NullString{String: n.DedupeKey, Valid: n.DedupeKey != ""},
 		Link:         sql.NullString{String: n.Link, Valid: n.Link != ""},
+		NeedsAction:  n.NeedsAction,
 	})
 	if err != nil {
 		return false, err
@@ -133,12 +135,50 @@ func toDomain(row sqlc.ListAppNotificationsRow) domain.Notification {
 		ContextLabel: row.ContextLabel,
 		ContextColor: row.ContextColor,
 		IsRead:       row.IsRead,
+		NeedsAction:  row.NeedsAction,
 		Link:         row.Link,
+	}
+	if row.ResolvedAt.Valid {
+		resolved := row.ResolvedAt.Time
+		n.ResolvedAt = &resolved
 	}
 	if row.CreatedAt.Valid {
 		n.CreatedAt = row.CreatedAt.Time
 	}
 	return n
+}
+
+// Resolve marks one of the recipient's needs-action rows done. A row that
+// does not need action, or belongs to someone else, is left alone.
+func (r *Repository) Resolve(ctx context.Context, businessID, userID, notificationID int64) error {
+	return r.queries.ResolveNotification(ctx, sqlc.ResolveNotificationParams{
+		ID:         notificationID,
+		BusinessID: businessID,
+		UserID:     userID,
+	})
+}
+
+// ResolveSubject settles the open rows res describes and returns the
+// recipients whose lists changed.
+func (r *Repository) ResolveSubject(ctx context.Context, res domain.Resolution) ([]int64, error) {
+	userID := sql.NullInt64{Int64: res.UserID, Valid: res.UserID > 0}
+	eventType := sql.NullString{String: res.EventType, Valid: res.EventType != ""}
+	subjectID := sql.NullInt64{Int64: res.SubjectID, Valid: true}
+	recipients, err := r.queries.ListOpenSubjectRecipients(ctx, sqlc.ListOpenSubjectRecipientsParams{
+		BusinessID: res.BusinessID, App: res.App, SubjectType: res.SubjectType, SubjectID: subjectID,
+		UserID: userID, EventType: eventType,
+	})
+	if err != nil || len(recipients) == 0 {
+		return nil, err
+	}
+	err = r.queries.ResolveSubjectNotifications(ctx, sqlc.ResolveSubjectNotificationsParams{
+		BusinessID: res.BusinessID, App: res.App, SubjectType: res.SubjectType, SubjectID: subjectID,
+		UserID: userID, EventType: eventType,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return recipients, nil
 }
 
 func nullTime(value *time.Time) sql.NullTime {

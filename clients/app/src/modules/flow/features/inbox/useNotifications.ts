@@ -56,7 +56,11 @@ export function useMarkAllNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(flowApi.markAllNotificationsRead()),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['flow-notifications'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['flow-notifications'] });
+      // The inbox list itself reads the shared hub list.
+      void qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
     onError: () => toast.error(t('flowToasts.notification.markAllReadFailed')),
   });
 }
