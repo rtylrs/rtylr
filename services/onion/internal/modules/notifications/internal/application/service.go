@@ -38,13 +38,17 @@ type NotificationPage struct {
 }
 
 type Service struct {
-	repo repository
+	repo    repository
+	events  eventStore
+	members MemberDirectory
 }
 
 func NewService(_ context.Context, repo repository) *Service {
-	return &Service{
-		repo: repo,
+	s := &Service{repo: repo}
+	if events, ok := repo.(eventStore); ok {
+		s.events = events
 	}
+	return s
 }
 
 func notificationsKey(businessID, userID int64, limit int32, cursorID *int64) string {
@@ -86,7 +90,7 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, limit 
 	}
 
 	return cacher.Of[NotificationPage]().GetOrComputeSingle(ctx,
-		notificationsKey(businessID, userID, limit, id)+"|domain=v2",
+		notificationsKey(businessID, userID, limit, id)+"|domain=v3",
 		func(ctx context.Context) (NotificationPage, error) {
 			var rows []domain.Notification
 			var err error

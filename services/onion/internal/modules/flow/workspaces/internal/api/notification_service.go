@@ -9,6 +9,7 @@ import (
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/tenant"
 	flownotificationv1 "github.com/voxire/voxie/gen/go/flow/notification/v1"
 )
 
@@ -47,8 +48,13 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *flownotifi
 		return nil, onekiterrors.PermissionDenied()
 	}
 
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if bizErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
 	page, limit, offset := resolvePagination(req.GetPage(), req.GetLimit())
-	notifs, total, err := a.Service.ListNotifications(ctx, authUser.UserID, int64(limit), offset)
+	notifs, total, err := a.Service.ListNotifications(ctx, businessID, authUser.UserID, int64(limit), offset)
 	if err != nil {
 		return nil, workspaceInternalError(ctx, "ListNotifications failed", err)
 	}
@@ -73,7 +79,12 @@ func (a *NotificationAPI) MarkNotificationRead(ctx context.Context, req *flownot
 		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid notification id")
 	}
 
-	if err := a.Service.MarkNotificationRead(ctx, req.GetId(), authUser.UserID); err != nil {
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if bizErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
+	if err := a.Service.MarkNotificationRead(ctx, businessID, req.GetId(), authUser.UserID); err != nil {
 		return nil, workspaceInternalError(ctx, "MarkNotificationRead failed", err)
 	}
 	return &flownotificationv1.MarkNotificationReadResponse{}, nil
@@ -85,7 +96,12 @@ func (a *NotificationAPI) MarkAllNotificationsRead(ctx context.Context, _ *flown
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	if err := a.Service.MarkAllNotificationsRead(ctx, authUser.UserID); err != nil {
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if bizErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
+	if err := a.Service.MarkAllNotificationsRead(ctx, businessID, authUser.UserID); err != nil {
 		return nil, workspaceInternalError(ctx, "MarkAllNotificationsRead failed", err)
 	}
 	return &flownotificationv1.MarkAllNotificationsReadResponse{}, nil

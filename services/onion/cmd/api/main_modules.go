@@ -232,7 +232,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	// The project dashboard asks Flow who may see a project rather than
 	// restating Flow's privacy rules.
 	flowInsightsModule.SetProjectAccess(workspacesModule)
-	notificationsModule := notifications.NewModule(ctx, dbclient.Pool())
+	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).WithMembers(scopes.NewReader(dbclient.Pool()))
+	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))

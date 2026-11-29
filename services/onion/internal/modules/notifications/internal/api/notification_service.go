@@ -47,6 +47,7 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 			Title:     n.Title,
 			Body:      n.Body,
 			Type:      n.Type,
+			App:       n.App,
 			Read:      n.IsRead,
 			Link:      n.Link,
 			CreatedAt: n.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),

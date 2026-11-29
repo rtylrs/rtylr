@@ -24,6 +24,7 @@ type taskActivityEntry struct {
 // the write has landed: who lost the task, who picked it up, and enough of the
 // task to render an inbox row without reading it back.
 type assigneeChange struct {
+	businessID   int64
 	taskID       int64
 	workspaceID  int64
 	taskTitle    string
@@ -68,6 +69,7 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 	}
 
 	notification := domain.CreateNotificationInput{
+		BusinessID:   change.businessID,
 		UserID:       change.next,
 		Type:         assignedNotification,
 		Title:        assignedNotificationTitle,
@@ -81,8 +83,8 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 		notification.WorkspaceID = &change.workspaceID
 	}
 
-	// CreateNotification publishes `notification.created` to the same user
-	// topic, so the inbox badge updates off the same call.
+	// The store publishes `notification.created` to the same user topic, so
+	// the inbox badge updates off the same call.
 	if notifyErr := s.CreateNotification(ctx, notification); notifyErr != nil {
 		logger.Ctx(ctx).Error("announceAssigneeChange: failed to create the assignment notification",
 			logger.Error(notifyErr))
@@ -116,6 +118,7 @@ func (s *Service) notifyTaskRecipient(
 	taskID := task.ID
 	actor := actorID
 	notification := domain.CreateNotificationInput{
+		BusinessID:   task.BusinessID,
 		UserID:       recipientID,
 		Type:         notificationType,
 		Title:        title,

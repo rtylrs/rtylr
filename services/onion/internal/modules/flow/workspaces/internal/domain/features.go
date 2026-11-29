@@ -174,6 +174,7 @@ type Notification struct {
 }
 
 type CreateNotificationInput struct {
+	BusinessID    int64
 	UserID        int64
 	WorkspaceID   *int64
 	Type          string

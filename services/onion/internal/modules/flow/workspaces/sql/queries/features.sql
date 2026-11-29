@@ -242,38 +242,6 @@ WHERE p.workspace_id = ? AND p.status != 'archived'
 ORDER BY p.start_date ASC, p.created_at ASC
 LIMIT ? OFFSET ?;
 
--- name: CountNotifications :one
-SELECT COUNT(*) FROM flow_notifications WHERE user_id = ?;
-
--- name: ListNotifications :many
-SELECT
-    n.id, n.user_id, n.workspace_id, n.type, n.title, COALESCE(n.description, '') AS description,
-    n.task_id, COALESCE(n.task_title, '') AS task_title, n.actor_id,
-    COALESCE(w.business_id, t.business_id, 0) AS business_id, COALESCE(n.actor_initials, '') AS actor_initials,
-    COALESCE(n.project, '') AS project, COALESCE(n.project_color, '') AS project_color,
-    n.is_read, n.created_at
-FROM flow_notifications n
-LEFT JOIN flow_workspaces w ON w.id = n.workspace_id
-LEFT JOIN flow_tasks t ON t.id = n.task_id
-WHERE n.user_id = ?
-ORDER BY n.created_at DESC
-LIMIT ? OFFSET ?;
-
--- name: CreateNotification :exec
-INSERT INTO flow_notifications
-    (user_id, workspace_id, type, title, description, task_id, task_title, actor_id, actor_initials, project, project_color)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-
--- name: MarkNotificationRead :exec
-UPDATE flow_notifications
-SET is_read = TRUE
-WHERE id = ? AND user_id = ?;
-
--- name: MarkAllNotificationsRead :exec
-UPDATE flow_notifications
-SET is_read = TRUE
-WHERE user_id = ?;
-
 -- name: GetUserSettings :one
 SELECT task_assigned, task_comments, mentions, status_changes, weekly_digest, email_notifications, sidebar_preferences_json
 FROM flow_user_settings
