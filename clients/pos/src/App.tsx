@@ -82,11 +82,13 @@ const AppShell = (): React.JSX.Element => {
   const [settingsReady, setSettingsReady] = useState(false);
   const [settingsError, setSettingsError] = useState<Error | null>(null);
   const { token, setToken, getUserInfo } = useUserStore();
+  const businessId = useUserStore((s) => s.businessId);
   const userBusinessProfile = useUserStore((s) => s.businessProfile);
   const { isActive, employee, endSession } = useEmployeeSessionStore();
   const setContext = useCartStore((s) => s.setContext);
   const setBusiness = useSettingsStore((s) => s.setBusiness);
-  const { locationId, terminalId, setTerminalContext } = useTerminalContextStore();
+  const { locationId, terminalId, setTerminalContext, syncBusinessContext } =
+    useTerminalContextStore();
   const hasRestoredSession = useRef(false);
 
   useEffect(() => {
@@ -142,6 +144,14 @@ const AppShell = (): React.JSX.Element => {
   }, [token]);
 
   useEffect(() => {
+    if (!businessId) return;
+    const switchedWorkspace = syncBusinessContext(businessId);
+    if (switchedWorkspace) {
+      endSession();
+    }
+  }, [businessId, endSession, syncBusinessContext]);
+
+  useEffect(() => {
     if (!locationId || !terminalId || !isActive || !employee) return;
 
     const context = buildCartContext(locationId, terminalId, employee.id);
@@ -166,7 +176,7 @@ const AppShell = (): React.JSX.Element => {
     return (
       <LocationSelect
         onComplete={(locId, termId) => {
-          setTerminalContext(locId, termId);
+          setTerminalContext(locId, termId, businessId);
         }}
       />
     );
