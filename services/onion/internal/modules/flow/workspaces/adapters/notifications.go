@@ -85,3 +85,50 @@ func (a flowNotificationStore) MarkTaskNotificationRead(ctx context.Context, bus
 func (a flowNotificationStore) MarkAllTaskNotificationsRead(ctx context.Context, businessID, userID int64) error {
 	return a.module.MarkAllAppRead(ctx, businessID, userID, flowApp)
 }
+
+// GroupDirectory lists a business's groups and who is in each.
+type GroupDirectory interface {
+	BusinessGroupMembers(ctx context.Context, businessID int64) (map[string][]int64, error)
+}
+
+type flowTargeting struct {
+	module *notifications.Module
+	groups GroupDirectory
+}
+
+// NewTargeting backs following, project levels, keywords and group mentions
+// with the shared notification store and the business's groups.
+func NewTargeting(module *notifications.Module, groups GroupDirectory) workspaces.Targeting {
+	return flowTargeting{module: module, groups: groups}
+}
+
+func taskSubject(businessID, taskID int64) notifications.Subject {
+	return notifications.Subject{BusinessID: businessID, App: flowApp, SubjectType: "task", SubjectID: taskID}
+}
+
+func (t flowTargeting) FollowTask(ctx context.Context, businessID, userID, taskID int64, reason string) error {
+	return t.module.FollowAuto(ctx, taskSubject(businessID, taskID), userID, reason)
+}
+
+func (t flowTargeting) SetFollowingTask(ctx context.Context, businessID, userID, taskID int64, following bool) error {
+	return t.module.SetFollowing(ctx, taskSubject(businessID, taskID), userID, following)
+}
+
+func (t flowTargeting) TaskFollows(ctx context.Context, businessID, taskID int64) (map[int64]bool, error) {
+	return t.module.Follows(ctx, taskSubject(businessID, taskID))
+}
+
+func (t flowTargeting) ProjectLevels(ctx context.Context, businessID, projectID int64) (map[int64]string, error) {
+	return t.module.ScopeLevels(ctx, businessID, flowApp, "project", projectID)
+}
+
+func (t flowTargeting) KeywordWatchers(ctx context.Context, businessID int64) (map[int64][]string, error) {
+	return t.module.KeywordWatchers(ctx, businessID)
+}
+
+func (t flowTargeting) GroupMembers(ctx context.Context, businessID int64) (map[string][]int64, error) {
+	if t.groups == nil {
+		return nil, nil
+	}
+	return t.groups.BusinessGroupMembers(ctx, businessID)
+}

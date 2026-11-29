@@ -28,6 +28,10 @@ import {
   PreferenceSwitch,
 } from '../../../../../shared/notifications/settings/PreferenceGrid';
 import { PushCard } from '../../../../../shared/notifications/settings/PushCard';
+import {
+  ImportantPeopleCard,
+  KeywordsCard,
+} from '../../../../../shared/notifications/settings/TargetingCards';
 import { exactTime } from '../../../../../shared/notifications/time';
 import '../../../../../shared/notifications/notifications.css';
 
@@ -346,6 +350,8 @@ export default function NotificationSettings() {
               <>
                 <DeliveryCards delivery={data.delivery} />
                 <PushCard />
+                <KeywordsCard />
+                <ImportantPeopleCard />
                 <MutedCard />
               </>
             )}

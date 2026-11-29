@@ -72,6 +72,8 @@ import {
 import Breadcrumbs from '../../shared/components/Breadcrumbs';
 import CommentList from '../../shared/components/CommentList';
 import CommentInput, { type MentionCandidate } from '../../shared/components/CommentInput';
+import FollowButton from './components/FollowButton';
+import { useMentionGroups } from './useTaskFollow';
 import { useProjectMembers } from '../projects/useProjectMembers';
 import SubtaskList from '../../shared/components/SubtaskList';
 import AttachmentUpload from '../../shared/components/AttachmentUpload';
@@ -187,6 +189,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const pointsScale = useProjectPointsScale(taskProjectId);
   const { project: taskProject } = useCurrentProject(taskProjectId);
   const { data: projectMembers = [] } = useProjectMembers(taskProjectId);
+  const { data: mentionGroups = [] } = useMentionGroups(id);
   const { data: allLabels = [] } = useLabels();
   // The parent crumb and the change parent picker choose among these.
   const tasksQuery = useTasks({});
@@ -262,6 +265,17 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       initials: getInitials(member.name),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // @project and the workspace's groups reach several people at once, so the
+  // comment box shows them with a head count and says how many will hear.
+  const groupCandidates: MentionCandidate[] = [
+    ...(mentionCandidates.length > 0
+      ? [{ id: 'group:project', name: 'project', initials: '', people: mentionCandidates.length }]
+      : []),
+    ...mentionGroups
+      .filter((g) => g.name && g.name.toLocaleLowerCase() !== 'project')
+      .map((g) => ({ id: `group:${g.name}`, name: g.name, initials: '', people: g.people })),
+  ];
+  const commentCandidates = [...mentionCandidates, ...groupCandidates];
   const taskComments = (detail?.comments ?? []).map((c) => {
     const authorName =
       c.actorName?.trim() || peopleNames[String(c.userId)] || t('flow.time.unknownAuthor');
@@ -531,6 +545,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 <span className="hidden sm:inline">{t('flow.taskDetail.duplicate')}</span>
               </button>
             )}
+            <FollowButton taskId={String(task.id)} />
             <button
               type="button"
               onClick={() => setPrinting(true)}
@@ -704,7 +719,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               )}
               composer={
                 <CommentInput
-                  mentionCandidates={mentionCandidates}
+                  mentionCandidates={commentCandidates}
                   onSubmit={(body) =>
                     addComment(
                       task.id,

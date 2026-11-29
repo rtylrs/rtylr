@@ -47,7 +47,11 @@
     "mentioned": "إشارة إليك من <actor>{{actor}}</actor> في <subject>{{subject}}</subject>",
     "commented": "تعليق جديد من <actor>{{actor}}</actor> على <subject>{{subject}}</subject>",
     "status_changed": "نُقلت <subject>{{subject}}</subject> إلى <status>{{status}}</status> بواسطة <actor>{{actor}}</actor>",
-    "due_soon": "موعد <subject>{{subject}}</subject> قريب"
+    "due_soon": "موعد <subject>{{subject}}</subject> قريب",
+    "keyword": "«<status>{{status}}</status>» في <subject>{{subject}}</subject>، من <actor>{{actor}}</actor>",
+    "reassigned": "إسناد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "due_changed": "تغيير موعد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "due_cleared": "إزالة موعد <subject>{{subject}}</subject> من <actor>{{actor}}</actor>"
   },
   "status": {
     "backlog": "قائمة الانتظار",
@@ -96,12 +100,12 @@
         "description": "عندما يشير إليك أحد بـ @"
       },
       "flow_task_commented": {
-        "label": "تعليق على مهمتي",
-        "description": "على المهام المسندة إليك"
+        "label": "التعليقات",
+        "description": "على المهام التي تتابعها"
       },
       "flow_task_status_changed": {
-        "label": "تغيّر حالة مهمتي",
-        "description": "عندما ينقلها شخص آخر"
+        "label": "تغيّر الحالة",
+        "description": "على المهام التي تتابعها"
       },
       "flow_task_due_soon": {
         "label": "موعدها قريب",
@@ -110,6 +114,18 @@
       "flow_task_unblocked": {
         "label": "لم تعد معلّقة",
         "description": "انتهت مهمة كنت تنتظرها"
+      },
+      "flow_task_keyword": {
+        "label": "كلماتي",
+        "description": "يستخدم تعليق أو عنوان مهمة إحدى كلماتك"
+      },
+      "flow_task_reassigned": {
+        "label": "إعادة الإسناد",
+        "description": "تُسند مهمة تتابعها إلى شخص آخر"
+      },
+      "flow_task_due_changed": {
+        "label": "تغيّر الموعد",
+        "description": "يتغيّر موعد مهمة تتابعها"
       }
     },
     "email": {
@@ -167,7 +183,27 @@
       "showNow": "إظهار الآن"
     },
     "saveFailed": "تعذّر الحفظ. حاول مرة أخرى.",
-    "loadFailed": "تعذّر تحميل إعدادات الإشعارات"
+    "loadFailed": "تعذّر تحميل إعدادات الإشعارات",
+    "keywords": {
+      "title": "الكلمات المفتاحية",
+      "description": "يصلك إشعار عن التعليقات وعناوين المهام التي تحتوي هذه الكلمات، في المهام التي يمكنك رؤيتها. تصل كإشارات.",
+      "placeholder": "أضف كلمة أو عبارة",
+      "add": "إضافة",
+      "remove": "إزالة {{word}}",
+      "count": "{{n}} من {{max}} كلمة",
+      "tooShort": "استخدم حرفين على الأقل.",
+      "tooLong": "استخدم 60 حرفًا أو أقل.",
+      "duplicate": "هذه الكلمة موجودة بالفعل.",
+      "limit": "يمكنك إضافة {{n}} كلمة على الأكثر."
+    },
+    "important": {
+      "title": "الأشخاص المهمّون",
+      "description": "عندما يشير إليك هؤلاء أو يسندون إليك مهمة، يصلك الإشعار عبر الدفع والبريد حتى في ساعات الهدوء وأثناء الإيقاف المؤقت.",
+      "add": "أضف شخصًا",
+      "remove": "إزالة {{name}}",
+      "none": "لا أحد بعد.",
+      "limit": "{{n}} أشخاص على الأكثر"
+    }
   },
   "snooze": "تأجيل",
   "snoozeUntil": "تأجيل حتى",

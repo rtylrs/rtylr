@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlag, FLAG_KEYS } from '@voxire/config';
 import ProjectIcon from '../../shared/components/ProjectIcon';
+import ProjectNotifyMenu from './components/ProjectNotifyMenu';
 import { useCanAdministerProject, useCanCreateTask } from '../../shared/lib/currentUser';
 
 interface ProjectViewTabsProps {
@@ -184,6 +185,8 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
             );
           })}
         </div>
+
+        <ProjectNotifyMenu projectId={projectId} />
 
         {canAdminister && (
           <Link

@@ -20,9 +20,11 @@ func (r *Repository) ListDuePushRows(ctx context.Context, now time.Time, limit i
 	}
 	out := make([]domain.EmailRow, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, emailRow(row.ID, row.BusinessID, row.UserID, row.App, row.EventType, row.Title, row.Body,
+		due := emailRow(row.ID, row.BusinessID, row.UserID, row.App, row.EventType, row.Title, row.Body,
 			row.ActorID, row.SubjectType, row.SubjectID, row.SubjectTitle, row.ContextLabel, row.Link,
-			row.IsRead, row.ResolvedAt, row.CreatedAt))
+			row.IsRead, row.ResolvedAt, row.CreatedAt)
+		due.Breakthrough = row.Breakthrough
+		out = append(out, due)
 	}
 	return out, nil
 }

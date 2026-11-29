@@ -90,3 +90,52 @@ func (s NotificationStore) MarkRead(ctx context.Context, businessID, userID, id 
 func (s NotificationStore) MarkAllRead(ctx context.Context, businessID, userID int64) error {
 	return s.module.MarkAllAppRead(ctx, businessID, userID, "flow")
 }
+
+// Targeting backs following, project levels and keywords with the real shared
+// store, and groups with a fixed map the test sets.
+type Targeting struct {
+	module *notifications.Module
+	Groups map[string][]int64
+}
+
+func NewTargeting(db *sql.DB) *Targeting {
+	return &Targeting{module: notifications.NewModule(context.Background(), db).WithMembers(scopes.NewReader(db))}
+}
+
+func subject(businessID, taskID int64) notifications.Subject {
+	return notifications.Subject{BusinessID: businessID, App: "flow", SubjectType: "task", SubjectID: taskID}
+}
+
+func (t *Targeting) FollowTask(ctx context.Context, businessID, userID, taskID int64, reason string) error {
+	return t.module.FollowAuto(ctx, subject(businessID, taskID), userID, reason)
+}
+
+func (t *Targeting) SetFollowingTask(ctx context.Context, businessID, userID, taskID int64, following bool) error {
+	return t.module.SetFollowing(ctx, subject(businessID, taskID), userID, following)
+}
+
+func (t *Targeting) TaskFollows(ctx context.Context, businessID, taskID int64) (map[int64]bool, error) {
+	return t.module.Follows(ctx, subject(businessID, taskID))
+}
+
+func (t *Targeting) ProjectLevels(ctx context.Context, businessID, projectID int64) (map[int64]string, error) {
+	return t.module.ScopeLevels(ctx, businessID, "flow", "project", projectID)
+}
+
+func (t *Targeting) KeywordWatchers(ctx context.Context, businessID int64) (map[int64][]string, error) {
+	return t.module.KeywordWatchers(ctx, businessID)
+}
+
+func (t *Targeting) GroupMembers(context.Context, int64) (map[string][]int64, error) {
+	return t.Groups, nil
+}
+
+// SetProjectLevel sets someone's level on a project, as the project menu does.
+func (t *Targeting) SetProjectLevel(ctx context.Context, businessID, userID, projectID int64, level string) error {
+	return t.module.SetLevel(ctx, businessID, userID, "flow", "project", projectID, level)
+}
+
+// SetKeywords replaces someone's keywords, as Settings does.
+func (t *Targeting) SetKeywords(ctx context.Context, businessID, userID int64, keywords []string) error {
+	return t.module.SetKeywords(ctx, businessID, userID, keywords)
+}

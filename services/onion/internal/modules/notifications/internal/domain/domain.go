@@ -38,8 +38,11 @@ type Notification struct {
 	// PushDueAt.
 	PushWanted bool
 	PushDueAt  *time.Time
-	Link       string
-	CreatedAt  time.Time
+	// Breakthrough rows come from someone the reader marked important; their
+	// email and push skip quiet hours and a pause.
+	Breakthrough bool
+	Link         string
+	CreatedAt    time.Time
 }
 
 // Event is something that happened in an app that some people should hear

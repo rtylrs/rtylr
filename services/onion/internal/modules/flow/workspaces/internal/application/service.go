@@ -48,6 +48,14 @@ const (
 	mentionNotificationTitle = "You were mentioned in a task"
 	statusNotification       = "status_change"
 	statusNotificationTitle  = "Task status changed"
+
+	// Updates for followers, and keyword matches. A keyword row's title is the
+	// keyword itself, which the sentence names.
+	keywordNotification         = "keyword"
+	reassignedNotification      = "reassigned"
+	reassignedNotificationTitle = "Task reassigned"
+	dueChangedNotification      = "due_changed"
+	dueChangedNotificationTitle = "Due date changed"
 )
 
 func invalidateWorkspacesScope(ctx context.Context, businessID int64) {
@@ -87,6 +95,10 @@ type Service struct {
 	// notifications is the shared inbox store. Nil until the module is wired,
 	// in which case creating or reading Flow notifications returns an error.
 	notifications NotificationStore
+
+	// targeting adds followers, project levels, keywords and group mentions.
+	// Nil means only the assignee hears about a task.
+	targeting Targeting
 
 	workdayRoster  WorkdayRosterSource
 	workdayLines   WorkDayLineStore

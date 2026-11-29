@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectViewTabs from './ProjectViewTabs';
 import { initTestI18n } from '../../shared/testing/i18n';
+// The bell reads the caller's levels from the server; it has its own tests.
+vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 const state = vi.hoisted(() => ({ pathname: '/flow/p/2', canAdminister: true, canCreate: true }));
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => state.canCreate,

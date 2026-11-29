@@ -61,9 +61,12 @@ var Catalog = []CatalogEvent{
 	{Type: "flow.task.assigned", App: "flow", Defaults: defaults(true, true, true)},
 	{Type: "flow.task.mentioned", App: "flow", Defaults: defaults(true, true, true)},
 	{Type: "flow.task.due_soon", App: "flow", Defaults: defaults(true, true, true)},
+	{Type: "flow.task.keyword", App: "flow", Defaults: defaults(true, false, true)},
 	{Type: "flow.task.commented", App: "flow", Defaults: defaults(true, false, false)},
 	{Type: "flow.task.unblocked", App: "flow", Defaults: defaults(true, false, false)},
-	{Type: "flow.task.status_changed", App: "flow", Defaults: defaults(false, false, false)},
+	{Type: "flow.task.status_changed", App: "flow", Defaults: defaults(true, false, false)},
+	{Type: "flow.task.reassigned", App: "flow", Defaults: defaults(true, false, false)},
+	{Type: "flow.task.due_changed", App: "flow", Defaults: defaults(true, false, false)},
 }
 
 // CatalogEntry finds an event in the catalogue.

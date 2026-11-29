@@ -33,11 +33,14 @@ func (s *Service) SetNotificationStore(store NotificationStore) {
 // notificationEventTypes names each Flow inbox type in the shared event
 // catalogue, which is what preferences and digests key on.
 var notificationEventTypes = map[string]string{
-	assignedNotification: "flow.task.assigned",
-	mentionNotification:  "flow.task.mentioned",
-	commentNotification:  "flow.task.commented",
-	statusNotification:   "flow.task.status_changed",
-	dueSoonNotification:  "flow.task.due_soon",
+	assignedNotification:   "flow.task.assigned",
+	mentionNotification:    "flow.task.mentioned",
+	commentNotification:    "flow.task.commented",
+	statusNotification:     "flow.task.status_changed",
+	dueSoonNotification:    "flow.task.due_soon",
+	keywordNotification:    "flow.task.keyword",
+	reassignedNotification: "flow.task.reassigned",
+	dueChangedNotification: "flow.task.due_changed",
 }
 
 const dueSoonNotification = "due_soon"

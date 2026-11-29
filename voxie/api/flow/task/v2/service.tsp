@@ -149,6 +149,21 @@ interface TaskService {
   @route("/tasks/{task_id}/relations/{relation_id}")
   removeTaskRelation(...RemoveTaskRelationRequest): RemoveTaskRelationResponse;
 
+  /** Groups a comment on the task can @mention, and how many people each reaches. */
+  @get
+  @route("/mention-groups/tasks/{task_id}")
+  listMentionGroups(...ListMentionGroupsRequest): ListMentionGroupsResponse;
+
+  /** Whether the caller follows the task, and how many people do. */
+  @get
+  @route("/follows/tasks/{task_id}")
+  getTaskFollow(...GetTaskFollowRequest): TaskFollowResponse;
+
+  /** Follow or unfollow a task: followers hear about comments, status, reassignment and due dates. */
+  @put
+  @route("/follows/tasks/{task_id}")
+  setTaskFollow(...SetTaskFollowRequest): TaskFollowResponse;
+
   /**
    * setTaskParent moves a task under an epic or a task, or clears both. The
    * hierarchy is epic, task, subtask: the parent must be in the same project,

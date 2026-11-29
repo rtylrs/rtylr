@@ -2,13 +2,24 @@ import type { Notification } from '../schemas/notifications';
 
 /** What a notification is about, as far as its sentence and icon go. */
 export type NotificationKind =
-  'assigned' | 'mentioned' | 'commented' | 'status_changed' | 'due_soon' | 'other';
+  | 'assigned'
+  | 'mentioned'
+  | 'keyword'
+  | 'commented'
+  | 'status_changed'
+  | 'reassigned'
+  | 'due_changed'
+  | 'due_soon'
+  | 'other';
 
-const KINDS: readonly NotificationKind[] = [
+export const KINDS: readonly NotificationKind[] = [
   'assigned',
   'mentioned',
+  'keyword',
   'commented',
   'status_changed',
+  'reassigned',
+  'due_changed',
   'due_soon',
 ];
 

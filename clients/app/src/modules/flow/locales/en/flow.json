@@ -260,7 +260,20 @@
     "branchCopied": "Branch name copied",
     "duplicate": "Duplicate",
     "duplicateHint": "Copy this task with its description, fields and subtasks",
-    "duplicateTitle": "{{title}} (copy)"
+    "duplicateTitle": "{{title}} (copy)",
+    "follow": {
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "followed": "You’ll hear about comments and changes on this task",
+      "unfollowed": "You won’t hear about this task unless you’re mentioned or assigned",
+      "failed": "Couldn’t change following. Try again.",
+      "hint_one": "{{count}} follower",
+      "hint_other": "{{count}} followers"
+    },
+    "groupReach_one": "This will notify up to {{count}} person",
+    "groupReach_other": "This will notify up to {{count}} people",
+    "groupPeople_one": "{{count}} person",
+    "groupPeople_other": "{{count}} people"
   },
   "time": {
     "add": {
@@ -1692,5 +1705,35 @@
       "failed": "Failed"
     },
     "openLog": "Open the log"
+  },
+  "notifyLevel": {
+    "button": "Notifications for this project: {{level}}",
+    "menu": "Notify me about",
+    "failed": "Couldn’t save that. Try again.",
+    "saved": {
+      "all": "You’ll hear about every task in this project",
+      "default": "Back to your usual notifications for this project",
+      "mentions": "You’ll only hear about mentions and assignments here",
+      "mute": "Project muted. You’ll still hear when you’re assigned."
+    },
+    "all": {
+      "title": "All activity",
+      "description": "Every task, as if you followed them all"
+    },
+    "default": {
+      "title": "Default",
+      "description": "Your tasks and the ones you follow"
+    },
+    "mentions": {
+      "title": "Mentions only",
+      "description": "When you’re @mentioned or assigned"
+    },
+    "mute": {
+      "title": "Mute",
+      "description": "Only when you’re assigned"
+    },
+    "listTitle": "Projects",
+    "listDescription": "How much of each project you hear about. Each project’s bell changes the same setting.",
+    "noProjects": "No open projects yet."
   }
 }

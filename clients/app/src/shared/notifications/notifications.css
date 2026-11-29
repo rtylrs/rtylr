@@ -837,3 +837,64 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* Keywords and important people. */
+.notif-chip-form {
+  display: flex;
+  gap: 8px;
+}
+.notif-chip-form .notif-time {
+  flex: 1;
+  min-width: 0;
+}
+.notif-chip-add {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 14px;
+  background: var(--dash-text);
+  color: var(--dash-card);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.notif-chip-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.notif-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.notif-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--dash-border);
+  border-radius: 999px;
+  background: var(--dash-hover);
+  font-size: 13.5px;
+}
+[dir='rtl'] .notif-chips li {
+  padding: 3px 12px 3px 4px;
+}
+.notif-chips button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--dash-text-dim);
+  cursor: pointer;
+}
+.notif-chips button:hover {
+  background: var(--dash-card);
+  color: var(--dash-text);
+}

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Send, Smile } from 'lucide-react';
+import { AtSign, Send, Smile, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export interface MentionCandidate {
   id: string;
   name: string;
   initials: string;
+  /** Set for a group such as @project: how many people the mention reaches. */
+  people?: number;
 }
 
 interface CommentInputProps {
@@ -60,6 +62,23 @@ export function matchMentionCandidates(
       return name.startsWith(q) || name.split(/\s+/).some((word) => word.startsWith(q));
     })
     .slice(0, MAX_SUGGESTIONS);
+}
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Groups the text mentions, matched the way the server matches them: "@name"
+ * not inside a word or address, and not followed by another letter or digit.
+ */
+export function mentionedGroups(text: string, candidates: MentionCandidate[]): MentionCandidate[] {
+  return candidates.filter((c) => {
+    if (c.people === undefined || !c.name) return false;
+    const pattern = new RegExp(
+      `(?<![A-Za-z0-9._@-])@${escapeRegExp(c.name)}(?![\\p{L}\\p{N}])`,
+      'iu'
+    );
+    return pattern.test(text);
+  });
 }
 
 export const CommentInput: React.FC<CommentInputProps> = ({
@@ -175,6 +194,12 @@ export const CommentInput: React.FC<CommentInputProps> = ({
   };
 
   const listId = 'flow-comment-mentions';
+  const groups = useMemo(
+    () => mentionedGroups(value, mentionCandidates),
+    [value, mentionCandidates]
+  );
+  // People can sit in more than one group, so the sum is an upper bound.
+  const reach = groups.reduce((sum, g) => sum + (g.people ?? 0), 0);
 
   return (
     <div
@@ -202,12 +227,24 @@ export const CommentInput: React.FC<CommentInputProps> = ({
         aria-expanded={pickerOpen}
         aria-controls={pickerOpen ? listId : undefined}
         aria-autocomplete="list"
+        aria-describedby={groups.length > 0 ? `${listId}-reach` : undefined}
         aria-activedescendant={
           pickerOpen && suggestions.length > 0
             ? `${listId}-${suggestions[Math.min(highlight, suggestions.length - 1)].id}`
             : undefined
         }
       />
+      {groups.length > 0 && (
+        <p
+          id={`${listId}-reach`}
+          role="status"
+          className="px-3 pb-1.5 text-flow-meta flex items-center gap-1.5"
+          style={{ color: 'var(--flow-warn-fg)' }}
+        >
+          <Users size={12} aria-hidden="true" />
+          {t('flow.taskDetail.groupReach', { count: reach })}
+        </p>
+      )}
       <div
         className="flex items-center justify-between px-2 py-1.5"
         style={{ borderTop: '1px solid var(--flow-border)' }}
@@ -302,9 +339,17 @@ export const CommentInput: React.FC<CommentInputProps> = ({
                     className="h-5 w-5 shrink-0 rounded-full flex items-center justify-center text-flow-meta font-bold"
                     style={{ background: 'var(--accent-muted)', color: 'var(--accent-on-muted)' }}
                   >
-                    {m.initials}
+                    {m.people === undefined ? m.initials : <Users size={11} aria-hidden="true" />}
                   </span>
                   <span className="truncate">{m.name}</span>
+                  {m.people !== undefined && (
+                    <span
+                      className="ms-auto shrink-0 text-flow-meta"
+                      style={{ color: 'var(--flow-text-dim)' }}
+                    >
+                      {t('flow.taskDetail.groupPeople', { count: m.people })}
+                    </span>
+                  )}
                 </button>
               );
             })

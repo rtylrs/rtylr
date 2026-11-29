@@ -272,7 +272,32 @@
     "branchCopied": "تم نسخ اسم الفرع",
     "duplicate": "تكرار",
     "duplicateHint": "نسخ هذه المهمة مع وصفها وحقولها ومهامها الفرعية",
-    "duplicateTitle": "{{title}} (نسخة)"
+    "duplicateTitle": "{{title}} (نسخة)",
+    "follow": {
+      "follow": "متابعة",
+      "unfollow": "إلغاء المتابعة",
+      "followed": "ستصلك التعليقات والتغييرات على هذه المهمة",
+      "unfollowed": "لن يصلك شيء عن هذه المهمة إلا إذا أُشير إليك أو أُسندت إليك",
+      "failed": "تعذّر تغيير المتابعة. حاول مرة أخرى.",
+      "hint_zero": "لا متابعين",
+      "hint_one": "متابع واحد",
+      "hint_two": "متابعان",
+      "hint_few": "{{count}} متابعين",
+      "hint_many": "{{count}} متابعًا",
+      "hint_other": "{{count}} متابع"
+    },
+    "groupReach_zero": "لن يصل هذا إلى أحد",
+    "groupReach_one": "سيصل هذا إلى شخص واحد على الأكثر",
+    "groupReach_two": "سيصل هذا إلى شخصين على الأكثر",
+    "groupReach_few": "سيصل هذا إلى {{count}} أشخاص على الأكثر",
+    "groupReach_many": "سيصل هذا إلى {{count}} شخصًا على الأكثر",
+    "groupReach_other": "سيصل هذا إلى {{count}} شخص على الأكثر",
+    "groupPeople_zero": "لا أحد",
+    "groupPeople_one": "شخص واحد",
+    "groupPeople_two": "شخصان",
+    "groupPeople_few": "{{count}} أشخاص",
+    "groupPeople_many": "{{count}} شخصًا",
+    "groupPeople_other": "{{count}} شخص"
   },
   "time": {
     "add": {
@@ -1860,5 +1885,35 @@
       "failed": "فاشل"
     },
     "openLog": "فتح السجل"
+  },
+  "notifyLevel": {
+    "button": "إشعارات هذا المشروع: {{level}}",
+    "menu": "أعلمني بـ",
+    "failed": "تعذّر الحفظ. حاول مرة أخرى.",
+    "saved": {
+      "all": "ستصلك كل مهمة في هذا المشروع",
+      "default": "عادت إشعارات هذا المشروع إلى الإعداد المعتاد",
+      "mentions": "لن يصلك هنا إلا الإشارات والإسنادات",
+      "mute": "تم كتم المشروع. سيصلك الإشعار عند إسناد مهمة إليك."
+    },
+    "all": {
+      "title": "كل النشاط",
+      "description": "كل مهمة، كأنك تتابعها جميعًا"
+    },
+    "default": {
+      "title": "الافتراضي",
+      "description": "مهامك والمهام التي تتابعها"
+    },
+    "mentions": {
+      "title": "الإشارات فقط",
+      "description": "عند الإشارة إليك أو إسناد مهمة إليك"
+    },
+    "mute": {
+      "title": "كتم",
+      "description": "عند إسناد مهمة إليك فقط"
+    },
+    "listTitle": "المشاريع",
+    "listDescription": "ما يصلك من كل مشروع. جرس كل مشروع يغيّر الإعداد نفسه.",
+    "noProjects": "لا توجد مشاريع مفتوحة بعد."
   }
 }

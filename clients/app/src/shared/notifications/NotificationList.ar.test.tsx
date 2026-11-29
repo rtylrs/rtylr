@@ -96,4 +96,65 @@ describe('NotificationList in Arabic', () => {
     render(<NotificationList />);
     expect(screen.getByText('+ تحديثان آخران')).toBeInTheDocument();
   });
+  const update = (patch: Partial<Notification>): Notification => ({
+    ...base,
+    needsAction: false,
+    ...patch,
+  });
+  const sentence = (text: string) =>
+    screen.getByText((_, el) => el?.tagName === 'BUTTON' && el.textContent === text);
+
+  it('does not repeat a task title that holds the keyword', () => {
+    pages.list = [
+      update({
+        id: '31',
+        eventType: 'flow.task.keyword',
+        title: 'الفرن',
+        subjectTitle: 'فحص الفرن',
+        body: 'فحص الفرن',
+      }),
+    ];
+    render(<NotificationList />);
+    expect(screen.getAllByText('فحص الفرن')).toHaveLength(1);
+  });
+
+  it('names the keyword, the new assignee and the new due date without a gendered verb', () => {
+    pages.list = [
+      update({
+        id: '21',
+        eventType: 'flow.task.keyword',
+        title: 'الإطلاق',
+        body: 'موعد الإطلاق الأحد',
+      }),
+      update({
+        id: '22',
+        subjectId: '42',
+        subjectTitle: 'Pack orders',
+        eventType: 'flow.task.reassigned',
+        body: 'كريم',
+      }),
+      update({
+        id: '23',
+        subjectId: '43',
+        subjectTitle: 'Print menu',
+        eventType: 'flow.task.due_changed',
+        body: '2026-12-04',
+      }),
+      update({
+        id: '24',
+        subjectId: '44',
+        subjectTitle: 'Clean oven',
+        eventType: 'flow.task.due_changed',
+        body: '',
+      }),
+    ];
+    render(<NotificationList />);
+
+    expect(sentence('«الإطلاق» في Order winter stock، من رنا حداد')).toBeInTheDocument();
+    // The comment that used the keyword is quoted under the sentence.
+    expect(screen.getByText('موعد الإطلاق الأحد')).toBeInTheDocument();
+    expect(sentence('إسناد Pack orders إلى كريم من رنا حداد')).toBeInTheDocument();
+    expect(sentence('تغيير موعد Print menu إلى 4 ديسمبر من رنا حداد')).toBeInTheDocument();
+    expect(sentence('إزالة موعد Clean oven من رنا حداد')).toBeInTheDocument();
+  });
 });
