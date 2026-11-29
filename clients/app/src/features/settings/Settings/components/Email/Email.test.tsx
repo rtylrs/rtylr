@@ -19,6 +19,22 @@ vi.mock('@tanstack/react-query', () => ({
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    to,
+    children,
+    className,
+  }: {
+    to: string;
+    children: React.ReactNode;
+    className?: string;
+  }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -43,26 +59,14 @@ beforeEach(() => {
 });
 
 describe('Email: notification preferences', () => {
-  it('disables the switches and says the preference is not saved yet', () => {
+  it('sends people to the shared notification settings instead of dead switches', () => {
     render(<Email />);
 
-    expect(screen.getByText('settings.email.notificationsUnavailable')).toBeInTheDocument();
-    expect(screen.getAllByRole('switch')).toHaveLength(5);
-    for (const id of ['notif-new-order', 'notif-status', 'notif-weekly', 'notif-feedback']) {
-      expect(document.getElementById(id)).toBeDisabled();
-    }
-    // The SMTP toggle only reveals the form; it is unrelated to this gap.
+    const link = screen.getByRole('link', { name: 'settings.email.notificationsOpen' });
+    expect(link).toHaveAttribute('href', '/settings/notifications');
+    // Only the SMTP toggle is left; it reveals the server form.
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
     expect(document.getElementById('smtp-toggle')).not.toBeDisabled();
-  });
-
-  it('does not fire a mutation that cannot carry the preference', () => {
-    render(<Email />);
-
-    // Pre-fix the switch fired updateBusiness.mutate({notificationPreferences}),
-    // which useUpdateBusiness dropped before the request.
-    fireEvent.click(document.getElementById('notif-weekly')!);
-
-    expect(updateBusinessState.mutate).not.toHaveBeenCalled();
   });
 });
 

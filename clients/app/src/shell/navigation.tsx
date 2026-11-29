@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3,
+  Bell,
   Briefcase,
   Building2,
   CreditCard,
@@ -66,6 +67,7 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'settings', path: '/settings', icon: Settings },
   { key: 'account', path: '/settings/account', icon: User, section: 'account' },
   { key: 'security', path: '/security', icon: Shield, section: 'account' },
+  { key: 'notifications', path: '/settings/notifications', icon: Bell, section: 'account' },
   { key: 'businesses', path: '/settings/businesses', icon: Building2, section: 'account' },
   { key: 'general', path: '/settings/general', icon: Building2, section: 'business' },
   { key: 'industry', path: '/settings/industry', icon: Briefcase, section: 'business' },

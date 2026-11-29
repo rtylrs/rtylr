@@ -17,7 +17,7 @@ func NewNotificationStore(db *sql.DB) NotificationStore {
 	return NotificationStore{module: notifications.NewModule(context.Background(), db).WithMembers(scopes.NewReader(db))}
 }
 
-func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotificationInput, meta domain.NotificationEvent) error {
+func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotificationInput, meta domain.NotificationEvent) (bool, error) {
 	event := notifications.Event{
 		BusinessID:   input.BusinessID,
 		App:          "flow",
@@ -39,8 +39,16 @@ func (s NotificationStore) Notify(ctx context.Context, input domain.CreateNotifi
 		event.SubjectType = "task"
 		event.SubjectID = *input.TaskID
 	}
-	_, err := s.module.Notify(ctx, event)
-	return err
+	created, err := s.module.Notify(ctx, event)
+	return created > 0, err
+}
+
+// SetInApp switches one event on or off in the app for one person, as the
+// notification settings page does.
+func (s NotificationStore) SetInApp(ctx context.Context, businessID, userID int64, eventType string, enabled bool) error {
+	return s.module.SavePreferences(ctx, businessID, userID, []notifications.Preference{
+		{EventType: eventType, Channel: notifications.ChannelInApp, Enabled: enabled},
+	})
 }
 
 func (s NotificationStore) List(ctx context.Context, businessID, userID, limit, offset int64) ([]domain.Notification, int64, error) {

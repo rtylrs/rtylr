@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { rawNavItems, menuNavItems, settingsNavItems, routeKeys } from '../shell/navigation';
+import { CHANNELS, NOTIFICATION_APPS, eventKey } from '../shared/notifications/settings/catalog';
 
 /**
  * Keys that are built rather than written, and are therefore invisible to
@@ -62,6 +63,25 @@ const FAMILIES: Record<string, string[]> = {
 
   // Design: t(`design.pages.${key}`)
   designPages: ['about', 'gallery', 'reviews', 'offers'].map((p) => `design.pages.${p}`),
+
+  // PreferenceGrid: one row per catalogue event and one column per channel.
+  notificationEvents: NOTIFICATION_APPS.flatMap((app) => app.events).flatMap((e) => [
+    `notifications.settings.events.${eventKey(e)}.label`,
+    `notifications.settings.events.${eventKey(e)}.description`,
+  ]),
+  notificationChannels: CHANNELS.map((c) => `notifications.settings.channels.${c}`),
+  notificationApps: NOTIFICATION_APPS.map((a) => `appNames.short.${a.app}`),
+
+  // Notification settings: quiet-hours days, scope tabs and email modes.
+  notificationDays: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].flatMap((d) => [
+    `notifications.settings.days.${d}`,
+    `notifications.settings.days.${d}Short`,
+  ]),
+  notificationScopes: ['me', 'workspace'].map((s) => `notifications.settings.scopes.${s}`),
+  notificationEmailModes: ['instant', 'digest'].map((m) => `notifications.settings.email.${m}`),
+
+  // NotificationRow: t(`notifications.mute.${subjectType}`), with other as fallback.
+  notificationMute: ['task', 'other'].map((k) => `notifications.mute.${k}`),
 };
 
 describe.each(LANGS)('dash dynamic i18n keys resolve in %s', (lang) => {

@@ -186,9 +186,9 @@ func (s *Service) watchUnblocks(ctx context.Context, businessID int64, taskIDs .
 //
 // The task's own topics get a task event so an open board drops the blocked
 // badge. Its assignee gets an inbox row unless they closed the blocker
-// themself. The row is a status_change notification but is not gated on that
-// setting: it is off by default, and "you can start now" is the one status
-// change an assignee is waiting for.
+// themself. The inbox shows it as a status change, but it is its own event,
+// flow.task.unblocked, on by default: status changes are off by default, and
+// "you can start now" is the one an assignee is waiting for.
 func (s *Service) announceUnblocked(ctx context.Context, businessID, actorID int64, blockerIDs []int64) {
 	tasks, err := s.repo.ListUnblockedTasks(ctx, blockerIDs, businessID)
 	if err != nil {
@@ -207,12 +207,13 @@ func (s *Service) announceUnblocked(ctx context.Context, businessID, actorID int
 			ProjectName:  task.ProjectName,
 			ProjectColor: task.ProjectColor,
 		}, task.AssigneeID, actorID,
-			statusNotification, identifier+unblockedNotificationTitleSuffix, "",
-			func(domain.UserSettings) bool { return true })
+			statusNotification, unblockedEventType, identifier+unblockedNotificationTitleSuffix, "")
 	}
 }
 
 const unblockedNotificationTitleSuffix = " is no longer blocked"
+
+const unblockedEventType = "flow.task.unblocked"
 
 func publishTaskUpdated(taskID, projectID, actorID int64) {
 	wsbus.Publish(wsbus.Event{

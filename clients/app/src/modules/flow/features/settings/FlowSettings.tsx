@@ -1,22 +1,17 @@
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Tag, Trash2 } from 'lucide-react';
 import { getFlowSettingsSections } from '../../settingsNavigation';
 import { HelmetContainer } from '@voxire/components';
 
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { unwrap } from '@voxire/api';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlag, FLAG_KEYS } from '@voxire/config';
 import ModeToggle from '../../shared/components/ModeToggle';
-import { cn } from '../../shared/lib/utils';
 import { useLifePreferences } from '../../shared/lib/lifePreferences';
-import { flowApi } from '../../shared/services/flowApi';
-import type { ApiUserSettings } from '../../shared/services/flowApi';
 import { useUserStore as useAuthUserStore } from '../../../../shared/stores/userStore';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { useLabels, useCreateLabel, useDeleteLabel } from '../tasks/useLabels';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import GateNotice from '../../shared/components/GateNotice';
@@ -28,72 +23,21 @@ import AccountsSection from './sections/AccountsSection';
 import { canFlowPermission } from '../../shared/lib/roleUtils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import {
+  useNotificationPreferences,
+  useUpdateNotificationPreferences,
+} from '../../../../shared/hooks/queries/useNotificationPreferences';
+import { PreferenceGrid } from '../../../../shared/notifications/settings/PreferenceGrid';
+import '../../../../shared/notifications/notifications.css';
 
+/**
+ * Work's rows of the shared notification settings. Choices live in one place
+ * for every app, so this and Settings › Notifications show the same switches.
+ */
 export const NotificationsSection: React.FC = () => {
   const { t } = useTranslation();
-  const { data: remote } = useQuery({
-    queryKey: ['flow-settings'],
-    queryFn: () => unwrap(flowApi.getUserSettings()),
-  });
-
-  const save = useMutation({
-    mutationFn: (data: ApiUserSettings) => unwrap(flowApi.updateUserSettings(data)),
-    onError: () => toast.error(t('flowToasts.notification.savePreferencesFailed')),
-  });
-
-  const [settings, setSettings] = useState<ApiUserSettings>({
-    taskAssigned: true,
-    taskComments: true,
-    mentions: true,
-    statusChanges: false,
-    weeklyDigest: true,
-    emailNotifications: false,
-  });
-
-  useEffect(() => {
-    // The save endpoint returns an empty body; only adopt complete settings.
-    if (remote && typeof remote.taskAssigned === 'boolean') setSettings(remote);
-  }, [remote]);
-
-  const toggle = (key: keyof ApiUserSettings): void => {
-    const prev = { ...settings };
-    const next = { ...settings, [key]: !settings[key] };
-    setSettings(next);
-    save.mutate(next, { onError: () => setSettings(prev) });
-  };
-
-  const items = [
-    {
-      key: 'taskAssigned' as const,
-      label: t('flow.settings.notifications.items.taskAssigned.label'),
-      desc: t('flow.settings.notifications.items.taskAssigned.desc'),
-    },
-    {
-      key: 'taskComments' as const,
-      label: t('flow.settings.notifications.items.taskComments.label'),
-      desc: t('flow.settings.notifications.items.taskComments.desc'),
-    },
-    {
-      key: 'mentions' as const,
-      label: t('flow.settings.notifications.items.mentions.label'),
-      desc: t('flow.settings.notifications.items.mentions.desc'),
-    },
-    {
-      key: 'statusChanges' as const,
-      label: t('flow.settings.notifications.items.statusChanges.label'),
-      desc: t('flow.settings.notifications.items.statusChanges.desc'),
-    },
-    {
-      key: 'weeklyDigest' as const,
-      label: t('flow.settings.notifications.items.weeklyDigest.label'),
-      desc: t('flow.settings.notifications.items.weeklyDigest.desc'),
-    },
-    {
-      key: 'emailNotifications' as const,
-      label: t('flow.settings.notifications.items.emailNotifications.label'),
-      desc: t('flow.settings.notifications.items.emailNotifications.desc'),
-    },
-  ];
+  const { data, isLoading, isError, refetch } = useNotificationPreferences();
+  const update = useUpdateNotificationPreferences();
 
   return (
     <div className="space-y-6">
@@ -102,54 +46,29 @@ export const NotificationsSection: React.FC = () => {
           {t('flowCommon.settings.notifications')}
         </h2>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-          {t('flow.settings.notifications.subtitle')}
+          {t('flow.settings.notifications.shared')}{' '}
+          <Link to="/settings/notifications" className="underline underline-offset-2">
+            {t('flow.settings.notifications.openAll')}
+          </Link>
         </p>
       </div>
 
-      <div className="space-y-1">
-        {items.map((item) => (
-          <div
-            key={item.key}
-            className="flex items-center justify-between py-3 px-4 rounded-lg hover:bg-[var(--flow-hover)] transition-colors"
-          >
-            <div>
-              <p className="text-flow-body font-medium" style={{ color: 'var(--flow-text)' }}>
-                {item.label}
-              </p>
-              <p className="text-flow-meta mt-0.5" style={{ color: 'var(--flow-text-muted)' }}>
-                {item.desc}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              // The switch is the only control in the row, and the label beside
-              // it is not associated with it, so without this a screen reader
-              // announces six switches with no names at all. item.label is
-              // already translated copy, so this needs no new key.
-              aria-label={item.label}
-              aria-checked={settings[item.key]}
-              onClick={() => toggle(item.key)}
-              className={cn(
-                'flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5',
-                'transition-colors focus:focus-visible:ring-2 focus-visible:ring-[var(--accent-focus)]',
-                'focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--flow-bg)]'
-              )}
-              style={{
-                background: settings[item.key] ? 'var(--accent)' : 'var(--flow-hover)',
-              }}
-            >
-              <span
-                className={cn(
-                  'pointer-events-none h-4 w-4 shrink-0 rounded-full bg-white shadow-sm',
-                  'transition-[margin] duration-200 ease-out',
-                  settings[item.key] ? 'ml-auto' : 'ml-0'
-                )}
-              />
-            </button>
-          </div>
-        ))}
-      </div>
+      {isLoading && <div className="h-40 rounded-lg bg-[var(--flow-hover)]" aria-busy="true" />}
+      {isError && !data && <ListLoadFailed onRetry={() => void refetch()} />}
+      {data && (
+        <div className="notif-ui notif-grid-wrap">
+          <PreferenceGrid
+            apps={['flow']}
+            preferences={data.mine}
+            onChange={(choice) =>
+              update.mutate(
+                { choices: [choice] },
+                { onError: () => toast.error(t('flowToasts.notification.savePreferencesFailed')) }
+              )
+            }
+          />
+        </div>
+      )}
     </div>
   );
 };

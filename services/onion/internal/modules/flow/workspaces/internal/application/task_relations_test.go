@@ -413,6 +413,17 @@ func TestTaskRelations_UnblockNotifiesAssigneeOnceForLastBlocker(t *testing.T) {
 	if got := f.unblockedNotifications(relationAssignee, blocked); got != 1 {
 		t.Fatalf("%d notifications after the last blocker closed, want exactly 1", got)
 	}
+	// Its own event, so people can keep it on while status changes are off.
+	var eventType string
+	if err := f.db.QueryRowContext(f.ctx, `
+		SELECT event_type FROM hub_notifications
+		WHERE app = 'flow' AND user_id = ? AND subject_type = 'task' AND subject_id = ? AND title = ?`,
+		relationAssignee, blocked, fmt.Sprintf("T-%d is no longer blocked", blocked)).Scan(&eventType); err != nil {
+		t.Fatalf("read the unblocked row: %v", err)
+	}
+	if eventType != "flow.task.unblocked" {
+		t.Errorf("unblocked event type = %q, want flow.task.unblocked", eventType)
+	}
 	if got := f.unblockedNotifications(relationOwner, ownBlocked); got != 0 {
 		t.Fatalf("the actor was notified about their own task %d times", got)
 	}

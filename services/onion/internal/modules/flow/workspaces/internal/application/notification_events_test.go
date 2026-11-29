@@ -77,23 +77,14 @@ func TestAddCommentEmitsCommentAndMentionNotifications(t *testing.T) {
 	}
 }
 
-func TestTaskStatusChangeHonorsNotificationSetting(t *testing.T) {
+func TestTaskStatusChangeHonorsTheSharedSetting(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	svc := NewService(ctx, testsupport.NewRepository(db))
 	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 	task := seedTask(ctx, t, svc, "status notification task", cacheTestUserB)
 
-	if err := svc.UpdateUserSettings(ctx, domain.UserSettings{
-		UserID:        cacheTestUserB,
-		TaskAssigned:  true,
-		TaskComments:  true,
-		Mentions:      true,
-		StatusChanges: true,
-		WeeklyDigest:  true,
-	}); err != nil {
-		t.Fatalf("UpdateUserSettings: %v", err)
-	}
+	setInApp(ctx, t, db, cacheTestUserB, "flow.task.status_changed", true)
 
 	if err := svc.UpdateTaskStatus(ctx, domain.UpdateTaskStatusInput{
 		ID:         task.ID,

@@ -33,6 +33,20 @@ func inboxState(ctx context.Context, t *testing.T, db *sql.DB, userID, taskID in
 	return row
 }
 
+// setInApp switches one event on or off in the app for a person in the test
+// business, as the notification settings page does, until the test ends.
+func setInApp(ctx context.Context, t *testing.T, db *sql.DB, userID int64, eventType string, enabled bool) {
+	t.Helper()
+	if err := testsupport.NewNotificationStore(db).SetInApp(ctx, cacheTestBusiness, userID, eventType, enabled); err != nil {
+		t.Fatalf("set %s for user %d: %v", eventType, userID, err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(),
+			"DELETE FROM hub_notification_preferences WHERE business_id = ? AND user_id = ? AND event_type = ?",
+			cacheTestBusiness, userID, eventType)
+	})
+}
+
 func newNotifyingService(ctx context.Context, db *sql.DB) *Service {
 	svc := NewService(ctx, testsupport.NewRepository(db))
 	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
@@ -89,19 +103,15 @@ func TestMentionedAssigneeWithMentionsOffStillHearsAboutTheComment(t *testing.T)
 	svc := newNotifyingService(ctx, db)
 	assignee, username := createNotificationUser(ctx, t, db)
 	task := seedTask(ctx, t, svc, "mentions muted", assignee)
-	if err := svc.UpdateUserSettings(ctx, domain.UserSettings{
-		UserID: assignee, TaskAssigned: true, TaskComments: true, Mentions: false,
-	}); err != nil {
-		t.Fatalf("UpdateUserSettings: %v", err)
-	}
+	setInApp(ctx, t, db, assignee, "flow.task.mentioned", false)
 
 	if _, err := svc.AddComment(ctx, task.ID, cacheTestUserA, "@"+username+" ping"); err != nil {
 		t.Fatalf("AddComment: %v", err)
 	}
 	mention := inboxState(ctx, t, db, assignee, task.ID, mentionNotification)
 	comment := inboxState(ctx, t, db, assignee, task.ID, commentNotification)
-	if mention.count+comment.count != 1 {
-		t.Fatalf("mention %d + comment %d rows, want exactly one", mention.count, comment.count)
+	if mention.found || comment.count != 1 {
+		t.Fatalf("mention %d, comment %d rows, want only the comment", mention.count, comment.count)
 	}
 }
 

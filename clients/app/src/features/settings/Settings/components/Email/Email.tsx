@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { Mail, Server, Bell } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
 import { unwrap, getOneKitErrorMessage } from '@voxire/api';
 import { rest } from '../../../../../shared/lib/clients';
 import { cn } from '../../../../../shared/lib/utils';
 import { useUpdateBusiness } from '../../../../../shared/hooks/queries/useBusiness';
-import UnavailableNotice from '../../../../../shared/components/dash/UnavailableNotice';
 import {
   Card,
   CardContent,
@@ -102,37 +102,6 @@ const SegmentGroup: React.FC<SegmentGroupProps> = ({ options, value, onChange })
   </div>
 );
 
-// ─── Notification toggle row ──────────────────────────────────────────────────
-interface NotificationRowProps {
-  id: string;
-  label: string;
-  description: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  disabled?: boolean;
-}
-
-const NotificationRow: React.FC<NotificationRowProps> = ({
-  id,
-  label,
-  description,
-  checked,
-  onChange,
-  disabled,
-}) => (
-  <div className="flex items-center justify-between gap-4 py-3">
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
-        {label}
-      </p>
-      <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
-        {description}
-      </p>
-    </div>
-    <ToggleSwitch id={id} checked={checked} onChange={onChange} disabled={disabled} />
-  </div>
-);
-
 // ─── Main component ───────────────────────────────────────────────────────────
 const ENCRYPTION_OPTIONS: Encryption[] = ['None', 'TLS', 'SSL'];
 
@@ -149,34 +118,6 @@ interface SmtpForm {
   password: string;
   encryption: Encryption;
 }
-
-/** Mirrors the UI's intended defaults while the prefs cannot be persisted. */
-const NOTIFICATION_ROWS = [
-  {
-    id: 'notif-new-order',
-    labelKey: 'settings.email.newOrder',
-    descriptionKey: 'settings.email.newOrderDescription',
-    checked: true,
-  },
-  {
-    id: 'notif-status',
-    labelKey: 'settings.email.orderStatus',
-    descriptionKey: 'settings.email.orderStatusDescription',
-    checked: true,
-  },
-  {
-    id: 'notif-weekly',
-    labelKey: 'settings.email.weeklySummary',
-    descriptionKey: 'settings.email.weeklySummaryDescription',
-    checked: false,
-  },
-  {
-    id: 'notif-feedback',
-    labelKey: 'settings.email.feedback',
-    descriptionKey: 'settings.email.feedbackDescription',
-    checked: false,
-  },
-] as const;
 
 const Email: React.FC = () => {
   const { t } = useTranslation();
@@ -427,24 +368,16 @@ const Email: React.FC = () => {
             </div>
             <CardDescription>{t('settings.email.notificationsDescription')}</CardDescription>
           </CardHeader>
-          <CardContent className="pt-0 space-y-3">
-            {/* The config contract has no per-event preference fields, so a
-                toggle here cannot persist anything. Saying so is honest until
-                a notification-preferences endpoint exists. */}
-            <UnavailableNotice>{t('settings.email.notificationsUnavailable')}</UnavailableNotice>
-            <div className="divide-y" style={{ borderColor: 'var(--dash-border)' }}>
-              {NOTIFICATION_ROWS.map((row) => (
-                <NotificationRow
-                  key={row.id}
-                  id={row.id}
-                  label={t(row.labelKey)}
-                  description={t(row.descriptionKey)}
-                  checked={row.checked}
-                  onChange={() => undefined}
-                  disabled
-                />
-              ))}
-            </div>
+          <CardContent className="pt-0">
+            {/* Who hears about what, and when email goes out, is chosen per
+                person on the shared notification settings page. */}
+            <Link
+              to="/settings/notifications"
+              className="inline-flex min-h-9 items-center rounded-lg border px-3.5 text-sm font-medium hover:bg-[var(--dash-hover)]"
+              style={{ borderColor: 'var(--dash-border)', color: 'var(--dash-text)' }}
+            >
+              {t('settings.email.notificationsOpen')}
+            </Link>
           </CardContent>
         </Card>
       </div>

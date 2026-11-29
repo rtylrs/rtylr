@@ -35,6 +35,7 @@ export const routeKeys: Record<string, string> = {
   '/help': 'helpCenter',
   '/settings': 'settings',
   '/settings/account': 'account',
+  '/settings/notifications': 'notifications',
   '/settings/erp': 'erpSettings',
   '/settings/crm': 'crmSettings',
   '/settings/flow': 'flowSettings',

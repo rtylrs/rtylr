@@ -482,33 +482,8 @@
     },
     "sectionNotAvailable": "Cette section n'est pas encore disponible.",
     "notifications": {
-      "subtitle": "Contrôlez ce dont vous êtes informé.",
-      "items": {
-        "taskAssigned": {
-          "label": "Tâche qui vous est assignée",
-          "desc": "Quand quelqu'un vous assigne une tâche"
-        },
-        "taskComments": {
-          "label": "Commentaires sur mes tâches",
-          "desc": "Quand quelqu'un commente vos tâches"
-        },
-        "mentions": {
-          "label": "Mentions",
-          "desc": "Quand quelqu'un vous mentionne avec @"
-        },
-        "statusChanges": {
-          "label": "Changements de statut",
-          "desc": "Quand une tâche que vous suivez change de statut"
-        },
-        "weeklyDigest": {
-          "label": "Résumé hebdomadaire",
-          "desc": "Un résumé hebdomadaire de votre activité"
-        },
-        "emailNotifications": {
-          "label": "Notifications par e-mail",
-          "desc": "Recevoir les notifications par e-mail"
-        }
-      }
+      "shared": "Les notifications de Work se règlent avec celles des autres apps : cet onglet et Paramètres › Notifications affichent les mêmes interrupteurs.",
+      "openAll": "Ouvrir tous les paramètres de notification"
     },
     "life": {
       "quietStart": "Début des heures calmes",

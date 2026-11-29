@@ -187,6 +187,9 @@ type CreateNotificationInput struct {
 	ActorInitials string
 	Project       string
 	ProjectColor  string
+	// EventType names a catalogue event other than the one Type maps to, for
+	// example flow.task.unblocked, which the inbox shows as a status change.
+	EventType string
 }
 
 // ─────────────────────────────────────────────

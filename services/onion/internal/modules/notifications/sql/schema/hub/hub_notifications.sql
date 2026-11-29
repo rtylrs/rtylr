@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `hub_notifications` (
   `is_read` tinyint(1) NOT NULL DEFAULT '0',
   `needs_action` tinyint(1) NOT NULL DEFAULT '0',
   `resolved_at` timestamp NULL DEFAULT NULL,
+  `snoozed_until` timestamp NULL DEFAULT NULL,
   `link` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

@@ -31,4 +31,48 @@ interface NotificationService {
   markNotificationDone(
     ...MarkNotificationDoneRequest,
   ): MarkNotificationDoneResponse;
+
+  /** Puts a notification off until later, or brings it back now. */
+  @patch
+  @route("/notifications/{id}/snooze")
+  snoozeNotification(
+    ...SnoozeNotificationRequest,
+  ): SnoozeNotificationResponse;
+
+  /** Stops notifications about the record one of the caller's notifications is about. */
+  @post
+  @route("/notifications/{id}/mute")
+  muteNotification(...MuteNotificationRequest): MuteNotificationResponse;
+
+  /** Lists what the caller muted or snoozed. */
+  @get
+  @route("/mutes")
+  listMutes(...ListMutesRequest): ListMutesResponse;
+
+  /** Hears about a muted record again. */
+  @post
+  @route("/mutes/remove")
+  removeMute(...RemoveMuteRequest): RemoveMuteResponse;
+
+  /** The caller's notification choices, the workspace defaults and delivery settings. */
+  @get
+  @route("/preferences")
+  getPreferences(...GetPreferencesRequest): GetPreferencesResponse;
+
+  /** Saves the caller's own choices and delivery settings. */
+  @put
+  @route("/preferences")
+  updatePreferences(...UpdatePreferencesRequest): UpdatePreferencesResponse;
+
+  /** Saves the business's starting choices. Owners and admins only. */
+  @put
+  @route("/preferences/workspace")
+  updateWorkspaceDefaults(
+    ...UpdateWorkspaceDefaultsRequest,
+  ): UpdateWorkspaceDefaultsResponse;
+
+  /** Drops the caller's own choices so the workspace defaults apply again. */
+  @post
+  @route("/preferences/reset")
+  resetPreferences(...ResetPreferencesRequest): ResetPreferencesResponse;
 }

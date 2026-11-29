@@ -13,7 +13,9 @@ import (
 // and writes. Flow decides who should hear about a task; the store keeps the
 // rows, skips the actor and former members, and pushes the live update.
 type NotificationStore interface {
-	Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) error
+	// Notify reports whether a row was stored; false means the recipient
+	// turned the event off, muted the task, or left the business.
+	Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) (bool, error)
 	Resolve(ctx context.Context, resolution domain.NotificationResolution) error
 	List(ctx context.Context, businessID, userID, limit, offset int64) ([]domain.Notification, int64, error)
 	MarkRead(ctx context.Context, businessID, userID, id int64) error
@@ -49,12 +51,22 @@ var needsActionTypes = map[string]bool{
 }
 
 func (s *Service) CreateNotification(ctx context.Context, input domain.CreateNotificationInput) error {
+	_, err := s.createNotification(ctx, input)
+	return err
+}
+
+// createNotification stores the row unless the recipient turned this event
+// off or muted the task, which the shared store decides from their settings.
+func (s *Service) createNotification(ctx context.Context, input domain.CreateNotificationInput) (bool, error) {
 	if s.notifications == nil {
-		return errNotificationStoreMissing
+		return false, errNotificationStoreMissing
 	}
 	eventType, ok := notificationEventTypes[input.Type]
 	if !ok {
-		return errors.New("flow notifications: unknown notification type " + strconv.Quote(input.Type))
+		return false, errors.New("flow notifications: unknown notification type " + strconv.Quote(input.Type))
+	}
+	if input.EventType != "" {
+		eventType = input.EventType
 	}
 	// A path rather than a full URL, so it opens in whichever Portal the
 	// reader is using; senders that leave the app add the origin.
