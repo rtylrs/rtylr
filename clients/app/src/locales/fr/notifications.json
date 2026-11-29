@@ -21,7 +21,21 @@
   "time": {
     "justNow": "À l’instant",
     "todayAt": "Aujourd’hui à {{time}}",
-    "yesterdayAt": "Hier à {{time}}"
+    "yesterdayAt": "Hier à {{time}}",
+    "pick": "Choisir une heure",
+    "invalid": "Choisissez une heure dans les 30 prochains jours.",
+    "zone": "Heures en {{zone}}",
+    "snooze": {
+      "hour": "Dans 1 heure",
+      "later": "Plus tard aujourd’hui",
+      "tomorrow": "Demain",
+      "monday": "Lundi prochain"
+    },
+    "pause": {
+      "30m": "Pendant 30 minutes",
+      "1h": "Pendant 1 heure",
+      "tomorrow": "Jusqu’à demain"
+    }
   },
   "sentence": {
     "assigned": "<actor>{{actor}}</actor> vous a confié <subject>{{subject}}</subject>",
@@ -41,12 +55,10 @@
   },
   "loadMore": "Charger plus",
   "more": "Plus d’actions",
-  "remindTomorrow": "Me le rappeler demain",
   "mute": {
     "task": "Mettre cette tâche en sourdine",
     "other": "Mettre en sourdine"
   },
-  "snoozed": "Reporté à demain matin",
   "muted": "En sourdine. Vous ne recevrez plus rien sur {{subject}}.",
   "undo": "Annuler",
   "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
@@ -152,5 +164,72 @@
     },
     "saveFailed": "Impossible d’enregistrer. Réessayez.",
     "loadFailed": "Impossible de charger vos paramètres de notification"
+  },
+  "snooze": "Reporter",
+  "snoozeUntil": "Reporter jusqu’à",
+  "snoozedUntil": "Reporté jusqu’à {{time}}",
+  "doneHistory": "Fait ces 30 derniers jours",
+  "pause": {
+    "button": "Pause",
+    "hint": "Met en pause les e-mails et les notifications push. La cloche continue de se remplir.",
+    "title": "Mettre les notifications en pause",
+    "confirm": "Mettre en pause",
+    "pausedUntil": "En pause jusqu’à {{time}}",
+    "resume": "Reprendre",
+    "pausedToast": "En pause jusqu’à {{time}}. La cloche se remplit toujours ; e-mails et push attendent.",
+    "resumedToast": "Les notifications sont de retour",
+    "bellTitle": "Notifications · en pause jusqu’à {{time}}"
+  },
+  "reply": {
+    "button": "Répondre",
+    "label": "Répondre à {{name}}",
+    "placeholder": "Écrire une réponse…",
+    "hint": "⌘/Ctrl + Entrée pour envoyer",
+    "cancel": "Annuler",
+    "send": "Envoyer",
+    "sent": "Réponse publiée sur la tâche",
+    "failed": "Votre réponse n’a pas été publiée. Réessayez."
+  },
+  "bulk": {
+    "label": "Notifications sélectionnées",
+    "select": "Sélectionner",
+    "selected_one": "{{count}} sélectionnée",
+    "selected_other": "{{count}} sélectionnées",
+    "markUnread": "Marquer comme non lu",
+    "selectAll": "Tout sélectionner ({{n}})",
+    "clear": "Effacer la sélection",
+    "snoozed_one": "{{count}} reportée jusqu’à {{time}}",
+    "snoozed_other": "{{count}} reportées jusqu’à {{time}}"
+  },
+  "filters": {
+    "label": "Afficher",
+    "all": "Tout",
+    "mentioned": "Mentions",
+    "assigned": "Assignées",
+    "done": "Faites",
+    "unreadOnly": "Non lues seulement",
+    "app": "Application",
+    "allApps": "Toutes les applications"
+  },
+  "empty": {
+    "done": "Rien de fait ces 30 derniers jours.",
+    "filtered": "Rien ne correspond à ce filtre.",
+    "kind": {
+      "mentioned": "Aucune mention.",
+      "assigned": "Rien ne vous est assigné."
+    }
+  },
+  "keys": {
+    "title": "Raccourcis clavier",
+    "description": "Sur la page des notifications. Ils s’arrêtent pendant que vous écrivez.",
+    "move": "Suivante / précédente",
+    "open": "Ouvrir",
+    "done": "Fait, ou marquer comme lu",
+    "unread": "Lu / non lu",
+    "snooze": "Reporter",
+    "reply": "Répondre",
+    "select": "Sélectionner",
+    "clear": "Effacer la sélection",
+    "help": "Afficher ces raccourcis"
   }
 }

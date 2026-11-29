@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
   ArrowRight,
@@ -11,10 +11,13 @@ import {
   Clock,
   MessageSquare,
   MoreHorizontal,
+  Reply,
 } from 'lucide-react';
 import type { Notification } from '../schemas/notifications';
 import { avatarTone, initialsOf, kindOf, type NotificationKind } from './present';
+import { MAX_REPLY } from './reply';
 import { exactTime, friendlyTime } from './time';
+import { TimeMenu, type TimeOption } from './TimeMenu';
 
 const KIND_ICON: Record<
   NotificationKind,
@@ -49,10 +52,24 @@ export type NotificationRowProps = {
   onOpen: (notification: Notification) => void;
   onDone: (notification: Notification) => void;
   onMarkRead: (ids: string[]) => void;
-  /** Puts the notification off until tomorrow morning. */
-  onSnooze?: (notification: Notification) => void;
+  /** Puts the notification off until a time. */
+  onSnooze?: (notification: Notification, until: Date) => void;
+  /** Snooze choices for right now, and the zone custom times are read in. */
+  snoozeOptions?: () => TimeOption[];
+  zone?: string;
   /** Stops notifications about the record this one is about. */
   onMute?: (notification: Notification) => void;
+  /** Answers it in place; given only when this notification can be answered. */
+  onReply?: (notification: Notification, text: string) => Promise<void>;
+  /** The open menu or reply box for this row, controlled by the list. */
+  panel?: 'snooze' | 'reply' | null;
+  onPanel?: (panel: 'snooze' | 'reply' | null) => void;
+  /** The row the keyboard is on. */
+  active?: boolean;
+  /** Shows a checkbox for bulk actions. */
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
 };
 
 function Sentence({ notification }: { notification: Notification }) {
@@ -99,12 +116,33 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
   onDone,
   onMarkRead,
   onSnooze,
+  snoozeOptions,
+  zone = 'UTC',
   onMute,
+  onReply,
+  panel = null,
+  onPanel,
+  active = false,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
 }) => {
   const { t, i18n } = useTranslation();
   const [offset, setOffset] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
   const swipe = useRef<{ x: number; moved: boolean } | null>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const snoozeAnchor = useRef<HTMLButtonElement>(null);
+
+  // The keyboard moved here: bring the row into view and give it focus.
+  useEffect(() => {
+    if (!active || !rowRef.current) return;
+    rowRef.current.scrollIntoView?.({ block: 'nearest' });
+    if (!rowRef.current.contains(document.activeElement))
+      rowRef.current.focus({ preventScroll: true });
+  }, [active]);
   const kind = kindOf(notification);
   const { icon: KindIcon, color } = KIND_ICON[kind];
   const name = notification.actorName;
@@ -113,7 +151,24 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
   const rtl = i18n.dir?.() === 'rtl';
   const canSwipe = touch && !waiting && unread;
   const canMute = Boolean(onMute && notification.subjectType && notification.subjectId);
-  const hasMore = Boolean(onSnooze || canMute);
+  const canSnooze = Boolean(onSnooze && snoozeOptions);
+  const hasMore = Boolean(canSnooze || canMute || onReply);
+  const snoozing = panel === 'snooze';
+  const replying = panel === 'reply';
+
+  const send = async () => {
+    if (!onReply || !draft.trim() || sending) return;
+    setSending(true);
+    try {
+      await onReply(notification, draft);
+      setDraft('');
+      onPanel?.(null);
+    } catch {
+      // The list said what went wrong; the draft stays for another try.
+    } finally {
+      setSending(false);
+    }
+  };
 
   const moreButton = (className: string) => (
     <button
@@ -153,8 +208,14 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
 
   const row = (
     <div
+      ref={rowRef}
       role="listitem"
-      className={`notif-row${unread ? ' is-unread' : ''}`}
+      tabIndex={active ? 0 : -1}
+      aria-current={active || undefined}
+      data-notification-id={notification.id}
+      className={`notif-row${unread ? ' is-unread' : ''}${active ? ' is-active' : ''}${
+        selectable ? ' is-selectable' : ''
+      }${selected ? ' is-selected' : ''}`}
       style={offset ? { transform: `translateX(${offset}px)` } : undefined}
       onClick={() => {
         if (swipe.current?.moved) return;
@@ -184,6 +245,16 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
         setOffset(0);
       }}
     >
+      {selectable && (
+        <input
+          type="checkbox"
+          className="notif-select"
+          checked={selected}
+          aria-label={t('notifications.bulk.select')}
+          onClick={(event) => event.stopPropagation()}
+          onChange={() => onToggleSelect?.()}
+        />
+      )}
       {name ? (
         <span
           className="notif-avatar"
@@ -249,6 +320,56 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
           </div>
         )}
         {waiting && touch && doneButton('notif-done-inline')}
+        {replying && onReply && (
+          <form
+            className="notif-reply"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <label className="sr-only" htmlFor={`notif-reply-${notification.id}`}>
+              {t('notifications.reply.label', {
+                name: notification.actorName || t('notifications.someone'),
+              })}
+            </label>
+            <textarea
+              id={`notif-reply-${notification.id}`}
+              dir="auto"
+              rows={2}
+              maxLength={MAX_REPLY}
+              value={draft}
+              autoFocus
+              placeholder={t('notifications.reply.placeholder')}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  onPanel?.(null);
+                  rowRef.current?.focus();
+                } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <div className="notif-reply-actions">
+              <span className="notif-reply-hint">{t('notifications.reply.hint')}</span>
+              <button type="button" className="notif-reply-cancel" onClick={() => onPanel?.(null)}>
+                {t('notifications.reply.cancel')}
+              </button>
+              <button
+                type="submit"
+                className="notif-reply-send"
+                disabled={!draft.trim() || sending}
+              >
+                {t('notifications.reply.send')}
+              </button>
+            </div>
+          </form>
+        )}
         {moreOpen && (
           <div className="notif-more-strip">
             {unread && (
@@ -257,10 +378,25 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
                 {t('notifications.markRead')}
               </button>
             )}
-            {onSnooze && (
-              <button type="button" onClick={(event) => act(event, () => onSnooze(notification))}>
+            {onReply && (
+              <button type="button" onClick={(event) => act(event, () => onPanel?.('reply'))}>
+                <Reply size={14} aria-hidden="true" />
+                {t('notifications.reply.button')}
+              </button>
+            )}
+            {canSnooze && (
+              <button
+                ref={snoozeAnchor}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={snoozing}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onPanel?.(snoozing ? null : 'snooze');
+                }}
+              >
                 <Clock size={14} aria-hidden="true" />
-                {t('notifications.remindTomorrow')}
+                {t('notifications.snooze')}
               </button>
             )}
             {canMute && onMute && (
@@ -285,6 +421,21 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
         {waiting && !touch && doneButton('')}
         {hasMore && (touch || waiting) && moreButton('notif-more-touch')}
       </div>
+      {canSnooze && onSnooze && snoozeOptions && (
+        <TimeMenu
+          open={snoozing}
+          anchorRef={moreOpen && snoozeAnchor.current ? snoozeAnchor : rowRef}
+          onClose={() => onPanel?.(null)}
+          title={t('notifications.snoozeUntil')}
+          options={snoozing ? snoozeOptions() : []}
+          zone={zone}
+          confirmLabel={t('notifications.snooze')}
+          onPick={(at) => {
+            setMoreOpen(false);
+            onSnooze(notification, at);
+          }}
+        />
+      )}
       {!waiting && !touch && (unread || hasMore) && (
         <div className="notif-hover-actions">
           {unread && (

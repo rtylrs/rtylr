@@ -21,7 +21,21 @@
   "time": {
     "justNow": "Just now",
     "todayAt": "Today at {{time}}",
-    "yesterdayAt": "Yesterday at {{time}}"
+    "yesterdayAt": "Yesterday at {{time}}",
+    "pick": "Pick a time",
+    "invalid": "Choose a time in the next 30 days.",
+    "zone": "Times in {{zone}}",
+    "snooze": {
+      "hour": "In 1 hour",
+      "later": "Later today",
+      "tomorrow": "Tomorrow",
+      "monday": "Next Monday"
+    },
+    "pause": {
+      "30m": "For 30 minutes",
+      "1h": "For 1 hour",
+      "tomorrow": "Until tomorrow"
+    }
   },
   "sentence": {
     "assigned": "<actor>{{actor}}</actor> assigned you <subject>{{subject}}</subject>",
@@ -41,12 +55,10 @@
   },
   "loadMore": "Load more",
   "more": "More actions",
-  "remindTomorrow": "Remind me tomorrow",
   "mute": {
     "task": "Mute this task",
     "other": "Mute this"
   },
-  "snoozed": "Snoozed until tomorrow morning",
   "muted": "Muted. You won’t hear about {{subject}} any more.",
   "undo": "Undo",
   "actionFailed": "That didn’t work. Try again.",
@@ -152,5 +164,72 @@
     },
     "saveFailed": "Couldn’t save that. Try again.",
     "loadFailed": "Your notification settings couldn’t load"
+  },
+  "snooze": "Snooze",
+  "snoozeUntil": "Snooze until",
+  "snoozedUntil": "Snoozed until {{time}}",
+  "doneHistory": "Done in the last 30 days",
+  "pause": {
+    "button": "Pause",
+    "hint": "Pause email and push. The bell keeps filling.",
+    "title": "Pause notifications",
+    "confirm": "Pause",
+    "pausedUntil": "Paused until {{time}}",
+    "resume": "Resume",
+    "pausedToast": "Paused until {{time}}. The bell still fills; email and push wait.",
+    "resumedToast": "Notifications are back on",
+    "bellTitle": "Notifications · paused until {{time}}"
+  },
+  "reply": {
+    "button": "Reply",
+    "label": "Reply to {{name}}",
+    "placeholder": "Write a reply…",
+    "hint": "⌘/Ctrl + Enter to send",
+    "cancel": "Cancel",
+    "send": "Send",
+    "sent": "Reply posted on the task",
+    "failed": "Your reply wasn’t posted. Try again."
+  },
+  "bulk": {
+    "label": "Selected notifications",
+    "select": "Select",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "markUnread": "Mark unread",
+    "selectAll": "Select all {{n}}",
+    "clear": "Clear selection",
+    "snoozed_one": "Snoozed {{count}} until {{time}}",
+    "snoozed_other": "Snoozed {{count}} until {{time}}"
+  },
+  "filters": {
+    "label": "Show",
+    "all": "All",
+    "mentioned": "Mentions",
+    "assigned": "Assigned",
+    "done": "Done",
+    "unreadOnly": "Unread only",
+    "app": "App",
+    "allApps": "All apps"
+  },
+  "empty": {
+    "done": "Nothing done in the last 30 days.",
+    "filtered": "Nothing matches this filter.",
+    "kind": {
+      "mentioned": "No mentions.",
+      "assigned": "Nothing assigned to you."
+    }
+  },
+  "keys": {
+    "title": "Keyboard shortcuts",
+    "description": "On the notifications page. They stay off while you type.",
+    "move": "Next / previous",
+    "open": "Open",
+    "done": "Done, or mark read",
+    "unread": "Mark read / unread",
+    "snooze": "Snooze",
+    "reply": "Reply",
+    "select": "Select",
+    "clear": "Clear the selection",
+    "help": "Show these shortcuts"
   }
 }

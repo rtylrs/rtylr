@@ -6,6 +6,7 @@ import { CheckCheck, X } from 'lucide-react';
 import { useThemeScope } from '@voxire/ui';
 import { useMarkAllNotificationsRead } from '../hooks/queries/useNotifications';
 import { NotificationList } from './NotificationList';
+import { PauseControl } from './PauseControl';
 import './notifications.css';
 
 export type BellPanelProps = {
@@ -61,6 +62,8 @@ export const BellPanel: React.FC<BellPanelProps> = ({
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target) || anchor?.contains(target)) return;
+      // A snooze or pause menu opened from the panel floats outside it.
+      if (target instanceof Element && target.closest('.notif-time-menu')) return;
       onClose();
     };
     document.addEventListener('keydown', onKey);
@@ -99,8 +102,10 @@ export const BellPanel: React.FC<BellPanelProps> = ({
       style={{ background: 'var(--dash-card)', ...scope }}
       data-theme-scope={scope ? '' : undefined}
     >
-      <div className="flex items-center justify-between px-5 pt-4 pb-2">
+      <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
         <h2 className="text-2xl font-bold m-0">{title}</h2>
+        <span className="flex-1" />
+        <PauseControl compact />
         <button
           type="button"
           className="portal-icon-button rounded-full"
@@ -152,9 +157,12 @@ export const BellPanel: React.FC<BellPanelProps> = ({
       }}
       data-theme-scope={scope ? '' : undefined}
     >
-      <div className="flex items-center justify-between ps-[18px] pe-3 pt-3.5 pb-1">
+      <div className="flex items-center justify-between gap-2 ps-[18px] pe-3 pt-3.5 pb-1">
         <h2 className="text-[17px] font-bold m-0">{title}</h2>
-        {markAllButton}
+        <div className="flex items-center gap-1">
+          <PauseControl compact />
+          {markAllButton}
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto">
         <NotificationList limit={PANEL_ROWS} onOpened={onClose} />

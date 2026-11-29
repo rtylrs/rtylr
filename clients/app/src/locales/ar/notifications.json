@@ -25,7 +25,21 @@
   "time": {
     "justNow": "الآن",
     "todayAt": "اليوم {{time}}",
-    "yesterdayAt": "أمس {{time}}"
+    "yesterdayAt": "أمس {{time}}",
+    "pick": "اختر وقتًا",
+    "invalid": "اختر وقتًا خلال الثلاثين يومًا القادمة.",
+    "zone": "الأوقات بتوقيت {{zone}}",
+    "snooze": {
+      "hour": "بعد ساعة",
+      "later": "لاحقًا اليوم",
+      "tomorrow": "غدًا",
+      "monday": "الاثنين القادم"
+    },
+    "pause": {
+      "30m": "لمدة 30 دقيقة",
+      "1h": "لمدة ساعة",
+      "tomorrow": "حتى الغد"
+    }
   },
   "sentence": {
     "assigned": "مهمة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
@@ -45,12 +59,10 @@
   },
   "loadMore": "عرض المزيد",
   "more": "إجراءات أخرى",
-  "remindTomorrow": "ذكّرني غدًا",
   "mute": {
     "task": "كتم هذه المهمة",
     "other": "كتم هذا"
   },
-  "snoozed": "مؤجَّل حتى صباح الغد",
   "muted": "تم الكتم. لن تصلك إشعارات عن {{subject}} بعد الآن.",
   "undo": "تراجع",
   "actionFailed": "لم ينجح ذلك. حاول مرة أخرى.",
@@ -156,5 +168,80 @@
     },
     "saveFailed": "تعذّر الحفظ. حاول مرة أخرى.",
     "loadFailed": "تعذّر تحميل إعدادات الإشعارات"
+  },
+  "snooze": "تأجيل",
+  "snoozeUntil": "تأجيل حتى",
+  "snoozedUntil": "مؤجَّل حتى {{time}}",
+  "doneHistory": "ما أُنجز في آخر 30 يومًا",
+  "pause": {
+    "button": "إيقاف مؤقت",
+    "hint": "إيقاف البريد والإشعارات الفورية مؤقتًا. يبقى الجرس يمتلئ.",
+    "title": "إيقاف الإشعارات مؤقتًا",
+    "confirm": "إيقاف مؤقت",
+    "pausedUntil": "متوقفة مؤقتًا حتى {{time}}",
+    "resume": "استئناف",
+    "pausedToast": "متوقفة مؤقتًا حتى {{time}}. يبقى الجرس يمتلئ، وينتظر البريد والإشعارات الفورية.",
+    "resumedToast": "عادت الإشعارات",
+    "bellTitle": "الإشعارات · متوقفة مؤقتًا حتى {{time}}"
+  },
+  "reply": {
+    "button": "رد",
+    "label": "الرد على {{name}}",
+    "placeholder": "اكتب ردًا…",
+    "hint": "⌘/Ctrl + Enter للإرسال",
+    "cancel": "إلغاء",
+    "send": "إرسال",
+    "sent": "نُشر ردك على المهمة",
+    "failed": "لم يُنشر ردك. حاول مرة أخرى."
+  },
+  "bulk": {
+    "label": "الإشعارات المحدَّدة",
+    "select": "تحديد",
+    "selected_zero": "المحدَّد: {{count}}",
+    "selected_one": "المحدَّد: {{count}}",
+    "selected_two": "المحدَّد: {{count}}",
+    "selected_few": "المحدَّد: {{count}}",
+    "selected_many": "المحدَّد: {{count}}",
+    "selected_other": "المحدَّد: {{count}}",
+    "markUnread": "تعليم كغير مقروء",
+    "selectAll": "تحديد الكل ({{n}})",
+    "clear": "إلغاء التحديد",
+    "snoozed_zero": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_one": "أُجِّل إشعار واحد حتى {{time}}",
+    "snoozed_two": "أُجِّل إشعاران حتى {{time}}",
+    "snoozed_few": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_many": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_other": "أُجِّلت ({{count}}) حتى {{time}}"
+  },
+  "filters": {
+    "label": "عرض",
+    "all": "الكل",
+    "mentioned": "الإشارات",
+    "assigned": "المسنَدة إليّ",
+    "done": "المنجَزة",
+    "unreadOnly": "غير المقروءة فقط",
+    "app": "التطبيق",
+    "allApps": "كل التطبيقات"
+  },
+  "empty": {
+    "done": "لم يُنجز شيء في آخر 30 يومًا.",
+    "filtered": "لا شيء يطابق هذا الفلتر.",
+    "kind": {
+      "mentioned": "لا إشارات.",
+      "assigned": "لا شيء مسنَد إليك."
+    }
+  },
+  "keys": {
+    "title": "اختصارات لوحة المفاتيح",
+    "description": "في صفحة الإشعارات. تتوقف أثناء الكتابة.",
+    "move": "التالي / السابق",
+    "open": "فتح",
+    "done": "تم، أو تعليم كمقروء",
+    "unread": "مقروء / غير مقروء",
+    "snooze": "تأجيل",
+    "reply": "رد",
+    "select": "تحديد",
+    "clear": "إلغاء التحديد",
+    "help": "عرض هذه الاختصارات"
   }
 }

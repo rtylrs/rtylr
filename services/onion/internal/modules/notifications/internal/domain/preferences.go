@@ -2,9 +2,40 @@ package domain
 
 import "time"
 
-// Channels a notification can reach someone on. In-app is the only one that
-// sends today; email and push choices are kept so they apply from the day
-// those senders arrive.
+// ListFilter narrows the reader's list. The zero value lists everything that
+// is not snoozed, newest first.
+type ListFilter struct {
+	// App keeps one app's notifications, for example flow.
+	App string
+	// Kind keeps one kind of event by the last part of its type, for example
+	// mentioned or assigned.
+	Kind string
+	// Unread keeps unread notifications only.
+	Unread bool
+	// Done lists the Done history instead: needs-action notifications that
+	// were handled in the last DoneHistory.
+	Done bool
+	// DoneSince is where the Done history starts; the service sets it.
+	DoneSince *time.Time
+}
+
+// DoneHistory is how far back the Done list goes.
+const DoneHistory = 30 * 24 * time.Hour
+
+// FilterKinds are the kinds a list can be narrowed to.
+var FilterKinds = map[string]bool{
+	"assigned": true, "mentioned": true, "commented": true, "status_changed": true, "due_soon": true,
+}
+
+// Bulk actions on several of a person's notifications at once.
+const (
+	BulkRead   = "read"
+	BulkUnread = "unread"
+	BulkDone   = "done"
+	BulkSnooze = "snooze"
+)
+
+// Channels a notification can reach someone on.
 const (
 	ChannelInApp = "in_app"
 	ChannelEmail = "email"
@@ -102,6 +133,8 @@ type DeliverySettings struct {
 	QuietEnd     string
 	// QuietDays has bit 0 for Sunday through bit 6 for Saturday.
 	QuietDays uint8
+	// PausedUntil holds email and push until then; the bell still fills.
+	PausedUntil *time.Time
 }
 
 func DefaultDeliverySettings() DeliverySettings {

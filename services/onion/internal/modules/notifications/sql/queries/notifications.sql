@@ -7,6 +7,10 @@ WHERE business_id = ? AND user_id = ?
   AND show_in_app = TRUE
   AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
   AND (sqlc.narg('app') IS NULL OR app = sqlc.narg('app'))
+  AND (sqlc.narg('event_pattern') IS NULL OR event_type LIKE sqlc.narg('event_pattern'))
+  AND (sqlc.narg('is_read') IS NULL OR is_read = sqlc.narg('is_read'))
+  -- Done history: handled needs-action rows since a time; NULL resolved_at fails it.
+  AND (sqlc.narg('done_since') IS NULL OR (needs_action = TRUE AND resolved_at >= sqlc.narg('done_since')))
   AND (
     sqlc.narg('cursor_created_at') IS NULL
     OR created_at < sqlc.narg('cursor_created_at')
@@ -61,6 +65,28 @@ UPDATE hub_notifications
 SET is_read = TRUE
 WHERE business_id = ? AND user_id = ? AND app = ? AND is_read = FALSE;
 
+-- name: MarkNotificationsReadByIDs :execresult
+UPDATE hub_notifications
+SET is_read = TRUE
+WHERE business_id = ? AND user_id = ? AND id IN (sqlc.slice('ids'));
+
+-- name: MarkNotificationsUnreadByIDs :execresult
+UPDATE hub_notifications
+SET is_read = FALSE
+WHERE business_id = ? AND user_id = ? AND id IN (sqlc.slice('ids'));
+
+-- Done for several at once; rows that never asked for action are only read.
+-- name: ResolveNotificationsByIDs :execresult
+UPDATE hub_notifications
+SET resolved_at = CASE WHEN needs_action = TRUE THEN COALESCE(resolved_at, CURRENT_TIMESTAMP) ELSE resolved_at END,
+    is_read = TRUE
+WHERE business_id = ? AND user_id = ? AND id IN (sqlc.slice('ids'));
+
+-- name: SnoozeNotificationsByIDs :execresult
+UPDATE hub_notifications
+SET snoozed_until = sqlc.arg('until'), is_read = FALSE
+WHERE business_id = ? AND user_id = ? AND id IN (sqlc.slice('ids'));
+
 -- Done: the reader handled it. It also counts as read.
 -- name: ResolveNotification :exec
 UPDATE hub_notifications
@@ -114,7 +140,7 @@ ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), updated_by = VALUES(updated_b
 DELETE FROM hub_notification_preferences WHERE business_id = ? AND user_id = ?;
 
 -- name: GetDeliverySettings :many
-SELECT email_mode, digest_time, timezone, quiet_enabled, quiet_start, quiet_end, quiet_days
+SELECT email_mode, digest_time, timezone, quiet_enabled, quiet_start, quiet_end, quiet_days, paused_until
 FROM hub_notification_settings
 WHERE business_id = ? AND user_id = ?;
 
@@ -126,6 +152,27 @@ ON DUPLICATE KEY UPDATE
     email_mode = VALUES(email_mode), digest_time = VALUES(digest_time), timezone = VALUES(timezone),
     quiet_enabled = VALUES(quiet_enabled), quiet_start = VALUES(quiet_start),
     quiet_end = VALUES(quiet_end), quiet_days = VALUES(quiet_days);
+
+-- Pauses email and push until a time, or resumes them with NULL. A person
+-- with no settings yet gets the default row.
+-- name: SetPausedUntil :exec
+INSERT INTO hub_notification_settings (business_id, user_id, paused_until)
+VALUES (?, ?, sqlc.narg('paused_until'))
+ON DUPLICATE KEY UPDATE paused_until = VALUES(paused_until);
+
+-- After a pause ends early or is shortened, held email and push become due
+-- at the new end, never sooner than their usual grace after creation.
+-- name: ReleaseHeldEmail :exec
+UPDATE hub_notifications
+SET email_due_at = GREATEST(created_at + INTERVAL 5 MINUTE, sqlc.arg('due'))
+WHERE business_id = sqlc.arg('business_id') AND user_id = sqlc.arg('user_id')
+  AND emailed_at IS NULL AND email_due_at > sqlc.arg('held_after');
+
+-- name: ReleaseHeldPush :exec
+UPDATE hub_notifications
+SET push_due_at = GREATEST(created_at + INTERVAL 1 MINUTE, sqlc.arg('due'))
+WHERE business_id = sqlc.arg('business_id') AND user_id = sqlc.arg('user_id')
+  AND pushed_at IS NULL AND push_due_at > sqlc.arg('held_after');
 
 -- name: ListMutes :many
 SELECT app, subject_type, subject_id, subject_title, context_label, created_at
@@ -193,7 +240,7 @@ UPDATE hub_notifications SET email_due_at = NULL WHERE id IN (sqlc.slice('ids'))
 UPDATE hub_notifications SET email_due_at = sqlc.arg('due') WHERE id IN (sqlc.slice('ids'));
 
 -- name: ListDigestSettings :many
-SELECT business_id, user_id, digest_time, timezone, last_digest_at
+SELECT business_id, user_id, digest_time, timezone, last_digest_at, paused_until
 FROM hub_notification_settings
 WHERE email_mode = 'digest'
 ORDER BY business_id, user_id

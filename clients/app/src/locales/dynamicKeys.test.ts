@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { rawNavItems, menuNavItems, settingsNavItems, routeKeys } from '../shell/navigation';
 import { CHANNELS, NOTIFICATION_APPS, eventKey } from '../shared/notifications/settings/catalog';
+import { PAUSE_PRESETS, SNOOZE_PRESETS } from '../shared/notifications/when';
+import { SHORTCUTS, VIEWS } from '../features/notifications/views';
 
 /**
  * Keys that are built rather than written, and are therefore invisible to
@@ -82,6 +84,18 @@ const FAMILIES: Record<string, string[]> = {
 
   // NotificationRow: t(`notifications.mute.${subjectType}`), with other as fallback.
   notificationMute: ['task', 'other'].map((k) => `notifications.mute.${k}`),
+
+  // Snooze and pause menus: t(`notifications.time.snooze.${key}`) and pause twin.
+  notificationSnooze: SNOOZE_PRESETS.map((k) => `notifications.time.snooze.${k}`),
+  notificationPause: PAUSE_PRESETS.map((k) => `notifications.time.pause.${k}`),
+
+  // The notifications page: filter tabs, shortcut help, and the empty state
+  // for the two kind filters it offers.
+  notificationFilters: VIEWS.map((v) => `notifications.filters.${v}`),
+  notificationShortcuts: SHORTCUTS.map((s) => `notifications.keys.${s.label}`),
+  notificationEmptyKinds: VIEWS.filter((v) => v === 'mentioned' || v === 'assigned').map(
+    (v) => `notifications.empty.kind.${v}`
+  ),
 };
 
 describe.each(LANGS)('dash dynamic i18n keys resolve in %s', (lang) => {

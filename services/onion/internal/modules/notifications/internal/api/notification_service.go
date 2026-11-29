@@ -33,10 +33,14 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	page, err := a.Service.ListPage(ctx, businessID, device.User.UserID, req.GetApp(), req.GetLimit(), req.GetCursor())
+	filter := domain.ListFilter{App: req.GetApp(), Kind: req.GetKind(), Unread: req.GetUnread(), Done: req.GetDone()}
+	page, err := a.Service.ListPage(ctx, businessID, device.User.UserID, filter, req.GetLimit(), req.GetCursor())
 	if err != nil {
 		if errors.Is(err, cursor.ErrInvalid) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid cursor")
+		}
+		if errors.Is(err, application.ErrInvalidFilter) {
+			return nil, onekiterrors.New(http.StatusBadRequest, "Unknown filter")
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to list notifications")
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/voxire/onion/internal/modules/notifications/internal/domain"
 	"github.com/voxire/onion/internal/modules/notifications/internal/infrastructure"
 	"github.com/voxire/onion/internal/testutil"
 )
@@ -124,11 +125,11 @@ func TestListPageFiltersByAppAndCarriesNeedsAction(t *testing.T) {
 		}
 	}
 
-	all, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, "", 10, nil, nil)
+	all, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, domain.ListFilter{}, 10, nil, nil)
 	if err != nil || len(all) != 3 {
 		t.Fatalf("unfiltered list = %d rows, %v; want 3", len(all), err)
 	}
-	flow, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, "flow", 10, nil, nil)
+	flow, err := repo.ListPage(ctx, notificationsBusinessA, notificationsUser, domain.ListFilter{App: "flow"}, 10, nil, nil)
 	if err != nil || len(flow) != 2 {
 		t.Fatalf("flow list = %d rows, %v; want 2", len(flow), err)
 	}

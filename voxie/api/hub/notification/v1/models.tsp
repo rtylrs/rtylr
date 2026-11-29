@@ -70,6 +70,18 @@ model ListNotificationsRequest {
   /** Only this app's notifications, for example flow. Empty lists every app. */
   @query("app")
   app?: string;
+
+  /** Only one kind of event: assigned, mentioned, commented, status_changed or due_soon. */
+  @query("kind")
+  kind?: string;
+
+  /** Only unread notifications. */
+  @query("unread")
+  unread?: boolean;
+
+  /** The Done history instead: requests handled in the last 30 days. */
+  @query("done")
+  done?: boolean;
 }
 
 model ListNotificationsResponse {
@@ -165,6 +177,9 @@ model DeliverySettings {
 
   /** Bit 0 is Sunday through bit 6 Saturday. */
   quiet_days: int32;
+
+  /** RFC 3339; email and push are paused until then. Empty when not paused. Read-only. */
+  paused_until?: string;
 }
 
 model GetPreferencesRequest {}
@@ -281,6 +296,35 @@ model SnoozeNotificationRequest {
 
 model SnoozeNotificationResponse {
   message: string;
+}
+
+model BulkNotificationsRequest {
+  /** read, unread, done or snooze. Done marks requests handled and anything else read. */
+  @Onkt.required
+  action: string;
+
+  @minItems(1)
+  @maxItems(200)
+  @Onkt.encode("string")
+  ids: int64[];
+
+  /** For snooze: RFC 3339, within the next 30 days. */
+  until?: string;
+}
+
+model BulkNotificationsResponse {
+  /** How many of the caller's notifications changed. */
+  changed: int32;
+}
+
+model PauseNotificationsRequest {
+  /** RFC 3339, within the next 30 days. Empty resumes email and push now. */
+  until: string;
+}
+
+model PauseNotificationsResponse {
+  /** RFC 3339; empty when not paused. */
+  paused_until: string;
 }
 
 model GetNotificationProfileRequest {}

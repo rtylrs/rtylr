@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -25,7 +26,7 @@ type repository interface {
 }
 
 type pagedRepository interface {
-	ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error)
+	ListPage(ctx context.Context, businessID, userID int64, filter domain.ListFilter, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error)
 }
 
 type resolvingRepository interface {
@@ -82,12 +83,13 @@ func NewService(_ context.Context, repo repository) *Service {
 	return s
 }
 
-func notificationsKey(businessID, userID int64, app string, limit int32, cursorID *int64) string {
+func notificationsKey(businessID, userID int64, filter domain.ListFilter, limit int32, cursorID *int64) string {
 	cursor := ""
 	if cursorID != nil {
 		cursor = strconv.FormatInt(*cursorID, 10)
 	}
-	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|app:%s|limit:%d|cursor:%s", userID, app, limit, cursor))
+	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|app:%s|kind:%s|unread:%t|done:%t|limit:%d|cursor:%s",
+		userID, filter.App, filter.Kind, filter.Unread, filter.Done, limit, cursor))
 }
 
 func invalidateNotificationsScope(ctx context.Context, businessID, userID int64) {
@@ -98,13 +100,27 @@ func invalidateNotificationsScope(ctx context.Context, businessID, userID int64)
 }
 
 func (s *Service) List(ctx context.Context, businessID, userID int64) ([]domain.Notification, error) {
-	page, err := s.ListPage(ctx, businessID, userID, "", 0, "")
+	page, err := s.ListPage(ctx, businessID, userID, domain.ListFilter{}, 0, "")
 	return page.Notifications, err
 }
 
-// ListPage is one page of the recipient's notifications, newest first. An
-// empty app lists every app.
-func (s *Service) ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, token string) (NotificationPage, error) {
+// ErrInvalidFilter is a list filter the server does not know.
+var ErrInvalidFilter = errors.New("notifications: invalid filter")
+
+// ListPage is one page of the recipient's notifications, newest first,
+// narrowed by the filter.
+func (s *Service) ListPage(ctx context.Context, businessID, userID int64, filter domain.ListFilter, limit int32, token string) (NotificationPage, error) {
+	if filter.Kind != "" && !domain.FilterKinds[filter.Kind] {
+		return NotificationPage{}, ErrInvalidFilter
+	}
+	if len(filter.App) > 32 {
+		return NotificationPage{}, ErrInvalidFilter
+	}
+	filter.DoneSince = nil
+	if filter.Done {
+		since := s.clock().Add(-domain.DoneHistory).UTC()
+		filter.DoneSince = &since
+	}
 	if limit <= 0 {
 		limit = defaultPageSize
 	}
@@ -123,12 +139,12 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, app st
 	}
 
 	return cacher.Of[NotificationPage]().GetOrComputeSingle(ctx,
-		notificationsKey(businessID, userID, app, limit, id)+"|domain=v4",
+		notificationsKey(businessID, userID, filter, limit, id)+"|domain=v4",
 		func(ctx context.Context) (NotificationPage, error) {
 			var rows []domain.Notification
 			var err error
 			if repo, ok := s.repo.(pagedRepository); ok {
-				rows, err = repo.ListPage(ctx, businessID, userID, app, limit+1, createdAt, id)
+				rows, err = repo.ListPage(ctx, businessID, userID, filter, limit+1, createdAt, id)
 			} else {
 				rows, err = s.repo.List(ctx, businessID, userID)
 			}

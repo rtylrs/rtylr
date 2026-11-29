@@ -35,8 +35,20 @@ type MutationContext = {
 // to refresh it too.
 const FLOW_NOTIFICATIONS_KEY = ['flow-notifications'] as const;
 
-export const notificationPagesKey = (app?: string) =>
-  ['notifications', 'pages', app ?? 'all'] as const;
+/** Narrows the list; every field is optional. */
+export type NotificationFilter = {
+  /** assigned, mentioned, commented, status_changed or due_soon. */
+  kind?: string;
+  unread?: boolean;
+  /** The Done history: requests handled in the last 30 days. */
+  done?: boolean;
+};
+
+const filterKey = (filter: NotificationFilter = {}) =>
+  `${filter.kind ?? ''}|${filter.unread ? 'unread' : ''}|${filter.done ? 'done' : ''}`;
+
+export const notificationPagesKey = (app?: string, filter?: NotificationFilter) =>
+  ['notifications', 'pages', app ?? 'all', filterKey(filter)] as const;
 
 const snapshotPages = (
   qc: ReturnType<typeof useQueryClient>
@@ -88,10 +100,10 @@ export const useNotifications = () => {
   });
 };
 
-/** Pages of the reader's notifications, newest first; `app` narrows to one app. */
-export const useNotificationPages = (app?: string) => {
+/** Pages of the reader's notifications, newest first; `app` and `filter` narrow them. */
+export const useNotificationPages = (app?: string, filter: NotificationFilter = {}) => {
   return useInfiniteQuery<NotificationPage>({
-    queryKey: notificationPagesKey(app),
+    queryKey: notificationPagesKey(app, filter),
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
       return parseNotificationPage(
@@ -99,6 +111,9 @@ export const useNotificationPages = (app?: string) => {
           limit: 100,
           cursor: typeof pageParam === 'string' && pageParam ? pageParam : undefined,
           ...(app ? { app } : {}),
+          ...(filter.kind ? { kind: filter.kind } : {}),
+          ...(filter.unread ? { unread: true } : {}),
+          ...(filter.done ? { done: true } : {}),
         })
       );
     },
@@ -171,3 +186,66 @@ export const useMarkAllNotificationsRead = () =>
     () => () => true,
     { read: true }
   );
+
+export type BulkAction = 'read' | 'unread' | 'done' | 'snooze';
+
+/** Removes rows from every cached list, for snooze. */
+const dropCached = (qc: ReturnType<typeof useQueryClient>, ids: string[]) => {
+  qc.setQueryData<Notification[]>(['notifications'], (old) =>
+    old?.filter((n) => !ids.includes(n.id))
+  );
+  qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) =>
+    old
+      ? {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            notifications: page.notifications.filter((n) => !ids.includes(n.id)),
+          })),
+        }
+      : old
+  );
+};
+
+/**
+ * One action on up to 200 notifications at once. Read, unread and done show
+ * straight away; snoozed rows leave the list.
+ */
+export const useBulkNotifications = () => {
+  const qc = useQueryClient();
+  return useMutation<
+    unknown,
+    Error,
+    { action: BulkAction; ids: string[]; until?: Date },
+    MutationContext
+  >({
+    mutationFn: ({ action, ids, until }) =>
+      notificationClient.bulkNotifications({
+        action,
+        ids,
+        ...(until ? { until: until.toISOString() } : {}),
+      }),
+    onMutate: async ({ action, ids }) => {
+      await qc.cancelQueries({ queryKey: ['notifications'] });
+      const prev = qc.getQueryData<Notification[]>(['notifications']);
+      const prevPages = snapshotPages(qc);
+      const selected = (n: Notification) => ids.includes(n.id);
+      if (action === 'snooze') dropCached(qc, ids);
+      else if (action === 'read') patchCached(qc, selected, { read: true });
+      else if (action === 'unread') patchCached(qc, selected, { read: false });
+      else {
+        patchCached(qc, (n) => selected(n) && n.needsAction, { read: true, done: true });
+        patchCached(qc, (n) => selected(n) && !n.needsAction, { read: true });
+      }
+      return { prev, prevPages };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['notifications'], ctx.prev);
+      if (ctx?.prevPages) restorePages(qc, ctx.prevPages);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['notifications'] });
+      void qc.invalidateQueries({ queryKey: FLOW_NOTIFICATIONS_KEY });
+    },
+  });
+};

@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/notifications/internal/domain"
@@ -35,18 +36,27 @@ func (r *Repository) Create(ctx context.Context, notification domain.Notificatio
 }
 
 func (r *Repository) List(ctx context.Context, businessID, userID int64) ([]domain.Notification, error) {
-	return r.ListPage(ctx, businessID, userID, "", 100, nil, nil)
+	return r.ListPage(ctx, businessID, userID, domain.ListFilter{}, 100, nil, nil)
 }
 
-func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, app string, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error) {
-	rows, err := r.queries.ListNotifications(ctx, sqlc.ListNotificationsParams{
+func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, filter domain.ListFilter, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error) {
+	params := sqlc.ListNotificationsParams{
 		BusinessID:      businessID,
 		UserID:          userID,
-		App:             sql.NullString{String: app, Valid: app != ""},
+		App:             sql.NullString{String: filter.App, Valid: filter.App != ""},
+		DoneSince:       nullTime(filter.DoneSince),
 		Limit:           limit,
 		CursorCreatedAt: nullTime(cursorCreatedAt),
 		CursorID:        nullInt64(cursorID),
-	})
+	}
+	if filter.Kind != "" {
+		// Kinds come from a fixed list, so the pattern has no wildcards of its own.
+		params.EventPattern = sql.NullString{String: "%." + filter.Kind, Valid: true}
+	}
+	if filter.Unread {
+		params.IsRead = sql.NullBool{Bool: false, Valid: true}
+	}
+	rows, err := r.queries.ListNotifications(ctx, params)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to list notifications", logger.Error(err))
 		return nil, err
@@ -202,6 +212,31 @@ func nullInt64(value *int64) sql.NullInt64 {
 	}
 
 	return sql.NullInt64{Int64: *value, Valid: true}
+}
+
+// Bulk applies one action to several of the person's notifications and
+// reports how many rows it touched. Ids that are not theirs are ignored.
+func (r *Repository) Bulk(ctx context.Context, businessID, userID int64, action string, ids []int64, until *time.Time) (int64, error) {
+	var (
+		result sql.Result
+		err    error
+	)
+	switch action {
+	case domain.BulkRead:
+		result, err = r.queries.MarkNotificationsReadByIDs(ctx, sqlc.MarkNotificationsReadByIDsParams{BusinessID: businessID, UserID: userID, Ids: ids})
+	case domain.BulkUnread:
+		result, err = r.queries.MarkNotificationsUnreadByIDs(ctx, sqlc.MarkNotificationsUnreadByIDsParams{BusinessID: businessID, UserID: userID, Ids: ids})
+	case domain.BulkDone:
+		result, err = r.queries.ResolveNotificationsByIDs(ctx, sqlc.ResolveNotificationsByIDsParams{BusinessID: businessID, UserID: userID, Ids: ids})
+	case domain.BulkSnooze:
+		result, err = r.queries.SnoozeNotificationsByIDs(ctx, sqlc.SnoozeNotificationsByIDsParams{Until: nullTime(until), BusinessID: businessID, UserID: userID, Ids: ids})
+	default:
+		return 0, fmt.Errorf("notifications: unknown bulk action %q", action)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func (r *Repository) MarkRead(ctx context.Context, businessID, userID, notificationID int64) error {
