@@ -196,6 +196,27 @@ describe('useNotificationPages', () => {
     });
   });
 
+  it('keeps a notification that arrives without a body', async () => {
+    mockNotificationClient.listNotifications.mockResolvedValue({
+      notifications: [
+        {
+          id: '4',
+          title: 'Assigned to you',
+          app: 'flow',
+          type: 'assigned',
+          createdAt: '2026-11-29',
+        },
+        ...sampleNotifications,
+      ],
+    });
+
+    const { result } = renderHook(() => useNotificationPages(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const notifications = result.current.data?.pages[0].notifications ?? [];
+    expect(notifications).toHaveLength(4);
+    expect(notifications[0]).toMatchObject({ id: '4', body: '', app: 'flow', type: 'info' });
+  });
+
   it('parses an omitted read flag as unread', async () => {
     mockNotificationClient.listNotifications.mockResolvedValue({
       notifications: [
