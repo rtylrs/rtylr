@@ -26,6 +26,7 @@ const InsightsSettings = React.lazy(
   () => import('../../modules/insights/features/settings/Settings')
 );
 const Account = React.lazy(() => import('./Settings/components/Account'));
+const NotificationSettings = React.lazy(() => import('./Settings/components/Notifications'));
 const Businesses = React.lazy(() => import('./Settings/components/Businesses'));
 const General = React.lazy(() => import('./Settings/components/General'));
 const Industry = React.lazy(() => import('./Settings/components/BusinessType'));
@@ -93,6 +94,7 @@ export function createSettingsRoutes<TParent extends AnyRoute>(
     appSettings('/erp', FLAG_KEYS.APP_ERP, <ErpSettings />),
     appSettings('/crm', FLAG_KEYS.APP_CRM, <CrmSettings />),
     settingsChild('/account', <Account />),
+    settingsChild('/notifications', <NotificationSettings />),
     settingsChild('/businesses', <Businesses />),
     settingsChild('/general', <General />),
     settingsChild('/industry', <Industry />),

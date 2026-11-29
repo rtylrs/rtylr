@@ -4,11 +4,13 @@ import {
   ArrowRight,
   AtSign,
   Bell,
+  BellOff,
   Check,
   CheckCheck,
   CheckCircle2,
   Clock,
   MessageSquare,
+  MoreHorizontal,
 } from 'lucide-react';
 import type { Notification } from '../schemas/notifications';
 import { avatarTone, initialsOf, kindOf, type NotificationKind } from './present';
@@ -47,6 +49,10 @@ export type NotificationRowProps = {
   onOpen: (notification: Notification) => void;
   onDone: (notification: Notification) => void;
   onMarkRead: (ids: string[]) => void;
+  /** Puts the notification off until tomorrow morning. */
+  onSnooze?: (notification: Notification) => void;
+  /** Stops notifications about the record this one is about. */
+  onMute?: (notification: Notification) => void;
 };
 
 function Sentence({ notification }: { notification: Notification }) {
@@ -92,9 +98,12 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
   onOpen,
   onDone,
   onMarkRead,
+  onSnooze,
+  onMute,
 }) => {
   const { t, i18n } = useTranslation();
   const [offset, setOffset] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const swipe = useRef<{ x: number; moved: boolean } | null>(null);
   const kind = kindOf(notification);
   const { icon: KindIcon, color } = KIND_ICON[kind];
@@ -103,6 +112,30 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
   const ids = [notification.id, ...folded.map((n) => n.id)];
   const rtl = i18n.dir?.() === 'rtl';
   const canSwipe = touch && !waiting && unread;
+  const canMute = Boolean(onMute && notification.subjectType && notification.subjectId);
+  const hasMore = Boolean(onSnooze || canMute);
+
+  const moreButton = (className: string) => (
+    <button
+      type="button"
+      className={className}
+      title={t('notifications.more')}
+      aria-label={t('notifications.more')}
+      aria-expanded={moreOpen}
+      onClick={(event) => {
+        event.stopPropagation();
+        setMoreOpen((open) => !open);
+      }}
+    >
+      <MoreHorizontal size={16} aria-hidden="true" />
+    </button>
+  );
+
+  const act = (event: React.MouseEvent, run: () => void) => {
+    event.stopPropagation();
+    setMoreOpen(false);
+    run();
+  };
 
   const doneButton = (className: string) => (
     <button
@@ -216,6 +249,30 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
           </div>
         )}
         {waiting && touch && doneButton('notif-done-inline')}
+        {moreOpen && (
+          <div className="notif-more-strip">
+            {unread && (
+              <button type="button" onClick={(event) => act(event, () => onMarkRead(ids))}>
+                <CheckCheck size={14} aria-hidden="true" />
+                {t('notifications.markRead')}
+              </button>
+            )}
+            {onSnooze && (
+              <button type="button" onClick={(event) => act(event, () => onSnooze(notification))}>
+                <Clock size={14} aria-hidden="true" />
+                {t('notifications.remindTomorrow')}
+              </button>
+            )}
+            {canMute && onMute && (
+              <button type="button" onClick={(event) => act(event, () => onMute(notification))}>
+                <BellOff size={14} aria-hidden="true" />
+                {t(`notifications.mute.${notification.subjectType}`, {
+                  defaultValue: t('notifications.mute.other'),
+                })}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="notif-end">
         {unread && (
@@ -226,20 +283,24 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
           />
         )}
         {waiting && !touch && doneButton('')}
+        {hasMore && (touch || waiting) && moreButton('notif-more-touch')}
       </div>
-      {!waiting && unread && (
+      {!waiting && !touch && (unread || hasMore) && (
         <div className="notif-hover-actions">
-          <button
-            type="button"
-            title={t('notifications.markRead')}
-            aria-label={t('notifications.markRead')}
-            onClick={(event) => {
-              event.stopPropagation();
-              onMarkRead(ids);
-            }}
-          >
-            <CheckCheck size={16} aria-hidden="true" />
-          </button>
+          {unread && (
+            <button
+              type="button"
+              title={t('notifications.markRead')}
+              aria-label={t('notifications.markRead')}
+              onClick={(event) => {
+                event.stopPropagation();
+                onMarkRead(ids);
+              }}
+            >
+              <CheckCheck size={16} aria-hidden="true" />
+            </button>
+          )}
+          {hasMore && moreButton('')}
         </div>
       )}
     </div>

@@ -184,6 +184,24 @@ func (m *Module) MarkRead(ctx context.Context, businessID, userID, notificationI
 	return m.service.MarkRead(ctx, businessID, userID, notificationID)
 }
 
+// Preference is one event on one channel, switched on or off.
+type Preference struct {
+	EventType string
+	Channel   string
+	Enabled   bool
+}
+
+const ChannelInApp = domain.ChannelInApp
+
+// SavePreferences stores someone's own choices, as the settings page does.
+func (m *Module) SavePreferences(ctx context.Context, businessID, userID int64, prefs []Preference) error {
+	converted := make([]domain.Preference, 0, len(prefs))
+	for _, p := range prefs {
+		converted = append(converted, domain.Preference{EventType: p.EventType, Channel: p.Channel, Enabled: p.Enabled})
+	}
+	return m.service.SavePreferences(ctx, businessID, userID, converted, nil)
+}
+
 // MarkDone is the recipient pressing Done on a needs-action notification.
 func (m *Module) MarkDone(ctx context.Context, businessID, userID, notificationID int64) error {
 	return m.service.Resolve(ctx, businessID, userID, notificationID)

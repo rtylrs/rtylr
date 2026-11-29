@@ -39,6 +39,7 @@ sql:
       - "../../hub_menu/sql/schema/hub/hub_menu_banners.sql"
       - "../../hub_menu/sql/schema/hub/hub_navigation_menus.sql"
       - "schema/hub/hub_notifications.sql"
+      - "schema/hub/hub_notification_preferences.sql"
       - "../../webhooks/sql/schema/hub/hub_webhooks.sql"
     gen:
       go:

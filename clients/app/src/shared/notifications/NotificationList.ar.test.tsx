@@ -29,6 +29,15 @@ const base: Notification = {
 
 const pages = vi.hoisted(() => ({ list: [] as Notification[] }));
 
+const snoozeMock = vi.hoisted(() => vi.fn());
+const muteMock = vi.hoisted(() => vi.fn());
+vi.mock('../hooks/queries/useNotificationPreferences', () => ({
+  tomorrowMorning: () => new Date('2026-12-01T09:00:00'),
+  useSnoozeNotification: () => ({ mutate: snoozeMock }),
+  useMuteNotification: () => ({ mutate: muteMock }),
+  useUnmute: () => ({ mutate: vi.fn() }),
+}));
+
 vi.mock('../hooks/queries/useNotifications', () => ({
   useNotificationPages: () => ({
     data: { pages: [{ notifications: pages.list }] },

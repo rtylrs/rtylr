@@ -129,6 +129,9 @@ export function canAccessPortalPath(user: StoredUser | null, pathname: string): 
     pathname === '/caret' ||
     pathname === '/chat' ||
     pathname === '/settings/account' ||
+    // Everyone chooses their own notifications; workspace defaults are checked
+    // by the API.
+    pathname === '/settings/notifications' ||
     pathname === '/security' ||
     pathname === '/notifications' ||
     // The pager's staff routes answer every member of the business.

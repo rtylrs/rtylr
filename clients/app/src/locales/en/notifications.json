@@ -39,5 +39,106 @@
     "done": "Done",
     "cancelled": "Cancelled"
   },
-  "loadMore": "Load more"
+  "loadMore": "Load more",
+  "more": "More actions",
+  "remindTomorrow": "Remind me tomorrow",
+  "mute": {
+    "task": "Mute this task",
+    "other": "Mute this"
+  },
+  "snoozed": "Snoozed until tomorrow morning",
+  "muted": "Muted. You won’t hear about {{subject}} any more.",
+  "undo": "Undo",
+  "actionFailed": "That didn’t work. Try again.",
+  "settings": {
+    "pageTitle": "Notification settings",
+    "description": "Choose what you hear about and where.",
+    "scope": "Whose settings",
+    "scopes": {
+      "me": "My notifications",
+      "workspace": "Workspace defaults"
+    },
+    "workspaceNote": "These are everyone’s starting choices in this business. People can change their own, and anyone who already did keeps their choice.",
+    "gridTitle": "What you hear about",
+    "gridDescription": "Turning something off stops new ones. Anything already waiting for you stays until it’s done.",
+    "reset": "Reset to workspace defaults",
+    "event": "Event",
+    "soon": "Soon",
+    "channels": {
+      "in_app": "In-app",
+      "email": "Email",
+      "push": "Push"
+    },
+    "switchLabel": "{{event}}: {{channel}}",
+    "events": {
+      "flow_task_assigned": {
+        "label": "Assigned to me",
+        "description": "A task is given to you"
+      },
+      "flow_task_mentioned": {
+        "label": "Mentioned",
+        "description": "Someone @mentions you"
+      },
+      "flow_task_commented": {
+        "label": "Comment on my task",
+        "description": "On tasks assigned to you"
+      },
+      "flow_task_status_changed": {
+        "label": "Status changed on my task",
+        "description": "Someone else moves it"
+      },
+      "flow_task_due_soon": {
+        "label": "Due soon",
+        "description": "The day before a task is due"
+      },
+      "flow_task_unblocked": {
+        "label": "Unblocked",
+        "description": "A task you were waiting on is done"
+      }
+    },
+    "email": {
+      "title": "Email rhythm",
+      "description": "Applies when email starts.",
+      "send": "Send email",
+      "sendHint": "Right away, or one summary a day",
+      "instant": "Right away",
+      "digest": "Daily summary",
+      "digestAt": "Daily summary at"
+    },
+    "timezone": "Your time zone: {{zone}}",
+    "quiet": {
+      "title": "Quiet hours",
+      "description": "No email or push in these hours. The bell still fills up quietly.",
+      "from": "From",
+      "to": "to",
+      "on": "On"
+    },
+    "days": {
+      "sun": "Sunday",
+      "sunShort": "S",
+      "mon": "Monday",
+      "monShort": "M",
+      "tue": "Tuesday",
+      "tueShort": "T",
+      "wed": "Wednesday",
+      "wedShort": "W",
+      "thu": "Thursday",
+      "thuShort": "T",
+      "fri": "Friday",
+      "friShort": "F",
+      "sat": "Saturday",
+      "satShort": "S"
+    },
+    "muted": {
+      "title": "Muted and snoozed",
+      "description": "Mute a task or snooze a notification from its “⋯” menu.",
+      "empty": "Nothing muted or snoozed.",
+      "mutedIn": "Muted · {{app}}",
+      "snoozedUntil": "Snoozed until {{time}}",
+      "unmute": "Unmute",
+      "showNow": "Show now"
+    },
+    "saveFailed": "Couldn’t save that. Try again.",
+    "loadFailed": "Your notification settings couldn’t load"
+  }
 }

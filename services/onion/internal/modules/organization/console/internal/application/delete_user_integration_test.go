@@ -51,6 +51,9 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 	mustExec(t, db, `INSERT INTO conversation_messages (session_id, user_id, role, content) VALUES ('delete-test-chat', ?, 'user', 'hello')`, deleteTestMemberID)
 	mustExec(t, db, "INSERT INTO user_memory (user_id, memory_type, `key`, value) VALUES (?, 'fact', 'name', 'Ada')", deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hub_notifications (owner_id, user_id, title) VALUES (?, ?, 'Hi')`, deleteTestOwnerID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO hub_notification_preferences (business_id, user_id, event_type, channel, enabled) VALUES (?, ?, 'flow.task.assigned', 'in_app', FALSE)`, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO hub_notification_settings (business_id, user_id, timezone) VALUES (?, ?, 'Asia/Beirut')`, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO hub_notification_mutes (business_id, user_id, app, subject_type, subject_id) VALUES (?, ?, 'flow', 'task', 1)`, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email) VALUES (?, ?, ?, 'Ada', 'Lovelace', 'member@delete.test')`, deleteTestBusinessID, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO pos_users (owner_id, business_id, user_id, location_id, name) VALUES (?, ?, ?, 1, 'Ada')`, deleteTestOwnerID, deleteTestBusinessID, deleteTestMemberID)
 
@@ -81,6 +84,9 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 		{"conversation_messages", "user_id = ?"},
 		{"user_memory", "user_id = ?"},
 		{"hub_notifications", "user_id = ?"},
+		{"hub_notification_preferences", "user_id = ?"},
+		{"hub_notification_settings", "user_id = ?"},
+		{"hub_notification_mutes", "user_id = ?"},
 	} {
 		if n := countRows(t, db, check.table, check.where, deleteTestMemberID); n != 0 {
 			t.Errorf("%s still has %d rows for the deleted user", check.table, n)
@@ -232,6 +238,9 @@ func purgeDeleteUserFixtures(t *testing.T, db *sql.DB) {
 			`DELETE FROM chat_sessions WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM user_memory WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM hub_notifications WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM hub_notification_preferences WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM hub_notification_settings WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM hub_notification_mutes WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)`,
 		} {
 			_, _ = db.ExecContext(ctx, statement, users...)

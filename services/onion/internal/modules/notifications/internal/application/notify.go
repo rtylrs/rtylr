@@ -27,8 +27,9 @@ func (s *Service) SetMemberDirectory(members MemberDirectory) { s.members = memb
 
 // Notify stores one in-app notification per eligible recipient and tells each
 // recipient's open sessions to refresh. It returns how many rows were new.
-// The actor and anyone no longer active in the business are skipped; a
-// recipient who already has this dedupe key is skipped without error.
+// The actor, anyone no longer active in the business, and anyone who turned
+// this event off in the app or muted its record are skipped; a recipient who
+// already has this dedupe key is skipped without error.
 func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 	if s.events == nil || s.members == nil {
 		return 0, ErrNotConfigured
@@ -61,6 +62,13 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 			return created, fmt.Errorf("notifications: check membership: %w", err)
 		}
 		if !member {
+			continue
+		}
+		allowed, err := s.allowedInApp(ctx, event, recipient)
+		if err != nil {
+			return created, fmt.Errorf("notifications: check preferences: %w", err)
+		}
+		if !allowed {
 			continue
 		}
 

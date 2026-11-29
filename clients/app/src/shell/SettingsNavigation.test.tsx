@@ -67,10 +67,12 @@ describe('Settings navigation search', () => {
   it('places Flow panels in the shared sidebar and gates management links', () => {
     useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess('flow') } });
     render(<Navigation />);
-    expect(screen.getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute(
-      'href',
-      '/settings/flow?section=notifications'
-    );
+    // Account › Notifications holds every app's choices; Work's panel shows its rows.
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Notifications', exact: true })
+        .map((link) => link.getAttribute('href'))
+    ).toEqual(['/settings/notifications', '/settings/flow?section=notifications']);
     expect(screen.getByRole('link', { name: 'Time', exact: true })).toHaveAttribute(
       'href',
       '/settings/flow?section=time'

@@ -478,33 +478,8 @@
     },
     "sectionNotAvailable": "This section is not yet available.",
     "notifications": {
-      "subtitle": "Control what you get notified about.",
-      "items": {
-        "taskAssigned": {
-          "label": "Task assigned to me",
-          "desc": "When someone assigns a task to you"
-        },
-        "taskComments": {
-          "label": "Comments on my tasks",
-          "desc": "When someone comments on your tasks"
-        },
-        "mentions": {
-          "label": "Mentions",
-          "desc": "When someone @mentions you"
-        },
-        "statusChanges": {
-          "label": "Status changes",
-          "desc": "When a task you follow changes status"
-        },
-        "weeklyDigest": {
-          "label": "Weekly digest",
-          "desc": "A weekly summary of your activity"
-        },
-        "emailNotifications": {
-          "label": "Email notifications",
-          "desc": "Receive notifications via email"
-        }
-      }
+      "shared": "Work’s notifications are set with every other app’s, so this tab and Settings › Notifications show the same switches.",
+      "openAll": "Open all notification settings"
     },
     "life": {
       "quietStart": "Quiet hours start",

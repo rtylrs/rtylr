@@ -39,5 +39,106 @@
     "done": "Terminé",
     "cancelled": "Annulé"
   },
-  "loadMore": "Charger plus"
+  "loadMore": "Charger plus",
+  "more": "Plus d’actions",
+  "remindTomorrow": "Me le rappeler demain",
+  "mute": {
+    "task": "Mettre cette tâche en sourdine",
+    "other": "Mettre en sourdine"
+  },
+  "snoozed": "Reporté à demain matin",
+  "muted": "En sourdine. Vous ne recevrez plus rien sur {{subject}}.",
+  "undo": "Annuler",
+  "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
+  "settings": {
+    "pageTitle": "Paramètres des notifications",
+    "description": "Choisissez ce que vous recevez et où.",
+    "scope": "Quels paramètres",
+    "scopes": {
+      "me": "Mes notifications",
+      "workspace": "Valeurs de l’espace de travail"
+    },
+    "workspaceNote": "Ce sont les choix de départ de toute l’entreprise. Chacun peut modifier les siens, et ceux qui l’ont déjà fait les gardent.",
+    "gridTitle": "Ce que vous recevez",
+    "gridDescription": "Désactiver un événement arrête les nouveaux. Ce qui vous attend déjà reste jusqu’à ce que ce soit fait.",
+    "reset": "Revenir aux valeurs de l’espace",
+    "event": "Événement",
+    "soon": "Bientôt",
+    "channels": {
+      "in_app": "Dans l’app",
+      "email": "E-mail",
+      "push": "Push"
+    },
+    "switchLabel": "{{event}} : {{channel}}",
+    "events": {
+      "flow_task_assigned": {
+        "label": "Tâche qui m’est assignée",
+        "description": "Une tâche vous est confiée"
+      },
+      "flow_task_mentioned": {
+        "label": "Mention",
+        "description": "Quelqu’un vous @mentionne"
+      },
+      "flow_task_commented": {
+        "label": "Commentaire sur ma tâche",
+        "description": "Sur les tâches qui vous sont assignées"
+      },
+      "flow_task_status_changed": {
+        "label": "Statut modifié sur ma tâche",
+        "description": "Quelqu’un d’autre la déplace"
+      },
+      "flow_task_due_soon": {
+        "label": "Échéance proche",
+        "description": "La veille de l’échéance"
+      },
+      "flow_task_unblocked": {
+        "label": "Débloquée",
+        "description": "Une tâche que vous attendiez est terminée"
+      }
+    },
+    "email": {
+      "title": "Rythme des e-mails",
+      "description": "S’applique dès que l’e-mail sera disponible.",
+      "send": "Envoyer les e-mails",
+      "sendHint": "Tout de suite, ou un résumé par jour",
+      "instant": "Tout de suite",
+      "digest": "Résumé quotidien",
+      "digestAt": "Résumé quotidien à"
+    },
+    "timezone": "Votre fuseau horaire : {{zone}}",
+    "quiet": {
+      "title": "Heures calmes",
+      "description": "Ni e-mail ni push pendant ces heures. La cloche continue de se remplir en silence.",
+      "from": "De",
+      "to": "à",
+      "on": "Les jours"
+    },
+    "days": {
+      "sun": "Dimanche",
+      "sunShort": "D",
+      "mon": "Lundi",
+      "monShort": "L",
+      "tue": "Mardi",
+      "tueShort": "M",
+      "wed": "Mercredi",
+      "wedShort": "M",
+      "thu": "Jeudi",
+      "thuShort": "J",
+      "fri": "Vendredi",
+      "friShort": "V",
+      "sat": "Samedi",
+      "satShort": "S"
+    },
+    "muted": {
+      "title": "En sourdine et reportés",
+      "description": "Mettez une tâche en sourdine ou reportez une notification depuis son menu « ⋯ ».",
+      "empty": "Rien en sourdine ni reporté.",
+      "mutedIn": "En sourdine · {{app}}",
+      "snoozedUntil": "Reporté jusqu’à {{time}}",
+      "unmute": "Réactiver",
+      "showNow": "Afficher maintenant"
+    },
+    "saveFailed": "Impossible d’enregistrer. Réessayez.",
+    "loadFailed": "Impossible de charger vos paramètres de notification"
+  }
 }

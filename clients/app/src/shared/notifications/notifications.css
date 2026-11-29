@@ -262,3 +262,254 @@
   color: var(--dash-text-dim);
   font-size: 13px;
 }
+
+/* Settings › Notifications */
+.notif-settings .notif-error {
+  margin: 0;
+}
+.notif-note {
+  font-size: 13px;
+  color: var(--dash-text-dim);
+  background: var(--dash-hover);
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.notif-segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-input-bg, var(--dash-hover));
+}
+.notif-segment button {
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  padding: 6px 14px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--dash-text-dim);
+  cursor: pointer;
+}
+.notif-segment button.is-on {
+  background: var(--dash-card);
+  color: var(--dash-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.notif-grid-wrap {
+  overflow-x: auto;
+}
+.notif-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.notif-grid thead th {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dash-text-dim);
+  padding: 8px 6px;
+  text-align: center;
+  width: 84px;
+  white-space: nowrap;
+}
+.notif-grid thead th:first-child {
+  text-align: start;
+  width: auto;
+  padding-inline-start: 0;
+}
+.notif-grid tbody th,
+.notif-grid tbody td {
+  border-top: 1px solid var(--dash-border);
+  padding: 10px 6px;
+  vertical-align: middle;
+}
+.notif-grid tbody td {
+  text-align: center;
+}
+.notif-grid tbody th {
+  text-align: start;
+  font-weight: normal;
+  padding-inline-start: 0;
+}
+.notif-grid .notif-grid-app th {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dash-text-dim);
+  padding-top: 14px;
+}
+.notif-grid-label {
+  display: block;
+  font-weight: 500;
+  color: var(--dash-text);
+}
+.notif-grid-desc {
+  display: block;
+  font-size: 13px;
+  color: var(--dash-text-muted, var(--dash-text-dim));
+}
+.notif-soon {
+  display: block;
+  width: fit-content;
+  margin: 2px auto 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dash-text-dim);
+  background: var(--dash-hover);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.notif-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.notif-switch > span {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dash-text) 22%, var(--dash-card));
+  transition: background 0.15s;
+}
+.notif-switch > span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: inset-inline-start 0.15s;
+}
+.notif-switch.is-on > span {
+  background: var(--dash-text);
+}
+.notif-switch.is-on > span::after {
+  inset-inline-start: 18px;
+}
+.notif-switch.is-soon > span {
+  opacity: 0.6;
+}
+.notif-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.notif-switch:focus-visible {
+  outline: 2px solid var(--dash-text);
+  outline-offset: -6px;
+  border-radius: 999px;
+}
+.notif-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.notif-setting-row + .notif-setting-row {
+  border-top: 1px solid var(--dash-border);
+}
+.notif-time {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  border: 1px solid var(--dash-border);
+  border-radius: 8px;
+  background: var(--dash-card);
+  color: var(--dash-text);
+}
+.notif-days {
+  display: flex;
+  gap: 4px;
+}
+.notif-days button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--dash-border);
+  background: var(--dash-card);
+  color: var(--dash-text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.notif-days button.is-on {
+  background: var(--dash-text);
+  border-color: var(--dash-text);
+  color: var(--dash-card);
+  font-weight: 600;
+}
+.notif-muted-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notif-muted-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.notif-muted-list li + li {
+  border-top: 1px solid var(--dash-border);
+}
+@media (max-width: 520px) {
+  .notif-grid thead th {
+    width: 56px;
+    font-size: 11.5px;
+  }
+  .notif-grid-desc {
+    font-size: 12px;
+  }
+}
+
+/* Row actions: "⋯" opens a strip under the row rather than a floating menu,
+   so it is never clipped by the scrolling bell. */
+.notif-more-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.notif-more-strip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--dash-border);
+  background: var(--dash-card);
+  color: var(--dash-text);
+  border-radius: 999px;
+  padding: 4px 12px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.notif-more-strip button:hover {
+  background: var(--dash-hover);
+}
+.notif-more-touch {
+  border: 0;
+  background: none;
+  color: var(--dash-text-dim);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}

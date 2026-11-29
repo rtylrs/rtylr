@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Bell } from 'lucide-react';
+import { toast } from 'sonner';
 import { EmptyState } from '../components/dash/EmptyState';
 import { SkeletonList } from '../components/dash/SkeletonList';
 import { Button } from '../components/ui';
@@ -11,6 +12,12 @@ import {
   useMarkNotificationsRead,
   useNotificationPages,
 } from '../hooks/queries/useNotifications';
+import {
+  tomorrowMorning,
+  useMuteNotification,
+  useSnoozeNotification,
+  useUnmute,
+} from '../hooks/queries/useNotificationPreferences';
 import type { Notification } from '../schemas/notifications';
 import { buildSections } from './present';
 import { NotificationRow } from './NotificationRow';
@@ -52,6 +59,9 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   const markRead = useMarkNotificationRead();
   const markManyRead = useMarkNotificationsRead();
   const markDone = useMarkNotificationDone();
+  const snooze = useSnoozeNotification();
+  const mute = useMuteNotification();
+  const unmute = useUnmute();
 
   const notifications = data?.pages.flatMap((page) => page.notifications) ?? [];
   const { needsYou, updates } = buildSections(notifications);
@@ -111,6 +121,36 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     onOpen: open,
     onDone: (n: Notification) => markDone.mutate(n.id),
     onMarkRead: (ids: string[]) => markManyRead.mutate(ids),
+    onSnooze: (n: Notification) =>
+      snooze.mutate(
+        { id: n.id, until: tomorrowMorning() },
+        {
+          onSuccess: () =>
+            toast.success(t('notifications.snoozed'), {
+              action: {
+                label: t('notifications.undo'),
+                onClick: () => snooze.mutate({ id: n.id, until: null }),
+              },
+            }),
+          onError: () => toast.error(t('notifications.actionFailed')),
+        }
+      ),
+    onMute: (n: Notification) =>
+      mute.mutate(n.id, {
+        onSuccess: () =>
+          toast.success(t('notifications.muted', { subject: n.subjectTitle || n.title }), {
+            action: {
+              label: t('notifications.undo'),
+              onClick: () =>
+                unmute.mutate({
+                  app: n.app,
+                  subjectType: n.subjectType ?? '',
+                  subjectId: n.subjectId ?? '',
+                }),
+            },
+          }),
+        onError: () => toast.error(t('notifications.actionFailed')),
+      }),
   };
 
   return (

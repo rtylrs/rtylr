@@ -16,7 +16,7 @@ func NewNotificationStore(module *notifications.Module) workspaces.NotificationS
 	return flowNotificationStore{module: module}
 }
 
-func (a flowNotificationStore) NotifyTask(ctx context.Context, n workspaces.TaskNotification) error {
+func (a flowNotificationStore) NotifyTask(ctx context.Context, n workspaces.TaskNotification) (bool, error) {
 	event := notifications.Event{
 		BusinessID:   n.BusinessID,
 		App:          flowApp,
@@ -36,8 +36,8 @@ func (a flowNotificationStore) NotifyTask(ctx context.Context, n workspaces.Task
 		event.SubjectType = "task"
 		event.SubjectID = n.TaskID
 	}
-	_, err := a.module.Notify(ctx, event)
-	return err
+	created, err := a.module.Notify(ctx, event)
+	return created > 0, err
 }
 
 func (a flowNotificationStore) ResolveTaskNotifications(ctx context.Context, res workspaces.TaskResolution) error {

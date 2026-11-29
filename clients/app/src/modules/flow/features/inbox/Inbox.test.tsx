@@ -27,6 +27,15 @@ vi.mock('./useNotifications', () => ({
   useNotifications: () => ({ data: list.data }),
   useMarkAllNotificationsRead: () => ({ mutate: markAllMutate, isPending: false }),
 }));
+const snoozeMock = vi.hoisted(() => vi.fn());
+const muteMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
+  tomorrowMorning: () => new Date('2026-12-01T09:00:00'),
+  useSnoozeNotification: () => ({ mutate: snoozeMock }),
+  useMuteNotification: () => ({ mutate: muteMock }),
+  useUnmute: () => ({ mutate: vi.fn() }),
+}));
+
 vi.mock('../../../../shared/hooks/queries/useNotifications', () => ({
   useNotificationPages: (app?: string) => {
     list.app = app;

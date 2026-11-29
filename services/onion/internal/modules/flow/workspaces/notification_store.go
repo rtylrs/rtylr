@@ -51,7 +51,8 @@ type StoredTaskNotification struct {
 
 // NotificationStore is the shared notification store behind the Flow inbox.
 type NotificationStore interface {
-	NotifyTask(ctx context.Context, notification TaskNotification) error
+	// NotifyTask reports whether a row was stored.
+	NotifyTask(ctx context.Context, notification TaskNotification) (bool, error)
 	ResolveTaskNotifications(ctx context.Context, resolution TaskResolution) error
 	ListTaskNotifications(ctx context.Context, businessID, userID int64, limit, offset int32) ([]StoredTaskNotification, int64, error)
 	MarkTaskNotificationRead(ctx context.Context, businessID, userID, id int64) error
@@ -66,7 +67,7 @@ func (m *Module) SetNotificationStore(store NotificationStore) {
 
 type notificationStoreAdapter struct{ store NotificationStore }
 
-func (a notificationStoreAdapter) Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) error {
+func (a notificationStoreAdapter) Notify(ctx context.Context, input domain.CreateNotificationInput, event domain.NotificationEvent) (bool, error) {
 	n := TaskNotification{
 		BusinessID:   input.BusinessID,
 		RecipientID:  input.UserID,

@@ -25,8 +25,10 @@ type Notification struct {
 	NeedsAction  bool
 	// ResolvedAt is when a needs-action row was handled; nil while it is open.
 	ResolvedAt *time.Time
-	Link       string
-	CreatedAt  time.Time
+	// SnoozedUntil hides the row from lists until then.
+	SnoozedUntil *time.Time
+	Link         string
+	CreatedAt    time.Time
 }
 
 // Event is something that happened in an app that some people should hear

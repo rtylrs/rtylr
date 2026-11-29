@@ -81,6 +81,15 @@ const setPages = (list: Notification[]) => {
   notificationsData.pages = { pages: [{ notifications: list }] };
 };
 
+const snoozeMock = vi.hoisted(() => vi.fn());
+const muteMock = vi.hoisted(() => vi.fn());
+vi.mock('../../shared/hooks/queries/useNotificationPreferences', () => ({
+  tomorrowMorning: () => new Date('2026-12-01T09:00:00'),
+  useSnoozeNotification: () => ({ mutate: snoozeMock }),
+  useMuteNotification: () => ({ mutate: muteMock }),
+  useUnmute: () => ({ mutate: vi.fn() }),
+}));
+
 vi.mock('../../shared/hooks/queries/useNotifications', () => ({
   useNotifications: () => ({ data: [] }),
   useNotificationPages: () => ({
@@ -206,5 +215,46 @@ describe('Notifications', () => {
     fireEvent.click(screen.getByText('New order'));
     expect(markReadMock).toHaveBeenCalledWith('1');
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('puts a notification off until tomorrow from its more menu', () => {
+    setPages([comment('20', 'Looks good')]);
+    render(<Notifications />);
+
+    fireEvent.click(screen.getByRole('button', { name: i18next.t('notifications.more') }));
+    fireEvent.click(
+      screen.getByRole('button', { name: i18next.t('notifications.remindTomorrow') })
+    );
+
+    expect(snoozeMock).toHaveBeenCalledWith(
+      { id: '20', until: new Date('2026-12-01T09:00:00') },
+      expect.any(Object)
+    );
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+
+  it('mutes the task a notification is about', () => {
+    setPages([assignment()]);
+    render(<Notifications />);
+
+    fireEvent.click(screen.getByRole('button', { name: i18next.t('notifications.more') }));
+    fireEvent.click(screen.getByRole('button', { name: i18next.t('notifications.mute.task') }));
+
+    expect(muteMock).toHaveBeenCalledWith('10', expect.any(Object));
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('offers no mute for a notice that is not about a record', () => {
+    setPages([makeNotification({ id: '30' })]);
+    render(<Notifications />);
+
+    fireEvent.click(screen.getByRole('button', { name: i18next.t('notifications.more') }));
+    expect(
+      screen.getByRole('button', { name: i18next.t('notifications.remindTomorrow') })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: i18next.t('notifications.mute.other') })
+    ).not.toBeInTheDocument();
   });
 });

@@ -46,10 +46,11 @@ type assigneeChange struct {
 //
 // The new assignee also gets an inbox row, which is what makes "you were
 // assigned a task" visible outside the flow board. That row is skipped when
-// they turned task-assignment notifications off, and when they assigned the
-// task to themselves and already know. The realtime event is deliberately not
-// gated on either: it is an invalidation hint that keeps a list correct rather
-// than a notification, and muting an inbox should not leave My tasks stale.
+// they assigned the task to themselves and already know, and by the shared
+// store when they turned assignments off in their notification settings. The
+// realtime event is deliberately not gated on either: it is an invalidation
+// hint that keeps a list correct rather than a notification, and muting an
+// inbox should not leave My tasks stale.
 func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeChange) {
 	publishUserTaskEvent(change.previous, change.taskID, change.actorID)
 	publishUserTaskEvent(change.next, change.taskID, change.actorID)
@@ -61,16 +62,6 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 	}
 
 	if change.next == 0 || change.next == change.actorID {
-		return
-	}
-
-	settings, err := s.repo.GetUserSettings(ctx, change.next)
-	if err != nil {
-		logger.Ctx(ctx).Error("announceAssigneeChange: failed to read notification settings, no inbox row created",
-			logger.Error(err))
-		return
-	}
-	if !settings.TaskAssigned {
 		return
 	}
 
@@ -97,28 +88,17 @@ func (s *Service) announceAssigneeChange(ctx context.Context, change assigneeCha
 	}
 }
 
+// notifyTaskRecipient stores one inbox row for one person about a task. It
+// reports whether the row was stored: the shared store skips it when the
+// person turned this event off or muted the task.
 func (s *Service) notifyTaskRecipient(
 	ctx context.Context,
 	task domain.Task,
 	recipientID, actorID int64,
-	notificationType, title, description string,
-	settingEnabled func(domain.UserSettings) bool,
-) {
+	notificationType, eventType, title, description string,
+) bool {
 	if recipientID == 0 || recipientID == actorID {
-		return
-	}
-
-	settings, err := s.repo.GetUserSettings(ctx, recipientID)
-	if err != nil {
-		logger.Ctx(ctx).Error("notifyTaskRecipient: failed to read notification settings",
-			logger.Int("owner_id", int(task.OwnerID)),
-			logger.Int("task_id", int(task.ID)),
-			logger.Int("recipient_id", int(recipientID)),
-			logger.Error(err))
-		return
-	}
-	if !settingEnabled(settings) {
-		return
+		return false
 	}
 
 	taskID := task.ID
@@ -134,13 +114,15 @@ func (s *Service) notifyTaskRecipient(
 		ActorID:      &actor,
 		Project:      task.ProjectName,
 		ProjectColor: task.ProjectColor,
+		EventType:    eventType,
 	}
 	if task.WorkspaceID != 0 {
 		workspaceID := task.WorkspaceID
 		notification.WorkspaceID = &workspaceID
 	}
 
-	if err := s.CreateNotification(ctx, notification); err != nil {
+	created, err := s.createNotification(ctx, notification)
+	if err != nil {
 		logger.Ctx(ctx).Error("notifyTaskRecipient: failed to create notification",
 			logger.Int("owner_id", int(task.OwnerID)),
 			logger.Int("task_id", int(task.ID)),
@@ -148,6 +130,7 @@ func (s *Service) notifyTaskRecipient(
 			logger.String("type", notificationType),
 			logger.Error(err))
 	}
+	return created
 }
 
 func mentionedUsernames(content string) []string {
@@ -230,20 +213,21 @@ func (s *Service) announceCommentNotifications(ctx context.Context, task domain.
 		addRecipient(recipientID)
 	}
 	// One comment is one notification per person: an assignee who is also
-	// mentioned gets the mention, which they still receive if they only kept
-	// comment notifications on.
+	// mentioned gets the mention. If they turned mentions off, or the store
+	// skipped it for another reason, the comment row is their fallback, which
+	// their comment setting then decides.
 	assignee := assigneeID(task.AssigneeID)
-	if _, mentioned := seen[assignee]; !mentioned {
-		s.notifyTaskRecipient(ctx, task, assignee, actorID,
-			commentNotification, commentNotificationTitle, content,
-			func(settings domain.UserSettings) bool { return settings.TaskComments })
-	}
+	_, assigneeMentioned := seen[assignee]
 	for _, recipientID := range recipients {
-		s.notifyTaskRecipient(ctx, task, recipientID, actorID,
-			mentionNotification, mentionNotificationTitle, content,
-			func(settings domain.UserSettings) bool {
-				return settings.Mentions || (recipientID == assignee && settings.TaskComments)
-			})
+		created := s.notifyTaskRecipient(ctx, task, recipientID, actorID,
+			mentionNotification, "", mentionNotificationTitle, content)
+		if recipientID == assignee && !created {
+			assigneeMentioned = false
+		}
+	}
+	if !assigneeMentioned {
+		s.notifyTaskRecipient(ctx, task, assignee, actorID,
+			commentNotification, "", commentNotificationTitle, content)
 	}
 }
 
@@ -308,8 +292,7 @@ func (s *Service) announceStatusChange(ctx context.Context, task domain.Task, ac
 		s.resolveTaskNotifications(ctx, task.BusinessID, task.ID, 0, "")
 	}
 	s.notifyTaskRecipient(ctx, task, assigneeID(task.AssigneeID), actorID,
-		statusNotification, statusNotificationTitle, status,
-		func(settings domain.UserSettings) bool { return settings.StatusChanges })
+		statusNotification, "", statusNotificationTitle, status)
 }
 
 // publishUserTaskEvent sends a task event to one person's own user topic.

@@ -4,6 +4,7 @@ SELECT id, owner_id, business_id, user_id, app, event_type, title, COALESCE(body
        is_read, needs_action, resolved_at, COALESCE(link,'') AS link, created_at
 FROM hub_notifications
 WHERE business_id = ? AND user_id = ?
+  AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
   AND (sqlc.narg('app') IS NULL OR app = sqlc.narg('app'))
   AND (
     sqlc.narg('cursor_created_at') IS NULL
@@ -19,12 +20,14 @@ SELECT id, owner_id, business_id, user_id, app, event_type, title, COALESCE(body
        is_read, needs_action, resolved_at, COALESCE(link,'') AS link, created_at
 FROM hub_notifications
 WHERE business_id = ? AND user_id = ? AND app = ?
+  AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
 ORDER BY created_at DESC, id DESC
 LIMIT ? OFFSET ?;
 
 -- name: CountAppNotifications :one
 SELECT COUNT(*) FROM hub_notifications
-WHERE business_id = ? AND user_id = ? AND app = ?;
+WHERE business_id = ? AND user_id = ? AND app = ?
+  AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP);
 
 -- name: CreateNotification :exec
 INSERT INTO hub_notifications (owner_id, business_id, user_id, title, body, type, link)
@@ -77,3 +80,86 @@ WHERE business_id = ? AND app = ? AND subject_type = ? AND subject_id = ?
   AND needs_action = TRUE AND resolved_at IS NULL
   AND (sqlc.narg('user_id') IS NULL OR user_id = sqlc.narg('user_id'))
   AND (sqlc.narg('event_type') IS NULL OR event_type = sqlc.narg('event_type'));
+
+-- name: ListUserPreferences :many
+SELECT event_type, channel, enabled FROM hub_notification_preferences
+WHERE business_id = ? AND user_id = ?;
+
+-- name: ListWorkspaceDefaults :many
+SELECT event_type, channel, enabled FROM hub_notification_defaults
+WHERE business_id = ?;
+
+-- name: GetUserPreference :many
+SELECT enabled FROM hub_notification_preferences
+WHERE business_id = ? AND user_id = ? AND event_type = ? AND channel = ?;
+
+-- name: GetWorkspaceDefault :many
+SELECT enabled FROM hub_notification_defaults
+WHERE business_id = ? AND event_type = ? AND channel = ?;
+
+-- name: UpsertUserPreference :exec
+INSERT INTO hub_notification_preferences (business_id, user_id, event_type, channel, enabled)
+VALUES (?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE enabled = VALUES(enabled);
+
+-- name: UpsertWorkspaceDefault :exec
+INSERT INTO hub_notification_defaults (business_id, event_type, channel, enabled, updated_by)
+VALUES (?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), updated_by = VALUES(updated_by);
+
+-- name: DeleteUserPreferences :exec
+DELETE FROM hub_notification_preferences WHERE business_id = ? AND user_id = ?;
+
+-- name: GetDeliverySettings :many
+SELECT email_mode, digest_time, timezone, quiet_enabled, quiet_start, quiet_end, quiet_days
+FROM hub_notification_settings
+WHERE business_id = ? AND user_id = ?;
+
+-- name: UpsertDeliverySettings :exec
+INSERT INTO hub_notification_settings (
+    business_id, user_id, email_mode, digest_time, timezone, quiet_enabled, quiet_start, quiet_end, quiet_days
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON DUPLICATE KEY UPDATE
+    email_mode = VALUES(email_mode), digest_time = VALUES(digest_time), timezone = VALUES(timezone),
+    quiet_enabled = VALUES(quiet_enabled), quiet_start = VALUES(quiet_start),
+    quiet_end = VALUES(quiet_end), quiet_days = VALUES(quiet_days);
+
+-- name: ListMutes :many
+SELECT app, subject_type, subject_id, subject_title, context_label, created_at
+FROM hub_notification_mutes
+WHERE business_id = ? AND user_id = ?
+ORDER BY created_at DESC
+LIMIT 200;
+
+-- name: IsMuted :one
+SELECT COUNT(*) FROM hub_notification_mutes
+WHERE business_id = ? AND user_id = ? AND app = ? AND subject_type = ? AND subject_id = ?;
+
+-- A mute is taken from one of the person's own notifications, so nobody can
+-- mute a record they were never told about.
+-- name: MuteNotificationSubject :execresult
+INSERT IGNORE INTO hub_notification_mutes (business_id, user_id, app, subject_type, subject_id, subject_title, context_label)
+SELECT n.business_id, n.user_id, n.app, n.subject_type, n.subject_id, n.subject_title, n.context_label
+FROM hub_notifications n
+WHERE n.id = ? AND n.business_id = ? AND n.user_id = ? AND n.subject_type <> '' AND n.subject_id IS NOT NULL;
+
+-- name: DeleteMute :exec
+DELETE FROM hub_notification_mutes
+WHERE business_id = ? AND user_id = ? AND app = ? AND subject_type = ? AND subject_id = ?;
+
+-- A NULL time brings a snoozed notification back now. It comes back unread.
+-- name: SnoozeNotification :execresult
+UPDATE hub_notifications
+SET snoozed_until = sqlc.narg('until'), is_read = FALSE
+WHERE id = ? AND business_id = ? AND user_id = ?;
+
+-- name: ListSnoozedNotifications :many
+SELECT id, app, title, subject_type, subject_id, subject_title, context_label, snoozed_until
+FROM hub_notifications
+WHERE business_id = ? AND user_id = ? AND snoozed_until > CURRENT_TIMESTAMP
+ORDER BY snoozed_until
+LIMIT 200;
+
+-- name: GetNotificationSubject :many
+SELECT subject_type, subject_id FROM hub_notifications
+WHERE id = ? AND business_id = ? AND user_id = ?;
