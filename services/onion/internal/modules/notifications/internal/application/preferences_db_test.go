@@ -37,7 +37,7 @@ func newBusiness(ctx context.Context, t *testing.T, db *sql.DB) int64 {
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
-		for _, table := range []string{"hub_notifications", "hub_notification_preferences", "hub_notification_defaults", "hub_notification_settings", "hub_notification_mutes"} {
+		for _, table := range []string{"hub_notifications", "hub_notification_preferences", "hub_notification_defaults", "hub_notification_settings", "hub_notification_mutes", "hub_notification_unsubscribe_tokens"} {
 			_, _ = db.ExecContext(bg, "DELETE FROM "+table+" WHERE business_id = ?", id)
 		}
 		_, _ = db.ExecContext(bg, "DELETE FROM businesses WHERE id = ?", id)

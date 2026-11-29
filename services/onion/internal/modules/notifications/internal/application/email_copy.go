@@ -1,0 +1,179 @@
+package application
+
+import (
+	"fmt"
+	"html"
+	"html/template"
+	"strings"
+)
+
+// emailCopy is the wording of notification emails in one language. Sentences
+// mirror the Portal's (clients/app/src/locales/*/notifications.json) so the
+// same event reads the same in the bell and in the inbox. %[1]s is the actor,
+// %[2]s the subject and %[3]s the status.
+type emailCopy struct {
+	sentences     map[string]string
+	status        map[string]string
+	apps          map[string]string
+	events        map[string]string
+	someone       string
+	open          string
+	openAll       string
+	manyHeading   string // %d
+	manySubject   string // %d, %s business
+	digestHeading string
+	digestSubject string // %s business
+	why           string
+	settings      string
+	stop          string // %s event label
+}
+
+var emailCopies = map[string]emailCopy{
+	"en": {
+		sentences: map[string]string{
+			"assigned":        "%[1]s assigned you %[2]s",
+			"assignedNoActor": "You were given %[2]s",
+			"mentioned":       "%[1]s mentioned you in %[2]s",
+			"commented":       "%[1]s commented on %[2]s",
+			"status_changed":  "%[1]s moved %[2]s to %[3]s",
+			"due_soon":        "%[2]s is due soon",
+			"unblocked":       "%[2]s is no longer blocked",
+		},
+		status: map[string]string{"backlog": "Backlog", "todo": "To do", "in_progress": "In progress", "in_review": "In review", "done": "Done", "cancelled": "Cancelled"},
+		apps:   map[string]string{"flow": "Work", "hr": "HR", "crm": "CRM", "finance": "Finance", "erp": "Operations", "pos": "POS", "hub": "RTYLR"},
+		events: map[string]string{
+			"flow.task.assigned": "a task is assigned to me", "flow.task.mentioned": "someone mentions me",
+			"flow.task.commented": "someone comments on my task", "flow.task.status_changed": "my task's status changes",
+			"flow.task.due_soon": "a task is due soon", "flow.task.unblocked": "a task I wait on is unblocked",
+		},
+		someone:       "Someone",
+		open:          "Open",
+		openAll:       "Open notifications",
+		manyHeading:   "You have %d new notifications",
+		manySubject:   "%d new notifications in %s",
+		digestHeading: "Your daily summary",
+		digestSubject: "Your daily summary for %s",
+		why:           "You get these emails because of your notification settings.",
+		settings:      "Change settings",
+		stop:          "Stop emails when %s",
+	},
+	"ar": {
+		sentences: map[string]string{
+			"assigned":        "مهمة مسندة إليك من %[1]s: %[2]s",
+			"assignedNoActor": "مهمة مسندة إليك: %[2]s",
+			"mentioned":       "إشارة إليك من %[1]s في %[2]s",
+			"commented":       "تعليق جديد من %[1]s على %[2]s",
+			"status_changed":  "نُقلت %[2]s إلى %[3]s بواسطة %[1]s",
+			"due_soon":        "موعد %[2]s قريب",
+			"unblocked":       "لم تعد %[2]s معلّقة",
+		},
+		status: map[string]string{"backlog": "قائمة الانتظار", "todo": "للتنفيذ", "in_progress": "قيد التنفيذ", "in_review": "قيد المراجعة", "done": "تم", "cancelled": "ملغاة"},
+		apps:   map[string]string{"flow": "العمل", "hr": "الموارد البشرية", "crm": "إدارة العملاء", "finance": "المالية", "erp": "العمليات", "pos": "نقاط البيع", "hub": "RTYLR"},
+		events: map[string]string{
+			"flow.task.assigned": "تُسند إليّ مهمة", "flow.task.mentioned": "يشير إليّ أحد",
+			"flow.task.commented": "يعلّق أحد على مهمتي", "flow.task.status_changed": "تتغيّر حالة مهمتي",
+			"flow.task.due_soon": "يقترب موعد مهمة", "flow.task.unblocked": "لا تعود مهمة أنتظرها معلّقة",
+		},
+		someone:       "شخص ما",
+		open:          "فتح",
+		openAll:       "فتح الإشعارات",
+		manyHeading:   "إشعارات جديدة لديك (%d)",
+		manySubject:   "إشعارات جديدة (%[1]d) في %[2]s",
+		digestHeading: "ملخّصك اليومي",
+		digestSubject: "ملخّصك اليومي في %s",
+		why:           "تصلك هذه الرسائل حسب إعدادات الإشعارات لديك.",
+		settings:      "تغيير الإعدادات",
+		stop:          "إيقاف الرسائل عندما %s",
+	},
+	"fr": {
+		sentences: map[string]string{
+			"assigned":        "%[1]s vous a confié %[2]s",
+			"assignedNoActor": "Une tâche vous a été confiée : %[2]s",
+			"mentioned":       "Mention de %[1]s dans %[2]s",
+			"commented":       "Nouveau commentaire de %[1]s sur %[2]s",
+			"status_changed":  "%[1]s a déplacé %[2]s vers %[3]s",
+			"due_soon":        "%[2]s arrive bientôt à échéance",
+			"unblocked":       "%[2]s n’est plus bloquée",
+		},
+		status: map[string]string{"backlog": "Backlog", "todo": "À faire", "in_progress": "En cours", "in_review": "En revue", "done": "Terminé", "cancelled": "Annulé"},
+		apps:   map[string]string{"flow": "Work", "hr": "RH", "crm": "CRM", "finance": "Finance", "erp": "Opérations", "pos": "Caisse", "hub": "RTYLR"},
+		events: map[string]string{
+			"flow.task.assigned": "une tâche m’est confiée", "flow.task.mentioned": "quelqu’un me mentionne",
+			"flow.task.commented": "quelqu’un commente ma tâche", "flow.task.status_changed": "le statut de ma tâche change",
+			"flow.task.due_soon": "une tâche arrive à échéance", "flow.task.unblocked": "une tâche que j’attends est débloquée",
+		},
+		someone:       "Quelqu’un",
+		open:          "Ouvrir",
+		openAll:       "Ouvrir les notifications",
+		manyHeading:   "Vous avez %d nouvelles notifications",
+		manySubject:   "%d nouvelles notifications dans %s",
+		digestHeading: "Votre résumé du jour",
+		digestSubject: "Votre résumé du jour pour %s",
+		why:           "Vous recevez ces e-mails selon vos paramètres de notification.",
+		settings:      "Modifier les paramètres",
+		stop:          "Ne plus recevoir d’e-mail quand %s",
+	},
+}
+
+func copyFor(language string) emailCopy {
+	if c, ok := emailCopies[language]; ok {
+		return c
+	}
+	return emailCopies["en"]
+}
+
+// sentenceKind maps an event type to its sentence, the same way the Portal's
+// kindOf does; anything else falls back to the stored title.
+func sentenceKind(eventType string, actorID int64) string {
+	kind := eventType[strings.LastIndex(eventType, ".")+1:]
+	switch kind {
+	case "assigned":
+		if actorID == 0 {
+			return "assignedNoActor"
+		}
+		return kind
+	case "mentioned", "commented", "status_changed", "due_soon", "unblocked":
+		return kind
+	}
+	return ""
+}
+
+// sentence returns the notification as markup, with each value escaped and
+// isolated so a Latin task name reads correctly inside an Arabic sentence,
+// and the same sentence as plain text for a subject line.
+func (c emailCopy) sentence(eventType, title, body string, actorID int64, actor, subject string) (template.HTML, string) {
+	kind := sentenceKind(eventType, actorID)
+	format, ok := c.sentences[kind]
+	if !ok || subject == "" {
+		return template.HTML("<strong>" + html.EscapeString(title) + "</strong>"), title // #nosec G203 -- escaped above.
+	}
+	if actor == "" {
+		actor = c.someone
+	}
+	status := ""
+	if kind == "status_changed" {
+		status = c.status[body]
+		if status == "" {
+			status = body
+		}
+	}
+	strong := func(v string) string {
+		return `<strong dir="auto" style="unicode-bidi:isolate;">` + html.EscapeString(v) + "</strong>"
+	}
+	markup := fmt.Sprintf(format, strong(actor), strong(subject), strong(status))
+	plain := fmt.Sprintf(format, actor, subject, status)
+	return template.HTML(markup), plain // #nosec G203 -- every value is escaped by strong.
+}
+
+// quote is the text shown under a comment or mention, cut to a readable length.
+func quote(eventType, body string) string {
+	kind := sentenceKind(eventType, 1)
+	if kind != "mentioned" && kind != "commented" {
+		return ""
+	}
+	runes := []rune(strings.TrimSpace(body))
+	if len(runes) > 240 {
+		return string(runes[:239]) + "…"
+	}
+	return string(runes)
+}

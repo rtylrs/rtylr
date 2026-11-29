@@ -108,7 +108,8 @@ describe('Settings › Notifications', () => {
       expect(screen.getAllByRole('switch').length).toBeGreaterThan(EVENTS.length)
     );
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    expect(screen.getAllByText('notifications.settings.soon')).toHaveLength(2);
+    // Email sends now; only push is still marked Soon.
+    expect(screen.getAllByText('notifications.settings.soon')).toHaveLength(1);
     // Nothing of their own yet, so there is nothing to reset.
     expect(screen.getByRole('button', { name: 'notifications.settings.reset' })).toBeDisabled();
   });

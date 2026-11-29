@@ -282,3 +282,20 @@ model SnoozeNotificationRequest {
 model SnoozeNotificationResponse {
   message: string;
 }
+
+model GetNotificationProfileRequest {}
+
+model GetNotificationProfileResponse {
+  /** The language the caller's emails and pushes are written in: en, ar or fr. */
+  language: string;
+}
+
+model UpdateNotificationProfileRequest {
+  /** en, ar or fr. */
+  @Onkt.required
+  language: string;
+}
+
+model UpdateNotificationProfileResponse {
+  message: string;
+}

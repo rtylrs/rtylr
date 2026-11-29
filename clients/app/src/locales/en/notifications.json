@@ -98,7 +98,7 @@
     },
     "email": {
       "title": "Email rhythm",
-      "description": "Applies when email starts.",
+      "description": "Emails wait five minutes and only go out if you haven’t seen them in RTYLR. Several arrive as one.",
       "send": "Send email",
       "sendHint": "Right away, or one summary a day",
       "instant": "Right away",
@@ -108,7 +108,7 @@
     "timezone": "Your time zone: {{zone}}",
     "quiet": {
       "title": "Quiet hours",
-      "description": "No email or push in these hours. The bell still fills up quietly.",
+      "description": "No email or push in these hours. Emails wait until they end; the bell still fills up quietly.",
       "from": "From",
       "to": "to",
       "on": "On"

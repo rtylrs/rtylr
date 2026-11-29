@@ -81,6 +81,9 @@ func (r *Repository) CreateEvent(ctx context.Context, n domain.Notification) (bo
 		DedupeKey:    sql.NullString{String: n.DedupeKey, Valid: n.DedupeKey != ""},
 		Link:         sql.NullString{String: n.Link, Valid: n.Link != ""},
 		NeedsAction:  n.NeedsAction,
+		ShowInApp:    n.ShowInApp,
+		EmailWanted:  n.EmailWanted,
+		EmailDueAt:   nullTime(n.EmailDueAt),
 	})
 	if err != nil {
 		return false, err

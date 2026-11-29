@@ -26,10 +26,12 @@ var ErrNotConfigured = errors.New("notifications: event store or member director
 func (s *Service) SetMemberDirectory(members MemberDirectory) { s.members = members }
 
 // Notify stores one in-app notification per eligible recipient and tells each
-// recipient's open sessions to refresh. It returns how many rows were new.
-// The actor, anyone no longer active in the business, and anyone who turned
-// this event off in the app or muted its record are skipped; a recipient who
-// already has this dedupe key is skipped without error.
+// recipient's open sessions to refresh. It returns how many new rows are
+// shown in the app.
+// The actor, anyone no longer active in the business, anyone who muted the
+// record, and anyone who turned this event off on every channel are skipped;
+// a recipient who already has this dedupe key is skipped without error. A row
+// wanted by email but not in the app is stored hidden, for the email alone.
 func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 	if s.events == nil || s.members == nil {
 		return 0, ErrNotConfigured
@@ -64,11 +66,11 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 		if !member {
 			continue
 		}
-		allowed, err := s.allowedInApp(ctx, event, recipient)
+		route, err := s.route(ctx, event, recipient)
 		if err != nil {
 			return created, fmt.Errorf("notifications: check preferences: %w", err)
 		}
-		if !allowed {
+		if !route.inApp && !route.email {
 			continue
 		}
 
@@ -90,11 +92,19 @@ func (s *Service) Notify(ctx context.Context, event domain.Event) (int, error) {
 			DedupeKey:    event.DedupeKey,
 			NeedsAction:  event.NeedsAction,
 			Link:         event.Link,
+			ShowInApp:    route.inApp,
+			EmailWanted:  route.email,
+			EmailDueAt:   route.emailDue,
 		})
 		if err != nil {
 			return created, fmt.Errorf("notifications: store notification: %w", err)
 		}
 		if !inserted {
+			continue
+		}
+		// Only rows shown in the app count: an email-only row did not put
+		// anything in front of the person yet, so the app may fall back.
+		if !route.inApp {
 			continue
 		}
 		created++

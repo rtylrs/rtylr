@@ -52,7 +52,23 @@ type Service struct {
 	events     eventStore
 	members    MemberDirectory
 	actorNames ActorNames
+	// now is the clock; tests replace it.
+	now func() time.Time
+	// mail and recipients send the emails; both nil means no email.
+	mail       Mailer
+	recipients RecipientDirectory
+	links      Links
 }
+
+func (s *Service) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// SetClock replaces the service's clock, for tests.
+func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 func (s *Service) SetActorNames(names ActorNames) { s.actorNames = names }
 

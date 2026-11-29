@@ -12,11 +12,14 @@ import (
 	"github.com/voxire/onion/internal/modules/notifications/internal/api"
 	"github.com/voxire/onion/internal/modules/notifications/internal/application"
 	"github.com/voxire/onion/internal/modules/notifications/internal/domain"
+	platformconfig "github.com/voxire/onion/internal/platform/config"
+	platformjobs "github.com/voxire/onion/internal/platform/jobs"
 	hubnotificationv1 "github.com/voxire/voxie/gen/go/hub/notification/v1"
 )
 
 type Module struct {
 	service *application.Service
+	db      *sql.DB
 }
 
 type NotificationInput struct {
@@ -32,7 +35,59 @@ type NotificationInput struct {
 func NewModule(ctx context.Context, db *sql.DB) *Module {
 	return &Module{
 		service: application.NewService(ctx, moduleinfra.NewRepository(db)),
+		db:      db,
 	}
+}
+
+// Recipient is who a notification email goes to, and the business it is
+// about.
+type Recipient = application.Recipient
+
+// RecipientDirectory resolves a person's address and their business's name.
+type RecipientDirectory = application.RecipientDirectory
+
+// WithEmail turns on notification emails, sent through the shared email
+// queue. Links point at the Portal and at this API's public origin.
+func (m *Module) WithEmail(recipients RecipientDirectory) *Module {
+	m.service.SetMail(moduleinfra.NewMailer(m.db), recipients, application.Links{
+		App: platformconfig.HubAppURL,
+		API: publicAPIURL(),
+	})
+	return m
+}
+
+func publicAPIURL() string {
+	if platformconfig.GlobalConfig != nil && platformconfig.GlobalConfig.PublicAPIURL != "" {
+		return platformconfig.GlobalConfig.PublicAPIURL
+	}
+	return platformconfig.DefaultAPIURL
+}
+
+// RegisterJobs schedules notification emails on the worker: instant emails
+// every minute, daily summaries every five minutes, and a nightly clean-up
+// of old "stop emails" links.
+func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry) {
+	if registry == nil {
+		return
+	}
+	_ = registry.Register(platformjobs.Job{
+		Name:        "notifications.send_due_emails",
+		Description: "Email notifications that are still unread after the grace period.",
+		Schedule:    platformjobs.ScheduleFromEnv("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
+		Handler:     m.service.SendDueEmails,
+	})
+	_ = registry.Register(platformjobs.Job{
+		Name:        "notifications.send_daily_summaries",
+		Description: "Send each daily notification summary at the time its reader chose.",
+		Schedule:    platformjobs.ScheduleFromEnv("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
+		Handler:     m.service.SendDigests,
+	})
+	_ = registry.Register(platformjobs.Job{
+		Name:        "notifications.clean_unsubscribe_links",
+		Description: "Forget expired one-click unsubscribe links.",
+		Schedule:    platformjobs.ScheduleFromEnv("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *"),
+		Handler:     m.service.CleanUnsubscribeLinks,
+	})
 }
 
 func (m *Module) CreateNotification(ctx context.Context, input NotificationInput) error {
@@ -215,6 +270,11 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	// The dashboard notification socket is a WebSocket upgrade, which the JSON
 	// contract cannot carry, so it stays a raw handler.
 	mux.HandleFunc("GET /dash/ws", api.ServeDashWS)
+	// The "stop emails like this" page is opened from an email, signed out,
+	// and answers in HTML, so it is not a JSON contract either.
+	unsubscribe := api.NewUnsubscribePage(m.service)
+	mux.HandleFunc("GET "+api.UnsubscribePath, unsubscribe.Show)
+	mux.HandleFunc("POST "+api.UnsubscribePath, unsubscribe.Confirm)
 	if err := hubnotificationv1.RegisterNotificationServiceServer(
 		api.NewNotificationAPI(m.service),
 		hubnotificationv1.WithMux(mux),
@@ -224,5 +284,5 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 }
 
 func (m *Module) GetAnonymousRoutes() []string {
-	return []string{"/dash/ws"}
+	return []string{"/dash/ws", api.UnsubscribePath}
 }

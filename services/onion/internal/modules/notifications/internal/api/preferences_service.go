@@ -228,3 +228,29 @@ func fromDeliveryPayload(d *hubnotificationv1.DeliverySettings) (domain.Delivery
 		QuietDays: uint8(days), // #nosec G115 -- checked to be 0-127 above.
 	}, nil
 }
+
+func (a *NotificationAPI) GetNotificationProfile(ctx context.Context, _ *hubnotificationv1.GetNotificationProfileRequest) (*hubnotificationv1.GetNotificationProfileResponse, error) {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	language, err := a.Service.Language(ctx, device.User.UserID)
+	if err != nil {
+		return nil, preferenceError(ctx, err, "load your language")
+	}
+	return &hubnotificationv1.GetNotificationProfileResponse{Language: language}, nil
+}
+
+func (a *NotificationAPI) UpdateNotificationProfile(ctx context.Context, req *hubnotificationv1.UpdateNotificationProfileRequest) (*hubnotificationv1.UpdateNotificationProfileResponse, error) {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	if err := a.Service.SetLanguage(ctx, device.User.UserID, req.GetLanguage()); err != nil {
+		if errors.Is(err, application.ErrUnknownLanguage) {
+			return nil, onekiterrors.New(http.StatusBadRequest, "language must be en, ar or fr")
+		}
+		return nil, preferenceError(ctx, err, "save your language")
+	}
+	return &hubnotificationv1.UpdateNotificationProfileResponse{Message: "Language saved"}, nil
+}
