@@ -151,6 +151,12 @@ func (r *Repository) syncEmployeeFromStaff(ctx context.Context, qtx *sqlc.Querie
 	if err != nil {
 		return err
 	}
+	if err := qtx.AssignDefaultEmployeeRoleFromStaff(ctx, sqlc.AssignDefaultEmployeeRoleFromStaffParams{
+		BusinessID: staff.BusinessID,
+		ID:         newEmployeeID,
+	}); err != nil {
+		return err
+	}
 	return linkStaffEmployee(ctx, qtx, staff.BusinessID, staff.StaffID, newEmployeeID)
 }
 

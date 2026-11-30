@@ -121,6 +121,18 @@ func (r *Repository) AssignDefaultOwnerRole(ctx context.Context, businessID, use
 	return nil
 }
 
+func (r *Repository) AssignDefaultEmployeeRole(ctx context.Context, businessID, employeeID int64) error {
+	if err := r.queries.AssignDefaultEmployeeRole(ctx, sqlc.AssignDefaultEmployeeRoleParams{
+		BusinessID: businessID,
+		ID:         employeeID,
+	}); err != nil {
+		logger.Ctx(ctx).Error("failed to assign default HR employee role",
+			logger.Any("business_id", businessID), logger.Any("employee_id", employeeID), logger.Error(err))
+		return err
+	}
+	return nil
+}
+
 func (r *Repository) HasPermission(ctx context.Context, businessID, employeeID int64, permissionKey string) (bool, error) {
 	roles, err := r.queries.GetEmployeeRoles(ctx, sqlc.GetEmployeeRolesParams{
 		BusinessID: businessID,
