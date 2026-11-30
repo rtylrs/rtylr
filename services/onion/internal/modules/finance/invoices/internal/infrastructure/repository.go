@@ -188,6 +188,7 @@ func (r *Repository) CreateInvoiceWithItems(ctx context.Context, businessID int6
 		ClientTaxID:    sqlNullString(inv.ClientTaxID),
 		CustomerID:     nullableInt64FromPtr(inv.CustomerID),
 		ProjectID:      nullableInt64FromPtr(inv.ProjectID),
+		CreatedBy:      sql.NullInt64{Int64: inv.CreatedBy, Valid: inv.CreatedBy > 0},
 		Status:         sqlc.NullFinanceInvoicesStatus{FinanceInvoicesStatus: sqlc.FinanceInvoicesStatus(inv.Status), Valid: inv.Status != ""},
 		IssueDate:      inv.IssueDate,
 		DueDate:        inv.DueDate,

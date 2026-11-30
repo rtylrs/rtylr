@@ -47,7 +47,15 @@
     "keyword": "<actor>{{actor}}</actor> a écrit « <status>{{status}}</status> » dans <subject>{{subject}}</subject>",
     "reassigned": "<actor>{{actor}}</actor> a confié <subject>{{subject}}</subject> à <status>{{status}}</status>",
     "due_changed": "<actor>{{actor}}</actor> a déplacé l’échéance de <subject>{{subject}}</subject> au <status>{{status}}</status>",
-    "due_cleared": "<actor>{{actor}}</actor> a retiré l’échéance de <subject>{{subject}}</subject>"
+    "due_cleared": "<actor>{{actor}}</actor> a retiré l’échéance de <subject>{{subject}}</subject>",
+    "lead_assigned": "<actor>{{actor}}</actor> vous a confié le prospect <subject>{{subject}}</subject>",
+    "deal_assigned": "<actor>{{actor}}</actor> vous a confié l’affaire <subject>{{subject}}</subject>",
+    "stage_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
+    "requested": "<actor>{{actor}}</actor> demande <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "approved": "<actor>{{actor}}</actor> a approuvé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "rejected": "<actor>{{actor}}</actor> a refusé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "overdue": "<subject>{{subject}}</subject> est en retard, reste dû : <status>{{status}}</status>",
+    "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -122,6 +130,38 @@
       "flow_task_due_changed": {
         "label": "Échéance modifiée",
         "description": "Une tâche que vous suivez change d’échéance"
+      },
+      "hr_leave_requested": {
+        "label": "Congé à approuver",
+        "description": "Une demande de congé que vous pouvez approuver"
+      },
+      "hr_leave_approved": {
+        "label": "Mon congé approuvé",
+        "description": "Votre demande de congé est approuvée"
+      },
+      "hr_leave_rejected": {
+        "label": "Mon congé refusé",
+        "description": "Votre demande de congé est refusée"
+      },
+      "finance_invoice_overdue": {
+        "label": "Facture en retard",
+        "description": "Le lendemain de l’échéance, une semaine après et un mois après"
+      },
+      "finance_invoice_payment_received": {
+        "label": "Paiement enregistré",
+        "description": "Quelqu’un enregistre un paiement sur une facture"
+      },
+      "crm_lead_assigned": {
+        "label": "Prospect qui m’est confié",
+        "description": "Un prospect vous est confié"
+      },
+      "crm_deal_assigned": {
+        "label": "Affaire qui m’est confiée",
+        "description": "Une affaire vous est confiée"
+      },
+      "crm_deal_stage_changed": {
+        "label": "Mon affaire déplacée",
+        "description": "Quelqu’un d’autre déplace, gagne ou perd votre affaire"
       }
     },
     "email": {

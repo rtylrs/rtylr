@@ -124,7 +124,7 @@ func (a *API) UpdateLead(ctx context.Context, req *crmsalesv1.UpdateLeadRequest)
 	if err != nil {
 		return nil, err
 	}
-	lead, err := a.Service.UpdateLead(ctx, c.businessID, req.Id, domain.LeadChanges{
+	lead, err := a.Service.UpdateLead(ctx, c.businessID, c.userID, req.Id, domain.LeadChanges{
 		LeadInput:        in,
 		Status:           domain.LeadStatus(req.Body.Status),
 		DisqualifyReason: req.Body.DisqualifyReason,
@@ -151,7 +151,7 @@ func (a *API) UpdateLeads(ctx context.Context, req *crmsalesv1.UpdateLeadsReques
 	if err != nil {
 		return nil, err
 	}
-	updated, err := a.Service.UpdateLeads(ctx, c.businessID, domain.BulkLeadUpdate{
+	updated, err := a.Service.UpdateLeads(ctx, c.businessID, c.userID, domain.BulkLeadUpdate{
 		IDs:              req.Ids,
 		AssignTo:         positivePtr(req.AssignTo),
 		Unassign:         req.Unassign,

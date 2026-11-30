@@ -33,6 +33,7 @@ type repository interface {
 	DeleteLeads(ctx context.Context, businessID int64, ids []int64) (int64, error)
 	UpdateLeads(ctx context.Context, businessID int64, update domain.BulkLeadUpdate) (int64, error)
 	ConvertLead(ctx context.Context, businessID, actorID, id int64, deal *domain.DealInput, stage *domain.Stage, now time.Time) (domain.Lead, *domain.Deal, error)
+	LeadRefs(ctx context.Context, businessID int64, ids []int64) ([]domain.LeadRef, error)
 	LinkLeadCustomer(ctx context.Context, businessID, leadID, customerID int64) error
 
 	LogActivity(ctx context.Context, businessID, actorID int64, in domain.ActivityInput) (domain.Activity, *domain.Task, error)
@@ -89,6 +90,8 @@ type repository interface {
 type Service struct {
 	repo repository
 	now  func() time.Time
+	// notifier tells people about assignments and deal moves; nil is silent.
+	notifier domain.SalesNotifier
 }
 
 func NewService(_ context.Context, repo repository) *Service {

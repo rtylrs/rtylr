@@ -141,6 +141,7 @@ func (m *Module) executeCreateInvoiceTool(ctx context.Context, input map[string]
 	if err != nil {
 		return nil, err
 	}
+	parsed.CreatedBy = authUser.UserID
 
 	invoice, err := m.service.CreateInvoice(ctx, businessID, parsed)
 	if err != nil {
@@ -203,6 +204,7 @@ func (m *Module) executeRecordPaymentTool(ctx context.Context, input map[string]
 	if err != nil {
 		return nil, err
 	}
+	parsed.RecordedBy = authUser.UserID
 
 	payment, err := m.service.RecordPayment(ctx, businessID, parsed)
 	if err != nil {

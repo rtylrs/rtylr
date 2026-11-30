@@ -47,7 +47,15 @@
     "keyword": "<actor>{{actor}}</actor> wrote “<status>{{status}}</status>” in <subject>{{subject}}</subject>",
     "reassigned": "<actor>{{actor}}</actor> gave <subject>{{subject}}</subject> to <status>{{status}}</status>",
     "due_changed": "<actor>{{actor}}</actor> moved the due date of <subject>{{subject}}</subject> to <status>{{status}}</status>",
-    "due_cleared": "<actor>{{actor}}</actor> removed the due date of <subject>{{subject}}</subject>"
+    "due_cleared": "<actor>{{actor}}</actor> removed the due date of <subject>{{subject}}</subject>",
+    "lead_assigned": "<actor>{{actor}}</actor> assigned you the lead <subject>{{subject}}</subject>",
+    "deal_assigned": "<actor>{{actor}}</actor> assigned you the deal <subject>{{subject}}</subject>",
+    "stage_changed": "<actor>{{actor}}</actor> moved <subject>{{subject}}</subject> to <status>{{status}}</status>",
+    "requested": "<actor>{{actor}}</actor> asked for <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "approved": "<actor>{{actor}}</actor> approved your <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "rejected": "<actor>{{actor}}</actor> declined your <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "overdue": "<subject>{{subject}}</subject> is overdue, <status>{{status}}</status> still due",
+    "payment_received": "<actor>{{actor}}</actor> recorded a payment of <status>{{status}}</status> on <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -122,6 +130,38 @@
       "flow_task_due_changed": {
         "label": "Due date changed",
         "description": "A task you follow gets a new due date"
+      },
+      "hr_leave_requested": {
+        "label": "Leave to approve",
+        "description": "Someone asks for leave you can approve"
+      },
+      "hr_leave_approved": {
+        "label": "My leave approved",
+        "description": "Your leave request is approved"
+      },
+      "hr_leave_rejected": {
+        "label": "My leave declined",
+        "description": "Your leave request is declined"
+      },
+      "finance_invoice_overdue": {
+        "label": "Invoice overdue",
+        "description": "The day after it’s due, a week after and a month after"
+      },
+      "finance_invoice_payment_received": {
+        "label": "Payment recorded",
+        "description": "Someone records a payment on an invoice"
+      },
+      "crm_lead_assigned": {
+        "label": "Lead assigned to me",
+        "description": "A lead is given to you"
+      },
+      "crm_deal_assigned": {
+        "label": "Deal assigned to me",
+        "description": "A deal is given to you"
+      },
+      "crm_deal_stage_changed": {
+        "label": "My deal moved",
+        "description": "Someone else moves, wins or loses your deal"
       }
     },
     "email": {

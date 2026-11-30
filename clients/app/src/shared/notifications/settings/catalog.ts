@@ -17,6 +17,21 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
       'flow.task.unblocked',
     ],
   },
+  {
+    app: 'hr',
+    color: '#7c3aed',
+    events: ['hr.leave.requested', 'hr.leave.approved', 'hr.leave.rejected'],
+  },
+  {
+    app: 'finance',
+    color: '#16a34a',
+    events: ['finance.invoice.overdue', 'finance.invoice.payment_received'],
+  },
+  {
+    app: 'crm',
+    color: '#2b6cb0',
+    events: ['crm.lead.assigned', 'crm.deal.assigned', 'crm.deal.stage_changed'],
+  },
 ];
 
 export const CHANNELS: Channel[] = ['in_app', 'email', 'push'];

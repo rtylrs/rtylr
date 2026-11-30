@@ -11,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/email"
+	platformjobs "github.com/voxire/onion/internal/platform/jobs"
 	financedashboardv1 "github.com/voxire/voxie/gen/go/finance/dashboard/v1"
 	financeinvoicespaymentsv1 "github.com/voxire/voxie/gen/go/finance/invoices/payments/v1"
 	financeinvoicesv1 "github.com/voxire/voxie/gen/go/finance/invoices/v1"
@@ -22,6 +23,38 @@ type Module struct {
 }
 
 type BillableTimeEntry = domain.BillableTimeEntry
+
+// InvoiceNotice is one thing to tell people about an invoice.
+type InvoiceNotice = domain.InvoiceNotice
+
+// InvoiceNotifier delivers invoice notices; an adapter over notifications.
+type InvoiceNotifier = domain.InvoiceNotifier
+
+// Invoice notification events.
+const (
+	InvoiceOverdue         = domain.InvoiceOverdue
+	InvoicePaymentReceived = domain.InvoicePaymentReceived
+)
+
+// SetNotifier lets payments and overdue invoices reach the people who look
+// after invoices.
+func (m *Module) SetNotifier(notifier InvoiceNotifier) {
+	m.service.SetNotifier(notifier)
+}
+
+// RegisterJobs sends overdue notices once a day.
+func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry) {
+	if registry == nil {
+		return
+	}
+	_ = registry.Register(platformjobs.Job{
+		Name:        "finance.invoice_overdue_notices",
+		Description: "Tell the people who look after invoices when one is overdue: the day after, a week after and a month after.",
+		Schedule:    platformjobs.ScheduleFromEnv("FINANCE_OVERDUE_NOTICE_SCHEDULE", "7 6 * * *"),
+		Handler:     m.service.SendOverdueNotices,
+	})
+}
+
 type BillableTimeReader = application.BillableTimeReader
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {

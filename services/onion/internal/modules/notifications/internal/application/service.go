@@ -63,6 +63,8 @@ type Service struct {
 	push Pusher
 	// people lists a business's people for the settings page.
 	people PeopleDirectory
+	// access reads what someone may do, for events addressed by permission.
+	access AccessReader
 }
 
 func (s *Service) clock() time.Time {

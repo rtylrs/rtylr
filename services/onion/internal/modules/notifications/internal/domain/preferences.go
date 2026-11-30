@@ -67,6 +67,17 @@ var Catalog = []CatalogEvent{
 	{Type: "flow.task.status_changed", App: "flow", Defaults: defaults(true, false, false)},
 	{Type: "flow.task.reassigned", App: "flow", Defaults: defaults(true, false, false)},
 	{Type: "flow.task.due_changed", App: "flow", Defaults: defaults(true, false, false)},
+
+	{Type: "hr.leave.requested", App: "hr", Defaults: defaults(true, true, true)},
+	{Type: "hr.leave.approved", App: "hr", Defaults: defaults(true, true, true)},
+	{Type: "hr.leave.rejected", App: "hr", Defaults: defaults(true, true, true)},
+
+	{Type: "finance.invoice.overdue", App: "finance", Defaults: defaults(true, true, false)},
+	{Type: "finance.invoice.payment_received", App: "finance", Defaults: defaults(true, false, false)},
+
+	{Type: "crm.lead.assigned", App: "crm", Defaults: defaults(true, true, true)},
+	{Type: "crm.deal.assigned", App: "crm", Defaults: defaults(true, true, true)},
+	{Type: "crm.deal.stage_changed", App: "crm", Defaults: defaults(true, false, false)},
 }
 
 // CatalogEntry finds an event in the catalogue.

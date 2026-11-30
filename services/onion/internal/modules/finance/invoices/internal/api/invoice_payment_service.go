@@ -8,6 +8,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/application"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	financeinvoicespaymentsv1 "github.com/voxire/voxie/gen/go/finance/invoices/payments/v1"
 	financeinvoicesv1 "github.com/voxire/voxie/gen/go/finance/invoices/v1"
@@ -75,6 +76,7 @@ func (a *InvoicePaymentAPI) RecordPayment(ctx context.Context, req *financeinvoi
 		Method:      method,
 		Reference:   req.GetReference(),
 		Notes:       req.GetNotes(),
+		RecordedBy:  authPkg.DeviceCtx(ctx).User.UserID,
 	})
 	if err != nil {
 		return nil, invoiceServiceError(err, "Failed to record payment")

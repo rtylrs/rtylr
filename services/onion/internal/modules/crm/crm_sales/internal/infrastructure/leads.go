@@ -642,3 +642,20 @@ func (r *Repository) LinkLeadCustomer(ctx context.Context, businessID, leadID, c
 		})
 	})
 }
+
+// LeadRefs reads the name and assignee of each lead among ids.
+func (r *Repository) LeadRefs(ctx context.Context, businessID int64, ids []int64) ([]domain.LeadRef, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := r.queries.ListLeadRefs(ctx, sqlc.ListLeadRefsParams{BusinessID: businessID, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	refs := make([]domain.LeadRef, 0, len(rows))
+	for _, row := range rows {
+		lead := domain.Lead{FirstName: row.FirstName.String, LastName: row.LastName.String, CompanyName: row.CompanyName}
+		refs = append(refs, domain.LeadRef{ID: row.ID, Name: lead.DisplayName(), AssignedTo: int64Ptr(row.AssignedTo)})
+	}
+	return refs, nil
+}

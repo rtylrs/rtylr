@@ -141,6 +141,7 @@ func (a *InvoicesAPI) CreateInvoice(ctx context.Context, req *financeinvoicesv1.
 	inv, err := a.Service.CreateInvoice(ctx, businessID, domain.InvoiceInput{
 		CustomerID:    req.GetCustomerId(),
 		ProjectID:     req.GetProjectId(),
+		CreatedBy:     authPkg.DeviceCtx(ctx).User.UserID,
 		ClientName:    req.GetClientName(),
 		ClientEmail:   req.GetClientEmail(),
 		ClientAddress: req.GetClientAddress(),

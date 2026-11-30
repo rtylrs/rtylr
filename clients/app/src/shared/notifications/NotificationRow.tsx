@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
+  AlertCircle,
   ArrowRight,
   AtSign,
   Bell,
   BellOff,
+  CalendarCheck,
   CalendarClock,
+  CalendarPlus,
+  CalendarX,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -15,6 +19,7 @@ import {
   MoreHorizontal,
   Reply,
   UserRoundCheck,
+  Wallet,
 } from 'lucide-react';
 import type { Notification } from '../schemas/notifications';
 import { avatarTone, initialsOf, kindOf, type NotificationKind } from './present';
@@ -34,6 +39,12 @@ const KIND_ICON: Record<
   reassigned: { icon: UserRoundCheck, color: '#0e7490' },
   due_changed: { icon: CalendarClock, color: '#c2410c' },
   due_soon: { icon: Clock, color: '#c2410c' },
+  stage_changed: { icon: ArrowRight, color: '#2b6cb0' },
+  requested: { icon: CalendarPlus, color: '#7c3aed' },
+  approved: { icon: CalendarCheck, color: '#16a34a' },
+  rejected: { icon: CalendarX, color: '#d93d42' },
+  overdue: { icon: AlertCircle, color: '#c2410c' },
+  payment_received: { icon: Wallet, color: '#16a34a' },
   other: { icon: Bell, color: 'var(--dash-text-dim)' },
 };
 
@@ -92,6 +103,48 @@ export function dueDay(value: string, language: string): string | null {
   }).format(at);
 }
 
+/** "Dec 4 – Dec 6" for a leave's 2026-12-04/2026-12-06, or one day. */
+export function dayRange(value: string, language: string): string | null {
+  const [from, to = from] = value.split('/');
+  const start = dueDay(from, language);
+  const end = dueDay(to, language);
+  if (!start || !end) return null;
+  return from === to ? start : `${start} – ${end}`;
+}
+
+/** "$1,250.50" for "1250.5 USD", in the reader's language with Western digits. */
+export function amountOf(value: string, language: string): string | null {
+  const [amount, currency] = value.trim().split(/\s+/);
+  const number = Number(amount);
+  if (!amount || !Number.isFinite(number)) return null;
+  try {
+    return new Intl.NumberFormat(numberingLocale(language), {
+      style: currency ? 'currency' : 'decimal',
+      currency: currency || undefined,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(number);
+  } catch {
+    return `${number.toFixed(2)} ${currency ?? ''}`.trim();
+  }
+}
+
+/** The record an event is about: lead in crm.lead.assigned. */
+const objectOf = (eventType: string) => eventType.split('.').slice(-2, -1)[0] ?? '';
+
+/** The leave's days, before any reason on the next line. */
+const firstLine = (body: string) => body.split('\n')[0].trim();
+
+function sentenceKey(notification: Notification, kind: NotificationKind, day: string | null) {
+  if (kind === 'assigned') {
+    const object = objectOf(notification.eventType);
+    if (object === 'lead' || object === 'deal') return `notifications.sentence.${object}_assigned`;
+    if (!notification.actorId) return 'notifications.sentence.assignedNoActor';
+  }
+  if (kind === 'due_changed' && !day) return 'notifications.sentence.due_cleared';
+  return `notifications.sentence.${kind}`;
+}
+
 function Sentence({ notification }: { notification: Notification }) {
   const { t, i18n } = useTranslation();
   const kind = kindOf(notification);
@@ -101,21 +154,21 @@ function Sentence({ notification }: { notification: Notification }) {
   }
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
-  const key =
-    kind === 'assigned' && !notification.actorId
-      ? 'notifications.sentence.assignedNoActor'
-      : kind === 'due_changed' && !day
-        ? 'notifications.sentence.due_cleared'
-        : `notifications.sentence.${kind}`;
-  // The third value: a status, a keyword, who has the task now, or a date.
-  const status =
-    kind === 'status_changed'
-      ? t(`notifications.status.${notification.body}`, { defaultValue: notification.body })
-      : kind === 'keyword'
-        ? notification.title
-        : kind === 'reassigned'
-          ? notification.body
-          : (day ?? '');
+  const key = sentenceKey(notification, kind, day);
+  // The third value: a status, a keyword, who has it now, a date or an amount.
+  let status = day ?? '';
+  if (kind === 'status_changed') {
+    status = t(`notifications.status.${notification.body}`, { defaultValue: notification.body });
+  } else if (kind === 'keyword') {
+    status = notification.title;
+  } else if (kind === 'reassigned' || kind === 'stage_changed') {
+    status = notification.body;
+  } else if (kind === 'requested' || kind === 'approved' || kind === 'rejected') {
+    const days = firstLine(notification.body);
+    status = dayRange(days, i18n.language) ?? days;
+  } else if (kind === 'overdue' || kind === 'payment_received') {
+    status = amountOf(notification.body, i18n.language) ?? notification.body;
+  }
   return (
     <Trans
       i18nKey={key}
@@ -131,6 +184,8 @@ function quoteOf(notification: Notification): string {
   const kind = kindOf(notification);
   // A keyword found in the task's own title is already in the sentence.
   if (kind === 'keyword' && notification.body === notification.subjectTitle) return '';
+  // A declined leave quotes the reason under its dates.
+  if (kind === 'rejected') return notification.body.split('\n').slice(1).join('\n').trim();
   if (kind === 'mentioned' || kind === 'commented' || kind === 'keyword') return notification.body;
   if (kind === 'other' && notification.body !== notification.title) return notification.body;
   return '';

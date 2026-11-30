@@ -64,6 +64,14 @@ func (m *mockRepo) GetInvoiceByID(_ context.Context, _, _ int64) (*domain.Invoic
 	return m.invoice, m.err
 }
 
+func (m *mockRepo) ListOverdueNoticeCandidates(context.Context, time.Time, time.Time) ([]domain.OverdueCandidate, error) {
+	return nil, nil
+}
+
+func (m *mockRepo) ClaimOverdueNotice(context.Context, int64, int64, int) (bool, error) {
+	return false, nil
+}
+
 func (m *mockRepo) CreateInvoiceWithItems(_ context.Context, _ int64, inv domain.Invoice, items []domain.InvoiceItem) (domain.Invoice, error) {
 	m.createWithItemsCalls++
 	m.lastCreatedItems = items
