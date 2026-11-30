@@ -103,6 +103,8 @@ const (
 	NoticeDeal         = domain.NoticeDeal
 	NoticeAssigned     = domain.NoticeAssigned
 	NoticeStageChanged = domain.NoticeStageChanged
+	NoticeImported     = domain.NoticeImported
+	NoticeCaptured     = domain.NoticeCaptured
 )
 
 // WithNotifier lets assignments and deal moves reach the people they concern.
@@ -160,7 +162,8 @@ type ExternalLead struct {
 }
 
 // CaptureLeadIfNew inserts a CRM lead for businessID unless a lead with the
-// same source and email (or company name when email is absent) already exists.
+// same source and email (or company name when email is absent) already exists,
+// and asks the people who hand out leads to take or assign it.
 func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64, in ExternalLead) (bool, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	company := strings.TrimSpace(in.CompanyName)
@@ -188,7 +191,7 @@ func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64
 			}
 		}
 	}
-	_, err := m.service.CreateLead(ctx, businessID, actorID, domain.LeadInput{
+	lead, err := m.service.CreateLead(ctx, businessID, actorID, domain.LeadInput{
 		FirstName:   in.FirstName,
 		LastName:    in.LastName,
 		Email:       email,
@@ -201,5 +204,6 @@ func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64
 	if err != nil {
 		return false, err
 	}
+	m.service.AnnounceCapturedLead(ctx, businessID, lead)
 	return true, nil
 }

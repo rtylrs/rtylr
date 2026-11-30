@@ -10,7 +10,13 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 )
 
-const crmApp = "crm"
+const (
+	crmApp = "crm"
+	// importSubjectType is one import's leads, summed up for one rep.
+	importSubjectType = "crm_lead_import"
+	// managePermission is what it takes to give a lead to someone.
+	managePermission = "crm:customers:edit"
+)
 
 var subjectTypes = map[string]string{
 	crmsales.NoticeLead: "crm_lead",
@@ -23,6 +29,8 @@ var titles = map[string]string{
 	crmsales.NoticeLead + "." + crmsales.NoticeAssigned:     "Lead assigned to you",
 	crmsales.NoticeDeal + "." + crmsales.NoticeAssigned:     "Deal assigned to you",
 	crmsales.NoticeDeal + "." + crmsales.NoticeStageChanged: "Deal moved",
+	crmsales.NoticeLead + "." + crmsales.NoticeImported:     "Leads imported for you",
+	crmsales.NoticeLead + "." + crmsales.NoticeCaptured:     "New lead to assign",
 }
 
 type salesNotifier struct{ module *notifications.Module }
@@ -44,7 +52,7 @@ func (a salesNotifier) Notify(ctx context.Context, n crmsales.SalesNotice) error
 	if err != nil || len(recipients) == 0 {
 		return err
 	}
-	_, err = a.module.Notify(ctx, notifications.Event{
+	event := notifications.Event{
 		BusinessID:   n.BusinessID,
 		App:          crmApp,
 		EventType:    "crm." + n.Subject + "." + n.Event,
@@ -58,8 +66,20 @@ func (a salesNotifier) Notify(ctx context.Context, n crmsales.SalesNotice) error
 		Link:         fmt.Sprintf("/crm/sales/%ss/%d", n.Subject, n.ID),
 		NeedsAction:  n.NeedsAction,
 		Recipients:   recipients,
-	})
+	}
+	if n.Event == crmsales.NoticeImported {
+		// The summary is about the import and opens the rep's leads from it.
+		event.SubjectType = importSubjectType
+		event.Link = fmt.Sprintf("/crm/sales/leads?import=%d", n.ID)
+		event.DedupeKey = fmt.Sprintf("crm-import:%d", n.ID)
+	}
+	_, err = a.module.Notify(ctx, event)
 	return err
+}
+
+// Managers are the people who can give a lead to someone.
+func (a salesNotifier) Managers(ctx context.Context, businessID int64) ([]int64, error) {
+	return a.module.PeopleWithPermission(ctx, businessID, authorization.AppCRM, managePermission)
 }
 
 func (a salesNotifier) Resolve(ctx context.Context, businessID int64, subject string, id, userID int64) error {
@@ -67,12 +87,16 @@ func (a salesNotifier) Resolve(ctx context.Context, businessID int64, subject st
 	if !ok {
 		return nil
 	}
-	return a.module.ResolveSubject(ctx, notifications.Resolution{
+	res := notifications.Resolution{
 		BusinessID:  businessID,
 		App:         crmApp,
 		SubjectType: subjectType,
 		SubjectID:   id,
 		UserID:      userID,
-		EventType:   "crm." + subject + "." + crmsales.NoticeAssigned,
-	})
+	}
+	if userID > 0 {
+		// One person's assignment; for everyone, anything still waiting on it.
+		res.EventType = "crm." + subject + "." + crmsales.NoticeAssigned
+	}
+	return a.module.ResolveSubject(ctx, res)
 }

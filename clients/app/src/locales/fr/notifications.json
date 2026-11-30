@@ -55,7 +55,9 @@
     "approved": "<actor>{{actor}}</actor> a approuvé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
     "rejected": "<actor>{{actor}}</actor> a refusé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
     "overdue": "<subject>{{subject}}</subject> est en retard, reste dû : <status>{{status}}</status>",
-    "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>"
+    "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>",
+    "imported": "<actor>{{actor}}</actor> a importé des prospects pour vous depuis <subject>{{subject}}</subject> : <status>{{status}}</status>",
+    "captured": "Nouveau prospect venu de <status>{{status}}</status> : <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -154,6 +156,14 @@
       "crm_lead_assigned": {
         "label": "Prospect qui m’est confié",
         "description": "Un prospect vous est confié"
+      },
+      "crm_lead_imported": {
+        "label": "Prospects importés pour moi",
+        "description": "Quelqu’un importe des prospects et vous les confie"
+      },
+      "crm_lead_captured": {
+        "label": "Nouveau prospect à confier",
+        "description": "Un prospect arrive de l’extérieur sans personne pour le suivre"
       },
       "crm_deal_assigned": {
         "label": "Affaire qui m’est confiée",

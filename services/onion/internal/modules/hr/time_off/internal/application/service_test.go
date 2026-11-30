@@ -37,6 +37,10 @@ func (m *mockRepo) ApproveTimeOffRequest(_ context.Context, _ int64, _ domain.Ti
 	return m.apvErr
 }
 
+func (m *mockRepo) TimeOffNoticeRef(_ context.Context, _, id int64) (domain.TimeOffRef, error) {
+	return domain.TimeOffRef{ID: id}, nil
+}
+
 func TestList_Delegates(t *testing.T) {
 	s := &Service{repo: &mockRepo{list: []domain.TimeOffRequest{{}}}}
 	got, _ := s.ListTimeOffRequests(context.Background(), 1)

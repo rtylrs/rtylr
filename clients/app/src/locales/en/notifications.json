@@ -55,7 +55,9 @@
     "approved": "<actor>{{actor}}</actor> approved your <subject>{{subject}}</subject>, <status>{{status}}</status>",
     "rejected": "<actor>{{actor}}</actor> declined your <subject>{{subject}}</subject>, <status>{{status}}</status>",
     "overdue": "<subject>{{subject}}</subject> is overdue, <status>{{status}}</status> still due",
-    "payment_received": "<actor>{{actor}}</actor> recorded a payment of <status>{{status}}</status> on <subject>{{subject}}</subject>"
+    "payment_received": "<actor>{{actor}}</actor> recorded a payment of <status>{{status}}</status> on <subject>{{subject}}</subject>",
+    "imported": "<actor>{{actor}}</actor> imported leads for you from <subject>{{subject}}</subject>: <status>{{status}}</status>",
+    "captured": "New lead from <status>{{status}}</status>: <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "Backlog",
@@ -154,6 +156,14 @@
       "crm_lead_assigned": {
         "label": "Lead assigned to me",
         "description": "A lead is given to you"
+      },
+      "crm_lead_imported": {
+        "label": "Leads imported for me",
+        "description": "Someone imports leads and gives them to you"
+      },
+      "crm_lead_captured": {
+        "label": "New lead to hand out",
+        "description": "A lead arrives from outside with nobody on it yet"
       },
       "crm_deal_assigned": {
         "label": "Deal assigned to me",

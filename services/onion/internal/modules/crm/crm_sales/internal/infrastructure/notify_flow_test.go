@@ -2,7 +2,9 @@ package infrastructure_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/crm/crm_sales/internal/application"
 	"github.com/voxire/onion/internal/modules/crm/crm_sales/internal/domain"
@@ -23,6 +25,11 @@ type resolution struct {
 type salesInbox struct {
 	notices  []domain.SalesNotice
 	resolved []resolution
+	managers []int64
+}
+
+func (b *salesInbox) Managers(context.Context, int64) ([]int64, error) {
+	return b.managers, nil
 }
 
 func (b *salesInbox) Notify(_ context.Context, n domain.SalesNotice) error {
@@ -216,5 +223,123 @@ func TestDealAssignmentMovesAndClosing(t *testing.T) {
 	}
 	if !inbox.cleared(domain.NoticeDeal, deal.ID, 0) {
 		t.Fatal("a won deal's assignment stayed open")
+	}
+}
+
+func TestAFinishedImportSumsUpEachRepsLeadsOnce(t *testing.T) {
+	svc, inbox := newNotifyingService(t)
+	ctx := context.Background()
+	stamp := time.Now().UnixNano()
+	batch, err := svc.StartImport(ctx, business, actor, "spring.csv", 4)
+	if err != nil {
+		t.Fatalf("StartImport: %v", err)
+	}
+	lead := func(row int, to *int64) domain.ImportRow {
+		return domain.ImportRow{Row: row, Lead: domain.LeadInput{
+			FirstName: fmt.Sprintf("Row %d", row), Email: fmt.Sprintf("import%d+%d@example.com", row, stamp), AssignedTo: to,
+		}}
+	}
+	// The chunk goes to repA unless a row names someone else; one row is the
+	// importer's own.
+	rows := []domain.ImportRow{lead(2, nil), lead(3, nil), lead(4, ptr(repB)), lead(5, ptr(actor))}
+	if _, err := svc.ImportLeadRows(ctx, business, actor, batch.ID, domain.ImportOptions{AssignedTo: ptr(repA)}, rows); err != nil {
+		t.Fatalf("ImportLeadRows: %v", err)
+	}
+	if got := inbox.take(); len(got) != 0 {
+		t.Fatalf("told before the import finished: %+v", got)
+	}
+	if _, err := svc.FinishImport(ctx, business, batch.ID); err != nil {
+		t.Fatalf("FinishImport: %v", err)
+	}
+	got := map[int64]domain.SalesNotice{}
+	for _, n := range inbox.take() {
+		if len(n.Recipients) != 1 {
+			t.Fatalf("summary for several people: %+v", n)
+		}
+		got[n.Recipients[0]] = n
+	}
+	if len(got) != 2 {
+		t.Fatalf("summaries = %+v, want one for repA and one for repB", got)
+	}
+	for rep, count := range map[int64]string{repA: "2", repB: "1"} {
+		n := got[rep]
+		if n.Event != domain.NoticeImported || n.ID != batch.ID || n.Title != "spring.csv" || n.Detail != count ||
+			n.ActorID != actor || n.NeedsAction {
+			t.Fatalf("summary for %d = %+v, want %s leads", rep, n, count)
+		}
+	}
+}
+
+func TestACapturedLeadWaitsForSomeoneToTakeIt(t *testing.T) {
+	svc, inbox := newNotifyingService(t)
+	inbox.managers = []int64{actor, repA}
+	ctx := context.Background()
+
+	lead, err := svc.CreateLead(ctx, business, actor, domain.LeadInput{CompanyName: unique(t, "Pager venue"), Source: "rennili"})
+	if err != nil {
+		t.Fatalf("CreateLead: %v", err)
+	}
+	svc.AnnounceCapturedLead(ctx, business, lead)
+	got := inbox.take()
+	if len(got) != 1 {
+		t.Fatalf("notices = %+v, want one call to take the lead", got)
+	}
+	n := got[0]
+	// Nobody acted, so the owner who hands out leads hears too.
+	if n.Event != domain.NoticeCaptured || n.ID != lead.ID || !n.NeedsAction || n.ActorID != 0 ||
+		n.Detail != "rennili" || len(n.Recipients) != 2 {
+		t.Fatalf("captured notice = %+v", n)
+	}
+	if inbox.cleared(domain.NoticeLead, lead.ID, 0) {
+		t.Fatal("the call cleared before anyone took the lead")
+	}
+
+	// Editing it without an owner keeps the call open; giving it to repB ends it.
+	changes := domain.LeadChanges{LeadInput: domain.LeadInput{CompanyName: lead.CompanyName, Source: "rennili", Notes: "Called once"}}
+	if _, err := svc.UpdateLead(ctx, business, actor, lead.ID, changes); err != nil {
+		t.Fatalf("UpdateLead (notes): %v", err)
+	}
+	if inbox.cleared(domain.NoticeLead, lead.ID, 0) {
+		t.Fatal("an edit without an owner cleared the call")
+	}
+	changes.AssignedTo = ptr(repB)
+	if _, err := svc.UpdateLead(ctx, business, actor, lead.ID, changes); err != nil {
+		t.Fatalf("UpdateLead (assign): %v", err)
+	}
+	if !inbox.cleared(domain.NoticeLead, lead.ID, 0) {
+		t.Fatal("assigning the lead left the call to take it open")
+	}
+	assertAssigned(t, inbox.take(), domain.NoticeLead, lead.ID, repB)
+
+	// A lead that arrives with an owner, or with nobody to hand it out, asks
+	// nobody.
+	owned, err := svc.CreateLead(ctx, business, actor, domain.LeadInput{CompanyName: unique(t, "Owned"), AssignedTo: ptr(repA)})
+	if err != nil {
+		t.Fatalf("CreateLead (owned): %v", err)
+	}
+	inbox.take()
+	svc.AnnounceCapturedLead(ctx, business, owned)
+	inbox.managers = nil
+	svc.AnnounceCapturedLead(ctx, business, lead)
+	if got := inbox.take(); len(got) != 0 {
+		t.Fatalf("told %+v", got)
+	}
+}
+
+func TestBulkAssigningCapturedLeadsClearsTheirCalls(t *testing.T) {
+	svc, inbox := newNotifyingService(t)
+	inbox.managers = []int64{repA}
+	ctx := context.Background()
+	lead, err := svc.CreateLead(ctx, business, actor, domain.LeadInput{CompanyName: unique(t, "Bulk venue"), Source: "rennili"})
+	if err != nil {
+		t.Fatalf("CreateLead: %v", err)
+	}
+	svc.AnnounceCapturedLead(ctx, business, lead)
+	inbox.take()
+	if _, err := svc.UpdateLeads(ctx, business, actor, domain.BulkLeadUpdate{IDs: []int64{lead.ID}, AssignTo: ptr(actor)}); err != nil {
+		t.Fatalf("UpdateLeads: %v", err)
+	}
+	if !inbox.cleared(domain.NoticeLead, lead.ID, 0) {
+		t.Fatal("taking captured leads in bulk left their calls open")
 	}
 }

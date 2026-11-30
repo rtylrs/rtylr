@@ -207,6 +207,27 @@ describe('NotificationList in Arabic', () => {
         subjectTitle: 'Bakery deal',
         body: 'Proposal',
       }),
+      update({
+        id: '46',
+        app: 'crm',
+        eventType: 'crm.lead.imported',
+        subjectType: 'crm_lead_import',
+        subjectId: '12',
+        subjectTitle: 'spring.csv',
+        body: '1250',
+      }),
+      update({
+        id: '47',
+        app: 'crm',
+        eventType: 'crm.lead.captured',
+        subjectType: 'crm_lead',
+        subjectId: '13',
+        subjectTitle: 'Saida Sweets',
+        body: 'rennili',
+        actorId: undefined,
+        actorName: '',
+        needsAction: true,
+      }),
     ];
     render(<NotificationList />);
 
@@ -225,5 +246,10 @@ describe('NotificationList in Arabic', () => {
     ).toBeInTheDocument();
     expect(sentence('عميل محتمل مسند إليك من رنا حداد: Cedar Café')).toBeInTheDocument();
     expect(sentence('نقل Bakery deal إلى Proposal من رنا حداد')).toBeInTheDocument();
+    // How many leads keeps Western digits.
+    expect(
+      sentence('عملاء محتملون مستوردون لك من spring.csv بواسطة رنا حداد: 1,250')
+    ).toBeInTheDocument();
+    expect(sentence('عميل محتمل جديد من rennili: Saida Sweets')).toBeInTheDocument();
   });
 });

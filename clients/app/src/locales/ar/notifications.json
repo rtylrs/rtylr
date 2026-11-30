@@ -59,7 +59,9 @@
     "approved": "الموافقة على <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
     "rejected": "رفض <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
     "overdue": "تأخّر سداد <subject>{{subject}}</subject>، والمبلغ المستحق <status>{{status}}</status>",
-    "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>"
+    "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
+    "imported": "عملاء محتملون مستوردون لك من <subject>{{subject}}</subject> بواسطة <actor>{{actor}}</actor>: <status>{{status}}</status>",
+    "captured": "عميل محتمل جديد من <status>{{status}}</status>: <subject>{{subject}}</subject>"
   },
   "status": {
     "backlog": "قائمة الانتظار",
@@ -158,6 +160,14 @@
       "crm_lead_assigned": {
         "label": "عميل محتمل مسند إليّ",
         "description": "يُسند إليك عميل محتمل"
+      },
+      "crm_lead_imported": {
+        "label": "عملاء محتملون مستوردون لي",
+        "description": "يستورد أحدهم عملاء محتملين ويسندهم إليك"
+      },
+      "crm_lead_captured": {
+        "label": "عميل محتمل جديد للتوزيع",
+        "description": "يصل عميل محتمل من الخارج ولم يُسند إلى أحد بعد"
       },
       "crm_deal_assigned": {
         "label": "صفقة مسندة إليّ",

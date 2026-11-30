@@ -55,7 +55,12 @@ func (s *Service) ImportLeadRows(ctx context.Context, businessID, actorID, batch
 }
 
 func (s *Service) FinishImport(ctx context.Context, businessID, id int64) (domain.ImportBatch, error) {
-	return s.repo.FinishImport(ctx, businessID, id, s.now())
+	batch, err := s.repo.FinishImport(ctx, businessID, id, s.now())
+	if err != nil {
+		return batch, err
+	}
+	s.announceImport(ctx, businessID, batch)
+	return batch, nil
 }
 
 func (s *Service) ListImports(ctx context.Context, businessID int64) ([]domain.ImportBatch, error) {

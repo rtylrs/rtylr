@@ -141,6 +141,10 @@ func (f *fakeTimeOffRepo) ApproveTimeOffRequest(context.Context, int64, domain.T
 	return nil
 }
 
+func (f *fakeTimeOffRepo) TimeOffNoticeRef(_ context.Context, _, id int64) (domain.TimeOffRef, error) {
+	return domain.TimeOffRef{ID: id}, nil
+}
+
 type fixedScope struct{}
 
 func (fixedScope) ActiveBusinessOwner(_ context.Context, businessID int64) (int64, error) {

@@ -77,6 +77,7 @@ type repository interface {
 	ListImportBatches(ctx context.Context, businessID int64) ([]domain.ImportBatch, error)
 	ImportLeadRows(ctx context.Context, businessID, actorID, batchID int64, opts domain.ImportOptions, rows []domain.ImportRow, failed []domain.ImportRowResult) ([]domain.ImportRowResult, error)
 	FinishImport(ctx context.Context, businessID, id int64, now time.Time) (domain.ImportBatch, error)
+	ImportLeadsByRep(ctx context.Context, businessID, id int64) ([]domain.RepLeadCount, error)
 	UndoImport(ctx context.Context, businessID, id int64, now time.Time) (domain.UndoImportResult, error)
 
 	ListContracts(ctx context.Context, businessID int64, limit, offset int32) ([]domain.Contract, int64, error)

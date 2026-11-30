@@ -55,6 +55,8 @@ var emailCopies = map[string]emailCopy{
 			"rejected":         "%[1]s declined your %[2]s, %[3]s",
 			"overdue":          "%[2]s is overdue, %[3]s still due",
 			"payment_received": "%[1]s recorded a payment of %[3]s on %[2]s",
+			"imported":         "%[1]s imported leads for you from %[2]s: %[3]s",
+			"captured":         "New lead from %[3]s: %[2]s",
 		},
 		status: map[string]string{"backlog": "Backlog", "todo": "To do", "in_progress": "In progress", "in_review": "In review", "done": "Done", "cancelled": "Cancelled"},
 		apps:   map[string]string{"flow": "Work", "hr": "HR", "crm": "CRM", "finance": "Finance", "erp": "Operations", "pos": "POS", "hub": "RTYLR"},
@@ -67,6 +69,7 @@ var emailCopies = map[string]emailCopy{
 			"hr.leave.requested":    "a leave request waits for my approval", "hr.leave.approved": "my leave is approved",
 			"hr.leave.rejected": "my leave is declined", "finance.invoice.overdue": "an invoice is overdue",
 			"finance.invoice.payment_received": "a payment is recorded on an invoice", "crm.lead.assigned": "a lead is assigned to me",
+			"crm.lead.imported": "leads are imported for me", "crm.lead.captured": "a new lead arrives from the website",
 			"crm.deal.assigned": "a deal is assigned to me", "crm.deal.stage_changed": "someone moves one of my deals",
 		},
 		someone:       "Someone",
@@ -102,6 +105,8 @@ var emailCopies = map[string]emailCopy{
 			"rejected":         "رفض %[2]s (%[3]s) من %[1]s",
 			"overdue":          "تأخّر سداد %[2]s، والمبلغ المستحق %[3]s",
 			"payment_received": "تسجيل دفعة بقيمة %[3]s على %[2]s من %[1]s",
+			"imported":         "عملاء محتملون مستوردون لك من %[2]s بواسطة %[1]s: %[3]s",
+			"captured":         "عميل محتمل جديد من %[3]s: %[2]s",
 		},
 		status: map[string]string{"backlog": "قائمة الانتظار", "todo": "للتنفيذ", "in_progress": "قيد التنفيذ", "in_review": "قيد المراجعة", "done": "تم", "cancelled": "ملغاة"},
 		apps:   map[string]string{"flow": "العمل", "hr": "الموارد البشرية", "crm": "إدارة العملاء", "finance": "المالية", "erp": "العمليات", "pos": "نقاط البيع", "hub": "RTYLR"},
@@ -114,6 +119,7 @@ var emailCopies = map[string]emailCopy{
 			"hr.leave.requested":    "ينتظر طلب إجازة موافقتي", "hr.leave.approved": "تتم الموافقة على إجازتي",
 			"hr.leave.rejected": "تُرفض إجازتي", "finance.invoice.overdue": "يتأخّر سداد فاتورة",
 			"finance.invoice.payment_received": "تُسجَّل دفعة على فاتورة", "crm.lead.assigned": "يُسند إليّ عميل محتمل",
+			"crm.lead.imported": "يُستورد لي عملاء محتملون", "crm.lead.captured": "يصل عميل محتمل جديد من الموقع",
 			"crm.deal.assigned": "تُسند إليّ صفقة", "crm.deal.stage_changed": "تُنقل إحدى صفقاتي",
 		},
 		someone:       "شخص ما",
@@ -149,6 +155,8 @@ var emailCopies = map[string]emailCopy{
 			"rejected":         "%[1]s a refusé votre demande : %[2]s, %[3]s",
 			"overdue":          "%[2]s est en retard, reste dû : %[3]s",
 			"payment_received": "%[1]s a enregistré un paiement de %[3]s sur %[2]s",
+			"imported":         "%[1]s a importé des prospects pour vous depuis %[2]s : %[3]s",
+			"captured":         "Nouveau prospect venu de %[3]s : %[2]s",
 		},
 		status: map[string]string{"backlog": "Backlog", "todo": "À faire", "in_progress": "En cours", "in_review": "En revue", "done": "Terminé", "cancelled": "Annulé"},
 		apps:   map[string]string{"flow": "Work", "hr": "RH", "crm": "CRM", "finance": "Finance", "erp": "Opérations", "pos": "Caisse", "hub": "RTYLR"},
@@ -161,6 +169,7 @@ var emailCopies = map[string]emailCopy{
 			"hr.leave.requested":    "une demande de congé attend mon accord", "hr.leave.approved": "mon congé est approuvé",
 			"hr.leave.rejected": "mon congé est refusé", "finance.invoice.overdue": "une facture est en retard",
 			"finance.invoice.payment_received": "un paiement est enregistré sur une facture", "crm.lead.assigned": "un prospect m’est confié",
+			"crm.lead.imported": "des prospects sont importés pour moi", "crm.lead.captured": "un nouveau prospect arrive du site web",
 			"crm.deal.assigned": "une affaire m’est confiée", "crm.deal.stage_changed": "quelqu’un déplace une de mes affaires",
 		},
 		someone:       "Quelqu’un",
@@ -199,7 +208,7 @@ func sentenceKind(eventType string, actorID int64) string {
 		}
 		return kind
 	case "mentioned", "commented", "status_changed", "due_soon", "unblocked", "keyword", "reassigned", "due_changed",
-		"stage_changed", "requested", "approved", "rejected", "overdue", "payment_received":
+		"stage_changed", "requested", "approved", "rejected", "overdue", "payment_received", "imported", "captured":
 		return kind
 	}
 	return ""
@@ -299,7 +308,7 @@ func (c emailCopy) sentence(eventType, title, body string, actorID int64, actor,
 		status = c.date(body)
 	case "keyword":
 		status = title
-	case "stage_changed":
+	case "stage_changed", "imported", "captured":
 		status = body
 	case "requested", "approved", "rejected":
 		status = c.days(firstLine(body))
