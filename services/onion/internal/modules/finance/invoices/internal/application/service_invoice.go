@@ -148,7 +148,14 @@ func (s *Service) UpdateInvoiceStatus(ctx context.Context, businessID, invoiceID
 	if err := domain.CanTransitionInvoiceStatus(existing.Status, status); err != nil {
 		return err
 	}
-	return s.repo.UpdateInvoiceStatus(ctx, businessID, invoiceID, status)
+	if err := s.repo.UpdateInvoiceStatus(ctx, businessID, invoiceID, status); err != nil {
+		return err
+	}
+	if domain.IsTerminal(status) {
+		// A paid, voided or cancelled invoice is no longer overdue.
+		s.resolveOverdue(ctx, businessID, invoiceID)
+	}
+	return nil
 }
 
 // SetInvoiceProject sets the Work project an invoice bills, or clears it when
@@ -194,7 +201,11 @@ func (s *Service) SendInvoice(ctx context.Context, businessID, invoiceID int64) 
 
 func (s *Service) DeleteInvoice(ctx context.Context, businessID, invoiceID int64) error {
 	defer invalidateInvoicesScope(ctx, businessID)
-	return s.repo.DeleteInvoice(ctx, businessID, invoiceID)
+	if err := s.repo.DeleteInvoice(ctx, businessID, invoiceID); err != nil {
+		return err
+	}
+	s.resolveOverdue(ctx, businessID, invoiceID)
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -213,7 +224,12 @@ func (s *Service) RecordPayment(ctx context.Context, businessID int64, input dom
 
 		return nil, err
 	}
-	return s.repo.RecordPayment(ctx, businessID, input)
+	payment, err := s.repo.RecordPayment(ctx, businessID, input)
+	if err != nil {
+		return nil, err
+	}
+	s.announcePayment(ctx, businessID, *payment, input.RecordedBy)
+	return payment, nil
 }
 
 // ---------------------------------------------------------------------------

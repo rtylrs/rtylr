@@ -59,6 +59,11 @@ func (s *Service) ApproveLeave(ctx context.Context, ownerID, requestID, approver
 				return err
 			}
 			invalidateHRLeaveScope(ctx, ownerID)
+			// This step is done; the next step's approvers are asked now.
+			s.resolve(ctx, ownerID, requestID)
+			next := *req
+			next.CurrentApprovalLevel++
+			s.askApprovers(ctx, ownerID, approverUserID, next, lt)
 			return nil
 		}
 	}
@@ -79,6 +84,7 @@ func (s *Service) ApproveLeave(ctx context.Context, ownerID, requestID, approver
 	}
 
 	invalidateHRLeaveScope(ctx, ownerID)
+	s.announceDecision(ctx, ownerID, approverUserID, *req, domain.LeaveApproved, "")
 	return nil
 }
 
@@ -101,6 +107,7 @@ func (s *Service) RejectLeave(ctx context.Context, ownerID, requestID, approverU
 	}
 
 	invalidateHRLeaveScope(ctx, ownerID)
+	s.announceDecision(ctx, ownerID, approverUserID, *req, domain.LeaveRejected, reason)
 	return nil
 }
 
@@ -145,6 +152,8 @@ func (s *Service) CancelLeaveRequest(ctx context.Context, ownerID, callerUserID,
 	}
 
 	invalidateHRLeaveScope(ctx, ownerID)
+	// A withdrawn request no longer waits for anyone.
+	s.resolve(ctx, ownerID, requestID)
 	return nil
 }
 

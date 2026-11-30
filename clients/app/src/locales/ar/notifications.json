@@ -51,7 +51,15 @@
     "keyword": "«<status>{{status}}</status>» في <subject>{{subject}}</subject>، من <actor>{{actor}}</actor>",
     "reassigned": "إسناد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
     "due_changed": "تغيير موعد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
-    "due_cleared": "إزالة موعد <subject>{{subject}}</subject> من <actor>{{actor}}</actor>"
+    "due_cleared": "إزالة موعد <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
+    "lead_assigned": "عميل محتمل مسند إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "deal_assigned": "صفقة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "stage_changed": "نقل <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "requested": "طلب إجازة من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>، <status>{{status}}</status>",
+    "approved": "الموافقة على <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
+    "rejected": "رفض <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
+    "overdue": "تأخّر سداد <subject>{{subject}}</subject>، والمبلغ المستحق <status>{{status}}</status>",
+    "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>"
   },
   "status": {
     "backlog": "قائمة الانتظار",
@@ -126,6 +134,38 @@
       "flow_task_due_changed": {
         "label": "تغيّر الموعد",
         "description": "يتغيّر موعد مهمة تتابعها"
+      },
+      "hr_leave_requested": {
+        "label": "إجازة بانتظار موافقتي",
+        "description": "طلب إجازة يمكنك الموافقة عليه"
+      },
+      "hr_leave_approved": {
+        "label": "الموافقة على إجازتي",
+        "description": "تمت الموافقة على طلب إجازتك"
+      },
+      "hr_leave_rejected": {
+        "label": "رفض إجازتي",
+        "description": "رُفض طلب إجازتك"
+      },
+      "finance_invoice_overdue": {
+        "label": "فاتورة متأخرة",
+        "description": "في اليوم التالي لموعدها، وبعد أسبوع، وبعد شهر"
+      },
+      "finance_invoice_payment_received": {
+        "label": "تسجيل دفعة",
+        "description": "تسجيل دفعة على فاتورة"
+      },
+      "crm_lead_assigned": {
+        "label": "عميل محتمل مسند إليّ",
+        "description": "يُسند إليك عميل محتمل"
+      },
+      "crm_deal_assigned": {
+        "label": "صفقة مسندة إليّ",
+        "description": "تُسند إليك صفقة"
+      },
+      "crm_deal_stage_changed": {
+        "label": "نقل صفقتي",
+        "description": "نقل صفقتك أو ربحها أو خسارتها من شخص آخر"
       }
     },
     "email": {

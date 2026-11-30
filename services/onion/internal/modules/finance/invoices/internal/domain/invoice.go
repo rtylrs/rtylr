@@ -28,6 +28,7 @@ type Invoice struct {
 	ClientTaxID    string
 	CustomerID     *int64
 	ProjectID      *int64 // Work project the invoice bills; nil when untagged
+	CreatedBy      int64  // who created it; 0 for older and generated invoices
 	Status         string
 	IssueDate      time.Time
 	DueDate        time.Time
@@ -53,6 +54,7 @@ type Invoice struct {
 type InvoiceInput struct {
 	CustomerID    int64
 	ProjectID     int64 // Work project to tag; 0 leaves the invoice untagged
+	CreatedBy     int64 // who is creating it; 0 for generated invoices
 	ClientName    string
 	ClientEmail   string
 	ClientAddress string

@@ -157,4 +157,73 @@ describe('NotificationList in Arabic', () => {
     expect(sentence('تغيير موعد Print menu إلى 4 ديسمبر من رنا حداد')).toBeInTheDocument();
     expect(sentence('إزالة موعد Clean oven من رنا حداد')).toBeInTheDocument();
   });
+  it('words HR, finance and CRM notices without a gendered verb', () => {
+    pages.list = [
+      update({
+        id: '41',
+        app: 'hr',
+        eventType: 'hr.leave.requested',
+        subjectType: 'hr_leave_request',
+        subjectId: '7',
+        subjectTitle: 'إجازة سنوية',
+        body: '2026-12-04/2026-12-06',
+        needsAction: true,
+      }),
+      update({
+        id: '42',
+        app: 'hr',
+        eventType: 'hr.leave.rejected',
+        subjectType: 'hr_leave_request',
+        subjectId: '8',
+        subjectTitle: 'إجازة سنوية',
+        body: '2026-12-04/2026-12-04\nالفريق ناقص',
+      }),
+      update({
+        id: '43',
+        app: 'finance',
+        eventType: 'finance.invoice.overdue',
+        subjectType: 'finance_invoice',
+        subjectId: '9',
+        subjectTitle: 'INV-0042',
+        body: '1250.5 USD',
+        needsAction: true,
+      }),
+      update({
+        id: '44',
+        app: 'crm',
+        eventType: 'crm.lead.assigned',
+        subjectType: 'crm_lead',
+        subjectId: '10',
+        subjectTitle: 'Cedar Café',
+        body: '',
+        needsAction: true,
+      }),
+      update({
+        id: '45',
+        app: 'crm',
+        eventType: 'crm.deal.stage_changed',
+        subjectType: 'crm_deal',
+        subjectId: '11',
+        subjectTitle: 'Bakery deal',
+        body: 'Proposal',
+      }),
+    ];
+    render(<NotificationList />);
+
+    expect(sentence('طلب إجازة من رنا حداد: إجازة سنوية، 4 ديسمبر – 6 ديسمبر')).toBeInTheDocument();
+    expect(sentence('رفض إجازة سنوية (4 ديسمبر) من رنا حداد')).toBeInTheDocument();
+    // The reason is quoted under the sentence.
+    expect(screen.getByText('الفريق ناقص')).toBeInTheDocument();
+    // The amount keeps Western digits; the currency sign follows the locale.
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === 'BUTTON' &&
+          !!el.textContent?.startsWith('تأخّر سداد INV-0042، والمبلغ المستحق') &&
+          el.textContent.includes('1,250.50')
+      )
+    ).toBeInTheDocument();
+    expect(sentence('عميل محتمل مسند إليك من رنا حداد: Cedar Café')).toBeInTheDocument();
+    expect(sentence('نقل Bakery deal إلى Proposal من رنا حداد')).toBeInTheDocument();
+  });
 });

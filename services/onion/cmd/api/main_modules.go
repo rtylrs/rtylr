@@ -35,6 +35,7 @@ import (
 	"github.com/voxire/onion/internal/modules/caret/memory"
 	"github.com/voxire/onion/internal/modules/crm/campaigns"
 	crmsales "github.com/voxire/onion/internal/modules/crm/crm_sales"
+	salesadapters "github.com/voxire/onion/internal/modules/crm/crm_sales/adapters"
 	crmsettings "github.com/voxire/onion/internal/modules/crm/crm_settings"
 	"github.com/voxire/onion/internal/modules/crm/customers"
 	"github.com/voxire/onion/internal/modules/crm/feedback"
@@ -82,6 +83,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/hr_documents"
 	"github.com/voxire/onion/internal/modules/hr/hr_equipment"
 	"github.com/voxire/onion/internal/modules/hr/hr_leave"
+	leaveadapters "github.com/voxire/onion/internal/modules/hr/hr_leave/adapters"
 	"github.com/voxire/onion/internal/modules/hr/hr_onboarding"
 	"github.com/voxire/onion/internal/modules/hr/hr_overtime"
 	"github.com/voxire/onion/internal/modules/hr/hr_payroll"
@@ -237,8 +239,10 @@ func initializeModules(ctx context.Context) *apiModules {
 		WithMembers(notificationScopes).
 		WithActorNames(notificationActorNames(notificationScopes)).
 		WithPeople(notificationPeople(notificationScopes)).
+		WithAccess(teamModule.Service().GetEffectiveAccess).
 		WithPushFromEnv(ctx)
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
+	hrLeaveModule.SetNotifier(leaveadapters.NewLeaveNotifier(notificationsModule))
 	workspacesModule.SetTargeting(workspaceadapters.NewTargeting(notificationsModule, notificationScopes))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
@@ -503,7 +507,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	financeReconciliationModule := financereconciliation.NewModule(ctx, dbclient.Pool())
 	financeReportsModule := financereports.NewModule(ctx, dbclient.Pool()).WithReportingCurrency(businessModule.ReportingCurrency)
 	hrReportsModule := hr_reports.NewModule(ctx, dbclient.Pool())
-	crmSalesModule := crmsales.NewModule(ctx, dbclient.Pool()).WithMembershipReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).WithRepReader(crmSalesReps(scopes.NewReader(dbclient.Pool())))
+	crmSalesModule := crmsales.NewModule(ctx, dbclient.Pool()).WithMembershipReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).WithRepReader(crmSalesReps(scopes.NewReader(dbclient.Pool()))).
+		WithNotifier(salesadapters.NewSalesNotifier(notificationsModule))
 	// The project dashboard names overdue tasks' assignees the way Flow's task
 	// list does, through Flow's own identity reader.
 	flowInsightsModule.SetAssigneeNames(workspacesModule.AssigneeNames)
@@ -539,6 +544,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posDaySummaryModule := daysummary.NewModule(ctx, dbclient.Pool())
 	invoicesModule := invoices.NewModule(ctx, dbclient.Pool())
 	invoicesModule.SetBillableTimeReader(invoiceadapters.NewBillableTimeReader(hrTimeModule))
+	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
 	hrTimeModule.SetInvoiceExistenceProvider(invoicesModule)
 	// CRM->FIN-02 (#840): invoices verify a supplied customer_id against the
 	// customers module and snapshot its name/email/address onto the invoice.

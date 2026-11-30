@@ -10,6 +10,12 @@ export type NotificationKind =
   | 'reassigned'
   | 'due_changed'
   | 'due_soon'
+  | 'stage_changed'
+  | 'requested'
+  | 'approved'
+  | 'rejected'
+  | 'overdue'
+  | 'payment_received'
   | 'other';
 
 export const KINDS: readonly NotificationKind[] = [
@@ -21,6 +27,12 @@ export const KINDS: readonly NotificationKind[] = [
   'reassigned',
   'due_changed',
   'due_soon',
+  'stage_changed',
+  'requested',
+  'approved',
+  'rejected',
+  'overdue',
+  'payment_received',
 ];
 
 /** The kind from the event type's last segment, e.g. flow.task.assigned. */

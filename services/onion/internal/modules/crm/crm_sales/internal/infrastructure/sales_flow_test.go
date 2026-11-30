@@ -225,7 +225,7 @@ func TestLeadListPagesFiltersAndSorts(t *testing.T) {
 		t.Fatalf("search by phone digits: %+v, %v", byPhone, err)
 	}
 
-	updated, err := svc.UpdateLeads(ctx, business, domain.BulkLeadUpdate{IDs: ids[:3], Status: domain.LeadDisqualified, DisqualifyReason: "Out of area"})
+	updated, err := svc.UpdateLeads(ctx, business, 0, domain.BulkLeadUpdate{IDs: ids[:3], Status: domain.LeadDisqualified, DisqualifyReason: "Out of area"})
 	if err != nil || updated != 3 {
 		t.Fatalf("UpdateLeads = %d, %v", updated, err)
 	}

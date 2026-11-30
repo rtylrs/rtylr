@@ -91,6 +91,26 @@ type Rep struct {
 
 // WithRepReader supplies the business's assignable teammates (owner and
 // active members) for the rep pickers.
+// SalesNotice is one thing to tell people about a lead or a deal.
+type SalesNotice = domain.SalesNotice
+
+// SalesNotifier delivers sales notices; an adapter over notifications.
+type SalesNotifier = domain.SalesNotifier
+
+// What a sales notice is about, and what happened.
+const (
+	NoticeLead         = domain.NoticeLead
+	NoticeDeal         = domain.NoticeDeal
+	NoticeAssigned     = domain.NoticeAssigned
+	NoticeStageChanged = domain.NoticeStageChanged
+)
+
+// WithNotifier lets assignments and deal moves reach the people they concern.
+func (m *Module) WithNotifier(notifier SalesNotifier) *Module {
+	m.service.SetNotifier(notifier)
+	return m
+}
+
 func (m *Module) WithRepReader(reader func(context.Context, int64) ([]Rep, error)) *Module {
 	m.repository.WithRepReader(func(ctx context.Context, businessID int64) ([]domain.Rep, error) {
 		reps, err := reader(ctx, businessID)

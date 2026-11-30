@@ -1,5 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasEffectiveAppAccess, type TenantAppId } from '@voxire/permissions';
+import { useUserStore } from '../../stores/userStore';
 import {
   usePushConfig,
   type Channel,
@@ -61,7 +63,12 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
     SOON_CHANNELS.has(channel) && !(channel === 'push' && push?.enabled);
   const lookup = (eventType: string, channel: Channel) =>
     preferences.find((p) => p.eventType === eventType && p.channel === channel);
-  const shown = NOTIFICATION_APPS.filter((group) => !apps || apps.includes(group.app));
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  // Only apps the person can open; before access is known, every app.
+  const canUse = (app: string) => !access || hasEffectiveAppAccess(access, app as TenantAppId);
+  const shown = NOTIFICATION_APPS.filter(
+    (group) => (!apps || apps.includes(group.app)) && canUse(group.app)
+  );
 
   return (
     <table className="notif-grid">

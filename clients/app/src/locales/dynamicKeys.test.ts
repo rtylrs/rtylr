@@ -6,6 +6,7 @@ import { rawNavItems, menuNavItems, settingsNavItems, routeKeys } from '../shell
 import { CHANNELS, NOTIFICATION_APPS, eventKey } from '../shared/notifications/settings/catalog';
 import { PAUSE_PRESETS, SNOOZE_PRESETS } from '../shared/notifications/when';
 import { SHORTCUTS, VIEWS } from '../features/notifications/views';
+import { KINDS } from '../shared/notifications/present';
 
 /**
  * Keys that are built rather than written, and are therefore invisible to
@@ -72,6 +73,15 @@ const FAMILIES: Record<string, string[]> = {
     `notifications.settings.events.${eventKey(e)}.description`,
   ]),
   notificationChannels: CHANNELS.map((c) => `notifications.settings.channels.${c}`),
+  // NotificationRow: t(`notifications.sentence.${kind}`), with lead and deal
+  // assignments and the no-actor and cleared-date variants.
+  notificationSentences: [
+    ...KINDS,
+    'assignedNoActor',
+    'due_cleared',
+    'lead_assigned',
+    'deal_assigned',
+  ].map((k) => `notifications.sentence.${k}`),
   notificationApps: NOTIFICATION_APPS.map((a) => `appNames.short.${a.app}`),
 
   // Notification settings: quiet-hours days, scope tabs and email modes.

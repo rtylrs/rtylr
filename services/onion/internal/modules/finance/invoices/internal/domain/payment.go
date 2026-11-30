@@ -31,4 +31,6 @@ type PaymentInput struct {
 	Method      string
 	Reference   string
 	Notes       string
+	// RecordedBy is who recorded it; they are not told about their own entry.
+	RecordedBy int64
 }
