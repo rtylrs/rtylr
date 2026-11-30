@@ -10,6 +10,9 @@ var (
 	ErrInvoiceNotDraft      = errors.New("invoice is not in draft status")
 	ErrInvalidInvoiceDate   = errors.New("due date must be on or after issue date")
 	ErrDiscountExceedsTotal = errors.New("discount must not exceed the invoice subtotal")
+	// ErrInvalidInvoiceAmounts wraps amounts, rates or a discount type an
+	// invoice cannot be written with; the message says which.
+	ErrInvalidInvoiceAmounts = errors.New("invalid invoice amounts")
 
 	ErrInvalidInvoiceStatus = errors.New("invoice status is not a known status")
 	// ErrInvoiceStatusNotSettable reports a status-only write aimed at a status

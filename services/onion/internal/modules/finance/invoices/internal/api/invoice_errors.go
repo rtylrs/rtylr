@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/application"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
@@ -23,6 +24,9 @@ func invoiceServiceError(err error, fallbackMessage string) error {
 		return onekiterrors.New(http.StatusBadRequest, "Invoice status is set by recording a payment")
 	case errors.Is(err, domain.ErrInvalidInvoiceDate):
 		return onekiterrors.New(http.StatusBadRequest, domain.ErrInvalidInvoiceDate.Error())
+	case errors.Is(err, domain.ErrInvalidInvoiceAmounts):
+		// The caller sent something the invoice cannot hold; say what.
+		return onekiterrors.New(http.StatusBadRequest, strings.TrimPrefix(err.Error(), domain.ErrInvalidInvoiceAmounts.Error()+": "))
 	case errors.Is(err, domain.ErrDiscountExceedsTotal):
 		return onekiterrors.New(http.StatusBadRequest, domain.ErrDiscountExceedsTotal.Error())
 	case errors.Is(err, domain.ErrInvalidPaymentAmount):

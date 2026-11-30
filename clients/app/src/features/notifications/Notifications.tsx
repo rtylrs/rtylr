@@ -55,7 +55,12 @@ const Notifications: React.FC = () => {
       <div className="portal-management-page notif-ui space-y-4 max-w-3xl">
         <PageHeader
           title={t('common.nav.notifications')}
-          description={t('notifications.summary', { unread: unreadCount, waiting: waitingCount })}
+          // Counts only once the list has loaded, so it never claims zero first.
+          description={
+            data
+              ? t('notifications.summary', { unread: unreadCount, waiting: waitingCount })
+              : undefined
+          }
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <PauseControl />
