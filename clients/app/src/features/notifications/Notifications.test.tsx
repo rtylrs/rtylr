@@ -166,6 +166,20 @@ describe('notification link safety', () => {
 });
 
 describe('Notifications', () => {
+  it('shows no counts until the list has loaded', () => {
+    notificationsData.isLoading = true;
+    const { unmount } = render(<Notifications />);
+    expect(screen.queryByText(/unread/)).not.toBeInTheDocument();
+    unmount();
+
+    setPages([]);
+    notificationsData.isLoading = false;
+    render(<Notifications />);
+    expect(
+      screen.getByText(i18next.t('notifications.summary', { unread: 0, waiting: 0 }))
+    ).toBeInTheDocument();
+  });
+
   it('shows the all-caught-up empty state with a refresh action', () => {
     setPages([]);
     render(<Notifications />);

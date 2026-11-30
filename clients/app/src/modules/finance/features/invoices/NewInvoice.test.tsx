@@ -178,6 +178,9 @@ describe('NewInvoice deep-linked client', () => {
     expect(mocks.createInvoiceMock.mock.calls[0][0]).toMatchObject({
       clientName: 'Acme Corp',
       customerId: '42',
+      // No discount goes out as a fixed discount of zero, which the API accepts.
+      discountType: 'fixed',
+      discountValue: 0,
     });
   });
 

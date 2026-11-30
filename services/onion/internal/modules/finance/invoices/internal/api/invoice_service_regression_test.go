@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -394,4 +395,19 @@ func cleanupInvoiceRegressionID(t *testing.T, db *sql.DB, invoiceID int64) {
 			}
 		}
 	})
+}
+
+// An invoice the money rules reject is the caller's mistake: a 400 that says
+// what is wrong, never a 500. An unknown discount type is one such mistake.
+func TestCreateInvoiceRejectsUnknownDiscountTypeAsBadRequest(t *testing.T) {
+	api, ctx, _ := newInvoiceRegressionAPI(t, 995916)
+	req := invoiceRegressionRequest()
+	req.DiscountType = "none"
+	_, err := api.CreateInvoice(ctx, req)
+	if got := financePermissionStatus(err); got != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d (err = %v)", got, http.StatusBadRequest, err)
+	}
+	if !strings.Contains(err.Error(), "discount_type must be 'fixed' or 'percentage'") {
+		t.Fatalf("error = %v, want the reason", err)
+	}
 }
