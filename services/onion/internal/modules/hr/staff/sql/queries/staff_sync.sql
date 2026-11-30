@@ -27,6 +27,25 @@ INSERT INTO hr_employees
      end_date, address, emergency_contact_name, emergency_contact_phone, notes)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- cross-schema write to hr_core — an employee created from a staff record
+-- starts with the system Employee role, as hr_core's AssignDefaultEmployeeRole
+-- gives every other new employee
+-- name: AssignDefaultEmployeeRoleFromStaff :exec
+INSERT IGNORE INTO hr_employee_roles (owner_id, business_id, employee_id, role_id)
+SELECT e.business_id, e.business_id, e.id, r.id
+FROM hr_employees e
+JOIN hr_roles r ON r.business_id = e.business_id
+WHERE e.business_id = ?
+  AND e.id = ?
+  AND r.name = 'Employee'
+  AND r.is_system = TRUE
+  AND NOT EXISTS (
+      SELECT 1
+      FROM hr_employee_roles er
+      WHERE er.business_id = e.business_id
+        AND er.employee_id = e.id
+  );
+
 -- cross-schema write to hr_core — sync employee fields from staff
 -- name: UpdateEmployeeFromStaff :exec
 UPDATE hr_employees
