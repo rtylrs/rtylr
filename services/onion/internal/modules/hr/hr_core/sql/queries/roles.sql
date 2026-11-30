@@ -43,6 +43,26 @@ WHERE e.business_id = ?
   AND r.name = 'HR Admin'
   AND r.is_system = TRUE;
 
+-- AssignDefaultEmployeeRole gives an employee who holds no HR role the system
+-- Employee role. Role permissions are the only source of HR access, so an
+-- employee without a role is refused even the company directory. An employee
+-- who already holds any role is left as they are.
+-- name: AssignDefaultEmployeeRole :exec
+INSERT IGNORE INTO hr_employee_roles (owner_id, business_id, employee_id, role_id)
+SELECT e.business_id, e.business_id, e.id, r.id
+FROM hr_employees e
+JOIN hr_roles r ON r.business_id = e.business_id
+WHERE e.business_id = ?
+  AND e.id = ?
+  AND r.name = 'Employee'
+  AND r.is_system = TRUE
+  AND NOT EXISTS (
+      SELECT 1
+      FROM hr_employee_roles er
+      WHERE er.business_id = e.business_id
+        AND er.employee_id = e.id
+  );
+
 -- name: GetEmployeeRoles :many
 SELECT r.id, r.owner_id, r.business_id, r.name, r.description, r.permissions, r.is_system, r.created_at, r.updated_at
 FROM hr_roles r
