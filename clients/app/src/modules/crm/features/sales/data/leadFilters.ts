@@ -39,6 +39,21 @@ export const DEFAULT_LEAD_FILTERS: LeadListFilters = {
 };
 
 /**
+ * The list a notification about an import opens: the reader's working leads
+ * from that import, with every other filter cleared. Null when the link names
+ * no import.
+ */
+export function importFilters(search: string, userId?: number): LeadListFilters | null {
+  const importId = new URLSearchParams(search).get('import') ?? '';
+  if (!/^[1-9][0-9]*$/.test(importId)) return null;
+  return {
+    ...DEFAULT_LEAD_FILTERS,
+    importId,
+    reps: userId ? [String(userId)] : [],
+  };
+}
+
+/**
  * The popover's filter groups, each with the fields it owns. A range or a
  * pair of dates counts once.
  */

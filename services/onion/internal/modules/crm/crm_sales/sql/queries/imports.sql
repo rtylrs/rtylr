@@ -18,3 +18,12 @@ WHERE id = ? AND business_id = ?;
 
 -- name: SetImportBatchStatus :exec
 UPDATE crm_import_batches SET status = ?, completed_at = ? WHERE id = ? AND business_id = ?;
+
+-- name: CountBatchLeadsByRep :many
+-- How many of an import's leads each rep was given, for the import's summary.
+SELECT assigned_to, COUNT(*) AS leads
+FROM crm_leads
+WHERE business_id = ? AND import_batch_id = ? AND assigned_to IS NOT NULL
+GROUP BY assigned_to
+ORDER BY assigned_to
+LIMIT 500;

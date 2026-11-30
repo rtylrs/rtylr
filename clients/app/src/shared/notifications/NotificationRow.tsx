@@ -10,6 +10,8 @@ import {
   CalendarClock,
   CalendarPlus,
   CalendarX,
+  FileInput,
+  Inbox,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -45,6 +47,8 @@ const KIND_ICON: Record<
   rejected: { icon: CalendarX, color: '#d93d42' },
   overdue: { icon: AlertCircle, color: '#c2410c' },
   payment_received: { icon: Wallet, color: '#16a34a' },
+  imported: { icon: FileInput, color: '#2b6cb0' },
+  captured: { icon: Inbox, color: '#2b6cb0' },
   other: { icon: Bell, color: 'var(--dash-text-dim)' },
 };
 
@@ -155,14 +159,20 @@ function Sentence({ notification }: { notification: Notification }) {
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
   const key = sentenceKey(notification, kind, day);
-  // The third value: a status, a keyword, who has it now, a date or an amount.
+  // The third value: a status, a keyword, who has it now, a date, an amount,
+  // how many leads or where one came from.
   let status = day ?? '';
   if (kind === 'status_changed') {
     status = t(`notifications.status.${notification.body}`, { defaultValue: notification.body });
   } else if (kind === 'keyword') {
     status = notification.title;
-  } else if (kind === 'reassigned' || kind === 'stage_changed') {
+  } else if (kind === 'reassigned' || kind === 'stage_changed' || kind === 'captured') {
     status = notification.body;
+  } else if (kind === 'imported') {
+    const count = Number(notification.body);
+    status = Number.isFinite(count)
+      ? new Intl.NumberFormat(numberingLocale(i18n.language)).format(count)
+      : notification.body;
   } else if (kind === 'requested' || kind === 'approved' || kind === 'rejected') {
     const days = firstLine(notification.body);
     status = dayRange(days, i18n.language) ?? days;

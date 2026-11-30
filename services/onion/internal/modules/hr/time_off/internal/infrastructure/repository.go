@@ -157,6 +157,28 @@ func (r *Repository) ApproveTimeOffRequest(ctx context.Context, businessID int64
 	return nil
 }
 
+// TimeOffNoticeRef reads what a notification says about a request.
+func (r *Repository) TimeOffNoticeRef(ctx context.Context, businessID, id int64) (domain.TimeOffRef, error) {
+	row, err := r.queries.GetTimeOffNoticeRef(ctx, sqlc.GetTimeOffNoticeRefParams{ID: id, BusinessID: businessID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.TimeOffRef{}, domain.ErrTimeOffNotPending
+	}
+	if err != nil {
+		return domain.TimeOffRef{}, err
+	}
+	ref := domain.TimeOffRef{
+		ID:        row.ID,
+		Type:      string(row.Type),
+		StartDate: row.StartDate.Format("2006-01-02"),
+		EndDate:   row.EndDate.Format("2006-01-02"),
+		Reason:    row.Reason.String,
+	}
+	if row.StaffUserID.Valid {
+		ref.StaffUserID = row.StaffUserID.Int64
+	}
+	return ref, nil
+}
+
 func parseDate(s string) time.Time {
 	if parsed, err := time.Parse("2006-01-02", s); err == nil {
 		return parsed

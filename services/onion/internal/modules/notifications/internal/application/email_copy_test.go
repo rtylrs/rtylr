@@ -54,6 +54,11 @@ func TestBusinessAppSentences(t *testing.T) {
 		{"ar", "crm.deal.assigned", "", "Cedar Café", "صفقة مسندة إليك من Rana: Cedar Café"},
 		{"en", "crm.deal.stage_changed", "Proposal", "Cedar Café", "Rana moved Cedar Café to Proposal"},
 		{"fr", "crm.lead.assigned", "", "Cedar Café", "Rana vous a confié le prospect Cedar Café"},
+		{"en", "crm.lead.imported", "37", "leads.csv", "Rana imported leads for you from leads.csv: 37"},
+		{"ar", "crm.lead.imported", "37", "leads.csv", "عملاء محتملون مستوردون لك من leads.csv بواسطة Rana: 37"},
+		{"fr", "crm.lead.imported", "37", "leads.csv", "Rana a importé des prospects pour vous depuis leads.csv : 37"},
+		{"en", "crm.lead.captured", "Website", "Cedar Café", "New lead from Website: Cedar Café"},
+		{"ar", "crm.lead.captured", "Website", "Cedar Café", "عميل محتمل جديد من Website: Cedar Café"},
 	}
 	for _, tc := range cases {
 		_, plain := copyFor(tc.lang).sentence(tc.eventType, "Title", tc.body, 7, "Rana", tc.subject)

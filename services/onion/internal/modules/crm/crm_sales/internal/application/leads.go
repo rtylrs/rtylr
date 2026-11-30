@@ -65,6 +65,7 @@ func (s *Service) UpdateLead(ctx context.Context, businessID, actorID, id int64,
 	if err != nil {
 		return domain.Lead{}, err
 	}
+	s.taken(ctx, businessID, lead.ID, previous, assignee(lead.AssignedTo))
 	s.handOver(ctx, businessID, actorID, domain.NoticeLead, lead.ID, lead.DisplayName(), "", previous, assignee(lead.AssignedTo))
 	if s.notifier != nil && !lead.Status.IsWorking() {
 		// A lead no longer being worked asks nothing more of anyone.
@@ -119,6 +120,7 @@ func (s *Service) UpdateLeads(ctx context.Context, businessID, actorID int64, up
 		if previous == next {
 			continue
 		}
+		s.taken(ctx, businessID, lead.ID, previous, next)
 		if sent == maxBulkAssignNotices {
 			// The rest are still cleared for whoever had them.
 			next = 0

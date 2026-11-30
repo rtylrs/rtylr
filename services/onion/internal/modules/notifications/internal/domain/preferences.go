@@ -76,6 +76,8 @@ var Catalog = []CatalogEvent{
 	{Type: "finance.invoice.payment_received", App: "finance", Defaults: defaults(true, false, false)},
 
 	{Type: "crm.lead.assigned", App: "crm", Defaults: defaults(true, true, true)},
+	{Type: "crm.lead.imported", App: "crm", Defaults: defaults(true, true, false)},
+	{Type: "crm.lead.captured", App: "crm", Defaults: defaults(true, true, false)},
 	{Type: "crm.deal.assigned", App: "crm", Defaults: defaults(true, true, true)},
 	{Type: "crm.deal.stage_changed", App: "crm", Defaults: defaults(true, false, false)},
 }

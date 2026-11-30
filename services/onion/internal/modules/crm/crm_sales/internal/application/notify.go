@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/voxire/onion/internal/modules/crm/crm_sales/internal/domain"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -47,6 +48,14 @@ func (s *Service) handOver(ctx context.Context, businessID, actorID int64, subje
 	})
 }
 
+// taken clears the call to take a lead that waited for an owner, once it
+// has one.
+func (s *Service) taken(ctx context.Context, businessID, leadID, previous, next int64) {
+	if s.notifier != nil && previous == 0 && next > 0 {
+		s.resolve(ctx, businessID, domain.NoticeLead, leadID, 0)
+	}
+}
+
 // announceDealMove tells the deal's owner someone else moved it, and clears
 // the assignment once the deal is won or lost.
 func (s *Service) announceDealMove(ctx context.Context, businessID, actorID int64, deal domain.Deal, stage domain.Stage) {
@@ -70,6 +79,62 @@ func (s *Service) announceDealMove(ctx context.Context, businessID, actorID int6
 		Context:    s.pipelineName(ctx, businessID, deal.PipelineID),
 		Detail:     stage.Name,
 		Recipients: []int64{owner},
+	})
+}
+
+// announceImport tells each rep how many of a finished import's leads are
+// theirs, in one notice per rep. Finishing the same import again repeats the
+// same notices, which the notifications drop as duplicates.
+func (s *Service) announceImport(ctx context.Context, businessID int64, batch domain.ImportBatch) {
+	if s.notifier == nil || batch.ID <= 0 || batch.Status != "completed" {
+		return
+	}
+	counts, err := s.repo.ImportLeadsByRep(ctx, businessID, batch.ID)
+	if err != nil {
+		logger.Ctx(ctx).Error("crm sales: failed to count an import's leads", logger.Any("import_id", batch.ID), logger.Error(err))
+		return
+	}
+	for _, c := range counts {
+		if c.RepID == batch.CreatedBy {
+			continue
+		}
+		s.notify(ctx, domain.SalesNotice{
+			BusinessID: businessID,
+			ActorID:    batch.CreatedBy,
+			Subject:    domain.NoticeLead,
+			Event:      domain.NoticeImported,
+			ID:         batch.ID,
+			Title:      batch.FileName,
+			Detail:     strconv.Itoa(c.Leads),
+			Recipients: []int64{c.RepID},
+		})
+	}
+}
+
+// AnnounceCapturedLead asks the people who hand out leads to take or assign
+// one that arrived from outside with nobody on it. It clears once someone
+// has the lead or it is closed.
+func (s *Service) AnnounceCapturedLead(ctx context.Context, businessID int64, lead domain.Lead) {
+	if s.notifier == nil || lead.ID <= 0 || lead.AssignedTo != nil {
+		return
+	}
+	managers, err := s.notifier.Managers(ctx, businessID)
+	if err != nil {
+		logger.Ctx(ctx).Error("crm sales: failed to find who hands out leads", logger.Any("business_id", businessID), logger.Error(err))
+		return
+	}
+	if len(managers) == 0 {
+		return
+	}
+	s.notify(ctx, domain.SalesNotice{
+		BusinessID:  businessID,
+		Subject:     domain.NoticeLead,
+		Event:       domain.NoticeCaptured,
+		ID:          lead.ID,
+		Title:       lead.DisplayName(),
+		Detail:      lead.Source,
+		NeedsAction: true,
+		Recipients:  managers,
 	})
 }
 

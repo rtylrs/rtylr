@@ -30,7 +30,13 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
   {
     app: 'crm',
     color: '#2b6cb0',
-    events: ['crm.lead.assigned', 'crm.deal.assigned', 'crm.deal.stage_changed'],
+    events: [
+      'crm.lead.assigned',
+      'crm.lead.imported',
+      'crm.lead.captured',
+      'crm.deal.assigned',
+      'crm.deal.stage_changed',
+    ],
   },
 ];
 

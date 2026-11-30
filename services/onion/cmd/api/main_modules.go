@@ -97,6 +97,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/reviews"
 	"github.com/voxire/onion/internal/modules/hr/staff"
 	"github.com/voxire/onion/internal/modules/hr/time_off"
+	timeoffadapters "github.com/voxire/onion/internal/modules/hr/time_off/adapters"
 	"github.com/voxire/onion/internal/modules/hr/timesheets"
 	"github.com/voxire/onion/internal/modules/hr/training"
 	hubmenu "github.com/voxire/onion/internal/modules/hub_menu"
@@ -243,6 +244,8 @@ func initializeModules(ctx context.Context) *apiModules {
 		WithPushFromEnv(ctx)
 	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
 	hrLeaveModule.SetNotifier(leaveadapters.NewLeaveNotifier(notificationsModule))
+	timeOffModule := time_off.NewModule(ctx, dbclient.Pool())
+	timeOffModule.SetNotifier(timeoffadapters.NewTimeOffNotifier(notificationsModule))
 	workspacesModule.SetTargeting(workspaceadapters.NewTargeting(notificationsModule, notificationScopes))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
@@ -695,7 +698,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Tax:                   taxModule,
 		Team:                  teamModule,
 		Templates:             templates.NewModule(ctx, dbclient.Pool()),
-		TimeOff:               time_off.NewModule(ctx, dbclient.Pool()),
+		TimeOff:               timeOffModule,
 		Timesheets:            timesheets.NewModule(ctx, dbclient.Pool()),
 		Training:              training.NewModule(ctx, dbclient.Pool()),
 		User:                  userModule,
