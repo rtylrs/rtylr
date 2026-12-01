@@ -99,6 +99,12 @@
     "emptyWaiting": "Aucune commande en attente.",
     "emptyReady": "Aucune commande prête.",
     "acknowledged": "Le client arrive",
+    "notAnswering": "Pas de réponse. Appelez {{label}}",
+    "reach": {
+      "page": "Page ouverte",
+      "push": "Alertes écran verrouillé",
+      "none": "Téléphone injoignable"
+    },
     "markReady": "Prête",
     "remind": "Rappeler",
     "undo": "Annuler",
