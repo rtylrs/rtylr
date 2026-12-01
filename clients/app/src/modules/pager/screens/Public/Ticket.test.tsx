@@ -38,6 +38,13 @@ vi.mock('../../shared/lib/pushAlerts', async (importOriginal) => {
   };
 });
 
+const keepAlive = vi.hoisted(() => ({
+  keepAliveWanted: vi.fn(() => false),
+  startKeepAlive: vi.fn(),
+  stopKeepAlive: vi.fn(),
+}));
+vi.mock('../../../../shared/alarm/keepAlive', () => keepAlive);
+
 // The real alarm, with only the browser's audio, vibration and wake lock
 // faked, so what the screen shows and what the phone would do stay in step.
 vi.mock('../../../../shared/alarm/readyAlarm', async () => {
@@ -102,6 +109,9 @@ beforeEach(async () => {
   push.follow.mockReset().mockResolvedValue(true);
   api.getPublicTicket.mockReset();
   api.acknowledgeTicket.mockReset().mockResolvedValue({});
+  keepAlive.keepAliveWanted.mockReset().mockReturnValue(false);
+  keepAlive.startKeepAlive.mockReset();
+  keepAlive.stopKeepAlive.mockReset();
 });
 
 afterEach(() => {
@@ -605,6 +615,32 @@ describe('pager ticket page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'I have it' }));
     await waitFor(() => expect(push.closeLocal).toHaveBeenCalledWith('tok-1'));
+  });
+
+  it('keeps the page running from the alert tap when the lock-screen test is on', async () => {
+    keepAlive.keepAliveWanted.mockReturnValue(true);
+    push.key = 'vapid';
+    push.perm = 'default';
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    fireEvent.click(await screen.findByRole('button', { name: "Notify me when it's ready" }));
+    expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Cafe');
+
+    api.getPublicTicket.mockResolvedValue({ ...waiting, status: 'collected' });
+    await nextPoll();
+    await waitFor(() => expect(keepAlive.stopKeepAlive).toHaveBeenCalled());
+  });
+
+  it('leaves the page alone when the lock-screen test is off', async () => {
+    push.key = 'vapid';
+    push.perm = 'default';
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    fireEvent.click(await screen.findByRole('button', { name: "Notify me when it's ready" }));
+    expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Lock-screen test mode is on/)).not.toBeInTheDocument();
   });
 
   it('shows the Open in Chrome helper when opened inside an Android QR WebView', async () => {
