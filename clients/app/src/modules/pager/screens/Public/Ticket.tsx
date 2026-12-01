@@ -33,7 +33,12 @@ import { useDynamicManifest } from '../../shared/lib/pwaManifest';
 import { forgetScanByToken, rememberedSlugForToken } from '../../shared/lib/scanSession';
 import { ticketAlarmState } from '../../shared/lib/ticketAlarm';
 import { createTicketPoller, isOpenStatus, type TicketPoller } from '../../shared/lib/ticketPoller';
-import { keepAliveWanted, startKeepAlive, stopKeepAlive } from '../../../../shared/alarm/keepAlive';
+import {
+  keepAliveRunning,
+  keepAliveWanted,
+  startKeepAlive,
+  stopKeepAlive,
+} from '../../../../shared/alarm/keepAlive';
 import {
   RINGTONES,
   type RingtoneId,
@@ -87,6 +92,8 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   const [keepAlive] = useState(
     () => !sandbox && typeof window !== 'undefined' && keepAliveWanted(window.location.search)
   );
+  // The scan page's tap usually started it already; this page only needs one after a reload.
+  const [keepAliveOn, setKeepAliveOn] = useState(() => keepAliveRunning());
 
   const [ticket, setTicket] = useState<GetPublicTicketResponse | null>(null);
   const [notFound, setNotFound] = useState(token === '');
@@ -157,11 +164,20 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     if (sandbox || !open || alarm.unlocked || typeof document === 'undefined') return undefined;
     const onFirstTap = (): void => {
       readyAlarm.unlock();
-      if (keepAlive) startKeepAlive(keepAliveTitle);
     };
     document.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
     return () => document.removeEventListener('pointerdown', onFirstTap);
-  }, [sandbox, open, alarm.unlocked, keepAlive, keepAliveTitle]);
+  }, [sandbox, open, alarm.unlocked]);
+
+  useEffect(() => {
+    if (!keepAlive || !open || keepAliveOn || typeof document === 'undefined') return undefined;
+    const onTap = (): void => {
+      startKeepAlive(keepAliveTitle);
+      setKeepAliveOn(keepAliveRunning());
+    };
+    document.addEventListener('pointerdown', onTap, { once: true, passive: true });
+    return () => document.removeEventListener('pointerdown', onTap);
+  }, [keepAlive, open, keepAliveOn, keepAliveTitle]);
 
   // Fire a local Service Worker notification once per ready/remind ring so
   // Android Chrome vibrates through the OS notification motor even while open
@@ -210,7 +226,9 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     }
   }, [sandbox, ticketFinished, token]);
   useEffect(() => {
-    if (notFound || ticketFinished) stopKeepAlive();
+    if (!notFound && !ticketFinished) return;
+    stopKeepAlive();
+    setKeepAliveOn(false);
   }, [notFound, ticketFinished]);
   useEffect(() => () => stopKeepAlive(), []);
   useEffect(() => {
@@ -555,7 +573,6 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
               onClick={() => {
                 readyAlarm.unlock();
                 readyAlarm.blip();
-                if (keepAlive) startKeepAlive(keepAliveTitle);
                 if (pushKey) askPushPermission(pushKey);
                 const pending =
                   !sandbox && typeof askPushPermissionNow === 'function'
@@ -630,9 +647,9 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
           </p>
         )}
 
-        {keepAlive && status === 'waiting' && alarm.unlocked && (
+        {keepAlive && status === 'waiting' && (
           <p className="pager-subtle-note" role="note">
-            {t('pager.ticket.keepAliveOn')}
+            {t(keepAliveOn ? 'pager.ticket.keepAliveOn' : 'pager.ticket.keepAliveTap')}
           </p>
         )}
 

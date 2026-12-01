@@ -42,6 +42,7 @@ vi.mock('../../shared/lib/pushAlerts', async (importOriginal) => {
 
 const keepAlive = vi.hoisted(() => ({
   keepAliveWanted: vi.fn(() => false),
+  keepAliveRunning: vi.fn(() => false),
   startKeepAlive: vi.fn(),
   stopKeepAlive: vi.fn(),
 }));
@@ -112,6 +113,7 @@ beforeEach(async () => {
   api.getPublicTicket.mockReset();
   api.acknowledgeTicket.mockReset().mockResolvedValue({});
   keepAlive.keepAliveWanted.mockReset().mockReturnValue(false);
+  keepAlive.keepAliveRunning.mockReset().mockReturnValue(false);
   keepAlive.startKeepAlive.mockReset();
   keepAlive.stopKeepAlive.mockReset();
 });
@@ -657,19 +659,33 @@ describe('pager ticket page', () => {
     }
   });
 
-  it('keeps the page running from the alert tap when the lock-screen test is on', async () => {
+  it('starts the lock-screen test on the first tap after a reload and stops it once collected', async () => {
     keepAlive.keepAliveWanted.mockReturnValue(true);
-    push.key = 'vapid';
-    push.perm = 'default';
     api.getPublicTicket.mockResolvedValue(waiting);
     render(<Ticket />);
 
-    fireEvent.click(await screen.findByRole('button', { name: "Notify me when it's ready" }));
+    expect(await screen.findByText(/Tap anywhere on this page to start it/)).toBeInTheDocument();
+    keepAlive.startKeepAlive.mockImplementation(() =>
+      keepAlive.keepAliveRunning.mockReturnValue(true)
+    );
+    fireEvent.pointerDown(document.body);
     expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Cafe');
+    expect(await screen.findByText(/Lock-screen test mode is on/)).toBeInTheDocument();
 
     api.getPublicTicket.mockResolvedValue({ ...waiting, status: 'collected' });
     await nextPoll();
     await waitFor(() => expect(keepAlive.stopKeepAlive).toHaveBeenCalled());
+  });
+
+  it('says the test is on without another tap when the scan page started it', async () => {
+    keepAlive.keepAliveWanted.mockReturnValue(true);
+    keepAlive.keepAliveRunning.mockReturnValue(true);
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    expect(await screen.findByText(/Lock-screen test mode is on/)).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
   });
 
   it('leaves the page alone when the lock-screen test is off', async () => {
@@ -679,8 +695,9 @@ describe('pager ticket page', () => {
     render(<Ticket />);
 
     fireEvent.click(await screen.findByRole('button', { name: "Notify me when it's ready" }));
+    fireEvent.pointerDown(document.body);
     expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Lock-screen test mode is on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lock-screen test mode/)).not.toBeInTheDocument();
   });
 
   it('shows the Open in Chrome helper when opened inside an Android QR WebView', async () => {
