@@ -530,6 +530,13 @@
   gap: 12px;
 }
 
+.pager-test-alert {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .pager-center {
   flex: 1;
   display: flex;

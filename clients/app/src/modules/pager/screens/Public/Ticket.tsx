@@ -4,7 +4,8 @@ import { useParams } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import type { GetPublicTicketResponse } from '@voxire/voxie/pager/v1/types';
-import { BellRing, Check, ExternalLink, Lock, SearchX, Share, Star } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Lock, SearchX, Share, Star, Volume2 } from 'lucide-react';
+import { VIBRATION_PATTERN } from '../../../../shared/alarm/alarm';
 import { readyAlarm } from '../../../../shared/alarm/readyAlarm';
 import { useAlarm } from '../../../../shared/alarm/useAlarm';
 import { pagerTicketPath } from '../../pagerPaths';
@@ -20,9 +21,11 @@ import {
   askPushPermissionNow,
   closeTicketNotification,
   followTicketByPush,
+  iosInAppBrowser,
   iosTabWithoutPush,
   notificationPermission,
   openInChromeUrl,
+  openInSafariUrl,
   showTicketNotification,
   usePushKey,
 } from '../../shared/lib/pushAlerts';
@@ -43,6 +46,8 @@ import {
 // Shorter than the client's default so one stuck request on a weak signal
 // cannot hold up the polls behind it for half a minute.
 const POLL_TIMEOUT_MS = 10_000;
+// The test notification goes before the real one can be confused with it.
+const TEST_NOTIFICATION_MS = 6_000;
 
 const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Element => {
   const { t, i18n } = useTranslation('pager');
@@ -61,6 +66,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   );
   const chromeIntentUrl =
     isAndroidWebView && typeof openInChromeUrl === 'function' ? openInChromeUrl() : null;
+  const [isIosInApp] = useState(
+    () => !sandbox && typeof iosInAppBrowser === 'function' && iosInAppBrowser()
+  );
+  const safariUrl = isIosInApp && typeof openInSafariUrl === 'function' ? openInSafariUrl() : null;
+  // The customer heard (or felt) the test alert; shows what to check if not.
+  const [alertTested, setAlertTested] = useState(false);
   const alarm = useAlarm(readyAlarm);
   const pushKey = usePushKey();
   // Bumped by the "alert me" tap so a permission granted there subscribes.
@@ -106,6 +117,9 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
       clearTimeout(patience);
     };
   }, [token, publicPagerClient]);
+
+  const statusRef = useRef(ticket?.status);
+  statusRef.current = ticket?.status;
 
   const label = ticket?.label ?? '';
   // A name reads "Sara, your order is ready"; a number "Order 42 is ready".
@@ -287,6 +301,35 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     }
   };
 
+  // Rings and vibrates once now, through the same sound the order will use and,
+  // where notifications are on, through the lock-screen notification too.
+  const testAlert = (): void => {
+    readyAlarm.unlock();
+    previewRingtone(ringtone);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(VIBRATION_PATTERN);
+    }
+    if (
+      !sandbox &&
+      token &&
+      notifPerm === 'granted' &&
+      typeof showTicketNotification === 'function'
+    ) {
+      void showTicketNotification({
+        token,
+        title: t('pager.ticket.testNotificationTitle'),
+        body: t('pager.ticket.testNotificationBody', { venue: venueName }),
+      });
+      if (typeof closeTicketNotification === 'function') {
+        setTimeout(() => {
+          // By now it may be the real one: same tag.
+          if (statusRef.current !== 'ready') void closeTicketNotification(token);
+        }, TEST_NOTIFICATION_MS);
+      }
+    }
+    setAlertTested(true);
+  };
+
   const needsPushPrompt = !sandbox && Boolean(pushKey) && notifPerm === 'default';
   const showNotifyPanel =
     isOpenStatus(status) && !acknowledged && (!alarm.unlocked || needsPushPrompt);
@@ -458,7 +501,23 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
           </div>
         )}
 
-        {status === 'waiting' && iosTab && (
+        {status === 'waiting' && isIosInApp && (
+          <div className="pager-warning" role="note">
+            <p className="pager-warning-title">
+              <ExternalLink size={16} strokeWidth={2.4} aria-hidden="true" />
+              {t('pager.ticket.iosInAppTitle')}
+            </p>
+            <p className="pager-warning-text">{t('pager.ticket.iosInAppBody')}</p>
+            {safariUrl && (
+              <a href={safariUrl} className="pager-warning-cta">
+                <ExternalLink size={15} strokeWidth={2.4} aria-hidden="true" />
+                <span>{t('pager.ticket.openInSafari')}</span>
+              </a>
+            )}
+          </div>
+        )}
+
+        {status === 'waiting' && iosTab && !isIosInApp && (
           <div className="pager-warning" role="note">
             <p className="pager-warning-title">
               <Lock size={16} strokeWidth={2.4} aria-hidden="true" />
@@ -532,6 +591,24 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {status === 'waiting' && alarm.unlocked && (
+          <div className="pager-test-alert">
+            <button
+              type="button"
+              className="pager-button pager-button--secondary"
+              onClick={testAlert}
+            >
+              <Volume2 size={17} strokeWidth={2.3} aria-hidden="true" />
+              <span>{t('pager.ticket.testAlert')}</span>
+            </button>
+            {alertTested && (
+              <p className="pager-subtle-note" role="status">
+                {t(iosTab || isIosInApp ? 'pager.ticket.testDoneIphone' : 'pager.ticket.testDone')}
+              </p>
+            )}
           </div>
         )}
 
