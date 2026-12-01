@@ -79,6 +79,33 @@ export function openInChromeUrl(href?: string): string | null {
   }
 }
 
+/**
+ * A social app's browser on an iPhone (Instagram, Facebook, TikTok, Snapchat,
+ * LinkedIn, Line, the Google app). It has no Web Push, no Add to Home Screen,
+ * and it may pause the page as soon as the app goes to the background.
+ */
+export function iosInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const agent = navigator.userAgent;
+  if (!/iPhone|iPad|iPod/.test(agent)) return false;
+  return /FBAN|FBAV|Instagram|Snapchat|musical_ly|BytedanceWebview|TikTok|LinkedInApp|Line\/|GSA\//.test(
+    agent
+  );
+}
+
+/** The x-safari- link iOS 17+ hands from an in-app browser to Safari. */
+export function openInSafariUrl(href?: string): string | null {
+  const target = href ?? (typeof window !== 'undefined' ? window.location.href : '');
+  if (!target) return null;
+  try {
+    const parsed = new URL(target);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return `x-safari-${parsed.href}`;
+  } catch {
+    return null;
+  }
+}
+
 let pushKey: Promise<string> | null = null;
 
 /** The server's VAPID key, fetched once per document; empty while push is off. */
