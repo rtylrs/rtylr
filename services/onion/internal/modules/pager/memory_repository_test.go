@@ -267,6 +267,12 @@ func (r *memoryRepository) Acknowledge(_ context.Context, businessID, id int64, 
 	})
 }
 
+func (r *memoryRepository) TouchPhoneSeen(_ context.Context, businessID, id int64, at time.Time) error {
+	return r.update(businessID, id, func(*domain.Ticket) bool { return true }, func(t *domain.Ticket) {
+		t.PhoneSeenAt = at
+	})
+}
+
 // openIn matches a ticket that is still open and in one of statuses.
 func openIn(openSince time.Time, statuses ...string) func(*domain.Ticket) bool {
 	return func(t *domain.Ticket) bool {

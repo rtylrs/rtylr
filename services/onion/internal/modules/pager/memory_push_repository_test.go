@@ -2,6 +2,7 @@ package pager
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pager/internal/domain"
@@ -75,4 +76,16 @@ func (r *memoryRepository) deletePushes(match func(pushRow) bool) {
 		}
 	}
 	r.pushes = kept
+}
+
+func (r *memoryRepository) PushTicketIDs(_ context.Context, businessID int64, openSince time.Time) ([]int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var ids []int64
+	for _, row := range r.pushes {
+		if row.sub.BusinessID == businessID && !row.createdAt.Before(openSince) && !slices.Contains(ids, row.sub.TicketID) {
+			ids = append(ids, row.sub.TicketID)
+		}
+	}
+	return ids, nil
 }
