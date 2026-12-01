@@ -86,6 +86,7 @@ func configurePush(ctx context.Context, service *application.Service) {
 		return
 	}
 	service.EnablePush(sender, nil)
+	service.RepeatReady(domain.ReadyRepeatEvery, domain.ReadyRepeats, nil)
 }
 
 // RegisterAPI serves pager.v1. The public routes carry an @meta("rate_limit")

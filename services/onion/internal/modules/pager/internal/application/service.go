@@ -96,6 +96,8 @@ type Service struct {
 	// push is nil while lock-screen notifications are off.
 	push    PushSender
 	runPush func(func())
+	// repeat is nil while ready pushes are sent once.
+	repeat *readyRepeat
 
 	// onEnabled runs when a business transitions its pager from off to on.
 	onEnabled func(ctx context.Context, businessID int64)
