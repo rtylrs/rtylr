@@ -1416,6 +1416,35 @@
   background: #f2fbf5;
 }
 
+.pager-board-tile--unanswered {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: #fef2f2;
+}
+
+.pager-board-tile-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.pager-board-tile-reach {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: -4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dash-text-dim, #5b6b62);
+}
+
+.pager-board-tile-reach--none {
+  color: #b45309;
+}
+
 .pager-board-tile-top {
   display: flex;
   align-items: baseline;

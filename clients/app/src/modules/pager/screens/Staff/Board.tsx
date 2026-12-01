@@ -14,8 +14,13 @@ import {
   BarChart3,
   BellRing,
   Check,
+  type LucideIcon,
+  Megaphone,
   MonitorSmartphone,
   Play,
+  Smartphone,
+  SmartphoneNfc,
+  WifiOff,
   Printer,
   QrCode,
   RotateCcw,
@@ -33,6 +38,7 @@ import {
   useStaffPagerClient,
 } from '../../shared/lib/pagerClients';
 import { RINGTONES, asRingtone, previewRingtone } from '../../shared/lib/ringtones';
+import { type PhoneReach, notAnswering, phoneReach } from '../../shared/lib/phoneReach';
 import { normaliseTicketNumber } from '../../shared/lib/ticketNumber';
 import { TICKET_POLL_INTERVAL_MS, isStaleAnswer } from '../../shared/lib/ticketPoller';
 import { usePagerVenue } from '../../shared/lib/usePagerVenue';
@@ -48,6 +54,11 @@ type QueueTab = 'new' | 'waiting' | 'ready';
 // Minutes a venue or cashier can pick for the ready-time estimate; 0 is none.
 const PREP_OPTIONS = [0, 3, 5, 8, 10, 15, 20, 30] as const;
 const QUICK_PREP_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
+const REACH_ICON: Record<PhoneReach, LucideIcon> = {
+  page: Smartphone,
+  push: SmartphoneNfc,
+  none: WifiOff,
+};
 
 type BoardError =
   | 'invalidLabel'
@@ -482,10 +493,19 @@ const Board = (): React.JSX.Element => {
     const isBusy = busyId === ticket.id;
     const left =
       kind === 'waiting' ? minutesUntil(ticket.expectedReadyAt, tickets.data?.serverTime) : null;
+    const reach = phoneReach(ticket, tickets.data?.serverTime);
+    const unanswered = notAnswering(ticket, tickets.data?.serverTime);
+    const ReachIcon = REACH_ICON[reach];
     return (
       <li
         key={ticket.id}
-        className={`pager-board-tile ${kind === 'ready' ? 'pager-board-tile--ready' : ''}`}
+        className={[
+          'pager-board-tile',
+          kind === 'ready' ? 'pager-board-tile--ready' : '',
+          unanswered ? 'pager-board-tile--unanswered' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         <div className="pager-board-tile-top">
           <div className="pager-board-tile-id">
@@ -506,6 +526,18 @@ const Board = (): React.JSX.Element => {
             {minutes < 1 ? t('pager.board.waitNow') : t('pager.board.waitAgo', { count: minutes })}
           </span>
         </div>
+
+        {unanswered && (
+          <p className="pager-board-tile-alert" role="status">
+            <Megaphone size={14} aria-hidden="true" />
+            <span>{t('pager.board.notAnswering', { label: ticket.label ?? '' })}</span>
+          </p>
+        )}
+
+        <p className={`pager-board-tile-reach pager-board-tile-reach--${reach}`}>
+          <ReachIcon size={13} aria-hidden="true" />
+          <span>{t(`pager.board.reach.${reach}`)}</span>
+        </p>
 
         {(ticket.acknowledgedAt || left !== null) && (
           <div className="pager-board-tile-meta">
