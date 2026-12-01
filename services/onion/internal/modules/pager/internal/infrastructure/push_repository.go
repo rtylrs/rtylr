@@ -75,3 +75,12 @@ func (r *Repository) DeleteTicketPushSubscriptions(ctx context.Context, business
 func (r *Repository) DeleteStalePushSubscriptions(ctx context.Context, openSince time.Time) error {
 	return r.queries.DeleteStalePushSubscriptions(ctx, openSince)
 }
+
+// PushTicketIDs lists the business's open tickets that a browser follows by
+// push.
+func (r *Repository) PushTicketIDs(ctx context.Context, businessID int64, openSince time.Time) ([]int64, error) {
+	return r.queries.ListPushTicketIDs(ctx, sqlc.ListPushTicketIDsParams{
+		BusinessID: businessID,
+		OpenSince:  openSince,
+	})
+}

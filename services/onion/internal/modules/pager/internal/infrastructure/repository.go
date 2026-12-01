@@ -327,7 +327,16 @@ func ticketFromRow(row sqlc.GetTicketRow) domain.Ticket {
 		RemindedAt:      row.RemindedAt.Time,
 		AcknowledgedAt:  row.AcknowledgedAt.Time,
 		ExpectedReadyAt: row.ExpectedReadyAt.Time,
+		PhoneSeenAt:     row.PhoneSeenAt.Time,
 	}
+}
+
+func (r *Repository) TouchPhoneSeen(ctx context.Context, businessID, id int64, at time.Time) error {
+	return r.queries.TouchPhoneSeen(ctx, sqlc.TouchPhoneSeenParams{
+		PhoneSeenAt: sql.NullTime{Time: at, Valid: true},
+		ID:          id,
+		BusinessID:  businessID,
+	})
 }
 
 // nullTime stores a zero time as NULL.

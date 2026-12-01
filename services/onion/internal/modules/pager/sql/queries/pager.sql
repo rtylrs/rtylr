@@ -73,7 +73,7 @@ WHERE business_id = ? AND open_number = ? AND created_at < sqlc.arg(open_since);
 
 -- name: ListOpenTickets :many
 SELECT id, business_id, label, label_kind, match_code, match_word, match_number, status, public_token,
-       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at
+       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at, phone_seen_at
 FROM pager_tickets
 WHERE business_id = ? AND status IN ('waiting', 'ready') AND created_at >= sqlc.arg(open_since)
   AND (label_kind IS NOT NULL OR created_at >= sqlc.arg(unlabelled_since))
@@ -81,13 +81,13 @@ ORDER BY id;
 
 -- name: GetTicket :one
 SELECT id, business_id, label, label_kind, match_code, match_word, match_number, status, public_token,
-       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at
+       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at, phone_seen_at
 FROM pager_tickets
 WHERE id = ? AND business_id = ?;
 
 -- name: GetTicketByToken :one
 SELECT id, business_id, label, label_kind, match_code, match_word, match_number, status, public_token,
-       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at
+       created_at, ready_at, reminded_at, acknowledged_at, expected_ready_at, phone_seen_at
 FROM pager_tickets
 WHERE public_token = ?;
 
@@ -124,6 +124,11 @@ UPDATE pager_tickets
 SET status = 'collected'
 WHERE id = ? AND business_id = ? AND status IN ('waiting', 'ready') AND created_at >= sqlc.arg(open_since)
   AND (label_kind IS NOT NULL OR created_at >= sqlc.arg(unlabelled_since));
+
+-- name: TouchPhoneSeen :exec
+UPDATE pager_tickets
+SET phone_seen_at = ?
+WHERE id = ? AND business_id = ?;
 
 -- name: AcknowledgeTicket :exec
 UPDATE pager_tickets
