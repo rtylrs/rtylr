@@ -33,6 +33,7 @@ import { useDynamicManifest } from '../../shared/lib/pwaManifest';
 import { forgetScanByToken, rememberedSlugForToken } from '../../shared/lib/scanSession';
 import { ticketAlarmState } from '../../shared/lib/ticketAlarm';
 import { createTicketPoller, isOpenStatus, type TicketPoller } from '../../shared/lib/ticketPoller';
+import { keepAliveWanted, startKeepAlive, stopKeepAlive } from '../../../../shared/alarm/keepAlive';
 import {
   RINGTONES,
   type RingtoneId,
@@ -81,6 +82,10 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   );
   const [venueSlug] = useState<string | null>(() =>
     !sandbox ? rememberedSlugForToken(token) : null
+  );
+  // Experiment, off unless this phone opened a link with ?keepalive=1.
+  const [keepAlive] = useState(
+    () => !sandbox && typeof window !== 'undefined' && keepAliveWanted(window.location.search)
   );
 
   const [ticket, setTicket] = useState<GetPublicTicketResponse | null>(null);
@@ -136,6 +141,7 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
 
   const open = isOpenStatus(ticket?.status);
   const venueName = ticket?.venueName ?? '';
+  const keepAliveTitle = t('pager.ticket.keepAliveTitle', { venue: venueName });
   const ticketFinished =
     ticket?.status === 'collected' ||
     ticket?.status === 'expired' ||
@@ -151,10 +157,11 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     if (sandbox || !open || alarm.unlocked || typeof document === 'undefined') return undefined;
     const onFirstTap = (): void => {
       readyAlarm.unlock();
+      if (keepAlive) startKeepAlive(keepAliveTitle);
     };
     document.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
     return () => document.removeEventListener('pointerdown', onFirstTap);
-  }, [sandbox, open, alarm.unlocked]);
+  }, [sandbox, open, alarm.unlocked, keepAlive, keepAliveTitle]);
 
   // Fire a local Service Worker notification once per ready/remind ring so
   // Android Chrome vibrates through the OS notification motor even while open
@@ -202,6 +209,10 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
       forgetScanByToken(token);
     }
   }, [sandbox, ticketFinished, token]);
+  useEffect(() => {
+    if (notFound || ticketFinished) stopKeepAlive();
+  }, [notFound, ticketFinished]);
+  useEffect(() => () => stopKeepAlive(), []);
   useEffect(() => {
     if (!open || !pushKey) return;
     const text = {
@@ -544,6 +555,7 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
               onClick={() => {
                 readyAlarm.unlock();
                 readyAlarm.blip();
+                if (keepAlive) startKeepAlive(keepAliveTitle);
                 if (pushKey) askPushPermission(pushKey);
                 const pending =
                   !sandbox && typeof askPushPermissionNow === 'function'
@@ -615,6 +627,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
         {!sandbox && isOpenStatus(status) && !acknowledged && notifPerm === 'denied' && (
           <p className="pager-subtle-note" role="note">
             {t('pager.ticket.notificationsBlocked')}
+          </p>
+        )}
+
+        {keepAlive && status === 'waiting' && alarm.unlocked && (
+          <p className="pager-subtle-note" role="note">
+            {t('pager.ticket.keepAliveOn')}
           </p>
         )}
 
