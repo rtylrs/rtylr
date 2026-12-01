@@ -114,6 +114,64 @@ describe('pager staff board', () => {
     expect(within(ready).getByText('Customer is on the way')).toBeInTheDocument();
   });
 
+  it('shows how each phone is followed and flags a ready order nobody answers', async () => {
+    api.listTickets.mockResolvedValue({
+      serverTime,
+      tickets: [
+        {
+          id: '1',
+          label: '41',
+          labelKind: 'number',
+          status: 'waiting',
+          phoneSeenAt: '2026-11-19T10:05:50.000Z',
+        },
+        { id: '2', label: 'Sara', labelKind: 'name', status: 'waiting', pushOn: true },
+        {
+          id: '3',
+          label: '40',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:04:30.000Z',
+        },
+      ],
+    });
+    renderBoard();
+
+    const waiting = await section(/^Waiting\s*2$/);
+    const ready = await section(/^Ready\s*1$/);
+    expect(within(waiting).getByText('Page open')).toBeInTheDocument();
+    expect(within(waiting).getByText('Lock-screen alerts on')).toBeInTheDocument();
+    expect(within(ready).getByText('Phone not reachable')).toBeInTheDocument();
+    expect(within(ready).getByText('Not answering. Call out 40')).toBeInTheDocument();
+  });
+
+  it('does not flag a ready order that was answered or rang a moment ago', async () => {
+    api.listTickets.mockResolvedValue({
+      serverTime,
+      tickets: [
+        {
+          id: '3',
+          label: '40',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:05:30.000Z',
+        },
+        {
+          id: '4',
+          label: '39',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:00:00.000Z',
+          acknowledgedAt: '2026-11-19T10:00:10.000Z',
+        },
+      ],
+    });
+    renderBoard();
+
+    await section(/^Ready\s*2$/);
+    expect(screen.queryByText(/Not answering/)).not.toBeInTheDocument();
+  });
+
   it('shows a phone that scans within one poll', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.listTickets.mockResolvedValueOnce({ tickets: [], serverTime });

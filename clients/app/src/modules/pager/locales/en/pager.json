@@ -97,6 +97,12 @@
     "emptyWaiting": "No orders waiting.",
     "emptyReady": "No orders ready.",
     "acknowledged": "Customer is on the way",
+    "notAnswering": "Not answering. Call out {{label}}",
+    "reach": {
+      "page": "Page open",
+      "push": "Lock-screen alerts on",
+      "none": "Phone not reachable"
+    },
     "markReady": "Ready",
     "remind": "Call again",
     "undo": "Undo",

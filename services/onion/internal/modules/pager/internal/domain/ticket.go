@@ -111,7 +111,17 @@ type Ticket struct {
 	AcknowledgedAt time.Time
 	// ExpectedReadyAt is the venue's estimate, zero when it gave none.
 	ExpectedReadyAt time.Time
+	// PhoneSeenAt is when the customer's page last asked about the ticket,
+	// to within PhoneSeenEvery; zero when no page has.
+	PhoneSeenAt time.Time
+	// PushOn reports a browser following the ticket by push. Only the staff
+	// list fills it.
+	PushOn bool
 }
+
+// PhoneSeenEvery is how stale PhoneSeenAt may get before a page's poll
+// writes it again, so a phone polling every few seconds is not a write each.
+const PhoneSeenEvery = 20 * time.Second
 
 func (t Ticket) Labelled() bool {
 	return t.LabelKind != ""

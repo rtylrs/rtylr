@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS `pager_tickets` (
   `reminded_at` timestamp(3) NULL DEFAULT NULL,
   `acknowledged_at` timestamp(3) NULL DEFAULT NULL,
   `expected_ready_at` timestamp(3) NULL DEFAULT NULL,
+  `phone_seen_at` timestamp(3) NULL DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `open_number` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (CASE WHEN `status` IN ('waiting','ready') THEN `number` ELSE NULL END) VIRTUAL,
   `open_match_code` char(2) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('waiting','ready') AND `label_kind` IS NULL THEN `match_code` ELSE NULL END) VIRTUAL,

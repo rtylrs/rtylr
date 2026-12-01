@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pager/internal/domain"
+	"github.com/voxire/onion/internal/platform/logger"
 )
 
 // repository is the pager's storage. Every ticket method takes the business,
@@ -69,6 +70,10 @@ type repository interface {
 	UndoReady(ctx context.Context, businessID, id int64, openSince time.Time) error
 	Collect(ctx context.Context, businessID, id int64, openSince, unlabelledSince time.Time) error
 	Acknowledge(ctx context.Context, businessID, id int64, at, openSince time.Time) error
+	// TouchPhoneSeen records that the ticket's page asked about it at at.
+	TouchPhoneSeen(ctx context.Context, businessID, id int64, at time.Time) error
+	// PushTicketIDs lists the open tickets some browser follows by push.
+	PushTicketIDs(ctx context.Context, businessID int64, openSince time.Time) ([]int64, error)
 
 	// SavePushSubscription returns domain.ErrTooManyPushSubscriptions once the
 	// ticket holds limit subscriptions.
@@ -343,6 +348,7 @@ func (s *Service) PublicTicket(ctx context.Context, token string) (PublicTicket,
 		return PublicTicket{}, err
 	}
 	ticket.Status = ticket.StatusAt(now)
+	s.notePhoneSeen(ctx, ticket, now)
 	var ahead int64
 	if ticket.Status == domain.StatusWaiting && ticket.Labelled() {
 		ahead, err = s.repo.CountWaitingAhead(ctx, ticket.BusinessID, ticket.ID, domain.OpenSince(now))
@@ -359,6 +365,20 @@ func (s *Service) PublicTicket(ctx context.Context, token string) (PublicTicket,
 		Ringtone:     settings.Ringtone,
 		ServerTime:   now,
 	}, nil
+}
+
+// notePhoneSeen keeps the board's view of an open ticket's phone current. A
+// failed write only leaves the board's view staler, so the poll still answers.
+func (s *Service) notePhoneSeen(ctx context.Context, ticket domain.Ticket, now time.Time) {
+	if ticket.Status != domain.StatusWaiting && ticket.Status != domain.StatusReady {
+		return
+	}
+	if !ticket.PhoneSeenAt.IsZero() && now.Sub(ticket.PhoneSeenAt) < domain.PhoneSeenEvery {
+		return
+	}
+	if err := s.repo.TouchPhoneSeen(ctx, ticket.BusinessID, ticket.ID, now); err != nil {
+		logger.Ctx(ctx).Warn("pager phone seen not recorded", logger.Any("ticket_id", ticket.ID), logger.Error(err))
+	}
 }
 
 // Acknowledge records that a customer silenced the bell. It leaves the status
@@ -403,7 +423,17 @@ func (s *Service) ticketByToken(ctx context.Context, token string) (domain.Ticke
 func (s *Service) ListOpen(ctx context.Context, businessID int64) ([]domain.Ticket, time.Time, error) {
 	now := s.clock()
 	tickets, err := s.repo.ListOpenTickets(ctx, businessID, domain.OpenSince(now), domain.UnlabelledSince(now))
-	return tickets, now, err
+	if err != nil || len(tickets) == 0 {
+		return tickets, now, err
+	}
+	followed, err := s.repo.PushTicketIDs(ctx, businessID, domain.OpenSince(now))
+	if err != nil {
+		return nil, now, err
+	}
+	for i := range tickets {
+		tickets[i].PushOn = slices.Contains(followed, tickets[i].ID)
+	}
+	return tickets, now, nil
 }
 
 func (s *Service) MarkReady(ctx context.Context, businessID, id int64) (domain.Ticket, error) {

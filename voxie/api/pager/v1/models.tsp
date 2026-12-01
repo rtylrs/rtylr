@@ -57,6 +57,16 @@ model Ticket {
 
   /** When the venue expects the order ready; absent when it gave no estimate. */
   expected_ready_at: string;
+
+  /**
+   * When the customer's page last asked about the ticket, to within about 20
+   * seconds; absent when no page has. A page polls every few seconds while
+   * it is open, so a stale time means the page is closed or asleep.
+   */
+  phone_seen_at: string;
+
+  /** True when a browser follows the ticket by lock-screen notification. */
+  push_on: boolean;
 }
 
 // ── Public ────────────────────────────────────────────────────────

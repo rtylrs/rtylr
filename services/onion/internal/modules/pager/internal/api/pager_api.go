@@ -299,6 +299,8 @@ func toTicket(ticket domain.Ticket) *pagerv1.Ticket {
 		RemindedAt:      timestamp(ticket.RemindedAt),
 		AcknowledgedAt:  timestamp(ticket.AcknowledgedAt),
 		ExpectedReadyAt: timestamp(ticket.ExpectedReadyAt),
+		PhoneSeenAt:     timestamp(ticket.PhoneSeenAt),
+		PushOn:          ticket.PushOn,
 	}
 }
 
