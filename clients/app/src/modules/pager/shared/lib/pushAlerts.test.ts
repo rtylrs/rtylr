@@ -227,6 +227,34 @@ describe('local notification vibration fallback and Android WebView detection', 
     expect(browser.showNotification).not.toHaveBeenCalled();
   });
 
+  it('detects social app browsers on an iPhone and builds a Safari link', async () => {
+    const originalUA = navigator.userAgent;
+    const setAgent = (value: string): void => {
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value });
+    };
+    try {
+      const { iosInAppBrowser, openInSafariUrl } = await load();
+      setAgent(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0.0'
+      );
+      expect(iosInAppBrowser()).toBe(true);
+      setAgent(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+      );
+      expect(iosInAppBrowser()).toBe(false);
+      setAgent(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0.0'
+      );
+      expect(iosInAppBrowser()).toBe(false);
+      expect(openInSafariUrl('https://rennili.rtylr.com/t/tok-1')).toBe(
+        'x-safari-https://rennili.rtylr.com/t/tok-1'
+      );
+      expect(openInSafariUrl('javascript:alert(1)')).toBeNull();
+    } finally {
+      setAgent(originalUA);
+    }
+  });
+
   it('detects Android in-app WebViews and builds a Chrome intent URL', async () => {
     const originalUA = navigator.userAgent;
     Object.defineProperty(navigator, 'userAgent', {

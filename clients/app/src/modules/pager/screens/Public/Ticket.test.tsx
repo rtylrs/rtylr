@@ -28,6 +28,8 @@ vi.mock('../../shared/lib/pushAlerts', async (importOriginal) => {
     iosTabWithoutPush: actual.iosTabWithoutPush,
     androidWebView: actual.androidWebView,
     openInChromeUrl: actual.openInChromeUrl,
+    iosInAppBrowser: actual.iosInAppBrowser,
+    openInSafariUrl: actual.openInSafariUrl,
     usePushKey: () => push.key,
     notificationPermission: () => push.perm,
     askPushPermission: push.ask,
@@ -605,6 +607,44 @@ describe('pager ticket page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'I have it' }));
     await waitFor(() => expect(push.closeLocal).toHaveBeenCalledWith('tok-1'));
+  });
+
+  it('rings a test alert on request and says what to check when nothing is heard', async () => {
+    push.perm = 'granted';
+    push.showLocal.mockReset().mockResolvedValue(true);
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+    await screen.findByRole('heading', { name: 'Order 42' });
+    act(() => readyAlarm.unlock());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Test my alert' }));
+
+    expect(
+      screen.getByText(/You should have heard the sound and felt a vibration/)
+    ).toBeInTheDocument();
+    expect(push.showLocal).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'tok-1', title: "Test: this is how we'll call you" })
+    );
+  });
+
+  it('sends an iPhone social app browser to Safari instead of the home screen advice', async () => {
+    const userAgent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0.0'
+      );
+    try {
+      api.getPublicTicket.mockResolvedValue(waiting);
+      render(<Ticket />);
+
+      expect(await screen.findByText('Open in Safari so your phone can ring')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open in Safari' }).getAttribute('href')).toMatch(
+        /^x-safari-https?:\/\//
+      );
+      expect(screen.queryByText('On iPhone, keep this page open')).not.toBeInTheDocument();
+    } finally {
+      userAgent.mockRestore();
+    }
   });
 
   it('shows the Open in Chrome helper when opened inside an Android QR WebView', async () => {
