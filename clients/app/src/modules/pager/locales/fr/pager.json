@@ -40,6 +40,7 @@
     "keepOpen": "Gardez cette page ouverte, le son activé. Votre téléphone sonnera quand la commande sera prête.",
     "keepAliveTitle": "En attente chez {{venue}}",
     "keepAliveOn": "Mode test écran verrouillé activé : cette page continue de tourner quand le téléphone se verrouille. La musique en cours peut se mettre en pause pendant l'attente.",
+    "keepAliveTap": "Le mode test écran verrouillé est activé sur ce téléphone. Touchez n'importe où sur cette page pour le lancer.",
     "iphoneTitle": "Sur iPhone, gardez cette page ouverte",
     "iphoneBody": "Votre iPhone ne peut sonner que si cette page est à l’écran. Ne le verrouillez pas et ne changez pas d’app avant que votre commande soit prête.",
     "iphonePwaTitle": "Vous voulez la vibration et les alertes écran verrouillé sur iPhone ?",
