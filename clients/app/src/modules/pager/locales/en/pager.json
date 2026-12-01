@@ -39,6 +39,7 @@
     "keepOpen": "Keep this page open with the sound on. Your phone will ring when the order is ready.",
     "keepAliveTitle": "Waiting at {{venue}}",
     "keepAliveOn": "Lock-screen test mode is on: this page keeps running when the phone locks. Music you are playing may pause while you wait.",
+    "keepAliveTap": "Lock-screen test mode is on for this phone. Tap anywhere on this page to start it.",
     "iphoneTitle": "On iPhone, keep this page open",
     "iphoneBody": "Your iPhone can only ring while this page is on screen. Don't lock it or switch apps until your order is ready.",
     "iphonePwaTitle": "Want vibration & lock-screen alerts on iPhone?",
