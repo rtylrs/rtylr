@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pager/internal/domain"
@@ -76,20 +77,105 @@ type pushPayload struct {
 	Token string `json:"token"`
 }
 
+// RepeatReady makes a ready ticket push again every every, at most times
+// more, until its phone answers. wait blocks for d and reports false when ctx
+// ends; nil waits on a timer. Off until called.
+func (s *Service) RepeatReady(every time.Duration, times int, wait func(context.Context, time.Duration) bool) {
+	if wait == nil {
+		wait = sleep
+	}
+	s.repeat = &readyRepeat{every: every, times: times, wait: wait, rounds: map[int64]uint64{}}
+}
+
+// readyRepeat tracks the repeating round of each ticket, so a call again
+// replaces the round already running instead of doubling it.
+type readyRepeat struct {
+	every time.Duration
+	times int
+	wait  func(context.Context, time.Duration) bool
+
+	mu     sync.Mutex
+	rounds map[int64]uint64
+}
+
+func (r *readyRepeat) start(ticketID int64) uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rounds[ticketID]++
+	return r.rounds[ticketID]
+}
+
+func (r *readyRepeat) current(ticketID int64, round uint64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rounds[ticketID] == round
+}
+
+func (r *readyRepeat) finish(ticketID int64, round uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rounds[ticketID] == round {
+		delete(r.rounds, ticketID)
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
 // notify starts the pushes for a ticket that just became ready or was called
-// again. The staff action has already succeeded; a failed push is logged.
+// again, then repeats them while nobody answers. The staff action has already
+// succeeded; a failed push is logged.
 func (s *Service) notify(ctx context.Context, ticket domain.Ticket, kind string) {
 	if s.push == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
 	s.runPush(func() {
-		ctx, cancel := context.WithTimeout(ctx, pushTimeout)
-		defer cancel()
-		if err := s.sendPushes(ctx, ticket, kind); err != nil {
-			logger.Ctx(ctx).Warn("pager push failed", logger.Any("ticket_id", ticket.ID), logger.Error(err))
-		}
+		s.pushOnce(ctx, ticket, kind)
+		s.repeatUntilAnswered(ctx, ticket, kind)
 	})
+}
+
+func (s *Service) pushOnce(ctx context.Context, ticket domain.Ticket, kind string) {
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
+	if err := s.sendPushes(ctx, ticket, kind); err != nil {
+		logger.Ctx(ctx).Warn("pager push failed", logger.Any("ticket_id", ticket.ID), logger.Error(err))
+	}
+}
+
+// repeatUntilAnswered pushes again while the ticket is still ready and its
+// phone has not silenced the bell. It stops when the ticket is collected,
+// undone or expired, when a newer round starts, or after r.times pushes.
+func (s *Service) repeatUntilAnswered(ctx context.Context, ticket domain.Ticket, kind string) {
+	r := s.repeat
+	if r == nil || r.times <= 0 {
+		return
+	}
+	round := r.start(ticket.ID)
+	defer r.finish(ticket.ID, round)
+	for range r.times {
+		if !r.wait(ctx, r.every) || !r.current(ticket.ID, round) {
+			return
+		}
+		current, found, err := s.repo.Ticket(ctx, ticket.BusinessID, ticket.ID)
+		if err != nil {
+			logger.Ctx(ctx).Warn("pager push repeat stopped", logger.Any("ticket_id", ticket.ID), logger.Error(err))
+			return
+		}
+		if !found || current.StatusAt(s.clock()) != domain.StatusReady || !current.AcknowledgedAt.IsZero() {
+			return
+		}
+		s.pushOnce(ctx, current, kind)
+	}
 }
 
 func (s *Service) sendPushes(ctx context.Context, ticket domain.Ticket, kind string) error {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,21 @@ func (h *harness) enablePush() *fakePush {
 	push := &fakePush{gone: map[string]bool{}}
 	h.service.EnablePush(push, func(send func()) { send() })
 	return push
+}
+
+// enableRepeat makes ready pushes repeat without real waiting: each wait moves
+// the clock on and then runs step with the number of the repeat about to go
+// out, so a test can answer, collect or call again in between.
+func (h *harness) enableRepeat(step func(repeat int)) {
+	repeat := 0
+	h.service.RepeatReady(domain.ReadyRepeatEvery, domain.ReadyRepeats, func(context.Context, time.Duration) bool {
+		repeat++
+		h.clock.advance(domain.ReadyRepeatEvery)
+		if step != nil {
+			step(repeat)
+		}
+		return true
+	})
 }
 
 func endpoint(name string) string {
@@ -172,6 +188,96 @@ func TestPushRingsOnReadyAndOnCallAgain(t *testing.T) {
 		h.want(h.move(h.a.member, id, "undo"), http.StatusOK, "")
 		if sent := push.take(); len(sent) != 0 {
 			h.Fatalf("undo sent %v", sent)
+		}
+	})
+}
+
+func TestPushRepeatsReadyUntilThePhoneAnswers(t *testing.T) {
+	kinds := func(sent []sentPush) []string {
+		out := make([]string, len(sent))
+		for i, p := range sent {
+			out[i] = p.payload["kind"]
+		}
+		return out
+	}
+
+	eachBackend(t, func(h *harness) {
+		push := h.enablePush()
+		h.enableRepeat(nil)
+		h.enable(h.a)
+		token, id := h.labelled(h.a, "42")
+		h.want(h.subscribe(token, endpoint("a"), testP256dh, testAuth), http.StatusOK, "")
+
+		h.want(h.move(h.a.member, id, "ready"), http.StatusOK, "")
+		sent := push.take()
+		if len(sent) != 1+domain.ReadyRepeats {
+			h.Fatalf("an unanswered ready sent %d pushes, want %d", len(sent), 1+domain.ReadyRepeats)
+		}
+		for _, p := range sent {
+			if p.payload["kind"] != domain.PushReady || p.topic != sent[0].topic {
+				h.Fatalf("repeat = %v, want the same ready push on the same topic", p)
+			}
+		}
+	})
+
+	for _, stop := range []struct {
+		name   string
+		action func(h *harness, token string, id any)
+	}{
+		{"silenced", func(h *harness, token string, _ any) {
+			h.want(h.call(nil, http.MethodPost, "/pager/v1/public/tickets/"+token+"/acknowledge", ""), http.StatusOK, "")
+		}},
+		{"collected", func(h *harness, _ string, id any) {
+			h.want(h.move(h.a.member, id, "collect"), http.StatusOK, "")
+		}},
+		{"undone", func(h *harness, _ string, id any) {
+			h.want(h.move(h.a.member, id, "undo"), http.StatusOK, "")
+		}},
+		{"expired", func(h *harness, _ string, _ any) {
+			h.clock.advance(domain.OpenLifetime)
+		}},
+	} {
+		t.Run(stop.name, func(t *testing.T) {
+			h := newHarness(t, nil)
+			push := h.enablePush()
+			var token string
+			var id any
+			h.enableRepeat(func(repeat int) {
+				if repeat == 2 {
+					stop.action(h, token, id)
+				}
+			})
+			h.enable(h.a)
+			token, id = h.labelled(h.a, "42")
+			h.want(h.subscribe(token, endpoint("a"), testP256dh, testAuth), http.StatusOK, "")
+			h.want(h.move(h.a.member, id, "ready"), http.StatusOK, "")
+			if got := kinds(push.take()); len(got) != 2 {
+				t.Fatalf("%s before the second repeat: sent %v, want the ready push and one repeat", stop.name, got)
+			}
+		})
+	}
+
+	t.Run("call again replaces the running round", func(t *testing.T) {
+		h := newHarness(t, nil)
+		push := h.enablePush()
+		var id any
+		called := false
+		h.enableRepeat(func(repeat int) {
+			if repeat == 1 && !called {
+				called = true
+				h.want(h.move(h.a.member, id, "remind"), http.StatusOK, "")
+			}
+		})
+		h.enable(h.a)
+		var token string
+		token, id = h.labelled(h.a, "42")
+		h.want(h.subscribe(token, endpoint("a"), testP256dh, testAuth), http.StatusOK, "")
+		h.want(h.move(h.a.member, id, "ready"), http.StatusOK, "")
+		got := kinds(push.take())
+		// ready, then the call again with its own full round; the ready round stops.
+		want := append([]string{domain.PushReady, domain.PushRemind}, slices.Repeat([]string{domain.PushRemind}, domain.ReadyRepeats)...)
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("sent %v, want %v", got, want)
 		}
 	})
 }

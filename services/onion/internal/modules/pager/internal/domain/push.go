@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"time"
 
 	"github.com/voxire/onion/internal/platform/webpush"
 )
@@ -10,6 +11,14 @@ import (
 const (
 	PushReady  = "ready"
 	PushRemind = "remind"
+)
+
+// A ready ticket whose phone has not answered is pushed again every
+// ReadyRepeatEvery, at most ReadyRepeats times: a notification that was
+// missed or swiped away otherwise never rings again.
+const (
+	ReadyRepeats     = 5
+	ReadyRepeatEvery = 30 * time.Second
 )
 
 // MaxPushSubscriptionsPerTicket bounds what anonymous phones can attach to one
