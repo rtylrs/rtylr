@@ -110,6 +110,14 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, ownerID, orderID int64,
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	// Accepting an online order (pending to confirmed) moves it onto the
+	// kitchen display and out of the "new" count on every terminal, so the
+	// other screens need the hint as much as this one.
+	wsbus.Publish(wsbus.Event{
+		Topic:    businessTopic(ownerID),
+		Type:     "pos:order:updated",
+		EntityID: orderID,
+	})
 	s.observe(ctx, ownerID, orderID)
 	return nil
 }

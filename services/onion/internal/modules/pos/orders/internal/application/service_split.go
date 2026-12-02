@@ -58,6 +58,11 @@ func (s *Service) HoldOrder(ctx context.Context, ownerID, orderID int64, reason 
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	wsbus.Publish(wsbus.Event{
+		Topic:    businessTopic(ownerID),
+		Type:     "pos:order:updated",
+		EntityID: orderID,
+	})
 	s.observe(ctx, ownerID, orderID)
 	return nil
 }
@@ -354,6 +359,14 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 	}
 
 	invalidateOrderScope(ctx, ownerID)
+
+	// A menu order lands as pending and waits for staff to accept it. Without
+	// this event the POS only noticed it on a manual refresh or the next poll.
+	wsbus.Publish(wsbus.Event{
+		Topic:    businessTopic(ownerID),
+		Type:     "pos:order:created",
+		EntityID: orderID,
+	})
 
 	publicToken := uuid.NewString()
 	cacher.Of[string]().Put(ctx, publicOrderTokenCacheKey(ownerID, orderID), publicToken,

@@ -17,7 +17,7 @@ export interface KDSOrder {
 const kdsClient = createOneKitClient(KDSServiceClient, 'pos');
 const kdsStatuses = new Set<KDSOrder['status']>(['new', 'cooking', 'ready', 'served']);
 
-function parsePositiveInteger(value: unknown): number | undefined {
+export function parsePositiveInteger(value: unknown): number | undefined {
   const numeric = Number(value);
   return Number.isInteger(numeric) && numeric > 0 ? numeric : undefined;
 }
