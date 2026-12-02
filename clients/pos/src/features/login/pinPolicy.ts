@@ -18,6 +18,15 @@ export const LEGACY_PIN_LENGTH = 4;
 
 const DIGITS_ONLY = /^\d+$/;
 
+/**
+ * How many boxes the keypad shows: the usual PIN length until more is typed,
+ * then one per digit. Showing all twelve the server allows made a 6-digit PIN
+ * look half entered.
+ */
+export function pinSlots(typed: number): number {
+  return Math.min(Math.max(typed, PIN_MIN_LENGTH), PIN_MAX_LENGTH);
+}
+
 /** True for a PIN the server will accept when one is set or rotated. */
 export function isNewPin(pin: string): boolean {
   return (

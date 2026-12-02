@@ -11,7 +11,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PinLogin from './index';
-import { PIN_MAX_LENGTH } from './pinPolicy';
+import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from './pinPolicy';
 
 const authenticatePin = vi.hoisted(() => vi.fn(async () => undefined));
 const setPIN = vi.hoisted(() => vi.fn(async (_input: { userId: string; pin: string }) => undefined));
@@ -153,12 +153,21 @@ describe('PinLogin PIN length', () => {
     await waitFor(() => expect(authenticatePin).toHaveBeenCalledWith(3, 7, '1234'));
   });
 
-  it('renders one input per digit the server can hold and ignores the rest', async () => {
+  it('shows six boxes for a usual PIN and adds one per extra digit up to the limit', async () => {
     await pickMember('Amira', 'Enter your PIN');
+    const boxes = (): number => document.querySelectorAll('span.h-12').length;
 
-    pressKeys([...'1234567890123'.split('')]);
+    expect(boxes()).toBe(PIN_MIN_LENGTH);
+    pressKeys([...'123456'.split('')]);
+    expect(boxes()).toBe(PIN_MIN_LENGTH);
+    expect(screen.getAllByText('•')).toHaveLength(6);
 
+    pressKeys(['7']);
+    expect(boxes()).toBe(7);
+
+    pressKeys([...'890123'.split('')]);
     expect(screen.getAllByText('•')).toHaveLength(PIN_MAX_LENGTH);
+    expect(boxes()).toBe(PIN_MAX_LENGTH);
   });
 
   it('creates a 6-digit PIN for a member who has none', async () => {
