@@ -98,7 +98,7 @@ describe("processCheckout", () => {
       recordCashSale: vi.fn(),
     });
 
-    expect(result).toEqual({ status: "online", orderId: 555 });
+    expect(result).toEqual({ status: "online", orderId: 555, orderNumber: "ORD-555" });
     expect(chargeOrder).toHaveBeenCalledWith({
       orderId: "555",
       paymentMethod: "card",

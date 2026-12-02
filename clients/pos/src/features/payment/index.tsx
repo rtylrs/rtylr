@@ -26,6 +26,12 @@ import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
+import { shortOrderNumber } from "../../shared/utils/orderNumber";
+import {
+  isCounterTicketOrder,
+  openCounterTicket,
+} from "../rennili/counterTicket";
+import { withRenniliFooter } from "../rennili/receiptFooter";
 import QrPayPanel from "./QrPayPanel";
 import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
 import { resolveOpenSessionId } from "../close-session/closeSessionWorkflow";
@@ -40,6 +46,16 @@ import {
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
 const giftCardClient = createOneKitClient(GiftCardServiceClient, "pos");
+
+const RENNILI_PRINT_WAIT_MS = 2500;
+
+const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
 
 const fmt = (n: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -111,6 +127,7 @@ const Payment: React.FC = () => {
   const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
   const cashTender = buildCashTender(cashAmount, grandTotal);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
+  const cartOrderNumber = useCartStore((s) => s.orderNumber);
 
   // There is no card terminal or payment provider wired into this app, so
   // "card" and "qr" are recorded on the operator's word alone. An attestation
@@ -284,14 +301,28 @@ const Payment: React.FC = () => {
       });
 
       const isCash = method === "cash";
+      // A resumed held order keeps the number it was rung up with.
+      const posOrderNumber =
+        result.status === "online"
+          ? (result.orderNumber ?? cartOrderNumber ?? undefined)
+          : undefined;
+      const counterTicketOrderId =
+        result.status === "online" &&
+        isCounterTicketOrder(orderType, tablesEnabled ? tableId : null)
+          ? String(result.orderId)
+          : undefined;
+      const renniliUrl = counterTicketOrderId
+        ? openCounterTicket(counterTicketOrderId)
+        : Promise.resolve(null);
 
-      addReceipt(
-        buildReceiptFromOrder({
-          order,
+      addReceipt({
+        ...buildReceiptFromOrder({
+          order: { ...order, number: posOrderNumber },
           method,
           printedAt: new Date().toISOString(),
         }),
-      );
+        counterTicketOrderId,
+      });
       resetAfterCheckout({ newOrder, clearCart });
       if (result.status === "queued") {
         toast.warning(
@@ -329,9 +360,13 @@ const Payment: React.FC = () => {
         paymentMethod: method,
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
-        orderNumber: order.id,
+        orderNumber: shortOrderNumber(posOrderNumber ?? order.id),
         businessName: business.name,
-        footerMessage: undefined,
+        // Never hold the receipt for long: a slow ticket prints without the link.
+        footerMessage: withRenniliFooter(
+          undefined,
+          await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS),
+        ),
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
       });
 

@@ -37,6 +37,7 @@ export function buildReceiptFromOrder(order: Order): Receipt {
   return {
     id,
     orderId: order.orderNumber || id,
+    orderNumber: order.orderNumber || undefined,
     total,
     customerName: order.customerName || undefined,
     printedAt: timestamp,
