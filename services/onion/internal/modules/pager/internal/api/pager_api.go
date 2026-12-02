@@ -159,7 +159,7 @@ func (a *PagerAPI) MarkReady(ctx context.Context, req *pagerv1.MarkReadyRequest)
 }
 
 func (a *PagerAPI) RemindTicket(ctx context.Context, req *pagerv1.RemindTicketRequest) (*pagerv1.RemindTicketResponse, error) {
-	ticket, err := a.move(ctx, "remind ticket", req.GetId(), a.Service.Remind)
+	ticket, err := a.move(ctx, "remind ticket", req.GetId(), a.orderGuarded(a.Service.Remind))
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +217,9 @@ func (a *PagerAPI) SetOrderStatus(ctx context.Context, req *pagerv1.SetOrderStat
 }
 
 func (a *PagerAPI) SetTicketEta(ctx context.Context, req *pagerv1.SetTicketEtaRequest) (*pagerv1.SetTicketEtaResponse, error) {
-	ticket, err := a.move(ctx, "set ticket eta", req.GetId(), func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+	ticket, err := a.move(ctx, "set ticket eta", req.GetId(), a.orderGuarded(func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
 		return a.Service.SetEta(ctx, businessID, id, int(req.GetMinutes()))
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}
