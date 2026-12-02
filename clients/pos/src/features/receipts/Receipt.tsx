@@ -97,7 +97,7 @@ const Receipt: React.FC = () => {
             {/* Check */}
             <div className="flex justify-center">
               <motion.div
-                className="w-16 h-16 rounded-full bg-success/15 border-2 border-success/30 flex items-center justify-center text-success text-2xl font-bold"
+                className="w-16 h-16 rounded-full bg-emerald-500/15 border-2 border-emerald-500/30 flex items-center justify-center text-emerald-500 text-2xl font-bold"
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ type: 'spring', damping: 14, delay: 0.15 }}
