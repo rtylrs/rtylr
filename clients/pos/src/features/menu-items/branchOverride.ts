@@ -7,6 +7,16 @@ export type BranchOverrideChanges = Partial<
   Pick<BranchMenuItemConfig, 'isVisible' | 'hasPriceOverride' | 'priceOverride'>
 > & { prepMinutes?: number | null };
 
+export const MAX_PREP_MINUTES = 120;
+
+/** Empty clears the prep time; anything but a whole number from 0 to 120 is invalid. */
+export function parsePrepMinutes(raw: string): number | null | 'invalid' {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  const value = Number(trimmed);
+  return Number.isInteger(value) && value >= 0 && value <= MAX_PREP_MINUTES ? value : 'invalid';
+}
+
 /**
  * The upsert replaces the whole branch row, so fields this screen does not edit
  * are carried over from the stored row. `prepMinutes: null` clears it.

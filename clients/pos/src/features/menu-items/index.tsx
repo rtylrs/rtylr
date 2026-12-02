@@ -16,7 +16,12 @@ import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import type { MenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
 import { buildMenuItemCartProduct } from '../../shared/utils/cart/cartProduct';
-import { buildBranchOverrideUpsert } from './branchOverride';
+import {
+  type BranchOverrideChanges,
+  buildBranchOverrideUpsert,
+  MAX_PREP_MINUTES,
+  parsePrepMinutes,
+} from './branchOverride';
 
 const menuClient = createOneKitClient(MenuServiceClient, 'pos');
 
@@ -29,6 +34,7 @@ const MenuItemsScreen: React.FC = () => {
     () => new Map()
   );
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [prepDrafts, setPrepDrafts] = useState<Record<string, string>>({});
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
 
   const addItem = useCartStore((s) => s.addItem);
@@ -57,20 +63,11 @@ const MenuItemsScreen: React.FC = () => {
   }, [loadOverrides]);
 
   const saveBranchOverride = useCallback(
-    async (
-      itemId: string,
-      nextVisible: boolean,
-      hasPriceOverride: boolean,
-      priceOverride: number
-    ) => {
+    async (itemId: string, changes: BranchOverrideChanges) => {
       setSavingItemId(itemId);
       try {
         const res = await menuClient.upsertBranchMenuItem(
-          buildBranchOverrideUpsert(locationId, itemId, branchOverrides.get(itemId), {
-            isVisible: nextVisible,
-            hasPriceOverride,
-            priceOverride,
-          })
+          buildBranchOverrideUpsert(locationId, itemId, branchOverrides.get(itemId), changes)
         );
         if (res.item) {
           setBranchOverrides((prev) => {
@@ -79,7 +76,9 @@ const MenuItemsScreen: React.FC = () => {
             return copy;
           });
         }
-        toast.success(nextVisible ? 'Branch menu updated' : 'Item marked 86’d (hidden on menu)');
+        toast.success(
+          changes.isVisible === false ? 'Item marked 86’d (hidden on menu)' : 'Branch menu updated'
+        );
       } catch {
         toast.error('Failed to update branch menu override');
       } finally {
@@ -188,7 +187,10 @@ const MenuItemsScreen: React.FC = () => {
               const visible = ov ? ov.isVisible !== false : true;
               const draft =
                 priceDrafts[itemId] ?? (ov?.hasPriceOverride ? String(ov.priceOverride ?? '') : '');
+              const prepDraft =
+                prepDrafts[itemId] ?? (ov?.prepMinutes != null ? String(ov.prepMinutes) : '');
               const busy = savingItemId === itemId;
+              const prepInputId = `prep-minutes-${itemId}`;
               return (
                 <div
                   key={itemId}
@@ -203,20 +205,15 @@ const MenuItemsScreen: React.FC = () => {
                       <p className="text-sm font-semibold text-pos-text truncate">{it.name}</p>
                       <p className="text-xs text-white/60">
                         Base price: ${(it.salePrice ?? 0).toFixed(2)}
-                        {ov?.hasPriceOverride ? ` · Branch: $${(ov.priceOverride ?? 0).toFixed(2)}` : ''}
+                        {ov?.hasPriceOverride
+                          ? ` · Branch: $${(ov.priceOverride ?? 0).toFixed(2)}`
+                          : ''}
                       </p>
                     </div>
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() =>
-                        void saveBranchOverride(
-                          itemId,
-                          !visible,
-                          Boolean(ov?.hasPriceOverride),
-                          ov?.priceOverride ?? 0
-                        )
-                      }
+                      onClick={() => void saveBranchOverride(itemId, { isVisible: !visible })}
                       className={`h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-50 ${
                         visible
                           ? 'bg-emerald-600/80 hover:bg-emerald-600 text-white'
@@ -227,6 +224,28 @@ const MenuItemsScreen: React.FC = () => {
                       {visible ? 'Available' : '86’d'}
                     </button>
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor={prepInputId} className="text-xs text-white/60">
+                      Prep time (min)
+                    </label>
+                    <input
+                      id={prepInputId}
+                      type="number"
+                      inputMode="numeric"
+                      step="1"
+                      min="0"
+                      max={MAX_PREP_MINUTES}
+                      value={prepDraft}
+                      onChange={(e) =>
+                        setPrepDrafts((prev) => ({
+                          ...prev,
+                          [itemId]: e.target.value,
+                        }))
+                      }
+                      placeholder="Not set"
+                      className="w-24 h-8 rounded-lg border border-white/15 bg-black/30 px-2.5 text-xs text-pos-text focus:outline-none focus:border-white/40"
+                    />
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -234,7 +253,10 @@ const MenuItemsScreen: React.FC = () => {
                       min="0"
                       value={draft}
                       onChange={(e) =>
-                        setPriceDrafts((prev) => ({ ...prev, [itemId]: e.target.value }))
+                        setPriceDrafts((prev) => ({
+                          ...prev,
+                          [itemId]: e.target.value,
+                        }))
                       }
                       placeholder={`Branch price (default ${(it.salePrice ?? 0).toFixed(2)})`}
                       className="flex-1 h-8 rounded-lg border border-white/15 bg-black/30 px-2.5 text-xs text-pos-text focus:outline-none focus:border-white/40"
@@ -243,10 +265,21 @@ const MenuItemsScreen: React.FC = () => {
                       type="button"
                       disabled={busy}
                       onClick={() => {
-                        const raw = (priceDrafts[itemId] ?? '').trim();
+                        const prepMinutes = parsePrepMinutes(prepDraft);
+                        if (prepMinutes === 'invalid') {
+                          toast.error(
+                            `Prep time must be a whole number from 0 to ${MAX_PREP_MINUTES} minutes`
+                          );
+                          return;
+                        }
+                        const raw = draft.trim();
                         const parsed = Number(raw);
                         const hasOverride = raw !== '' && Number.isFinite(parsed) && parsed >= 0;
-                        void saveBranchOverride(itemId, visible, hasOverride, hasOverride ? parsed : 0);
+                        void saveBranchOverride(itemId, {
+                          hasPriceOverride: hasOverride,
+                          priceOverride: hasOverride ? parsed : 0,
+                          prepMinutes,
+                        });
                       }}
                       className="h-8 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold text-pos-text disabled:opacity-50"
                     >
