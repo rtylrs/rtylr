@@ -179,7 +179,7 @@ describe('pager ticket page', () => {
     await waitFor(() =>
       expect(push.follow).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          text: {
+          text: expect.objectContaining({
             ready: {
               title: 'Sara, your order is ready',
               body: 'Collect it at the counter of Acme Cafe.',
@@ -188,7 +188,7 @@ describe('pager ticket page', () => {
               title: 'Sara, your order is waiting for you',
               body: 'Acme Cafe is calling your number again.',
             },
-          },
+          }),
         })
       )
     );
@@ -357,6 +357,20 @@ describe('pager ticket page', () => {
         remind: {
           title: 'Order 42 is waiting for you',
           body: 'Acme Cafe is calling your number again.',
+        },
+        // Every kind the server can push, so an order's steps read right too.
+        confirmed: { title: 'Order 42 accepted', body: 'Acme Cafe accepted your order.' },
+        preparing: {
+          title: 'Order 42 is being prepared',
+          body: 'Acme Cafe started on your order.',
+        },
+        cancelled: {
+          title: 'Order 42 was cancelled',
+          body: 'Acme Cafe cancelled your order. Open it to see why.',
+        },
+        eta: {
+          title: 'New time for order 42',
+          body: 'Acme Cafe updated when your order will be ready.',
         },
       },
     });
@@ -718,5 +732,117 @@ describe('pager ticket page', () => {
     } finally {
       Object.defineProperty(navigator, 'userAgent', { configurable: true, value: originalUA });
     }
+  });
+});
+
+describe('a counter order ticket', () => {
+  const accepted = {
+    ...waiting,
+    ahead: 0,
+    source: 'counter',
+    orderStatus: 'confirmed',
+    alertAt: '2026-11-19T10:00:00.000Z',
+    expectedReadyAt: '2026-11-19T10:17:00.000Z',
+  };
+  const preparing = {
+    ...accepted,
+    orderStatus: 'preparing',
+    alertAt: '2026-11-19T10:02:00.000Z',
+    serverTime: '2026-11-19T10:02:00.000Z',
+  };
+  const cancelled = {
+    ...accepted,
+    status: 'cancelled',
+    orderStatus: 'cancelled',
+    cancelReason: 'Out of oat milk',
+    alertAt: '2026-11-19T10:03:00.000Z',
+    serverTime: '2026-11-19T10:03:00.000Z',
+  };
+
+  it('shows the accepted step and its estimate, rings, and stops on "Got it"', async () => {
+    push.showLocal.mockReset().mockResolvedValue(true);
+    api.getPublicTicket.mockResolvedValue(accepted);
+    render(<Ticket />);
+
+    expect(await screen.findByText('Acme Cafe accepted your order')).toBeInTheDocument();
+    expect(screen.getByText('Ready in 15–20 min')).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Order progress' });
+    expect(within(steps).getByText('Accepted').closest('li')).toHaveAttribute(
+      'aria-current',
+      'step'
+    );
+    expect(screen.queryByText(/ahead of you|You're next/)).not.toBeInTheDocument();
+    await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
+    await waitFor(() =>
+      expect(push.showLocal).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'tok-1', title: 'Order 42 accepted' })
+      )
+    );
+
+    api.getPublicTicket.mockResolvedValue({
+      ...accepted,
+      acknowledgedAt: '2026-11-19T10:00:20.000Z',
+      serverTime: '2026-11-19T10:00:20.000Z',
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    });
+
+    expect(api.acknowledgeTicket).toHaveBeenCalledWith({ publicToken: 'tok-1' });
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
+    );
+  });
+
+  it('rings again when the kitchen starts on the order', async () => {
+    api.getPublicTicket.mockResolvedValue({
+      ...accepted,
+      acknowledgedAt: '2026-11-19T10:00:20.000Z',
+    });
+    render(<Ticket />);
+    await screen.findByText('Acme Cafe accepted your order');
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+
+    api.getPublicTicket.mockResolvedValue(preparing);
+    await nextPoll();
+
+    expect(await screen.findByText("We're preparing your order")).toBeInTheDocument();
+    expect(readyAlarm.getSnapshot().ringing).toBe(true);
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+  });
+
+  it('says why the order was cancelled, rings, and stays quiet once answered, even after a reload', async () => {
+    api.getPublicTicket.mockResolvedValue(cancelled);
+    const { unmount } = render(<Ticket />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Order cancelled');
+    expect(alert).toHaveTextContent('Reason: Out of oat milk');
+    await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    // The server keeps no answer for a closed ticket: nothing to tell it.
+    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    unmount();
+
+    render(<Ticket />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reason: Out of oat milk');
+    await nextPoll();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    expect(api.getPublicTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders the reason in Arabic, isolated so an English one keeps its own order', async () => {
+    await initTestI18n('ar');
+    api.getPublicTicket.mockResolvedValue({ ...cancelled, cancelReason: 'Out of oat milk!' });
+    render(<Ticket />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('تم إلغاء الطلب');
+    expect(alert).toHaveTextContent('السبب: Out of oat milk!');
+    expect(within(alert).getByText('Out of oat milk!').tagName).toBe('BDI');
   });
 });

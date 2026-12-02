@@ -19,7 +19,19 @@ const PUBLIC_KEY = btoa(String.fromCharCode(...KEY_BYTES))
 const TEXT = {
   ready: { title: 'Order 42 is ready', body: 'Collect it at the counter of Acme.' },
   remind: { title: 'Order 42 is waiting for you', body: 'Acme is calling your number again.' },
+  confirmed: { title: 'Order 42 accepted', body: 'Acme accepted your order.' },
+  preparing: { title: 'Order 42 is being prepared', body: 'Acme started on your order.' },
+  cancelled: { title: 'Order 42 was cancelled', body: 'Acme cancelled your order.' },
+  eta: { title: 'New time for order 42', body: 'Acme updated when your order will be ready.' },
 };
+// The menu order page's worker, on the menu's own origin.
+const MENU_CHANNEL = {
+  swUrl: '/menu-order-sw.js',
+  scope: '/order-status/',
+  textCache: 'menu-order-push-text',
+  textPrefix: '/menu-order-push/',
+};
+const MENU_PAGE = 'https://acme.rtylr.com/order-status/9?pager_token=tok-1';
 
 let browser: FakePushBrowser;
 
@@ -160,6 +172,51 @@ describe('following a ticket by push', () => {
     await followTicketByPush({ publicKey: PUBLIC_KEY, token: 'tok-1', text: TEXT });
     expect(browser.unsubscribe).toHaveBeenCalledTimes(1);
     expect(browser.subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('following a ticket from another origin', () => {
+  it("registers that origin's worker on its own scope and leaves the text where it looks", async () => {
+    browser.setPermission('granted');
+    const { followTicketByPush } = await load();
+    const text = { ...TEXT, url: MENU_PAGE };
+
+    await expect(
+      followTicketByPush({ publicKey: PUBLIC_KEY, token: 'tok-1', text, channel: MENU_CHANNEL })
+    ).resolves.toBe(true);
+
+    expect(browser.register).toHaveBeenCalledWith('/menu-order-sw.js', {
+      scope: '/order-status/',
+    });
+    expect(browser.register).not.toHaveBeenCalledWith('/pager-sw.js', expect.anything());
+    expect(caches.open).toHaveBeenCalledWith('menu-order-push-text');
+    // public/menu-order-sw.js reads the text and the page to open from here.
+    expect(await browser.storedText('/menu-order-push/tok-1')).toEqual(text);
+    expect(api.subscribePush).toHaveBeenCalledWith(
+      expect.objectContaining({ publicToken: 'tok-1', endpoint: FAKE_SUBSCRIPTION.endpoint })
+    );
+  });
+
+  it('shows its local notification through that worker, opening the order page, and closes it', async () => {
+    browser.setPermission('granted');
+    const { closeTicketNotification, showTicketNotification } = await load();
+
+    await showTicketNotification({
+      token: 'tok-1',
+      ...TEXT.confirmed,
+      channel: MENU_CHANNEL,
+      url: MENU_PAGE,
+    });
+    await closeTicketNotification('tok-1', MENU_CHANNEL);
+
+    expect(browser.register).toHaveBeenCalledWith('/menu-order-sw.js', {
+      scope: '/order-status/',
+    });
+    expect(browser.showNotification).toHaveBeenCalledWith(
+      'Order 42 accepted',
+      expect.objectContaining({ tag: 'pager-tok-1', data: { url: MENU_PAGE } })
+    );
+    expect(navigator.serviceWorker.getRegistration).toHaveBeenCalledWith('/order-status/');
   });
 });
 

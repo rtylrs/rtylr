@@ -97,7 +97,40 @@
     "remindTitle": "Order {{label}} is waiting for you",
     "remindBody": "{{venue}} is calling your number again.",
     "readyTitleName": "{{label}}, your order is ready",
-    "remindTitleName": "{{label}}, your order is waiting for you"
+    "remindTitleName": "{{label}}, your order is waiting for you",
+    "confirmedTitle": "Order {{label}} accepted",
+    "confirmedBody": "{{venue}} accepted your order.",
+    "preparingTitle": "Order {{label}} is being prepared",
+    "preparingBody": "{{venue}} started on your order.",
+    "cancelledTitle": "Order {{label}} was cancelled",
+    "cancelledBody": "{{venue}} cancelled your order. Open it to see why.",
+    "etaTitle": "New time for order {{label}}",
+    "etaBody": "{{venue}} updated when your order will be ready."
+  },
+  "order": {
+    "stepsLabel": "Order progress",
+    "steps": {
+      "received": "Received",
+      "accepted": "Accepted",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "collected": "Collected"
+    },
+    "headline": {
+      "received": "Waiting for {{venue}} to accept your order",
+      "accepted": "{{venue}} accepted your order",
+      "preparing": "We're preparing your order",
+      "ready": "Your order is ready!",
+      "collected": "Order collected. Enjoy!"
+    },
+    "eta": "Ready in {{from}}–{{to}} min",
+    "cancelled": "Order cancelled",
+    "cancelReason": "Reason: <reason>{{reason}}</reason>",
+    "cancelledHint": "{{venue}} cancelled your order. Ask at the counter if you have a question.",
+    "gotIt": "Got it",
+    "notify": "Turn on alerts",
+    "notifyHint": "Tap once so your phone rings and vibrates at every step of your order. There is nothing to type.",
+    "keepOpen": "Keep this page open with the sound on. Your phone will ring at every step of your order."
   },
   "board": {
     "pageTitle": "Pager · $t(pager.brand.name)",
