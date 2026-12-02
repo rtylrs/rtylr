@@ -30,6 +30,7 @@ import { asRingtone, rememberedRingtone, ringtoneSrc } from '../../../pager/shar
 import {
   heardAlert,
   rememberHeardAlert,
+  ringsUntilAnswered,
   ticketAlertKey,
   ticketRingKey,
   ticketsAlarmState,
@@ -121,11 +122,15 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
   const tokens = orders.flatMap((item) => (item.pagerToken ? [item.pagerToken] : []));
   const { tickets, pollNow } = useOrderTickets(tokens);
 
+  // What this phone had answered when the page opened. Read once per ticket, so
+  // a step remembered while it rings keeps ringing until its one ring is over.
+  const heardAtOpen = useRef(new Map<string, string | null>());
   const entries: Entry[] = orders.flatMap((item) => {
     if (!item.pagerToken) return [];
     const token = item.pagerToken;
     const state = tickets[token] ?? { ticket: null, notFound: false, pollFailed: false };
-    const heardKey = answered[token] ?? heardAlert(token);
+    if (!heardAtOpen.current.has(token)) heardAtOpen.current.set(token, heardAlert(token));
+    const heardKey = answered[token] ?? heardAtOpen.current.get(token) ?? null;
     const text = pushTextFor(t, {
       label: state.ticket?.label || item.orderNumber,
       labelKind: state.ticket?.labelKind,
@@ -183,6 +188,7 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
       ringKey: entry.kind ? ringKey : null,
       message: entry.kind ? entry.text[entry.kind] : null,
       url: pageUrl(entry.order),
+      untilAnswered: ringsUntilAnswered(entry.state.ticket),
     };
   });
   const ringsSignature = JSON.stringify(rings);
@@ -196,7 +202,15 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
       }
       if (notified.current.get(ring.token) === ring.ringKey) continue;
       notified.current.set(ring.token, ring.ringKey);
-      void showTicketNotification({ token: ring.token, ...ring.message, channel, url: ring.url });
+      // A step that rings once needs no answer; remembering it keeps a reload quiet.
+      if (!ring.untilAnswered) rememberHeardAlert(ring.token, ring.ringKey);
+      void showTicketNotification({
+        token: ring.token,
+        ...ring.message,
+        channel,
+        url: ring.url,
+        persistent: ring.untilAnswered,
+      });
     }
   }, [ringsSignature, channel]);
 
@@ -231,6 +245,29 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
     }
   };
 
+  // Steps that ring once and have rung: counted as heard, so the alarm moving
+  // on (one ends, another is answered) never rings them a second time.
+  const rungOnce = (): Record<string, string> =>
+    Object.fromEntries(
+      rings.flatMap((ring) =>
+        ring.ringKey && !ring.untilAnswered && notified.current.get(ring.token) === ring.ringKey
+          ? [[ring.token, ring.ringKey]]
+          : []
+      )
+    );
+  const wasRinging = useRef(false);
+  useEffect(() => {
+    if (alarm.ringing) {
+      wasRinging.current = true;
+      return;
+    }
+    if (!wasRinging.current) return;
+    wasRinging.current = false;
+    const heard = rungOnce();
+    if (Object.keys(heard).length) setAnswered((all) => ({ ...all, ...heard }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alarm.ringing]);
+
   const acknowledge = async (entry: Entry): Promise<void> => {
     const ticket = entry.state.ticket;
     const key = ticketAlertKey(ticket);
@@ -239,7 +276,7 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
     void closeTicketNotification(entry.token, channel);
     const answer = (): void => {
       rememberHeardAlert(entry.token, key);
-      setAnswered((all) => ({ ...all, [entry.token]: key }));
+      setAnswered((all) => ({ ...all, ...rungOnce(), [entry.token]: key }));
     };
     if (ticket.status === 'cancelled') {
       // The server keeps no answer for a closed ticket; this phone remembers it.
@@ -268,7 +305,9 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
     const ticket = entry?.state.ticket ?? null;
     const label = ticket?.label || item.orderNumber;
     const headingId = `order-${item.orderId}-heading`;
-    const ringKey = entry ? ticketRingKey(ticket, entry.heardKey) : null;
+    // Only a ready order waits for "Got it"; other steps ring once and move on.
+    const ringKey =
+      entry && ringsUntilAnswered(ticket) ? ticketRingKey(ticket, entry.heardKey) : null;
     const alertKey = ticketAlertKey(ticket);
     const answeredReady =
       ticket?.status === 'ready' &&
@@ -330,7 +369,7 @@ const PagedOrderStatus = ({ order, onOrderAnother }: PagedOrderStatusProps): Rea
               className="w-full rounded-xl px-4 text-base font-bold text-white disabled:opacity-60"
               style={{ background: ACCENT, minHeight: 52 }}
             >
-              {ticket?.status === 'ready' ? t('pager.ticket.gotIt') : t('pager.order.gotIt')}
+              {t('pager.ticket.gotIt')}
             </button>
             {alarm.ringing && (
               <button
