@@ -46,12 +46,17 @@ describe("KDS_EVENT_TYPES", () => {
     expect(KDS_EVENT_TYPES.has("pos:order:paid")).toBe(true);
   });
 
+  it("contains the events that put a ticket on the KDS: accepting or resuming an order", () => {
+    expect(KDS_EVENT_TYPES.has("pos:order:updated")).toBe(true);
+    expect(KDS_EVENT_TYPES.has("pos:order:resumed")).toBe(true);
+  });
+
   it("does not contain unrelated events", () => {
     expect(KDS_EVENT_TYPES.has("pos:table:status")).toBe(false);
     expect(KDS_EVENT_TYPES.has("pos:stock:low")).toBe(false);
   });
 
-  it("has exactly 5 members", () => {
-    expect(KDS_EVENT_TYPES.size).toBe(5);
+  it("has exactly 7 members", () => {
+    expect(KDS_EVENT_TYPES.size).toBe(7);
   });
 });
