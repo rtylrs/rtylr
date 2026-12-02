@@ -19,12 +19,12 @@ func (m *mockRepo) ListActiveOrders(_ context.Context, _ int64) ([]domain.KDSOrd
 	return m.orders, m.listErr
 }
 
-func (m *mockRepo) UpdateItemStatus(_ context.Context, _ domain.UpdateItemStatusInput) error {
-	return m.upErr
+func (m *mockRepo) UpdateItemStatus(_ context.Context, _ domain.UpdateItemStatusInput) (int64, error) {
+	return 0, m.upErr
 }
 
-func (m *mockRepo) UpdateItemStatusByItemID(_ context.Context, _, _ int64, _ string) error {
-	return m.upIDErr
+func (m *mockRepo) UpdateItemStatusByItemID(_ context.Context, _, _ int64, _ string) (int64, error) {
+	return 0, m.upIDErr
 }
 
 func TestListActiveOrdersByStation_NoStationReturnsAll(t *testing.T) {
@@ -64,5 +64,40 @@ func TestUpdateItemStatus_HappyPath(t *testing.T) {
 	}
 	if err := s.UpdateItemStatusByItemID(context.Background(), 1, 5, "ready"); err != nil {
 		t.Errorf("unexpected: %v", err)
+	}
+}
+
+type orderRepo struct {
+	mockRepo
+	orderID int64
+}
+
+func (r *orderRepo) UpdateItemStatus(context.Context, domain.UpdateItemStatusInput) (int64, error) {
+	return r.orderID, r.upErr
+}
+
+func (r *orderRepo) UpdateItemStatusByItemID(context.Context, int64, int64, string) (int64, error) {
+	return r.orderID, r.upIDErr
+}
+
+func TestKitchenChangesTellTheObserverWhichOrderMoved(t *testing.T) {
+	repo := &orderRepo{orderID: 55}
+	var seen []int64
+	s := (&Service{repo: repo}).WithOrderObserver(func(_ context.Context, businessID, orderID int64) {
+		if businessID != 3 {
+			t.Errorf("business = %d, want 3", businessID)
+		}
+		seen = append(seen, orderID)
+	})
+	if err := s.UpdateItemStatus(context.Background(), domain.UpdateItemStatusInput{BusinessID: 3, ItemID: 1, Status: "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateItemStatusByItemID(context.Background(), 3, 1, "ready"); err != nil {
+		t.Fatal(err)
+	}
+	repo.upErr = errors.New("db down")
+	_ = s.UpdateItemStatus(context.Background(), domain.UpdateItemStatusInput{BusinessID: 3, ItemID: 1, Status: "ready"})
+	if len(seen) != 2 || seen[0] != 55 || seen[1] != 55 {
+		t.Fatalf("observer saw %v, want order 55 twice and nothing for the failure", seen)
 	}
 }

@@ -162,7 +162,7 @@ func TestKDS_UpdateItemStatus_NonExistentIsCallable(t *testing.T) {
 	repo := infrastructure.NewRepository(db)
 
 	// Non-existent IDs -- should not panic; no rows affected is acceptable.
-	err := repo.UpdateItemStatus(context.Background(), domain.UpdateItemStatusInput{
+	_, err := repo.UpdateItemStatus(context.Background(), domain.UpdateItemStatusInput{
 		OwnerID: testutil.OwnerID,
 		OrderID: 9999999,
 		ItemID:  9999999,
@@ -175,7 +175,7 @@ func TestKDS_UpdateItemStatusByItemID_NonExistentIsCallable(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := infrastructure.NewRepository(db)
 
-	err := repo.UpdateItemStatusByItemID(context.Background(), testutil.OwnerID, 9999999, "ready")
+	_, err := repo.UpdateItemStatusByItemID(context.Background(), testutil.OwnerID, 9999999, "ready")
 	_ = err
 }
 
