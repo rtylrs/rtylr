@@ -2,7 +2,7 @@ import { isGone } from './apiError';
 
 export const TICKET_POLL_INTERVAL_MS = 3_000;
 
-const CLOSED_STATUSES = new Set(['collected', 'expired']);
+const CLOSED_STATUSES = new Set(['collected', 'expired', 'cancelled']);
 
 export function isOpenStatus(status: string | undefined): boolean {
   return status === 'waiting' || status === 'ready';
