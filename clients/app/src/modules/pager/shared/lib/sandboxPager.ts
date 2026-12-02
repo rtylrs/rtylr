@@ -290,6 +290,9 @@ export function createSandboxPager({
       throw new SandboxPagerError(409, PAGER_ERROR.notAnOrder);
     },
 
+    // The demo has no orders to slow down.
+    setBusyMode: async () => ({ busyExtraMinutes: 0, busyUntil: '' }),
+
     getSettings: async () => ({ ...settings }),
 
     updateSettings: async ({

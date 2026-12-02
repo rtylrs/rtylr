@@ -17,6 +17,7 @@ export type StaffPagerClient = Pick<
   | 'collectTicket'
   | 'setOrderStatus'
   | 'setTicketEta'
+  | 'setBusyMode'
   | 'getSettings'
   | 'updateSettings'
 >;
