@@ -36,6 +36,7 @@ import { alertKind, pushTextFor } from '../../shared/lib/orderSteps';
 import {
   heardAlert,
   rememberHeardAlert,
+  ringsUntilAnswered,
   ticketAlarmState,
   ticketAlertKey,
   ticketRingKey,
@@ -220,9 +221,13 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     }
     if (notifiedRing.current === currentRingMark || !ringKind) return;
     notifiedRing.current = currentRingMark;
+    const untilAnswered = ringsUntilAnswered(ticket);
+    // A step that rings once needs no answer; remembering it keeps a reload quiet.
+    if (!untilAnswered) rememberHeardAlert(token, currentRingMark);
     if (typeof showTicketNotification === 'function') {
-      void showTicketNotification({ token, ...pushText[ringKind] });
+      void showTicketNotification({ token, ...pushText[ringKind], persistent: untilAnswered });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sandbox, token, currentRingMark, ringKind, ticketFinished, pushText]);
 
   useEffect(() => {
@@ -288,8 +293,6 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   const ringMark = ticketAlertKey(ticket) ?? '';
   const acknowledged =
     Boolean(ticket.acknowledgedAt) || answeredRing === ringMark || heard === ringMark;
-  // An accepted, preparing or cancelled step the customer has not answered yet.
-  const orderAlertOpen = isOrder && !ready && ringMark !== '' && !acknowledged;
   const ahead = ticket.ahead ?? 0;
   const labelled = Boolean(ticket.labelKind);
   // Whole minutes to the venue's estimate, by the server's clock; null without one.
@@ -503,33 +506,6 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
               onClick={() => void acknowledge()}
             >
               {t('pager.ticket.gotIt')}
-            </button>
-            {alarm.ringing && (
-              <button
-                type="button"
-                className="pager-button pager-button--secondary"
-                onClick={() => readyAlarm.silence()}
-              >
-                {t('pager.ticket.stopSound')}
-              </button>
-            )}
-          </div>
-        )}
-
-        {orderAlertOpen && (
-          <div className="pager-actions">
-            {acknowledgeFailed && (
-              <p className="pager-error" role="alert">
-                {t('pager.ticket.acknowledgeFailed')}
-              </p>
-            )}
-            <button
-              type="button"
-              className="pager-button"
-              disabled={acknowledging}
-              onClick={() => void acknowledge()}
-            >
-              {t('pager.order.gotIt')}
             </button>
             {alarm.ringing && (
               <button
