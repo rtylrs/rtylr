@@ -70,22 +70,30 @@ describe('order placed screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Print/ }));
 
     await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
-    expect(printReceipt.mock.calls[0][1]).toMatchObject({ orderNumber: '42' });
+    expect(printReceipt.mock.calls[0][1]).toMatchObject({
+      orderNumber: '42',
+      fullOrderNumber: 'ORD-20261201-0042',
+      renniliUrl: undefined,
+    });
   });
 
-  it('shows the Rennili QR for a counter order and prints its link', async () => {
+  it('shows the Rennili QR for a counter order and prints it apart from the venue footer', async () => {
     openOrderTicket.mockResolvedValue({ publicToken: 'tok-counter' });
     store.receipts = [receipt({ counterTicketOrderId: '301' })];
     render(<Receipt />);
 
     await screen.findByText('Scan to get a ring when your order is ready');
     expect(openOrderTicket).toHaveBeenCalledWith({ orderId: '301' });
+    const paper = screen.getByTestId('receipt-rennili-qr');
+    expect(paper.textContent).toContain('Scan for a ring when your order is ready');
+    expect(paper.textContent).toContain('rennili.rtylr.com/t/tok-counter');
 
     fireEvent.click(screen.getByRole('button', { name: /Print/ }));
     await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
-    expect(printReceipt.mock.calls[0][1].footerMessage).toBe(
-      'See you soon\n\nGet a ring when your order is ready:\nrennili.rtylr.com/t/tok-counter',
-    );
+    expect(printReceipt.mock.calls[0][1]).toMatchObject({
+      footerMessage: 'See you soon',
+      renniliUrl: 'https://rennili.rtylr.com/t/tok-counter',
+    });
   });
 
   it('shows no QR, and asks for no ticket, for an order that is not a counter order', async () => {
@@ -94,6 +102,7 @@ describe('order placed screen', () => {
 
     await Promise.resolve();
     expect(screen.queryByTestId('counter-ticket-qr')).toBeNull();
+    expect(screen.queryByTestId('receipt-rennili-qr')).toBeNull();
     expect(openOrderTicket).not.toHaveBeenCalled();
   });
 

@@ -122,7 +122,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('Rennili at checkout', () => {
-  it('opens the ticket for a takeaway order and prints its link with the short number', async () => {
+  it('opens the ticket for a takeaway order and prints its QR with the short number', async () => {
     await payByCard();
 
     expect(openOrderTicket).toHaveBeenCalledWith({ orderId: String(nextOrderId) });
@@ -132,7 +132,8 @@ describe('Rennili at checkout', () => {
     });
     expect(printReceipt.mock.calls[0][0]).toMatchObject({
       orderNumber: '42',
-      footerMessage: expect.stringContaining('rennili.rtylr.com/t/tok-pos'),
+      fullOrderNumber: 'ORD-20261201-0042',
+      renniliUrl: 'https://rennili.rtylr.com/t/tok-pos',
     });
   });
 
@@ -153,14 +154,14 @@ describe('Rennili at checkout', () => {
 
     expect(openOrderTicket).not.toHaveBeenCalled();
     expect(addReceipt.mock.calls[0][0].counterTicketOrderId).toBeUndefined();
-    expect(printReceipt.mock.calls[0][0].footerMessage).toBeUndefined();
+    expect(printReceipt.mock.calls[0][0].renniliUrl).toBeUndefined();
   });
 
   it('prints and finishes quietly when the venue has counter order QRs off', async () => {
     openOrderTicket.mockRejectedValue(Object.assign(new Error('off'), { statusCode: 409 }));
     await payByCard();
 
-    expect(printReceipt.mock.calls[0][0].footerMessage).toBeUndefined();
+    expect(printReceipt.mock.calls[0][0].renniliUrl).toBeUndefined();
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 });

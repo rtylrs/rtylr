@@ -126,6 +126,27 @@ describe('printReceiptAndOpenDrawer - Windows transport', () => {
   });
 });
 
+describe('printReceiptAndOpenDrawer - Rennili QR', () => {
+  it('hands the ticket URL and both order numbers to the printer', async () => {
+    vi.mocked(printReceipt).mockResolvedValue({ status: 'printed', message: 'receipt printed' });
+
+    await printReceiptAndOpenDrawer({
+      ...baseParams,
+      orderNumber: '42',
+      fullOrderNumber: 'ORD-20261202-0042',
+      renniliUrl: 'https://rennili.rtylr.com/t/tok',
+      printer: makePrinter({ transport: 'network', networkHost: '10.0.0.5' }),
+    });
+
+    expect(vi.mocked(printReceipt).mock.calls[0][1]).toMatchObject({
+      orderNumber: '42',
+      fullOrderNumber: 'ORD-20261202-0042',
+      renniliUrl: 'https://rennili.rtylr.com/t/tok',
+      footerMessage: undefined,
+    });
+  });
+});
+
 describe('printReceiptAndOpenDrawer - Serial transport', () => {
   it('embeds drawer kick in ESC/POS stream (no separate drawer call)', async () => {
     vi.mocked(printReceipt).mockResolvedValue({ status: 'printed', message: 'receipt printed' });
