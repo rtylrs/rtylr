@@ -202,7 +202,90 @@
     "statsLink": "Statistiques",
     "ringtoneLabel": "Sonnerie",
     "ringtoneHint": "Le son des téléphones de vos clients. Chaque client peut en choisir une autre sur son téléphone.",
-    "ringtonePlay": "Écouter {{tone}}"
+    "ringtonePlay": "Écouter {{tone}}",
+    "orderForbidden": "Seul le personnel qui gère les commandes peut modifier les commandes.",
+    "orderRefused": "La caisse n'a pas accepté ce changement. Vérifiez la commande dans la caisse.",
+    "orderGone": "Cette commande n'existe plus dans la caisse.",
+    "invalidOrderSettings": "Ce réglage n'a pas été accepté. Choisissez une des options et réessayez.",
+    "order": {
+      "stage": {
+        "pending": "Nouvelle commande",
+        "confirmed": "Acceptée",
+        "preparing": "En préparation",
+        "ready": "Prête"
+      },
+      "source": {
+        "menu": "Menu",
+        "counter": "Comptoir"
+      },
+      "next": {
+        "pending": "Accepter",
+        "confirmed": "Préparer",
+        "preparing": "Prête",
+        "ready": "Récupérée"
+      },
+      "reject": "Refuser",
+      "cancel": "Annuler",
+      "reasonLabel": "Motif affiché au client",
+      "reasonPlaceholder": "Facultatif, ex. : épuisé",
+      "confirmReject": "Refuser la commande",
+      "confirmCancel": "Annuler la commande",
+      "keep": "Garder la commande",
+      "readOnly": "Seul le personnel qui gère les commandes peut modifier cette commande.",
+      "pendingNotice_one": "{{count}} nouvelle commande à accepter",
+      "pendingNotice_many": "{{count}} nouvelles commandes à accepter",
+      "pendingNotice_other": "{{count}} nouvelles commandes à accepter"
+    },
+    "eta": {
+      "button": "Changer l'heure prévue",
+      "group": "Nouvelle heure prévue pour {{label}}",
+      "sooner_one": "{{count}} min plus tôt",
+      "sooner_many": "{{count}} min plus tôt",
+      "sooner_other": "{{count}} min plus tôt",
+      "later_one": "{{count}} min plus tard",
+      "later_many": "{{count}} min plus tard",
+      "later_other": "{{count}} min plus tard",
+      "custom": "Minutes à partir de maintenant",
+      "customPlaceholder": "min",
+      "set": "Valider"
+    },
+    "busy": {
+      "button": "Mode affluence",
+      "heading": "Mode affluence",
+      "hint": "Ajoute du temps à l'estimation de chaque nouvelle commande, puis se désactive tout seul.",
+      "extraLabel": "Ajouter aux nouvelles commandes",
+      "forLabel": "Pendant",
+      "extraOption_one": "+{{count}} min",
+      "extraOption_many": "+{{count}} min",
+      "extraOption_other": "+{{count}} min",
+      "turnOn": "Activer",
+      "turnOff": "Désactiver",
+      "banner_one": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "banner_many": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "banner_other": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "left_one": "Encore {{count}} min",
+      "left_many": "Encore {{count}} min",
+      "left_other": "Encore {{count}} min"
+    },
+    "orderSettings": {
+      "menuOrdersLabel": "Les commandes du menu sonnent ici",
+      "menuOrdersHint": "Les commandes passées depuis votre menu en ligne s'affichent sur ce tableau et font sonner le téléphone du client à chaque étape.",
+      "menuOrderTypesLabel": "Commandes du menu concernées",
+      "menuOrderType": {
+        "self_service": "Libre-service",
+        "pickup": "À emporter",
+        "dine_in": "Sur place"
+      },
+      "menuOrderTypesHint": "Choisissez quels types de commande du menu reçoivent un ticket $t(pager.brand.name).",
+      "counterOrdersLabel": "QR des commandes au comptoir",
+      "counterOrdersHint": "La caisse affiche un QR sur les commandes au comptoir pour que le client suive la sienne sur son téléphone.",
+      "capacityLabel": "Capacité de la cuisine",
+      "capacityOff": "Désactivée",
+      "capacityOption_one": "{{count}} commande par 15 min",
+      "capacityOption_many": "{{count}} commandes par 15 min",
+      "capacityOption_other": "{{count}} commandes par 15 min",
+      "capacityHint": "Nombre de commandes que votre cuisine termine toutes les 15 minutes. Quand elle est pleine, les nouvelles estimations sont repoussées."
+    }
   },
   "insights": {
     "pageTitle": "Statistiques · $t(pager.brand.name)",
