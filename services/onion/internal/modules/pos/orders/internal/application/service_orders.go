@@ -92,6 +92,7 @@ func (s *Service) ResumeOrder(ctx context.Context, ownerID, staffID, orderID int
 		Type:     "pos:order:resumed",
 		EntityID: orderID,
 	})
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -109,6 +110,7 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, ownerID, orderID int64,
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -131,6 +133,7 @@ func (s *Service) UpdateOrderItemStatus(ctx context.Context, ownerID, orderID, i
 		Type:     "pos:kds:item:updated",
 		EntityID: itemID,
 	})
+	s.observe(ctx, ownerID, orderID)
 
 	return nil
 }
@@ -194,6 +197,7 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 	invalidateOrderScope(ctx, ownerID)
 
 	refreshSessionTotalsAfterPayment(ctx, s.repo, input.OrderID)
+	s.observe(ctx, ownerID, input.OrderID)
 	return nil
 }
 
@@ -233,6 +237,7 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		}
 	}
 
+	s.observe(ctx, ownerID, input.OrderID)
 	return refundID, nil
 }
 

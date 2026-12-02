@@ -49,6 +49,7 @@ func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason 
 	})
 
 	invalidateOrderScope(ctx, ownerID)
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -57,6 +58,7 @@ func (s *Service) HoldOrder(ctx context.Context, ownerID, orderID int64, reason 
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -87,6 +89,7 @@ func (s *Service) SendToKitchen(ctx context.Context, ownerID, orderID int64) err
 		Type:     "pos:order:preparing",
 		EntityID: orderID,
 	})
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -101,6 +104,7 @@ func (s *Service) VoidOrderItem(ctx context.Context, ownerID, orderID, itemID in
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -187,7 +191,7 @@ func (s *Service) HandlePaddleTransactionCompleted(ctx context.Context, txID, ev
 		return nil
 	}
 
-	_, ownerID, getErr := s.repo.GetOrderIDByPaddleTx(ctx, txID)
+	orderID, ownerID, getErr := s.repo.GetOrderIDByPaddleTx(ctx, txID)
 	if getErr != nil {
 		return getErr
 	}
@@ -196,7 +200,11 @@ func (s *Service) HandlePaddleTransactionCompleted(ctx context.Context, txID, ev
 		return markErr
 	}
 
-	return s.repo.RecordPaddleEventProcessed(ctx, txID, eventType, ownerID)
+	if err := s.repo.RecordPaddleEventProcessed(ctx, txID, eventType, ownerID); err != nil {
+		return err
+	}
+	s.observe(ctx, ownerID, orderID)
+	return nil
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────
@@ -236,34 +244,34 @@ type PublicOrderInput struct {
 	Items           []PublicOrderItemInput
 }
 
-func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input PublicOrderInput) (int64, string, string, error) {
+func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input PublicOrderInput) (PublicOrderResult, error) {
 	if ownerID == 0 {
-		return 0, "", "", errors.New("owner_id is required")
+		return PublicOrderResult{}, errors.New("owner_id is required")
 	}
 	if len(input.Items) == 0 {
-		return 0, "", "", errors.New("order must have at least one item")
+		return PublicOrderResult{}, errors.New("order must have at least one item")
 	}
 	for i, item := range input.Items {
 		if item.MenuItemID <= 0 {
-			return 0, "", "", fmt.Errorf("item[%d]: menu_item_id is required", i)
+			return PublicOrderResult{}, fmt.Errorf("item[%d]: menu_item_id is required", i)
 		}
 		if item.Quantity <= 0 {
-			return 0, "", "", fmt.Errorf("item[%d]: quantity must be positive", i)
+			return PublicOrderResult{}, fmt.Errorf("item[%d]: quantity must be positive", i)
 		}
 	}
 
 	if s.publicOrderTenancyValidator != nil {
 		if err := s.publicOrderTenancyValidator(ctx, ownerID, input.LocationID, input.TableID); err != nil {
-			return 0, "", "", err
+			return PublicOrderResult{}, err
 		}
 	}
 
 	enabled, err := s.repo.IsOnlineOrderingEnabled(ctx, ownerID)
 	if err != nil {
-		return 0, "", "", fmt.Errorf("check online ordering entitlement: %w", err)
+		return PublicOrderResult{}, fmt.Errorf("check online ordering entitlement: %w", err)
 	}
 	if !enabled {
-		return 0, "", "", errors.New("online ordering is not enabled")
+		return PublicOrderResult{}, errors.New("online ordering is not enabled")
 	}
 
 	items := make([]domain.OrderItemInput, 0, len(input.Items))
@@ -274,17 +282,17 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 		item, err := s.repo.GetPublicMenuItem(ctx, ownerID, it.MenuItemID)
 		if err != nil {
 			if errors.Is(err, domain.ErrPublicMenuItemNotFound) {
-				return 0, "", "", fmt.Errorf("item[%d]: %w", i, domain.ErrPublicMenuItemNotFound)
+				return PublicOrderResult{}, fmt.Errorf("item[%d]: %w", i, domain.ErrPublicMenuItemNotFound)
 			}
-			return 0, "", "", fmt.Errorf("load menu item: %w", err)
+			return PublicOrderResult{}, fmt.Errorf("load menu item: %w", err)
 		}
 		if s.branchItemPriceResolver != nil {
 			visible, hasOverride, priceOverride, ovErr := s.branchItemPriceResolver(ctx, ownerID, input.LocationID, it.MenuItemID)
 			if ovErr != nil {
-				return 0, "", "", fmt.Errorf("resolve branch menu item: %w", ovErr)
+				return PublicOrderResult{}, fmt.Errorf("resolve branch menu item: %w", ovErr)
 			}
 			if !visible {
-				return 0, "", "", fmt.Errorf("item[%d]: menu item is not available at this branch: %w", i, domain.ErrPublicMenuItemNotFound)
+				return PublicOrderResult{}, fmt.Errorf("item[%d]: menu item is not available at this branch: %w", i, domain.ErrPublicMenuItemNotFound)
 			}
 			if hasOverride && priceOverride >= 0 {
 				item.UnitPrice = priceOverride
@@ -304,10 +312,10 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 		for _, menuItemID := range itemOrder {
 			trackInventory, allowBackorder, available, stockErr := s.productStockReader(ctx, ownerID, menuItemID)
 			if stockErr != nil {
-				return 0, "", "", fmt.Errorf("check menu item stock: %w", stockErr)
+				return PublicOrderResult{}, fmt.Errorf("check menu item stock: %w", stockErr)
 			}
 			if trackInventory && !allowBackorder && available < requestedQtyByItem[menuItemID] {
-				return 0, "", "", fmt.Errorf("%w: %s", domain.ErrInsufficientStock, itemNameByID[menuItemID])
+				return PublicOrderResult{}, fmt.Errorf("%w: %s", domain.ErrInsufficientStock, itemNameByID[menuItemID])
 			}
 		}
 	}
@@ -342,7 +350,7 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 		items,
 	)
 	if err != nil {
-		return 0, "", "", fmt.Errorf("create public order: %w", err)
+		return PublicOrderResult{}, fmt.Errorf("create public order: %w", err)
 	}
 
 	invalidateOrderScope(ctx, ownerID)
@@ -351,6 +359,11 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 	cacher.Of[string]().Put(ctx, publicOrderTokenCacheKey(ownerID, orderID), publicToken,
 		cacher.WithExpiry(ctx, publicOrderTokenTTL),
 	)
+
+	pagerToken := ""
+	if s.publicOrderPager != nil {
+		pagerToken = s.publicOrderPager(ctx, ownerID, orderID, input.FulfillmentMode)
+	}
 
 	if s.publicOrderHook != nil {
 		totals := domain.ComputeTotals(items)
@@ -361,7 +374,17 @@ func (s *Service) CreatePublicOrder(ctx context.Context, ownerID int64, input Pu
 		s.publicOrderHook(ctx, ownerID, input.LocationID, input.TableID, orderID, orderNumber, input.FulfillmentMode, input.CustomerName, phone, input.CustomerEmail, input.CRMOptIn, totals.Total)
 	}
 
-	return orderID, orderNumber, publicToken, nil
+	return PublicOrderResult{OrderID: orderID, OrderNumber: orderNumber, PublicToken: publicToken, PagerToken: pagerToken}, nil
+}
+
+// PublicOrderResult is what a menu checkout gets back.
+type PublicOrderResult struct {
+	OrderID     int64
+	OrderNumber string
+	// PublicToken reads the order's status; PagerToken follows its Rennili
+	// ticket, "" when the venue does not page this kind of order.
+	PublicToken string
+	PagerToken  string
 }
 
 func (s *Service) GetPublicOrderStatus(ctx context.Context, businessID, orderID int64, publicToken string) (string, string, error) {
