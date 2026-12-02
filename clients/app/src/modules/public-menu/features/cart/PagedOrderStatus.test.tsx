@@ -55,6 +55,7 @@ vi.mock('../../../../shared/alarm/readyAlarm', async () => {
 
 import OrderStatus from './OrderStatus';
 import { readyAlarm } from '../../../../shared/alarm/readyAlarm';
+import { BELL_WATCHDOG_MS, RING_GAP_MS } from '../../../../shared/alarm/alarm';
 import type * as PushAlerts from '../../../pager/shared/lib/pushAlerts';
 import { TICKET_POLL_INTERVAL_MS } from '../../../pager/shared/lib/ticketPoller';
 import { readActiveOrders, saveActiveOrder } from '../../shared/stores/activeOrderStore';
@@ -92,6 +93,12 @@ let tickets: Record<string, unknown> = {};
 const nextPoll = (): Promise<void> =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(TICKET_POLL_INTERVAL_MS);
+  });
+
+// Long enough for one bell to end: a step that rings once is quiet after it.
+const oneRingOver = (): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(BELL_WATCHDOG_MS + RING_GAP_MS);
   });
 
 beforeEach(async () => {
@@ -145,7 +152,7 @@ describe('menu order page with a Rennili ticket', () => {
     expect(readActiveOrders()[0]).toMatchObject({ orderId: '101', pagerToken: 'tok-a' });
   });
 
-  it('rings when the venue accepts, shows the estimate, and "Got it" answers and silences', async () => {
+  it('rings once when the venue accepts, shows the estimate, and asks for nothing', async () => {
     tickets = { 'tok-a': accepted };
     render(<OrderStatus />);
 
@@ -165,31 +172,42 @@ describe('menu order page with a Rennili ticket', () => {
           title: 'Order 42 accepted',
           channel: expect.objectContaining({ swUrl: '/menu-order-sw.js' }),
           url: expect.stringContaining('pager_token=tok-a'),
+          persistent: false,
         })
       )
     );
-
-    tickets = { 'tok-a': { ...accepted, acknowledgedAt: '2026-12-02T10:00:20.000Z' } };
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    });
-
-    expect(pagerApi.acknowledgeTicket).toHaveBeenCalledWith({ publicToken: 'tok-a' });
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    await oneRingOver();
     expect(readyAlarm.getSnapshot().ringing).toBe(false);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
-    );
+    expect(pagerApi.acknowledgeTicket).not.toHaveBeenCalled();
 
-    // The kitchen starting on it is a new step: it rings again.
+    // The kitchen starting on it is a new step: it rings once more.
     tickets = {
       'tok-a': { ...accepted, orderStatus: 'preparing', alertAt: '2026-12-02T10:02:00.000Z' },
     };
     await nextPoll();
     expect(await screen.findByText("We're preparing your order")).toBeInTheDocument();
     expect(readyAlarm.getSnapshot().ringing).toBe(true);
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+
+    // Ready rings until the customer answers.
+    tickets = {
+      'tok-a': { ...accepted, status: 'ready', orderStatus: 'ready', readyAt: NOW },
+    };
+    await nextPoll();
+    expect(await screen.findByRole('button', { name: 'I have it' })).toBeInTheDocument();
+    await oneRingOver();
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'I have it' }));
+    });
+    expect(pagerApi.acknowledgeTicket).toHaveBeenCalledWith({ publicToken: 'tok-a' });
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
   });
 
-  it('says why the order was cancelled, rings, and silences it on this phone', async () => {
+  it('says why the order was cancelled and rings once', async () => {
     tickets = { 'tok-a': cancelled };
     render(<OrderStatus />);
 
@@ -197,10 +215,10 @@ describe('menu order page with a Rennili ticket', () => {
     expect(alert).toHaveTextContent('Order cancelled');
     expect(alert).toHaveTextContent('Reason: Kitchen closed early');
     await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await oneRingOver();
 
     expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
     expect(pagerApi.acknowledgeTicket).not.toHaveBeenCalled();
     // A cancelled order leaves the menu's banner but stays on this page.
     expect(readActiveOrders()).toEqual([]);
@@ -244,14 +262,13 @@ describe('menu order page with a Rennili ticket', () => {
     );
     await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
 
-    // Order 42 answered; order 43 has not been, so the phone keeps ringing for it.
-    tickets['tok-a'] = { ...accepted, acknowledgedAt: '2026-12-02T10:00:20.000Z' };
+    // Order 42 was only accepted: no answer asked. Order 43 is ready, so the
+    // phone keeps ringing for it until it is answered.
     const main = screen.getByRole('region', { name: 'Order 42' });
-    await act(async () => {
-      fireEvent.click(within(main).getByRole('button', { name: 'Got it' }));
-    });
-    expect(pagerApi.acknowledgeTicket).toHaveBeenCalledWith({ publicToken: 'tok-a' });
-    await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
+    expect(within(main).queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    await oneRingOver();
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(true);
 
     fireEvent.click(within(other).getByRole('button', { name: 'I have it' }));
     await waitFor(() =>
@@ -325,7 +342,6 @@ describe('menu order page with a Rennili ticket', () => {
 
     expect(await screen.findByText('قبل Acme Cafe طلبك')).toBeInTheDocument();
     expect(screen.getByText('جاهز خلال 15–20 دقيقة')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'فهمت' })).toBeInTheDocument();
     expect(screen.getByText('من رنّيلي')).toBeInTheDocument();
   });
 });

@@ -127,7 +127,6 @@
     "cancelled": "Order cancelled",
     "cancelReason": "Reason: <reason>{{reason}}</reason>",
     "cancelledHint": "{{venue}} cancelled your order. Ask at the counter if you have a question.",
-    "gotIt": "Got it",
     "notify": "Turn on alerts",
     "notifyHint": "Tap once so your phone rings and vibrates at every step of your order. There is nothing to type.",
     "keepOpen": "Keep this page open with the sound on. Your phone will ring at every step of your order."

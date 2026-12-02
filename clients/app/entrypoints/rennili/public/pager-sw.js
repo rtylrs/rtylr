@@ -44,7 +44,8 @@ self.addEventListener('push', (event) => {
         // and, with renotify, rings and vibrates again.
         tag: `pager-${message.token}`,
         renotify: true,
-        requireInteraction: true,
+        // Only a ready order stays until tapped; other steps are a passing notice.
+        requireInteraction: message.kind === 'ready' || message.kind === 'remind',
         vibrate: VIBRATION,
         icon: '/favicon/android-chrome-192x192.png',
         badge: '/favicon/android-chrome-192x192.png',

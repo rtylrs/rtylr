@@ -30,6 +30,8 @@ export interface AlarmState {
    * same key again is ignored even after the ring was silenced or timed out.
    */
   ringKey: string | null;
+  /** Ring the bell once, like a notification, instead of until silenced. */
+  once?: boolean;
   /** Alternates with the page title while ringing. */
   title?: string;
   /**
@@ -98,6 +100,7 @@ export function createAlarm(options: AlarmOptions): Alarm {
   let context: AudioContext | null = null;
   let chimeVoices: OscillatorNode[] = [];
   let lastRingKey: string | null = null;
+  let ringOnce = false;
   // Bumped whenever a bell cycle is superseded, so its late callbacks no-op.
   let cycle = 0;
   let cycleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -238,7 +241,9 @@ export function createAlarm(options: AlarmOptions): Alarm {
       if (token !== cycle) return;
       clearTimeout(cycleTimer);
       cycleTimer = setTimeout(() => {
-        if (token === cycle && snapshot.ringing) startCycle();
+        if (token !== cycle || !snapshot.ringing) return;
+        if (ringOnce) stopRing();
+        else startCycle();
       }, delayMs);
     };
     const chime = (): void => {
@@ -394,6 +399,7 @@ export function createAlarm(options: AlarmOptions): Alarm {
     if (state.ringKey === lastRingKey) return;
     lastRingKey = state.ringKey;
     stopRing();
+    ringOnce = state.once ?? false;
     startRing();
   }
 

@@ -295,8 +295,10 @@ export async function showTicketNotification(options: {
   channel?: PushChannel;
   /** The page a tap opens; the channel's ticket page when absent. */
   url?: string;
+  /** Stays on screen until tapped: a ready order. Other steps can go on their own. */
+  persistent?: boolean;
 }): Promise<boolean> {
-  const { token, title, body, channel = PAGER_PUSH_CHANNEL } = options;
+  const { token, title, body, channel = PAGER_PUSH_CHANNEL, persistent = true } = options;
   if (!token || !title || !pushSupported()) return false;
   if (Notification.permission !== 'granted') return false;
   try {
@@ -309,7 +311,7 @@ export async function showTicketNotification(options: {
       body,
       tag: `pager-${token}`,
       renotify: true,
-      requireInteraction: true,
+      requireInteraction: persistent,
       vibrate: NOTIFICATION_VIBRATION,
       icon: '/favicon/android-chrome-192x192.png',
       badge: '/favicon/android-chrome-192x192.png',

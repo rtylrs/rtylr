@@ -106,6 +106,28 @@ describe('ringing', () => {
     expect(bell.play).toHaveBeenCalledTimes(2);
   });
 
+  it('rings once and goes quiet when asked to ring like a notification', async () => {
+    const { alarm, bell, endBell, navigator } = setup();
+    alarm.unlock();
+    await flush();
+    bell.play.mockClear();
+
+    alarm.sync({ ...ring('step'), once: true });
+    expect(bell.play).toHaveBeenCalledTimes(1);
+    expect(navigator.vibrate).toHaveBeenLastCalledWith(VIBRATION_PATTERN);
+
+    endBell();
+    await vi.advanceTimersByTimeAsync(RING_GAP_MS + BELL_WATCHDOG_MS);
+    expect(bell.play).toHaveBeenCalledTimes(1);
+    expect(alarm.getSnapshot().ringing).toBe(false);
+
+    // A later key that rings until answered still repeats.
+    alarm.sync(ring('ready'));
+    endBell();
+    await vi.advanceTimersByTimeAsync(RING_GAP_MS);
+    expect(bell.play).toHaveBeenCalledTimes(3);
+  });
+
   it('rings the chosen sound on the element the tap unlocked', async () => {
     const { alarm, bell, env } = setup();
     alarm.unlock();

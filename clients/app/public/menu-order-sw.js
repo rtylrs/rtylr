@@ -53,7 +53,8 @@ self.addEventListener('push', (event) => {
         // renotify, rings and vibrates again.
         tag: `pager-${message.token}`,
         renotify: true,
-        requireInteraction: true,
+        // Only a ready order stays until tapped; other steps are a passing notice.
+        requireInteraction: message.kind === 'ready' || message.kind === 'remind',
         vibrate: VIBRATION,
         icon: ICON,
         badge: ICON,

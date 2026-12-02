@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BELL_WATCHDOG_MS, RING_GAP_MS } from '../../../../shared/alarm/alarm';
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
@@ -762,7 +763,13 @@ describe('a counter order ticket', () => {
     serverTime: '2026-11-19T10:03:00.000Z',
   };
 
-  it('shows the accepted step and its estimate, rings, and stops on "Got it"', async () => {
+  // A step rings once, like a notification, and asks for nothing.
+  const oneRingOver = (): Promise<void> =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(BELL_WATCHDOG_MS + RING_GAP_MS);
+    });
+
+  it('shows the accepted step and its estimate, and rings once without asking for an answer', async () => {
     push.showLocal.mockReset().mockResolvedValue(true);
     api.getPublicTicket.mockResolvedValue(accepted);
     render(<Ticket />);
@@ -778,33 +785,21 @@ describe('a counter order ticket', () => {
     await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
     await waitFor(() =>
       expect(push.showLocal).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'tok-1', title: 'Order 42 accepted' })
+        expect.objectContaining({ token: 'tok-1', title: 'Order 42 accepted', persistent: false })
       )
     );
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
 
-    api.getPublicTicket.mockResolvedValue({
-      ...accepted,
-      acknowledgedAt: '2026-11-19T10:00:20.000Z',
-      serverTime: '2026-11-19T10:00:20.000Z',
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    });
-
-    expect(api.acknowledgeTicket).toHaveBeenCalledWith({ publicToken: 'tok-1' });
+    await oneRingOver();
     expect(readyAlarm.getSnapshot().ringing).toBe(false);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
-    );
+    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
   });
 
-  it('rings again when the kitchen starts on the order', async () => {
-    api.getPublicTicket.mockResolvedValue({
-      ...accepted,
-      acknowledgedAt: '2026-11-19T10:00:20.000Z',
-    });
+  it('rings once more when the kitchen starts on the order', async () => {
+    api.getPublicTicket.mockResolvedValue(accepted);
     render(<Ticket />);
     await screen.findByText('Acme Cafe accepted your order');
+    await oneRingOver();
     expect(readyAlarm.getSnapshot().ringing).toBe(false);
 
     api.getPublicTicket.mockResolvedValue(preparing);
@@ -812,10 +807,11 @@ describe('a counter order ticket', () => {
 
     expect(await screen.findByText("We're preparing your order")).toBeInTheDocument();
     expect(readyAlarm.getSnapshot().ringing).toBe(true);
-    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
   });
 
-  it('says why the order was cancelled, rings, and stays quiet once answered, even after a reload', async () => {
+  it('says why the order was cancelled, rings once, and stays quiet after a reload', async () => {
     api.getPublicTicket.mockResolvedValue(cancelled);
     const { unmount } = render(<Ticket />);
 
@@ -823,12 +819,10 @@ describe('a counter order ticket', () => {
     expect(alert).toHaveTextContent('Order cancelled');
     expect(alert).toHaveTextContent('Reason: Out of oat milk');
     await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await oneRingOver();
     expect(readyAlarm.getSnapshot().ringing).toBe(false);
-    // The server keeps no answer for a closed ticket: nothing to tell it.
-    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
     unmount();
 
     render(<Ticket />);
