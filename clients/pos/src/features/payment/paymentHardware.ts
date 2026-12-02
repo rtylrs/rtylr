@@ -17,11 +17,13 @@ export interface PrintReceiptParams {
   amountPaid: number;
   changeDue: number;
   orderNumber: string;
+  fullOrderNumber?: string;
   orderType?: string;
   cashierName?: string;
   tableNumber?: string;
   businessName: string;
   footerMessage?: string;
+  renniliUrl?: string;
   kickDrawer: boolean;
 }
 
@@ -106,6 +108,7 @@ function buildReceiptData(
   return {
     businessName: params.businessName,
     orderNumber: params.orderNumber,
+    fullOrderNumber: params.fullOrderNumber,
     orderType: params.orderType,
     cashierName: params.cashierName,
     tableNumber: params.tableNumber,
@@ -126,6 +129,7 @@ function buildReceiptData(
     amountPaid: params.amountPaid,
     changeDue: params.changeDue,
     footerMessage: params.footerMessage,
+    renniliUrl: params.renniliUrl,
     openDrawer: embedDrawer,
     drawerPin: params.printer.drawerPin,
   };

@@ -16,7 +16,10 @@ export interface ReceiptData {
   businessName: string;
   businessAddress?: string;
   businessPhone?: string;
+  /** The number the customer is called by; printed large. */
   orderNumber: string;
+  /** The full POS order number, printed small under the short one. */
+  fullOrderNumber?: string;
   orderType?: string;
   cashierName?: string;
   tableNumber?: string;
@@ -30,6 +33,8 @@ export interface ReceiptData {
   amountPaid: number;
   changeDue: number;
   footerMessage?: string;
+  /** Rennili ticket URL, printed as a QR under the footer. */
+  renniliUrl?: string;
   /** Kick cash drawer immediately before cut */
   openDrawer?: boolean;
   /** 2 or 5 (default 2) */
@@ -104,6 +109,7 @@ function toSnakeCase(receipt: ReceiptData): Record<string, unknown> {
     business_address: receipt.businessAddress ?? null,
     business_phone: receipt.businessPhone ?? null,
     order_number: receipt.orderNumber,
+    full_order_number: receipt.fullOrderNumber ?? null,
     order_type: receipt.orderType ?? null,
     cashier_name: receipt.cashierName ?? null,
     table_number: receipt.tableNumber ?? null,
@@ -124,6 +130,7 @@ function toSnakeCase(receipt: ReceiptData): Record<string, unknown> {
     amount_paid: receipt.amountPaid,
     change_due: receipt.changeDue,
     footer_message: receipt.footerMessage ?? null,
+    rennili_url: receipt.renniliUrl ?? null,
     open_drawer: receipt.openDrawer ?? false,
     drawer_pin: receipt.drawerPin ?? 2,
   };
