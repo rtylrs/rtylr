@@ -116,6 +116,25 @@ describe('sandbox pager', () => {
     expect((await pager.getPublicTicket({ publicToken })).ahead).toBe(1);
   });
 
+  it('gives a waiting order a new estimate from now, and has no POS orders to move', async () => {
+    const pager = sandbox();
+    const { publicToken, id } = await scanAndLabel(pager, '9');
+
+    const { ticket } = await pager.setTicketEta({ id, minutes: 12 });
+    const left = Date.parse(ticket?.expectedReadyAt ?? '') - Date.parse('2026-11-20T10:00:00.000Z');
+    expect(Math.round(left / 60_000)).toBe(12);
+    expect((await pager.getPublicTicket({ publicToken })).expectedReadyAt).toBe(
+      ticket?.expectedReadyAt
+    );
+    await expect(pager.setTicketEta({ id, minutes: 0 })).rejects.toMatchObject({
+      code: 'invalid_prep_minutes',
+    });
+    await expect(pager.setOrderStatus({ id, status: 'confirmed' })).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'not_an_order',
+    });
+  });
+
   it('answers not found once the demo venue switches its pager off', async () => {
     const pager = sandbox();
     await pager.updateSettings({ enabled: false });
