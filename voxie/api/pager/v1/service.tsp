@@ -103,6 +103,11 @@ interface PagerService {
   @route("/tickets/{id}/eta")
   setTicketEta(...SetTicketEtaRequest): SetTicketEtaResponse;
 
+  /** Turns Busy Mode on or off; open to staff who run orders. */
+  @post
+  @route("/busy")
+  setBusyMode(...SetBusyModeRequest): SetBusyModeResponse;
+
   /** How the business's orders went: counts, waits and busy hours. */
   @get
   @route("/stats")

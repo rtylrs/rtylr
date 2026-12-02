@@ -394,6 +394,21 @@ model SetTicketEtaResponse {
   ticket: Ticket;
 }
 
+model SetBusyModeRequest {
+  /** Minutes added to new estimates: 10, 15 or 20; 0 turns Busy Mode off. */
+  @minValue(0)
+  @maxValue(20)
+  extra_minutes: int32;
+
+  /** How long Busy Mode lasts: 15, 30 or 60 minutes. Needed unless turning it off. */
+  for_minutes?: int32;
+}
+
+model SetBusyModeResponse {
+  busy_extra_minutes: int32;
+  busy_until: string;
+}
+
 model GetSettingsRequest {}
 
 model GetSettingsResponse {
