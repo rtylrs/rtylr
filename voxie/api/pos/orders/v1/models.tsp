@@ -191,6 +191,12 @@ model CreatePublicOrderResponse {
 
   /** Optional third-party payment gateway redirect URL configured by the branch. */
   payment_redirect_url?: string;
+
+  /**
+   * The Rennili ticket that follows this order, when the venue pages this kind
+   * of order; the order page polls it and rings the phone at every step.
+   */
+  pager_token?: string;
 }
 
 // ── Get Order Detail ──────────────────────────────────────────────

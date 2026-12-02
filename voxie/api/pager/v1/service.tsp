@@ -88,6 +88,21 @@ interface PagerService {
   @route("/tickets/{id}/collect")
   collectTicket(...CollectTicketRequest): CollectTicketResponse;
 
+  /** Opens the ticket a counter order's QR leads to, or returns the one it has. */
+  @post
+  @route("/orders/{order_id}/ticket")
+  openOrderTicket(...OpenOrderTicketRequest): OpenOrderTicketResponse;
+
+  /** Moves the POS order behind a ticket; the phone rings with the new step. */
+  @post
+  @route("/tickets/{id}/order-status")
+  setOrderStatus(...SetOrderStatusRequest): SetOrderStatusResponse;
+
+  /** Gives an open ticket a new ready-time estimate. */
+  @post
+  @route("/tickets/{id}/eta")
+  setTicketEta(...SetTicketEtaRequest): SetTicketEtaResponse;
+
   /** How the business's orders went: counts, waits and busy hours. */
   @get
   @route("/stats")
