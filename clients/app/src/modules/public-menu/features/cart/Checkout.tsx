@@ -122,17 +122,19 @@ const Checkout = (): React.JSX.Element => {
 
     try {
       const response = await orderClient.createPublicOrder(request);
-      const { orderId, orderNumber, publicToken, paymentRedirectUrl } = response;
+      const { orderId, orderNumber, publicToken, paymentRedirectUrl, pagerToken } = response;
       if (!orderId || !orderNumber) throw new Error('Incomplete order response');
 
       const slug = new URLSearchParams(searchStr).get('slug') || undefined;
       if (businessId && publicToken) {
+        // Kept here too, so the page finds the ticket after a payment redirect.
         saveActiveOrder({
           orderId,
           orderNumber,
           businessId: String(businessId),
           slug,
           publicToken,
+          pagerToken,
           status: 'pending',
           createdAt: Date.now(),
         });
@@ -154,6 +156,7 @@ const Checkout = (): React.JSX.Element => {
           businessId: businessId ? String(businessId) : '',
           slug,
           publicToken: publicToken ?? '',
+          pagerToken,
         }),
         replace: true,
       });

@@ -17,6 +17,8 @@ const (
 	StatusReady     = "ready"
 	StatusCollected = "collected"
 	StatusExpired   = "expired"
+	// StatusCancelled closes a ticket whose order the venue cancelled.
+	StatusCancelled = "cancelled"
 
 	LabelNumber = "number"
 	LabelName   = "name"
@@ -117,6 +119,21 @@ type Ticket struct {
 	// PushOn reports a browser following the ticket by push. Only the staff
 	// list fills it.
 	PushOn bool
+
+	// Source is how the ticket opened: SourceCustomer, SourceMenu or SourceCounter.
+	Source string
+	// OrderID is the POS order a menu or counter ticket follows; 0 otherwise.
+	OrderID int64
+	// OrderStatus is that order's step as the customer sees it (Stage*).
+	OrderStatus string
+	// Fulfillment is the menu checkout's mode, such as self_service.
+	Fulfillment string
+	// AlertAt moves on every order step that rings the phone.
+	AlertAt time.Time
+	// AcceptedAt is when the venue accepted the order.
+	AcceptedAt time.Time
+	// CancelReason is shown to the customer of a cancelled order.
+	CancelReason string
 }
 
 // PhoneSeenEvery is how stale PhoneSeenAt may get before a page's poll
@@ -125,6 +142,20 @@ const PhoneSeenEvery = 20 * time.Second
 
 func (t Ticket) Labelled() bool {
 	return t.LabelKind != ""
+}
+
+// FollowsOrder reports a ticket opened for a POS order.
+func (t Ticket) FollowsOrder() bool {
+	return t.OrderID > 0
+}
+
+// OpenSinceAt is the oldest creation time this ticket can have and still be
+// open at now: an order can wait far longer than a walk-in phone.
+func (t Ticket) OpenSinceAt(now time.Time) time.Time {
+	if t.FollowsOrder() {
+		return OrderSince(now)
+	}
+	return OpenSince(now)
 }
 
 // OpenSince is the oldest creation time a labelled ticket can have and still
@@ -142,7 +173,7 @@ func UnlabelledSince(now time.Time) time.Time {
 // expired whatever the stored status says.
 func (t Ticket) StatusAt(now time.Time) string {
 	open := t.Status == StatusWaiting || t.Status == StatusReady
-	since := OpenSince(now)
+	since := t.OpenSinceAt(now)
 	if !t.Labelled() {
 		since = UnlabelledSince(now)
 	}
@@ -175,6 +206,31 @@ type Settings struct {
 	// Ringtone is the sound the venue's customers' phones ring with; each
 	// customer can pick another on their own phone.
 	Ringtone string
+
+	// MenuOrders opens a ticket for menu checkouts of the MenuOrderTypes.
+	MenuOrders     bool
+	MenuOrderTypes []string
+	// CounterOrders lets the POS open a ticket for an order rung up at the counter.
+	CounterOrders bool
+	// OrdersPer15Min is the kitchen's capacity for estimates; 0 ignores load.
+	OrdersPer15Min int
+	// BusyExtraMinutes is added to new estimates until BusyUntil.
+	BusyExtraMinutes int
+	BusyUntil        time.Time
+}
+
+// BusyExtraAt is Busy Mode's extra minutes at now, 0 once it has run out.
+func (s Settings) BusyExtraAt(now time.Time) int {
+	if s.BusyExtraMinutes <= 0 || !now.Before(s.BusyUntil) {
+		return 0
+	}
+	return s.BusyExtraMinutes
+}
+
+// PagesMenuOrder reports whether a menu checkout with this fulfillment mode
+// gets a ticket.
+func (s Settings) PagesMenuOrder(fulfillment string) bool {
+	return s.Enabled && s.MenuOrders && slices.Contains(s.MenuOrderTypes, fulfillment)
 }
 
 // DefaultRingtone is the bell the pager always rang with.
@@ -189,7 +245,13 @@ func ValidRingtone(name string) bool {
 
 // DefaultSettings is what a business that never saved any has.
 func DefaultSettings() Settings {
-	return Settings{LabelMode: LabelModeEither, Ringtone: DefaultRingtone}
+	return Settings{
+		LabelMode:      LabelModeEither,
+		Ringtone:       DefaultRingtone,
+		MenuOrders:     true,
+		MenuOrderTypes: slices.Clone(DefaultMenuOrderTypes),
+		CounterOrders:  true,
+	}
 }
 
 // ValidPrepMinutes reports whether minutes is an estimate the pager accepts.

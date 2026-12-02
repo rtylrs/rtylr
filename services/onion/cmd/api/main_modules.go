@@ -2,6 +2,7 @@ package main
 
 import (
 	crmcontract "github.com/voxire/onion/internal/contracts/crm"
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
 	identityadapter "github.com/voxire/onion/internal/modules/flow/workspaces/adapters/identity"
 	posreferences "github.com/voxire/onion/internal/modules/pos/references"
@@ -10,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -577,6 +579,23 @@ func initializeModules(ctx context.Context) *apiModules {
 
 	portalModule := portal.NewModule(dbclient.Pool())
 
+	// Rennili follows menu and counter orders: the POS and the kitchen tell it
+	// about every status change, a menu checkout opens the ticket its order page
+	// follows, and the board moves orders through the POS.
+	pagerModule := pager.NewModule(ctx, dbclient.Pool(), businessModule).
+		WithOnEnabled(renniliLeadRecorder(businessModule, userModule, crmSalesModule)).
+		WithOrders(pagerOrders{orders: posOrdersModule, menu: hubMenuModule})
+	posKDSModule := kds.NewModule(ctx, dbclient.Pool()).WithOrderObserver(pagerModule.OrderChanged)
+	posOrdersModule.
+		WithOrderObserver(pagerModule.OrderChanged).
+		WithPublicOrderPager(func(pagerCtx context.Context, businessID, orderID int64, fulfillmentMode string) string {
+			token, err := pagerModule.OpenMenuOrderTicket(pagerCtx, businessID, orderID, fulfillmentMode)
+			if err != nil {
+				logger.Ctx(pagerCtx).Warn("menu order ticket not opened", logger.Any("order_id", orderID), logger.Error(err))
+			}
+			return token
+		})
+
 	return &apiModules{
 		Accounts:              accountsModule,
 		Activity:              activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
@@ -647,7 +666,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Notifications:         notificationsModule,
 		OAuth:                 oauth.NewModule(ctx, dbclient.Pool(), platformConfig.GlobalConfig.AuthAppURL),
 		OneOnOnes:             oneonones.NewModule(ctx, dbclient.Pool()),
-		Pager:                 pager.NewModule(ctx, dbclient.Pool(), businessModule).WithOnEnabled(renniliLeadRecorder(businessModule, userModule, crmSalesModule)),
+		Pager:                 pagerModule,
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		PosAudit:              audit.NewModule(ctx, dbclient.Pool()),
 		PosCashMovements:      posCashMovementsModule,
@@ -655,7 +674,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		PosDaySummary:         posDaySummaryModule,
 		PosFloors:             posFloorsModule,
 		PosGiftCards:          giftcards.NewModule(ctx, dbclient.Pool()),
-		PosKDS:                kds.NewModule(ctx, dbclient.Pool()),
+		PosKDS:                posKDSModule,
 		PosLocations:          posLocationsModule,
 		PosLoyalty:            posloyalty.NewModule(ctx, dbclient.Pool()),
 		PosManager:            manager.NewModule(ctx, dbclient.Pool()).WithPasswordVerifier(scopes.NewReader(dbclient.Pool()).VerifyAccountPassword),
@@ -916,4 +935,36 @@ func notificationActorNames(reader *scopes.Reader) notifications.ActorNames {
 		}
 		return names, nil
 	}
+}
+
+// pagerOrders is the POS and the menu's prep times as the pager reads them.
+type pagerOrders struct {
+	orders *orders.Module
+	menu   *hubmenu.Module
+}
+
+func (p pagerOrders) Order(ctx context.Context, businessID, orderID int64) (pager.Order, error) {
+	order, err := p.orders.OrderSnapshot(ctx, businessID, orderID)
+	if errors.Is(err, poscontract.ErrOrderNotFound) {
+		return pager.Order{}, pager.ErrOrderNotFound
+	}
+	if err != nil {
+		return pager.Order{}, err
+	}
+	return pager.Order(order), nil
+}
+
+func (p pagerOrders) SetOrderStatus(ctx context.Context, businessID, orderID int64, status string) error {
+	err := p.orders.SetOrderStatus(ctx, businessID, orderID, status)
+	switch {
+	case errors.Is(err, poscontract.ErrOrderNotFound):
+		return pager.ErrOrderNotFound
+	case errors.Is(err, poscontract.ErrOrderStatusRejected):
+		return pager.ErrOrderStatusRejected
+	}
+	return err
+}
+
+func (p pagerOrders) PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error) {
+	return p.menu.PrepMinutes(ctx, businessID, locationID, menuItemIDs)
 }

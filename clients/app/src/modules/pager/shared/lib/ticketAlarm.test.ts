@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RING_CAP_MS, createAlarm } from '../../../../shared/alarm/alarm';
 import { createFakeAlarmEnvironment } from '../../../../shared/alarm/testing/fakeAlarmEnvironment';
-import { ticketAlarmState, type AlarmTicket } from './ticketAlarm';
+import {
+  heardAlert,
+  rememberHeardAlert,
+  ticketAlarmState,
+  ticketAlertKey,
+  ticketRingKey,
+  ticketsAlarmState,
+  type AlarmTicket,
+} from './ticketAlarm';
 
 // The ticket page's whole alarm path, minus React: each poll answer goes
 // through ticketAlarmState into the real alarm, with only the audio faked.
@@ -133,5 +141,93 @@ describe('ticket alarm', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(navigator.wakeLock.request).toHaveBeenCalledWith('screen');
+  });
+});
+
+describe('order ticket alarm', () => {
+  const accepted: AlarmTicket = { status: 'waiting', alertAt: '2026-12-02T10:00:00.000Z' };
+  const preparing: AlarmTicket = { status: 'waiting', alertAt: '2026-12-02T10:01:00.000Z' };
+  const cancelled: AlarmTicket = { status: 'cancelled', alertAt: '2026-12-02T10:02:00.000Z' };
+
+  it('rings at every step until the customer answers, then at the next one', () => {
+    const { alarm, bell, poll } = setup();
+
+    poll(accepted);
+    expect(alarm.getSnapshot().ringing).toBe(true);
+    poll(accepted);
+    expect(bell.play).toHaveBeenCalledTimes(1);
+
+    // Answered on the server: silent until the next step clears it.
+    poll({ ...accepted, acknowledgedAt: '2026-12-02T10:00:20.000Z' });
+    expect(alarm.getSnapshot().ringing).toBe(false);
+
+    poll(preparing);
+    expect(alarm.getSnapshot().ringing).toBe(true);
+    expect(bell.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('rings for a cancelled order and stays quiet once this phone heard it', () => {
+    const { alarm, poll } = setup();
+    poll(cancelled);
+    expect(alarm.getSnapshot().ringing).toBe(true);
+
+    // The server keeps no answer for a closed ticket, so the phone's own counts.
+    const heard = ticketAlertKey(cancelled);
+    expect(ticketRingKey(cancelled, heard)).toBeNull();
+    alarm.sync(ticketAlarmState(cancelled, undefined, undefined, heard));
+    expect(alarm.getSnapshot().ringing).toBe(false);
+  });
+
+  it('remembers what this phone heard across reloads', () => {
+    window.localStorage.removeItem('pager:heard');
+    rememberHeardAlert('tok-1', 'cancelled|x');
+
+    expect(heardAlert('tok-1')).toBe('cancelled|x');
+    expect(heardAlert('tok-2')).toBeNull();
+  });
+
+  it('keeps one ringing for several orders, and the others ring on when one is answered', () => {
+    const fake = createFakeAlarmEnvironment();
+    const alarm = createAlarm({ bellSrc: 'bell.wav', env: fake.env });
+    alarm.unlock();
+    const sync = (a: AlarmTicket, b: AlarmTicket, heardA: string | null = null): void =>
+      alarm.sync(
+        ticketsAlarmState([
+          { token: 'a', ticket: a, heardKey: heardA, title: 'A' },
+          { token: 'b', ticket: b, title: 'B' },
+        ])
+      );
+
+    sync(waiting, waiting);
+    expect(alarm.getSnapshot().ringing).toBe(false);
+
+    sync(accepted, preparing);
+    expect(alarm.getSnapshot().ringing).toBe(true);
+
+    // "Stop sound" stays stopped while nothing new happens.
+    alarm.silence();
+    sync(accepted, preparing);
+    expect(alarm.getSnapshot().ringing).toBe(false);
+
+    // Order a answered: b has not been, so the phone rings for b.
+    sync({ ...accepted, acknowledgedAt: '2026-12-02T10:00:30.000Z' }, preparing);
+    expect(alarm.getSnapshot().ringing).toBe(true);
+
+    sync(
+      { ...accepted, acknowledgedAt: '2026-12-02T10:00:30.000Z' },
+      { ...preparing, acknowledgedAt: '2026-12-02T10:01:30.000Z' }
+    );
+    expect(alarm.getSnapshot().ringing).toBe(false);
+  });
+
+  it('flashes the first ringing order in the title and keeps awake while any is open', () => {
+    const state = ticketsAlarmState([
+      { token: 'a', ticket: { status: 'collected' }, title: 'A' },
+      { token: 'b', ticket: preparing, title: 'B' },
+    ]);
+
+    expect(state.title).toBe('B');
+    expect(state.keepAwake).toBe(true);
+    expect(ticketsAlarmState([{ token: 'a', ticket: cancelled }]).keepAwake).toBe(false);
   });
 });

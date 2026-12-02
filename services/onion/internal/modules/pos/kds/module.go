@@ -33,3 +33,9 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 func (m *Module) GetAnonymousRoutes() []string {
 	return []string{}
 }
+
+// WithOrderObserver tells fn about every kitchen change that can move an order.
+func (m *Module) WithOrderObserver(fn func(ctx context.Context, businessID, orderID int64)) *Module {
+	m.service.WithOrderObserver(fn)
+	return m
+}

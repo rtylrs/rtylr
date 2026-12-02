@@ -120,7 +120,7 @@ func TestProcessPayment_RejectsZeroOrderID(t *testing.T) {
 
 func TestCreatePublicOrder_RejectsZeroOwnerID(t *testing.T) {
 	s := &Service{}
-	if _, _, _, err := s.CreatePublicOrder(context.Background(), 0, PublicOrderInput{
+	if _, err := s.CreatePublicOrder(context.Background(), 0, PublicOrderInput{
 		Items: []PublicOrderItemInput{{Name: "Burger", Quantity: 1}},
 	}); err == nil {
 		t.Error("expected error for zero owner_id")
@@ -129,7 +129,7 @@ func TestCreatePublicOrder_RejectsZeroOwnerID(t *testing.T) {
 
 func TestCreatePublicOrder_RejectsEmptyItems(t *testing.T) {
 	s := &Service{}
-	if _, _, _, err := s.CreatePublicOrder(context.Background(), 1, PublicOrderInput{}); err == nil {
+	if _, err := s.CreatePublicOrder(context.Background(), 1, PublicOrderInput{}); err == nil {
 		t.Error("expected error for empty items")
 	}
 }
@@ -243,7 +243,7 @@ func TestCreatePublicOrder_BranchOverridesTenancyAndCRMOptIn(t *testing.T) {
 		})
 
 	// Rejects foreign location.
-	if _, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+	if _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 		LocationID: 999,
 		Items:      []PublicOrderItemInput{{MenuItemID: 10, Quantity: 1}},
 	}); err == nil {
@@ -251,7 +251,7 @@ func TestCreatePublicOrder_BranchOverridesTenancyAndCRMOptIn(t *testing.T) {
 	}
 
 	// Rejects branch-hidden item.
-	if _, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+	if _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 		LocationID: 1,
 		Items:      []PublicOrderItemInput{{MenuItemID: 20, Quantity: 1}},
 	}); err == nil || !strings.Contains(err.Error(), "not available at this branch") {
@@ -259,7 +259,7 @@ func TestCreatePublicOrder_BranchOverridesTenancyAndCRMOptIn(t *testing.T) {
 	}
 
 	// Applies branch price override and propagates crmOptIn=false.
-	if _, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+	if _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 		LocationID:    1,
 		CustomerPhone: "+15550001111",
 		CRMOptIn:      false,
@@ -284,7 +284,7 @@ func TestCreatePublicOrder_EnforcesInventoryStock(t *testing.T) {
 		svc := NewService(repo, nil).WithProductStockReader(func(_ context.Context, _, _ int64) (bool, bool, float64, error) {
 			return true, false, 0, nil
 		})
-		_, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+		_, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 			Items: []PublicOrderItemInput{{MenuItemID: 10, Quantity: 1}},
 		})
 		if !errors.Is(err, domain.ErrInsufficientStock) {
@@ -300,7 +300,7 @@ func TestCreatePublicOrder_EnforcesInventoryStock(t *testing.T) {
 		svc := NewService(repo, nil).WithProductStockReader(func(_ context.Context, _, _ int64) (bool, bool, float64, error) {
 			return true, false, 3, nil
 		})
-		_, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+		_, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 			Items: []PublicOrderItemInput{
 				{MenuItemID: 10, Quantity: 2},
 				{MenuItemID: 10, Quantity: 2},
@@ -319,7 +319,7 @@ func TestCreatePublicOrder_EnforcesInventoryStock(t *testing.T) {
 			}
 			return true, true, 0, nil
 		})
-		if _, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+		if _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 			Items: []PublicOrderItemInput{
 				{MenuItemID: 11, Quantity: 2},
 				{MenuItemID: 12, Quantity: 1},
@@ -334,7 +334,7 @@ func TestCreatePublicOrder_EnforcesInventoryStock(t *testing.T) {
 		svc := NewService(repo, nil).WithProductStockReader(func(_ context.Context, _, _ int64) (bool, bool, float64, error) {
 			return true, false, 5, nil
 		})
-		if _, _, _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
+		if _, err := svc.CreatePublicOrder(context.Background(), 42, PublicOrderInput{
 			Items: []PublicOrderItemInput{{MenuItemID: 10, Quantity: 5}},
 		}); err != nil {
 			t.Fatalf("expected order to succeed when stock == qty, got %v", err)

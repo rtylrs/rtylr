@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { useParams, useRouterState, useNavigate } from '@tanstack/react-router';
@@ -8,10 +8,12 @@ import { orderClient } from '../../shared/lib/clients';
 import { useCartStore } from '../../shared/stores/cartStore';
 import {
   dismissActiveOrder,
+  readActiveOrders,
   saveActiveOrder,
   updateActiveOrderStatus,
 } from '../../shared/stores/activeOrderStore';
 import { menuByBusinessIdPath, menuHomePath } from '../../menuPaths';
+import PagedOrderStatus from './PagedOrderStatus';
 
 // The backend returns the internal pos_orders enum, not the FE's display steps.
 // STEP_FOR_STATUS below maps each known status onto a display step.
@@ -62,11 +64,73 @@ export const isSameOriginReturnUrl = (value: string): boolean => {
   }
 };
 
+/** Leaves the order page for the menu the order came from. */
+function useOrderAnother(searchStr: string, businessId: string): () => void {
+  const navigate = useNavigate();
+  const { clearCart } = useCartStore();
+  return (): void => {
+    clearCart();
+    const returnUrl = new URLSearchParams(searchStr).get('return_url');
+    if (returnUrl && isSameOriginReturnUrl(returnUrl)) {
+      window.location.href = returnUrl;
+      return;
+    }
+    const slug = new URLSearchParams(searchStr).get('slug');
+    if (slug) {
+      void navigate({ to: menuHomePath(slug) });
+      return;
+    }
+    // A POS-menu order carries only the numeric business id. Send the customer
+    // back to that menu: the Portal root is behind the sign-in gate.
+    if (/^\d+$/.test(businessId)) {
+      void navigate({ to: menuByBusinessIdPath(businessId) });
+      return;
+    }
+    void navigate({ to: '/' });
+  };
+}
+
 const OrderStatus = (): React.JSX.Element => {
+  const { id } = useParams({ strict: false });
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const params = new URLSearchParams(searchStr);
+  const businessId = params.get('business_id') ?? params.get('businessId') ?? '';
+  const handleOrderAnother = useOrderAnother(searchStr, businessId);
+
+  // A venue that pages its orders gave this one a Rennili ticket. A link
+  // without it (back from a payment page) finds it in this phone's order list.
+  const pagedOrder = useMemo(() => {
+    const search = new URLSearchParams(searchStr);
+    const stored = id ? readActiveOrders().find((item) => item.orderId === id) : undefined;
+    const pagerToken = search.get('pager_token') || stored?.pagerToken || '';
+    if (!id || !pagerToken) return null;
+    return {
+      orderId: id,
+      orderNumber: search.get('number') || stored?.orderNumber || id,
+      businessId: businessId || stored?.businessId || '',
+      slug: search.get('slug') || stored?.slug || undefined,
+      publicToken: search.get('public_token') || stored?.publicToken || '',
+      pagerToken,
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+  }, [id, searchStr, businessId]);
+
+  if (pagedOrder) {
+    return <PagedOrderStatus order={pagedOrder} onOrderAnother={handleOrderAnother} />;
+  }
+  return <PolledOrderStatus onOrderAnother={handleOrderAnother} />;
+};
+
+/** The order page without a Rennili ticket: the order's own status, every 15 seconds. */
+const PolledOrderStatus = ({
+  onOrderAnother: handleOrderAnother,
+}: {
+  onOrderAnother: () => void;
+}): React.JSX.Element => {
   const { t } = useTranslation('orderstatus');
   const { id } = useParams({ strict: false });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
-  const { clearCart } = useCartStore();
 
   const orderNumber = new URLSearchParams(searchStr).get('number') ?? '';
   const businessId =
@@ -167,29 +231,6 @@ const OrderStatus = (): React.JSX.Element => {
       setIsRefreshing(false);
     }
   }, [fetchStatus]);
-
-  const navigate = useNavigate();
-
-  const handleOrderAnother = (): void => {
-    clearCart();
-    const returnUrl = new URLSearchParams(searchStr).get('return_url');
-    if (returnUrl && isSameOriginReturnUrl(returnUrl)) {
-      window.location.href = returnUrl;
-      return;
-    }
-    const slug = new URLSearchParams(searchStr).get('slug');
-    if (slug) {
-      void navigate({ to: menuHomePath(slug) });
-      return;
-    }
-    // A POS-menu order carries only the numeric business id. Send the customer
-    // back to that menu: the Portal root is behind the sign-in gate.
-    if (/^\d+$/.test(businessId)) {
-      void navigate({ to: menuByBusinessIdPath(businessId) });
-      return;
-    }
-    void navigate({ to: '/' });
-  };
 
   const cancelled = isCancelled(status);
   const currentIndex = status != null && !cancelled ? stepForStatus(status) : -1;

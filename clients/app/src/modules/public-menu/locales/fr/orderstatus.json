@@ -28,5 +28,8 @@
   "backToMenu": "Retour au menu",
   "activeOrderTitle": "Commande n°{{number}}",
   "trackOrder": "Suivre",
-  "dismissActiveOrder": "Masquer la bannière de commande"
+  "dismissActiveOrder": "Masquer la bannière de commande",
+  "alertsOn": "Alertes activées",
+  "otherOrders": "Vos autres commandes chez {{venue}}",
+  "byRennili": "par Rennili"
 }

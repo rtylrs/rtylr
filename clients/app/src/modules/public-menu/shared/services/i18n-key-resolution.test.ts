@@ -29,6 +29,9 @@ import { describe, expect, it } from 'vitest';
 
 const SRC_DIR = path.resolve(__dirname, '..', '..');
 const LOCALES_DIR = path.join(SRC_DIR, 'locales');
+// The order page shows Rennili's order steps in Rennili's words; the Portal
+// loads both trees, so a `pager.*` key resolves from there.
+const PAGER_LOCALES_DIR = path.join(SRC_DIR, '..', 'pager', 'locales');
 
 /**
  * A floor per app, so a regex that silently stops matching cannot make this
@@ -271,7 +274,11 @@ describe('menu i18n keys resolve', () => {
   });
 
   it.each(languages)('every key used in the app resolves in %s', (lang) => {
-    expect(unresolvedKeys(used, availableKeys(LOCALES_DIR, lang))).toEqual([]);
+    const available = new Set([
+      ...availableKeys(LOCALES_DIR, lang),
+      ...availableKeys(PAGER_LOCALES_DIR, lang),
+    ]);
+    expect(unresolvedKeys(used, available)).toEqual([]);
   });
 
   it.each(languages)('%s declares the same namespace files as en', (lang) => {

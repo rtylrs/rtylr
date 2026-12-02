@@ -61,8 +61,18 @@ func (r *memoryRepository) DeleteTicketPushSubscriptions(_ context.Context, busi
 	return nil
 }
 
-func (r *memoryRepository) DeleteStalePushSubscriptions(_ context.Context, openSince time.Time) error {
-	r.deletePushes(func(row pushRow) bool { return row.createdAt.Before(openSince) })
+func (r *memoryRepository) DeleteStalePushSubscriptions(_ context.Context, openSince, orderSince time.Time) error {
+	r.mu.Lock()
+	liveOrders := map[int64]bool{}
+	for _, t := range r.tickets {
+		if t.FollowsOrder() && !t.CreatedAt.Before(orderSince) {
+			liveOrders[t.ID] = true
+		}
+	}
+	r.mu.Unlock()
+	r.deletePushes(func(row pushRow) bool {
+		return row.createdAt.Before(openSince) && (row.createdAt.Before(orderSince) || !liveOrders[row.sub.TicketID])
+	})
 	return nil
 }
 

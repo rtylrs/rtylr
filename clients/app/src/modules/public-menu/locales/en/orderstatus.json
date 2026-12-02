@@ -28,5 +28,8 @@
   "backToMenu": "Back to menu",
   "activeOrderTitle": "Order #{{number}}",
   "trackOrder": "View progress",
-  "dismissActiveOrder": "Dismiss order banner"
+  "dismissActiveOrder": "Dismiss order banner",
+  "alertsOn": "Alerts on",
+  "otherOrders": "Your other orders at {{venue}}",
+  "byRennili": "by Rennili"
 }

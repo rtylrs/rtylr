@@ -33,6 +33,7 @@ const HeldOrdersScreen: React.FC = () => {
   );
   const setTableNumber = useCartStore((s) => s.setTableNumber);
   const setServerOrderId = useCartStore((s) => s.setServerOrderId);
+  const setOrderNumber = useCartStore((s) => s.setOrderNumber);
   const setCustomer = useCartStore((s) => s.setCustomer);
   const setOrderDiscount = useCartStore((s) => s.setOrderDiscount);
   const setTip = useCartStore((s) => s.setTip);
@@ -125,6 +126,7 @@ const HeldOrdersScreen: React.FC = () => {
       );
       replaceItemsFromProducts(resume.products);
       setServerOrderId(resume.orderId);
+      setOrderNumber(o.orderNumber ?? "");
       setTableNumber(resume.tableId != null ? String(resume.tableId) : null);
       setCustomer(resume.customerId ?? null, resume.customerName ?? null);
       setOrderDiscount(

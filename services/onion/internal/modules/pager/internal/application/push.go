@@ -62,7 +62,7 @@ func (s *Service) SubscribePush(ctx context.Context, token string, sub domain.Pu
 	}
 	// Subscriptions are only taken for open tickets, so one older than a
 	// ticket's lifetime belongs to a ticket that is over, collected or not.
-	if err := s.repo.DeleteStalePushSubscriptions(ctx, domain.OpenSince(now)); err != nil {
+	if err := s.repo.DeleteStalePushSubscriptions(ctx, domain.OpenSince(now), domain.OrderSince(now)); err != nil {
 		return err
 	}
 	sub.BusinessID, sub.TicketID = ticket.BusinessID, ticket.ID
@@ -142,6 +142,15 @@ func (s *Service) notify(ctx context.Context, ticket domain.Ticket, kind string)
 		s.pushOnce(ctx, ticket, kind)
 		s.repeatUntilAnswered(ctx, ticket, kind)
 	})
+}
+
+// notifyOnce pushes an order step that is not ready: one push, no repeats.
+func (s *Service) notifyOnce(ctx context.Context, ticket domain.Ticket, kind string) {
+	if s.push == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.runPush(func() { s.pushOnce(ctx, ticket, kind) })
 }
 
 func (s *Service) pushOnce(ctx context.Context, ticket domain.Ticket, kind string) {

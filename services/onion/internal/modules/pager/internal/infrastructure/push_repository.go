@@ -71,9 +71,13 @@ func (r *Repository) DeleteTicketPushSubscriptions(ctx context.Context, business
 }
 
 // DeleteStalePushSubscriptions removes a batch of subscriptions, across all
-// businesses, created before openSince.
-func (r *Repository) DeleteStalePushSubscriptions(ctx context.Context, openSince time.Time) error {
-	return r.queries.DeleteStalePushSubscriptions(ctx, openSince)
+// businesses, created before openSince, or before orderSince for a ticket that
+// follows an order.
+func (r *Repository) DeleteStalePushSubscriptions(ctx context.Context, openSince, orderSince time.Time) error {
+	return r.queries.DeleteStalePushSubscriptions(ctx, sqlc.DeleteStalePushSubscriptionsParams{
+		OpenSince:  openSince,
+		OrderSince: orderSince,
+	})
 }
 
 // PushTicketIDs lists the business's open tickets that a browser follows by
