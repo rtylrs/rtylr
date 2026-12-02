@@ -7,13 +7,16 @@
 
 import type { RealtimeEvent } from "@voxire/api";
 
-// The event types currently published by onion (grep `Type:.*"pos:` there):
-//   pos:order:created      owner:{userId}
-//   pos:order:voided       owner:{userId}
-//   pos:order:paid         owner:{userId}
-//   pos:order:preparing    owner:{userId}
-//   pos:kds:item:updated   business:{businessId} (KDS module) and owner topic (orders module)
-//   pos:table:status       business:{businessId}
+// The event types currently published by onion (grep `Type:.*"pos:` there),
+// all on business:{businessId}:
+//   pos:order:created      register sale or online menu order
+//   pos:order:updated      status change, hold, or KDS item change
+//   pos:order:resumed      held order back to pending
+//   pos:order:voided
+//   pos:order:paid
+//   pos:order:preparing
+//   pos:kds:item:updated
+//   pos:table:status
 //
 // NOTE: `pos:stock:low` / `pos:stock:out` are NOT emitted yet. useStockAlerts
 // subscribes defensively so alerts start working the moment the backend adds
@@ -22,6 +25,7 @@ import type { RealtimeEvent } from "@voxire/api";
 export type PosEventType =
   | "pos:order:created"
   | "pos:order:updated"
+  | "pos:order:resumed"
   | "pos:order:paid"
   | "pos:order:voided"
   | "pos:order:preparing"
@@ -36,9 +40,14 @@ export function isPosEvent(event: RealtimeEvent, type: PosEventType): boolean {
   return event.type === type;
 }
 
-/** All KDS-relevant event types - used by useKdsStream to filter the bus. */
+/**
+ * Every event that can move an order into, through, or off the kitchen line.
+ * useKdsStream filters the bus with it, for the KDS and the sidebar counts.
+ */
 export const KDS_EVENT_TYPES = new Set<PosEventType>([
   "pos:order:created",
+  "pos:order:updated",
+  "pos:order:resumed",
   "pos:order:voided",
   "pos:order:paid",
   "pos:order:preparing",
