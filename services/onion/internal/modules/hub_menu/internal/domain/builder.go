@@ -345,6 +345,27 @@ type BranchMenuItem struct {
 
 const MaxPrepMinutes = 120
 
+// BranchPrepMinutes is one stored prep time; LocationID 0 is the default row.
+type BranchPrepMinutes struct {
+	LocationID  int64
+	MenuItemID  int64
+	PrepMinutes int32
+}
+
+// ResolvePrepMinutes picks the branch value over the location 0 default per item.
+func ResolvePrepMinutes(rows []BranchPrepMinutes, locationID int64) map[int64]int {
+	out := make(map[int64]int, len(rows))
+	for _, row := range rows {
+		if row.LocationID != locationID {
+			if _, set := out[row.MenuItemID]; set {
+				continue
+			}
+		}
+		out[row.MenuItemID] = int(row.PrepMinutes)
+	}
+	return out
+}
+
 type MenuTranslation struct {
 	ID         int64
 	BusinessID int64

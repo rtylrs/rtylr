@@ -306,6 +306,29 @@ func (r *Repository) UpsertBranchMenuItem(ctx context.Context, item domain.Branc
 	})
 }
 
+func (r *Repository) ListBranchItemPrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) ([]domain.BranchPrepMinutes, error) {
+	rows, err := r.queries.ListBranchItemPrepMinutes(ctx, sqlc.ListBranchItemPrepMinutesParams{
+		BusinessID:  businessID,
+		LocationID:  locationID,
+		MenuItemIds: menuItemIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.BranchPrepMinutes, 0, len(rows))
+	for _, row := range rows {
+		if !row.PrepMinutes.Valid {
+			continue
+		}
+		out = append(out, domain.BranchPrepMinutes{
+			LocationID:  row.LocationID,
+			MenuItemID:  row.MenuItemID,
+			PrepMinutes: int32(row.PrepMinutes.Int16),
+		})
+	}
+	return out, nil
+}
+
 func nullPrepMinutes(v *int32) sql.NullInt16 {
 	if v == nil {
 		return sql.NullInt16{}
