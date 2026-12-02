@@ -537,7 +537,14 @@ func (s *Service) staffTicket(ctx context.Context, businessID, id int64, now tim
 }
 
 func (s *Service) Settings(ctx context.Context, businessID int64) (domain.Settings, error) {
-	return s.repo.Settings(ctx, businessID)
+	settings, err := s.repo.Settings(ctx, businessID)
+	if err != nil {
+		return settings, err
+	}
+	if settings.BusyExtraAt(s.clock()) == 0 {
+		settings.BusyExtraMinutes, settings.BusyUntil = 0, time.Time{}
+	}
+	return settings, nil
 }
 
 // SettingsPatch holds the settings to change; nil leaves one as it is.
