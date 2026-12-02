@@ -11,7 +11,6 @@ import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
 import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
 import CounterTicketQr from '../rennili/CounterTicketQr';
-import { withRenniliFooter } from '../rennili/receiptFooter';
 import { useCounterTicket } from '../rennili/useCounterTicket';
 
 const Receipt: React.FC = () => {
@@ -37,11 +36,13 @@ const Receipt: React.FC = () => {
             ? { type: 'network', host: printer.networkHost, port: printer.networkPort }
             : { type: 'windows', printerName: printer.name };
 
+      const { short, full } = receiptOrderNumbers(receipt);
       const result = await printReceipt(transport, {
         businessName: business.name,
         businessAddress: business.address || undefined,
         businessPhone: business.phone || undefined,
-        orderNumber: receiptOrderNumbers(receipt).short,
+        orderNumber: short,
+        fullOrderNumber: full,
         items: receipt.items.map((it) => ({
           name: it.name,
           quantity: it.qty,
@@ -57,7 +58,8 @@ const Receipt: React.FC = () => {
         paymentMethod: receipt.payments[0]?.method ?? 'cash',
         amountPaid: receipt.payments.reduce((s, p) => s + p.amount, 0),
         changeDue: 0,
-        footerMessage: withRenniliFooter(receiptFooter, renniliUrl),
+        footerMessage: receiptFooter.trim() || undefined,
+        renniliUrl: renniliUrl ?? undefined,
         openDrawer: false,
         drawerPin: printer.drawerPin,
       });

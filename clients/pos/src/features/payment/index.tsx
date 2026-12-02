@@ -31,7 +31,6 @@ import {
   isCounterTicketOrder,
   openCounterTicket,
 } from "../rennili/counterTicket";
-import { withRenniliFooter } from "../rennili/receiptFooter";
 import QrPayPanel from "./QrPayPanel";
 import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
 import { resolveOpenSessionId } from "../close-session/closeSessionWorkflow";
@@ -349,6 +348,7 @@ const Payment: React.FC = () => {
       }
 
       // Print receipt + open drawer via configured hardware
+      const fullOrderNumber = posOrderNumber ?? order.id;
       const hwResult = await printReceiptAndOpenDrawer({
         printer,
         items,
@@ -360,13 +360,12 @@ const Payment: React.FC = () => {
         paymentMethod: method,
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
-        orderNumber: shortOrderNumber(posOrderNumber ?? order.id),
+        orderNumber: shortOrderNumber(fullOrderNumber),
+        fullOrderNumber,
         businessName: business.name,
-        // Never hold the receipt for long: a slow ticket prints without the link.
-        footerMessage: withRenniliFooter(
-          undefined,
-          await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS),
-        ),
+        // Never hold the receipt for long: a slow ticket prints without the QR.
+        renniliUrl:
+          (await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS)) ?? undefined,
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
       });
 

@@ -3,12 +3,16 @@ import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
 import { receiptOrderNumbers } from '../utils/orderNumber';
-import { withRenniliFooter } from '../../features/rennili/receiptFooter';
+import RenniliQrCode from '../../features/rennili/RenniliQrCode';
+import { PRINTED_QR_CAPTION, printedRenniliLink } from '../../features/rennili/printedQr';
+
+// What the native printer prints when the venue set no footer.
+const DEFAULT_FOOTER = 'Thank you for your visit!';
 
 interface ReceiptPreviewProps {
   receipt: Receipt;
   businessName?: string;
-  /** Shows the Rennili link the printed receipt carries. */
+  /** Shows the Rennili QR the printed receipt carries. */
   renniliUrl?: string | null;
 }
 
@@ -20,7 +24,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
       <div className="text-center mb-2">
         <div className="font-bold text-sm">{businessName ?? 'Receipt'}</div>
         <div className="text-[10px]">{formatDate(receipt.printedAt)}</div>
-        <div className="mt-1 text-lg font-bold">Order #{numbers.short}</div>
+        <div className="mt-1 text-2xl font-bold leading-tight">Order #{numbers.short}</div>
         {numbers.full !== numbers.short && <div className="text-[10px]">{numbers.full}</div>}
       </div>
       <div className="border-t border-dashed border-black my-2" />
@@ -51,8 +55,15 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
       )}
       <div className="border-t border-dashed border-black my-2" />
       <p className="text-center text-[10px] whitespace-pre-line break-all">
-        {withRenniliFooter(footer, renniliUrl ?? null)}
+        {footer.trim() || DEFAULT_FOOTER}
       </p>
+      {renniliUrl && (
+        <div className="mt-3 flex flex-col items-center gap-1 text-center" data-testid="receipt-rennili-qr">
+          <p className="text-[10px]">{PRINTED_QR_CAPTION}</p>
+          <RenniliQrCode url={renniliUrl} size={112} />
+          <p className="text-[8px] break-all">{printedRenniliLink(renniliUrl)}</p>
+        </div>
+      )}
     </div>
   );
 };
