@@ -339,8 +339,11 @@ type BranchMenuItem struct {
 	Calories         int32
 	MediaURLs        []string
 	UpsellItemIDs    []int64
+	PrepMinutes      *int32
 	UpdatedAt        time.Time
 }
+
+const MaxPrepMinutes = 120
 
 type MenuTranslation struct {
 	ID         int64

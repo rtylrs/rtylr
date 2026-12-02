@@ -290,6 +290,9 @@ func (s *Service) UpsertBranchMenuItem(ctx context.Context, businessID int64, it
 	if item.HasPriceOverride && item.PriceOverride < 0 {
 		return domain.BranchMenuItem{}, fmt.Errorf("%w: price_override must be non-negative", domain.ErrBranchItemInvalidInput)
 	}
+	if item.PrepMinutes != nil && (*item.PrepMinutes < 0 || *item.PrepMinutes > domain.MaxPrepMinutes) {
+		return domain.BranchMenuItem{}, fmt.Errorf("%w: prep_minutes must be between 0 and %d", domain.ErrBranchItemInvalidInput, domain.MaxPrepMinutes)
+	}
 	item.BusinessID = businessID
 	item.FeaturedBadge = strings.TrimSpace(item.FeaturedBadge)
 	if len(item.FeaturedBadge) > 64 {
