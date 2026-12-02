@@ -226,6 +226,31 @@ func (a *PagerAPI) SetTicketEta(ctx context.Context, req *pagerv1.SetTicketEtaRe
 	return &pagerv1.SetTicketEtaResponse{Ticket: ticket}, nil
 }
 
+// SetBusyMode is for staff who run orders, not only owners and admins: whoever
+// is on the floor when the queue builds up can slow the estimates down.
+func (a *PagerAPI) SetBusyMode(ctx context.Context, req *pagerv1.SetBusyModeRequest) (*pagerv1.SetBusyModeResponse, error) {
+	businessID, err := staffBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !canManageOrders(ctx) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	extra := int(req.GetExtraMinutes())
+	settings, err := a.Service.UpdateSettings(ctx, businessID, application.SettingsPatch{
+		BusyExtraMinutes: &extra,
+		BusyForMinutes:   intOrNil(req.ForMinutes),
+	})
+	if err != nil {
+		return nil, publicError(ctx, "set busy mode", err)
+	}
+	resp := &pagerv1.SetBusyModeResponse{BusyExtraMinutes: int32(settings.BusyExtraMinutes)}
+	if settings.BusyExtraMinutes > 0 {
+		resp.BusyUntil = timestamp(settings.BusyUntil)
+	}
+	return resp, nil
+}
+
 // orderGuarded lets any member move a walk-in ticket, but a ticket that
 // follows a POS order moves the order, which takes the Portal order permission.
 func (a *PagerAPI) orderGuarded(apply func(ctx context.Context, businessID, id int64) (domain.Ticket, error)) func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
