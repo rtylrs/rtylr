@@ -39,6 +39,15 @@ export function ticketRingKey(
   return key !== null && key === heardKey ? null : key;
 }
 
+/**
+ * Only a ready order rings until the customer answers; every other step
+ * (accepted, preparing, a new estimate, cancelled) rings once, like a
+ * notification.
+ */
+export function ringsUntilAnswered(ticket: AlarmTicket | null): boolean {
+  return ticket?.status === 'ready';
+}
+
 export function ticketAlarmState(
   ticket: AlarmTicket | null,
   title?: string,
@@ -48,6 +57,7 @@ export function ticketAlarmState(
   return {
     keepAwake: isOpenStatus(ticket?.status),
     ringKey: ticketRingKey(ticket, heardKey),
+    once: !ringsUntilAnswered(ticket),
     title,
     bellSrc,
   };
@@ -74,6 +84,7 @@ export function ticketsAlarmState(tickets: RingingTicket[], bellSrc?: string): A
     ringKey: ringing.length
       ? ringing.map(({ entry, key }) => `${entry.token}:${key}`).join(' ')
       : null,
+    once: !ringing.some(({ entry }) => ringsUntilAnswered(entry.ticket)),
     title: ringing[0]?.entry.title,
     bellSrc,
   };
