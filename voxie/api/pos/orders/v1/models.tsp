@@ -252,7 +252,7 @@ model ListOrdersRequest {
   @encode(string)
   session_id?: int64;
 
-  /** status is the current lifecycle state. */
+  /** status filters by lifecycle state; a comma-separated list ("pending,confirmed") matches any of them. */
   @query("status")
   status: string;
 
@@ -262,7 +262,7 @@ model ListOrdersRequest {
   @query("date_to")
   date_to: string;
 
-  /** search filters orders by order number, customer, or matching text. */
+  /** search filters orders by order number (full, or the short number after the last dash), customer, or matching text. */
   @query("search")
   search: string;
 

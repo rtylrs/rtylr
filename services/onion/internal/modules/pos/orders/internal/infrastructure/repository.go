@@ -203,8 +203,10 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 		builder = builder.Where(sq.Eq{"o.session_id": sessionID})
 	}
 
-	if status != "" {
-		builder = builder.Where(sq.Eq{"o.status": status})
+	if statuses := splitStatusFilter(status); len(statuses) == 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses[0]})
+	} else if len(statuses) > 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses})
 	}
 
 	if dateFrom != "" {
@@ -217,19 +219,57 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 
 	search = strings.TrimSpace(search)
 	if search != "" {
-		booleanQuery := searchutil.BooleanPrefixQuery(search)
-		if booleanQuery != "" {
-			builder = builder.Where(
-				"(o.order_number = ? OR MATCH(o.order_number, o.customer_name, o.customer_phone) AGAINST (? IN BOOLEAN MODE))",
-				search,
+		matches := sq.Or{sq.Eq{"o.order_number": search}}
+		if booleanQuery := searchutil.BooleanPrefixQuery(search); booleanQuery != "" {
+			matches = append(matches, sq.Expr(
+				"MATCH(o.order_number, o.customer_name, o.customer_phone) AGAINST (? IN BOOLEAN MODE)",
 				booleanQuery,
-			)
-		} else {
-			builder = builder.Where(sq.Eq{"o.order_number": search})
+			))
 		}
+		if suffix, ok := shortOrderNumberSuffix(search); ok {
+			matches = append(matches, sq.Like{"o.order_number": "%-" + suffix})
+		}
+		builder = builder.Where(matches)
 	}
 
 	return builder
+}
+
+// shortOrderNumberSuffix turns a short order number the POS shows ("4", "#4",
+// "0004") into the tail generateOrderNumber writes ("0004" in
+// "ORD-20261202-0004"). Full-text search cannot find it: "4" is below the
+// minimum token length and is not a prefix of "0004".
+func shortOrderNumberSuffix(search string) (string, bool) {
+	digits := strings.TrimPrefix(strings.TrimSpace(search), "#")
+	if digits == "" || len(digits) > 9 {
+		return "", false
+	}
+	for _, ch := range digits {
+		if ch < '0' || ch > '9' {
+			return "", false
+		}
+	}
+	digits = strings.TrimLeft(digits, "0")
+	if digits == "" {
+		return "", false
+	}
+	if len(digits) < 4 {
+		digits = strings.Repeat("0", 4-len(digits)) + digits
+	}
+	return digits, true
+}
+
+// splitStatusFilter reads the list's status filter, which may name several
+// statuses separated by commas ("pending,confirmed"). Blank entries are ignored.
+func splitStatusFilter(status string) []string {
+	parts := strings.Split(status, ",")
+	statuses := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			statuses = append(statuses, part)
+		}
+	}
+	return statuses
 }
 
 func (r *Repository) GetOrder(ctx context.Context, businessID, orderID int64) (*domain.Order, error) {
