@@ -682,8 +682,11 @@ describe('pager ticket page', () => {
     keepAlive.startKeepAlive.mockImplementation(() =>
       keepAlive.keepAliveRunning.mockReturnValue(true)
     );
-    fireEvent.pointerDown(document.body);
-    expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Cafe');
+    // The tap listener attaches in an effect; tap again until it has.
+    await waitFor(() => {
+      fireEvent.pointerDown(document.body);
+      expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Cafe');
+    });
     expect(await screen.findByText(/Lock-screen test mode is on/)).toBeInTheDocument();
 
     api.getPublicTicket.mockResolvedValue({ ...waiting, status: 'collected' });
