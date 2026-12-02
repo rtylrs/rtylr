@@ -9,7 +9,7 @@ import { useTerminalContextStore } from '../../shared/stores/terminalContextStor
 import { useUserStore } from '../../shared/stores/userStore';
 import { RtylrWordmark } from '../../shared/components/RtylrWordmark';
 import { normalizeDigits } from '../../shared/utils/digits';
-import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, isNewPin, isVerifiablePin } from './pinPolicy';
+import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, isNewPin, isVerifiablePin, pinSlots } from './pinPolicy';
 import type { RosterMember } from './rosterWorkflow';
 
 const accessClient = createOneKitClient(AccessServiceClient, 'pos');
@@ -436,11 +436,13 @@ const PinLogin: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className={`flex w-full gap-2 ${shake ? 'animate-[shake_0.5s_ease-in-out]' : ''}`}>
-              {Array.from({ length: PIN_MAX_LENGTH }).map((_, i) => (
+            <div
+              className={`flex w-full justify-center gap-2 ${shake ? 'animate-[shake_0.5s_ease-in-out]' : ''}`}
+            >
+              {Array.from({ length: pinSlots(activeValue.length) }).map((_, i) => (
                 <span
                   key={i}
-                  className={`flex-1 h-12 rounded-xl border flex items-center justify-center text-lg font-bold tabular-nums transition-colors ${
+                  className={`flex-1 max-w-12 h-12 rounded-xl border flex items-center justify-center text-lg font-bold tabular-nums transition-colors ${
                     error
                       ? 'border-destructive bg-destructive/15 text-destructive'
                       : i < activeValue.length
