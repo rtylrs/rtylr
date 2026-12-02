@@ -22,9 +22,13 @@ WHERE id = ? AND business_id = ?;
 DELETE FROM pager_push_subscriptions
 WHERE business_id = ? AND ticket_id = ?;
 
+-- A walk-in ticket's subscriptions are stale after open_since; those of a ticket
+-- that follows an order live until order_since.
 -- name: DeleteStalePushSubscriptions :exec
 DELETE FROM pager_push_subscriptions
-WHERE created_at < sqlc.arg(open_since)
+WHERE pager_push_subscriptions.created_at < sqlc.arg(open_since)
+  AND (pager_push_subscriptions.created_at < sqlc.arg(order_since) OR pager_push_subscriptions.ticket_id NOT IN (
+    SELECT t.id FROM pager_tickets t WHERE t.pos_order_id IS NOT NULL AND t.created_at >= sqlc.arg(order_since)))
 LIMIT 500;
 
 -- The open tickets of a business that some browser follows by push.
