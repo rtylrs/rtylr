@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   collectTicket: vi.fn(),
   setOrderStatus: vi.fn(),
   setTicketEta: vi.fn(),
+  setBusyMode: vi.fn(),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
 }));
@@ -686,19 +687,22 @@ describe('pager staff board', () => {
         busyExtraMinutes: 15,
         busyUntil: '2026-11-19T10:28:30.000Z',
       });
-      api.updateSettings.mockResolvedValue({ enabled: true, labelMode: 'either' });
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 0, busyUntil: '' });
       renderBoard();
 
       expect(await screen.findByText('Busy Mode: new orders get +15 min')).toBeInTheDocument();
       expect(screen.getByText('23 min left')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
 
-      await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ busyExtraMinutes: 0 }));
+      await waitFor(() =>
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 0, forMinutes: undefined })
+      );
       await waitFor(() => expect(api.listTickets).toHaveBeenCalledTimes(2));
+      expect(api.updateSettings).not.toHaveBeenCalled();
     });
 
     it('turns on with the extra minutes and how long it lasts', async () => {
-      api.updateSettings.mockResolvedValue({ enabled: true, labelMode: 'either' });
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 20, busyUntil: '' });
       renderBoard();
 
       fireEvent.click(await screen.findByRole('button', { name: 'Busy mode' }));
@@ -709,10 +713,7 @@ describe('pager staff board', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
       await waitFor(() =>
-        expect(api.updateSettings).toHaveBeenCalledWith({
-          busyExtraMinutes: 20,
-          busyForMinutes: 60,
-        })
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 20, forMinutes: 60 })
       );
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
@@ -734,6 +735,27 @@ describe('pager staff board', () => {
       expect(await screen.findByText('Busy Mode: new orders get +10 min')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Busy mode' })).not.toBeInTheDocument();
+    });
+
+    it('lets a member who runs orders switch it without being an admin', async () => {
+      useUserStore.setState({
+        user: { businessSlug: 'acme', effectiveAccess: createEffectiveAccess('insights') },
+      });
+      api.listTickets.mockResolvedValue({
+        tickets,
+        serverTime,
+        canManageOrders: true,
+        busyExtraMinutes: 10,
+        busyUntil: '2026-11-19T10:20:00.000Z',
+      });
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 0, busyUntil: '' });
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+      await waitFor(() =>
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 0, forMinutes: undefined })
+      );
+      expect(screen.getByRole('button', { name: 'Busy mode' })).toBeInTheDocument();
     });
   });
 

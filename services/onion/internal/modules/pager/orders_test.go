@@ -391,6 +391,28 @@ func TestEstimatesFollowItemsCapacityAndBusyMode(t *testing.T) {
 	})
 }
 
+func TestStaffWhoRunOrdersSwitchBusyMode(t *testing.T) {
+	eachBackend(t, func(h *harness) {
+		h.enable(h.a)
+		h.want(h.call(h.a.member, http.MethodPost, "/pager/v1/busy", `{"extra_minutes":15,"for_minutes":30}`), http.StatusForbidden, "forbidden")
+
+		r := h.want(h.call(h.a.owner, http.MethodPost, "/pager/v1/busy", `{"extra_minutes":15,"for_minutes":30}`), http.StatusOK, "")
+		if r.body["busy_extra_minutes"] != float64(15) || r.text("busy_until") != "2026-11-19T12:30:00.000Z" {
+			h.Fatalf("busy mode = %v", r.body)
+		}
+		list := h.want(h.call(h.a.member, http.MethodGet, "/pager/v1/tickets", ""), http.StatusOK, "")
+		if list.body["busy_extra_minutes"] != float64(15) {
+			h.Fatalf("the board does not see Busy Mode: %v", list.body)
+		}
+		h.want(h.call(h.a.owner, http.MethodPost, "/pager/v1/busy", `{"extra_minutes":15}`), http.StatusBadRequest, "invalid_busy_mode")
+		h.want(h.call(h.a.owner, http.MethodPost, "/pager/v1/busy", `{"extra_minutes":0}`), http.StatusOK, "")
+		list = h.want(h.call(h.a.member, http.MethodGet, "/pager/v1/tickets", ""), http.StatusOK, "")
+		if v := list.body["busy_extra_minutes"]; v != nil && v != float64(0) {
+			h.Fatalf("Busy Mode still on after turning it off: %v", v)
+		}
+	})
+}
+
 func TestShortOrderNumbers(t *testing.T) {
 	for number, want := range map[string]string{
 		"ORD-20261202-0042": "42",
