@@ -203,8 +203,10 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 		builder = builder.Where(sq.Eq{"o.session_id": sessionID})
 	}
 
-	if status != "" {
-		builder = builder.Where(sq.Eq{"o.status": status})
+	if statuses := splitStatusFilter(status); len(statuses) == 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses[0]})
+	} else if len(statuses) > 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses})
 	}
 
 	if dateFrom != "" {
@@ -230,6 +232,19 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 	}
 
 	return builder
+}
+
+// splitStatusFilter reads the list's status filter, which may name several
+// statuses separated by commas ("pending,confirmed"). Blank entries are ignored.
+func splitStatusFilter(status string) []string {
+	parts := strings.Split(status, ",")
+	statuses := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			statuses = append(statuses, part)
+		}
+	}
+	return statuses
 }
 
 func (r *Repository) GetOrder(ctx context.Context, businessID, orderID int64) (*domain.Order, error) {
