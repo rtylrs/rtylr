@@ -14,6 +14,9 @@ import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useReceiptsStore } from '../../shared/stores/receiptsStore';
+import { buildReceiptFromOrder } from '../receipts/orderReceipt';
+import { isCounterTicketOrder } from '../rennili/counterTicket';
 import { isOrderFinalized } from '../../shared/utils/orderStatus';
 import type { OrderStatus } from '../../shared/types/pos';
 
@@ -54,6 +57,8 @@ const MultiPaymentScreen: React.FC = () => {
   // render only, so a second tap in the same tick would charge twice.
   const finalizing = useRef(false);
   const tipsEnabled = useSettingsStore((s) => s.features.tips);
+  const tablesEnabled = useSettingsStore((s) => s.features.tables);
+  const addReceipt = useReceiptsStore((s) => s.add);
 
   const loadOrder = useCallback(async (canApply: () => boolean = () => true): Promise<void> => {
     const id = Number(orderId);
@@ -216,7 +221,22 @@ const MultiPaymentScreen: React.FC = () => {
         },
       });
       toast.success('Payment complete');
-      navigate('/receipts');
+      // A counter customer is still at the till: show the order placed screen,
+      // which opens the Rennili ticket and prints it with the QR.
+      const tableId = tablesEnabled ? Number(order?.tableId) || null : null;
+      if (order?.id && isCounterTicketOrder(order.type ?? '', tableId)) {
+        const printedAt = new Date().toISOString();
+        addReceipt({
+          ...buildReceiptFromOrder(order),
+          total,
+          printedAt,
+          payments,
+          counterTicketOrderId: String(order.id),
+        });
+        navigate('/receipt');
+      } else {
+        navigate('/receipts');
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Payment failed. Please try again.');
     } finally {
