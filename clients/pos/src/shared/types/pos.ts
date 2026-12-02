@@ -117,6 +117,8 @@ export interface PaymentEntry {
 export interface Receipt {
   id: string;
   orderId: string;
+  /** The POS order number ("ORD-20261201-0042"); absent while an offline sale has none. */
+  orderNumber?: string;
   total: number;
   customerName?: string;
   emailed?: boolean;

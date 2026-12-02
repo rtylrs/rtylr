@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Printer } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
@@ -9,6 +9,7 @@ import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
+import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
 
 const Receipt: React.FC = () => {
   const navigate = useNavigate();
@@ -16,7 +17,9 @@ const Receipt: React.FC = () => {
   const printer = useSettingsStore((s) => s.printer);
   const business = useSettingsStore((s) => s.business);
   const receiptFooter = useSettingsStore((s) => s.receiptFooter);
-  const orderRef = useRef(receipt?.orderId ?? `ORD-${Date.now().toString(36).toUpperCase()}`);
+  const [placedAt] = useState(() =>
+    new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+  );
   const [printing, setPrinting] = useState(false);
 
   const handlePrint = async () => {
@@ -34,7 +37,7 @@ const Receipt: React.FC = () => {
         businessName: business.name,
         businessAddress: business.address || undefined,
         businessPhone: business.phone || undefined,
-        orderNumber: receipt.orderId,
+        orderNumber: receiptOrderNumbers(receipt).short,
         items: receipt.items.map((it) => ({
           name: it.name,
           quantity: it.qty,
@@ -75,6 +78,8 @@ const Receipt: React.FC = () => {
     return null;
   }
 
+  const numbers = receiptOrderNumbers(receipt);
+
   return (
     <POSLayout>
       <div className="h-full flex items-center justify-center p-6">
@@ -98,9 +103,10 @@ const Receipt: React.FC = () => {
 
           <div className="text-center">
             <h1 className="text-xl font-bold text-pos-text">Order Placed</h1>
+            <p className="mt-2 text-4xl font-bold tabular-nums text-pos-text">#{numbers.short}</p>
             <p className="text-xs text-pos-muted mt-1">
-              {orderRef.current} ·{' '}
-              {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+              {numbers.full !== numbers.short ? `${numbers.full} · ` : ''}
+              {placedAt}
             </p>
           </div>
 

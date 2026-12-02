@@ -26,6 +26,7 @@ import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
+import { shortOrderNumber } from "../../shared/utils/orderNumber";
 import QrPayPanel from "./QrPayPanel";
 import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
 import { resolveOpenSessionId } from "../close-session/closeSessionWorkflow";
@@ -111,6 +112,7 @@ const Payment: React.FC = () => {
   const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
   const cashTender = buildCashTender(cashAmount, grandTotal);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
+  const cartOrderNumber = useCartStore((s) => s.orderNumber);
 
   // There is no card terminal or payment provider wired into this app, so
   // "card" and "qr" are recorded on the operator's word alone. An attestation
@@ -284,10 +286,15 @@ const Payment: React.FC = () => {
       });
 
       const isCash = method === "cash";
+      // A resumed held order keeps the number it was rung up with.
+      const posOrderNumber =
+        result.status === "online"
+          ? (result.orderNumber ?? cartOrderNumber ?? undefined)
+          : undefined;
 
       addReceipt(
         buildReceiptFromOrder({
-          order,
+          order: { ...order, number: posOrderNumber },
           method,
           printedAt: new Date().toISOString(),
         }),
@@ -329,7 +336,7 @@ const Payment: React.FC = () => {
         paymentMethod: method,
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
-        orderNumber: order.id,
+        orderNumber: shortOrderNumber(posOrderNumber ?? order.id),
         businessName: business.name,
         footerMessage: undefined,
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,

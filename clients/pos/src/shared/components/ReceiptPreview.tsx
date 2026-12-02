@@ -2,6 +2,7 @@ import React from 'react';
 import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
+import { receiptOrderNumbers } from '../utils/orderNumber';
 
 interface ReceiptPreviewProps {
   receipt: Receipt;
@@ -10,12 +11,14 @@ interface ReceiptPreviewProps {
 
 const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName }) => {
   const footer = useSettingsStore((s) => s.receiptFooter);
+  const numbers = receiptOrderNumbers(receipt);
   return (
     <div className="bg-white text-black w-[320px] mx-auto p-4 font-mono text-xs shadow-lg print:shadow-none">
       <div className="text-center mb-2">
         <div className="font-bold text-sm">{businessName ?? 'Receipt'}</div>
         <div className="text-[10px]">{formatDate(receipt.printedAt)}</div>
-        <div className="text-[10px]">Order #{receipt.orderId}</div>
+        <div className="mt-1 text-lg font-bold">Order #{numbers.short}</div>
+        {numbers.full !== numbers.short && <div className="text-[10px]">{numbers.full}</div>}
       </div>
       <div className="border-t border-dashed border-black my-2" />
       <div className="space-y-1">
