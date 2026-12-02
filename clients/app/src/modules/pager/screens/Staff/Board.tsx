@@ -505,9 +505,17 @@ const Board = (): React.JSX.Element => {
     onError: onSettingsFailed,
   });
 
-  // Busy Mode is a setting, but the board shows it from the ticket list.
-  const setBusyMode = (patch: UpdateSettingsRequest, done?: () => void): void =>
-    updateSettings.mutate(patch, { onSuccess: done, onSettled: afterChange });
+  // Busy Mode has its own call so staff who run orders can switch it, not only
+  // owners and admins; the board shows it from the ticket list.
+  const busyMode = useMutation({
+    mutationFn: (busy: { extraMinutes: number; forMinutes?: number }) =>
+      staffPagerClient.setBusyMode(busy),
+    onMutate: () => setBoardError(null),
+    onError: onSettingsFailed,
+    onSettled: afterChange,
+  });
+  const setBusyMode = (extraMinutes: number, forMinutes?: number, done?: () => void): void =>
+    busyMode.mutate({ extraMinutes, forMinutes }, { onSuccess: done });
 
   const venue = usePagerVenue();
   const customerLink = venue.joinUrl;
@@ -539,6 +547,7 @@ const Board = (): React.JSX.Element => {
   const ready = open.filter((ticket) => ticket.status === 'ready');
   const pendingCount = waiting.filter((ticket) => orderStage(ticket) === 'pending').length;
   const canManageOrders = tickets.data?.canManageOrders ?? false;
+  const canSwitchBusy = !sandbox && (canManageOrders || isOwnerOrAdmin);
   const busyExtra = tickets.data?.busyExtraMinutes ?? 0;
   const busyLeft = minutesUntil(tickets.data?.busyUntil, tickets.data?.serverTime);
   const busyId =
@@ -821,7 +830,7 @@ const Board = (): React.JSX.Element => {
                 </Link>
               </>
             )}
-            {!sandbox && canEditSettings && (
+            {canSwitchBusy && (
               <Button
                 size="sm"
                 variant="outline"
@@ -854,16 +863,16 @@ const Board = (): React.JSX.Element => {
           <BusyBanner
             extra={busyExtra}
             left={busyLeft}
-            canChange={canEditSettings && !sandbox}
-            busy={updateSettings.isPending}
-            onTurnOff={() => setBusyMode({ busyExtraMinutes: 0 })}
+            canChange={canSwitchBusy}
+            busy={busyMode.isPending}
+            onTurnOff={() => setBusyMode(0)}
           />
         )}
-        {busyOpen && (
+        {busyOpen && canSwitchBusy && (
           <BusyPanel
-            busy={updateSettings.isPending}
-            onStart={(busyExtraMinutes, busyForMinutes) =>
-              setBusyMode({ busyExtraMinutes, busyForMinutes }, () => setBusyOpen(false))
+            busy={busyMode.isPending}
+            onStart={(extraMinutes, forMinutes) =>
+              setBusyMode(extraMinutes, forMinutes, () => setBusyOpen(false))
             }
           />
         )}
