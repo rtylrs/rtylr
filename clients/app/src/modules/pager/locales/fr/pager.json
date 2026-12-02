@@ -129,7 +129,6 @@
     "cancelled": "Commande annulée",
     "cancelReason": "Motif : <reason>{{reason}}</reason>",
     "cancelledHint": "{{venue}} a annulé votre commande. Renseignez-vous au comptoir si besoin.",
-    "gotIt": "Compris",
     "notify": "Activer les alertes",
     "notifyHint": "Touchez une fois pour que votre téléphone sonne et vibre à chaque étape de votre commande. Rien à saisir.",
     "keepOpen": "Gardez cette page ouverte avec le son activé. Votre téléphone sonnera à chaque étape de votre commande."
