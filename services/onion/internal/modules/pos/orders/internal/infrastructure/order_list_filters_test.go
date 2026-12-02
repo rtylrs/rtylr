@@ -41,6 +41,44 @@ func TestOrderListStatusFilterKeepsASingleStatus(t *testing.T) {
 	}
 }
 
+// The Orders page titles a card "#4" for ORD-20261202-0004, so staff search by
+// that number; full-text search cannot find it.
+func TestOrderListSearchMatchesTheShortOrderNumber(t *testing.T) {
+	for _, search := range []string{"4", "#4", "0004", " #04 "} {
+		query, args := buildOrderListQuery(t, "", search)
+		if !strings.Contains(query, "o.order_number LIKE ?") {
+			t.Fatalf("search %q: expected a short number match, got %q", search, query)
+		}
+		if got := args[len(args)-1]; got != "%-0004" {
+			t.Fatalf("search %q: pattern = %v, want %%-0004", search, got)
+		}
+	}
+
+	_, args := buildOrderListQuery(t, "", "10004")
+	if got := args[len(args)-1]; got != "%-10004" {
+		t.Fatalf("five digit sequence: pattern = %v, want %%-10004", got)
+	}
+}
+
+func TestOrderListSearchKeepsFullNumberAndTextMatches(t *testing.T) {
+	query, args := buildOrderListQuery(t, "", "ORD-20261202-0004")
+	if strings.Contains(query, "LIKE") {
+		t.Fatalf("a full number is not a short number, got %q", query)
+	}
+	if !strings.Contains(query, "o.order_number = ? OR MATCH(") {
+		t.Fatalf("expected exact and full-text matches, got %q", query)
+	}
+	if want := []any{"ORD-20261202-0004", "+ord* +20261202* +0004*"}; !reflect.DeepEqual(args, want) {
+		t.Fatalf("args = %v, want %v", args, want)
+	}
+
+	for _, search := range []string{"0", "#", "12a", "1234567890"} {
+		if query, _ := buildOrderListQuery(t, "", search); strings.Contains(query, "LIKE") {
+			t.Fatalf("search %q must not match by short number, got %q", search, query)
+		}
+	}
+}
+
 func TestOrderListStatusFilterIgnoresAnEmptyFilter(t *testing.T) {
 	query, args := buildOrderListQuery(t, " , ", "")
 	if strings.Contains(query, "o.status") || len(args) != 0 {
