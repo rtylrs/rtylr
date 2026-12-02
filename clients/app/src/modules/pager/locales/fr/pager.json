@@ -99,7 +99,40 @@
     "remindTitle": "La commande {{label}} vous attend",
     "remindBody": "{{venue}} appelle à nouveau votre numéro.",
     "readyTitleName": "{{label}}, votre commande est prête",
-    "remindTitleName": "{{label}}, votre commande vous attend"
+    "remindTitleName": "{{label}}, votre commande vous attend",
+    "confirmedTitle": "La commande {{label}} a été acceptée",
+    "confirmedBody": "{{venue}} a accepté votre commande.",
+    "preparingTitle": "La commande {{label}} est en préparation",
+    "preparingBody": "{{venue}} a commencé votre commande.",
+    "cancelledTitle": "La commande {{label}} a été annulée",
+    "cancelledBody": "{{venue}} a annulé votre commande. Ouvrez-la pour voir pourquoi.",
+    "etaTitle": "Nouvelle heure pour la commande {{label}}",
+    "etaBody": "{{venue}} a mis à jour l’heure à laquelle votre commande sera prête."
+  },
+  "order": {
+    "stepsLabel": "Avancement de la commande",
+    "steps": {
+      "received": "Reçue",
+      "accepted": "Acceptée",
+      "preparing": "En préparation",
+      "ready": "Prête",
+      "collected": "Récupérée"
+    },
+    "headline": {
+      "received": "En attente de l’acceptation de {{venue}}",
+      "accepted": "{{venue}} a accepté votre commande",
+      "preparing": "Nous préparons votre commande",
+      "ready": "Votre commande est prête !",
+      "collected": "Commande récupérée. Bon appétit !"
+    },
+    "eta": "Prête dans {{from}} à {{to}} min",
+    "cancelled": "Commande annulée",
+    "cancelReason": "Motif : <reason>{{reason}}</reason>",
+    "cancelledHint": "{{venue}} a annulé votre commande. Renseignez-vous au comptoir si besoin.",
+    "gotIt": "Compris",
+    "notify": "Activer les alertes",
+    "notifyHint": "Touchez une fois pour que votre téléphone sonne et vibre à chaque étape de votre commande. Rien à saisir.",
+    "keepOpen": "Gardez cette page ouverte avec le son activé. Votre téléphone sonnera à chaque étape de votre commande."
   },
   "board": {
     "pageTitle": "Bipeur · $t(pager.brand.name)",
@@ -465,7 +498,7 @@
       }
     },
     "compare": {
-      "title": "Bipeurs plastique ou téléphone du client\u00a0?",
+      "title": "Bipeurs plastique ou téléphone du client ?",
       "intro": "Vos clients portent déjà un écran plus lumineux et un haut-parleur plus clair que n’importe quel boîtier.",
       "oldTitle": "Socle de bipeurs plastique",
       "oldBadge": "Matériel daté",
@@ -491,7 +524,7 @@
       "title": "Gratuit pour votre établissement.",
       "figure": "Gratuit",
       "figureSub": "Sans forfait · Sans essai limité · Sans carte",
-      "whyTitle": "Pourquoi RTYLR l’offre gratuitement\u00a0?",
+      "whyTitle": "Pourquoi RTYLR l’offre gratuitement ?",
       "whyBody": "RTYLR conçoit un logiciel de caisse pour restaurants et cafés. Nous offrons $t(pager.brand.name) pour que les restaurateurs découvrent notre qualité d’exécution avec un outil utile au comptoir dès aujourd’hui.",
       "primaryCta": "Configurer mon établissement",
       "secondaryCta": "Essayer la démo",
