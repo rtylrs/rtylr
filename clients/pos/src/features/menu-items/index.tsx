@@ -16,6 +16,7 @@ import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import type { MenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
 import { buildMenuItemCartProduct } from '../../shared/utils/cart/cartProduct';
+import { buildBranchOverrideUpsert } from './branchOverride';
 
 const menuClient = createOneKitClient(MenuServiceClient, 'pos');
 
@@ -64,14 +65,13 @@ const MenuItemsScreen: React.FC = () => {
     ) => {
       setSavingItemId(itemId);
       try {
-        const res = await menuClient.upsertBranchMenuItem({
-          ...(locationId > 0 ? { locationId: String(locationId) } : {}),
-          menuItemId: itemId,
-          isVisible: nextVisible,
-          hasPriceOverride,
-          priceOverride: hasPriceOverride ? priceOverride : 0,
-          upsellItemIds: [],
-        });
+        const res = await menuClient.upsertBranchMenuItem(
+          buildBranchOverrideUpsert(locationId, itemId, branchOverrides.get(itemId), {
+            isVisible: nextVisible,
+            hasPriceOverride,
+            priceOverride,
+          })
+        );
         if (res.item) {
           setBranchOverrides((prev) => {
             const copy = new Map(prev);
@@ -86,7 +86,7 @@ const MenuItemsScreen: React.FC = () => {
         setSavingItemId(null);
       }
     },
-    [locationId]
+    [locationId, branchOverrides]
   );
 
   const searchTerm = search.trim().toLowerCase();
