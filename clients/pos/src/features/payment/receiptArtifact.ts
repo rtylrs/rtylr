@@ -22,6 +22,7 @@ export function buildReceiptFromOrder({
   return {
     id: `receipt-${order.id}`,
     orderId: order.id,
+    orderNumber: order.number,
     total: order.total,
     printedAt,
     items: order.items.map((item) => ({

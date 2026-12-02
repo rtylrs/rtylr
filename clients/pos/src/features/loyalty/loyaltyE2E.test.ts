@@ -61,7 +61,7 @@ describe('checkout → earn loyalty points', () => {
       recordCashSale: vi.fn(),
     });
 
-    expect(checkoutResult).toEqual({ status: 'online', orderId: 1001 });
+    expect(checkoutResult).toEqual({ status: 'online', orderId: 1001, orderNumber: 'ORD-1001' });
 
     // Customer ID 7 earns points after payment
     const earnResult = await earnPointsAfterPayment({
@@ -167,7 +167,7 @@ describe('redeem points → discount applied before checkout', () => {
       recordCashSale: vi.fn(),
     });
 
-    expect(checkoutResult).toEqual({ status: 'online', orderId: 3001 });
+    expect(checkoutResult).toEqual({ status: 'online', orderId: 3001, orderNumber: 'ORD-3001' });
     expect(order.total).toBeCloseTo(17.44, 2);
   });
 });

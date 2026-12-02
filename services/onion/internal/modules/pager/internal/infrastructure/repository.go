@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -30,25 +31,42 @@ func (r *Repository) Settings(ctx context.Context, businessID int64) (domain.Set
 	if err != nil {
 		return domain.Settings{}, err
 	}
+	// A stored list the code no longer knows is read as none rather than failing the venue.
+	types, err := domain.ParseMenuOrderTypes(row.MenuOrderTypes)
+	if err != nil {
+		types = []string{}
+	}
 	return domain.Settings{
-		Enabled:         row.Enabled,
-		LabelMode:       row.LabelMode,
-		ReviewURL:       row.ReviewUrl.String,
-		PrepMinutes:     int(row.PrepMinutes),
-		CustomerNumbers: row.CustomerNumbers,
-		Ringtone:        row.Ringtone,
+		Enabled:          row.Enabled,
+		LabelMode:        row.LabelMode,
+		ReviewURL:        row.ReviewUrl.String,
+		PrepMinutes:      int(row.PrepMinutes),
+		CustomerNumbers:  row.CustomerNumbers,
+		Ringtone:         row.Ringtone,
+		MenuOrders:       row.MenuOrders,
+		MenuOrderTypes:   types,
+		CounterOrders:    row.CounterOrders,
+		OrdersPer15Min:   int(row.OrdersPer15min),
+		BusyExtraMinutes: int(row.BusyExtraMinutes),
+		BusyUntil:        row.BusyUntil.Time,
 	}, nil
 }
 
 func (r *Repository) SaveSettings(ctx context.Context, businessID int64, settings domain.Settings) error {
 	return r.queries.UpsertSettings(ctx, sqlc.UpsertSettingsParams{
-		BusinessID:      businessID,
-		Enabled:         settings.Enabled,
-		LabelMode:       settings.LabelMode,
-		ReviewUrl:       sql.NullString{String: settings.ReviewURL, Valid: settings.ReviewURL != ""},
-		PrepMinutes:     int16(settings.PrepMinutes),
-		CustomerNumbers: settings.CustomerNumbers,
-		Ringtone:        settings.Ringtone,
+		BusinessID:       businessID,
+		Enabled:          settings.Enabled,
+		LabelMode:        settings.LabelMode,
+		ReviewUrl:        sql.NullString{String: settings.ReviewURL, Valid: settings.ReviewURL != ""},
+		PrepMinutes:      int16(settings.PrepMinutes),
+		CustomerNumbers:  settings.CustomerNumbers,
+		Ringtone:         settings.Ringtone,
+		MenuOrders:       settings.MenuOrders,
+		MenuOrderTypes:   strings.Join(settings.MenuOrderTypes, ","),
+		CounterOrders:    settings.CounterOrders,
+		OrdersPer15min:   int16(settings.OrdersPer15Min),
+		BusyExtraMinutes: int16(settings.BusyExtraMinutes),
+		BusyUntil:        nullTime(settings.BusyUntil),
 	})
 }
 
@@ -191,11 +209,12 @@ func (r *Repository) ExpireStaleTicket(ctx context.Context, businessID int64, nu
 	})
 }
 
-func (r *Repository) ListOpenTickets(ctx context.Context, businessID int64, openSince, unlabelledSince time.Time) ([]domain.Ticket, error) {
+func (r *Repository) ListOpenTickets(ctx context.Context, businessID int64, openSince, unlabelledSince, orderSince time.Time) ([]domain.Ticket, error) {
 	rows, err := r.queries.ListOpenTickets(ctx, sqlc.ListOpenTicketsParams{
 		BusinessID:      businessID,
 		OpenSince:       openSince,
 		UnlabelledSince: unlabelledSince,
+		OrderSince:      orderSince,
 	})
 	if err != nil {
 		return nil, err
@@ -328,7 +347,117 @@ func ticketFromRow(row sqlc.GetTicketRow) domain.Ticket {
 		AcknowledgedAt:  row.AcknowledgedAt.Time,
 		ExpectedReadyAt: row.ExpectedReadyAt.Time,
 		PhoneSeenAt:     row.PhoneSeenAt.Time,
+		Source:          row.Source,
+		OrderID:         row.PosOrderID.Int64,
+		OrderStatus:     row.OrderStatus.String,
+		Fulfillment:     row.Fulfillment.String,
+		AlertAt:         row.AlertAt.Time,
+		AcceptedAt:      row.AcceptedAt.Time,
+		CancelReason:    row.CancelReason.String,
 	}
+}
+
+// ExpireStaleOrders closes the tickets of orders older than orderSince.
+func (r *Repository) ExpireStaleOrders(ctx context.Context, businessID int64, orderSince time.Time) error {
+	ids, err := r.queries.ListStaleOrderTicketIDs(ctx, sqlc.ListStaleOrderTicketIDsParams{
+		BusinessID: businessID,
+		OrderSince: orderSince,
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		err := r.queries.ExpireStaleOrderTicket(ctx, sqlc.ExpireStaleOrderTicketParams{
+			ID:         id,
+			BusinessID: businessID,
+			OrderSince: orderSince,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CreateOrderTicket relies on uk_pager_tickets_order: a second ticket for the
+// same order is refused, and the caller reads the first one instead.
+func (r *Repository) CreateOrderTicket(ctx context.Context, ticket domain.Ticket) (domain.Ticket, bool, error) {
+	result, err := r.queries.CreateOrderTicket(ctx, sqlc.CreateOrderTicketParams{
+		BusinessID:      ticket.BusinessID,
+		Label:           sql.NullString{String: ticket.Label, Valid: true},
+		Status:          ticket.Status,
+		Source:          ticket.Source,
+		PublicToken:     ticket.PublicToken,
+		CreatedAt:       ticket.CreatedAt,
+		ExpectedReadyAt: nullTime(ticket.ExpectedReadyAt),
+		PosOrderID:      sql.NullInt64{Int64: ticket.OrderID, Valid: true},
+		OrderStatus:     nullString(ticket.OrderStatus),
+		Fulfillment:     nullString(ticket.Fulfillment),
+		AlertAt:         nullTime(ticket.AlertAt),
+		AcceptedAt:      nullTime(ticket.AcceptedAt),
+	})
+	if isDuplicate(err) {
+		return domain.Ticket{}, false, nil
+	}
+	if err != nil {
+		return domain.Ticket{}, false, err
+	}
+	ticket.ID, err = result.LastInsertId()
+	if err != nil {
+		return domain.Ticket{}, false, err
+	}
+	ticket.LabelKind = domain.LabelNumber
+	return ticket, true, nil
+}
+
+func (r *Repository) TicketByOrder(ctx context.Context, businessID, orderID int64) (domain.Ticket, bool, error) {
+	row, err := r.queries.GetTicketByOrder(ctx, sqlc.GetTicketByOrderParams{
+		BusinessID: businessID,
+		PosOrderID: sql.NullInt64{Int64: orderID, Valid: true},
+	})
+	return found(sqlc.GetTicketRow(row), err)
+}
+
+// SaveOrderStep writes the order fields of a ticket that follows an order.
+func (r *Repository) SaveOrderStep(ctx context.Context, ticket domain.Ticket) error {
+	return r.queries.SaveOrderStep(ctx, sqlc.SaveOrderStepParams{
+		Status:          ticket.Status,
+		OrderStatus:     nullString(ticket.OrderStatus),
+		AlertAt:         nullTime(ticket.AlertAt),
+		AcknowledgedAt:  nullTime(ticket.AcknowledgedAt),
+		ReadyAt:         nullTime(ticket.ReadyAt),
+		RemindedAt:      nullTime(ticket.RemindedAt),
+		AcceptedAt:      nullTime(ticket.AcceptedAt),
+		ExpectedReadyAt: nullTime(ticket.ExpectedReadyAt),
+		CancelReason:    nullString(ticket.CancelReason),
+		ID:              ticket.ID,
+		BusinessID:      ticket.BusinessID,
+	})
+}
+
+// SetEta sets a waiting ticket's estimate and moves its alert.
+func (r *Repository) SetEta(ctx context.Context, businessID, id int64, expectedReadyAt, at time.Time) error {
+	return r.queries.SetTicketEta(ctx, sqlc.SetTicketEtaParams{
+		ExpectedReadyAt: nullTime(expectedReadyAt),
+		AlertAt:         nullTime(at),
+		ID:              id,
+		BusinessID:      businessID,
+	})
+}
+
+// OrdersExpectedBetween counts the open orders expected ready in [from, to).
+func (r *Repository) OrdersExpectedBetween(ctx context.Context, businessID int64, from, to, orderSince time.Time) (int, error) {
+	count, err := r.queries.CountOrdersExpectedBetween(ctx, sqlc.CountOrdersExpectedBetweenParams{
+		BusinessID: businessID,
+		OrderSince: orderSince,
+		FromTime:   nullTime(from),
+		ToTime:     nullTime(to),
+	})
+	return int(count), err
+}
+
+func nullString(value string) sql.NullString {
+	return sql.NullString{String: value, Valid: value != ""}
 }
 
 func (r *Repository) TouchPhoneSeen(ctx context.Context, businessID, id int64, at time.Time) error {

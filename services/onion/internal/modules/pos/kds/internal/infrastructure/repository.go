@@ -90,16 +90,17 @@ func (r *Repository) getItemsForOrders(ctx context.Context, orderIDs []int64) (m
 	return itemsByOrder, nil
 }
 
-func (r *Repository) UpdateItemStatus(ctx context.Context, input domain.UpdateItemStatusInput) error {
+// UpdateItemStatus returns the order the item belongs to.
+func (r *Repository) UpdateItemStatus(ctx context.Context, input domain.UpdateItemStatusInput) (int64, error) {
 	normStatus, err := domain.NormalizeItemStatus(input.Status)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to begin transaction for KDS item update", logger.Error(err))
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 
@@ -110,30 +111,30 @@ func (r *Repository) UpdateItemStatus(ctx context.Context, input domain.UpdateIt
 		WHERE oi.id = ? AND o.business_id = ?
 		FOR UPDATE`, input.ItemID, input.BusinessID).Scan(&orderID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return domain.ErrItemNotFound
+			return 0, domain.ErrItemNotFound
 		}
 		logger.Ctx(ctx).Error("Failed to resolve KDS item order", logger.Error(err))
-		return err
+		return 0, err
 	}
 
 	if _, err = tx.ExecContext(ctx,
 		`UPDATE pos_order_items SET status = ? WHERE id = ? AND order_id = ?`,
 		normStatus, input.ItemID, orderID); err != nil {
 		logger.Ctx(ctx).Error("Failed to update KDS item status", logger.Error(err))
-		return err
+		return 0, err
 	}
 
 	rows, err := tx.QueryContext(ctx, `SELECT status FROM pos_order_items WHERE order_id = ?`, orderID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to read KDS item statuses", logger.Error(err))
-		return err
+		return 0, err
 	}
 	var statuses []string
 	for rows.Next() {
 		var st sql.NullString
 		if scanErr := rows.Scan(&st); scanErr != nil {
 			rows.Close()
-			return scanErr
+			return 0, scanErr
 		}
 		if st.Valid {
 			statuses = append(statuses, st.String)
@@ -141,7 +142,7 @@ func (r *Repository) UpdateItemStatus(ctx context.Context, input domain.UpdateIt
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
-		return err
+		return 0, err
 	}
 	rows.Close()
 
@@ -152,15 +153,15 @@ func (r *Repository) UpdateItemStatus(ctx context.Context, input domain.UpdateIt
 		  AND status NOT IN ('paid', 'refunded', 'voided', 'cancelled', 'held')`,
 		domain.DeriveOrderStatusFromItemStatuses(statuses), orderID, input.BusinessID); err != nil {
 		logger.Ctx(ctx).Error("Failed to sync order status from KDS items", logger.Error(err))
-		return err
+		return 0, err
 	}
 
-	return tx.Commit()
+	return orderID, tx.Commit()
 }
 
 // UpdateItemStatusByItemID updates a KDS item status by item id alone, resolving the
 // owning order via join. BusinessID-scoped to prevent cross-tenant mutation.
-func (r *Repository) UpdateItemStatusByItemID(ctx context.Context, businessID, itemID int64, status string) error {
+func (r *Repository) UpdateItemStatusByItemID(ctx context.Context, businessID, itemID int64, status string) (int64, error) {
 	return r.UpdateItemStatus(ctx, domain.UpdateItemStatusInput{
 		BusinessID: businessID,
 		ItemID:     itemID,

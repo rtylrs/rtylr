@@ -21,12 +21,29 @@ const kdsScope = "pos_kds"
 
 type repository interface {
 	ListActiveOrders(ctx context.Context, businessID int64) ([]domain.KDSOrder, error)
-	UpdateItemStatus(ctx context.Context, input domain.UpdateItemStatusInput) error
-	UpdateItemStatusByItemID(ctx context.Context, businessID, itemID int64, status string) error
+	// UpdateItemStatus and UpdateItemStatusByItemID return the order the item belongs to.
+	UpdateItemStatus(ctx context.Context, input domain.UpdateItemStatusInput) (int64, error)
+	UpdateItemStatusByItemID(ctx context.Context, businessID, itemID int64, status string) (int64, error)
 }
 
+// OrderObserver hears about every kitchen change that can move an order's
+// status, after it is stored.
+type OrderObserver func(ctx context.Context, businessID, orderID int64)
+
 type Service struct {
-	repo repository
+	repo     repository
+	observer OrderObserver
+}
+
+func (s *Service) WithOrderObserver(fn OrderObserver) *Service {
+	s.observer = fn
+	return s
+}
+
+func (s *Service) observe(ctx context.Context, businessID, orderID int64) {
+	if s.observer != nil && orderID > 0 {
+		s.observer(ctx, businessID, orderID)
+	}
 }
 
 func NewService(_ context.Context, repo repository) *Service {
@@ -71,9 +88,11 @@ func (s *Service) ListActiveOrdersByStation(ctx context.Context, businessID int6
 }
 
 func (s *Service) UpdateItemStatus(ctx context.Context, input domain.UpdateItemStatusInput) error {
-	if err := s.repo.UpdateItemStatus(ctx, input); err != nil {
+	orderID, err := s.repo.UpdateItemStatus(ctx, input)
+	if err != nil {
 		return err
 	}
+	defer s.observe(ctx, input.BusinessID, orderID)
 	invalidateKDSScope(ctx, input.BusinessID)
 	wsbus.Publish(wsbus.Event{
 		Topic:    "business:" + strconv.FormatInt(input.BusinessID, 10),
@@ -91,9 +110,11 @@ func (s *Service) UpdateItemStatus(ctx context.Context, input domain.UpdateItemS
 }
 
 func (s *Service) UpdateItemStatusByItemID(ctx context.Context, businessID, itemID int64, status string) error {
-	if err := s.repo.UpdateItemStatusByItemID(ctx, businessID, itemID, status); err != nil {
+	orderID, err := s.repo.UpdateItemStatusByItemID(ctx, businessID, itemID, status)
+	if err != nil {
 		return err
 	}
+	defer s.observe(ctx, businessID, orderID)
 	invalidateKDSScope(ctx, businessID)
 	wsbus.Publish(wsbus.Event{
 		Topic:    "business:" + strconv.FormatInt(businessID, 10),

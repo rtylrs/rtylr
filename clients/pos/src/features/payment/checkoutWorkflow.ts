@@ -79,7 +79,8 @@ interface ProcessCheckoutParams {
 }
 
 type ProcessCheckoutResult =
-  { status: "online"; orderId: number } | { status: "queued" };
+  | { status: "online"; orderId: number; orderNumber?: string }
+  | { status: "queued" };
 
 function positiveInteger(value: unknown): number | undefined {
   const numeric =
@@ -216,11 +217,13 @@ export async function processCheckout({
 
   const persistedOrderId = positiveInteger(existingOrderId);
   let orderId = persistedOrderId;
+  let orderNumber: string | undefined;
 
   if (!orderId) {
     try {
       const createRes = await createOrder(payload);
       orderId = positiveInteger(createRes.orderId);
+      orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
       if (method === "cash" && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
@@ -285,5 +288,5 @@ export async function processCheckout({
     recordCashSale(order.total, order.id);
   }
 
-  return { status: "online", orderId };
+  return { status: "online", orderId, orderNumber };
 }

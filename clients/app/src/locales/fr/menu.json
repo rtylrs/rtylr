@@ -14,5 +14,9 @@
   "photoUploaded": "Photo de l'article téléversée",
   "photoUploadFailed": "Échec du téléversement de la photo",
   "descriptionLabel": "Description (facultatif)",
-  "descriptionPlaceholder": "Courte description affichée sur votre menu numérique"
+  "descriptionPlaceholder": "Courte description affichée sur votre menu numérique",
+  "prepTimeLabel": "Temps de préparation (min)",
+  "prepTimePlaceholder": "Non défini",
+  "prepTimeInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes",
+  "prepTimeSaveFailed": "Article enregistré, mais le temps de préparation n'a pas été enregistré"
 }

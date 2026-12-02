@@ -97,7 +97,40 @@
     "remindTitle": "Order {{label}} is waiting for you",
     "remindBody": "{{venue}} is calling your number again.",
     "readyTitleName": "{{label}}, your order is ready",
-    "remindTitleName": "{{label}}, your order is waiting for you"
+    "remindTitleName": "{{label}}, your order is waiting for you",
+    "confirmedTitle": "Order {{label}} accepted",
+    "confirmedBody": "{{venue}} accepted your order.",
+    "preparingTitle": "Order {{label}} is being prepared",
+    "preparingBody": "{{venue}} started on your order.",
+    "cancelledTitle": "Order {{label}} was cancelled",
+    "cancelledBody": "{{venue}} cancelled your order. Open it to see why.",
+    "etaTitle": "New time for order {{label}}",
+    "etaBody": "{{venue}} updated when your order will be ready."
+  },
+  "order": {
+    "stepsLabel": "Order progress",
+    "steps": {
+      "received": "Received",
+      "accepted": "Accepted",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "collected": "Collected"
+    },
+    "headline": {
+      "received": "Waiting for {{venue}} to accept your order",
+      "accepted": "{{venue}} accepted your order",
+      "preparing": "We're preparing your order",
+      "ready": "Your order is ready!",
+      "collected": "Order collected. Enjoy!"
+    },
+    "eta": "Ready in {{from}}–{{to}} min",
+    "cancelled": "Order cancelled",
+    "cancelReason": "Reason: <reason>{{reason}}</reason>",
+    "cancelledHint": "{{venue}} cancelled your order. Ask at the counter if you have a question.",
+    "gotIt": "Got it",
+    "notify": "Turn on alerts",
+    "notifyHint": "Tap once so your phone rings and vibrates at every step of your order. There is nothing to type.",
+    "keepOpen": "Keep this page open with the sound on. Your phone will ring at every step of your order."
   },
   "board": {
     "pageTitle": "Pager · $t(pager.brand.name)",
@@ -196,7 +229,83 @@
     "statsLink": "Insights",
     "ringtoneLabel": "Ringtone",
     "ringtoneHint": "What your customers' phones ring with. Each customer can pick another on their phone.",
-    "ringtonePlay": "Play {{tone}}"
+    "ringtonePlay": "Play {{tone}}",
+    "orderForbidden": "Only staff who can manage orders can change orders.",
+    "orderRefused": "The POS didn't accept this change. Check the order in the POS.",
+    "orderGone": "This order no longer exists in the POS.",
+    "invalidOrderSettings": "That setting wasn't accepted. Pick one of the options and try again.",
+    "order": {
+      "stage": {
+        "pending": "New order",
+        "confirmed": "Accepted",
+        "preparing": "Preparing",
+        "ready": "Ready"
+      },
+      "source": {
+        "menu": "Menu",
+        "counter": "Counter"
+      },
+      "next": {
+        "pending": "Accept",
+        "confirmed": "Start preparing",
+        "preparing": "Ready",
+        "ready": "Collected"
+      },
+      "reject": "Reject",
+      "cancel": "Cancel",
+      "reasonLabel": "Reason shown to the customer",
+      "reasonPlaceholder": "Optional, e.g. sold out",
+      "confirmReject": "Reject order",
+      "confirmCancel": "Cancel order",
+      "keep": "Keep order",
+      "readOnly": "Only staff who can manage orders can change this order.",
+      "pendingNotice_one": "{{count}} new order to accept",
+      "pendingNotice_other": "{{count}} new orders to accept"
+    },
+    "eta": {
+      "button": "Change ready time",
+      "group": "New ready time for {{label}}",
+      "sooner_one": "{{count}} min sooner",
+      "sooner_other": "{{count}} min sooner",
+      "later_one": "{{count}} min later",
+      "later_other": "{{count}} min later",
+      "custom": "Minutes from now",
+      "customPlaceholder": "min",
+      "set": "Set"
+    },
+    "busy": {
+      "button": "Busy mode",
+      "heading": "Busy Mode",
+      "hint": "Adds time to every new order's estimate, then turns itself off.",
+      "extraLabel": "Add to new orders",
+      "forLabel": "For",
+      "extraOption_one": "+{{count}} min",
+      "extraOption_other": "+{{count}} min",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "banner_one": "Busy Mode: new orders get +{{count}} min",
+      "banner_other": "Busy Mode: new orders get +{{count}} min",
+      "left_one": "{{count}} min left",
+      "left_other": "{{count}} min left"
+    },
+    "orderSettings": {
+      "menuOrdersLabel": "Menu orders ring here",
+      "menuOrdersHint": "Orders from your online menu appear on this board and ring the customer's phone at each step.",
+      "menuOrderTypesLabel": "Menu orders that ring",
+      "menuOrderType": {
+        "self_service": "Self-service",
+        "pickup": "Pickup",
+        "dine_in": "Dine-in"
+      },
+      "menuOrderTypesHint": "Pick which kinds of menu order get a $t(pager.brand.name) ticket.",
+      "counterOrdersLabel": "Counter order QR",
+      "counterOrdersHint": "The POS shows a QR on counter orders so customers can follow theirs on their phone.",
+      "capacityLabel": "Kitchen capacity",
+      "capacityOff": "Off",
+      "capacityOption_one": "{{count}} order per 15 min",
+      "capacityOption_other": "{{count}} orders per 15 min",
+      "capacityHint": "How many orders your kitchen finishes every 15 minutes. When it is full, new estimates move later."
+    }
   },
   "insights": {
     "pageTitle": "Insights · $t(pager.brand.name)",

@@ -15,16 +15,39 @@ export const PUSH_TEXT_CACHE = 'pager-push-text';
 const MAX_STORED_TEXTS = 20;
 const NOTIFICATION_VIBRATION = [600, 250, 600, 250, 600, 250, 600];
 
+/**
+ * A service worker that shows a ticket's pushes: Rennili's own, or another
+ * origin's (the menu order page) that follows the same tickets.
+ */
+export interface PushChannel {
+  swUrl: string;
+  scope: string;
+  /** The Cache Storage name the worker reads the text from. */
+  textCache: string;
+  /** The text's cache key is this plus the ticket token. */
+  textPrefix: string;
+}
+
+export const PAGER_PUSH_CHANNEL: PushChannel = {
+  swUrl: PAGER_SW_URL,
+  scope: PAGER_SW_SCOPE,
+  textCache: PUSH_TEXT_CACHE,
+  textPrefix: PAGER_SW_SCOPE,
+};
+
 export interface PushMessageText {
   title: string;
   body: string;
 }
 
+/** The kinds of push the server sends for a ticket. */
+export type PushKind = 'ready' | 'remind' | 'confirmed' | 'preparing' | 'cancelled' | 'eta';
+
 /** The notification text in the visitor's language, one per kind of push. */
-export interface PushText {
-  ready: PushMessageText;
-  remind: PushMessageText;
-}
+export type PushText = Record<PushKind, PushMessageText> & {
+  /** The page a tap opens; the worker's own ticket page when absent. */
+  url?: string;
+};
 
 export function pushSupported(): boolean {
   return (
@@ -201,11 +224,11 @@ function activated(registration: ServiceWorkerRegistration): Promise<void> {
 }
 
 /** Leaves the text where the service worker looks for it, keyed by ticket. */
-async function storeText(token: string, text: PushText): Promise<void> {
+async function storeText(channel: PushChannel, token: string, text: PushText): Promise<void> {
   if (typeof caches === 'undefined') return;
-  const cache = await caches.open(PUSH_TEXT_CACHE);
+  const cache = await caches.open(channel.textCache);
   await cache.put(
-    `${PAGER_SW_SCOPE}${token}`,
+    `${channel.textPrefix}${token}`,
     new Response(JSON.stringify(text), { headers: { 'Content-Type': 'application/json' } })
   );
   const stored = await cache.keys();
@@ -223,16 +246,17 @@ export async function followTicketByPush(options: {
   publicKey: string;
   token: string;
   text: PushText;
+  channel?: PushChannel;
 }): Promise<boolean> {
-  const { publicKey, token, text } = options;
+  const { publicKey, token, text, channel = PAGER_PUSH_CHANNEL } = options;
   if (!publicKey || !token || !pushSupported()) return false;
   if ((await permissionSettled()) !== 'granted') return false;
 
-  const registration = await navigator.serviceWorker.register(PAGER_SW_URL, {
-    scope: PAGER_SW_SCOPE,
+  const registration = await navigator.serviceWorker.register(channel.swUrl, {
+    scope: channel.scope,
   });
   await activated(registration);
-  await storeText(token, text);
+  await storeText(channel, token, text);
 
   const applicationServerKey = keyBytes(publicKey);
   let subscription = await registration.pushManager.getSubscription();
@@ -268,13 +292,16 @@ export async function showTicketNotification(options: {
   token: string;
   title: string;
   body: string;
+  channel?: PushChannel;
+  /** The page a tap opens; the channel's ticket page when absent. */
+  url?: string;
 }): Promise<boolean> {
-  const { token, title, body } = options;
+  const { token, title, body, channel = PAGER_PUSH_CHANNEL } = options;
   if (!token || !title || !pushSupported()) return false;
   if (Notification.permission !== 'granted') return false;
   try {
-    const registration = await navigator.serviceWorker.register(PAGER_SW_URL, {
-      scope: PAGER_SW_SCOPE,
+    const registration = await navigator.serviceWorker.register(channel.swUrl, {
+      scope: channel.scope,
     });
     await activated(registration);
     if (typeof registration.showNotification !== 'function') return false;
@@ -286,7 +313,7 @@ export async function showTicketNotification(options: {
       vibrate: NOTIFICATION_VIBRATION,
       icon: '/favicon/android-chrome-192x192.png',
       badge: '/favicon/android-chrome-192x192.png',
-      data: { url: `${PAGER_SW_SCOPE}${token}` },
+      data: { url: options.url ?? `${channel.textPrefix}${token}` },
     } as NotificationOptions);
     return true;
   } catch {
@@ -295,12 +322,15 @@ export async function showTicketNotification(options: {
 }
 
 /** Dismisses any active notification for this ticket once collected or acknowledged. */
-export async function closeTicketNotification(token: string): Promise<void> {
+export async function closeTicketNotification(
+  token: string,
+  channel: PushChannel = PAGER_PUSH_CHANNEL
+): Promise<void> {
   if (!token || !pushSupported()) return;
   try {
     const sw = navigator.serviceWorker;
     if (typeof sw.getRegistration !== 'function') return;
-    const registration = await sw.getRegistration(PAGER_SW_SCOPE);
+    const registration = await sw.getRegistration(channel.scope);
     if (!registration || typeof registration.getNotifications !== 'function') return;
     const active = await registration.getNotifications({ tag: `pager-${token}` });
     for (const notification of active) notification.close();

@@ -13,6 +13,12 @@ import {
   useGetMenu,
   useUpdateMenuItem,
 } from '../../../shared/hooks/queries/useMenu';
+import {
+  MAX_PREP_MINUTES,
+  parsePrepMinutes,
+  useBranchMenuItems,
+  useUpsertBranchMenuItem,
+} from '../../../shared/hooks/queries/useMenuBuilder';
 import { useUserStore } from '../../../shared/stores/userStore';
 
 interface StoreItemDetailsLike {
@@ -70,6 +76,18 @@ const CreateItem: React.FC = () => {
   const [imageDirty, setImageDirty] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isAvailable, setIsAvailable] = useState(true);
+  const [prepDraft, setPrepDraft] = useState<string | null>(null);
+
+  // Prep time lives on the business-wide (location 0) menu row for the item.
+  const defaultBranchItems = useBranchMenuItems(0, Boolean(itemId));
+  const upsertBranchItem = useUpsertBranchMenuItem({ notify: false });
+  const existingDefault = itemId
+    ? defaultBranchItems.data?.find((row) => row.menuItemId === itemId)
+    : undefined;
+  const storedPrep = existingDefault?.prepMinutes ?? null;
+  const prepValue = prepDraft ?? (storedPrep != null ? String(storedPrep) : '');
+  // Without the stored row a save would overwrite its other fields.
+  const prepUnavailable = Boolean(itemId) && !defaultBranchItems.isSuccess;
 
   React.useEffect(() => {
     if (!itemId) return;
@@ -120,7 +138,25 @@ const CreateItem: React.FC = () => {
     }
   };
 
-  const isSaving = createMenuItem.isPending || updateMenuItem.isPending || uploadingPhoto;
+  const isSaving =
+    createMenuItem.isPending ||
+    updateMenuItem.isPending ||
+    upsertBranchItem.isPending ||
+    uploadingPhoto;
+
+  const savePrepMinutes = async (menuItemId: string | undefined, prep: number | null) => {
+    if (!menuItemId || prepDraft === null || prepUnavailable || prep === storedPrep) return;
+    try {
+      await upsertBranchItem.mutateAsync({
+        locationId: 0,
+        menuItemId,
+        existing: existingDefault,
+        changes: { prepMinutes: prep },
+      });
+    } catch {
+      toast.error(t('menu.prepTimeSaveFailed', 'Item saved, but the prep time was not saved'));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,6 +176,16 @@ const CreateItem: React.FC = () => {
     const numericStock = Number(stock);
     const safeStock = Number.isFinite(numericStock) && numericStock >= 0 ? numericStock : 0;
 
+    const prep = parsePrepMinutes(prepValue);
+    if (prep === 'invalid') {
+      toast.error(
+        t('menu.prepTimeInvalid', 'Prep time must be a whole number from 0 to {{max}} minutes', {
+          max: MAX_PREP_MINUTES,
+        })
+      );
+      return;
+    }
+
     try {
       if (itemId) {
         await updateMenuItem.mutateAsync({
@@ -152,8 +198,9 @@ const CreateItem: React.FC = () => {
           ...(imageDirty ? { imageUrl } : {}),
         });
         toast.success(t('menu.itemUpdated', 'Menu item updated and synced across your apps'));
+        await savePrepMinutes(itemId, prep);
       } else {
-        await createMenuItem.mutateAsync({
+        const created = await createMenuItem.mutateAsync({
           name: trimmedName,
           sku: sku.trim() || generateSku(trimmedName),
           salePrice: numericPrice,
@@ -161,6 +208,7 @@ const CreateItem: React.FC = () => {
           ...(imageUrl ? { imageUrl } : {}),
         });
         toast.success(t('menu.itemCreated', 'Menu item created and synced across your apps'));
+        await savePrepMinutes(created.itemId, prep);
       }
       void navigate({ to: '/menus/items', search: { menuId: 'pos-menu' } });
     } catch (err: unknown) {
@@ -306,7 +354,7 @@ const CreateItem: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <label
                 htmlFor="item-price"
@@ -364,6 +412,28 @@ const CreateItem: React.FC = () => {
                 />
               </div>
             )}
+
+            <div className="space-y-1">
+              <label
+                htmlFor="item-prep-minutes"
+                className="text-xs font-semibold"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                {t('menu.prepTimeLabel', 'Prep time (min)')}
+              </label>
+              <Input
+                id="item-prep-minutes"
+                type="number"
+                inputMode="numeric"
+                step="1"
+                min="0"
+                max={MAX_PREP_MINUTES}
+                placeholder={t('menu.prepTimePlaceholder', 'Not set')}
+                value={prepValue}
+                disabled={prepUnavailable}
+                onChange={(e) => setPrepDraft(e.target.value)}
+              />
+            </div>
           </div>
 
           {itemId && (

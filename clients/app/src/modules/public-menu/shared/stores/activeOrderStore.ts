@@ -7,6 +7,8 @@ export interface ActivePublicOrder {
   businessId: string;
   slug?: string;
   publicToken: string;
+  /** The Rennili ticket that rings this order's steps, when the venue pages it. */
+  pagerToken?: string;
   status: string;
   createdAt: number;
 }
@@ -105,6 +107,7 @@ export function saveActiveOrder(order: ActivePublicOrder): void {
     ...order,
     orderNumber: order.orderNumber || prev?.orderNumber || order.orderId,
     slug: order.slug ?? prev?.slug,
+    pagerToken: order.pagerToken || prev?.pagerToken,
     status:
       order.status && order.status !== 'pending'
         ? order.status
@@ -158,13 +161,17 @@ export function getMostRecentActiveOrder(): ActivePublicOrder | null {
 }
 
 export function buildOrderStatusUrl(
-  order: Pick<ActivePublicOrder, 'orderId' | 'orderNumber' | 'businessId' | 'slug' | 'publicToken'>
+  order: Pick<
+    ActivePublicOrder,
+    'orderId' | 'orderNumber' | 'businessId' | 'slug' | 'publicToken' | 'pagerToken'
+  >
 ): string {
   const params = new URLSearchParams();
   if (order.orderNumber) params.set('number', order.orderNumber);
   if (order.businessId) params.set('business_id', order.businessId);
   if (order.slug) params.set('slug', order.slug);
   if (order.publicToken) params.set('public_token', order.publicToken);
+  if (order.pagerToken) params.set('pager_token', order.pagerToken);
   const query = params.toString();
   return `${menuOrderStatusPath(order.orderId)}${query ? `?${query}` : ''}`;
 }

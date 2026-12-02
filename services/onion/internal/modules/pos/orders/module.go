@@ -3,13 +3,16 @@ package orders
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"net/http"
 	"time"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/application"
+	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure"
 	"github.com/voxire/onion/internal/modules/pos/settings"
 	posdashboardv1 "github.com/voxire/voxie/gen/go/pos/dashboard/v1"
@@ -134,4 +137,58 @@ func (m *Module) GetAnonymousRoutes() []string {
 		"/pos/orders/v1/orders/{order_id}/public-status",
 		"/pos/ws",
 	}
+}
+
+// WithOrderObserver tells fn about every change that can move an order's status.
+func (m *Module) WithOrderObserver(fn func(ctx context.Context, businessID, orderID int64)) *Module {
+	m.service.WithOrderObserver(fn)
+	return m
+}
+
+// WithPublicOrderPager lets a menu checkout open what follows its order, and
+// hand the customer its token.
+func (m *Module) WithPublicOrderPager(fn func(ctx context.Context, businessID, orderID int64, fulfillmentMode string) string) *Module {
+	m.service.WithPublicOrderPager(fn)
+	return m
+}
+
+// OrderSnapshot reads an order of the business for a module that follows its
+// status; poscontract.ErrOrderNotFound for another business's or none.
+func (m *Module) OrderSnapshot(ctx context.Context, businessID, orderID int64) (poscontract.OrderSnapshot, error) {
+	// Straight from storage: the order cache is invalidated asynchronously, and
+	// this read follows a change by a moment.
+	order, err := m.repository.GetOrder(ctx, businessID, orderID)
+	if errors.Is(err, domain.ErrOrderNotFound) || err == nil && order == nil {
+		return poscontract.OrderSnapshot{}, poscontract.ErrOrderNotFound
+	}
+	if err != nil {
+		return poscontract.OrderSnapshot{}, err
+	}
+	snapshot := poscontract.OrderSnapshot{
+		ID:            order.ID,
+		LocationID:    order.LocationID,
+		Number:        order.OrderNumber,
+		Status:        string(order.Status),
+		PaymentStatus: string(order.PaymentStatus),
+	}
+	for _, item := range order.Items {
+		snapshot.ItemStatuses = append(snapshot.ItemStatuses, string(item.Status))
+		if item.MenuItemID > 0 {
+			snapshot.MenuItemIDs = append(snapshot.MenuItemIDs, item.MenuItemID)
+		}
+	}
+	return snapshot, nil
+}
+
+// SetOrderStatus moves an order of the business the way Portal Orders does;
+// poscontract.ErrOrderStatusRejected for a status that needs its own flow.
+func (m *Module) SetOrderStatus(ctx context.Context, businessID, orderID int64, status string) error {
+	err := m.service.UpdateOrderStatus(ctx, businessID, orderID, domain.OrderStatus(status))
+	switch {
+	case errors.Is(err, domain.ErrOrderNotFound):
+		return poscontract.ErrOrderNotFound
+	case errors.Is(err, domain.ErrInvalidOrderStatus), errors.Is(err, domain.ErrOrderStatusRequiresWorkflow):
+		return poscontract.ErrOrderStatusRejected
+	}
+	return err
 }

@@ -6,8 +6,8 @@
 use serde::Deserialize;
 
 use crate::hardware::escpos::{
-    ALIGN_CENTER, ALIGN_LEFT, BOLD_OFF, BOLD_ON, CUT, DRAWER_PIN2, DRAWER_PIN5, FEED_4, INIT, LF,
-    SIZE_DOUBLE, SIZE_NORMAL,
+    write_qr_code, ALIGN_CENTER, ALIGN_LEFT, BOLD_OFF, BOLD_ON, CHAR_SIZE_1X, CHAR_SIZE_2X, CUT,
+    DRAWER_PIN2, DRAWER_PIN5, FEED_4, FONT_A, FONT_B, INIT, LF, SIZE_DOUBLE, SIZE_NORMAL,
 };
 use crate::util::fmt::{write_padded_pair, write_row, RECEIPT_WIDTH};
 use crate::util::time::format_timestamp;
@@ -27,7 +27,11 @@ pub struct ReceiptData {
     pub business_name: String,
     pub business_address: Option<String>,
     pub business_phone: Option<String>,
+    /// The number the customer is called by, printed large.
     pub order_number: String,
+    /// The full POS order number, printed small under it when it differs.
+    #[serde(default)]
+    pub full_order_number: Option<String>,
     pub order_type: Option<String>,
     pub cashier_name: Option<String>,
     pub table_number: Option<String>,
@@ -41,11 +45,16 @@ pub struct ReceiptData {
     pub amount_paid: f64,
     pub change_due: f64,
     pub footer_message: Option<String>,
+    /// Rennili ticket URL, printed as a QR under the footer.
+    #[serde(default)]
+    pub rennili_url: Option<String>,
     /// If true, send drawer kick immediately before the cut.
     pub open_drawer: bool,
     /// Which pin to kick: 2 or 5.
     pub drawer_pin: Option<u8>,
 }
+
+pub const RENNILI_QR_CAPTION: &str = "Scan for a ring when your order is ready";
 
 pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
@@ -74,15 +83,27 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     }
     push(&mut buf, LF);
 
+    push(&mut buf, CHAR_SIZE_2X);
+    push(&mut buf, BOLD_ON);
+    text(&mut buf, &format!("Order #{}", data.order_number));
+    push(&mut buf, BOLD_OFF);
+    push(&mut buf, CHAR_SIZE_1X);
+    push(&mut buf, LF);
+    if let Some(full) = data.full_order_number.as_deref().map(str::trim) {
+        if !full.is_empty() && full != data.order_number.trim() {
+            text(&mut buf, full);
+            push(&mut buf, LF);
+        }
+    }
+    push(&mut buf, LF);
+
     // Order meta
     push(&mut buf, ALIGN_LEFT);
 
     if let Some(ref ot) = data.order_type {
-        write_padded_pair(&mut buf, &format!("Order #{}", data.order_number), ot, RECEIPT_WIDTH);
-    } else {
-        text(&mut buf, &format!("Order #{}", data.order_number));
+        text(&mut buf, ot);
+        push(&mut buf, LF);
     }
-    push(&mut buf, LF);
 
     if let Some(ref table) = data.table_number {
         text(&mut buf, &format!("Table: {}", table));
@@ -181,6 +202,9 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
         text(&mut buf, "Thank you for your visit!");
         push(&mut buf, LF);
     }
+    if let Some(url) = data.rennili_url.as_deref().filter(|u| !u.is_empty()) {
+        write_rennili_qr(&mut buf, url);
+    }
     push(&mut buf, LF);
 
     // Drawer kick before cut so the printer finishes printing first
@@ -199,6 +223,21 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     buf
 }
 
+/// Caption, QR, then the link in the small font for printers that skip
+/// `GS ( k` and print nothing where the symbol would be.
+fn write_rennili_qr(buf: &mut Vec<u8>, url: &str) {
+    buf.extend_from_slice(LF);
+    buf.extend_from_slice(RENNILI_QR_CAPTION.as_bytes());
+    buf.extend_from_slice(LF);
+    write_qr_code(buf, url.as_bytes());
+    buf.extend_from_slice(LF);
+    buf.extend_from_slice(FONT_B);
+    let link = url.strip_prefix("https://").unwrap_or(url);
+    buf.extend_from_slice(link.as_bytes());
+    buf.extend_from_slice(LF);
+    buf.extend_from_slice(FONT_A);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +248,7 @@ mod tests {
             business_address: Some("123 Main St".to_string()),
             business_phone: Some("555-1234".to_string()),
             order_number: "ORD-001".to_string(),
+            full_order_number: None,
             order_type: Some("Dine In".to_string()),
             cashier_name: Some("Alice".to_string()),
             table_number: Some("5".to_string()),
@@ -229,9 +269,74 @@ mod tests {
             amount_paid: 10.00,
             change_due: 0.97,
             footer_message: Some("Thanks!".to_string()),
+            rennili_url: None,
             open_drawer: false,
             drawer_pin: None,
         }
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|w| w == needle)
+    }
+
+    fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack.windows(needle.len()).position(|w| w == needle)
+    }
+
+    const URL: &str = "https://rennili.rtylr.com/t/AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+
+    #[test]
+    fn prints_the_short_number_large_with_the_full_number_small_below() {
+        let mut r = sample_receipt();
+        r.order_number = "42".to_string();
+        r.full_order_number = Some("ORD-20261201-0042".to_string());
+        let data = build_receipt(&r);
+
+        let mut expected = vec![0x1D, 0x21, 0x11, 0x1B, 0x45, 0x01];
+        expected.extend_from_slice(b"Order #42");
+        expected.extend_from_slice(&[0x1B, 0x45, 0x00, 0x1D, 0x21, 0x00, 0x0A]);
+        expected.extend_from_slice(b"ORD-20261201-0042\n");
+        assert!(contains(&data, &expected));
+        assert!(position(&data, &expected) < position(&data, b"Espresso"));
+    }
+
+    #[test]
+    fn skips_the_full_number_when_it_is_the_short_one() {
+        let mut r = sample_receipt();
+        r.order_number = "A17".to_string();
+        r.full_order_number = Some("A17".to_string());
+        let data = build_receipt(&r);
+
+        let number_then_blank_line = b"Order #A17\x1B\x45\x00\x1D\x21\x00\x0A\x0A";
+        assert!(contains(&data, number_then_blank_line));
+        assert_eq!(String::from_utf8_lossy(&data).matches("A17").count(), 1);
+    }
+
+    #[test]
+    fn prints_the_rennili_qr_after_the_footer_with_its_caption_and_link() {
+        let mut r = sample_receipt();
+        r.rennili_url = Some(URL.to_string());
+        let data = build_receipt(&r);
+
+        let mut expected = b"Thanks!\n\nScan for a ring when your order is ready\n".to_vec();
+        expected.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]);
+        expected.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x06]);
+        expected.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31]);
+        expected.extend_from_slice(&[0x1D, 0x28, 0x6B, 63, 0x00, 0x31, 0x50, 0x30]);
+        expected.extend_from_slice(URL.as_bytes());
+        expected.extend_from_slice(&[0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30, 0x0A]);
+        expected.extend_from_slice(&[0x1B, 0x4D, 0x01]);
+        expected.extend_from_slice(b"rennili.rtylr.com/t/AbCdEfGhIjKlMnOpQrStUvWxYz012345\n");
+        expected.extend_from_slice(&[0x1B, 0x4D, 0x00]);
+        assert!(contains(&data, &expected));
+        assert!(data.ends_with(CUT));
+    }
+
+    #[test]
+    fn prints_no_qr_without_a_rennili_url() {
+        let data = build_receipt(&sample_receipt());
+        assert!(!contains(&data, &[0x1D, 0x28, 0x6B]));
+        assert!(!contains(&data, RENNILI_QR_CAPTION.as_bytes()));
     }
 
     #[test] fn build_receipt_is_non_empty() { assert!(!build_receipt(&sample_receipt()).is_empty()); }

@@ -150,14 +150,14 @@ func TestCreatePublicOrderPublishesOrderCreated(t *testing.T) {
 	listener := listenToBusiness(t, eventsTestBusiness)
 	svc := NewService(&fakePublicOrderRepo{basePrice: 4}, nil)
 
-	orderID, _, _, err := svc.CreatePublicOrder(context.Background(), eventsTestBusiness, PublicOrderInput{
+	created, err := svc.CreatePublicOrder(context.Background(), eventsTestBusiness, PublicOrderInput{
 		Items: []PublicOrderItemInput{{MenuItemID: 10, Quantity: 1}},
 	})
 	if err != nil {
 		t.Fatalf("CreatePublicOrder: %v", err)
 	}
 
-	requireSingleEvent(t, listener.published(), "pos:order:created", orderID)
+	requireSingleEvent(t, listener.published(), "pos:order:created", created.OrderID)
 }
 
 func TestRejectedPublicOrderPublishesNothing(t *testing.T) {
@@ -167,7 +167,7 @@ func TestRejectedPublicOrderPublishesNothing(t *testing.T) {
 			return true, false, 0, nil
 		})
 
-	if _, _, _, err := svc.CreatePublicOrder(context.Background(), eventsTestBusiness, PublicOrderInput{
+	if _, err := svc.CreatePublicOrder(context.Background(), eventsTestBusiness, PublicOrderInput{
 		Items: []PublicOrderItemInput{{MenuItemID: 10, Quantity: 1}},
 	}); err == nil {
 		t.Fatal("expected the out-of-stock order to be rejected")

@@ -40,6 +40,14 @@ var (
 	errInvalidPrepTime    = &codedError{http.StatusBadRequest, "invalid_prep_minutes", "Enter a time from 0 to 120 minutes"}
 	errTypeNumber         = &codedError{http.StatusConflict, "type_your_number", "Type the order number on your receipt"}
 	errInvalidRingtone    = &codedError{http.StatusBadRequest, "invalid_ringtone", "Choose bell, chime, marimba, ring or beep"}
+	errNotAnOrder         = &codedError{http.StatusConflict, "not_an_order", "This ticket does not follow a POS order"}
+	errCounterOrdersOff   = &codedError{http.StatusConflict, "counter_orders_off", "This venue does not page counter orders"}
+	errInvalidOrderStatus = &codedError{http.StatusBadRequest, "invalid_order_status", "Choose confirmed, preparing, ready, served or cancelled"}
+	errInvalidOrderTypes  = &codedError{http.StatusBadRequest, "invalid_menu_order_types", "Choose from self_service, pickup and dine_in"}
+	errInvalidCapacity    = &codedError{http.StatusBadRequest, "invalid_capacity", "Enter from 0 to 50 orders per 15 minutes"}
+	errInvalidBusyMode    = &codedError{http.StatusBadRequest, "invalid_busy_mode", "Busy Mode adds 10, 15 or 20 minutes for 15, 30 or 60 minutes"}
+	errOrderNotFound      = &codedError{http.StatusNotFound, "order_not_found", "Order not found"}
+	errOrderRefused       = &codedError{http.StatusConflict, "order_status_refused", "The POS did not accept this change for the order"}
 )
 
 // publicError maps a service failure to what the client is told. Anything
@@ -74,6 +82,22 @@ func publicError(ctx context.Context, action string, err error) error {
 		return errTypeNumber
 	case errors.Is(err, domain.ErrInvalidRingtone):
 		return errInvalidRingtone
+	case errors.Is(err, domain.ErrNotAnOrder):
+		return errNotAnOrder
+	case errors.Is(err, domain.ErrCounterOrdersOff):
+		return errCounterOrdersOff
+	case errors.Is(err, domain.ErrInvalidOrderStatus):
+		return errInvalidOrderStatus
+	case errors.Is(err, domain.ErrInvalidOrderTypes):
+		return errInvalidOrderTypes
+	case errors.Is(err, domain.ErrInvalidCapacity):
+		return errInvalidCapacity
+	case errors.Is(err, domain.ErrInvalidBusyMode):
+		return errInvalidBusyMode
+	case errors.Is(err, domain.ErrOrderNotFound):
+		return errOrderNotFound
+	case errors.Is(err, domain.ErrOrderStatusRejected):
+		return errOrderRefused
 	}
 	logger.Ctx(ctx).Error("pager request failed", logger.String("action", action), logger.Error(err))
 	return onekiterrors.New(http.StatusInternalServerError, "Something went wrong, please try again")

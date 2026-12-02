@@ -67,6 +67,7 @@ mod tests {
             business_address: Some("123 Main".to_string()),
             business_phone: Some("555-1234".to_string()),
             order_number: "ORD-1".to_string(),
+            full_order_number: None,
             order_type: Some("Dine In".to_string()),
             cashier_name: Some("Alice".to_string()),
             table_number: Some("5".to_string()),
@@ -87,6 +88,7 @@ mod tests {
             amount_paid: 10.00,
             change_due: 0.97,
             footer_message: Some("Thanks!".to_string()),
+            rennili_url: None,
             open_drawer: false,
             drawer_pin: None,
         }
@@ -145,5 +147,67 @@ mod tests {
         assert!(received.ends_with(&[0x1D, 0x56, 0x41, 0x03]), "Missing CUT");
         let text = String::from_utf8_lossy(&received);
         assert!(text.contains("Test Cafe"));
+    }
+
+    fn payload(extra: serde_json::Value) -> serde_json::Value {
+        let mut base = serde_json::json!({
+            "business_name": "Test Cafe", "business_address": null, "business_phone": null,
+            "order_number": "42", "order_type": null, "cashier_name": null, "table_number": null,
+            "items": [{ "name": "Espresso", "quantity": 1, "unit_price": 3.5, "total": 3.5,
+                        "modifiers": [], "notes": null }],
+            "subtotal": 3.5, "tax_amount": 0, "discount_amount": 0, "tip_amount": 0, "total": 3.5,
+            "payment_method": "card", "amount_paid": 3.5, "change_due": 0,
+            "footer_message": null, "open_drawer": false, "drawer_pin": 2
+        });
+        let extra = extra.as_object().unwrap().clone();
+        base.as_object_mut().unwrap().extend(extra);
+        base
+    }
+
+    #[test]
+    fn accepts_a_payload_without_the_qr_fields() {
+        let receipt: ReceiptData = serde_json::from_value(payload(serde_json::json!({}))).unwrap();
+        assert!(receipt.rennili_url.is_none() && receipt.full_order_number.is_none());
+    }
+
+    #[test]
+    fn network_receipt_carries_the_rennili_qr_from_the_frontend_payload() {
+        let url = "https://rennili.rtylr.com/t/tok";
+        let receipt: ReceiptData = serde_json::from_value(payload(serde_json::json!({
+            "full_order_number": "ORD-20261201-0042",
+            "rennili_url": url,
+        })))
+        .unwrap();
+        let (result, received) = with_tcp_mock(|port| {
+            print_receipt(
+                PrinterConfig {
+                    transport: "network".to_string(),
+                    target: "127.0.0.1".to_string(),
+                    port: Some(port as u32),
+                },
+                receipt,
+            )
+        });
+        assert!(result.is_ok(), "{:?}", result);
+        let stored_len = (url.len() + 3) as u8;
+        let mut store = vec![0x1D, 0x28, 0x6B, stored_len, 0x00, 0x31, 0x50, 0x30];
+        store.extend_from_slice(url.as_bytes());
+        assert!(received.windows(store.len()).any(|w| w == store.as_slice()));
+        assert!(String::from_utf8_lossy(&received).contains("ORD-20261201-0042"));
+    }
+
+    #[test]
+    fn refuses_a_non_https_rennili_url_before_printing() {
+        let plain_http = serde_json::json!({ "rennili_url": "http://x.io/t" });
+        let receipt: ReceiptData = serde_json::from_value(payload(plain_http)).unwrap();
+        let config = PrinterConfig {
+            transport: "network".to_string(),
+            target: "127.0.0.1".to_string(),
+            port: Some(9),
+        };
+        assert_eq!(
+            print_receipt(config, receipt).unwrap_err(),
+            "rennili_url must be an https URL"
+        );
     }
 }

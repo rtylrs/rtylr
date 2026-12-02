@@ -158,7 +158,7 @@ func (a *OrderAPI) CreatePublicOrder(ctx context.Context, req *posordersv1.Creat
 		})
 	}
 
-	orderID, orderNumber, publicToken, err := a.Service.CreatePublicOrder(ctx, req.GetOwnerId(), application.PublicOrderInput{
+	created, err := a.Service.CreatePublicOrder(ctx, req.GetOwnerId(), application.PublicOrderInput{
 		LocationID:      req.GetLocationId(),
 		TableID:         req.GetTableId(),
 		FulfillmentMode: req.GetFulfillmentMode(),
@@ -183,10 +183,13 @@ func (a *OrderAPI) CreatePublicOrder(ctx context.Context, req *posordersv1.Creat
 	}
 
 	resp := &posordersv1.CreatePublicOrderResponse{
-		OrderId:     orderID,
-		OrderNumber: orderNumber,
+		OrderId:     created.OrderID,
+		OrderNumber: created.OrderNumber,
 		Status:      "pending",
-		PublicToken: publicToken,
+		PublicToken: created.PublicToken,
+	}
+	if created.PagerToken != "" {
+		resp.PagerToken = &created.PagerToken
 	}
 	if redirectURL := a.Service.ResolvePaymentRedirectURL(ctx, req.GetOwnerId(), req.GetLocationId()); redirectURL != "" {
 		resp.PaymentRedirectUrl = &redirectURL
