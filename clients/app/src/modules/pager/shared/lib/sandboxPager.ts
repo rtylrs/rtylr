@@ -48,13 +48,20 @@ export function createSandboxPager({
   random?: () => number;
 }): SandboxPager {
   const tickets: SandboxTicket[] = [];
-  const settings: Required<GetSettingsResponse> = {
+  // busyUntil is absent while Busy Mode is off, as from the server.
+  const settings: Required<Omit<GetSettingsResponse, 'busyUntil'>> = {
     enabled: true,
     labelMode: 'either',
     reviewUrl: '',
     prepMinutes: 0,
     customerNumbers: false,
     ringtone: 'bell',
+    // The demo has no POS, so no order ever gets a ticket.
+    menuOrders: false,
+    menuOrderTypes: [],
+    counterOrders: false,
+    ordersPer15min: 0,
+    busyExtraMinutes: 0,
   };
   let lastId = 0;
 
@@ -268,6 +275,20 @@ export function createSandboxPager({
       move(id, ['waiting', 'ready'], (ticket) => {
         ticket.status = 'collected';
       }),
+
+    setTicketEta: async ({ id, minutes }) => {
+      if (minutes === undefined || minutes < 1 || minutes > 120) {
+        throw new SandboxPagerError(400, PAGER_ERROR.invalidPrepMinutes);
+      }
+      if (!byId(id).labelKind) throw new SandboxPagerError(409, PAGER_ERROR.invalidTransition);
+      return move(id, ['waiting'], (ticket) => {
+        ticket.expectedReadyAt = expectedAt(minutes);
+      });
+    },
+
+    setOrderStatus: async () => {
+      throw new SandboxPagerError(409, PAGER_ERROR.notAnOrder);
+    },
 
     getSettings: async () => ({ ...settings }),
 
