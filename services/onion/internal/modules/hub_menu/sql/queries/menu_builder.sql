@@ -109,12 +109,24 @@ SELECT
     calories,
     media_urls,
     upsell_item_ids,
+    prep_minutes,
     created_at,
     updated_at
 FROM hub_menu_branch_items
 WHERE business_id = ? AND location_id = ?
 ORDER BY display_order ASC, id ASC
 LIMIT 1000;
+
+-- name: ListBranchItemPrepMinutes :many
+SELECT
+    location_id,
+    menu_item_id,
+    prep_minutes
+FROM hub_menu_branch_items
+WHERE business_id = sqlc.arg('business_id')
+  AND location_id IN (sqlc.arg('location_id'), 0)
+  AND prep_minutes IS NOT NULL
+  AND menu_item_id IN (sqlc.slice('menu_item_ids'));
 
 -- name: UpsertBranchMenuItem :exec
 INSERT INTO hub_menu_branch_items (
@@ -129,9 +141,10 @@ INSERT INTO hub_menu_branch_items (
     allergens,
     calories,
     media_urls,
-    upsell_item_ids
+    upsell_item_ids,
+    prep_minutes
 ) VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 ) ON DUPLICATE KEY UPDATE
     is_visible = VALUES(is_visible),
     price_override = VALUES(price_override),
@@ -142,6 +155,7 @@ INSERT INTO hub_menu_branch_items (
     calories = VALUES(calories),
     media_urls = VALUES(media_urls),
     upsell_item_ids = VALUES(upsell_item_ids),
+    prep_minutes = VALUES(prep_minutes),
     updated_at = CURRENT_TIMESTAMP;
 
 -- name: DeleteBranchMenuItemsForLocation :exec

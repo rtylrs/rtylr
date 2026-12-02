@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS `hub_menu_branch_items` (
   `calories` int DEFAULT NULL,
   `media_urls` json NOT NULL,
   `upsell_item_ids` json NOT NULL,
+  `prep_minutes` smallint DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
