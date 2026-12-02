@@ -3,13 +3,16 @@ import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
 import { receiptOrderNumbers } from '../utils/orderNumber';
+import { withRenniliFooter } from '../../features/rennili/receiptFooter';
 
 interface ReceiptPreviewProps {
   receipt: Receipt;
   businessName?: string;
+  /** Shows the Rennili link the printed receipt carries. */
+  renniliUrl?: string | null;
 }
 
-const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName }) => {
+const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, renniliUrl }) => {
   const footer = useSettingsStore((s) => s.receiptFooter);
   const numbers = receiptOrderNumbers(receipt);
   return (
@@ -47,7 +50,9 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName }
         </div>
       )}
       <div className="border-t border-dashed border-black my-2" />
-      <p className="text-center text-[10px]">{footer}</p>
+      <p className="text-center text-[10px] whitespace-pre-line break-all">
+        {withRenniliFooter(footer, renniliUrl ?? null)}
+      </p>
     </div>
   );
 };
