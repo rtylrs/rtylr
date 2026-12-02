@@ -239,6 +239,8 @@ func TestTheBoardMovesTheOrderThroughThePOS(t *testing.T) {
 		// A member without the order permission sees the order but cannot move it.
 		h.want(h.call(h.a.member, http.MethodPost, fmt.Sprintf("/pager/v1/tickets/%v/order-status", id), `{"status":"confirmed"}`), http.StatusForbidden, "forbidden")
 		h.want(h.move(h.a.member, id, "ready"), http.StatusForbidden, "forbidden")
+		h.want(h.move(h.a.member, id, "remind"), http.StatusForbidden, "forbidden")
+		h.want(h.call(h.a.member, http.MethodPost, fmt.Sprintf("/pager/v1/tickets/%v/eta", id), `{"minutes":25}`), http.StatusForbidden, "forbidden")
 
 		h.want(h.call(h.a.owner, http.MethodPost, fmt.Sprintf("/pager/v1/tickets/%v/order-status", id), `{"status":"confirmed"}`), http.StatusOK, "")
 		if status := pos.orders[701].Status; status != "confirmed" {
@@ -366,7 +368,6 @@ func TestEstimatesFollowItemsCapacityAndBusyMode(t *testing.T) {
 		}
 		h.want(h.call(h.a.owner, http.MethodPut, "/pager/v1/settings", `{"busy_extra_minutes":15}`), http.StatusBadRequest, "invalid_busy_mode")
 		h.want(h.call(h.a.owner, http.MethodPut, "/pager/v1/settings", `{"busy_extra_minutes":0}`), http.StatusOK, "")
-
 		// One order per 15 minutes: the slot that has one already pushes the next along.
 		h.want(h.call(h.a.owner, http.MethodPut, "/pager/v1/settings", `{"orders_per_15min":1}`), http.StatusOK, "")
 		pos.add(h.a, 1003, "ORD-3", 1)
@@ -374,11 +375,18 @@ func TestEstimatesFollowItemsCapacityAndBusyMode(t *testing.T) {
 			h.Fatalf("estimate in a full kitchen = %q, want the first free slot", eta)
 		}
 
-		// Staff can set a new estimate, which rings the phone.
+		// Staff who run orders can set a new estimate, which rings the phone.
 		id := h.boardTicket(h.a, "1")["id"]
-		r := h.want(h.call(h.a.member, http.MethodPost, fmt.Sprintf("/pager/v1/tickets/%v/eta", id), `{"minutes":25}`), http.StatusOK, "")
+		r := h.want(h.call(h.a.owner, http.MethodPost, fmt.Sprintf("/pager/v1/tickets/%v/eta", id), `{"minutes":25}`), http.StatusOK, "")
 		if r.ticket()["expected_ready_at"] != "2026-11-19T12:25:00.000Z" || r.ticket()["alert_at"] == nil {
 			h.Fatalf("eta = %v", r.ticket())
+		}
+
+		// Busy Mode reads as off in the settings once it has run out.
+		h.want(h.call(h.a.owner, http.MethodPut, "/pager/v1/settings", `{"busy_extra_minutes":10,"busy_for_minutes":15}`), http.StatusOK, "")
+		h.clock.advance(16 * time.Minute)
+		if got := h.want(h.call(h.a.owner, http.MethodGet, "/pager/v1/settings", ""), http.StatusOK, ""); got.body["busy_extra_minutes"] != nil && got.body["busy_extra_minutes"] != float64(0) {
+			h.Fatalf("expired Busy Mode still reads %v", got.body["busy_extra_minutes"])
 		}
 	})
 }
