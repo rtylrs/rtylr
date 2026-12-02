@@ -180,3 +180,66 @@ func venueError(err error) error {
 	}
 	return err
 }
+
+// Order is what the pager reads of a POS order.
+type Order struct {
+	ID            int64
+	LocationID    int64
+	Number        string
+	Status        string
+	PaymentStatus string
+	ItemStatuses  []string
+	MenuItemIDs   []int64
+}
+
+// ErrOrderNotFound is what an OrderSource returns for an order of another
+// business or none.
+var ErrOrderNotFound = domain.ErrOrderNotFound
+
+// ErrOrderStatusRejected is what an OrderSource returns when the POS refuses
+// a status change.
+var ErrOrderStatusRejected = domain.ErrOrderStatusRejected
+
+// OrderSource is the POS as the pager needs it.
+type OrderSource interface {
+	Order(ctx context.Context, businessID, orderID int64) (Order, error)
+	SetOrderStatus(ctx context.Context, businessID, orderID int64, status string) error
+	PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error)
+}
+
+// WithOrders wires the POS in, which lets menu and counter orders get a ticket.
+func (m *Module) WithOrders(source OrderSource) *Module {
+	m.service.UseOrders(orderSource{source})
+	return m
+}
+
+// OpenMenuOrderTicket returns the token of the ticket a menu checkout's order
+// page follows, or "" when the venue does not page this fulfillment mode.
+func (m *Module) OpenMenuOrderTicket(ctx context.Context, businessID, orderID int64, fulfillment string) (string, error) {
+	return m.service.OpenMenuOrderTicket(ctx, businessID, orderID, fulfillment)
+}
+
+// OrderChanged is the POS telling the pager an order may have moved.
+func (m *Module) OrderChanged(ctx context.Context, businessID, orderID int64) {
+	m.service.OrderChanged(ctx, businessID, orderID)
+}
+
+type orderSource struct {
+	source OrderSource
+}
+
+func (o orderSource) Order(ctx context.Context, businessID, orderID int64) (domain.Order, error) {
+	order, err := o.source.Order(ctx, businessID, orderID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	return domain.Order(order), nil
+}
+
+func (o orderSource) SetOrderStatus(ctx context.Context, businessID, orderID int64, status string) error {
+	return o.source.SetOrderStatus(ctx, businessID, orderID, status)
+}
+
+func (o orderSource) PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error) {
+	return o.source.PrepMinutes(ctx, businessID, locationID, menuItemIDs)
+}
