@@ -147,4 +147,35 @@ interface ProjectService {
   getProjectLabourCost(
     ...GetProjectLabourCostRequest,
   ): GetProjectLabourCostResponse;
+
+  /**
+   * listProjectReleases returns the project's releases, newest first, with
+   * the tasks each shipped (T-378). Anyone who may open the project may call
+   * it.
+   */
+  @get
+  @route("/projects/{id}/releases")
+  listProjectReleases(
+    ...ListProjectReleasesRequest,
+  ): ListProjectReleasesResponse;
+
+  /**
+   * createProjectRelease is "Mark released": project members record that
+   * tasks shipped in a version. Tasks already in a release are skipped.
+   */
+  @post
+  @route("/projects/releases")
+  createProjectRelease(
+    ...CreateProjectReleaseRequest,
+  ): CreateProjectReleaseResponse;
+
+  /**
+   * deleteProjectRelease undoes a release (T-378): its tasks are unreleased
+   * and can ship in a later one. Project members may call it.
+   */
+  @delete
+  @route("/projects/releases/{id}")
+  deleteProjectRelease(
+    ...DeleteProjectReleaseRequest,
+  ): DeleteProjectReleaseResponse;
 }

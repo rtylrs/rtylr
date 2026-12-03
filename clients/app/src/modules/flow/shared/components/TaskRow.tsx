@@ -11,6 +11,7 @@ import StatusIcon from './StatusIcon';
 import AssigneeAvatar from './AssigneeAvatar';
 import BlockedBadge from './BlockedBadge';
 import ChecksDot from './ChecksDot';
+import ReleasedBadge from './ReleasedBadge';
 import { Check } from 'lucide-react';
 import { TaskContextMenu, ContextMenuState } from './TaskContextMenu';
 import EpicChip from './EpicChip';
@@ -156,6 +157,11 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           <BlockedBadge taskId={String(task.id)} count={task.blockerCount ?? 0} />
         )}
         <ChecksDot state={task.prChecksState} />
+        <ReleasedBadge
+          version={task.releasedVersion}
+          releasedAt={task.releasedAt}
+          asVersion={task.releasedAsVersion}
+        />
         <TaskTypeIcon type={task.taskType} />
         <EpicChip task={task} />
         {showProject && project && (

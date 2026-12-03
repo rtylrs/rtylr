@@ -143,4 +143,7 @@ type GitHubWebhookEffect struct {
 	Deployments []GitHubDeploymentUpdate
 	// DeletedComments are bot comments whose previews go with them.
 	DeletedComments []GitHubCommentDeletion
+	// Releases come from successful production deployments and published
+	// GitHub releases (T-378).
+	Releases []GitHubReleaseUpdate
 }
