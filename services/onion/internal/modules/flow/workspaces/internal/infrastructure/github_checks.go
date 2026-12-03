@@ -78,7 +78,16 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 		_ = rows.Close()
 	}
 	for _, d := range e.Deployments {
-		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, d)
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, d.RepositoryID, d.PRNumber, d.SHA)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
+	}
+	for _, c := range e.DeletedComments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, c.RepositoryID, c.PRNumber, "")
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +129,6 @@ type linkedPR struct {
 	number       int64
 	title, state string
 	headSHA      string
-	headRef      string
 }
 
 // readLinkedPullRequests returns the PR links of the tasks, joined to what the
@@ -130,8 +138,7 @@ func (r *Repository) readLinkedPullRequests(ctx context.Context, businessID int6
 	args := append([]any{businessID, domain.LinkKindGitHubPR}, ids...)
 	rows, err := r.pool.QueryContext(ctx, `SELECT l.task_id, l.url, COALESCE(l.ref, ''), pr.id IS NOT NULL,
        COALESCE(pr.repository_id, 0), COALESCE(pr.repo_full_name, ''), COALESCE(pr.number, 0),
-       COALESCE(pr.title, l.title, ''), COALESCE(pr.state, l.state, ''), COALESCE(pr.head_sha, ''),
-       COALESCE(pr.head_ref, '')
+       COALESCE(pr.title, l.title, ''), COALESCE(pr.state, l.state, ''), COALESCE(pr.head_sha, '')
   FROM flow_task_links l
   LEFT JOIN flow_github_pull_requests pr
     ON pr.business_id = l.business_id AND CONCAT(pr.repo_full_name, '#', pr.number) = l.ref
@@ -146,7 +153,7 @@ func (r *Repository) readLinkedPullRequests(ctx context.Context, businessID int6
 	for rows.Next() {
 		var p linkedPR
 		if err := rows.Scan(&p.taskID, &p.url, &p.ref, &p.known, &p.repositoryID, &p.repoFullName, &p.number,
-			&p.title, &p.state, &p.headSHA, &p.headRef); err != nil {
+			&p.title, &p.state, &p.headSHA); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -215,8 +222,9 @@ func shaKeysOf(prs []linkedPR) []shaKey {
 	return keys
 }
 
-// ListTaskPullRequests returns the task's linked PRs with their checks.
-func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64) ([]domain.TaskPullRequest, error) {
+// ListTaskPullRequests returns the task's linked PRs with their checks, and
+// their previews when withPreviews (app.flow.previews) is set.
+func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64, withPreviews bool) ([]domain.TaskPullRequest, error) {
 	prs, err := r.readLinkedPullRequests(ctx, businessID, []int64{taskID})
 	if err != nil {
 		return nil, err
@@ -224,6 +232,12 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 	checks, err := r.readChecks(ctx, businessID, shaKeysOf(prs))
 	if err != nil {
 		return nil, err
+	}
+	previews := map[string][]domain.GitHubPreview{}
+	if withPreviews {
+		if previews, err = r.readPreviews(ctx, businessID, prs); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]domain.TaskPullRequest, 0, len(prs))
 	for _, p := range prs {
@@ -234,9 +248,7 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 		if p.known {
 			pr.Checks = checks[shaKey{p.repositoryID, p.headSHA}]
 			pr.ChecksState = domain.ChecksState(pr.Checks)
-			if pr.Previews, err = r.readPreviews(ctx, businessID, p); err != nil {
-				return nil, err
-			}
+			pr.Previews = previews[p.ref]
 		}
 		out = append(out, pr)
 	}

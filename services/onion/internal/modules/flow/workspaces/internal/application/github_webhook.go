@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -76,9 +75,10 @@ type githubWebhookPayload struct {
 		} `json:"pull_request"`
 	} `json:"issue"`
 	Comment *struct {
-		ID   int64  `json:"id"`
-		Body string `json:"body"`
-		User struct {
+		ID        int64      `json:"id"`
+		Body      string     `json:"body"`
+		UpdatedAt *time.Time `json:"updated_at"`
+		User      struct {
 			Login string `json:"login"`
 			Type  string `json:"type"`
 		} `json:"user"`
@@ -162,7 +162,7 @@ func (s *Service) applyGitHubWebhook(ctx context.Context, effect domain.GitHubWe
 // changed pull requests to refetch. Actor 0 is GitHub, so nobody's own
 // screen skips the event. A failed lookup only delays the refresh.
 func (s *Service) publishLinkedTaskUpdates(ctx context.Context, effect domain.GitHubWebhookEffect) {
-	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 {
+	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 && len(effect.DeletedComments) == 0 {
 		return
 	}
 	tasks, err := s.repo.TasksLinkedToGitHubChange(ctx, effect)
@@ -257,9 +257,11 @@ func handleGitHubStatusEvent(_ context.Context, _ *Service, p githubWebhookPaylo
 
 // handleGitHubDeploymentEvent stores a deployment ("deployment" event, which
 // starts it) and its progress ("deployment_status"), keyed by deployment id.
-func handleGitHubDeploymentEvent(_ context.Context, _ *Service, p githubWebhookPayload, _ domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+// Nothing is stored while app.flow.previews is off for the business.
+func handleGitHubDeploymentEvent(ctx context.Context, s *Service, p githubWebhookPayload, inst domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
 	d := p.Deployment
-	if d == nil || d.ID <= 0 || p.Repository == nil || p.Repository.ID <= 0 {
+	if d == nil || d.ID <= 0 || p.Repository == nil || p.Repository.ID <= 0 ||
+		!s.featureOn(ctx, domain.FeaturePreviews, inst.BusinessID, 0) {
 		return nil
 	}
 	update := domain.GitHubDeploymentUpdate{
@@ -276,13 +278,13 @@ func handleGitHubDeploymentEvent(_ context.Context, _ *Service, p githubWebhookP
 		if update.State == "" {
 			return nil
 		}
-		update.URL = webURL(st.EnvironmentURL)
-		update.LogURL = webURL(st.LogURL)
+		update.URL, _ = domain.WebURL(st.EnvironmentURL)
+		update.LogURL, _ = domain.WebURL(st.LogURL)
 		if update.LogURL == "" {
-			update.LogURL = webURL(st.TargetURL)
+			update.LogURL, _ = domain.WebURL(st.TargetURL)
 		}
 		if update.URL == "" && update.State == domain.DeploymentReady {
-			update.URL = webURL(st.TargetURL)
+			update.URL, _ = domain.WebURL(st.TargetURL)
 		}
 	} else if p.Action == "created" {
 		update.State = domain.DeploymentBuilding
@@ -291,42 +293,46 @@ func handleGitHubDeploymentEvent(_ context.Context, _ *Service, p githubWebhookP
 	return nil
 }
 
-// handleGitHubIssueCommentEvent stores the preview links a hosting bot (Vercel,
-// Netlify, Cloudflare Pages, Expo...) posts or edits on a pull request.
-// Comments by people are ignored: anyone can paste a link.
-func handleGitHubIssueCommentEvent(_ context.Context, _ *Service, p githubWebhookPayload, _ domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+// handleGitHubIssueCommentEvent stores the preview links an allowlisted
+// hosting bot (Vercel, Netlify, Cloudflare Pages, Expo) posts or edits on a
+// pull request, one row per host, and removes them when the comment is
+// deleted. Anyone else's comments are ignored: people and other bots can
+// post any link.
+func handleGitHubIssueCommentEvent(ctx context.Context, s *Service, p githubWebhookPayload, inst domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
 	c := p.Comment
 	if c == nil || c.ID <= 0 || p.Issue == nil || p.Issue.PullRequest == nil || p.Issue.Number <= 0 ||
-		p.Repository == nil || p.Repository.ID <= 0 || (p.Action != "created" && p.Action != "edited") {
+		p.Repository == nil || p.Repository.ID <= 0 || c.User.Type != "Bot" || !domain.IsPreviewBot(c.User.Login) ||
+		!s.featureOn(ctx, domain.FeaturePreviews, inst.BusinessID, 0) {
 		return nil
 	}
-	if c.User.Type != "Bot" && !strings.HasSuffix(c.User.Login, "[bot]") {
+	switch p.Action {
+	case "deleted":
+		effect.DeletedComments = append(effect.DeletedComments, domain.GitHubCommentDeletion{
+			RepositoryID: p.Repository.ID, CommentID: c.ID, PRNumber: p.Issue.Number,
+		})
+		return nil
+	case "created", "edited":
+	default:
 		return nil
 	}
-	links, state := domain.ParsePreviewComment(c.Body)
-	for _, link := range links {
+	edited := effect.ReceivedAt
+	if c.UpdatedAt != nil {
+		edited = c.UpdatedAt.UTC().Truncate(time.Second)
+	}
+	for _, link := range domain.ParsePreviewComment(c.User.Login, c.Body) {
+		at := edited
 		effect.Deployments = append(effect.Deployments, domain.GitHubDeploymentUpdate{
-			RepositoryID: p.Repository.ID,
-			// One row per provider per comment, so an edited comment
-			// updates its rows instead of adding more.
-			ExternalID:  truncateRunes(fmt.Sprintf("comment:%d:%s", c.ID, link.Environment), 191),
-			Source:      domain.DeploymentSourceBot,
-			PRNumber:    p.Issue.Number,
-			Environment: truncateRunes(link.Environment, 255),
-			State:       state,
-			URL:         truncateRunes(link.URL, 500),
+			RepositoryID:    p.Repository.ID,
+			ExternalID:      truncateRunes(fmt.Sprintf("comment:%d:%s", c.ID, link.Host), 191),
+			Source:          domain.DeploymentSourceBot,
+			PRNumber:        p.Issue.Number,
+			Environment:     link.Environment,
+			State:           link.State,
+			URL:             link.URL,
+			SourceUpdatedAt: &at,
 		})
 	}
 	return nil
-}
-
-// webURL keeps an http(s) URL short enough to store and drops anything else,
-// since the portal renders it as a link.
-func webURL(raw string) string {
-	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
-		return ""
-	}
-	return truncateRunes(raw, 500)
 }
 
 func truncateRunes(value string, max int) string {

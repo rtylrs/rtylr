@@ -16,7 +16,8 @@ import { toast } from 'sonner';
 import { useTaskLinks } from '../useTaskLinks';
 import { useTaskPullRequests, type TaskPullRequest } from '../useTaskPullRequests';
 import ChecksDot from '../../../shared/components/ChecksDot';
-import { formatRelative } from '../../../shared/lib/relativeTime';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
+import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
 
 // Link kinds that describe code, builds or runtime errors for this task.
 const CODE_LINK_KINDS = new Set([
@@ -54,7 +55,8 @@ const DevelopmentSection = ({
   const hasPullRequests = codeLinks.some((link) => link.kind === 'github_pr');
   const { data: pullRequests = [] } = useTaskPullRequests(taskId, hasPullRequests);
   const pullRequestByRef = new Map(pullRequests.map((pr) => [pr.ref ?? '', pr]));
-  const latestPreview = newestReadyPreview(pullRequests);
+  const previewsOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEWS);
+  const latestPreview = previewsOn ? newestReadyPreview(pullRequests) : undefined;
   const fields = [
     { key: 'type', label: t('flow.taskDetail.devType'), value: typeLabel },
     { key: 'points', label: t('flow.taskDetail.devPoints'), value: points },
@@ -162,7 +164,7 @@ const DevelopmentSection = ({
               {link.kind === 'github_pr' && (
                 <>
                   <PullRequestChecks pr={pullRequestByRef.get(link.ref ?? '')} />
-                  <PullRequestPreviews pr={pullRequestByRef.get(link.ref ?? '')} />
+                  {previewsOn && <PullRequestPreviews pr={pullRequestByRef.get(link.ref ?? '')} />}
                 </>
               )}
             </li>
@@ -255,9 +257,13 @@ const PullRequestChecks = ({ pr }: { pr?: TaskPullRequest }): React.JSX.Element 
 
 type Preview = NonNullable<TaskPullRequest['previews']>[number];
 
-/** The newest preview across the task's PRs that is ready to open (T-377). */
+/**
+ * The newest preview ready to open across the task's open and draft PRs
+ * (T-377). A merged or closed PR's previews are usually torn down.
+ */
 export function newestReadyPreview(pullRequests: TaskPullRequest[]): Preview | undefined {
   return pullRequests
+    .filter((pr) => pr.state === 'open' || pr.state === 'draft')
     .flatMap((pr) => pr.previews ?? [])
     .filter((p) => p.state === 'ready' && p.url)
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0];
@@ -284,7 +290,7 @@ function isExpoBuild(url?: string): boolean {
  * QR code to open it on a phone.
  */
 const PullRequestPreviews = ({ pr }: { pr?: TaskPullRequest }): React.JSX.Element | null => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [qrFor, setQrFor] = useState<string | null>(null);
   const previews = pr?.known ? (pr.previews ?? []) : [];
   if (previews.length === 0) return null;
@@ -341,7 +347,7 @@ const PullRequestPreviews = ({ pr }: { pr?: TaskPullRequest }): React.JSX.Elemen
               )}
               {preview.updatedAt && (
                 <span style={{ color: 'var(--flow-text-dim)' }}>
-                  {formatRelative(preview.updatedAt, t)}
+                  {formatRelativeTime(preview.updatedAt, i18n.language)}
                 </span>
               )}
             </div>

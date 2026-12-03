@@ -12,7 +12,7 @@ func (s *Service) ListTaskPullRequests(ctx context.Context, callerID, businessID
 	if !s.CanReadTask(ctx, callerID, businessID, taskID) {
 		return nil, domain.ErrUnauthorized
 	}
-	return s.repo.ListTaskPullRequests(ctx, businessID, taskID)
+	return s.repo.ListTaskPullRequests(ctx, businessID, taskID, s.featureOn(ctx, domain.FeaturePreviews, businessID, callerID))
 }
 
 // attachTaskChecksStates fills ChecksState on a page of tasks of one business.

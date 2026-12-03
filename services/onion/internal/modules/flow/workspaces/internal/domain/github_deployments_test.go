@@ -1,86 +1,112 @@
 package domain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParsePreviewComment(t *testing.T) {
+	type want struct{ env, url, state string }
 	cases := []struct {
-		name      string
-		body      string
-		wantEnvs  []string
-		wantURLs  []string
-		wantState string
+		name  string
+		login string
+		body  string
+		want  []want
 	}{
 		{
-			name: "vercel table, ready",
-			body: "[vc]: #abc\n**The latest updates on your projects**.\n\n| Name | Status | Preview | Updated |\n" +
-				"| :--- | :----- | :------ | :------ |\n" +
-				"| **web** | ✅ Ready ([Inspect](https://vercel.com/acme/web/AbC)) | [Visit Preview](https://web-git-fix-login-acme.vercel.app) | Nov 30, 2026 |",
-			wantEnvs:  []string{"Vercel"},
-			wantURLs:  []string{"https://web-git-fix-login-acme.vercel.app"},
-			wantState: DeploymentReady,
+			name:  "vercel table, one state per project row",
+			login: "vercel[bot]",
+			body: "| Name | Status | Preview |\n| :--- | :----- | :------ |\n" +
+				"| **web** | ✅ Ready ([Inspect](https://vercel.com/acme/web/AbC)) | [Visit Preview](https://web-git-fix-login-acme.vercel.app) |\n" +
+				"| **docs** | 🔄 Building ([Inspect](https://vercel.com/acme/docs/x)) | [Visit Preview](https://docs-git-fix-login-acme.vercel.app) |",
+			want: []want{
+				{"Vercel", "https://web-git-fix-login-acme.vercel.app", DeploymentReady},
+				{"Vercel", "https://docs-git-fix-login-acme.vercel.app", DeploymentBuilding},
+			},
 		},
 		{
-			name:      "vercel building",
-			body:      "| **web** | 🔄 Building ([Inspect](https://vercel.com/acme/web/x)) | [Visit Preview](https://web-abc-acme.vercel.app) |",
-			wantEnvs:  []string{"Vercel"},
-			wantURLs:  []string{"https://web-abc-acme.vercel.app"},
-			wantState: DeploymentBuilding,
+			name:  "a branch named error is not a failure",
+			login: "vercel[bot]",
+			body:  "| **web** | ✅ Ready | [Visit Preview](https://web-git-fix-error-toast-acme.vercel.app) |",
+			want:  []want{{"Vercel", "https://web-git-fix-error-toast-acme.vercel.app", DeploymentReady}},
 		},
 		{
-			name:      "netlify failed",
-			body:      "### ❌ Deploy Preview for *acme* failed.\n|  Name | Link |\n| 🔨 Latest deploy log | https://app.netlify.com/sites/acme/deploys/1 |\n| 😎 Deploy Preview | https://deploy-preview-7--acme.netlify.app |",
-			wantEnvs:  []string{"Netlify"},
-			wantURLs:  []string{"https://deploy-preview-7--acme.netlify.app"},
-			wantState: DeploymentFailed,
+			name:  "netlify failed, the state on another line",
+			login: "netlify[bot]",
+			body:  "### ❌ Deploy Preview for *acme* failed.\n| 🔨 Latest deploy log | https://app.netlify.com/sites/acme/deploys/1 |\n| 😎 Deploy Preview | https://deploy-preview-7--acme.netlify.app |",
+			want:  []want{{"Netlify", "https://deploy-preview-7--acme.netlify.app", DeploymentFailed}},
 		},
 		{
-			name:      "cloudflare pages ready",
-			body:      "## Deploying with Cloudflare Pages\n<table><tr><td>Status:</td><td>✅&nbsp; Deploy successful!</td></tr>\n<tr><td>Preview URL:</td><td><a href='https://1a2b.acme.pages.dev'>https://1a2b.acme.pages.dev</a></td></tr>",
-			wantEnvs:  []string{"Cloudflare Pages"},
-			wantURLs:  []string{"https://1a2b.acme.pages.dev"},
-			wantState: DeploymentReady,
+			name:  "netlify ready has a hammer row",
+			login: "netlify[bot]",
+			body:  "### ✅ Deploy Preview for *acme* ready!\n| 🔨 Latest commit | abc |\n| 😎 Deploy Preview | https://deploy-preview-7--acme.netlify.app |",
+			want:  []want{{"Netlify", "https://deploy-preview-7--acme.netlify.app", DeploymentReady}},
 		},
 		{
-			name:      "netlify ready has a hammer row",
-			body:      "### ✅ Deploy Preview for *acme* ready!\n| 🔨 Latest commit | abc |\n| 😎 Deploy Preview | https://deploy-preview-7--acme.netlify.app |",
-			wantEnvs:  []string{"Netlify"},
-			wantURLs:  []string{"https://deploy-preview-7--acme.netlify.app"},
-			wantState: DeploymentReady,
+			name:  "cloudflare's Deploying heading is not building",
+			login: "cloudflare-workers-and-pages[bot]",
+			body:  "## Deploying with Cloudflare Pages\n<tr><td>Status:</td><td>✅ Deploy successful!</td></tr>\n<tr><td>Preview URL:</td><td><a href='https://1a2b.acme.pages.dev'>https://1a2b.acme.pages.dev</a></td></tr>",
+			want:  []want{{"Cloudflare Pages", "https://1a2b.acme.pages.dev", DeploymentReady}},
 		},
 		{
-			name:      "expo build page",
-			body:      "Preview build ready: https://expo.dev/accounts/acme/projects/app/builds/42 (docs at https://expo.dev/docs)",
-			wantEnvs:  []string{"Expo"},
-			wantURLs:  []string{"https://expo.dev/accounts/acme/projects/app/builds/42"},
-			wantState: DeploymentReady,
+			name:  "expo build page, not its docs",
+			login: "expo[bot]",
+			body:  "Build ready: https://expo.dev/accounts/acme/projects/app/builds/42 (docs: https://expo.dev/docs)",
+			want:  []want{{"Expo", "https://expo.dev/accounts/acme/projects/app/builds/42", DeploymentReady}},
 		},
 		{
-			name:      "other host only on a preview line",
-			body:      "Coverage: https://codecov.io/gh/acme/web/pull/7\nPreview: https://pr-7.staging.acme.dev",
-			wantEnvs:  []string{"pr-7.staging.acme.dev"},
-			wantURLs:  []string{"https://pr-7.staging.acme.dev"},
-			wantState: DeploymentReady,
+			name:  "look-alike hosts",
+			login: "expo[bot]",
+			body:  "Preview https://notexpo.dev/x/builds/1 and https://expo.dev.evil.example/builds/2",
 		},
 		{
-			name: "no preview",
-			body: "Coverage dropped 0.2%: https://codecov.io/gh/acme/web/pull/7 and https://github.com/acme/web/pull/7",
+			name:  "punycode look-alike of vercel",
+			login: "vercel[bot]",
+			body:  "Preview https://xn--vercl-0ra.app/x",
+		},
+		{
+			name:  "user info hides the real host",
+			login: "vercel[bot]",
+			body:  "Visit https://web-abc.vercel.app@evil.example/login",
+		},
+		{
+			name:  "a bot links off its own domain",
+			login: "vercel[bot]",
+			body:  "Preview: https://deploy-preview-7--acme.netlify.app",
+		},
+		{
+			name:  "a bot that is not a hosting bot",
+			login: "github-actions[bot]",
+			body:  "Preview: https://web-abc.vercel.app",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			links, state := ParsePreviewComment(tc.body)
-			if len(links) != len(tc.wantURLs) {
-				t.Fatalf("links = %+v, want %v", links, tc.wantURLs)
+			got := ParsePreviewComment(tc.login, tc.body)
+			if len(got) != len(tc.want) {
+				t.Fatalf("links = %+v, want %+v", got, tc.want)
 			}
-			for i, l := range links {
-				if l.URL != tc.wantURLs[i] || l.Environment != tc.wantEnvs[i] {
-					t.Fatalf("link %d = %+v, want %s %s", i, l, tc.wantEnvs[i], tc.wantURLs[i])
+			for i, w := range tc.want {
+				if got[i].Environment != w.env || got[i].URL != w.url || got[i].State != w.state {
+					t.Fatalf("link %d = %+v, want %+v", i, got[i], w)
 				}
 			}
-			if state != tc.wantState {
-				t.Fatalf("state = %q, want %q", state, tc.wantState)
-			}
 		})
+	}
+}
+
+func TestWebURL(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://web-abc.vercel.app":                true,
+		"http://localhost:3000/x":                   true,
+		"javascript:alert(1)":                       false,
+		"https://web.vercel.app@evil.example/login": false,
+		"ftp://files.example":                       false,
+		"https://" + strings.Repeat("a", 2050):      false,
+	} {
+		if _, got := WebURL(raw); got != ok {
+			t.Errorf("WebURL(%.40q) ok = %v, want %v", raw, got, ok)
+		}
 	}
 }
 
