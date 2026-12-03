@@ -51,14 +51,15 @@ describe('Flow RTL layout', () => {
     }
   });
 
-  it('keeps the task detail meta rail and its popover logical', () => {
+  it('keeps the task detail meta rail logical', () => {
     const detail = source('features/tasks/TaskDetail.tsx');
     // The comment count badge and the activity timestamps moved here with the
     // activity tabs (T-603).
     const activity = source('features/tasks/components/TaskActivityTabs.tsx');
 
     expect(detail).toContain('lg:border-s lg:border-t-0');
-    expect(detail).toContain('absolute top-6 start-0');
+    // The label popover is the shared LabelPicker now (T-338): a portalled
+    // Radix popover that aligns to the reading direction itself.
     expect(activity).toContain('ms-1.5');
     expect(activity).toContain('ms-2');
 
