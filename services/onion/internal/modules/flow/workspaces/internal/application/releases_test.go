@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -10,29 +11,40 @@ import (
 	"github.com/voxire/onion/internal/testutil"
 )
 
-func ghPullRequestNumberBody(number int64, state string, merged bool) string {
+func ghMergedPullRequestBody(number int64, mergedAt time.Time, mergeSHA string) string {
 	return fmt.Sprintf(`{"action":"closed","installation":{"id":9001},"repository":{"id":501,"full_name":"acme/web"},
-"pull_request":{"number":%d,"title":"PR %d","state":%q,"draft":false,"merged":%t,
-"html_url":"https://github.com/acme/web/pull/%d","head":{"sha":"sha%d","ref":"branch-%d"}}}`,
-		number, number, state, merged, number, number, number)
+"pull_request":{"number":%d,"title":"PR %d","state":"closed","draft":false,"merged":true,"merged_at":%q,
+"merge_commit_sha":%q,"html_url":"https://github.com/acme/web/pull/%d","head":{"sha":"head%d","ref":"branch-%d"}}}`,
+		number, number, mergedAt.UTC().Format(time.RFC3339), mergeSHA, number, number, number)
 }
 
-func ghProductionStatusBody(id int64, env, ref string, production bool) string {
-	return fmt.Sprintf(`{"action":"created","installation":{"id":9001},"repository":{"id":501,"full_name":"acme/web"},
-"deployment":{"id":%d,"sha":"0123456789abcdef","ref":%q,"environment":%q,"production_environment":%t},
-"deployment_status":{"state":"success","environment_url":"https://acme.example"}}`, id, ref, env, production)
+func ghProductionStatusBody(installation, id int64, env, ref, sha string, production bool, created time.Time) string {
+	return fmt.Sprintf(`{"action":"created","installation":{"id":%d},"repository":{"id":501,"full_name":"acme/web"},
+"deployment":{"id":%d,"sha":%q,"ref":%q,"environment":%q,"production_environment":%t,"created_at":%q},
+"deployment_status":{"state":"success","environment_url":"https://acme.example"}}`,
+		installation, id, sha, ref, env, production, created.UTC().Format(time.RFC3339))
 }
 
-func ghReleaseBody(id int64, tag string, draft bool) string {
+func ghReleaseBody(id int64, tag string, draft bool, published time.Time) string {
 	return fmt.Sprintf(`{"action":"published","installation":{"id":9001},"repository":{"id":501,"full_name":"acme/web"},
-"release":{"id":%d,"tag_name":%q,"html_url":"https://github.com/acme/web/releases/tag/%s","draft":%t,"prerelease":false}}`,
-		id, tag, tag, draft)
+"release":{"id":%d,"tag_name":%q,"html_url":"https://github.com/acme/web/releases/tag/%s","draft":%t,"prerelease":false,
+"published_at":%q}}`, id, tag, tag, draft, published.UTC().Format(time.RFC3339))
 }
 
-func TestReleasesFromDeploysTagsAndMarkReleased(t *testing.T) {
-	svc, ctx, _, _, _ := ghLinkSvc(t)
+type releaseFixture struct {
+	svc     *Service
+	ctx     context.Context
+	app     *fakeGitHubApp
+	project domain.Project
+	deliver func(event, body string)
+	newTask func(title string, pr int64) domain.Task
+}
+
+func newReleaseFixture(t *testing.T) releaseFixture {
+	t.Helper()
+	svc, ctx, app, _, _ := ghLinkSvc(t)
+	app.contains = map[string]bool{}
 	db := testutil.OpenDB(t)
-	p := createV2Project(ctx, t, svc, "releases", domain.VisibilityPrivate, v2UserA)
 	clean := func() {
 		for _, stmt := range []string{
 			`DELETE rt FROM flow_release_tasks rt JOIN flow_releases r ON r.id = rt.release_id WHERE r.business_id IN (?, ?)`,
@@ -48,12 +60,18 @@ func TestReleasesFromDeploysTagsAndMarkReleased(t *testing.T) {
 	}
 	clean()
 	t.Cleanup(clean)
+	p := createV2Project(ctx, t, svc, "releases", domain.VisibilityPrivate, v2UserA)
 	if _, err := db.Exec(`INSERT INTO flow_project_repositories (business_id, project_id, installation_id, repository_id, full_name, added_by)
 VALUES (?, ?, 9001, 501, 'acme/web', ?)`, v2Business, p.ID, v2UserA); err != nil {
 		t.Fatalf("pick repository: %v", err)
 	}
-
-	newTask := func(title string, pr int64) domain.Task {
+	n := 0
+	f := releaseFixture{svc: svc, ctx: ctx, app: app, project: p}
+	f.deliver = func(event, body string) {
+		n++
+		ghWebhook(ctx, t, svc, fmt.Sprintf("release-%d-%d", time.Now().UnixNano(), n), event, body)
+	}
+	f.newTask = func(title string, pr int64) domain.Task {
 		task, err := svc.CreateTask(ctx, domain.TaskInput{ProjectID: p.ID, BusinessID: v2Business, OwnerID: v2UserA, ReporterID: v2UserA, Title: title})
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
@@ -65,105 +83,214 @@ VALUES (?, ?, 9001, 501, 'acme/web', ?)`, v2Business, p.ID, v2UserA); err != nil
 		}
 		return task
 	}
-	shipped := newTask("Login", 7)
-	later := newTask("Signup", 8)
-	manual := newTask("Copy fix", 0)
+	return f
+}
 
-	n := 0
-	deliver := func(event, body string) {
-		n++
-		ghWebhook(ctx, t, svc, fmt.Sprintf("release-%d-%d", time.Now().UnixNano(), n), event, body)
+func (f releaseFixture) releases(t *testing.T) []domain.Release {
+	t.Helper()
+	rels, _, err := f.svc.ListProjectReleases(f.ctx, v2UserA, v2Business, f.project.ID, 50, 0)
+	if err != nil {
+		t.Fatalf("ListProjectReleases: %v", err)
 	}
-	releases := func() []domain.Release {
-		rels, err := svc.ListProjectReleases(ctx, v2UserA, v2Business, p.ID)
-		if err != nil {
-			t.Fatalf("ListProjectReleases: %v", err)
-		}
-		return rels
-	}
-	releasedIn := func(task domain.Task) string {
-		tasks := []domain.Task{{ID: task.ID, BusinessID: v2Business}}
-		if err := svc.attachTaskReleases(ctx, tasks); err != nil {
-			t.Fatalf("attachTaskReleases: %v", err)
-		}
-		return tasks[0].ReleasedVersion
-	}
+	return rels
+}
 
-	deliver("pull_request", ghPullRequestNumberBody(7, "closed", true))
-	deliver("pull_request", ghPullRequestNumberBody(8, "open", false))
+// foreignTask creates a task in another business's project, removed after the
+// test, and returns its id.
+func (f releaseFixture) foreignTask(t *testing.T) int64 {
+	t.Helper()
+	p, err := f.svc.CreateProject(f.ctx, domain.ProjectInput{
+		BusinessID: ghOtherBusiness, OwnerID: v2UserB, Name: "foreign releases", Description: "v2 test",
+		Icon: "🧪", Color: "#64C5B9", Visibility: domain.VisibilityPrivate, CreatedBy: v2UserB,
+	})
+	if err != nil {
+		t.Fatalf("CreateProject(other business): %v", err)
+	}
+	db := testutil.OpenDB(t)
+	t.Cleanup(func() {
+		_, _ = db.Exec("DELETE FROM flow_tasks WHERE project_id = ?", p.ID)
+		_, _ = db.Exec("DELETE FROM flow_project_members WHERE project_id = ?", p.ID)
+		_, _ = db.Exec("DELETE FROM flow_projects WHERE id = ?", p.ID)
+	})
+	task, err := f.svc.CreateTask(f.ctx, domain.TaskInput{ProjectID: p.ID, BusinessID: ghOtherBusiness, OwnerID: v2UserB, ReporterID: v2UserB, Title: "Foreign"})
+	if err != nil {
+		t.Fatalf("CreateTask(other business): %v", err)
+	}
+	return task.ID
+}
 
-	// A preview deploy ships nothing; a production deploy ships merged work.
-	deliver("deployment_status", ghProductionStatusBody(40, "Preview", "v1.4", false))
-	if got := releases(); len(got) != 0 {
+func (f releaseFixture) releasedIn(t *testing.T, task domain.Task) string {
+	t.Helper()
+	tasks := []domain.Task{{ID: task.ID, BusinessID: v2Business}}
+	if err := f.svc.attachTaskReleases(f.ctx, tasks); err != nil {
+		t.Fatalf("attachTaskReleases: %v", err)
+	}
+	return tasks[0].ReleasedVersion
+}
+
+func TestReleasesShipOnlyWhatTheDeployContains(t *testing.T) {
+	f := newReleaseFixture(t)
+	login, signup := f.newTask("Login", 7), f.newTask("Signup", 8)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	f.deliver("pull_request", ghMergedPullRequestBody(7, t0, "m7"))
+	f.app.contains["m7...sha-a"] = true
+
+	// A preview deploy ships nothing.
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 40, "Preview", "v1.4", "sha-a", false, t0.Add(time.Hour)))
+	if got := f.releases(t); len(got) != 0 {
 		t.Fatalf("a preview deploy made a release: %+v", got)
 	}
-	deliver("deployment_status", ghProductionStatusBody(41, "production", "v1.4", true))
-	deliver("deployment_status", ghProductionStatusBody(41, "production", "v1.4", true)) // a second success
-	got := releases()
-	if len(got) != 1 || got[0].Version != "v1.4" || got[0].Source != domain.ReleaseSourceDeployment ||
-		len(got[0].Tasks) != 1 || got[0].Tasks[0].ID != shipped.ID || len(got[0].Tasks[0].PullRequests) != 1 ||
+
+	// A production deploy that contains PR 7 releases its task only.
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 41, "production", "v1.4", "sha-a", true, t0.Add(time.Hour)))
+	got := f.releases(t)
+	if len(got) != 1 || got[0].Version != "v1.4" || len(got[0].Tasks) != 1 || got[0].Tasks[0].ID != login.ID ||
 		got[0].Tasks[0].PullRequests[0].Ref != "acme/web#7" {
 		t.Fatalf("after the production deploy: %+v", got)
 	}
-	if v := releasedIn(shipped); v != "v1.4" {
-		t.Fatalf("shipped task released in %q", v)
-	}
-	if v := releasedIn(later); v != "" {
-		t.Fatalf("an open PR's task was released in %q", v)
+
+	// PR 8 merges. A redelivery of the old deploy never appends it.
+	f.deliver("pull_request", ghMergedPullRequestBody(8, t0.Add(2*time.Hour), "m8"))
+	f.app.contains["m8...sha-a"] = true // even if GitHub said so
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 41, "production", "v1.4", "sha-a", true, t0.Add(time.Hour)))
+	if got := f.releases(t); len(got) != 1 || len(got[0].Tasks) != 1 {
+		t.Fatalf("a redelivery appended to the old release: %+v", got)
 	}
 
-	// Nothing new merged: another deploy records no empty release.
-	deliver("deployment_status", ghProductionStatusBody(42, "production", "main", true))
-	if got := releases(); len(got) != 1 {
-		t.Fatalf("a deploy with nothing new made a release: %+v", got)
+	// A deploy that started before PR 8 merged does not ship it, and neither
+	// does a rollback to a commit that does not contain it.
+	f.app.contains["m8...sha-b"] = true
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 42, "production", "main", "sha-b", true, t0.Add(90*time.Minute)))
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 43, "production", "main", "sha-old", true, t0.Add(3*time.Hour)))
+	if v := f.releasedIn(t, signup); v != "" || len(f.releases(t)) != 1 {
+		t.Fatalf("an early deploy or a rollback released PR 8 in %q", v)
 	}
 
-	// A draft GitHub release is ignored; a published one ships PR 8.
-	deliver("pull_request", ghPullRequestNumberBody(8, "closed", true))
-	deliver("release", ghReleaseBody(900, "v1.5", true))
-	if got := releases(); len(got) != 1 {
-		t.Fatalf("a draft release made a release: %+v", got)
-	}
-	time.Sleep(1100 * time.Millisecond) // released_at has second precision
-	deliver("release", ghReleaseBody(901, "v1.5", false))
-	got = releases()
-	if len(got) != 2 || got[0].Version != "v1.5" || got[0].Source != domain.ReleaseSourceTag || len(got[0].Tasks) != 1 ||
-		got[0].Tasks[0].ID != later.ID {
-		t.Fatalf("after the GitHub release (newest first): %+v", got)
+	// A deploy after the merge that contains it ships it, named after its commit.
+	f.app.contains["m8...sha-c1234567"] = true
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 44, "production", "main", "sha-c1234567", true, t0.Add(3*time.Hour)))
+	if v := f.releasedIn(t, signup); v != "sha-c12" {
+		t.Fatalf("PR 8 released in %q, want the short commit", v)
 	}
 
-	// Mark released by hand: an already released task is skipped.
-	if _, err := svc.CreateRelease(ctx, v2UserA, v2Business, p.ID, "   ", []int64{manual.ID}); !errors.Is(err, domain.ErrInvalidReleaseVersion) {
-		t.Fatalf("blank version: %v", err)
-	}
-	if _, err := svc.CreateRelease(ctx, v2UserA, v2Business, p.ID, "v1.6", []int64{shipped.ID}); !errors.Is(err, domain.ErrReleaseHasNoTasks) {
-		t.Fatalf("only released tasks: %v", err)
-	}
-	if _, err := svc.CreateRelease(ctx, v2UserB, v2Business, p.ID, "v1.6", []int64{manual.ID}); !errors.Is(err, domain.ErrUnauthorized) {
-		t.Fatalf("a non-member marked released: %v", err)
-	}
-	rel, err := svc.CreateRelease(ctx, v2UserA, v2Business, p.ID, " v1.6 ", []int64{manual.ID, shipped.ID})
-	if err != nil || rel.Version != "v1.6" || rel.Source != domain.ReleaseSourceManual {
-		t.Fatalf("CreateRelease = %+v, %v", rel, err)
-	}
-	if v := releasedIn(manual); v != "v1.6" {
-		t.Fatalf("manual task released in %q", v)
-	}
-	if v := releasedIn(shipped); v != "v1.4" {
-		t.Fatalf("an already released task moved to %q", v)
-	}
-
-	// The private project's releases stay with its members and business.
-	if _, err := svc.ListProjectReleases(ctx, v2UserB, v2Business, p.ID); !errors.Is(err, domain.ErrUnauthorized) {
-		t.Fatalf("a non-member listed releases: %v", err)
-	}
-	other := []domain.Task{{ID: manual.ID, BusinessID: ghOtherBusiness}}
-	if err := svc.attachTaskReleases(ctx, other); err != nil || other[0].ReleasedVersion != "" {
-		t.Fatalf("another business saw %q, %v", other[0].ReleasedVersion, err)
+	// Another business reporting the same repository id releases nothing in acme.
+	f.deliver("deployment_status", ghProductionStatusBody(9003, 45, "production", "v9", "sha-a", true, t0.Add(4*time.Hour)))
+	if got := f.releases(t); len(got) != 2 {
+		t.Fatalf("another business's deploy changed acme's releases: %+v", got)
 	}
 }
 
-func TestReleaseVersionFromDeployment(t *testing.T) {
+func TestReleaseFromGitHubReleaseTag(t *testing.T) {
+	f := newReleaseFixture(t)
+	task := f.newTask("Search", 9)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	f.deliver("pull_request", ghMergedPullRequestBody(9, t0, "m9"))
+	f.app.contains["m9...v1.5"] = true
+	f.deliver("release", ghReleaseBody(900, "v1.5", true, t0.Add(time.Hour)))
+	if got := f.releases(t); len(got) != 0 {
+		t.Fatalf("a draft release made a release: %+v", got)
+	}
+	f.deliver("release", ghReleaseBody(901, "v1.5", false, t0.Add(time.Hour)))
+	if v := f.releasedIn(t, task); v != "v1.5" {
+		t.Fatalf("tagged task released in %q", v)
+	}
+}
+
+func TestMarkReleasedUndoAndPermissions(t *testing.T) {
+	f := newReleaseFixture(t)
+	a, b := f.newTask("Copy fix", 0), f.newTask("Icon fix", 0)
+	other := createV2Project(f.ctx, t, f.svc, "other", domain.VisibilityPrivate, v2UserA)
+	elsewhere, err := f.svc.CreateTask(f.ctx, domain.TaskInput{ProjectID: other.ID, BusinessID: v2Business, OwnerID: v2UserA, ReporterID: v2UserA, Title: "Elsewhere"})
+	if err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if err := f.svc.AddProjectMember(f.ctx, domain.AddProjectMemberInput{ProjectID: f.project.ID, UserID: v2UserB, Role: domain.FlowRoleViewer, AddedBy: v2UserA}); err != nil {
+		t.Fatalf("AddProjectMember: %v", err)
+	}
+
+	for _, bad := range []string{"   ", "v1\nv2", "v1\x00"} {
+		if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, bad, []int64{a.ID}); !errors.Is(err, domain.ErrInvalidReleaseVersion) {
+			t.Fatalf("version %q: %v", bad, err)
+		}
+	}
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserB, v2Business, f.project.ID, "v1.6", []int64{a.ID}); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("a project viewer marked released: %v", err)
+	}
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1.6", []int64{elsewhere.ID}); !errors.Is(err, domain.ErrReleaseHasNoTasks) {
+		t.Fatalf("another project's task was released: %v", err)
+	}
+	foreign := f.foreignTask(t)
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1.6", []int64{foreign}); !errors.Is(err, domain.ErrReleaseHasNoTasks) {
+		t.Fatalf("another business's task was released: %v", err)
+	}
+	rel, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, " v1.6 ", []int64{a.ID, b.ID, elsewhere.ID, foreign})
+	if err != nil || rel.Version != "v1.6" || len(rel.Tasks) != 2 {
+		t.Fatalf("CreateRelease = %+v, %v", rel, err)
+	}
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1.7", []int64{a.ID}); !errors.Is(err, domain.ErrReleaseHasNoTasks) {
+		t.Fatalf("an already released task was released again: %v", err)
+	}
+	if v := f.releasedIn(t, a); v != "v1.6" {
+		t.Fatalf("task released in %q", v)
+	}
+	other2 := []domain.Task{{ID: a.ID, BusinessID: ghOtherBusiness}}
+	if err := f.svc.attachTaskReleases(f.ctx, other2); err != nil || other2[0].ReleasedVersion != "" {
+		t.Fatalf("another business saw %q, %v", other2[0].ReleasedVersion, err)
+	}
+
+	// Pages: one per page, the total counts both.
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1.8", []int64{elsewhere.ID}); !errors.Is(err, domain.ErrReleaseHasNoTasks) {
+		t.Fatalf("elsewhere: %v", err)
+	}
+	page, total, err := f.svc.ListProjectReleases(f.ctx, v2UserA, v2Business, f.project.ID, 1, 0)
+	if err != nil || len(page) != 1 || total != 1 {
+		t.Fatalf("page = %+v, total %d, %v", page, total, err)
+	}
+	if _, _, err := f.svc.ListProjectReleases(f.ctx, v2UserB+1, v2Business, f.project.ID, 10, 0); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("a non-member listed releases: %v", err)
+	}
+
+	// Undo: viewers and other businesses cannot; a member can, and the tasks
+	// can ship again.
+	if err := f.svc.DeleteRelease(f.ctx, v2UserB, v2Business, rel.ID); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("a viewer undid a release: %v", err)
+	}
+	if err := f.svc.DeleteRelease(f.ctx, v2UserB, ghOtherBusiness, rel.ID); !errors.Is(err, domain.ErrReleaseNotFound) {
+		t.Fatalf("another business reached the release: %v", err)
+	}
+	if err := f.svc.DeleteRelease(f.ctx, v2UserA, v2Business, rel.ID); err != nil {
+		t.Fatalf("DeleteRelease: %v", err)
+	}
+	if v := f.releasedIn(t, a); v != "" {
+		t.Fatalf("an undone task still says %q", v)
+	}
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1.6.1", []int64{a.ID}); err != nil {
+		t.Fatalf("an undone task could not ship again: %v", err)
+	}
+}
+
+func TestReleasesOffWithTheFlag(t *testing.T) {
+	f := newReleaseFixture(t)
+	task := f.newTask("Login", 7)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	f.deliver("pull_request", ghMergedPullRequestBody(7, t0, "m7"))
+	f.app.contains["m7...sha-a"] = true
+	f.svc.SetFeatureGate(func(_ context.Context, key string, _, _ int64) bool { return key != domain.FeatureReleases })
+
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 41, "production", "v1.4", "sha-a", true, t0.Add(time.Hour)))
+	if v := f.releasedIn(t, task); v != "" {
+		t.Fatalf("a deploy released a task with the flag off: %q", v)
+	}
+	if _, _, err := f.svc.ListProjectReleases(f.ctx, v2UserA, v2Business, f.project.ID, 10, 0); !errors.Is(err, domain.ErrFeatureOff) {
+		t.Fatalf("listing with the flag off: %v", err)
+	}
+	if _, err := f.svc.CreateRelease(f.ctx, v2UserA, v2Business, f.project.ID, "v1", []int64{task.ID}); !errors.Is(err, domain.ErrFeatureOff) {
+		t.Fatalf("marking released with the flag off: %v", err)
+	}
+}
+
+func TestReleaseVersionNames(t *testing.T) {
 	at := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
 	for _, tc := range []struct{ ref, sha, want string }{
 		{"v1.4", "abcdef123", "v1.4"},
@@ -173,6 +300,11 @@ func TestReleaseVersionFromDeployment(t *testing.T) {
 	} {
 		if got := domain.ReleaseVersionFromDeployment(tc.ref, tc.sha, at); got != tc.want {
 			t.Errorf("ReleaseVersionFromDeployment(%q, %q) = %q, want %q", tc.ref, tc.sha, got, tc.want)
+		}
+	}
+	for name, want := range map[string]bool{"v1.4": true, "2.0.1": true, "3f9c2a1": false, "abcdef1": false, "2026-11-30": false} {
+		if got := domain.IsVersionName(name); got != want {
+			t.Errorf("IsVersionName(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

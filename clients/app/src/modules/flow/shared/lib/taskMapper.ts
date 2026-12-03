@@ -87,6 +87,7 @@ export function apiTaskToTask(t: ApiTask): Task {
     prChecksState: t.prChecksState || undefined,
     releasedVersion: t.releasedVersion || undefined,
     releasedAt: t.releasedAt || undefined,
+    releasedAsVersion: t.releasedAsVersion ?? undefined,
     storyPoints: t.storyPoints ?? undefined,
     waitingOn: t.waitingOn,
     decisionNote: t.decisionNote,

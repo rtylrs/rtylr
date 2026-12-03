@@ -157,6 +157,7 @@ export interface ApiTask {
   // The release that shipped the task (T-378); absent until one does.
   releasedVersion?: ContractTask['releasedVersion'];
   releasedAt?: ContractTask['releasedAt'];
+  releasedAsVersion?: ContractTask['releasedAsVersion'];
   sectionId?: string;
   cycleId?: string;
   cycleName?: ContractTask['cycleName'];

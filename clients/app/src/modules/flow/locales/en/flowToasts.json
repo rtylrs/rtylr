@@ -204,6 +204,8 @@
   },
   "release": {
     "created": "Released {{version}}",
-    "createFailed": "Could not mark the tasks released"
+    "createFailed": "Could not mark the tasks released",
+    "deleted": "Release undone",
+    "deleteFailed": "Could not undo the release"
   }
 }

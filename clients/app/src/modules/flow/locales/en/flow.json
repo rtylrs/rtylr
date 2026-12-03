@@ -1776,6 +1776,11 @@
     },
     "taskCount_one": "{{count}} task",
     "taskCount_other": "{{count}} tasks",
-    "openRelease": "Open"
+    "openRelease": "Open",
+    "showOlder": "Show older releases",
+    "undo": "Undo release",
+    "undoTitle": "Undo {{version}}?",
+    "undoBody": "Its tasks go back to unreleased and can ship in a later release. Nothing on GitHub changes.",
+    "tooMany": "A release can list at most {{count}} tasks."
   }
 }

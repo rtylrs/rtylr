@@ -144,7 +144,11 @@ function TitleCell({
         <BlockedBadge taskId={String(task.id)} count={task.blockerCount ?? 0} />
       )}
       <ChecksDot state={task.prChecksState} />
-      <ReleasedBadge version={task.releasedVersion} releasedAt={task.releasedAt} />
+      <ReleasedBadge
+        version={task.releasedVersion}
+        releasedAt={task.releasedAt}
+        asVersion={task.releasedAsVersion}
+      />
       <TaskTypeIcon type={task.taskType} />
       <EpicChip task={task} />
     </div>

@@ -3,7 +3,10 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -13,48 +16,60 @@ import (
 // Releases (T-378). A task is released once: flow_release_tasks is unique on
 // (business_id, task_id), so the first release that includes it keeps it.
 
-// unreleasedMergedTasksSQL lists a project's tasks linked to a merged pull
-// request of one repository that no release has shipped yet.
-const unreleasedMergedTasksSQL = `SELECT DISTINCT t.id FROM flow_task_links l
+// applyGitHubReleases records, for every project that picked the repository,
+// a release of the tasks linked to the pull requests the deploy or tag
+// shipped (rel.PRNumbers) that no release has yet. The project's repository
+// rows are locked first, so two deploys processed at once take turns. A
+// release that already exists (a redelivery or a second success of the same
+// deploy) is never appended to, and a release left with no task is not kept.
+func applyGitHubReleases(ctx context.Context, tx *sql.Tx, e domain.GitHubWebhookEffect) error {
+	for _, rel := range e.Releases {
+		if len(rel.PRNumbers) == 0 {
+			continue
+		}
+		projectIDs, err := queryInt64s(ctx, tx, `SELECT project_id FROM flow_project_repositories
+ WHERE business_id = ? AND repository_id = ? ORDER BY project_id FOR UPDATE`, e.BusinessID, rel.RepositoryID)
+		if err != nil {
+			return err
+		}
+		prs, prArgs := int64Placeholders(rel.PRNumbers)
+		for _, projectID := range projectIDs {
+			exists, err := queryInt64s(ctx, tx, `SELECT id FROM flow_releases
+ WHERE business_id = ? AND project_id = ? AND external_id = ?`, e.BusinessID, projectID, rel.ExternalID)
+			if err != nil {
+				return err
+			}
+			if len(exists) > 0 {
+				continue
+			}
+			args := append([]any{e.BusinessID, domain.LinkKindGitHubPR, projectID, rel.RepositoryID, rel.ReleasedAt}, prArgs...)
+			taskIDs, err := queryInt64s(ctx, tx, `SELECT DISTINCT t.id FROM flow_task_links l
   JOIN flow_tasks t ON t.id = l.task_id AND t.business_id = l.business_id
   JOIN flow_github_pull_requests gpr
     ON gpr.business_id = l.business_id AND CONCAT(gpr.repo_full_name, '#', gpr.number) = l.ref
   LEFT JOIN flow_release_tasks rt ON rt.business_id = t.business_id AND rt.task_id = t.id
  WHERE l.business_id = ? AND l.kind = ? AND t.project_id = ? AND gpr.repository_id = ?
-   AND gpr.state = 'merged' AND rt.task_id IS NULL`
-
-// applyGitHubReleases records, for every project that picked the repository,
-// a release of the project's merged and not yet released work. A production
-// deploy or tag with nothing new to ship records nothing, so repeated deploys
-// do not fill the Releases view with empty entries.
-func applyGitHubReleases(ctx context.Context, tx *sql.Tx, e domain.GitHubWebhookEffect) error {
-	for _, rel := range e.Releases {
-		projectIDs, err := queryInt64s(ctx, tx, `SELECT project_id FROM flow_project_repositories
- WHERE business_id = ? AND repository_id = ?`, e.BusinessID, rel.RepositoryID)
-		if err != nil {
-			return err
-		}
-		for _, projectID := range projectIDs {
-			taskIDs, err := queryInt64s(ctx, tx, unreleasedMergedTasksSQL,
-				e.BusinessID, domain.LinkKindGitHubPR, projectID, rel.RepositoryID)
+   AND gpr.state = 'merged' AND gpr.merged_at IS NOT NULL AND gpr.merged_at <= ?
+   AND gpr.number IN (`+prs+`) AND rt.task_id IS NULL
+ ORDER BY t.id`, args...)
 			if err != nil {
 				return err
 			}
 			if len(taskIDs) == 0 {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO flow_releases
+			res, err := tx.ExecContext(ctx, `INSERT INTO flow_releases
   (business_id, project_id, version, source, external_id, environment, url, released_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				e.BusinessID, projectID, rel.Version, rel.Source, rel.ExternalID, rel.Environment, rel.URL, rel.ReleasedAt); err != nil {
+				e.BusinessID, projectID, rel.Version, rel.Source, rel.ExternalID, rel.Environment, rel.URL, rel.ReleasedAt)
+			if err != nil {
 				return err
 			}
-			var releaseID int64
-			if err := tx.QueryRowContext(ctx, `SELECT id FROM flow_releases
- WHERE business_id = ? AND project_id = ? AND external_id = ?`, e.BusinessID, projectID, rel.ExternalID).Scan(&releaseID); err != nil {
+			releaseID, err := res.LastInsertId()
+			if err != nil {
 				return err
 			}
-			if err := insertReleaseTasks(ctx, tx, e.BusinessID, releaseID, taskIDs); err != nil {
+			if _, err := insertReleaseTasks(ctx, tx, e.BusinessID, releaseID, taskIDs); err != nil {
 				return err
 			}
 		}
@@ -62,14 +77,65 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 	return nil
 }
 
-func insertReleaseTasks(ctx context.Context, tx *sql.Tx, businessID, releaseID int64, taskIDs []int64) error {
-	for _, taskID := range taskIDs {
-		if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO flow_release_tasks (release_id, business_id, task_id)
-VALUES (?, ?, ?)`, releaseID, businessID, taskID); err != nil {
-			return err
-		}
+// insertReleaseTasks adds the tasks to the release in one statement, in id
+// order so concurrent releases lock rows in the same order. A task another
+// release already holds is skipped; a release left with none is deleted, and
+// the count added is returned.
+func insertReleaseTasks(ctx context.Context, tx *sql.Tx, businessID, releaseID int64, taskIDs []int64) (int64, error) {
+	ids := append([]int64(nil), taskIDs...)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	values := make([]string, 0, len(ids))
+	args := make([]any, 0, 3*len(ids))
+	for _, id := range ids {
+		values = append(values, "(?, ?, ?)")
+		args = append(args, releaseID, businessID, id)
 	}
-	return nil
+	res, err := tx.ExecContext(ctx, `INSERT IGNORE INTO flow_release_tasks (release_id, business_id, task_id) VALUES `+
+		strings.Join(values, ", "), args...)
+	if err != nil {
+		return 0, err
+	}
+	added, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if added == 0 {
+		_, err = tx.ExecContext(ctx, `DELETE FROM flow_releases WHERE id = ? AND business_id = ?`, releaseID, businessID)
+	}
+	return added, err
+}
+
+// UnreleasedMergedPullRequests returns up to limit merged pull requests of the
+// repository, merged no later than mergedBefore, with a linked task in a
+// project that picked the repository and that no release has shipped. Newest
+// merges first.
+func (r *Repository) UnreleasedMergedPullRequests(ctx context.Context, businessID, repositoryID int64, mergedBefore time.Time, limit int) ([]domain.MergedPullRequest, error) {
+	rows, err := r.pool.QueryContext(ctx, `SELECT DISTINCT gpr.number, gpr.merge_commit_sha, gpr.merged_at
+  FROM flow_github_pull_requests gpr
+  JOIN flow_task_links l
+    ON l.business_id = gpr.business_id AND l.kind = ? AND l.ref = CONCAT(gpr.repo_full_name, '#', gpr.number)
+  JOIN flow_tasks t ON t.id = l.task_id AND t.business_id = l.business_id
+  JOIN flow_project_repositories pr
+    ON pr.business_id = t.business_id AND pr.project_id = t.project_id AND pr.repository_id = gpr.repository_id
+  LEFT JOIN flow_release_tasks rt ON rt.business_id = t.business_id AND rt.task_id = t.id
+ WHERE gpr.business_id = ? AND gpr.repository_id = ? AND gpr.state = 'merged'
+   AND gpr.merged_at IS NOT NULL AND gpr.merged_at <= ? AND rt.task_id IS NULL
+ ORDER BY gpr.merged_at DESC
+ LIMIT ?`, domain.LinkKindGitHubPR, businessID, repositoryID, mergedBefore, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []domain.MergedPullRequest
+	for rows.Next() {
+		var pr domain.MergedPullRequest
+		var merged time.Time
+		if err := rows.Scan(&pr.Number, &pr.MergeCommitSHA, &merged); err != nil {
+			return nil, err
+		}
+		out = append(out, pr)
+	}
+	return out, rows.Err()
 }
 
 type rowQuerier interface {
@@ -130,13 +196,19 @@ func placeholders(n int) string {
 
 // ListProjectReleases returns a project's releases, newest first, each with
 // its tasks and their linked pull requests.
-func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projectID int64) ([]domain.Release, error) {
+func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projectID, limit, offset int64) ([]domain.Release, int64, error) {
+	var total int64
+	if err := r.pool.QueryRowContext(ctx, `SELECT COUNT(*) FROM flow_releases WHERE business_id = ? AND project_id = ?`,
+		businessID, projectID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
 	rows, err := r.pool.QueryContext(ctx, `SELECT id, project_id, version, source, environment, url, released_at, created_by
   FROM flow_releases WHERE business_id = ? AND project_id = ?
- ORDER BY released_at DESC, id DESC`, businessID, projectID)
+ ORDER BY released_at DESC, id DESC
+ LIMIT ? OFFSET ?`, businessID, projectID, limit, offset)
 	if err != nil {
 		logger.Ctx(ctx).Error("ListProjectReleases failed", logger.Error(err))
-		return nil, err
+		return nil, 0, err
 	}
 	var releases []domain.Release
 	index := map[int64]int{}
@@ -145,23 +217,23 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 		if err := rows.Scan(&rel.ID, &rel.ProjectID, &rel.Version, &rel.Source, &rel.Environment, &rel.URL,
 			&rel.ReleasedAt, &rel.CreatedBy); err != nil {
 			_ = rows.Close()
-			return nil, err
+			return nil, 0, err
 		}
 		index[rel.ID] = len(releases)
 		releases = append(releases, rel)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil || len(releases) == 0 {
-		return releases, err
+		return releases, total, err
 	}
 	taskRows, err := r.pool.QueryContext(ctx, `SELECT rt.release_id, t.id, t.title, t.task_type
   FROM flow_release_tasks rt
   JOIN flow_releases rel ON rel.id = rt.release_id
   JOIN flow_tasks t ON t.id = rt.task_id AND t.business_id = rt.business_id
- WHERE rel.business_id = ? AND rel.project_id = ?
- ORDER BY t.id`, businessID, projectID)
+ WHERE rel.business_id = ? AND rt.release_id IN (`+placeholders(len(releases))+`)
+ ORDER BY t.id`, append([]any{businessID}, releaseIDsOf(releases)...)...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer func() { _ = taskRows.Close() }()
 	taskAt := map[int64][2]int{}
@@ -170,7 +242,7 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 		var releaseID int64
 		var task domain.ReleaseTask
 		if err := taskRows.Scan(&releaseID, &task.ID, &task.Title, &task.TaskType); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		task.Identifier = "T-" + strconv.FormatInt(task.ID, 10)
 		i := index[releaseID]
@@ -179,14 +251,14 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 		taskIDs = append(taskIDs, task.ID)
 	}
 	if err := taskRows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if len(taskIDs) == 0 {
-		return releases, nil
+		return releases, total, nil
 	}
 	prs, err := r.readLinkedPullRequests(ctx, businessID, taskIDs)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for _, p := range prs {
 		at, ok := taskAt[p.taskID]
@@ -196,7 +268,7 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 		task := &releases[at[0]].Tasks[at[1]]
 		task.PullRequests = append(task.PullRequests, domain.ReleasePullRequest{Ref: p.ref, URL: p.url})
 	}
-	return releases, nil
+	return releases, total, nil
 }
 
 // CreateManualRelease records "Mark released": the given tasks of the
@@ -234,16 +306,20 @@ VALUES (?, ?, ?, ?, NULL, ?, ?)`, businessID, projectID, version, domain.Release
 	if err != nil {
 		return domain.Release{}, err
 	}
-	if err := insertReleaseTasks(ctx, tx, businessID, releaseID, eligible); err != nil {
+	if _, err := insertReleaseTasks(ctx, tx, businessID, releaseID, eligible); err != nil {
 		return domain.Release{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return domain.Release{}, err
 	}
-	return domain.Release{
+	rel := domain.Release{
 		ID: releaseID, ProjectID: projectID, Version: version, Source: domain.ReleaseSourceManual,
 		ReleasedAt: now, CreatedBy: callerID,
-	}, nil
+	}
+	for _, id := range eligible {
+		rel.Tasks = append(rel.Tasks, domain.ReleaseTask{ID: id})
+	}
+	return rel, nil
 }
 
 // AttachTaskReleases fills ReleasedVersion and ReleasedAt on a page of tasks.
@@ -287,4 +363,67 @@ func (r *Repository) AttachTaskReleases(ctx context.Context, businessID int64, t
 		}
 	}
 	return nil
+}
+
+// ReleaseProjectID returns the project of a release of the business.
+func (r *Repository) ReleaseProjectID(ctx context.Context, businessID, releaseID int64) (int64, error) {
+	var projectID int64
+	err := r.pool.QueryRowContext(ctx, `SELECT project_id FROM flow_releases WHERE business_id = ? AND id = ?`,
+		businessID, releaseID).Scan(&projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, domain.ErrReleaseNotFound
+	}
+	return projectID, err
+}
+
+// DeleteRelease undoes a release: its tasks are unreleased (and can ship in
+// a later one), and the release is gone. It returns the tasks it held so
+// their open screens can refresh.
+func (r *Repository) DeleteRelease(ctx context.Context, businessID, releaseID int64) ([]domain.Task, error) {
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT t.id, t.project_id FROM flow_release_tasks rt
+  JOIN flow_tasks t ON t.id = rt.task_id AND t.business_id = rt.business_id
+ WHERE rt.business_id = ? AND rt.release_id = ? ORDER BY t.id FOR UPDATE`, businessID, releaseID)
+	if err != nil {
+		return nil, err
+	}
+	var tasks []domain.Task
+	for rows.Next() {
+		var t domain.Task
+		if err := rows.Scan(&t.ID, &t.ProjectID); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM flow_release_tasks WHERE business_id = ? AND release_id = ?`, businessID, releaseID); err != nil {
+		return nil, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM flow_releases WHERE business_id = ? AND id = ?`, businessID, releaseID)
+	if err != nil {
+		return nil, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = domain.ErrReleaseNotFound
+		}
+		return nil, err
+	}
+	return tasks, tx.Commit()
+}
+
+func releaseIDsOf(releases []domain.Release) []any {
+	ids := make([]any, len(releases))
+	for i, rel := range releases {
+		ids[i] = rel.ID
+	}
+	return ids
 }

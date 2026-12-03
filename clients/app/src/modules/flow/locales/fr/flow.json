@@ -1814,6 +1814,11 @@
     "taskCount_one": "{{count}} tâche",
     "taskCount_many": "{{count}} tâches",
     "taskCount_other": "{{count}} tâches",
-    "openRelease": "Ouvrir"
+    "openRelease": "Ouvrir",
+    "showOlder": "Voir les versions plus anciennes",
+    "undo": "Annuler la version",
+    "undoTitle": "Annuler {{version}} ?",
+    "undoBody": "Ses tâches redeviennent non livrées et pourront partir dans une version suivante. Rien ne change sur GitHub.",
+    "tooMany": "Une version peut lister au plus {{count}} tâches."
   }
 }

@@ -203,7 +203,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <BlockedBadge taskId={String(task.id)} count={task.blockerCount ?? 0} />
             )}
             <ChecksDot state={task.prChecksState} />
-            <ReleasedBadge version={task.releasedVersion} releasedAt={task.releasedAt} />
+            <ReleasedBadge
+              version={task.releasedVersion}
+              releasedAt={task.releasedAt}
+              asVersion={task.releasedAsVersion}
+            />
           </div>
           {/* Hover, and focus-within so the keyboard path survives. The drag
               handle is aria-hidden and pointer-only, but MoveToColumnMenu is

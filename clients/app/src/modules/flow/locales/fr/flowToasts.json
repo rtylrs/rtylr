@@ -211,6 +211,8 @@
   },
   "release": {
     "created": "Version {{version}} enregistrée",
-    "createFailed": "Impossible de marquer les tâches comme livrées"
+    "createFailed": "Impossible de marquer les tâches comme livrées",
+    "deleted": "Version annulée",
+    "deleteFailed": "Impossible d'annuler la version"
   }
 }

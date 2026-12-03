@@ -63,7 +63,10 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('@voxire/config', () => ({
   useFeatureFlag: (flag: string) => mockUseFeatureFlag(flag),
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  FLAG_KEYS: {
+    APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes',
+    APP_FLOW_RELEASES: 'app.flow.releases',
+  },
 }));
 
 function renderTabs(
@@ -78,8 +81,8 @@ function renderTabs(
 }
 
 describe('ProjectViewTabs preview-route gating', () => {
-  it('shows Releases on developer projects only (T-378)', () => {
-    mockUseFeatureFlag.mockReturnValue(false);
+  it('shows Releases on developer projects only, with app.flow.releases on (T-378)', () => {
+    mockUseFeatureFlag.mockImplementation((flag: string) => flag === 'app.flow.releases');
     const { unmount } = renderTabs();
     expect(screen.queryByText('Releases')).not.toBeInTheDocument();
     unmount();

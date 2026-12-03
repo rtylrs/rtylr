@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, Rocket } from 'lucide-react';
+import { ExternalLink, Rocket, Undo2 } from 'lucide-react';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import { useFlowStore } from '../../shared/stores/flowStore';
 import { useTasks } from '../tasks/useTasks';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { useProjectRealtime } from '../../shared/lib/useProjectRealtime';
-import { useCanCreateTask } from '../../shared/lib/currentUser';
+import { useCanEditTask } from '../../shared/lib/currentUser';
 import { formatShortDate } from '../../shared/lib/utils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
@@ -16,7 +17,10 @@ import TaskTypeIcon from '../../shared/components/TaskTypeIcon';
 import { toTaskType } from '../../shared/lib/taskHierarchy';
 import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
-import { useProjectReleases, type ProjectRelease } from './useReleases';
+import { useDeleteRelease, useProjectReleases, type ProjectRelease } from './useReleases';
+import { useIsDeveloperProject } from '../projects-v2/useDeveloperMode';
+import { PreviewRouteUnavailable } from '../../shared/components/PreviewRouteUnavailable';
+import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import MarkReleasedDialog from './releases/MarkReleasedDialog';
 
 /**
@@ -29,13 +33,21 @@ const ProjectReleases: React.FC = () => {
   const { t } = useTranslation();
   const { projectId = '' } = useParams({ strict: false });
   const [markOpen, setMarkOpen] = useState(false);
-  const canMark = useCanCreateTask(projectId);
+  // The same check as the API: flow:tasks:edit and a project member.
+  const canMark = useCanEditTask(projectId);
+  const releasesOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_RELEASES);
+  const isDeveloper = useIsDeveloperProject(projectId);
   useProjectRealtime(projectId);
 
   const { project, isLoading: projectLoading, loadFailed, refetch } = useCurrentProject(projectId);
-  const releasesQuery = useProjectReleases(projectId);
+  const releasesQuery = useProjectReleases(projectId, releasesOn && isDeveloper);
   const tasksQuery = useTasks({ projectId, compact: true });
-  const releases = releasesQuery.data ?? [];
+  const releases = releasesQuery.data?.pages.flatMap((page) => page.releases) ?? [];
+
+  // Reachable by URL on any project, so the screen itself checks.
+  if (!releasesOn || (project && !isDeveloper)) {
+    return <PreviewRouteUnavailable />;
+  }
 
   if (projectLoading && !project) {
     return (
@@ -101,13 +113,33 @@ const ProjectReleases: React.FC = () => {
             }
           />
         ) : (
-          <ol className="mx-auto max-w-3xl space-y-4">
-            {releases.map((release) => (
-              <li key={release.id}>
-                <ReleaseCard release={release} />
-              </li>
-            ))}
-          </ol>
+          <div className="mx-auto max-w-3xl space-y-4">
+            <ol className="space-y-4">
+              {releases.map((release) => (
+                <li key={release.id}>
+                  <ReleaseCard
+                    release={release}
+                    actions={
+                      canMark ? <UndoReleaseButton release={release} projectId={projectId} /> : null
+                    }
+                  />
+                </li>
+              ))}
+            </ol>
+            {releasesQuery.hasNextPage && (
+              <button
+                type="button"
+                onClick={() => void releasesQuery.fetchNextPage()}
+                disabled={releasesQuery.isFetchingNextPage}
+                className="flow-focus w-full rounded-md py-2 text-flow-meta font-medium hover:bg-[var(--flow-hover)] disabled:opacity-50"
+                style={{ border: '1px solid var(--flow-border)', color: 'var(--flow-text-muted)' }}
+              >
+                {releasesQuery.isFetchingNextPage
+                  ? t('flowCommon.loading')
+                  : t('flow.releases.showOlder')}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <MarkReleasedDialog
@@ -221,6 +253,41 @@ export const ReleaseCard = ({
         </ul>
       )}
     </article>
+  );
+};
+
+/** Undo a release, after a confirmation: its tasks can ship again. */
+const UndoReleaseButton = ({
+  release,
+  projectId,
+}: {
+  release: ProjectRelease;
+  projectId: string;
+}): React.JSX.Element => {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const undo = useDeleteRelease(projectId);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="flow-focus inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-flow-meta hover:bg-[var(--flow-hover)]"
+        style={{ color: 'var(--flow-text-muted)' }}
+      >
+        <Undo2 size={11} aria-hidden="true" />
+        {t('flow.releases.undo')}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('flow.releases.undoTitle', { version: release.version })}
+        description={t('flow.releases.undoBody')}
+        confirmLabel={t('flow.releases.undo')}
+        pending={undo.isPending}
+        onConfirm={() => undo.mutate(String(release.id), { onSuccess: () => setConfirming(false) })}
+      />
+    </>
   );
 };
 

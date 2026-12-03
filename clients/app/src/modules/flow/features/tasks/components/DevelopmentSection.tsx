@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { useTaskLinks } from '../useTaskLinks';
 import { useTaskPullRequests, type TaskPullRequest } from '../useTaskPullRequests';
 import ChecksDot from '../../../shared/components/ChecksDot';
+import ReleasedBadge from '../../../shared/components/ReleasedBadge';
 import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
 
@@ -40,6 +41,7 @@ const DevelopmentSection = ({
   typeLabel,
   branchName,
   points,
+  released,
 }: {
   taskId: string;
   /** The task's type, translated. */
@@ -48,6 +50,8 @@ const DevelopmentSection = ({
   branchName?: string;
   /** The task's story points as the project's scale shows them. */
   points?: string;
+  /** The release that shipped the task (T-378), when one has. */
+  released?: { version?: string; at?: string; asVersion?: boolean };
 }): React.JSX.Element => {
   const { t } = useTranslation();
   const { data: links = [] } = useTaskLinks(taskId);
@@ -79,6 +83,11 @@ const DevelopmentSection = ({
         >
           {t('flowCommon.comingSoon')}
         </span>
+        <ReleasedBadge
+          version={released?.version}
+          releasedAt={released?.at}
+          asVersion={released?.asVersion}
+        />
       </div>
       {latestPreview && (
         <a

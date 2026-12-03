@@ -135,8 +135,12 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
   const canAdminister = useCanAdministerProject(projectId);
   const showPreviewRoutes = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
   const isDeveloper = useIsDeveloperProject(projectId);
+  const releasesOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_RELEASES);
   const visibleViews = VIEWS.filter(
-    (v) => (!v.previewOnly || showPreviewRoutes) && (!v.developerOnly || isDeveloper)
+    (v) =>
+      (!v.previewOnly || showPreviewRoutes) &&
+      (!v.developerOnly || isDeveloper) &&
+      (v.key !== 'releases' || releasesOn)
   );
 
   return (

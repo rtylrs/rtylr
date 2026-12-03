@@ -16,12 +16,14 @@ import (
 func applyGitHubCodeEffect(ctx context.Context, tx *sql.Tx, e domain.GitHubWebhookEffect) error {
 	for _, pr := range e.PullRequests {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO flow_github_pull_requests
-  (business_id, repository_id, repo_full_name, number, title, state, head_sha, head_ref, html_url)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (business_id, repository_id, repo_full_name, number, title, state, head_sha, head_ref, html_url, merged_at, merge_commit_sha)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE repo_full_name = VALUES(repo_full_name), title = VALUES(title), state = VALUES(state),
   head_sha = IF(VALUES(head_sha) = '', head_sha, VALUES(head_sha)), head_ref = VALUES(head_ref),
-  html_url = VALUES(html_url)`,
-			e.BusinessID, pr.RepositoryID, pr.RepoFullName, pr.Number, pr.Title, pr.State, pr.HeadSHA, pr.HeadRef, pr.HTMLURL); err != nil {
+  html_url = VALUES(html_url), merged_at = COALESCE(VALUES(merged_at), merged_at),
+  merge_commit_sha = IF(VALUES(merge_commit_sha) = '', merge_commit_sha, VALUES(merge_commit_sha))`,
+			e.BusinessID, pr.RepositoryID, pr.RepoFullName, pr.Number, pr.Title, pr.State, pr.HeadSHA, pr.HeadRef, pr.HTMLURL,
+			pr.MergedAt, pr.MergeCommitSHA); err != nil {
 			return err
 		}
 		// The link's state was read once when it was pasted; keep it current.

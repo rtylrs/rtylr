@@ -66,12 +66,16 @@ then:
   previews.
 - A production deployment that succeeds, and a published `release` (not a
   draft or pre-release), add a release to every project that picked the
-  repository (`flow_releases`, `flow_release_tasks`). It holds the project's
-  tasks linked to a merged pull request of that repository that no release
-  has shipped yet; a deploy or tag with nothing new adds nothing. A deploy is
-  named after its ref when that is a version (v1.4), else its short commit.
-  Tasks show "Released in v1.4" and the project's Releases view lists them.
-  Members can also "Mark released" by hand.
+  repository (`flow_releases`, `flow_release_tasks`), while the
+  `app.flow.releases` flag is on for the business. It holds the project's
+  unreleased tasks linked to a pull request that the deploy or tag really
+  contains: merged before the deploy started (or the release was published),
+  and with its merge commit an ancestor of the deployed commit or the tag,
+  checked through GitHub's compare API (Contents: Read). A PR GitHub cannot
+  confirm waits for the next deploy. A deploy or tag with nothing new adds
+  nothing, a redelivery never appends to an existing release, and a release
+  can be undone. A deploy is named after its ref when that is a version
+  (v1.4), else its short commit.
 
 A task's PR link (`flow_task_links`, kind `github_pr`, ref `owner/repo#123`)
 joins to the stored pull request. Tasks show the worst state of their open

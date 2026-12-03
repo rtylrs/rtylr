@@ -168,4 +168,14 @@ interface ProjectService {
   createProjectRelease(
     ...CreateProjectReleaseRequest,
   ): CreateProjectReleaseResponse;
+
+  /**
+   * deleteProjectRelease undoes a release (T-378): its tasks are unreleased
+   * and can ship in a later one. Project members may call it.
+   */
+  @delete
+  @route("/projects/releases/{id}")
+  deleteProjectRelease(
+    ...DeleteProjectReleaseRequest,
+  ): DeleteProjectReleaseResponse;
 }

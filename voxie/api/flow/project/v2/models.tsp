@@ -772,6 +772,9 @@ model ProjectRelease {
   /** released_at is RFC 3339. */
   released_at: string;
 
+  /** named_after_version is true for v1.4 or 2.0.1, false for a commit or a date. */
+  named_after_version: boolean;
+
   tasks: ReleaseTask[];
 }
 
@@ -780,10 +783,20 @@ model ListProjectReleasesRequest {
   @minValueExclusive(0)
   @encode(string)
   id: int64;
+
+  /** The current result page. */
+  @query("page")
+  page: int32;
+
+  /** The maximum number of releases to return. */
+  @query("limit")
+  limit: int32;
 }
 
 model ListProjectReleasesResponse {
   releases: ProjectRelease[];
+
+  pagination: PaginationResponse;
 }
 
 model CreateProjectReleaseRequest {
@@ -796,10 +809,22 @@ model CreateProjectReleaseRequest {
   version: string;
 
   /** task_ids are the tasks that shipped; at most 500. */
+  @maxItems(500)
   @Onkt.encode("string")
   task_ids: int64[];
 }
 
 model CreateProjectReleaseResponse {
   release: ProjectRelease;
+}
+
+model DeleteProjectReleaseRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model DeleteProjectReleaseResponse {
+  message: string;
 }

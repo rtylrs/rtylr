@@ -1964,6 +1964,11 @@
     "taskCount_few": "{{count}} مهام",
     "taskCount_many": "{{count}} مهمة",
     "taskCount_other": "{{count}} مهمة",
-    "openRelease": "فتح"
+    "openRelease": "فتح",
+    "showOlder": "عرض الإصدارات الأقدم",
+    "undo": "التراجع عن الإصدار",
+    "undoTitle": "التراجع عن {{version}}؟",
+    "undoBody": "تعود مهامه غير صادرة ويمكن أن تصدر في إصدار لاحق. لا يتغير شيء على GitHub.",
+    "tooMany": "يمكن أن يضم الإصدار {{count}} مهمة على الأكثر."
   }
 }

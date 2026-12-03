@@ -191,6 +191,8 @@ export interface Task {
   /** The release that shipped the task and when (T-378). */
   releasedVersion?: string;
   releasedAt?: string;
+  /** True when the release is named after a version (v1.4), not a commit. */
+  releasedAsVersion?: boolean;
   /** How many open tasks block this one; 0 when it is free to start. */
   blockerCount?: number;
   archived?: boolean;

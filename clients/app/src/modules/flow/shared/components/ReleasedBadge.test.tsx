@@ -1,30 +1,37 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initTestI18n } from '../testing/i18n';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: Record<string, string>) =>
-      `${key}|${opts?.version ?? opts?.date ?? ''}`,
-    i18n: { language: 'en-US' },
-  }),
+const flags = vi.hoisted(() => ({ releases: true }));
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: (key: string) => (key === 'app.flow.releases' ? flags.releases : false),
 }));
 
 import ReleasedBadge from './ReleasedBadge';
 
+beforeEach(async () => {
+  await initTestI18n();
+  flags.releases = true;
+});
+
 describe('ReleasedBadge (T-378)', () => {
-  it('names a version release', () => {
-    render(<ReleasedBadge version="v1.4" releasedAt="2026-11-14T09:00:00Z" />);
-    expect(screen.getByText('flow.releases.badgeVersion|v1.4')).toBeInTheDocument();
+  it('names a release the server calls a version', () => {
+    render(<ReleasedBadge version="v1.4" releasedAt="2026-11-14T09:00:00Z" asVersion />);
+    expect(screen.getByText('Released in v1.4')).toBeInTheDocument();
   });
 
-  it('shows the date for a release named after a commit', () => {
-    render(<ReleasedBadge version="abcdef1" releasedAt="2026-11-14T09:00:00Z" />);
-    expect(screen.getByText('flow.releases.badgeLive|Nov 14')).toBeInTheDocument();
+  it('shows the date for a commit name, even one that starts with a digit', () => {
+    render(<ReleasedBadge version="3f9c2a1" releasedAt="2026-11-14T09:00:00Z" asVersion={false} />);
+    expect(screen.getByText('Live Nov 14')).toBeInTheDocument();
   });
 
-  it('shows nothing before a release', () => {
-    const { container } = render(<ReleasedBadge />);
+  it('shows nothing before a release or with app.flow.releases off', () => {
+    const { container, rerender } = render(<ReleasedBadge />);
+    expect(container).toBeEmptyDOMElement();
+    flags.releases = false;
+    rerender(<ReleasedBadge version="v1.4" asVersion />);
     expect(container).toBeEmptyDOMElement();
   });
 });
