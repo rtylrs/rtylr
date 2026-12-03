@@ -580,7 +580,9 @@
       "emptyList": "No labels yet. Create one above.",
       "deleteLabel": "Delete label",
       "deleteConfirmPrefix": "Delete",
-      "deleteConfirmSuffix": "? It is removed from every task it is attached to."
+      "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
+      "editLabel": "Edit label",
+      "editNamed": "Edit {{name}}"
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",
@@ -1189,7 +1191,8 @@
       "fields": "Fields",
       "integrations": "Integrations",
       "danger": "Danger zone",
-      "templates": "Templates"
+      "templates": "Templates",
+      "labels": "Labels"
     },
     "transferConfirmHint": "Ownership will transfer immediately. Click Confirm to proceed.",
     "transferCta": "Transfer",
@@ -1248,7 +1251,8 @@
       "fibonacci": "Fibonacci (1, 2, 3, 5, 8, 13)",
       "linear": "Linear (1 to 10)",
       "tshirt": "T-shirt (XS to XL)"
-    }
+    },
+    "labelsShared": "Labels are shared by every project in your business, so changes here show up on all of them."
   },
   "bulkEdit": {
     "clearSelectionLabel": "Clear selection",
@@ -1386,7 +1390,12 @@
   },
   "projectNotFound": "Project not found. The link may be old, or it may have been deleted.",
   "labels": {
-    "removeLabel": "Remove {{name}}"
+    "removeLabel": "Remove {{name}}",
+    "searchOrCreate": "Search or create a label",
+    "createNamed": "Create “{{name}}”",
+    "emptyHint": "No labels yet. Type a name to create one.",
+    "noMatches": "No matching labels",
+    "newLabelColor": "Color for the new label"
   },
   "previewRoute": {
     "title": "Preview route unavailable",

@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(),
   currentProjectId: undefined as string | undefined,
-  labels: [] as Array<{ id: number; name: string }>,
+  labels: [] as Array<{ id: number; name: string; color?: string }>,
+  createLabel: vi.fn(),
   statuses: [] as ApiStatus[],
   milestones: [] as Array<{ id: string; name: string }>,
   cycles: [] as Array<{ id: string; name: string; status: string }>,
@@ -39,7 +40,10 @@ vi.mock('../../features/projects/useProjects', () => ({
 vi.mock('../../features/tasks/useTasks', () => ({
   useCreateTask: () => ({ mutateAsync: mocks.create, isPending: false }),
 }));
-vi.mock('../../features/tasks/useLabels', () => ({ useLabels: () => ({ data: mocks.labels }) }));
+vi.mock('../../features/tasks/useLabels', () => ({
+  useLabels: () => ({ data: mocks.labels }),
+  useCreateLabel: () => ({ mutate: mocks.createLabel, isPending: false }),
+}));
 vi.mock('../../features/milestones/useMilestones', () => ({
   useMilestones: (projectId: string) => ({ data: projectId ? mocks.milestones : undefined }),
 }));
@@ -163,7 +167,7 @@ describe('Quick task creation in Portal', () => {
       { id: 2, name: 'Feature' },
     ];
     render(<QuickCreate />);
-    expect(screen.getByRole('combobox', { name: 'Labels' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: '+ Add label' })).toBeInTheDocument();
     fillTitle();
     create();
     await waitFor(() =>
@@ -175,13 +179,55 @@ describe('Quick task creation in Portal', () => {
     mocks.labels = [{ id: 8, name: 'Feature' }];
     render(<QuickCreate />);
     fillTitle();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Labels' }), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Feature' }));
     create();
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: '12', labels: ['8'] })
       )
     );
+  });
+  it('creates a label typed into the picker and selects it', async () => {
+    mocks.labels = [{ id: 8, name: 'Feature', color: '#3b82f6' }];
+    mocks.createLabel.mockImplementation(
+      (_data: unknown, opts: { onSuccess: (res: { label: { id: number } }) => void }) =>
+        opts.onSuccess({ label: { id: 42 } })
+    );
+    render(<QuickCreate />);
+    fillTitle();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
+    fireEvent.change(search, { target: { value: '  Urgent ' } });
+    expect(screen.getByRole('button', { name: /Create “Urgent”/ })).toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(mocks.createLabel).toHaveBeenCalledWith(
+      { name: 'Urgent', color: expect.stringMatching(/^#/) },
+      expect.anything()
+    );
+    create();
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ labels: ['42'] }))
+    );
+  });
+  it('selects an existing label on Enter instead of creating a duplicate', () => {
+    mocks.labels = [{ id: 8, name: 'Feature', color: '#3b82f6' }];
+    render(<QuickCreate />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
+    fireEvent.change(search, { target: { value: 'feature' } });
+    expect(screen.queryByRole('button', { name: /Create “/ })).toBeNull();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(mocks.createLabel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Remove Feature' })).toBeInTheDocument();
+  });
+  it('closes only the label picker on Escape, not the New task dialog', () => {
+    render(<QuickCreate />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Search or create a label' })).toBeNull();
+    expect(useFlowStore.getState().quickCreateOpen).toBe(true);
   });
   it('keeps an in-progress draft when the project list refreshes', () => {
     render(<QuickCreate />);

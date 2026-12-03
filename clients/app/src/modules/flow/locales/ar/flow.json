@@ -616,7 +616,9 @@
       "emptyList": "لا توجد تصنيفات بعد. أنشئ واحدًا أعلاه.",
       "deleteLabel": "حذف التصنيف",
       "deleteConfirmPrefix": "هل تريد حذف",
-      "deleteConfirmSuffix": "؟ ستتم إزالته من كل مهمة مرتبط بها."
+      "deleteConfirmSuffix": "؟ ستتم إزالته من كل مهمة مرتبط بها.",
+      "editLabel": "تعديل التصنيف",
+      "editNamed": "تعديل {{name}}"
     },
     "chooseColorLabel": "اختيار اللون {{color}}",
     "deleteLabelLabel": "حذف التسمية",
@@ -1273,7 +1275,8 @@
       "fields": "الحقول",
       "integrations": "التكاملات",
       "danger": "منطقة الخطر",
-      "templates": "القوالب"
+      "templates": "القوالب",
+      "labels": "التصنيفات"
     },
     "transferConfirmHint": "سيتم نقل الملكية فورًا. اضغط تأكيد للمتابعة.",
     "transferCta": "نقل",
@@ -1336,7 +1339,8 @@
       "fibonacci": "فيبوناتشي (1، 2، 3، 5، 8، 13)",
       "linear": "خطي (1 إلى 10)",
       "tshirt": "مقاسات (XS إلى XL)"
-    }
+    },
+    "labelsShared": "التصنيفات مشتركة بين جميع مشاريع نشاطك التجاري، لذا تظهر التغييرات هنا في كل المشاريع."
   },
   "bulkEdit": {
     "clearSelectionLabel": "إلغاء التحديد",
@@ -1494,7 +1498,12 @@
   },
   "projectNotFound": "المشروع غير موجود. قد يكون الرابط قديماً، أو ربما حُذف.",
   "labels": {
-    "removeLabel": "إزالة {{name}}"
+    "removeLabel": "إزالة {{name}}",
+    "searchOrCreate": "ابحث عن تسمية أو أنشئ واحدة",
+    "createNamed": "إنشاء «{{name}}»",
+    "emptyHint": "لا توجد تسميات بعد. اكتب اسمًا لإنشاء واحدة.",
+    "noMatches": "لا توجد تسميات مطابقة",
+    "newLabelColor": "لون التسمية الجديدة"
   },
   "previewRoute": {
     "title": "مسار المعاينة غير متاح",
