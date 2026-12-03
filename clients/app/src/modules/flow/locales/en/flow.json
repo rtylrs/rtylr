@@ -1782,5 +1782,30 @@
     "undoTitle": "Undo {{version}}?",
     "undoBody": "Its tasks go back to unreleased and can ship in a later release. Nothing on GitHub changes.",
     "tooMany": "A release can list at most {{count}} tasks."
+  },
+  "changelog": {
+    "title": "Changelog for {{version}}",
+    "description": "Written from the release's tasks. Edit it, then copy, download or save it.",
+    "language": "Language",
+    "regenerate": "Regenerate",
+    "internalOnlyHeading": "Internal only (left out of the client version)",
+    "client": "Client",
+    "internal": "Internal",
+    "copy": "Copy",
+    "download": "Download .md",
+    "copied": "Changelog copied",
+    "generate": "Generate changelog",
+    "open": "Changelog",
+    "nothing": "No changes to list.",
+    "count": "{{used}} / {{max}} characters",
+    "tooLong": "Over {{max}} characters. Shorten it to save.",
+    "replaceBody": "Your edits will be replaced by text written from the tasks.",
+    "replace": "Replace",
+    "keepEditing": "Keep editing",
+    "section": {
+      "new": "New",
+      "improved": "Improved",
+      "fixed": "Fixed"
+    }
   }
 }

@@ -238,6 +238,9 @@
     "created": "تم تسجيل الإصدار {{version}}",
     "createFailed": "تعذّر تحديد المهام كصادرة",
     "deleted": "تم التراجع عن الإصدار",
-    "deleteFailed": "تعذّر التراجع عن الإصدار"
+    "deleteFailed": "تعذّر التراجع عن الإصدار",
+    "changelogSaved": "تم حفظ سجل التغييرات",
+    "changelogSaveFailed": "تعذّر حفظ سجل التغييرات",
+    "internalFailed": "تعذّر تحديث المهمة"
   }
 }

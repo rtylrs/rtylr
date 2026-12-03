@@ -11,10 +11,20 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
 }));
-const state = vi.hoisted(() => ({ releasesOn: true, developer: true, canEdit: true }));
+const state = vi.hoisted(() => ({
+  releasesOn: true,
+  changelogOn: true,
+  developer: true,
+  canEdit: true,
+}));
 vi.mock('@voxire/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/config')>()),
-  useFeatureFlag: (key: string) => (key === 'app.flow.releases' ? state.releasesOn : false),
+  useFeatureFlag: (key: string) =>
+    key === 'app.flow.releases'
+      ? state.releasesOn
+      : key === 'app.flow.changelog'
+        ? state.changelogOn
+        : false,
 }));
 vi.mock('../projects-v2/useDeveloperMode', () => ({
   useIsDeveloperProject: () => state.developer,
@@ -56,6 +66,9 @@ vi.mock('./useReleases', () => ({
   }),
   useCreateRelease: () => ({ mutate: createRelease, isPending: false }),
   useDeleteRelease: () => ({ mutate: deleteRelease, isPending: false }),
+  useReleaseChangelog: () => ({ data: undefined, isError: false }),
+  useSaveChangelog: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetReleaseTaskInternal: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import ProjectReleases from './ProjectReleases';
@@ -85,7 +98,7 @@ const shipped: ProjectRelease = {
 beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18n();
-  Object.assign(state, { releasesOn: true, developer: true, canEdit: true });
+  Object.assign(state, { releasesOn: true, changelogOn: true, developer: true, canEdit: true });
   releases.data = [];
   releases.hasNextPage = false;
   tasks.data = [];
@@ -152,6 +165,28 @@ describe('ProjectReleases (T-378)', () => {
     render(<ProjectReleases />);
     expect(screen.queryByRole('button', { name: 'Mark released' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Undo release' })).toBeNull();
+  });
+
+  it('offers the changelog behind app.flow.changelog, and to viewers only once saved', () => {
+    releases.data = [shipped];
+    const { unmount } = render(<ProjectReleases />);
+    const card = () => screen.getByRole('article', { name: 'v1.4' });
+    expect(within(card()).getByRole('button', { name: 'Generate changelog' })).toBeInTheDocument();
+    unmount();
+
+    state.changelogOn = false;
+    const off = render(<ProjectReleases />);
+    expect(within(card()).queryByRole('button', { name: /changelog/i })).toBeNull();
+    off.unmount();
+
+    // A viewer has nothing to open until a member saves one.
+    Object.assign(state, { changelogOn: true, canEdit: false });
+    const viewer = render(<ProjectReleases />);
+    expect(within(card()).queryByRole('button', { name: /changelog/i })).toBeNull();
+    viewer.unmount();
+    releases.data = [{ ...shipped, changelogUpdatedAt: '2026-12-01T10:00:00Z' }];
+    render(<ProjectReleases />);
+    expect(within(card()).getByRole('button', { name: 'Changelog' })).toBeInTheDocument();
   });
 
   it('is unavailable with the flag off or on a project without developer features', () => {
