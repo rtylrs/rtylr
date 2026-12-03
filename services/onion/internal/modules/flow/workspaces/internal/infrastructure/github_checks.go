@@ -46,7 +46,7 @@ ON DUPLICATE KEY UPDATE name = VALUES(name),
 			return err
 		}
 	}
-	return nil
+	return applyGitHubDeployments(ctx, tx, e)
 }
 
 func pullRequestRef(fullName string, number int64) string {
@@ -76,6 +76,24 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 			refs[pullRequestRef(name, number)] = true
 		}
 		_ = rows.Close()
+	}
+	for _, d := range e.Deployments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, d.RepositoryID, d.PRNumber, d.SHA)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
+	}
+	for _, c := range e.DeletedComments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, c.RepositoryID, c.PRNumber, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
 	}
 	if len(refs) == 0 {
 		return nil, nil
@@ -204,8 +222,9 @@ func shaKeysOf(prs []linkedPR) []shaKey {
 	return keys
 }
 
-// ListTaskPullRequests returns the task's linked PRs with their checks.
-func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64) ([]domain.TaskPullRequest, error) {
+// ListTaskPullRequests returns the task's linked PRs with their checks, and
+// their previews when withPreviews (app.flow.previews) is set.
+func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64, withPreviews bool) ([]domain.TaskPullRequest, error) {
 	prs, err := r.readLinkedPullRequests(ctx, businessID, []int64{taskID})
 	if err != nil {
 		return nil, err
@@ -213,6 +232,12 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 	checks, err := r.readChecks(ctx, businessID, shaKeysOf(prs))
 	if err != nil {
 		return nil, err
+	}
+	previews := map[string][]domain.GitHubPreview{}
+	if withPreviews {
+		if previews, err = r.readPreviews(ctx, businessID, prs); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]domain.TaskPullRequest, 0, len(prs))
 	for _, p := range prs {
@@ -223,6 +248,7 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 		if p.known {
 			pr.Checks = checks[shaKey{p.repositoryID, p.headSHA}]
 			pr.ChecksState = domain.ChecksState(pr.Checks)
+			pr.Previews = previews[p.ref]
 		}
 		out = append(out, pr)
 	}

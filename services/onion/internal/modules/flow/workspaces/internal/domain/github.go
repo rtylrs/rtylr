@@ -138,4 +138,9 @@ type GitHubWebhookEffect struct {
 	// deliveries (T-376).
 	PullRequests []GitHubPullRequestUpdate
 	Checks       []GitHubCheckUpdate
+	// Deployments come from deployment, deployment_status and bot
+	// issue_comment deliveries (T-377).
+	Deployments []GitHubDeploymentUpdate
+	// DeletedComments are bot comments whose previews go with them.
+	DeletedComments []GitHubCommentDeletion
 }
