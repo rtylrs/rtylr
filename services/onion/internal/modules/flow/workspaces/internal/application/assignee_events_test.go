@@ -75,6 +75,13 @@ type wsClient struct {
 // `user:<userID>`, ready to record.
 func dialUser(ctx context.Context, t *testing.T, userID int64) *wsClient {
 	t.Helper()
+	return dialTopic(ctx, t, userID, fmt.Sprintf("user:%d", userID))
+}
+
+// dialTopic connects a client for userID and leaves it subscribed to topic,
+// ready to record. The hub's rule decides whether the topic is allowed.
+func dialTopic(ctx context.Context, t *testing.T, userID int64, topic string) *wsClient {
+	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wsbus.Default().ServeWS(w, r, userID)
@@ -98,7 +105,7 @@ func dialUser(ctx context.Context, t *testing.T, userID int64) *wsClient {
 		conn:   conn,
 		frames: make(chan wsFrame, 64),
 		userID: userID,
-		topic:  fmt.Sprintf("user:%d", userID),
+		topic:  topic,
 	}
 	go c.pump(ctx)
 	c.subscribe(ctx)

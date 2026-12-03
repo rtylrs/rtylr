@@ -206,6 +206,9 @@
     "created": "Released {{version}}",
     "createFailed": "Could not mark the tasks released",
     "deleted": "Release undone",
-    "deleteFailed": "Could not undo the release"
+    "deleteFailed": "Could not undo the release",
+    "changelogSaved": "Changelog saved",
+    "changelogSaveFailed": "Could not save the changelog",
+    "internalFailed": "Could not update the task"
   }
 }

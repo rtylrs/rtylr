@@ -1820,5 +1820,30 @@
     "undoTitle": "Annuler {{version}} ?",
     "undoBody": "Ses tâches redeviennent non livrées et pourront partir dans une version suivante. Rien ne change sur GitHub.",
     "tooMany": "Une version peut lister au plus {{count}} tâches."
+  },
+  "changelog": {
+    "title": "Notes de version {{version}}",
+    "description": "Rédigées à partir des tâches de la version. Modifiez-les, puis copiez, téléchargez ou enregistrez-les.",
+    "language": "Langue",
+    "regenerate": "Régénérer",
+    "internalOnlyHeading": "Interne uniquement (exclu de la version client)",
+    "client": "Version client",
+    "internal": "Version interne",
+    "copy": "Copier",
+    "download": "Télécharger le .md",
+    "copied": "Notes de version copiées",
+    "generate": "Générer les notes de version",
+    "open": "Notes de version",
+    "nothing": "Aucun changement à lister.",
+    "count": "{{used}} / {{max}} caractères",
+    "tooLong": "Plus de {{max}} caractères. Raccourcissez-le pour l'enregistrer.",
+    "replaceBody": "Vos modifications seront remplacées par un texte rédigé à partir des tâches.",
+    "replace": "Remplacer",
+    "keepEditing": "Continuer la modification",
+    "section": {
+      "new": "Nouveautés",
+      "improved": "Améliorations",
+      "fixed": "Corrections"
+    }
   }
 }

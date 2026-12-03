@@ -750,6 +750,9 @@ model ReleaseTask {
   /** task_type is task, bug, feature, chore, spike or epic. */
   task_type: string;
 
+  /** internal_only leaves the task out of the client changelog (T-382). */
+  internal_only: boolean;
+
   pull_requests: ReleasePullRequest[];
 }
 
@@ -776,6 +779,9 @@ model ProjectRelease {
   named_after_version: boolean;
 
   tasks: ReleaseTask[];
+
+  /** changelog_updated_at is when a changelog was last saved (T-382), RFC 3339, absent until then. The texts come from getReleaseChangelog. */
+  changelog_updated_at?: string;
 }
 
 model ListProjectReleasesRequest {
@@ -826,5 +832,67 @@ model DeleteProjectReleaseRequest {
 }
 
 model DeleteProjectReleaseResponse {
+  message: string;
+}
+
+model GetReleaseChangelogRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model GetReleaseChangelogResponse {
+  /** changelog_internal is the saved internal changelog (Markdown); empty below project member. */
+  changelog_internal: string;
+
+  /** changelog_client is the saved client changelog (Markdown). */
+  changelog_client: string;
+
+  /** language is en or ar. */
+  language: string;
+
+  /** internal_visible says whether the caller may read the internal changelog. */
+  internal_visible: boolean;
+
+  /** updated_at is RFC 3339, absent until saved. */
+  updated_at?: string;
+}
+
+model SaveReleaseChangelogRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** changelog_internal is Markdown, at most 20000 characters. */
+  changelog_internal: string;
+
+  /** changelog_client is Markdown, at most 20000 characters. */
+  changelog_client: string;
+
+  /** language is en or ar. */
+  @Onkt.required
+  language: string;
+}
+
+model SaveReleaseChangelogResponse {
+  message: string;
+}
+
+model SetReleaseTaskInternalRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+
+  internal_only: boolean;
+}
+
+model SetReleaseTaskInternalResponse {
   message: string;
 }
