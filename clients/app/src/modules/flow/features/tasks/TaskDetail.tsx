@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { motion } from 'motion/react';
@@ -52,7 +52,7 @@ import { useMilestones } from '../milestones/useMilestones';
 import { apiTaskToTask } from '../../shared/lib/taskMapper';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import { useLabels, useSetTaskLabels } from './useLabels';
-import { LabelPicker } from '../../shared/components/LabelPicker';
+import LabelPicker from '../../shared/components/LabelPicker';
 import { useCreateStatus, useProjectStatuses, useSetTaskStatus } from '../projects/useStatuses';
 import { displayStatusName, insertionPlan, sortStatuses } from '../projects/statusUtils';
 import NewStatusDialog from '../projects/components/NewStatusDialog';
@@ -201,8 +201,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const members = useFlowStore((state) => state.members);
   const projects = useFlowStore((state) => state.projects);
 
-  const [labelPickerOpen, setLabelPickerOpen] = useState(false);
-  const closeLabelPicker = useCallback(() => setLabelPickerOpen(false), []);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -451,7 +449,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       ? current.filter((id) => id !== labelId)
       : [...current, labelId];
     setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: next });
-    setLabelPickerOpen(false);
   };
 
   return (
@@ -1157,17 +1154,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         </DetailField>
 
         <DetailField icon={Tag} label={t('flow.taskDetail.labels')}>
-          <div className="flex flex-wrap gap-1 relative">
-            {taskLabels.length === 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addLabel')}
-              </button>
-            )}
+          <div className="flex flex-wrap gap-1">
             {taskLabels.map((l) => (
               <LabelChip
                 key={l.id}
@@ -1176,21 +1163,24 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 onRemove={canEdit ? () => handleToggleLabel(l.id) : undefined}
               />
             ))}
-            {taskLabels.length > 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addShort')}
-              </button>
-            )}
-            {labelPickerOpen && (
+            {canEdit && (
               <LabelPicker
                 selectedIds={taskLabelIds}
-                onToggle={(id) => handleToggleLabel(Number(id))}
-                onClose={closeLabelPicker}
+                onChange={(ids) =>
+                  setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: ids.map(Number) })
+                }
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t('flow.labels.editTaskLabels')}
+                    className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
+                    style={{ color: 'var(--flow-text-dim)' }}
+                  >
+                    {taskLabels.length === 0
+                      ? t('flow.taskDetail.addLabel')
+                      : t('flow.taskDetail.addShort')}
+                  </button>
+                }
               />
             )}
           </div>

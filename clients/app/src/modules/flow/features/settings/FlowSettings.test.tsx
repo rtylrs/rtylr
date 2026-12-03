@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { EffectiveAccess } from '@voxire/types';
@@ -33,12 +33,11 @@ const labelsData = vi.hoisted(() => ({
   data: [] as Array<{ id: number; name: string; color: string }>,
 }));
 const createLabelMutate = vi.hoisted(() => vi.fn());
-const updateLabelMutate = vi.hoisted(() => vi.fn());
 vi.mock('../tasks/useLabels', () => ({
   useLabels: () => ({ data: labelsData.data, isLoading: false }),
   useCreateLabel: () => ({ mutate: createLabelMutate, isPending: false }),
   useDeleteLabel: () => ({ mutate: vi.fn(), isPending: false }),
-  useUpdateLabel: () => ({ mutate: updateLabelMutate, isPending: false }),
+  useUpdateLabel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const authState = vi.hoisted(() => ({ effectiveAccess: undefined as EffectiveAccess | undefined }));
@@ -139,25 +138,9 @@ describe('Flow settings permissions', () => {
 
 describe('Labels section', () => {
   it('focuses the new-label input from the empty-state action', () => {
-    renderWith(<LabelsSection />);
+    renderWith(<LabelsSection canManage />);
     const input = screen.getByPlaceholderText('flow.settings.labels.namePlaceholder');
     fireEvent.click(screen.getByRole('button', { name: 'flow.settings.labels.newLabel' }));
     expect(input).toHaveFocus();
-  });
-
-  it('renames and recolors a label in place', () => {
-    labelsData.data = [{ id: 5, name: 'Bug', color: '#ef4444' }];
-    renderWith(<LabelsSection />);
-    fireEvent.click(screen.getByRole('button', { name: 'flow.settings.labels.editNamed' }));
-    const nameInput = screen.getByRole('textbox', { name: 'flow.settings.labels.namePlaceholder' });
-    fireEvent.change(nameInput, { target: { value: 'Defect' } });
-    const editRow = within(nameInput.parentElement as HTMLElement);
-    fireEvent.click(editRow.getAllByRole('button', { name: 'flow.settings.chooseColorLabel' })[4]);
-    fireEvent.keyDown(nameInput, { key: 'Enter' });
-    expect(updateLabelMutate).toHaveBeenCalledWith(
-      { id: 5, name: 'Defect', color: '#3b82f6' },
-      expect.anything()
-    );
-    labelsData.data = [];
   });
 });

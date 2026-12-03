@@ -618,7 +618,8 @@
       "deleteConfirmPrefix": "هل تريد حذف",
       "deleteConfirmSuffix": "؟ ستتم إزالته من كل مهمة مرتبط بها.",
       "editLabel": "تعديل التصنيف",
-      "editNamed": "تعديل {{name}}"
+      "editNamed": "تعديل {{name}}",
+      "readOnlyReason": "يمكن فقط لمن يديرون فريق العمل، أو لمسؤولي هذا المشروع، تغيير التصنيفات."
     },
     "chooseColorLabel": "اختيار اللون {{color}}",
     "deleteLabelLabel": "حذف التسمية",
@@ -1503,7 +1504,10 @@
     "createNamed": "إنشاء «{{name}}»",
     "emptyHint": "لا توجد تسميات بعد. اكتب اسمًا لإنشاء واحدة.",
     "noMatches": "لا توجد تسميات مطابقة",
-    "newLabelColor": "لون التسمية الجديدة"
+    "newLabelColor": "لون التسمية الجديدة",
+    "search": "ابحث في التسميات",
+    "duplicate": "توجد تسمية باسم «{{name}}» بالفعل.",
+    "editTaskLabels": "إضافة تسميات أو إزالتها"
   },
   "previewRoute": {
     "title": "مسار المعاينة غير متاح",

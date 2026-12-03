@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   currentProjectId: undefined as string | undefined,
   labels: [] as Array<{ id: number; name: string; color?: string }>,
-  createLabel: vi.fn(),
   statuses: [] as ApiStatus[],
   milestones: [] as Array<{ id: string; name: string }>,
   cycles: [] as Array<{ id: string; name: string; status: string }>,
@@ -42,7 +41,7 @@ vi.mock('../../features/tasks/useTasks', () => ({
 }));
 vi.mock('../../features/tasks/useLabels', () => ({
   useLabels: () => ({ data: mocks.labels }),
-  useCreateLabel: () => ({ mutate: mocks.createLabel, isPending: false }),
+  useCreateLabel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('../../features/milestones/useMilestones', () => ({
   useMilestones: (projectId: string) => ({ data: projectId ? mocks.milestones : undefined }),
@@ -108,6 +107,14 @@ beforeEach(async () => {
     projects: [],
   });
 });
+// Radix opens a dropdown on pointerdown, not click.
+function openLabelPicker() {
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Add or remove labels' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+}
+
 function fillTitle() {
   fireEvent.change(screen.getByPlaceholderText('Task name'), {
     target: { value: 'Ship the thing' },
@@ -167,67 +174,46 @@ describe('Quick task creation in Portal', () => {
       { id: 2, name: 'Feature' },
     ];
     render(<QuickCreate />);
-    expect(screen.getByRole('button', { name: '+ Add label' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add or remove labels' })).toBeInTheDocument();
     fillTitle();
     create();
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ labels: undefined }))
     );
   });
-  it('sends a selected label and the current project', async () => {
+  it('sends the labels ticked in the picker and the current project', async () => {
     mocks.currentProjectId = '12';
-    mocks.labels = [{ id: 8, name: 'Feature' }];
+    mocks.labels = [
+      { id: 8, name: 'Feature' },
+      { id: 9, name: 'Bug' },
+    ];
     render(<QuickCreate />);
     fillTitle();
-    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Feature' }));
-    create();
+    openLabelPicker();
+    // The shared LabelPicker stays open, so several labels go in one opening.
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Feature' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Bug' }));
+    // The open menu hides the rest of the dialog from the accessibility tree.
+    expect(
+      screen.getByRole('button', { name: 'Remove Feature', hidden: true })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create task', exact: true, hidden: true }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
-        expect.objectContaining({ projectId: '12', labels: ['8'] })
+        expect.objectContaining({ projectId: '12', labels: ['8', '9'] })
       )
     );
   });
-  it('creates a label typed into the picker and selects it', async () => {
-    mocks.labels = [{ id: 8, name: 'Feature', color: '#3b82f6' }];
-    mocks.createLabel.mockImplementation(
-      (_data: unknown, opts: { onSuccess: (res: { label: { id: number } }) => void }) =>
-        opts.onSuccess({ label: { id: 42 } })
-    );
+  it('closes only the label picker on Escape, not the New task dialog', async () => {
     render(<QuickCreate />);
-    fillTitle();
-    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
-    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
-    fireEvent.change(search, { target: { value: '  Urgent ' } });
-    expect(screen.getByRole('button', { name: /Create “Urgent”/ })).toBeInTheDocument();
-    fireEvent.keyDown(search, { key: 'Enter' });
-    expect(mocks.createLabel).toHaveBeenCalledWith(
-      { name: 'Urgent', color: expect.stringMatching(/^#/) },
-      expect.anything()
-    );
-    create();
-    await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ labels: ['42'] }))
-    );
-  });
-  it('selects an existing label on Enter instead of creating a duplicate', () => {
-    mocks.labels = [{ id: 8, name: 'Feature', color: '#3b82f6' }];
-    render(<QuickCreate />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
-    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
-    fireEvent.change(search, { target: { value: 'feature' } });
-    expect(screen.queryByRole('button', { name: /Create “/ })).toBeNull();
-    fireEvent.keyDown(search, { key: 'Enter' });
-    expect(mocks.createLabel).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Remove Feature' })).toBeInTheDocument();
-  });
-  it('closes only the label picker on Escape, not the New task dialog', () => {
-    render(<QuickCreate />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add label' }));
-    const search = screen.getByRole('textbox', { name: 'Search or create a label' });
+    openLabelPicker();
+    const search = await screen.findByRole('textbox', { name: 'Search labels' });
     fireEvent.keyDown(search, { key: 'Escape' });
-    expect(screen.queryByRole('textbox', { name: 'Search or create a label' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Search labels' })).toBeNull()
+    );
     expect(useFlowStore.getState().quickCreateOpen).toBe(true);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
   it('keeps an in-progress draft when the project list refreshes', () => {
     render(<QuickCreate />);

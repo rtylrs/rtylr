@@ -582,7 +582,8 @@
       "deleteConfirmPrefix": "Delete",
       "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
       "editLabel": "Edit label",
-      "editNamed": "Edit {{name}}"
+      "editNamed": "Edit {{name}}",
+      "readOnlyReason": "Only people who manage the Work team, or this project's admins, can change labels."
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",
@@ -1395,7 +1396,10 @@
     "createNamed": "Create “{{name}}”",
     "emptyHint": "No labels yet. Type a name to create one.",
     "noMatches": "No matching labels",
-    "newLabelColor": "Color for the new label"
+    "newLabelColor": "Color for the new label",
+    "search": "Search labels",
+    "duplicate": "A label named “{{name}}” already exists.",
+    "editTaskLabels": "Add or remove labels"
   },
   "previewRoute": {
     "title": "Preview route unavailable",

@@ -589,7 +589,8 @@
       "deleteConfirmPrefix": "Supprimer",
       "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée.",
       "editLabel": "Modifier l'étiquette",
-      "editNamed": "Modifier {{name}}"
+      "editNamed": "Modifier {{name}}",
+      "readOnlyReason": "Seules les personnes qui gèrent l'équipe Work, ou les administrateurs de ce projet, peuvent modifier les étiquettes."
     },
     "chooseColorLabel": "Choisir la couleur {{color}}",
     "deleteLabelLabel": "Supprimer l'étiquette",
@@ -1416,7 +1417,10 @@
     "createNamed": "Créer « {{name}} »",
     "emptyHint": "Aucune étiquette pour le moment. Tapez un nom pour en créer une.",
     "noMatches": "Aucune étiquette correspondante",
-    "newLabelColor": "Couleur de la nouvelle étiquette"
+    "newLabelColor": "Couleur de la nouvelle étiquette",
+    "search": "Rechercher des étiquettes",
+    "duplicate": "Une étiquette nommée « {{name}} » existe déjà.",
+    "editTaskLabels": "Ajouter ou retirer des étiquettes"
   },
   "previewRoute": {
     "title": "Route de prévisualisation indisponible",
