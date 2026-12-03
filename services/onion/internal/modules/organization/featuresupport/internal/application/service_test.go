@@ -135,3 +135,36 @@ func TestResolve_RuleByAttribute(t *testing.T) {
 		t.Errorf("rule should not match country=US, expected control a, got %q", vMiss)
 	}
 }
+
+func TestIsEnabledFor(t *testing.T) {
+	ctx := context.Background()
+	flag := domain.Flag{Key: "app.flow.previews", Enabled: false, RolloutPercentage: 0}
+	repo := &mockRepo{flags: []domain.Flag{flag}}
+	s := &Service{repo: repo}
+
+	if !s.IsEnabledFor(ctx, "app.flow.unknown", 5, 7, true) || s.IsEnabledFor(ctx, "app.flow.unknown", 5, 7, false) {
+		t.Fatal("a key with no row must return the default")
+	}
+	if s.IsEnabledFor(ctx, "app.flow.previews", 5, 7, true) {
+		t.Fatal("a switched-off flag must be off whatever the default")
+	}
+
+	// An admin targets one user: on for them only, even with the switch off.
+	repo.targets = map[int64][]domain.Target{7: {{FeatureKey: "app.flow.previews", OwnerID: 7, Enabled: true}}}
+	if !s.IsEnabledFor(ctx, "app.flow.previews", 5, 7, false) || s.IsEnabledFor(ctx, "app.flow.previews", 5, 8, false) {
+		t.Fatal("a per-user target must apply to that user only")
+	}
+
+	// A rule on business_id turns it on for one business, users and webhooks alike.
+	repo.flags = []domain.Flag{{Key: "app.flow.previews", Enabled: true, RolloutPercentage: 0}}
+	repo.rules = []domain.Rule{{
+		ID: 1, FeatureKey: "app.flow.previews", RolloutPercentage: 100, Enabled: true,
+		Conditions: []domain.Condition{{Attribute: "business_id", Operator: "eq", Value: "5"}},
+	}}
+	if !s.IsEnabledFor(ctx, "app.flow.previews", 5, 8, false) || !s.IsEnabledFor(ctx, "app.flow.previews", 5, 0, false) {
+		t.Fatal("a business rule must turn the flag on for that business")
+	}
+	if s.IsEnabledFor(ctx, "app.flow.previews", 6, 8, false) {
+		t.Fatal("a business rule must not reach another business")
+	}
+}

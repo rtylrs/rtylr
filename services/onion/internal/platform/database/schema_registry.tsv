@@ -9,6 +9,7 @@ shared/config.sql	internal/modules/organization/sql/schema/shared/config.sql
 shared/email_jobs.sql	internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
 shared/feature_support.sql	internal/modules/organization/sql/schema/shared/feature_support.sql
 shared/feature_support_desktop_mode_default.sql	internal/modules/organization/sql/schema/shared/feature_support_desktop_mode_default.sql
+shared/feature_flags_flow.sql	internal/modules/organization/sql/schema/shared/feature_flags_flow.sql
 shared/invite_tokens.sql	internal/modules/organization/sql/schema/shared/invite_tokens.sql
 shared/sessions.sql	internal/modules/organization/sql/schema/shared/sessions.sql
 shared/subscriptions.sql	internal/modules/organization/sql/schema/shared/subscriptions.sql
