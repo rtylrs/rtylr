@@ -51,6 +51,9 @@ type TaskPullRequest struct {
 	Known       bool
 	ChecksState string
 	Checks      []GitHubCheck
+	// Previews are the newest preview deployment per environment, newest
+	// first (T-377).
+	Previews []GitHubPreview
 }
 
 // Overall check states, worst first.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -55,6 +56,33 @@ type githubWebhookPayload struct {
 		DetailsURL string `json:"details_url"`
 		HTMLURL    string `json:"html_url"`
 	} `json:"check_run"`
+	Deployment *struct {
+		ID                    int64  `json:"id"`
+		SHA                   string `json:"sha"`
+		Ref                   string `json:"ref"`
+		Environment           string `json:"environment"`
+		ProductionEnvironment bool   `json:"production_environment"`
+	} `json:"deployment"`
+	DeploymentStatus *struct {
+		State          string `json:"state"`
+		EnvironmentURL string `json:"environment_url"`
+		TargetURL      string `json:"target_url"`
+		LogURL         string `json:"log_url"`
+	} `json:"deployment_status"`
+	Issue *struct {
+		Number      int64 `json:"number"`
+		PullRequest *struct {
+			URL string `json:"url"`
+		} `json:"pull_request"`
+	} `json:"issue"`
+	Comment *struct {
+		ID   int64  `json:"id"`
+		Body string `json:"body"`
+		User struct {
+			Login string `json:"login"`
+			Type  string `json:"type"`
+		} `json:"user"`
+	} `json:"comment"`
 	// Commit status fields (the "status" event) sit at the top level.
 	SHA       string `json:"sha"`
 	Context   string `json:"context"`
@@ -72,6 +100,9 @@ var githubWebhookHandlers = map[string]githubWebhookHandler{
 	"pull_request":              handleGitHubPullRequestEvent,
 	"check_run":                 handleGitHubCheckRunEvent,
 	"status":                    handleGitHubStatusEvent,
+	"deployment":                handleGitHubDeploymentEvent,
+	"deployment_status":         handleGitHubDeploymentEvent,
+	"issue_comment":             handleGitHubIssueCommentEvent,
 }
 
 // HandleGitHubWebhook applies one delivery whose signature the caller has
@@ -131,7 +162,7 @@ func (s *Service) applyGitHubWebhook(ctx context.Context, effect domain.GitHubWe
 // changed pull requests to refetch. Actor 0 is GitHub, so nobody's own
 // screen skips the event. A failed lookup only delays the refresh.
 func (s *Service) publishLinkedTaskUpdates(ctx context.Context, effect domain.GitHubWebhookEffect) {
-	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 {
+	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 {
 		return
 	}
 	tasks, err := s.repo.TasksLinkedToGitHubChange(ctx, effect)
@@ -222,6 +253,80 @@ func handleGitHubStatusEvent(_ context.Context, _ *Service, p githubWebhookPaylo
 		DetailsURL:   p.TargetURL,
 	})
 	return nil
+}
+
+// handleGitHubDeploymentEvent stores a deployment ("deployment" event, which
+// starts it) and its progress ("deployment_status"), keyed by deployment id.
+func handleGitHubDeploymentEvent(_ context.Context, _ *Service, p githubWebhookPayload, _ domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	d := p.Deployment
+	if d == nil || d.ID <= 0 || p.Repository == nil || p.Repository.ID <= 0 {
+		return nil
+	}
+	update := domain.GitHubDeploymentUpdate{
+		RepositoryID: p.Repository.ID,
+		ExternalID:   fmt.Sprintf("deployment:%d", d.ID),
+		Source:       domain.DeploymentSourceGitHub,
+		SHA:          d.SHA,
+		Ref:          truncateRunes(d.Ref, 255),
+		Environment:  truncateRunes(d.Environment, 255),
+		Production:   domain.IsProductionEnvironment(d.Environment, d.ProductionEnvironment),
+	}
+	if st := p.DeploymentStatus; st != nil {
+		update.State = domain.GitHubDeploymentState(st.State)
+		if update.State == "" {
+			return nil
+		}
+		update.URL = webURL(st.EnvironmentURL)
+		update.LogURL = webURL(st.LogURL)
+		if update.LogURL == "" {
+			update.LogURL = webURL(st.TargetURL)
+		}
+		if update.URL == "" && update.State == domain.DeploymentReady {
+			update.URL = webURL(st.TargetURL)
+		}
+	} else if p.Action == "created" {
+		update.State = domain.DeploymentBuilding
+	}
+	effect.Deployments = append(effect.Deployments, update)
+	return nil
+}
+
+// handleGitHubIssueCommentEvent stores the preview links a hosting bot (Vercel,
+// Netlify, Cloudflare Pages, Expo...) posts or edits on a pull request.
+// Comments by people are ignored: anyone can paste a link.
+func handleGitHubIssueCommentEvent(_ context.Context, _ *Service, p githubWebhookPayload, _ domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	c := p.Comment
+	if c == nil || c.ID <= 0 || p.Issue == nil || p.Issue.PullRequest == nil || p.Issue.Number <= 0 ||
+		p.Repository == nil || p.Repository.ID <= 0 || (p.Action != "created" && p.Action != "edited") {
+		return nil
+	}
+	if c.User.Type != "Bot" && !strings.HasSuffix(c.User.Login, "[bot]") {
+		return nil
+	}
+	links, state := domain.ParsePreviewComment(c.Body)
+	for _, link := range links {
+		effect.Deployments = append(effect.Deployments, domain.GitHubDeploymentUpdate{
+			RepositoryID: p.Repository.ID,
+			// One row per provider per comment, so an edited comment
+			// updates its rows instead of adding more.
+			ExternalID:  truncateRunes(fmt.Sprintf("comment:%d:%s", c.ID, link.Environment), 191),
+			Source:      domain.DeploymentSourceBot,
+			PRNumber:    p.Issue.Number,
+			Environment: truncateRunes(link.Environment, 255),
+			State:       state,
+			URL:         truncateRunes(link.URL, 500),
+		})
+	}
+	return nil
+}
+
+// webURL keeps an http(s) URL short enough to store and drops anything else,
+// since the portal renders it as a link.
+func webURL(raw string) string {
+	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
+		return ""
+	}
+	return truncateRunes(raw, 500)
 }
 
 func truncateRunes(value string, max int) string {

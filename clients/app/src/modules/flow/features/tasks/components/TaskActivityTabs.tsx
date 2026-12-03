@@ -16,6 +16,7 @@ import type { ApiTaskActivity, ApiTimeLog } from '../../../shared/services/flowA
 import type { Comment } from '../../../shared/stores/flowStore';
 import { formatDurationClock } from '../../../shared/lib/durationUtils';
 import { formatEntryTimestamp } from '../../../shared/lib/dateUtils';
+import { formatRelative } from '../../../shared/lib/relativeTime';
 import { hasQueryFailed } from '../../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
 import { useTimeLogs } from '../useTimeLogs';
@@ -25,22 +26,6 @@ export const ACTIVITY_TABS: readonly ActivityTab[] = ['all', 'comments', 'histor
 const DEFAULT_TAB: ActivityTab = 'comments';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatRelative(dateStr: string, t: TFunction): string {
-  const d = new Date(dateStr);
-  const diff = Date.now() - d.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return t('flow.taskDetail.justNow');
-  if (mins < 60) return t('flow.taskDetail.minutesAgo', { count: mins });
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return t('flow.taskDetail.hoursAgo', { count: hours });
-  const days = Math.floor(hours / 24);
-  if (days < 30) return t('flow.taskDetail.daysAgo', { count: days });
-  return d.toLocaleDateString(t('flow.taskDetail.dateLocale'), {
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 function humanizeValue(action: string, value: string): string {
   if (!value) return '-';

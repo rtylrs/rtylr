@@ -46,7 +46,7 @@ ON DUPLICATE KEY UPDATE name = VALUES(name),
 			return err
 		}
 	}
-	return nil
+	return applyGitHubDeployments(ctx, tx, e)
 }
 
 func pullRequestRef(fullName string, number int64) string {
@@ -76,6 +76,15 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 			refs[pullRequestRef(name, number)] = true
 		}
 		_ = rows.Close()
+	}
+	for _, d := range e.Deployments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
 	}
 	if len(refs) == 0 {
 		return nil, nil
@@ -111,6 +120,7 @@ type linkedPR struct {
 	number       int64
 	title, state string
 	headSHA      string
+	headRef      string
 }
 
 // readLinkedPullRequests returns the PR links of the tasks, joined to what the
@@ -120,7 +130,8 @@ func (r *Repository) readLinkedPullRequests(ctx context.Context, businessID int6
 	args := append([]any{businessID, domain.LinkKindGitHubPR}, ids...)
 	rows, err := r.pool.QueryContext(ctx, `SELECT l.task_id, l.url, COALESCE(l.ref, ''), pr.id IS NOT NULL,
        COALESCE(pr.repository_id, 0), COALESCE(pr.repo_full_name, ''), COALESCE(pr.number, 0),
-       COALESCE(pr.title, l.title, ''), COALESCE(pr.state, l.state, ''), COALESCE(pr.head_sha, '')
+       COALESCE(pr.title, l.title, ''), COALESCE(pr.state, l.state, ''), COALESCE(pr.head_sha, ''),
+       COALESCE(pr.head_ref, '')
   FROM flow_task_links l
   LEFT JOIN flow_github_pull_requests pr
     ON pr.business_id = l.business_id AND CONCAT(pr.repo_full_name, '#', pr.number) = l.ref
@@ -135,7 +146,7 @@ func (r *Repository) readLinkedPullRequests(ctx context.Context, businessID int6
 	for rows.Next() {
 		var p linkedPR
 		if err := rows.Scan(&p.taskID, &p.url, &p.ref, &p.known, &p.repositoryID, &p.repoFullName, &p.number,
-			&p.title, &p.state, &p.headSHA); err != nil {
+			&p.title, &p.state, &p.headSHA, &p.headRef); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -223,6 +234,9 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 		if p.known {
 			pr.Checks = checks[shaKey{p.repositoryID, p.headSHA}]
 			pr.ChecksState = domain.ChecksState(pr.Checks)
+			if pr.Previews, err = r.readPreviews(ctx, businessID, p); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, pr)
 	}
