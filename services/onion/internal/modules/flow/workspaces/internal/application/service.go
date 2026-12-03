@@ -447,6 +447,9 @@ type repository interface {
 	TasksLinkedToGitHubChange(ctx context.Context, e domain.GitHubWebhookEffect) ([]domain.Task, error)
 	ListTaskPullRequests(ctx context.Context, businessID, taskID int64, withPreviews bool) ([]domain.TaskPullRequest, error)
 	TaskChecksStates(ctx context.Context, businessID int64, taskIDs []int64) (map[int64]string, error)
+	ListProjectReleases(ctx context.Context, businessID, projectID int64) ([]domain.Release, error)
+	CreateManualRelease(ctx context.Context, businessID, projectID, callerID int64, version string, taskIDs []int64) (domain.Release, error)
+	AttachTaskReleases(ctx context.Context, businessID int64, tasks []domain.Task) error
 	ListPlannedTasks(ctx context.Context, businessID int64, projectIDs []int64, ownerID int64, from, to time.Time) ([]domain.PlannedTask, error)
 	ListTeamWorkDays(ctx context.Context, businessID int64, employeeIDs, hiddenIDs, userIDs []int64, from, to string, limit int32, offset int64) ([]domain.WorkDay, int64, error)
 	ListViews(ctx context.Context, businessID, workspaceID, callerID, limit, offset int64) ([]domain.View, int64, error)

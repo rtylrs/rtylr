@@ -5,7 +5,15 @@ import ProjectViewTabs from './ProjectViewTabs';
 import { initTestI18n } from '../../shared/testing/i18n';
 // The bell reads the caller's levels from the server; it has its own tests.
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
-const state = vi.hoisted(() => ({ pathname: '/flow/p/2', canAdminister: true, canCreate: true }));
+const state = vi.hoisted(() => ({
+  pathname: '/flow/p/2',
+  canAdminister: true,
+  canCreate: true,
+  developer: false,
+}));
+vi.mock('../projects-v2/useDeveloperMode', () => ({
+  useIsDeveloperProject: () => state.developer,
+}));
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => state.canCreate,
   useCanAdministerProject: () => state.canAdminister,
@@ -29,6 +37,7 @@ beforeEach(async () => {
   state.pathname = '/flow/p/2';
   state.canAdminister = true;
   state.canCreate = true;
+  state.developer = false;
 });
 
 const mockUseFeatureFlag = vi.fn();
@@ -69,6 +78,19 @@ function renderTabs(
 }
 
 describe('ProjectViewTabs preview-route gating', () => {
+  it('shows Releases on developer projects only (T-378)', () => {
+    mockUseFeatureFlag.mockReturnValue(false);
+    const { unmount } = renderTabs();
+    expect(screen.queryByText('Releases')).not.toBeInTheDocument();
+    unmount();
+    state.developer = true;
+    renderTabs();
+    expect(screen.getByText('Releases').closest('a')).toHaveAttribute(
+      'href',
+      '/flow/p/$projectId/releases'
+    );
+  });
+
   it('hides Overview, but not Timeline, when the preview-routes flag is off', () => {
     mockUseFeatureFlag.mockReturnValue(false);
     renderTabs();

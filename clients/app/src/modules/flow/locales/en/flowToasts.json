@@ -201,5 +201,9 @@
     "saved": "Template saved",
     "removed": "Template removed",
     "saveFailed": "Failed to save the template"
+  },
+  "release": {
+    "created": "Released {{version}}",
+    "createFailed": "Could not mark the tasks released"
   }
 }

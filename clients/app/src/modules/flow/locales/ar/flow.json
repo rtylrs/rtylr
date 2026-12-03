@@ -1931,5 +1931,39 @@
       "failed": "فشلت",
       "inactive": "مستبدلة"
     }
+  },
+  "releases": {
+    "badgeVersion": "صدرت في {{version}}",
+    "badgeLive": "متاحة منذ {{date}}",
+    "badgeTitle": "صدرت ضمن الإصدار {{version}}",
+    "tab": "الإصدارات",
+    "pageTitle": "الإصدارات",
+    "mark": "تحديد كصادرة",
+    "markTitle": "تحديد المهام كصادرة",
+    "markDescription": "اكتب اسم الإصدار وحدد المهام التي صدرت فيه.",
+    "version": "الإصدار",
+    "tasksShipped_zero": "لم تُحدد أي مهمة",
+    "tasksShipped_one": "مهمة واحدة صدرت",
+    "tasksShipped_two": "مهمتان صدرتا",
+    "tasksShipped_few": "{{count}} مهام صدرت",
+    "tasksShipped_many": "{{count}} مهمة صدرت",
+    "tasksShipped_other": "{{count}} مهمة صدرت",
+    "nothingToRelease": "كل المهام موجودة في إصدار بالفعل.",
+    "done": "مكتملة",
+    "markSubmit": "تحديد كصادرة",
+    "emptyTitle": "لا توجد إصدارات بعد",
+    "emptyBody": "يضيف النشر إلى بيئة الإنتاج أو إصدار GitHub منشور لمستودعات هذا المشروع إصدارًا بالعمل المدمج. يمكنك أيضًا تحديد المهام كصادرة يدويًا.",
+    "source": {
+      "deployment": "نشر إلى الإنتاج",
+      "release": "إصدار GitHub",
+      "manual": "محددة يدويًا"
+    },
+    "taskCount_zero": "لا مهام",
+    "taskCount_one": "مهمة واحدة",
+    "taskCount_two": "مهمتان",
+    "taskCount_few": "{{count}} مهام",
+    "taskCount_many": "{{count}} مهمة",
+    "taskCount_other": "{{count}} مهمة",
+    "openRelease": "فتح"
   }
 }

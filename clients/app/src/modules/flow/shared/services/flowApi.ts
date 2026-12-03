@@ -154,6 +154,9 @@ export interface ApiTask {
   // Worst CI state of the task's open pull requests (T-376); absent when none
   // has checks.
   prChecksState?: ContractTask['prChecksState'];
+  // The release that shipped the task (T-378); absent until one does.
+  releasedVersion?: ContractTask['releasedVersion'];
+  releasedAt?: ContractTask['releasedAt'];
   sectionId?: string;
   cycleId?: string;
   cycleName?: ContractTask['cycleName'];

@@ -85,6 +85,8 @@ export function apiTaskToTask(t: ApiTask): Task {
         ? Math.round(t.estimatedHours * 60)
         : undefined),
     prChecksState: t.prChecksState || undefined,
+    releasedVersion: t.releasedVersion || undefined,
+    releasedAt: t.releasedAt || undefined,
     storyPoints: t.storyPoints ?? undefined,
     waitingOn: t.waitingOn,
     decisionNote: t.decisionNote,

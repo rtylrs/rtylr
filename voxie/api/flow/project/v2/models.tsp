@@ -728,3 +728,78 @@ model GetProjectLabourCostResponse {
   /** cost is the aggregate for the requested project. */
   cost: ProjectLabourCost;
 }
+
+/** ReleasePullRequest is a pull request linked to a released task. */
+model ReleasePullRequest {
+  /** ref is owner/repo#number. */
+  ref: string;
+
+  url: string;
+}
+
+/** ReleaseTask is a task a release shipped. */
+model ReleaseTask {
+  @encode(string)
+  id: int64;
+
+  /** identifier is the task key, e.g. T-42. */
+  identifier: string;
+
+  title: string;
+
+  /** task_type is task, bug, feature, chore, spike or epic. */
+  task_type: string;
+
+  pull_requests: ReleasePullRequest[];
+}
+
+/** ProjectRelease is a shipped version of a project (T-378). */
+model ProjectRelease {
+  @encode(string)
+  id: int64;
+
+  version: string;
+
+  /** source is deployment (a production deploy), release (a GitHub release) or manual. */
+  source: string;
+
+  /** environment is the deployment environment, when a deploy made the release. */
+  environment: string;
+
+  /** url is the deployed site or the GitHub release page. */
+  url: string;
+
+  /** released_at is RFC 3339. */
+  released_at: string;
+
+  tasks: ReleaseTask[];
+}
+
+model ListProjectReleasesRequest {
+  /** id is the Flow project id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model ListProjectReleasesResponse {
+  releases: ProjectRelease[];
+}
+
+model CreateProjectReleaseRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  project_id: int64;
+
+  /** version is what the release is called, e.g. v1.4 (1 to 100 characters). */
+  @Onkt.required
+  version: string;
+
+  /** task_ids are the tasks that shipped; at most 500. */
+  @Onkt.encode("string")
+  task_ids: int64[];
+}
+
+model CreateProjectReleaseResponse {
+  release: ProjectRelease;
+}

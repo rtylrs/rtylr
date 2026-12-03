@@ -1787,5 +1787,33 @@
       "failed": "Échec",
       "inactive": "Remplacé"
     }
+  },
+  "releases": {
+    "badgeVersion": "Livré dans {{version}}",
+    "badgeLive": "En ligne le {{date}}",
+    "badgeTitle": "Livré dans la version {{version}}",
+    "tab": "Versions",
+    "pageTitle": "Versions",
+    "mark": "Marquer comme livré",
+    "markTitle": "Marquer des tâches comme livrées",
+    "markDescription": "Nommez la version et cochez les tâches livrées avec elle.",
+    "version": "Nom de la version",
+    "tasksShipped_one": "{{count}} tâche livrée",
+    "tasksShipped_many": "{{count}} tâches livrées",
+    "tasksShipped_other": "{{count}} tâches livrées",
+    "nothingToRelease": "Toutes les tâches sont déjà dans une version.",
+    "done": "Terminée",
+    "markSubmit": "Marquer comme livré",
+    "emptyTitle": "Aucune version pour le moment",
+    "emptyBody": "Un déploiement en production ou une release GitHub publiée des dépôts de ce projet ajoute une version avec le travail fusionné. Vous pouvez aussi marquer des tâches comme livrées à la main.",
+    "source": {
+      "deployment": "Déploiement en production",
+      "release": "Release GitHub",
+      "manual": "Marquée à la main"
+    },
+    "taskCount_one": "{{count}} tâche",
+    "taskCount_many": "{{count}} tâches",
+    "taskCount_other": "{{count}} tâches",
+    "openRelease": "Ouvrir"
   }
 }

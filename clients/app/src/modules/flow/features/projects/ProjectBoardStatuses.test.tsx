@@ -21,6 +21,8 @@ const taskData = vi.hoisted(() => ({ rows: [] as unknown[] }));
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
 // The project bell reads the caller's levels from the server; it has its own tests.
+// The Releases tab reads developer mode (T-378); these screens test other things.
+vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),

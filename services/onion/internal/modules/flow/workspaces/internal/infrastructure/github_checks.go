@@ -46,7 +46,10 @@ ON DUPLICATE KEY UPDATE name = VALUES(name),
 			return err
 		}
 	}
-	return applyGitHubDeployments(ctx, tx, e)
+	if err := applyGitHubDeployments(ctx, tx, e); err != nil {
+		return err
+	}
+	return applyGitHubReleases(ctx, tx, e)
 }
 
 func pullRequestRef(fullName string, number int64) string {
@@ -96,7 +99,7 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 		}
 	}
 	if len(refs) == 0 {
-		return nil, nil
+		return r.tasksReleasedBy(ctx, e)
 	}
 	args := []any{e.BusinessID, domain.LinkKindGitHubPR}
 	for ref := range refs {
@@ -117,7 +120,11 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	released, err := r.tasksReleasedBy(ctx, e)
+	return append(out, released...), err
 }
 
 type linkedPR struct {

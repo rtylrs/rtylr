@@ -188,6 +188,9 @@ export interface Task {
   dependencies?: string[];
   /** failing, running or passing: the CI state of the task's open PRs. */
   prChecksState?: string;
+  /** The release that shipped the task and when (T-378). */
+  releasedVersion?: string;
+  releasedAt?: string;
   /** How many open tasks block this one; 0 when it is free to start. */
   blockerCount?: number;
   archived?: boolean;

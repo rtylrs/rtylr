@@ -179,6 +179,10 @@ func toTaskV2(t domain.Task) *flowtaskv2.FlowTask {
 		v := t.ChecksState
 		out.PrChecksState = &v
 	}
+	if t.ReleasedVersion != "" && t.ReleasedAt != nil {
+		v, at := t.ReleasedVersion, t.ReleasedAt.UTC().Format("2006-01-02T15:04:05Z")
+		out.ReleasedVersion, out.ReleasedAt = &v, &at
+	}
 	if t.StoryPoints != nil {
 		v := *t.StoryPoints
 		out.StoryPoints = &v

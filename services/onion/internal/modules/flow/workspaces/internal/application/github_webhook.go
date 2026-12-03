@@ -68,6 +68,14 @@ type githubWebhookPayload struct {
 		TargetURL      string `json:"target_url"`
 		LogURL         string `json:"log_url"`
 	} `json:"deployment_status"`
+	Release *struct {
+		ID          int64      `json:"id"`
+		TagName     string     `json:"tag_name"`
+		HTMLURL     string     `json:"html_url"`
+		Draft       bool       `json:"draft"`
+		Prerelease  bool       `json:"prerelease"`
+		PublishedAt *time.Time `json:"published_at"`
+	} `json:"release"`
 	Issue *struct {
 		Number      int64 `json:"number"`
 		PullRequest *struct {
@@ -103,6 +111,7 @@ var githubWebhookHandlers = map[string]githubWebhookHandler{
 	"deployment":                handleGitHubDeploymentEvent,
 	"deployment_status":         handleGitHubDeploymentEvent,
 	"issue_comment":             handleGitHubIssueCommentEvent,
+	"release":                   handleGitHubReleaseEvent,
 }
 
 // HandleGitHubWebhook applies one delivery whose signature the caller has
@@ -162,7 +171,8 @@ func (s *Service) applyGitHubWebhook(ctx context.Context, effect domain.GitHubWe
 // changed pull requests to refetch. Actor 0 is GitHub, so nobody's own
 // screen skips the event. A failed lookup only delays the refresh.
 func (s *Service) publishLinkedTaskUpdates(ctx context.Context, effect domain.GitHubWebhookEffect) {
-	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 && len(effect.DeletedComments) == 0 {
+	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 &&
+		len(effect.DeletedComments) == 0 && len(effect.Releases) == 0 {
 		return
 	}
 	tasks, err := s.repo.TasksLinkedToGitHubChange(ctx, effect)
@@ -290,6 +300,42 @@ func handleGitHubDeploymentEvent(ctx context.Context, s *Service, p githubWebhoo
 		update.State = domain.DeploymentBuilding
 	}
 	effect.Deployments = append(effect.Deployments, update)
+	// A production deployment that succeeded ships the repository's merged
+	// work (T-378).
+	if update.Production && update.State == domain.DeploymentReady {
+		effect.Releases = append(effect.Releases, domain.GitHubReleaseUpdate{
+			RepositoryID: update.RepositoryID,
+			ExternalID:   update.ExternalID,
+			Source:       domain.ReleaseSourceDeployment,
+			Version:      truncateRunes(domain.ReleaseVersionFromDeployment(d.Ref, d.SHA, effect.ReceivedAt), domain.MaxReleaseVersionLength),
+			Environment:  update.Environment,
+			URL:          update.URL,
+			ReleasedAt:   effect.ReceivedAt,
+		})
+	}
+	return nil
+}
+
+// handleGitHubReleaseEvent: a published GitHub release (not a draft or a
+// pre-release) ships the repository's merged work under its tag (T-378).
+func handleGitHubReleaseEvent(_ context.Context, _ *Service, p githubWebhookPayload, _ domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	r := p.Release
+	if r == nil || r.ID <= 0 || r.Draft || r.Prerelease || r.TagName == "" || p.Repository == nil || p.Repository.ID <= 0 ||
+		(p.Action != "published" && p.Action != "released") {
+		return nil
+	}
+	at := effect.ReceivedAt
+	if r.PublishedAt != nil {
+		at = r.PublishedAt.UTC()
+	}
+	effect.Releases = append(effect.Releases, domain.GitHubReleaseUpdate{
+		RepositoryID: p.Repository.ID,
+		ExternalID:   fmt.Sprintf("release:%d", r.ID),
+		Source:       domain.ReleaseSourceTag,
+		Version:      truncateRunes(r.TagName, domain.MaxReleaseVersionLength),
+		URL:          webURL(r.HTMLURL),
+		ReleasedAt:   at,
+	})
 	return nil
 }
 
