@@ -413,7 +413,21 @@ type SearXNGWebSearch struct {
 	BaseURL string
 }
 
+// widerRecency is the next looser time window. Few engines honor a one-day
+// filter, so a "this morning" search often finds nothing until it widens.
+var widerRecency = map[string]string{"day": "week", "week": "month"}
+
 func (s SearXNGWebSearch) Search(ctx context.Context, query string) (map[string]any, error) {
+	opts := webSearchOptionsFrom(ctx)
+	result, err := s.search(ctx, query, opts)
+	if wider, ok := widerRecency[opts.Recency]; ok && errors.Is(err, errNoUsableResults) {
+		opts.Recency = wider
+		result, err = s.search(ctx, query, opts)
+	}
+	return result, err
+}
+
+func (s SearXNGWebSearch) search(ctx context.Context, query string, opts WebSearchOptions) (map[string]any, error) {
 	baseURL := strings.TrimSpace(s.BaseURL)
 	if baseURL == "" {
 		baseURL = config.GetSearXNGURL()
@@ -431,7 +445,6 @@ func (s SearXNGWebSearch) Search(ctx context.Context, query string) (map[string]
 	params.Set("format", "json")
 	// News engines keep answering when a web engine is suspended.
 	params.Set("categories", "general,news")
-	opts := webSearchOptionsFrom(ctx)
 	if opts.News {
 		params.Set("categories", "news")
 	}
@@ -517,6 +530,8 @@ type webSearchResult struct {
 
 // searchSourcesOutput keeps up to eight distinct https results and shapes them
 // as the web.search tool output.
+var errNoUsableResults = errors.New("web search returned no usable results")
+
 func searchSourcesOutput(results []webSearchResult, query string) (map[string]any, error) {
 	sources := make([]map[string]string, 0, 8)
 	seen := make(map[string]bool)
@@ -547,7 +562,7 @@ func searchSourcesOutput(results []webSearchResult, query string) (map[string]an
 		seen[parsedURL.String()] = true
 	}
 	if len(sources) == 0 {
-		return nil, errors.New("web search returned no usable results")
+		return nil, errNoUsableResults
 	}
 	return map[string]any{"sources": sources, "search_query": query}, nil
 }
