@@ -42,6 +42,14 @@ export const FLAG_KEYS = {
    * until these screens render real data - see vault flow.md P0 #4.
    */
   APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes',
+  /**
+   * Flow features that ship switched off and are turned on per business or
+   * user. The API checks the same keys (onion flow domain/feature_flags.go).
+   */
+  APP_FLOW_LABEL_CREATE: 'app.flow.labelCreate',
+  APP_FLOW_PREVIEWS: 'app.flow.previews',
+  APP_FLOW_RELEASES: 'app.flow.releases',
+  APP_FLOW_CHANGELOG: 'app.flow.changelog',
 } as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[keyof typeof FLAG_KEYS];
@@ -72,6 +80,11 @@ export const FLAG_PROD_DEFAULTS: Record<FlagKey, boolean> = {
   [FLAG_KEYS.APP_POS]: true,
   [FLAG_KEYS.APP_RECRUIT_FILE_UPLOAD]: true, // storage & presigned R2 upload wired
   [FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES]: false, // off until screens render real data
+  // Off until launch; turned on per business or user (feature_flags_flow.sql).
+  [FLAG_KEYS.APP_FLOW_LABEL_CREATE]: false,
+  [FLAG_KEYS.APP_FLOW_PREVIEWS]: false,
+  [FLAG_KEYS.APP_FLOW_RELEASES]: false,
+  [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
 };
 
 /**

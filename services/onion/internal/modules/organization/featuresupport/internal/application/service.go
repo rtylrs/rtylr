@@ -335,6 +335,28 @@ func clampPercent(p int32) int32 {
 	return p
 }
 
+// IsEnabledFor resolves one flag for a user of a business, the way
+// /features/me does: a per-user target first, then rules on user_id and
+// business_id, then the rollout. Server code without a user (webhooks) passes
+// userID 0, and the rollout then buckets by business. A key with no row, or a
+// failed lookup, returns defaultVal.
+func (s *Service) IsEnabledFor(ctx context.Context, key string, businessID, userID int64, defaultVal bool) bool {
+	attrs := map[string]string{"business_id": strconv.FormatInt(businessID, 10)}
+	ec := domain.EvalContext{UserID: userID, AnonymousID: "business:" + strconv.FormatInt(businessID, 10), Attributes: attrs}
+	if userID > 0 {
+		attrs["user_id"] = strconv.FormatInt(userID, 10)
+	}
+	features, _, err := s.Resolve(ctx, ec)
+	if err != nil {
+		return defaultVal
+	}
+	res, ok := features[strings.TrimSpace(key)]
+	if !ok {
+		return defaultVal
+	}
+	return res.Enabled
+}
+
 // IsFlagEnabled reports whether a platform feature flag is globally enabled.
 // Missing flags or storage errors fall back to defaultVal so unconfigured
 // shipped features stay available until a super-admin toggles them off.

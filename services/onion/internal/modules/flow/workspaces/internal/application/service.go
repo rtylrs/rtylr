@@ -92,6 +92,9 @@ func assigneeID(id *int64) int64 {
 type Service struct {
 	repo repository
 
+	// featureGate checks the platform feature flags; see SetFeatureGate.
+	featureGate FeatureGate
+
 	// notifications is the shared inbox store. Nil until the module is wired,
 	// in which case creating or reading Flow notifications returns an error.
 	notifications NotificationStore

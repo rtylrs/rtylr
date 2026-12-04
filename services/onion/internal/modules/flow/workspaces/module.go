@@ -100,6 +100,15 @@ func (m *Module) SetInsightsMemberProfileSource(source InsightsMemberProfileSour
 	m.service.SetInsightsMemberProfileSource(source)
 }
 
+// FeatureGate checks a feature flag for a user of a business.
+type FeatureGate = application.FeatureGate
+
+// SetFeatureGate wires the platform feature flags that switch unlaunched Flow
+// features on and off.
+func (m *Module) SetFeatureGate(gate FeatureGate) {
+	m.service.SetFeatureGate(gate)
+}
+
 func (m *Module) SetPresenceSource(source PresenceSource) {
 	m.presence = source
 }
