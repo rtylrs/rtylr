@@ -224,8 +224,10 @@ func (s *Service) CreateLeaveRequest(ctx context.Context, ownerID, callerUserID 
 	req.Status = "pending"
 	req.CurrentApprovalLevel = 0
 
-	if err := s.ensureLeaveBalances(ctx, ownerID, req.EmployeeID); err != nil {
-		return nil, err
+	for _, allocation := range allocations {
+		if err := s.ensureLeaveBalancesForYear(ctx, ownerID, req.EmployeeID, allocation.Year); err != nil {
+			return nil, err
+		}
 	}
 
 	created, err := s.repo.CreateLeaveRequestWithBalance(ctx, ownerID, req, allocations)
