@@ -32,9 +32,9 @@ SELECT COUNT(*) FROM hr_staff WHERE business_id = ? AND status = 'active';
 -- name: CountOnShiftToday :one
 SELECT COUNT(*) FROM hr_shifts WHERE business_id = ? AND date = CURDATE() AND status IN ('scheduled','in_progress');
 
--- cross-schema read from hr_time_off_requests — show pending time-off requests in staff dashboard counts.
+-- cross-schema read from hr_leave_requests — show pending leave requests in staff dashboard counts.
 -- name: CountPendingTimeOff :one
-SELECT COUNT(*) FROM hr_time_off_requests WHERE business_id = ? AND status = 'pending';
+SELECT COUNT(*) FROM hr_leave_requests WHERE business_id = ? AND status = 'pending';
 
 -- cross-schema read from hr_payroll_records — show draft payroll records in staff dashboard counts.
 -- name: CountDraftPayroll :one
