@@ -59,7 +59,7 @@ describe('LeavePolicySettings', () => {
           accrualAmount: 15,
           maxCarryoverDays: 5,
           minNoticeDays: 3,
-          createdAt: '1767225600',
+          createdAt: '1767268800',
         },
         {
           id: '11',

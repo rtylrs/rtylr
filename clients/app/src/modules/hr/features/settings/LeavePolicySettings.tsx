@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import { useCreateLeaveType, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
+import { toLocalIso } from '../../shared/lib/dateUtils';
 import {
   Button,
   Card,
@@ -19,7 +20,7 @@ import {
 function formatCreatedDate(unixSeconds?: string): string | null {
   const parsed = Number(unixSeconds);
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return new Date(parsed * 1000).toISOString().slice(0, 10);
+  return toLocalIso(new Date(parsed * 1000));
 }
 
 const LeavePolicySettings = (): React.JSX.Element => {
