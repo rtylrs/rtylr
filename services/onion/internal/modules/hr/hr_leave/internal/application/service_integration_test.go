@@ -284,3 +284,122 @@ func hasRequestWithStatus(reqs []domain.LeaveRequestRecord, id int64, status str
 	}
 	return false
 }
+
+func TestCreateLeaveRequest_FutureYearAutoCreatesBalanceFromYearlyAllowance(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	ctx := context.Background()
+	ownerID := testutil.OwnerID
+	nextYear := int32(time.Now().UTC().Year()) + 1
+	suffix := time.Now().UnixNano()
+
+	empRes, err := db.ExecContext(ctx,
+		`INSERT INTO hr_employees (owner_id, business_id, first_name, last_name, email, status) VALUES (?, ?, 'Future', 'Tester', ?, 'active')`,
+		ownerID, ownerID, fmt.Sprintf("future-leave-%d@example.test", suffix),
+	)
+	if err != nil {
+		t.Fatalf("insert hr_employees: %v", err)
+	}
+	employeeID, err := empRes.LastInsertId()
+	if err != nil {
+		t.Fatalf("employee last insert id: %v", err)
+	}
+
+	lt, err := repo.CreateLeaveType(ctx, ownerID, domain.LeaveTypeRecord{
+		Name:             fmt.Sprintf("Next Year Annual %d", suffix),
+		IsPaid:           true,
+		RequiresApproval: true,
+		AccrualRule:      domain.AccrualRuleAnnual,
+		AccrualAmount:    15,
+		IsActive:         true,
+	})
+	if err != nil {
+		t.Fatalf("CreateLeaveType: %v", err)
+	}
+	unpaidNoAllowance, err := repo.CreateLeaveType(ctx, ownerID, domain.LeaveTypeRecord{
+		Name:             fmt.Sprintf("Zero Allowance %d", suffix),
+		IsPaid:           false,
+		RequiresApproval: true,
+		AccrualRule:      domain.AccrualRuleNone,
+		AccrualAmount:    0,
+		IsActive:         true,
+	})
+	if err != nil {
+		t.Fatalf("CreateLeaveType zero allowance: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, "DELETE FROM hr_leave_requests WHERE employee_id = ?", employeeID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM hr_leave_balances WHERE employee_id = ?", employeeID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM hr_leave_types WHERE id IN (?, ?)", lt.ID, unpaidNoAllowance.ID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM hr_employees WHERE id = ?", employeeID)
+	})
+
+	const employeeUserID = int64(9201)
+	svc := &Service{
+		repo: repo,
+		permissions: mappedLeavePermissions{
+			employees: map[int64]int64{employeeUserID: employeeID},
+		},
+	}
+	empCtx := dashHRContext(employeeUserID, false, "hr:time_off:request")
+
+	// Request leave on 15 Jan of next year with no pre-existing next-year balance row.
+	janDate := fmt.Sprintf("%d-01-15", nextYear)
+	created, err := svc.CreateLeaveRequest(empCtx, ownerID, employeeUserID, domain.LeaveRequestRecord{
+		EmployeeID:  employeeID,
+		LeaveTypeID: lt.ID,
+		StartDate:   janDate,
+		EndDate:     janDate,
+		Notes:       "Next year family appointment",
+	})
+	if err != nil {
+		t.Fatalf("CreateLeaveRequest next year: %v", err)
+	}
+	if created.ID <= 0 || created.TotalDays != 1 {
+		t.Fatalf("created request = %+v, want positive id and 1 day", created)
+	}
+
+	balances, err := svc.GetLeaveBalances(empCtx, ownerID, employeeUserID, employeeID, nextYear)
+	if err != nil {
+		t.Fatalf("GetLeaveBalances(%d): %v", nextYear, err)
+	}
+	var nextYearBal *domain.LeaveBalanceRecord
+	for i := range balances {
+		if balances[i].LeaveTypeID == lt.ID {
+			nextYearBal = &balances[i]
+			break
+		}
+	}
+	if nextYearBal == nil {
+		t.Fatalf("missing next-year balance for leave type %d", lt.ID)
+	}
+	if nextYearBal.EntitledDays != 15 || nextYearBal.PendingDays != 1 || nextYearBal.UsedDays != 0 {
+		t.Fatalf("next-year balance = entitled %.2f pending %.2f used %.2f, want 15 / 1 / 0",
+			nextYearBal.EntitledDays, nextYearBal.PendingDays, nextYearBal.UsedDays)
+	}
+
+	// Running January accrual for nextYear must not double-grant the annual allowance.
+	if err := svc.accrueForOwner(ctx, ownerID, nextYear, 1); err != nil {
+		t.Fatalf("accrueForOwner next year: %v", err)
+	}
+	afterAccrual, err := repo.ListLeaveBalances(ctx, ownerID, employeeID, nextYear)
+	if err != nil {
+		t.Fatalf("ListLeaveBalances after accrual: %v", err)
+	}
+	for _, b := range afterAccrual {
+		if b.LeaveTypeID == lt.ID && b.EntitledDays != 15 {
+			t.Fatalf("entitled days after January accrual = %.2f, want 15 (no double-grant)", b.EntitledDays)
+		}
+	}
+
+	// A leave type with zero yearly allowance returns ErrInsufficientLeaveBalance, not ErrLeaveBalanceNotFound.
+	_, err = svc.CreateLeaveRequest(empCtx, ownerID, employeeUserID, domain.LeaveRequestRecord{
+		EmployeeID:  employeeID,
+		LeaveTypeID: unpaidNoAllowance.ID,
+		StartDate:   fmt.Sprintf("%d-02-10", nextYear),
+		EndDate:     fmt.Sprintf("%d-02-10", nextYear),
+	})
+	if !errors.Is(err, domain.ErrInsufficientLeaveBalance) {
+		t.Fatalf("zero-allowance request error = %v, want ErrInsufficientLeaveBalance", err)
+	}
+}
