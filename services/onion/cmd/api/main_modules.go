@@ -300,6 +300,11 @@ func initializeModules(ctx context.Context) *apiModules {
 		return nil
 	}
 	featureSupportModule := featuresupport.NewModule(ctx, dbclient.Pool())
+	// Unlaunched Flow features are off unless their flag is on for the
+	// business or user; a missing flag row counts as off.
+	workspacesModule.SetFeatureGate(func(gateCtx context.Context, key string, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, key, businessID, userID, false)
+	})
 	hubMenuModule := hubmenu.NewModule(ctx, dbclient.Pool()).
 		WithFeatureFlagChecker(featureSupportModule.IsFlagEnabled).
 		WithGuestCapturer(func(capCtx context.Context, businessID, _ int64, name, phone, email, _ string) error {
