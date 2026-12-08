@@ -78,7 +78,7 @@ const LeaveBalances = (): React.JSX.Element => {
             <div
               style={{ fontSize: 28, fontWeight: 700, color: 'var(--hr-text)', marginBottom: 12 }}
             >
-              {balance.remainingDays}
+              {balance.remainingDays ?? 0}
               <span
                 style={{
                   fontSize: 12,
