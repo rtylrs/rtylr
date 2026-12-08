@@ -7,6 +7,8 @@
  * this one so the formula guard and the UTF-8 byte order mark come for free.
  */
 
+import { downloadTextFile } from './download';
+
 /**
  * Characters that make a spreadsheet read a cell as a formula (or, for tab
  * and carriage return, that some of them strip before doing so). A value
@@ -34,17 +36,7 @@ export function buildCsv(rows: ReadonlyArray<ReadonlyArray<string | number | nul
 
 /** Hands the CSV to the browser as a download. Nothing leaves the device. */
 export function downloadCsv(fileName: string, csv: string): void {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Revoked after the click has been handled, not during it.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadTextFile(fileName, csv, 'text/csv;charset=utf-8');
 }
 
 /**

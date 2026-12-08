@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { ProjectRelease } from '@voxire/voxie/flow/project/v2/types';
@@ -78,5 +78,60 @@ export function useDeleteRelease(projectId: string) {
       toast.success(t('flowToasts.release.deleted'));
     },
     onError: (error) => toast.error(failureMessage(error, t('flowToasts.release.deleteFailed'))),
+  });
+}
+
+/**
+ * A release's saved changelog (T-382), read when its dialog opens. The
+ * internal version is empty, and `internalVisible` false, below project
+ * member.
+ */
+export function useReleaseChangelog(releaseId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['release-changelog', releaseId],
+    queryFn: () => projectV2.getReleaseChangelog({ id: releaseId }),
+    enabled,
+  });
+}
+
+/** Saves a release's edited changelogs (T-382). */
+export function useSaveChangelog(projectId: string) {
+  const qc = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: (vars: { releaseId: string; internal: string; client: string; language: string }) =>
+      projectV2.saveReleaseChangelog({
+        id: vars.releaseId,
+        changelogInternal: vars.internal,
+        changelogClient: vars.client,
+        language: vars.language,
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['project-releases', projectId] });
+      qc.invalidateQueries({ queryKey: ['release-changelog', vars.releaseId] });
+      toast.success(t('flowToasts.release.changelogSaved'));
+    },
+    onError: (error) =>
+      toast.error(failureMessage(error, t('flowToasts.release.changelogSaveFailed'))),
+  });
+}
+
+/**
+ * Marks a released task internal only, leaving it out of the client
+ * changelog. The dialog shows the tick at once and undoes it in the call's
+ * own onError.
+ */
+export function useSetReleaseTaskInternal(projectId: string) {
+  const qc = useQueryClient();
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: (vars: { releaseId: string; taskId: string; internalOnly: boolean }) =>
+      projectV2.setReleaseTaskInternal({
+        id: vars.releaseId,
+        taskId: vars.taskId,
+        internalOnly: vars.internalOnly,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project-releases', projectId] }),
+    onError: (error) => toast.error(failureMessage(error, t('flowToasts.release.internalFailed'))),
   });
 }

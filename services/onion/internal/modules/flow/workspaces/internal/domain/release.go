@@ -26,8 +26,24 @@ var (
 	ErrReleaseHasNoTasks     = errors.New("a release needs at least one task that is not released yet")
 	ErrReleaseNotFound       = errors.New("release not found")
 	// ErrFeatureOff is a switched-off feature's endpoint, answered as not found.
-	ErrFeatureOff = errors.New("not found")
+	ErrFeatureOff       = errors.New("not found")
+	ErrInvalidChangelog = errors.New("a changelog is at most 20000 characters, in English or Arabic")
 )
+
+// MaxChangelogLength bounds each saved changelog version, in characters.
+const MaxChangelogLength = 20000
+
+// ChangelogLanguages are the languages a changelog is written in.
+var ChangelogLanguages = map[string]bool{"en": true, "ar": true}
+
+// ValidateChangelog checks a changelog before it is saved.
+func ValidateChangelog(internal, client, language string) error {
+	if !ChangelogLanguages[language] ||
+		utf8.RuneCountInString(internal) > MaxChangelogLength || utf8.RuneCountInString(client) > MaxChangelogLength {
+		return ErrInvalidChangelog
+	}
+	return nil
+}
 
 // Release is a shipped version of a project with the tasks it included.
 type Release struct {
@@ -40,6 +56,21 @@ type Release struct {
 	ReleasedAt  time.Time
 	CreatedBy   int64
 	Tasks       []ReleaseTask
+	// ChangelogUpdatedAt is when a changelog was last saved (T-382), or nil.
+	// The texts are read on their own, with ReleaseChangelog.
+	ChangelogUpdatedAt *time.Time
+}
+
+// ReleaseChangelog is a release's saved changelog (T-382).
+type ReleaseChangelog struct {
+	ProjectID int64
+	Internal  string
+	Client    string
+	Language  string
+	UpdatedAt *time.Time
+	// InternalVisible says whether the caller may read the internal version,
+	// which is withheld from anyone below project member.
+	InternalVisible bool
 }
 
 // ReleaseTask is a task as a release lists it.
@@ -48,6 +79,8 @@ type ReleaseTask struct {
 	Identifier string
 	Title      string
 	TaskType   string
+	// InternalOnly leaves the task out of the client changelog (T-382).
+	InternalOnly bool
 	// PullRequests are the task's linked PR refs (owner/repo#n) and URLs.
 	PullRequests []ReleasePullRequest
 }

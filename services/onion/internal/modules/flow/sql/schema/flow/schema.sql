@@ -454,7 +454,8 @@ CREATE TABLE IF NOT EXISTS `flow_github_deployments` (
   KEY `idx_flow_github_deployments_updated` (`business_id`, `repository_id`, `updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- T-378 releases, also created by v26_releases.sql.
+-- T-378 releases, also created by v26_releases.sql; T-382 changelog columns
+-- from v27_release_changelogs.sql.
 CREATE TABLE IF NOT EXISTS `flow_releases` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `business_id` bigint NOT NULL,
@@ -466,6 +467,10 @@ CREATE TABLE IF NOT EXISTS `flow_releases` (
   `url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `released_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by` bigint NOT NULL DEFAULT 0,
+  `changelog_internal` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `changelog_client` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `changelog_language` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'en',
+  `changelog_updated_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_flow_releases_external` (`business_id`, `project_id`, `external_id`),
@@ -476,6 +481,7 @@ CREATE TABLE IF NOT EXISTS `flow_release_tasks` (
   `release_id` bigint NOT NULL,
   `business_id` bigint NOT NULL,
   `task_id` bigint NOT NULL,
+  `internal_only` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`release_id`, `task_id`),
   UNIQUE KEY `uq_flow_release_tasks_task` (`business_id`, `task_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

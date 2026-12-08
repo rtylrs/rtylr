@@ -33,6 +33,10 @@ const (
 	// carrying no extra information.
 	taskUpdatedEvent = "task.updated"
 
+	// releaseUpdatedEvent tells a project's open Releases views that a
+	// release's changelog changed (T-382).
+	releaseUpdatedEvent = "release.updated"
+
 	// assignedNotification is the Flow inbox type for "this task is yours now".
 	assignedNotification = "assigned"
 
@@ -453,6 +457,9 @@ type repository interface {
 	UnreleasedMergedPullRequests(ctx context.Context, businessID, repositoryID int64, mergedBefore time.Time, limit int) ([]domain.MergedPullRequest, error)
 	ReleaseProjectID(ctx context.Context, businessID, releaseID int64) (int64, error)
 	DeleteRelease(ctx context.Context, businessID, releaseID int64) ([]domain.Task, error)
+	SaveReleaseChangelog(ctx context.Context, businessID, releaseID int64, internal, client, language string) error
+	SetReleaseTaskInternal(ctx context.Context, businessID, releaseID, taskID int64, internal bool) error
+	ReleaseChangelog(ctx context.Context, businessID, releaseID int64) (domain.ReleaseChangelog, error)
 	ListPlannedTasks(ctx context.Context, businessID int64, projectIDs []int64, ownerID int64, from, to time.Time) ([]domain.PlannedTask, error)
 	ListTeamWorkDays(ctx context.Context, businessID int64, employeeIDs, hiddenIDs, userIDs []int64, from, to string, limit int32, offset int64) ([]domain.WorkDay, int64, error)
 	ListViews(ctx context.Context, businessID, workspaceID, callerID, limit, offset int64) ([]domain.View, int64, error)

@@ -202,7 +202,9 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 		businessID, projectID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.pool.QueryContext(ctx, `SELECT id, project_id, version, source, environment, url, released_at, created_by
+	// The changelog texts are read when one is opened, not with the list.
+	rows, err := r.pool.QueryContext(ctx, `SELECT id, project_id, version, source, environment, url, released_at, created_by,
+       changelog_updated_at
   FROM flow_releases WHERE business_id = ? AND project_id = ?
  ORDER BY released_at DESC, id DESC
  LIMIT ? OFFSET ?`, businessID, projectID, limit, offset)
@@ -214,10 +216,15 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 	index := map[int64]int{}
 	for rows.Next() {
 		var rel domain.Release
+		var changelogAt sql.NullTime
 		if err := rows.Scan(&rel.ID, &rel.ProjectID, &rel.Version, &rel.Source, &rel.Environment, &rel.URL,
-			&rel.ReleasedAt, &rel.CreatedBy); err != nil {
+			&rel.ReleasedAt, &rel.CreatedBy, &changelogAt); err != nil {
 			_ = rows.Close()
 			return nil, 0, err
+		}
+		if changelogAt.Valid {
+			at := changelogAt.Time
+			rel.ChangelogUpdatedAt = &at
 		}
 		index[rel.ID] = len(releases)
 		releases = append(releases, rel)
@@ -226,7 +233,7 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 	if err := rows.Err(); err != nil || len(releases) == 0 {
 		return releases, total, err
 	}
-	taskRows, err := r.pool.QueryContext(ctx, `SELECT rt.release_id, t.id, t.title, t.task_type
+	taskRows, err := r.pool.QueryContext(ctx, `SELECT rt.release_id, t.id, t.title, t.task_type, rt.internal_only
   FROM flow_release_tasks rt
   JOIN flow_releases rel ON rel.id = rt.release_id
   JOIN flow_tasks t ON t.id = rt.task_id AND t.business_id = rt.business_id
@@ -241,7 +248,7 @@ func (r *Repository) ListProjectReleases(ctx context.Context, businessID, projec
 	for taskRows.Next() {
 		var releaseID int64
 		var task domain.ReleaseTask
-		if err := taskRows.Scan(&releaseID, &task.ID, &task.Title, &task.TaskType); err != nil {
+		if err := taskRows.Scan(&releaseID, &task.ID, &task.Title, &task.TaskType, &task.InternalOnly); err != nil {
 			return nil, 0, err
 		}
 		task.Identifier = "T-" + strconv.FormatInt(task.ID, 10)
@@ -426,4 +433,46 @@ func releaseIDsOf(releases []domain.Release) []any {
 		ids[i] = rel.ID
 	}
 	return ids
+}
+
+// SaveReleaseChangelog stores a release's edited changelogs.
+func (r *Repository) SaveReleaseChangelog(ctx context.Context, businessID, releaseID int64, internal, client, language string) error {
+	_, err := r.pool.ExecContext(ctx, `UPDATE flow_releases
+   SET changelog_internal = ?, changelog_client = ?, changelog_language = ?, changelog_updated_at = UTC_TIMESTAMP()
+ WHERE business_id = ? AND id = ?`, internal, client, language, businessID, releaseID)
+	return err
+}
+
+// SetReleaseTaskInternal marks a task of a release internal only, or not.
+func (r *Repository) SetReleaseTaskInternal(ctx context.Context, businessID, releaseID, taskID int64, internal bool) error {
+	var found int
+	err := r.pool.QueryRowContext(ctx, `SELECT 1 FROM flow_release_tasks
+ WHERE business_id = ? AND release_id = ? AND task_id = ?`, businessID, releaseID, taskID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrReleaseNotFound
+	}
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.ExecContext(ctx, `UPDATE flow_release_tasks SET internal_only = ?
+ WHERE business_id = ? AND release_id = ? AND task_id = ?`, internal, businessID, releaseID, taskID)
+	return err
+}
+
+// ReleaseChangelog reads a release's saved changelog and its project.
+func (r *Repository) ReleaseChangelog(ctx context.Context, businessID, releaseID int64) (domain.ReleaseChangelog, error) {
+	var cl domain.ReleaseChangelog
+	var at sql.NullTime
+	err := r.pool.QueryRowContext(ctx, `SELECT project_id, COALESCE(changelog_internal, ''), COALESCE(changelog_client, ''),
+       changelog_language, changelog_updated_at
+  FROM flow_releases WHERE business_id = ? AND id = ?`, businessID, releaseID).
+		Scan(&cl.ProjectID, &cl.Internal, &cl.Client, &cl.Language, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ReleaseChangelog{}, domain.ErrReleaseNotFound
+	}
+	if at.Valid {
+		t := at.Time
+		cl.UpdatedAt = &t
+	}
+	return cl, err
 }

@@ -215,6 +215,9 @@
     "created": "Version {{version}} enregistrée",
     "createFailed": "Impossible de marquer les tâches comme livrées",
     "deleted": "Version annulée",
-    "deleteFailed": "Impossible d'annuler la version"
+    "deleteFailed": "Impossible d'annuler la version",
+    "changelogSaved": "Notes de version enregistrées",
+    "changelogSaveFailed": "Impossible d'enregistrer les notes de version",
+    "internalFailed": "Impossible de mettre à jour la tâche"
   }
 }

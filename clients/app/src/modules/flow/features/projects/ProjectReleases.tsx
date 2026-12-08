@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, Rocket, Undo2 } from 'lucide-react';
+import { ExternalLink, FileText, Rocket, Undo2 } from 'lucide-react';
 import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
@@ -22,6 +22,7 @@ import { useIsDeveloperProject } from '../projects-v2/useDeveloperMode';
 import { PreviewRouteUnavailable } from '../../shared/components/PreviewRouteUnavailable';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import MarkReleasedDialog from './releases/MarkReleasedDialog';
+import ChangelogDialog from './releases/ChangelogDialog';
 
 /**
  * Project Releases (T-378): what shipped to production, newest first. A
@@ -36,6 +37,8 @@ const ProjectReleases: React.FC = () => {
   // The same check as the API: flow:tasks:edit and a project member.
   const canMark = useCanEditTask(projectId);
   const releasesOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_RELEASES);
+  // Changelogs (T-382) have their own switch; off, the button is absent.
+  const changelogOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_CHANGELOG);
   const isDeveloper = useIsDeveloperProject(projectId);
   useProjectRealtime(projectId);
 
@@ -120,7 +123,16 @@ const ProjectReleases: React.FC = () => {
                   <ReleaseCard
                     release={release}
                     actions={
-                      canMark ? <UndoReleaseButton release={release} projectId={projectId} /> : null
+                      <>
+                        {changelogOn && (
+                          <ChangelogButton
+                            release={release}
+                            projectId={projectId}
+                            canEdit={canMark}
+                          />
+                        )}
+                        {canMark && <UndoReleaseButton release={release} projectId={projectId} />}
+                      </>
                     }
                   />
                 </li>
@@ -286,6 +298,41 @@ const UndoReleaseButton = ({
         confirmLabel={t('flow.releases.undo')}
         pending={undo.isPending}
         onConfirm={() => undo.mutate(String(release.id), { onSuccess: () => setConfirming(false) })}
+      />
+    </>
+  );
+};
+
+/** Opens the release's changelog: generated, or as saved (T-382). */
+const ChangelogButton = ({
+  release,
+  projectId,
+  canEdit,
+}: {
+  release: ProjectRelease;
+  projectId: string;
+  canEdit: boolean;
+}): React.JSX.Element | null => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  if (!canEdit && !release.changelogUpdatedAt) return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flow-focus inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-flow-meta font-medium hover:bg-[var(--flow-hover)]"
+        style={{ color: 'var(--flow-text)' }}
+      >
+        <FileText size={11} aria-hidden="true" />
+        {release.changelogUpdatedAt ? t('flow.changelog.open') : t('flow.changelog.generate')}
+      </button>
+      <ChangelogDialog
+        open={open}
+        onOpenChange={setOpen}
+        projectId={projectId}
+        release={release}
+        canEdit={canEdit}
       />
     </>
   );

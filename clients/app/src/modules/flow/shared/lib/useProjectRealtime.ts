@@ -93,6 +93,11 @@ export function useProjectRealtime(projectId: string | undefined): void {
         qc.invalidateQueries({ queryKey: ['my-tasks'] });
         qc.invalidateQueries({ queryKey: ['task'] });
       }
+      // A teammate saved a changelog or marked a task internal (T-382).
+      if (e.type.startsWith('release.')) {
+        qc.invalidateQueries({ queryKey: ['project-releases', projectId] });
+        qc.invalidateQueries({ queryKey: ['release-changelog', String(e.entity_id ?? '')] });
+      }
       if (e.type.startsWith('project.')) {
         qc.invalidateQueries({ queryKey: ['projects'] });
         qc.invalidateQueries({ queryKey: ['projects-v2'] });

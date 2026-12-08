@@ -178,4 +178,29 @@ interface ProjectService {
   deleteProjectRelease(
     ...DeleteProjectReleaseRequest,
   ): DeleteProjectReleaseResponse;
+
+  /**
+   * getReleaseChangelog returns a release's saved changelog (T-382). Anyone
+   * who may open the project reads the client version; the internal one is
+   * for project members and above.
+   */
+  @get
+  @route("/projects/releases/{id}/changelog")
+  getReleaseChangelog(
+    ...GetReleaseChangelogRequest,
+  ): GetReleaseChangelogResponse;
+
+  /** saveReleaseChangelog stores a release's edited changelogs (T-382). Project members may call it. */
+  @put
+  @route("/projects/releases/{id}/changelog")
+  saveReleaseChangelog(
+    ...SaveReleaseChangelogRequest,
+  ): SaveReleaseChangelogResponse;
+
+  /** setReleaseTaskInternal marks a released task internal only, leaving it out of the client changelog. */
+  @put
+  @route("/projects/releases/{id}/internal")
+  setReleaseTaskInternal(
+    ...SetReleaseTaskInternalRequest,
+  ): SetReleaseTaskInternalResponse;
 }
