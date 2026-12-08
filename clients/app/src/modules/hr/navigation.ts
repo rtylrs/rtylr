@@ -96,6 +96,11 @@ export const hrNavSections: NavSection[] = [
     i18nKey: 'hrLayout.sections.time',
     items: [
       {
+        i18nKey: 'hrNav.mySchedule',
+        path: '/hr/my-schedule',
+        icon: CalendarDays,
+      },
+      {
         i18nKey: 'hrNav.shifts',
         path: '/hr/shifts',
         icon: Clock,
@@ -213,14 +218,12 @@ export const hrNavSections: NavSection[] = [
         permission: 'hr:payroll:view',
       },
       {
-        // No `permission` here: `/hr/payroll/my-runs` already scopes to the
-        // caller's own employee id server-side, so every HR app user should
-        // see their own pay slips regardless of role - see the comment on
-        // `myPayslipsWrap` in `router.tsx`.
+        // No `permission` or `configGuard` here: `/hr/payroll/my-runs` already
+        // scopes to the caller's own employee id server-side, so every HR app
+        // user can always reach their own pay slips from the sidebar.
         i18nKey: 'hrNav.myPaySlips',
         path: '/hr/payroll/my-payslips',
         icon: Receipt,
-        configGuard: (_m, cfg) => isPayrollConfigured(cfg),
       },
       {
         i18nKey: 'hrNav.payrollConfig',
@@ -292,6 +295,14 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
     return canHrPermission('hr:employees:manage', access);
   if (path === '/hr/time-off' || path === '/hr/time-off/new')
     return canHrPermission('hr:time_off:request', access);
+  if (
+    path === '/hr/my-schedule' ||
+    path === '/hr/schedule' ||
+    path === '/hr/shifts/roster' ||
+    path === '/hr/payslips' ||
+    path === '/hr/payroll/payslips'
+  )
+    return true;
   const item = hrNavItems
     .filter(
       (item) => item.path !== '/hr' && (path === item.path || path.startsWith(`${item.path}/`))
