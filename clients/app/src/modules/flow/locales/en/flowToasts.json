@@ -68,7 +68,9 @@
     "createFailed": "Failed to create label",
     "deleted": "Label deleted",
     "deleteFailed": "Failed to delete label",
-    "setFailed": "Failed to set task labels"
+    "setFailed": "Failed to set task labels",
+    "updated": "Label updated",
+    "updateFailed": "Failed to update label"
   },
   "notification": {
     "markReadFailed": "Failed to mark notification read",

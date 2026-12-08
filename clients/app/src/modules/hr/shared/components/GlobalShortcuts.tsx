@@ -28,7 +28,7 @@ const GlobalShortcuts: React.FC = () => {
           window.dispatchEvent(new CustomEvent('hr:focus-search'));
           break;
         case 't':
-          navigate({ to: '/hr/time-off' });
+          navigate({ to: '/hr/leave' });
           break;
         case 's':
           navigate({ to: '/hr/schedule' });

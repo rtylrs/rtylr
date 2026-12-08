@@ -42,6 +42,8 @@ import { displayUserName } from '../lib/userDisplay';
 import { EFFORT_PRESETS, formatEffortMinutes } from '../lib/effortPresets';
 import { useCreateTask } from '../../features/tasks/useTasks';
 import { useLabels } from '../../features/tasks/useLabels';
+import { LabelChip } from './LabelChip';
+import LabelPicker from './LabelPicker';
 import { useProjectStatuses } from '../../features/projects/useStatuses';
 import { useMilestones } from '../../features/milestones/useMilestones';
 import { useTaskTemplates } from '../../features/tasks/useTaskTemplates';
@@ -129,7 +131,7 @@ export const QuickCreate: React.FC = () => {
   const [dueDate, setDueDate] = useState('');
   const [assignToMe, setAssignToMe] = useState(true);
   const [effortMinutes, setEffortMinutes] = useState<number | undefined>(30);
-  const [labelId, setLabelId] = useState('');
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   const [statusId, setStatusId] = useState('');
   const [milestoneId, setMilestoneId] = useState('');
   const { data: projectMilestones = [] } = useMilestones(quickCreateOpen ? projectId : '');
@@ -168,7 +170,7 @@ export const QuickCreate: React.FC = () => {
       setDueDate('');
       setAssignToMe(true);
       setEffortMinutes(30);
-      setLabelId('');
+      setLabelIds([]);
       setMilestoneId('');
       // Opened from a Backlog section: preselect that cycle.
       setCycleId(quickCreateCycleId ?? '');
@@ -237,7 +239,7 @@ export const QuickCreate: React.FC = () => {
         dueDate: dueDate || undefined,
         assigneeId: assignToMe ? (uid ?? undefined) : undefined,
         effortMinutes,
-        labels: labelId ? [labelId] : undefined,
+        labels: labelIds.length > 0 ? labelIds : undefined,
         milestoneId: projectMilestones.some((m) => m.id === milestoneId) ? milestoneId : undefined,
         fieldValues: toFieldValueInputs(projectFields, fieldValues),
         taskType: taskType === 'task' ? undefined : taskType,
@@ -569,31 +571,34 @@ export const QuickCreate: React.FC = () => {
             </FieldRow>
 
             <FieldRow label={t('flowCommon.settings.labels')} icon={Tag}>
-              <select
-                aria-label={t('flowCommon.settings.labels')}
-                value={labelId}
-                onChange={(e) => setLabelId(e.target.value)}
-                disabled={labels.length === 0}
-                className="w-full max-w-[240px] rounded-md px-2 py-1.5 text-flow-body disabled:opacity-50"
-                style={{
-                  background: 'var(--flow-input-bg)',
-                  border: '1px solid var(--flow-border-control)',
-                  color: 'var(--flow-text)',
-                }}
-              >
-                {labels.length === 0 ? (
-                  <option value="">{t('flowCommon.noData')}</option>
-                ) : (
-                  <>
-                    <option value="">{t('flow.quickCreate.noLabel')}</option>
-                    {labels.map((label) => (
-                      <option key={label.id} value={label.id}>
-                        {label.name}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
+              <div className="flex flex-wrap items-center gap-1">
+                {labels
+                  .filter((l) => labelIds.includes(String(l.id)))
+                  .map((l) => (
+                    <LabelChip
+                      key={l.id}
+                      label={{ id: String(l.id), name: l.name, color: l.color }}
+                      small
+                      onRemove={() => setLabelIds((ids) => ids.filter((id) => id !== String(l.id)))}
+                    />
+                  ))}
+                <LabelPicker
+                  selectedIds={labelIds}
+                  onChange={setLabelIds}
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={t('flow.labels.editTaskLabels')}
+                      className="flow-focus rounded-sm px-1.5 py-0.5 text-flow-meta hover:bg-[var(--flow-hover)]"
+                      style={{ color: 'var(--flow-text-dim)' }}
+                    >
+                      {labelIds.length === 0
+                        ? t('flow.taskDetail.addLabel')
+                        : t('flow.taskDetail.addShort')}
+                    </button>
+                  }
+                />
+              </div>
             </FieldRow>
           </div>
 

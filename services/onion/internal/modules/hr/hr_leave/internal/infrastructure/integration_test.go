@@ -58,6 +58,54 @@ func TestListLeaveRequests_EmployeeAndStatusFilters(t *testing.T) {
 	if requests[0].EmployeeID != 4101 || requests[0].Status != domain.LeaveStatusPending {
 		t.Fatalf("filtered request = employee %d status %q, want employee 4101 pending", requests[0].EmployeeID, requests[0].Status)
 	}
+
+	// Employee scoped with empty status ("All" tab).
+	empAll, empTotal, err := repo.ListLeaveRequests(ctx, testutil.OwnerID, domain.ListLeaveRequestsParams{
+		EmployeeID: 4101,
+		Status:     "",
+		Limit:      100,
+	})
+	if err != nil {
+		t.Fatalf("ListLeaveRequests employee all statuses: %v", err)
+	}
+	if empTotal < 1 || !containsRequestID(empAll, requestIDs[0]) {
+		t.Fatalf("employee unfiltered list missing created request %d (total=%d, got=%d)", requestIDs[0], empTotal, len(empAll))
+	}
+
+	// Team feed with no employee or status filter (approver "All" tab).
+	teamAll, teamTotal, err := repo.ListLeaveRequests(ctx, testutil.OwnerID, domain.ListLeaveRequestsParams{
+		EmployeeID: 0,
+		Status:     "",
+		Limit:      100,
+	})
+	if err != nil {
+		t.Fatalf("ListLeaveRequests team all: %v", err)
+	}
+	if teamTotal < 2 || !containsRequestID(teamAll, requestIDs[0]) || !containsRequestID(teamAll, requestIDs[1]) {
+		t.Fatalf("team unfiltered list missing created requests %v (total=%d, got=%d)", requestIDs, teamTotal, len(teamAll))
+	}
+
+	// Team feed filtered by status only.
+	teamPending, pendingTotal, err := repo.ListLeaveRequests(ctx, testutil.OwnerID, domain.ListLeaveRequestsParams{
+		EmployeeID: 0,
+		Status:     domain.LeaveStatusPending,
+		Limit:      100,
+	})
+	if err != nil {
+		t.Fatalf("ListLeaveRequests team pending: %v", err)
+	}
+	if pendingTotal < 1 || !containsRequestID(teamPending, requestIDs[0]) || containsRequestID(teamPending, requestIDs[1]) {
+		t.Fatalf("team pending list mismatch: total=%d, requests=%v", pendingTotal, teamPending)
+	}
+}
+
+func containsRequestID(requests []domain.LeaveRequestRecord, id int64) bool {
+	for _, r := range requests {
+		if r.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func TestListLeaveRequests_NoError(t *testing.T) {

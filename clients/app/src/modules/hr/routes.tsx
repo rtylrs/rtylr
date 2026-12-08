@@ -343,7 +343,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       wrap(
         <Suspense fallback={<PageLoader />}>
           <TimeOffNew />
-        </Suspense>
+        </Suspense>,
+        'hr:time_off:request'
       ),
   });
 

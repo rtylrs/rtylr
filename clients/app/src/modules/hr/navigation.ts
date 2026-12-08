@@ -145,12 +145,6 @@ export const hrNavSections: NavSection[] = [
         permission: 'hr:time_off:approve',
       },
       {
-        i18nKey: 'hrNav.timeOff',
-        path: '/hr/time-off',
-        icon: Calendar,
-        permission: 'hr:time_off:request',
-      },
-      {
         i18nKey: 'hrNav.leave',
         path: '/hr/leave',
         icon: Palmtree,
@@ -295,7 +289,8 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
   if (path.startsWith('/hr/employees')) return canHrPermission('hr:employees:view', access);
   if (path.startsWith('/hr/onboarding/templates'))
     return canHrPermission('hr:employees:manage', access);
-  if (path === '/hr/time-off/new') return true;
+  if (path === '/hr/time-off' || path === '/hr/time-off/new')
+    return canHrPermission('hr:time_off:request', access);
   const item = hrNavItems
     .filter(
       (item) => item.path !== '/hr' && (path === item.path || path.startsWith(`${item.path}/`))

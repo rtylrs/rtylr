@@ -83,11 +83,7 @@ describe('Flow assigns tones from tokens, not raw hex', () => {
   // The palette arrays keep their hex: those are the colours a user picks from,
   // not a tone the app assigns. Everywhere else a tone carries meaning, so it
   // belongs to a token that can hold a per-mode value.
-  const PALETTES = [
-    'features/settings/FlowSettings.tsx',
-    'features/projects/statusUtils.ts',
-    'shared/lib/colorUtils.ts',
-  ];
+  const PALETTES = ['features/projects/statusUtils.ts', 'shared/lib/colorUtils.ts'];
 
   it.each([
     ['green', '#22c55e', '--flow-status-approved'],

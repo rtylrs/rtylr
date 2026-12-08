@@ -6,19 +6,19 @@ SELECT id, owner_id, business_id, employee_id, leave_type_id, start_date, end_da
        notes, status, current_approval_level, rejection_reason, created_at, updated_at
 FROM hr_leave_requests
 WHERE business_id = ?
-  AND (? = 0 OR employee_id = ?)
-  AND (? = '' OR status = ?)
+  AND (sqlc.narg('employee_id') IS NULL OR employee_id = sqlc.narg('employee_id'))
+  AND (sqlc.narg('status') IS NULL OR status = sqlc.narg('status'))
   AND (sqlc.narg('from_date') IS NULL OR end_date >= sqlc.narg('from_date'))
   AND (sqlc.narg('to_date') IS NULL OR start_date <= sqlc.narg('to_date'))
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id DESC
 LIMIT ? OFFSET ?;
 
 -- name: CountLeaveRequests :one
 SELECT COUNT(*) AS total
 FROM hr_leave_requests
 WHERE business_id = ?
-  AND (? = 0 OR employee_id = ?)
-  AND (? = '' OR status = ?)
+  AND (sqlc.narg('employee_id') IS NULL OR employee_id = sqlc.narg('employee_id'))
+  AND (sqlc.narg('status') IS NULL OR status = sqlc.narg('status'))
   AND (sqlc.narg('from_date') IS NULL OR end_date >= sqlc.narg('from_date'))
   AND (sqlc.narg('to_date') IS NULL OR start_date <= sqlc.narg('to_date'));
 
