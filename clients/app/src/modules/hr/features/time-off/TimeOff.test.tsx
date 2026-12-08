@@ -46,7 +46,12 @@ vi.mock('../../shared/hooks/queries/useLeave', () => ({
   useListLeaveRequests: mocks.useListLeaveRequests,
   useListLeaveTypes: mocks.useListLeaveTypes,
   useListLeaveBalances: mocks.useListLeaveBalances,
+  useListAllLeaveBalances: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
   useApproveLeave: () => ({ mutate: mocks.approveMutate }),
+}));
+
+vi.mock('../../shared/hooks/queries/useEmployees', () => ({
+  useListEmployees: () => ({ data: { employees: [] }, isLoading: false }),
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({
