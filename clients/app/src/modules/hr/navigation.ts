@@ -258,13 +258,13 @@ export const hrNavSections: NavSection[] = [
         i18nKey: 'hrNav.rolesPermissions',
         path: '/hr/settings/roles-permissions',
         icon: Shield,
-        permission: 'hub:business:settings:manage',
+        permission: 'hr:roles:manage',
       },
       {
         i18nKey: 'hrNav.settings',
         path: '/hr/settings',
         icon: Settings,
-        permission: 'hub:business:settings:manage',
+        permission: 'hr:employees:manage',
       },
     ],
   },
@@ -280,7 +280,8 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
   if (access?.isOwner || access?.isAdmin) return true;
   if (path === '/hr') return true;
   if (path === '/hr/setup' || path === '/settings/hr' || path === '/hr/settings')
-    return canHrPermission('hub:business:settings:manage', access);
+    return canHrPermission('hr:employees:manage', access);
+  if (path === '/hr/settings/roles-permissions') return canHrPermission('hr:roles:manage', access);
   if (path.startsWith('/settings/hr/payroll-config'))
     return canHrPermission('hr:payroll:manage', access);
   if (path.startsWith('/settings/hr/leave-policy'))
