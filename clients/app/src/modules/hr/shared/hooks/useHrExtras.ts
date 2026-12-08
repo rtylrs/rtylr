@@ -61,9 +61,10 @@ async function fetchStaffNames(): Promise<Map<number, string>> {
  * user id where an employee_id is expected fails leave/overtime/equipment
  * requests outright once the receiving endpoint validates ownership.
  */
-export function useMyEmployeeId() {
+export function useMyEmployeeId(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'my-employee-id'],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.getMyEmployee());
       return myEmployeeSchema.parse(res.employee).id;

@@ -54,9 +54,13 @@ export const useCreateLeaveType = () => {
   });
 };
 
-export const useListLeaveRequests = (params?: ListLeaveRequestsRequest) => {
+export const useListLeaveRequests = (
+  params?: ListLeaveRequestsRequest,
+  options?: { enabled?: boolean }
+) => {
   return useQuery<LeaveRequestPayload[]>({
     queryKey: ['hr', 'leave-requests', params],
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<LeaveRequestPayload[]> => {
       const res = await leaveClient.listLeaveRequests(
         params ?? { employeeId: undefined, status: undefined }
@@ -130,6 +134,17 @@ export const useListLeaveBalances = (employeeId?: string, year?: number) => {
     enabled: !!employeeId,
     queryFn: async (): Promise<LeaveBalancePayload[]> => {
       const res = await leaveClient.listLeaveBalances({ employeeId, year });
+      return res.balances ?? [];
+    },
+  });
+};
+
+export const useListAllLeaveBalances = (year?: number, options?: { enabled?: boolean }) => {
+  return useQuery<LeaveBalancePayload[]>({
+    queryKey: ['hr', 'leave-balances', 'all', year],
+    enabled: options?.enabled ?? true,
+    queryFn: async (): Promise<LeaveBalancePayload[]> => {
+      const res = await leaveClient.listLeaveBalances({ year });
       return res.balances ?? [];
     },
   });
