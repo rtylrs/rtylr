@@ -16,7 +16,7 @@ WHERE business_id = ?
   AND (sqlc.narg('kind') IS NULL
        OR (sqlc.narg('kind') = 'template' AND staff_id IS NULL)
        OR (sqlc.narg('kind') = 'attendance' AND staff_id IS NOT NULL))
-ORDER BY date DESC, start_time ASC, name ASC
+ORDER BY date DESC, start_time ASC, name ASC, id ASC
 LIMIT ? OFFSET ?;
 
 -- name: CountShifts :one
