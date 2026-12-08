@@ -1748,5 +1748,21 @@
     "listTitle": "Projects",
     "listDescription": "How much of each project you hear about. Each project’s bell changes the same setting.",
     "noProjects": "No open projects yet."
+  },
+  "previews": {
+    "heading": "Previews",
+    "open": "Open preview",
+    "openLink": "Open",
+    "openBuild": "Open build",
+    "log": "Build log",
+    "showQr": "QR code",
+    "hideQr": "Hide QR code",
+    "qrHint": "Scan to open the build on a phone",
+    "state": {
+      "building": "Building",
+      "ready": "Ready",
+      "failed": "Failed",
+      "inactive": "Replaced"
+    }
   }
 }

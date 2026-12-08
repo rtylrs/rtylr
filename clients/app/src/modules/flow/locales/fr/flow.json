@@ -1784,5 +1784,21 @@
     "listTitle": "Projets",
     "listDescription": "Ce que vous entendez de chaque projet. La cloche de chaque projet modifie le même réglage.",
     "noProjects": "Aucun projet ouvert pour l’instant."
+  },
+  "previews": {
+    "heading": "Aperçus",
+    "open": "Ouvrir l'aperçu",
+    "openLink": "Ouvrir",
+    "openBuild": "Ouvrir le build",
+    "log": "Journal du build",
+    "showQr": "Code QR",
+    "hideQr": "Masquer le code QR",
+    "qrHint": "Scannez pour ouvrir le build sur un téléphone",
+    "state": {
+      "building": "En cours",
+      "ready": "Prêt",
+      "failed": "Échec",
+      "inactive": "Remplacé"
+    }
   }
 }
