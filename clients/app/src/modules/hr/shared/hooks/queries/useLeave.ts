@@ -124,12 +124,12 @@ export const useApproveLeave = () => {
   });
 };
 
-export const useListLeaveBalances = (employeeId?: string) => {
+export const useListLeaveBalances = (employeeId?: string, year?: number) => {
   return useQuery<LeaveBalancePayload[]>({
-    queryKey: ['hr', 'leave-balances', employeeId],
+    queryKey: ['hr', 'leave-balances', employeeId, year],
     enabled: !!employeeId,
     queryFn: async (): Promise<LeaveBalancePayload[]> => {
-      const res = await leaveClient.listLeaveBalances({ employeeId, year: undefined });
+      const res = await leaveClient.listLeaveBalances({ employeeId, year });
       return res.balances ?? [];
     },
   });
