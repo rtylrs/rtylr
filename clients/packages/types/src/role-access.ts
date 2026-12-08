@@ -112,6 +112,8 @@ export const KNOWN_PERMISSION_KEYS = [
   "finance:expenses:view",
   "finance:expenses:create",
   "finance:expenses:approve",
+  "finance:bills:view",
+  "finance:bills:manage",
   "finance:bank_feeds:view",
   "finance:bank_feeds:sensitive_view",
   "finance:reconciliation:manage",
