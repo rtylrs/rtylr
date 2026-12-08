@@ -163,12 +163,6 @@ export const hrApi = {
 
   // Payroll
 
-  // Dashboard
-  getDashboard: () => hrTransport.get<HRDashboardStats>('/hr/dashboard/v1/dashboard'),
-  getDashboardWidgets: () => hrTransport.get<unknown>('/hr/dashboard/v1/dashboard/widgets'),
-  updateWidgetLayout: (widgets: unknown[]) =>
-    hrTransport.put<{ success: boolean }>('/hr/dashboard/v1/dashboard/widgets', { widgets }),
-
   // Reports
   generateReport: (request: unknown) =>
     hrTransport.post<unknown>('/hr/reports/generate', { request }),
