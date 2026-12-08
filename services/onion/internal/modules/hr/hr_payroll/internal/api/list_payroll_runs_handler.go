@@ -42,20 +42,6 @@ func (h *ListPayrollRunsHandler) Serve(ctx context.Context, req *ListPayrollRuns
 		return ListPayrollRunsResponse{}, onekiterrors.PermissionDenied()
 	}
 
-	employeeID, empErr := h.Service.GetEmployeeIDByUserID(ctx, businessID, device.User.UserID)
-	if empErr != nil {
-		logger.Ctx(ctx).Warn("failed to resolve employee for payroll permission check", logger.Any("business_id", businessID), logger.Error(empErr))
-		return ListPayrollRunsResponse{}, onekiterrors.PermissionDenied()
-	}
-	allowed, permErr := h.Service.HasPermission(ctx, businessID, employeeID, "manage_payroll")
-	if permErr != nil {
-		logger.Ctx(ctx).Error("failed to check manage_payroll permission", logger.Any("business_id", businessID), logger.Any("employee_id", employeeID), logger.Error(permErr))
-		return ListPayrollRunsResponse{}, onekiterrors.PermissionDenied()
-	}
-	if !allowed {
-		return ListPayrollRunsResponse{}, onekiterrors.PermissionDenied()
-	}
-
 	if req.Limit <= 0 {
 		req.Limit = 50
 	}
