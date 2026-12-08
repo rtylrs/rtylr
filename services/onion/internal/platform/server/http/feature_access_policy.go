@@ -130,7 +130,12 @@ func hubFeaturePermission(method, path string) (string, bool) {
 
 func financeFeaturePermission(method, path string) (string, bool) {
 	switch {
-	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"), strings.HasPrefix(path, "/finance/bill"):
+	case strings.HasPrefix(path, "/finance/bill"):
+		if method == http.MethodGet {
+			return "finance:bills:view", true
+		}
+		return "finance:bills:manage", true
+	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"):
 		if method == http.MethodGet {
 			return "finance:accounts:view", true
 		}
