@@ -103,9 +103,10 @@ export const toCreateEmployeePayload = (data: EmployeeFormData): CreateEmployeeP
   startDate: data.hireDate,
 });
 
-export const useListEmployees = (params: ListEmployeesParams) => {
+export const useListEmployees = (params: ListEmployeesParams, options?: { enabled?: boolean }) => {
   return useQuery<NormalizedListEmployeesResponse>({
     queryKey: ['hr', 'employees', 'filter', params],
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<NormalizedListEmployeesResponse> => {
       const res = await unwrap(
         hrTransport.get<NormalizedListEmployeesResponse>('/hr/employees', { params })

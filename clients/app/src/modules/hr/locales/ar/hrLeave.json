@@ -13,7 +13,17 @@
   "goToSettings": "الذهاب إلى الإعدادات",
   "tabs": {
     "myLeave": "إجازاتي",
+    "teamLeave": "إجازات الفريق",
     "teamCalendar": "تقويم الفريق"
+  },
+  "team": {
+    "allEmployees": "جميع الموظفين",
+    "filterByEmployee": "تصفية حسب الموظف",
+    "year": "السنة",
+    "balancesTitle": "أرصدة إجازات الموظفين",
+    "requestsTitle": "طلبات إجازات الموظفين",
+    "emptyBalances": "لا توجد أرصدة إجازات للفريق",
+    "emptyBalancesDescription": "ستظهر الأرصدة هنا بعد إعداد الموظفين وسياسات الإجازات."
   },
   "statuses": {
     "all": "الكل",

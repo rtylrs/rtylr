@@ -13,7 +13,17 @@
   "goToSettings": "Go to Settings",
   "tabs": {
     "myLeave": "My Leave",
+    "teamLeave": "Team Leave",
     "teamCalendar": "Team Calendar"
+  },
+  "team": {
+    "allEmployees": "All employees",
+    "filterByEmployee": "Filter by employee",
+    "year": "Year",
+    "balancesTitle": "Employee leave balances",
+    "requestsTitle": "Employee leave requests",
+    "emptyBalances": "No team leave balances",
+    "emptyBalancesDescription": "Balances will appear here once employees and leave policies are configured."
   },
   "statuses": {
     "all": "All",

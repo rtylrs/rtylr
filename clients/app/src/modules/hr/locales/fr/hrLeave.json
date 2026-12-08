@@ -13,7 +13,17 @@
   "goToSettings": "Aller aux Paramètres",
   "tabs": {
     "myLeave": "Mes Congés",
+    "teamLeave": "Congés de l'équipe",
     "teamCalendar": "Calendrier de l'équipe"
+  },
+  "team": {
+    "allEmployees": "Tous les employés",
+    "filterByEmployee": "Filtrer par employé",
+    "year": "Année",
+    "balancesTitle": "Soldes de congés des employés",
+    "requestsTitle": "Demandes de congés des employés",
+    "emptyBalances": "Aucun solde de congé pour l'équipe",
+    "emptyBalancesDescription": "Les soldes apparaîtront ici une fois les employés et les politiques de congés configurés."
   },
   "statuses": {
     "all": "Tous",
