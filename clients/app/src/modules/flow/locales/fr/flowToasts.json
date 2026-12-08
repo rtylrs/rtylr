@@ -210,5 +210,11 @@
     "saved": "Modèle enregistré",
     "removed": "Modèle supprimé",
     "saveFailed": "Échec de l’enregistrement du modèle"
+  },
+  "release": {
+    "created": "Version {{version}} enregistrée",
+    "createFailed": "Impossible de marquer les tâches comme livrées",
+    "deleted": "Version annulée",
+    "deleteFailed": "Impossible d'annuler la version"
   }
 }

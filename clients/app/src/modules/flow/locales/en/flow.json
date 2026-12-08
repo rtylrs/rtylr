@@ -1764,5 +1764,36 @@
       "failed": "Failed",
       "inactive": "Replaced"
     }
+  },
+  "releases": {
+    "badgeVersion": "Released in {{version}}",
+    "badgeLive": "Live {{date}}",
+    "badgeTitle": "Shipped in release {{version}}",
+    "tab": "Releases",
+    "pageTitle": "Releases",
+    "mark": "Mark released",
+    "markTitle": "Mark tasks released",
+    "markDescription": "Name the version and tick the tasks that shipped in it.",
+    "version": "Version",
+    "tasksShipped_one": "{{count}} task shipped",
+    "tasksShipped_other": "{{count}} tasks shipped",
+    "nothingToRelease": "Every task is already in a release.",
+    "done": "Done",
+    "markSubmit": "Mark released",
+    "emptyTitle": "No releases yet",
+    "emptyBody": "A production deploy or a published GitHub release of this project's repositories adds a release of the merged work. You can also mark tasks released by hand.",
+    "source": {
+      "deployment": "Production deploy",
+      "release": "GitHub release",
+      "manual": "Marked by hand"
+    },
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "openRelease": "Open",
+    "showOlder": "Show older releases",
+    "undo": "Undo release",
+    "undoTitle": "Undo {{version}}?",
+    "undoBody": "Its tasks go back to unreleased and can ship in a later release. Nothing on GitHub changes.",
+    "tooMany": "A release can list at most {{count}} tasks."
   }
 }

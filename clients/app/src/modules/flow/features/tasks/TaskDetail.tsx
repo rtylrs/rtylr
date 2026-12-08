@@ -665,6 +665,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 typeLabel={t(`flow.taskType.${task.taskType ?? 'task'}`)}
                 branchName={branchNameFor(task)}
                 points={task.storyPoints ? formatPoints(task.storyPoints, pointsScale) : undefined}
+                released={{
+                  version: task.releasedVersion,
+                  at: task.releasedAt,
+                  asVersion: task.releasedAsVersion,
+                }}
               />
             )}
 

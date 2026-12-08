@@ -100,6 +100,9 @@ func (s *Service) AttachTaskMemberships(ctx context.Context, tasks []domain.Task
 	if err := s.attachTaskChecksStates(ctx, tasks); err != nil {
 		return err
 	}
+	if err := s.attachTaskReleases(ctx, tasks); err != nil {
+		return err
+	}
 	if err := s.repo.AttachTaskStoryPoints(ctx, tasks); err != nil {
 		return err
 	}

@@ -12,6 +12,7 @@ change there is made by whoever administers the app, not by a deploy.
 | Pull requests | Read | Pull request titles, state and head commit (T-376), and the Issue comment event on pull requests, which hosting bots post previews in (T-377) |
 | Checks | Read | Check runs on pull request commits (T-376) |
 | Commit statuses | Read | Statuses posted by CI systems that do not use checks (T-376) |
+| Contents | Read | Published releases, which mark merged work as released (T-378) |
 | Deployments | Read | Preview and production deployments on pull request commits (T-377) |
 
 ## Webhook events
@@ -24,6 +25,7 @@ Subscribe the app to:
 - Status
 - Deployment and Deployment status
 - Issue comment
+- Release
 
 GitHub only sends an event the app subscribes to and has the permission for.
 After the permissions change, every organisation that installed the app is
@@ -62,6 +64,18 @@ then:
 - All of this only happens while the `app.flow.previews` flag is on for the
   business. With it off, the webhook stores nothing and task reads carry no
   previews.
+- A production deployment that succeeds, and a published `release` (not a
+  draft or pre-release), add a release to every project that picked the
+  repository (`flow_releases`, `flow_release_tasks`), while the
+  `app.flow.releases` flag is on for the business. It holds the project's
+  unreleased tasks linked to a pull request that the deploy or tag really
+  contains: merged before the deploy started (or the release was published),
+  and with its merge commit an ancestor of the deployed commit or the tag,
+  checked through GitHub's compare API (Contents: Read). A PR GitHub cannot
+  confirm waits for the next deploy. A deploy or tag with nothing new adds
+  nothing, a redelivery never appends to an existing release, and a release
+  can be undone. A deploy is named after its ref when that is a version
+  (v1.4), else its short commit.
 
 A task's PR link (`flow_task_links`, kind `github_pr`, ref `owner/repo#123`)
 joins to the stored pull request. Tasks show the worst state of their open

@@ -167,6 +167,30 @@ func TestListInstallationRepositoriesUsesAnInstallationTokenAndPages(t *testing.
 	}
 }
 
+func TestCommitContainsReadsTheCompareStatus(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /app/installations/7/access_tokens", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"token":"ghs_installation","expires_at":"2026-11-17T13:00:00Z"}`))
+	})
+	statuses := map[string]string{"m1...v1.4": "ahead", "m2...v1.4": "identical", "m3...v1.4": "behind", "m4...v1.4": "diverged"}
+	mux.HandleFunc("GET /repos/acme/web/compare/{spec}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ghs_installation" {
+			t.Errorf("compare used %q, want the installation token", r.Header.Get("Authorization"))
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": statuses[r.PathValue("spec")]})
+	})
+	c, _ := testClient(t, mux)
+	for base, want := range map[string]bool{"m1": true, "m2": true, "m3": false, "m4": false} {
+		got, err := c.CommitContains(context.Background(), 7, "acme/web", base, "v1.4")
+		if err != nil || got != want {
+			t.Errorf("CommitContains(%s) = %v, %v; want %v", base, got, err, want)
+		}
+	}
+	if _, err := c.CommitContains(context.Background(), 7, "not-a-repo", "m1", "v1.4"); err == nil {
+		t.Error("a repository name without an owner was accepted")
+	}
+}
+
 func TestUpstreamFailuresAreUnavailable(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("DELETE /app/installations/7", func(w http.ResponseWriter, _ *http.Request) {

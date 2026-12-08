@@ -211,6 +211,15 @@ model FlowTask {
    */
   pr_checks_state?: string;
 
+  /** released_version is the release that shipped the task (T-378). Absent until one does. */
+  released_version?: string;
+
+  /** released_at is when that release shipped, RFC 3339. */
+  released_at?: string;
+
+  /** released_as_version is true when the release is named after a version (v1.4), not a commit. */
+  released_as_version?: boolean;
+
   /**
    * Custom field values keyed by field id (flow.field.v2). Only fields with a
    * value appear, so a task without any carries an empty map. Read-only
