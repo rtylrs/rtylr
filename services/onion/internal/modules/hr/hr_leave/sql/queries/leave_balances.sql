@@ -63,8 +63,8 @@ JOIN hr_leave_types AS leave_type
  AND leave_type.id = previous.leave_type_id
 WHERE previous.business_id = ? AND previous.year = ? AND leave_type.is_active = TRUE
 ON DUPLICATE KEY UPDATE
-    entitled_days = entitled_days + IF(last_accrual_month = 0, VALUES(entitled_days), 0),
-    last_accrual_month = IF(last_accrual_month = 0, -1, last_accrual_month),
+    entitled_days = hr_leave_balances.entitled_days + IF(hr_leave_balances.last_accrual_month = 0, VALUES(entitled_days), 0),
+    last_accrual_month = IF(hr_leave_balances.last_accrual_month = 0, -1, hr_leave_balances.last_accrual_month),
     updated_at = NOW();
 
 -- name: AddToUsedDays :execresult
