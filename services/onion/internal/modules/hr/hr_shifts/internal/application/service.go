@@ -32,6 +32,8 @@ type repository interface {
 	CreateShiftAssignment(ctx context.Context, businessID int64, assignment domain.ShiftAssignmentRecord) (*domain.ShiftAssignmentRecord, error)
 	PublishRosterAssignments(ctx context.Context, businessID int64, weekStart, weekEnd string) error
 	ListEmployeeAssignmentsForDate(ctx context.Context, businessID, employeeID int64, date string) ([]domain.ShiftAssignmentRecord, error)
+	ListStaffShiftsInRange(ctx context.Context, businessID, staffID int64, weekStart, weekEnd string) ([]domain.ShiftRecord, error)
+	ListPublishedEmployeeAssignmentsInRange(ctx context.Context, businessID, employeeID int64, weekStart, weekEnd string) ([]domain.MyScheduleShift, error)
 
 	ListAvailability(ctx context.Context, businessID int64, params domain.ListAvailabilityParams) ([]domain.AvailabilityRecord, int64, error)
 	GetAvailability(ctx context.Context, businessID, id int64) (*domain.AvailabilityRecord, error)
