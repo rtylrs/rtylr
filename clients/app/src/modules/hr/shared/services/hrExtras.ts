@@ -372,8 +372,9 @@ export const hrExtras = {
       params: { id, progress, action: 'update-progress' },
     }),
 
-  // Birthdays & anniversaries
-  listBirthdays: () => hrTransport.get<Birthday[]>('/hr/staff', { params: { view: 'birthdays' } }),
+  // Birthdays: no /hr/staff route or date-of-birth column exists in onion, so
+  // listBirthdays was retired rather than issuing a guaranteed 404 on every
+  // dashboard load.
 
   // Availability lives in shared/hooks/queries/useAvailability.ts, which calls
   // the hr.shift.v1 availability endpoints through the generated client. The
