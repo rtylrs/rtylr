@@ -136,7 +136,7 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
     getParentRoute: () => rootRoute,
     path: '/setup',
     component: () => (
-      <HRPermissionGuard permission="hub:business:settings:manage">
+      <HRPermissionGuard permission="hr:employees:manage">
         <WizardLayout>
           <Suspense fallback={<PageLoader />}>
             <SetupWizard />

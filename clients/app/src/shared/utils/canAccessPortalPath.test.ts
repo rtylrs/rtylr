@@ -67,6 +67,20 @@ describe('remaining app member routes', () => {
     expect(canAccessPortalPath(user, '/hr/staff')).toBe(true);
     expect(canAccessPortalPath(user, '/hr/employees/new')).toBe(false);
     expect(canAccessPortalPath(user, '/settings/hr')).toBe(false);
+    expect(canAccessPortalPath(user, '/hr/settings')).toBe(false);
+  });
+
+  it('allows an HR Admin holding hr:employees:manage into HR settings without workspace settings permission', () => {
+    const hrAdmin = {
+      effectiveAccess: createEffectiveAccess('hr', {
+        permissions: ['hr:employees:view', 'hr:employees:manage', 'hr:time_off:approve'],
+      }),
+    };
+    expect(canAccessPortalPath(hrAdmin, '/settings/hr')).toBe(true);
+    expect(canAccessPortalPath(hrAdmin, '/hr/settings')).toBe(true);
+    expect(canAccessPortalPath(hrAdmin, '/hr/setup')).toBe(true);
+    expect(canAccessPortalPath(hrAdmin, '/settings/hr/leave-policy')).toBe(true);
+    expect(canAccessPortalPath(hrAdmin, '/settings/general')).toBe(false);
   });
 });
 
