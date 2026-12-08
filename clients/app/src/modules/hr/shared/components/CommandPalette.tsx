@@ -114,16 +114,16 @@ const CommandPalette: React.FC = () => {
         run: () => navigate({ to: '/hr/departments' }),
       },
       {
-        id: 'nav-time-off',
-        label: t('hrNav.timeOff'),
+        id: 'nav-leave',
+        label: t('hrNav.leave'),
         icon: Calendar,
-        run: () => navigate({ to: '/hr/time-off' }),
+        run: () => navigate({ to: '/hr/leave' }),
       },
       {
-        id: 'nav-new-time-off',
-        label: t('hrTimeOff.page.newRequest'),
+        id: 'nav-new-leave',
+        label: t('hrLeave.newRequest'),
         icon: Calendar,
-        run: () => navigate({ to: '/hr/time-off/new' }),
+        run: () => navigate({ to: '/hr/leave/new' }),
       },
       {
         id: 'nav-calendar',
