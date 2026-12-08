@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 )
 
@@ -68,6 +70,13 @@ func checkDirectoryAccess(ctx context.Context, permissions PermissionProvider, b
 		return errDirectoryDisabled
 	}
 
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil &&
+		authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:view") {
+		return nil
+	}
+
 	employeeID, err := permissions.GetEmployeeIDByUserID(ctx, businessID, userID)
 	if err != nil || employeeID <= 0 {
 		return errDirectoryPermissionMissing
@@ -98,7 +107,18 @@ func canViewSensitiveDetails(
 	permissions PermissionProvider,
 	businessID, userID int64,
 ) bool {
-	if permissions == nil || userID <= 0 {
+	if userID <= 0 {
+		return false
+	}
+
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil && authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		(authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:sensitive_view") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:manage")) {
+		return true
+	}
+
+	if permissions == nil {
 		return false
 	}
 

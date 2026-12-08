@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_core/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 )
 
 // compensationPermissionKeys are the role permission keys that grant visibility
@@ -12,13 +14,37 @@ import (
 var compensationPermissionKeys = []string{permissionManageEmployees, permissionManagePayroll}
 
 // canViewAllCompensation reports whether the caller may see compensation on
-// employee records other than their own. It is resolved once per request: the
-// caller's employee row is looked up once and each permission key is checked at
-// most once, never per listed employee.
-//
-// It fails closed, so a degraded permission store hides compensation rather
-// than exposing it.
+// employee records other than their own. Dash sensitive-view / payroll-manage
+// holders pass directly; otherwise the caller's employee row is checked once
+// per request. Non-sensitive Dash permissions (such as hr:employees:manage on
+// HR Manager) do not expose colleagues' pay.
 func canViewAllCompensation(ctx context.Context, viewer permissionResolver, ownerID, viewerUserID int64) bool {
+	if viewerUserID <= 0 {
+		return false
+	}
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil && authPkg.HasAnyAppScope(device.User, authorization.AppHR) {
+		if authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:sensitive_view") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:manage") {
+			return true
+		}
+		// Keep compensation gated on sensitive_view / payroll:manage rather than
+		// falling through to hasDashHRPermission("manage_employees").
+		employeeID, err := viewer.GetEmployeeIDByUserID(ctx, ownerID, viewerUserID)
+		if err != nil {
+			return false
+		}
+		for _, key := range compensationPermissionKeys {
+			allowed, permErr := viewer.HasPermission(ctx, ownerID, employeeID, key)
+			if permErr != nil {
+				return false
+			}
+			if allowed {
+				return true
+			}
+		}
+		return false
+	}
 	return hasAnyPermission(ctx, viewer, ownerID, viewerUserID, compensationPermissionKeys...)
 }
 
