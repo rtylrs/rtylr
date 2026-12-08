@@ -6,7 +6,10 @@ import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 const mocks = vi.hoisted(() => ({
   useUserStore: vi.fn(),
   effectiveAccess: undefined as unknown,
-  useTimeOff: vi.fn(),
+  useListLeaveRequests: vi.fn(),
+  useListLeaveTypes: vi.fn(),
+  useListLeaveBalances: vi.fn(),
+  useMyEmployeeId: vi.fn(),
   approveMutate: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -39,20 +42,35 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
 }));
 
+vi.mock('../../shared/hooks/queries/useLeave', () => ({
+  useListLeaveRequests: mocks.useListLeaveRequests,
+  useListLeaveTypes: mocks.useListLeaveTypes,
+  useListLeaveBalances: mocks.useListLeaveBalances,
+  useApproveLeave: () => ({ mutate: mocks.approveMutate }),
+}));
+
 vi.mock('../../shared/hooks/useHrExtras', () => ({
-  useTimeOff: mocks.useTimeOff,
-  useApproveTimeOff: () => ({ mutate: mocks.approveMutate }),
+  useMyEmployeeId: mocks.useMyEmployeeId,
 }));
 
 import TimeOff from './TimeOff';
 
-describe('TimeOff empty state', () => {
+describe('TimeOff delegates to canonical Leave view', () => {
   beforeEach(() => {
     mocks.useUserStore.mockReset();
-    mocks.useTimeOff.mockReset();
+    mocks.useListLeaveRequests.mockReset();
+    mocks.useListLeaveTypes.mockReset();
+    mocks.useListLeaveBalances.mockReset();
+    mocks.useMyEmployeeId.mockReset();
     mocks.approveMutate.mockReset();
     mocks.navigate.mockReset();
     mocks.effectiveAccess = createEffectiveAccess('hr', { permissions: ['hr:time_off:request'] });
+    mocks.useListLeaveTypes.mockReturnValue({
+      data: [{ id: '10', name: 'Annual Leave' }],
+      isLoading: false,
+    });
+    mocks.useListLeaveBalances.mockReturnValue({ data: [], isLoading: false, refetch: vi.fn() });
+    mocks.useMyEmployeeId.mockReturnValue({ data: 41 });
 
     mocks.useUserStore.mockImplementation(
       (
@@ -68,28 +86,18 @@ describe('TimeOff empty state', () => {
     );
   });
 
-  it('shows the empty state with title and description when there are no requests', () => {
-    mocks.useTimeOff.mockReturnValue({ data: [], isLoading: false });
+  it('shows the leave empty state when there are no canonical leave requests', () => {
+    mocks.useListLeaveRequests.mockReturnValue({ data: [], isLoading: false });
 
     render(<TimeOff />);
 
-    expect(screen.getByText('hrTimeOff.emptyTitle')).toBeInTheDocument();
-    expect(screen.getByText('hrTimeOff.emptyDescription')).toBeInTheDocument();
-  });
-
-  it('navigates to the new time-off request page when the CTA is clicked', () => {
-    mocks.useTimeOff.mockReturnValue({ data: [], isLoading: false });
-
-    render(<TimeOff />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'hrTimeOff.submitFirstOne' }));
-
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/hr/time-off/new' });
+    expect(screen.getByText('hrLeave.emptyTitle')).toBeInTheDocument();
+    expect(screen.getByText('hrLeave.emptyDescription')).toBeInTheDocument();
   });
 
   it('shows a retryable error instead of the empty state when the fetch fails', () => {
     const refetch = vi.fn();
-    mocks.useTimeOff.mockReturnValue({
+    mocks.useListLeaveRequests.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
@@ -99,7 +107,7 @@ describe('TimeOff empty state', () => {
 
     render(<TimeOff />);
 
-    expect(screen.queryByText('hrTimeOff.emptyTitle')).not.toBeInTheDocument();
+    expect(screen.queryByText('hrLeave.emptyTitle')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('hrCommon.loadError');
 
     fireEvent.click(screen.getByRole('button', { name: 'hrCommon.retry' }));
@@ -107,17 +115,18 @@ describe('TimeOff empty state', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('does not render the empty state once requests exist', () => {
-    mocks.useTimeOff.mockReturnValue({
+  it('renders canonical leave requests with their leave type name', () => {
+    mocks.useListLeaveRequests.mockReturnValue({
       data: [
         {
-          id: 1,
-          staffName: 'Alex Chen',
-          status: 'Pending',
-          type: 'Vacation',
-          startDate: '2026-01-01',
-          endDate: '2026-01-02',
-          reason: 'Trip',
+          id: '1',
+          employeeId: '41',
+          leaveTypeId: '10',
+          startDate: '2026-12-12',
+          endDate: '2026-12-12',
+          totalDays: 1,
+          status: 'pending',
+          notes: 'Family event',
         },
       ],
       isLoading: false,
@@ -125,7 +134,8 @@ describe('TimeOff empty state', () => {
 
     render(<TimeOff />);
 
-    expect(screen.queryByText('hrTimeOff.emptyTitle')).not.toBeInTheDocument();
-    expect(screen.getByText('Alex Chen')).toBeInTheDocument();
+    expect(screen.queryByText('hrLeave.emptyTitle')).not.toBeInTheDocument();
+    expect(screen.getByText('Annual Leave')).toBeInTheDocument();
+    expect(screen.getByText('Family event')).toBeInTheDocument();
   });
 });
