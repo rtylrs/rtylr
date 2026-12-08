@@ -47,6 +47,8 @@ import { useIsDeveloperProject } from '../projects-v2/useDeveloperMode';
 import ProjectRepositoriesPanel from './components/ProjectRepositoriesPanel';
 import ProjectFieldsSettings from './components/ProjectFieldsSettings';
 import ProjectTemplatesSettings from './components/ProjectTemplatesSettings';
+import { LabelsSection } from '../settings/sections/LabelsSection';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 
@@ -67,7 +69,7 @@ const ProjectSettings: React.FC = () => {
   const [name, setName] = useState(project?.name || '');
   const [description, setDescription] = useState(displayDescription(project?.description));
   const [tab, setTab] = useState<
-    'general' | 'members' | 'fields' | 'templates' | 'integrations' | 'danger'
+    'general' | 'members' | 'fields' | 'labels' | 'templates' | 'integrations' | 'danger'
   >('general');
 
   // Projects load async into the store and the same component instance is
@@ -100,6 +102,8 @@ const ProjectSettings: React.FC = () => {
   // where none of these actions had any check at all.
   const canManageProject = useCanAdministerProject(projectId);
   const isDeveloperProject = useIsDeveloperProject(projectId);
+  // Labels are business-wide; the tab ships behind app.flow.labelCreate (T-338).
+  const labelsTabOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
 
   const transferRef = useRef<HTMLSelectElement>(null);
   const [confirmTransfer, setConfirmTransfer] = useState(false);
@@ -145,6 +149,14 @@ const ProjectSettings: React.FC = () => {
     { id: 'integrations', label: t('flow.projectSettings.tabs.integrations') },
     { id: 'danger', label: t('flow.projectSettings.tabs.danger') },
   ] as const;
+  const shownTabs: ReadonlyArray<{ id: (typeof tabs)[number]['id'] | 'labels'; label: string }> =
+    labelsTabOn
+      ? [
+          ...tabs.slice(0, 3),
+          { id: 'labels', label: t('flow.projectSettings.tabs.labels') },
+          ...tabs.slice(3),
+        ]
+      : tabs;
 
   return (
     <div className="flex flex-col h-full overflow-auto">
@@ -160,7 +172,7 @@ const ProjectSettings: React.FC = () => {
           {t('flowNav.settings')}
         </h1>
         <div className="flex gap-4 mt-3">
-          {tabs.map((t) => (
+          {shownTabs.map((t) => (
             <button
               type="button"
               key={t.id}
@@ -274,6 +286,16 @@ const ProjectSettings: React.FC = () => {
         {/* ── Fields ── */}
         {tab === 'fields' && (
           <ProjectFieldsSettings projectId={projectId} canManage={canManageProject} />
+        )}
+
+        {/* ── Labels ── */}
+        {tab === 'labels' && labelsTabOn && (
+          <>
+            <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+              {t('flow.projectSettings.labelsShared')}
+            </p>
+            <LabelsSection canManage={canManageProject} />
+          </>
         )}
 
         {/* ── Templates ── */}

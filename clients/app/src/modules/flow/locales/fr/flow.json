@@ -587,7 +587,10 @@
       "emptyList": "Aucune étiquette pour le moment. Créez-en une ci-dessus.",
       "deleteLabel": "Supprimer l'étiquette",
       "deleteConfirmPrefix": "Supprimer",
-      "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée."
+      "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée.",
+      "editLabel": "Modifier l'étiquette",
+      "editNamed": "Modifier {{name}}",
+      "readOnlyReason": "Seules les personnes qui gèrent l'équipe Work, ou les administrateurs de ce projet, peuvent modifier les étiquettes."
     },
     "chooseColorLabel": "Choisir la couleur {{color}}",
     "deleteLabelLabel": "Supprimer l'étiquette",
@@ -1207,7 +1210,8 @@
       "fields": "Champs",
       "integrations": "Intégrations",
       "danger": "Zone sensible",
-      "templates": "Modèles"
+      "templates": "Modèles",
+      "labels": "Étiquettes"
     },
     "transferConfirmHint": "La propriété sera transférée immédiatement. Cliquez sur Confirmer pour continuer.",
     "transferCta": "Transférer",
@@ -1267,7 +1271,8 @@
       "fibonacci": "Suite de Fibonacci (1, 2, 3, 5, 8, 13)",
       "linear": "Linéaire (1 à 10)",
       "tshirt": "Tailles (XS à XL)"
-    }
+    },
+    "labelsShared": "Les étiquettes sont partagées par tous les projets de votre entreprise : une modification ici s'applique partout."
   },
   "bulkEdit": {
     "clearSelectionLabel": "Effacer la sélection",
@@ -1407,7 +1412,15 @@
   },
   "projectNotFound": "Projet introuvable. Le lien est peut-être ancien, ou il a été supprimé.",
   "labels": {
-    "removeLabel": "Supprimer {{name}}"
+    "removeLabel": "Supprimer {{name}}",
+    "searchOrCreate": "Rechercher ou créer une étiquette",
+    "createNamed": "Créer « {{name}} »",
+    "emptyHint": "Aucune étiquette pour le moment. Tapez un nom pour en créer une.",
+    "noMatches": "Aucune étiquette correspondante",
+    "newLabelColor": "Couleur de la nouvelle étiquette",
+    "search": "Rechercher des étiquettes",
+    "duplicate": "Une étiquette nommée « {{name}} » existe déjà.",
+    "editTaskLabels": "Ajouter ou retirer des étiquettes"
   },
   "previewRoute": {
     "title": "Route de prévisualisation indisponible",

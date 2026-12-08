@@ -103,6 +103,7 @@ vi.mock('../tasks/useLabels', () => ({
     ],
   }),
   useSetTaskLabels: () => ({ mutateAsync: remote.setLabels }),
+  useCreateLabel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('../../../../shared/lib/csv', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../shared/lib/csv')>()),
@@ -276,6 +277,7 @@ describe('Project list as a spreadsheet', () => {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'labels'] }));
     renderList();
     fireEvent.keyDown(cell('Bravo task', 'labels'), { key: 'Enter' });
+    // The shared label checklist (T-338), the same as the task panel's.
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Bug' }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'UI' }));
 
