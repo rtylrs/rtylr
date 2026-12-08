@@ -41,20 +41,6 @@ func (h *ApprovePayrollRunHandler) Serve(ctx context.Context, _ *ApprovePayrollR
 		return ApprovePayrollRunResponse{}, onekiterrors.PermissionDenied()
 	}
 
-	employeeID, empErr := h.Service.GetEmployeeIDByUserID(ctx, businessID, device.User.UserID)
-	if empErr != nil {
-		logger.Ctx(ctx).Warn("failed to resolve employee for payroll permission check", logger.Any("business_id", businessID), logger.Error(empErr))
-		return ApprovePayrollRunResponse{}, onekiterrors.PermissionDenied()
-	}
-	allowed, permErr := h.Service.HasPermission(ctx, businessID, employeeID, "manage_payroll")
-	if permErr != nil {
-		logger.Ctx(ctx).Error("failed to check manage_payroll permission", logger.Any("business_id", businessID), logger.Any("employee_id", employeeID), logger.Error(permErr))
-		return ApprovePayrollRunResponse{}, onekiterrors.PermissionDenied()
-	}
-	if !allowed {
-		return ApprovePayrollRunResponse{}, onekiterrors.PermissionDenied()
-	}
-
 	idStr := serverHttp.PathParam(ctx, "id")
 	runID, parseErr := strconv.ParseInt(idStr, 10, 64)
 	if parseErr != nil {
