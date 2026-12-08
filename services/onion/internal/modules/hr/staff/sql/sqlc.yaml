@@ -42,6 +42,7 @@ sql:
       - "../../sql/schema/hr_shifts/schema.sql"
       - "../../sql/schema/hr_shifts/zz_hr_staff_availability.sql"
       - "../../sql/schema/hr_core/schema.sql"
+      - "../../sql/schema/hr_leave/schema.sql"
     gen:
       go:
         package: "sqlc"

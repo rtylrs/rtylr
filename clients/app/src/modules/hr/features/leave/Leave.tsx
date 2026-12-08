@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
-import { useUserStore } from '../../../../shared/stores/userStore';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { Plus, Clock } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
-import { useListLeaveRequests, useApproveLeave } from '../../shared/hooks/queries/useLeave';
+import {
+  useListLeaveRequests,
+  useListLeaveTypes,
+  useApproveLeave,
+} from '../../shared/hooks/queries/useLeave';
+import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import {
   Card,
   SectionHeader,
@@ -40,8 +44,20 @@ const Leave = (): React.JSX.Element => {
   const [tab, setTab] = useState<TabKey>('myLeave');
   const [statusFilter, setStatusFilter] = useState<(typeof FILTER_STATUSES)[number]>('All');
   const { data: requests, isLoading, isError, isFetching, refetch } = useListLeaveRequests();
+  const { data: leaveTypes } = useListLeaveTypes();
+  const { data: myEmployeeId } = useMyEmployeeId();
   const approveLeave = useApproveLeave();
   const canApprove = canHrPermission('hr:time_off:approve');
+
+  const leaveTypesById = useMemo(() => {
+    const map = new Map<string, string>();
+    (leaveTypes ?? []).forEach((lt) => {
+      if (lt.id && lt.name) {
+        map.set(String(lt.id), lt.name);
+      }
+    });
+    return map;
+  }, [leaveTypes]);
 
   const filteredRequests = (requests ?? []).filter((r) =>
     statusFilter === 'All' ? true : isHrRequestStatus(r.status, statusFilter)
@@ -128,7 +144,7 @@ const Leave = (): React.JSX.Element => {
                           })}
                         </Pill>
                         <span style={{ fontSize: 10, color: 'var(--hr-text-dim)' }}>
-                          #{req.leaveTypeId}
+                          {leaveTypesById.get(String(req.leaveTypeId)) ?? `#${req.leaveTypeId}`}
                         </span>
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--hr-text-muted)', marginTop: 3 }}>
@@ -140,28 +156,31 @@ const Leave = (): React.JSX.Element => {
                         </div>
                       )}
                     </div>
-                    {canApprove && isHrRequestStatus(req.status, 'pending') && (
-                      <ApprovalButtons
-                        allowNote
-                        rejectNoteRequired
-                        onApprove={() => {
-                          if (req.id) {
-                            approveLeave.mutate({
-                              requestId: req.id,
-                              body: { approved: true },
-                            });
-                          }
-                        }}
-                        onReject={(reason) => {
-                          if (req.id && reason?.trim()) {
-                            approveLeave.mutate({
-                              requestId: req.id,
-                              body: { approved: false, rejectionReason: reason.trim() },
-                            });
-                          }
-                        }}
-                      />
-                    )}
+                    {canApprove &&
+                      isHrRequestStatus(req.status, 'pending') &&
+                      (myEmployeeId === undefined ||
+                        String(req.employeeId) !== String(myEmployeeId)) && (
+                        <ApprovalButtons
+                          allowNote
+                          rejectNoteRequired
+                          onApprove={() => {
+                            if (req.id) {
+                              approveLeave.mutate({
+                                requestId: req.id,
+                                body: { approved: true },
+                              });
+                            }
+                          }}
+                          onReject={(reason) => {
+                            if (req.id && reason?.trim()) {
+                              approveLeave.mutate({
+                                requestId: req.id,
+                                body: { approved: false, rejectionReason: reason.trim() },
+                              });
+                            }
+                          }}
+                        />
+                      )}
                   </Card>
                 ))}
               </div>

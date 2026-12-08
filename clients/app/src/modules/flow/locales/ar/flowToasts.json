@@ -84,7 +84,9 @@
     "createFailed": "تعذّر إنشاء التسمية",
     "deleted": "تم حذف التسمية",
     "deleteFailed": "تعذّر حذف التسمية",
-    "setFailed": "فشل تعيين تسميات المهمة"
+    "setFailed": "فشل تعيين تسميات المهمة",
+    "updated": "تم تحديث التسمية",
+    "updateFailed": "تعذّر تحديث التسمية"
   },
   "notification": {
     "markReadFailed": "فشل تعليم الإشعار كمقروء",
