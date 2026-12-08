@@ -207,3 +207,32 @@ func TestCreateShiftAssignment_AssignmentHasScheduledStatus(t *testing.T) {
 		t.Errorf("expected status 'scheduled', got %q", created.Status)
 	}
 }
+
+func TestListShiftsPagesForStaffStartingTogether(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	ctx := context.Background()
+	const day = "2040-01-06"
+	var ids []int64
+	for range 5 {
+		row, err := repo.CreateShift(ctx, testutil.OwnerID, domain.ShiftRecord{
+			StaffID: 4101, Date: day, StartTime: "09:00", EndTime: "17:00",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { deleteShiftRow(t, db, row.ID) })
+		ids = append(ids, row.ID)
+	}
+	for i, id := range ids {
+		rows, total, err := repo.ListShifts(ctx, testutil.OwnerID, domain.ListShiftsParams{
+			Date: day, Kind: domain.ShiftKindAttendance, Offset: int32(i), Limit: 1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != int64(len(ids)) || len(rows) != 1 || rows[0].ID != id {
+			t.Fatalf("page %d: got %v of %d, want shift %d of %d", i, rows, total, id, len(ids))
+		}
+	}
+}

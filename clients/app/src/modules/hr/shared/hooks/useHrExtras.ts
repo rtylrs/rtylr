@@ -12,12 +12,7 @@ import { toast } from 'sonner';
 import { hrExtras } from '../services/hrExtras';
 import { staffDetailSchema } from '../schemas/staff';
 import { timeOffEntrySchema } from '../schemas/timeOff';
-import {
-  scheduleShiftSchema,
-  swapRequestSchema,
-  breakLogSchema,
-  overtimeAlertSchema,
-} from '../schemas/shifts';
+import { swapRequestSchema, breakLogSchema, overtimeAlertSchema } from '../schemas/shifts';
 import { timesheetRowSchema } from '../schemas/timesheets';
 import { reviewSchema, oneOnOneSchema } from '../schemas/reviews';
 import type { Review, OneOnOne } from '../schemas/reviews';
@@ -152,18 +147,6 @@ export function useApproveTimeOff() {
       qc.invalidateQueries({ queryKey: ['hr', 'time-off'] });
     },
     onError: () => toast.error(t('hrErrors.updateTimeOff')),
-  });
-}
-
-/* ── 33. useShiftSchedule ── */
-export function useShiftSchedule(weekStart?: string) {
-  return useQuery({
-    queryKey: ['hr', 'schedule', weekStart ?? 'all'],
-    queryFn: async () => {
-      const res = await unwrap(hrExtras.listSchedule(weekStart));
-      const raw = res ?? [];
-      return z.array(scheduleShiftSchema).parse(Array.isArray(raw) ? raw : []);
-    },
   });
 }
 
