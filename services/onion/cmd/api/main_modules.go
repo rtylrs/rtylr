@@ -657,7 +657,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		HRPayroll:             hrPayrollModule,
 		HRPerformance:         hr_performance.NewModule(ctx, dbclient.Pool()),
 		HRReports:             hrReportsModule,
-		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule),
+		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule).WithPayrollConfigProvider(hrPayrollModule),
 		HRShifts:              hr_shifts.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		HRTime:                hrTimeModule,
 		Insights:              insightsModule,

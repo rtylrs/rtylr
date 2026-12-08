@@ -31,8 +31,15 @@ type HRConfigPayload struct {
 	OvertimeEnabled       bool    `json:"overtime_enabled,omitempty"`
 	OvertimeMultiplier    float64 `json:"overtime_multiplier,omitempty"`
 	DirectoryEnabled      bool    `json:"directory_enabled,omitempty"`
+	PayrollEnabled        bool    `json:"payroll_enabled,omitempty"`
+	PayrollConfigured     bool    `json:"payroll_configured,omitempty"`
+	PayrollPeriod         string  `json:"payroll_period,omitempty"`
 	CreatedAt             int64   `json:"created_at"`
 	UpdatedAt             int64   `json:"updated_at"`
+}
+
+type PayrollConfigProvider interface {
+	GetPayrollPeriod(ctx context.Context, businessID int64) (string, bool, error)
 }
 
 type GetHRConfigResponse struct {
@@ -40,8 +47,9 @@ type GetHRConfigResponse struct {
 }
 
 type GetHRConfigHandler struct {
-	Service     *application.Service
-	CoreService *hrcore.Module
+	Service        *application.Service
+	CoreService    *hrcore.Module
+	PayrollService PayrollConfigProvider
 }
 
 func (h *GetHRConfigHandler) Serve(ctx context.Context, _ *GetHRConfigRequest) (GetHRConfigResponse, error) {
@@ -72,11 +80,34 @@ func (h *GetHRConfigHandler) Serve(ctx context.Context, _ *GetHRConfigRequest) (
 	if setupNotFound {
 		cfg = nil
 	}
-	if cfg == nil && coreCfg == nil {
+
+	var payrollPeriod string
+	var payrollConfigured bool
+	if h.PayrollService != nil {
+		period, ok, payrollErr := h.PayrollService.GetPayrollPeriod(ctx, businessID)
+		if payrollErr != nil {
+			logger.Ctx(ctx).Warn("failed to get hr payroll config", logger.Any("business_id", businessID), logger.Error(payrollErr))
+		} else if ok {
+			payrollPeriod = period
+			payrollConfigured = true
+		}
+	}
+
+	if cfg == nil && coreCfg == nil && !payrollConfigured {
 		return GetHRConfigResponse{Config: nil}, nil
 	}
 
-	return GetHRConfigResponse{Config: toConfigPayload(cfg, coreCfg)}, nil
+	return GetHRConfigResponse{Config: withPayrollConfig(toConfigPayload(cfg, coreCfg), payrollPeriod, payrollConfigured)}, nil
+}
+
+func withPayrollConfig(p *HRConfigPayload, payrollPeriod string, payrollConfigured bool) *HRConfigPayload {
+	if p == nil {
+		return nil
+	}
+	p.PayrollEnabled = payrollConfigured
+	p.PayrollConfigured = payrollConfigured
+	p.PayrollPeriod = payrollPeriod
+	return p
 }
 
 func toConfigPayload(cfg *domain.HRConfig, coreCfg *hrcore.Config) *HRConfigPayload {
