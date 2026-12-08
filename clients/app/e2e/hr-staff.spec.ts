@@ -63,17 +63,6 @@ const FAKE_USER = {
   plan_slug: 'pro',
 };
 
-const FAKE_HR_CONFIG = {
-  workWeekStart: 'Monday',
-  overtimeAfterHours: 40,
-  ptoPolicyDays: 15,
-  currency: 'USD',
-  weeklyHours: 40,
-  industry: 'restaurant',
-  payrollConfigured: true,
-  payrollEnabled: true,
-};
-
 // ─── Stub installer ───────────────────────────────────────────────────────────
 
 /**
@@ -125,13 +114,12 @@ async function installHrStubs(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        totalStaff: state.staff.length,
-        onShiftToday: 0,
-        openPositions: 0,
-        monthlyPayroll: 0,
-        recentActivity: [],
-        todayAtGlance: { shiftsScheduled: 0, newApplications: 0, pendingApprovals: 0 },
-        config: FAKE_HR_CONFIG,
+        stats: {
+          total_staff: String(state.staff.length),
+          on_shift_today: '0',
+          pending_time_off: '0',
+          payroll_draft: '0',
+        },
       }),
     });
   });

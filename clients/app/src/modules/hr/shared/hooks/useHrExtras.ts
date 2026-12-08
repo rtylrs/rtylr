@@ -34,7 +34,8 @@ import {
   topicsToActionItems,
 } from '../lib/hrPeopleMappers';
 import { trainingCourseSchema, trainingProgressSchema } from '../schemas/training';
-import { birthdaySchema, anniversarySchema, myEmployeeSchema } from '../schemas/staff';
+import { anniversarySchema, myEmployeeSchema } from '../schemas/staff';
+import type { Birthday } from '../schemas/staff';
 import { hrSettingsSchema } from '../schemas/settings';
 
 const staffClient = createOneKitClient(StaffServiceClient, 'hr');
@@ -343,9 +344,10 @@ export function useDeleteDocument() {
   });
 }
 
-export function useExpiringDocuments(daysAhead = 30) {
+export function useExpiringDocuments(daysAhead = 30, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'documents', 'expiring', daysAhead],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.expiringDocuments(daysAhead));
       const raw = res ?? [];
@@ -478,14 +480,14 @@ export function useTrainingProgress() {
 }
 
 /* ── extras ── */
+// No /hr/staff route or date-of-birth column exists in onion, so keep the hook
+// inert instead of firing a guaranteed 404 on every HR dashboard load.
 export function useBirthdays() {
-  return useQuery({
+  return useQuery<Birthday[]>({
     queryKey: ['hr', 'birthdays'],
-    queryFn: async () => {
-      const res = await unwrap(hrExtras.listBirthdays());
-      const raw = res ?? [];
-      return z.array(birthdaySchema).parse(Array.isArray(raw) ? raw : []);
-    },
+    enabled: false,
+    initialData: [],
+    queryFn: async () => [],
   });
 }
 
@@ -572,9 +574,10 @@ export function useEndBreak() {
   });
 }
 
-export function useOvertimeAlerts() {
+export function useOvertimeAlerts(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'overtime-alerts'],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.listOvertimeAlerts());
       const raw = res ?? [];

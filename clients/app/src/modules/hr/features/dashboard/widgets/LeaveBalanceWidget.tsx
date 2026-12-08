@@ -8,6 +8,7 @@ interface LeaveBalance {
   type: string;
   used: number;
   entitled: number;
+  remaining?: number;
 }
 
 interface LeaveBalanceWidgetProps {
@@ -40,8 +41,9 @@ const LeaveBalanceWidget = ({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {(data ?? []).map((b) => {
-            const remaining = b.entitled - b.used;
-            const pct = b.entitled > 0 ? (b.used / b.entitled) * 100 : 0;
+            const remaining = b.remaining ?? b.entitled - b.used;
+            const consumed = b.entitled - remaining;
+            const pct = b.entitled > 0 ? Math.max(0, (consumed / b.entitled) * 100) : 0;
             return (
               <div key={b.type}>
                 <div
