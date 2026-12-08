@@ -139,7 +139,10 @@
     "sunday": "Sunday",
     "save": "Save settings",
     "directoryTitle": "Company directory",
-    "directoryDescription": "Lets everyone in the business see their colleagues' names, roles, departments, email and phone in Flow. Pay, address and emergency contacts stay in HR."
+    "directoryDescription": "Lets everyone in the business see their colleagues' names, roles, departments, email and phone in Flow. Pay, address and emergency contacts stay in HR.",
+    "leavePoliciesTitle": "Leave policies",
+    "leavePoliciesDescription": "View and create the leave types, annual allowances, and carryover limits available to staff.",
+    "manageLeavePolicies": "Manage leave policies"
   },
   "progress": "Setup progress",
   "org": {
