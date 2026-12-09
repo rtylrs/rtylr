@@ -51,6 +51,12 @@ func (h *CreateOrderHandler) Serve(ctx context.Context, req *CreateOrderRequest)
 		Items:         items,
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrSessionNotFound) {
+			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Session not found")
+		}
+		if errors.Is(err, domain.ErrTableNotFound) {
+			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Table not found")
+		}
 		if errors.Is(err, domain.ErrPricedItemNotFound) {
 			return CreateOrderResponse{}, onekiterrors.New(http.StatusBadRequest, "Item price could not be resolved")
 		}

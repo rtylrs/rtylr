@@ -111,6 +111,12 @@ func (a *OrderAPI) CreateOrder(ctx context.Context, req *posordersv1.CreateOrder
 		Items:         items,
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrSessionNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Session not found")
+		}
+		if errors.Is(err, domain.ErrTableNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Table not found")
+		}
 		if errors.Is(err, domain.ErrPricedItemNotFound) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Item price could not be resolved")
 		}
@@ -323,6 +329,10 @@ func validateOrderListDates(req *posordersv1.ListOrdersRequest) error {
 func validateCreateOrderRequest(req *posordersv1.CreateOrderRequest) error {
 	if len(req.GetItems()) == 0 {
 		return orderAPIStatusError(http.StatusBadRequest, "Order must have at least one item")
+	}
+
+	if req.GetSessionId() < 0 {
+		return orderAPIStatusError(http.StatusBadRequest, "Invalid session ID")
 	}
 
 	if req.GetType() != "" && !domain.IsOrderType(domain.OrderType(req.GetType())) {
