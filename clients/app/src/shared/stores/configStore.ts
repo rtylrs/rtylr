@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { tenantStorage } from '../utils/tenantStorage';
 
 interface ContactInfo {
   contactEmail: string | null;
@@ -15,6 +16,10 @@ interface ConfigState {
   contactInfo: ContactInfo;
   faqs: Record<string, unknown>[];
   news: Record<string, unknown>[];
+  /** Business id for which server config was actually loaded during this session (not persisted). */
+  loadedBusinessId: string | null;
+  /** Non-null when getConfig failed so General settings refuses to save stale or blank data. */
+  configLoadError: string | null;
 }
 
 interface ConfigActions {
@@ -26,6 +31,8 @@ interface ConfigActions {
   setContactInfo: (info: ContactInfo) => void;
   setFaqs: (faqs: Record<string, unknown>[]) => void;
   setNews: (news: Record<string, unknown>[]) => void;
+  markConfigLoaded: (businessId: string | null) => void;
+  setConfigLoadError: (error: string | null) => void;
   reset: () => void;
 }
 
@@ -73,6 +80,8 @@ const initialState: ConfigState = {
   },
   faqs: [],
   news: [],
+  loadedBusinessId: null,
+  configLoadError: null,
 };
 
 export const useConfigStore = create<ConfigState & ConfigActions>()(
@@ -109,10 +118,15 @@ export const useConfigStore = create<ConfigState & ConfigActions>()(
 
       setNews: (news) => set({ news }),
 
+      markConfigLoaded: (loadedBusinessId) => set({ loadedBusinessId, configLoadError: null }),
+
+      setConfigLoadError: (configLoadError) => set({ configLoadError, loadedBusinessId: null }),
+
       reset: () => set(initialState),
     }),
     {
       name: 'config-store',
+      storage: tenantStorage,
       partialize: (state) => ({
         websiteData: state.websiteData,
         aboutContent: state.aboutContent,
