@@ -1,7 +1,14 @@
 package domain
 
 import (
+	"errors"
 	"time"
+)
+
+var (
+	ErrLocationNotFound = errors.New("location not found")
+	ErrTerminalNotFound = errors.New("terminal not found")
+	ErrSessionNotFound  = errors.New("session not found")
 )
 
 type CashMovement struct {
