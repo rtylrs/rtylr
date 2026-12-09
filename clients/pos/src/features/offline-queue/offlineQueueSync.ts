@@ -7,6 +7,10 @@ import type { OfflineQueueEntryMeta } from '../../shared/stores/offlineQueueStor
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
+import {
+  entryMatchesActiveBusiness,
+  getActiveDrainBusinessId,
+} from './queueBusinessGuard';
 
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const paymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
@@ -138,11 +142,18 @@ export async function syncPendingOfflineOrders(
   syncOrder: SyncOrder = replayQueuedOrder
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('orders', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useOfflineQueueStore.getState();
     // Recover entries stranded in 'syncing' by a crash before filtering.
     store.requeueStalled();
     const queue = useOfflineQueueStore.getState().queue;
-    const pending = queue.filter((entry) => entry.status === 'pending');
+    const pending = queue.filter(
+      (entry) =>
+        entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+    );
 
     return syncQueuedOrders({
       entries: pending,

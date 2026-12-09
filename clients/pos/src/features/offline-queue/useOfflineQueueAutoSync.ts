@@ -1,28 +1,40 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import {
+  getHydratedBusinessId,
+  onHydratedBusinessChange,
+} from '../../shared/services/storage/tenantHydration';
 import { syncPendingOfflineOrders } from './offlineQueueSync';
 import { syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
+import { getActiveDrainBusinessId } from './queueBusinessGuard';
 
 export function useOfflineQueueAutoSync(): void {
   const online = useOfflineQueueStore((s) => s.online);
+  const [hydratedBusinessId, setHydratedBusinessId] = useState<string | null>(() =>
+    getHydratedBusinessId()
+  );
 
   useEffect(() => {
-    if (!online) return;
+    setHydratedBusinessId(getHydratedBusinessId());
+    return onHydratedBusinessChange(setHydratedBusinessId);
+  }, []);
 
-    void syncPendingOfflineOrders();
-    void syncPendingSessionCloses();
-    void syncPendingCashMovements();
+  useEffect(() => {
+    if (!online || !hydratedBusinessId) return;
 
-    const onReconnected = (): void => {
+    const drainIfReady = (): void => {
+      if (!getActiveDrainBusinessId()) return;
       void syncPendingOfflineOrders();
       void syncPendingSessionCloses();
       void syncPendingCashMovements();
     };
 
-    window.addEventListener('rtylr-offline-queue-reconnected', onReconnected);
+    drainIfReady();
+
+    window.addEventListener('rtylr-offline-queue-reconnected', drainIfReady);
     return () => {
-      window.removeEventListener('rtylr-offline-queue-reconnected', onReconnected);
+      window.removeEventListener('rtylr-offline-queue-reconnected', drainIfReady);
     };
-  }, [online]);
+  }, [online, hydratedBusinessId]);
 }
