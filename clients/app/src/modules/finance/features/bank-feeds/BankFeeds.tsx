@@ -212,10 +212,8 @@ const BankFeeds: React.FC = () => {
                     </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--hub-text)' }}>
-                    {a.institution} <>&middot;</>
-                    <>&middot;</>
-                    <>&middot;</>
-                    <>&middot;</> {a.mask}
+                    {a.institution || a.name}
+                    {a.mask ? <> &middot;&middot;&middot;&middot; {a.mask}</> : null}
                   </div>
                   <div
                     style={{
