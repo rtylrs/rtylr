@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 
 const { daySummaryMock } = vi.hoisted(() => ({
   daySummaryMock: vi.fn(),
@@ -18,8 +19,14 @@ describe('useDaySummary', () => {
   beforeEach(() => {
     daySummaryMock.mockReset();
     useCashDrawerStore.setState({
+      sessionId: null,
       openingFloat: 50,
       movements: [],
+      opened: true,
+    });
+    useRegisterSessionStore.setState({
+      status: 'open',
+      activeSession: null,
     });
   });
 
@@ -66,5 +73,47 @@ describe('useDaySummary', () => {
 
     expect(daySummaryMock).toHaveBeenCalledWith({ date: '2026-11-19' });
     expect(result.current.summary?.date).toBe('2026-11-19');
+  });
+
+  it('does not overstate expected cash with prior-day local drawer movements', async () => {
+    useCashDrawerStore.setState({
+      openingFloat: 50,
+      movements: [
+        { id: 'old-1', type: 'sale', amount: 15.1, at: '2026-12-03T14:55:00.000Z' },
+        { id: 'today-1', type: 'sale', amount: 2.5, at: '2026-12-05T14:55:00.000Z' },
+      ],
+    });
+    daySummaryMock.mockResolvedValue({
+      totalSales: 2.5,
+      totalOrders: 1,
+      paymentBreakdown: { cash: 2.5 },
+    });
+
+    const { result } = renderHook(() => useDaySummary('2026-12-05'));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.summary?.openingFloat).toBe(50);
+    expect(result.current.summary?.closingCash).toBe(52.5);
+  });
+
+  it('falls back to active server session opening float when local drawer float is zero', async () => {
+    useCashDrawerStore.setState({ openingFloat: 0, movements: [] });
+    useRegisterSessionStore.setState({
+      status: 'open',
+      activeSession: { id: 12, openingFloat: 75, openedAt: '2026-12-05T08:00:00Z' },
+    });
+    daySummaryMock.mockResolvedValue({
+      totalSales: 10,
+      totalOrders: 1,
+      paymentBreakdown: { cash: 10 },
+    });
+
+    const { result } = renderHook(() => useDaySummary('2026-12-05'));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.summary?.openingFloat).toBe(75);
+    expect(result.current.summary?.closingCash).toBe(85);
   });
 });
