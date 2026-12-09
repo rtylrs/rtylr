@@ -3,29 +3,20 @@ import { BUSINESS_ID_HEADER, resetBusinessContextForTests } from '@voxire/api';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
-import { replayQueuedOrder } from './offlineQueueSync';
-import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
-import { syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
+import { replayQueuedOrder, syncPendingOfflineOrders } from './offlineQueueSync';
+import {
+  syncCashMovementWithApi,
+  syncPendingCashMovements,
+} from '../cash-drop/cashMovementQueueSync';
+import {
+  syncCloseWithApi,
+  syncPendingSessionCloses,
+} from '../close-session/sessionCloseQueueSync';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
-function makeJwt(payload: Record<string, unknown>, sig = 'sig'): string {
-  const encoded = btoa(JSON.stringify(payload))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-  return `eyJhbGciOiJub25lIn0.${encoded}.${sig}`;
-}
-
-function setTokenCookie(token: string): void {
-  document.cookie = `token=${token}; path=/`;
-}
-
-function clearTokenCookie(): void {
-  document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
-}
-
-describe('queued POS records announce their originating business id', () => {
+describe('queued POS records announce their originating business id and never drain under another business', () => {
   beforeEach(() => {
-    clearTokenCookie();
+    clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
     useCashMovementQueueStore.getState().clear();
@@ -34,19 +25,16 @@ describe('queued POS records announce their originating business id', () => {
   });
 
   afterEach(() => {
-    clearTokenCookie();
+    clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
     useCashMovementQueueStore.getState().clear();
     useSessionCloseQueueStore.getState().clear();
   });
 
-  it('captures business A on enqueue and sends X-Business-Id: 101 during replay even under business B token', async () => {
-    const tokenA = makeJwt({ user_id: 1, business_id: 101 }, 'a');
-    const tokenB = makeJwt({ user_id: 1, business_id: 202 }, 'b');
-
+  it('skips business A records during drains under business B and sends X-Business-Id: 101 on direct replay', async () => {
     // Enqueue while signed into business A.
-    setTokenCookie(tokenA);
+    setTestBusinessToken(101);
     const queuedOrder = useOfflineQueueStore.getState().enqueue(
       {
         sessionId: '50',
@@ -83,8 +71,8 @@ describe('queued POS records announce their originating business id', () => {
     });
     expect(queuedClose.businessId).toBe('101');
 
-    // Switch browser cookie to business B before replay runs.
-    setTokenCookie(tokenB);
+    // Switch browser cookie to business B before drains run.
+    setTestBusinessToken(202);
 
     const seenHeaders: { url: string; businessId: string | null }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -99,17 +87,31 @@ describe('queued POS records announce their originating business id', () => {
       );
     });
 
-    await expect(replayQueuedOrder(queuedOrder)).rejects.toThrow();
-    await syncPendingCashMovements();
-    await syncPendingSessionCloses();
+    // Queue drains must NOT send business A records while business B is active.
+    expect(await syncPendingOfflineOrders()).toEqual({ attempted: 0, synced: 0, failed: 0 });
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 0, synced: 0, failed: 0 });
+    expect(await syncPendingSessionCloses()).toEqual({ attempted: 0, synced: 0, failed: 0 });
+    expect(seenHeaders).toHaveLength(0);
 
-    expect(seenHeaders.length).toBe(3);
-    for (const call of seenHeaders) {
-      expect(call.businessId).toBe('101');
-    }
-    // None of the cross-business records were silently dropped.
+    // None of business A's records were dropped or marked failed.
     expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
     expect(useCashMovementQueueStore.getState().queue).toHaveLength(1);
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
+
+    // Defence in depth: even if direct replay helpers are called with a
+    // business A record under business B's token, each request carries
+    // X-Business-Id: 101 so the server refuses it with 409.
+    await expect(replayQueuedOrder(queuedOrder)).rejects.toThrow();
+    await expect(
+      syncCashMovementWithApi(queuedMovement.action, queuedMovement.payload, queuedMovement.businessId)
+    ).rejects.toThrow();
+    await expect(
+      syncCloseWithApi(queuedClose.payload, queuedClose.businessId)
+    ).rejects.toThrow();
+
+    expect(seenHeaders).toHaveLength(3);
+    for (const call of seenHeaders) {
+      expect(call.businessId).toBe('101');
+    }
   });
 });

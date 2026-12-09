@@ -8,9 +8,13 @@ const comboClient = vi.hoisted(() => ({
   listCombos: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => comboClient,
-}));
+vi.mock('@voxire/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/api')>();
+  return {
+    ...actual,
+    createOneKitClient: () => comboClient,
+  };
+});
 
 const createWrapper = () => {
   const queryClient = new QueryClient({

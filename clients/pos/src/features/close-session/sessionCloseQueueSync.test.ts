@@ -1,13 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   retrySessionClose,
   syncAllSessionCloses,
   syncPendingSessionCloses,
 } from './sessionCloseQueueSync';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   useSessionCloseQueueStore.setState({ queue: [] });
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
 });
 
 describe('syncPendingSessionCloses', () => {
@@ -32,7 +39,7 @@ describe('syncPendingSessionCloses', () => {
 
     expect(result).toEqual({ attempted: 1, synced: 1, failed: 0 });
     expect(syncClose).toHaveBeenCalledOnce();
-    expect(syncClose).toHaveBeenCalledWith(first.payload);
+    expect(syncClose).toHaveBeenCalledWith(first.payload, '101');
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
     expect(useSessionCloseQueueStore.getState().queue[0].id).toBe(failed.id);
   });
@@ -59,8 +66,8 @@ describe('syncAllSessionCloses', () => {
     const result = await syncAllSessionCloses(syncClose);
 
     expect(result).toEqual({ attempted: 2, synced: 2, failed: 0 });
-    expect(syncClose).toHaveBeenCalledWith(pending.payload);
-    expect(syncClose).toHaveBeenCalledWith(failed.payload);
+    expect(syncClose).toHaveBeenCalledWith(pending.payload, '101');
+    expect(syncClose).toHaveBeenCalledWith(failed.payload, '101');
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(0);
   });
 });
@@ -86,7 +93,7 @@ describe('retrySessionClose', () => {
     const result = await retrySessionClose(failed.id, syncClose);
 
     expect(result).toBe(true);
-    expect(syncClose).toHaveBeenCalledWith(failed.payload);
+    expect(syncClose).toHaveBeenCalledWith(failed.payload, '101');
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
     expect(useSessionCloseQueueStore.getState().queue[0].id).toBe(other.id);
   });
