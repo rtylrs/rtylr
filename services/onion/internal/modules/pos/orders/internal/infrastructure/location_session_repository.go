@@ -89,6 +89,9 @@ func (r *Repository) ListTables(ctx context.Context, businessID, locationID int6
 }
 
 func (r *Repository) CreateTable(ctx context.Context, businessID int64, input domain.TableInput) (int64, error) {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return 0, err
+	}
 	res, err := r.queries.CreatePosTable(ctx, sqlc.CreatePosTableParams{
 		OwnerID:    businessID,
 		BusinessID: businessID,
@@ -105,6 +108,9 @@ func (r *Repository) CreateTable(ctx context.Context, businessID int64, input do
 }
 
 func (r *Repository) UpdateTable(ctx context.Context, businessID int64, input domain.TableInput) error {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return err
+	}
 	err := r.queries.UpdatePosTable(ctx, sqlc.UpdatePosTableParams{
 		LocationID: sqlutil.NullInt64(input.LocationID),
 		Name:       input.Name,
@@ -262,6 +268,9 @@ func (r *Repository) ListSessions(ctx context.Context, businessID, locationID in
 }
 
 func (r *Repository) OpenSession(ctx context.Context, businessID, staffID, locationID int64, openingCash float64) (int64, error) {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, locationID); err != nil {
+		return 0, err
+	}
 	tx, err := r.pool.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return 0, err

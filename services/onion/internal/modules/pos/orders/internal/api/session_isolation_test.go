@@ -121,8 +121,15 @@ func TestPOSOrderSessionIsolation_TwoBusinesses(t *testing.T) {
 		staffA    int64 = 4195
 		staffB    int64 = 994195
 		locA      int64 = 3001
-		locB      int64 = 993002
 	)
+
+	locB, err := svc.CreateLocation(ctx, businessB, domain.LocationInput{Name: "TenantBBranch"})
+	if err != nil {
+		t.Fatalf("create location B: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, locB)
+	})
 
 	productA := insertAPITestProduct(ctx, t, db, businessA, "TenantAItem", 15.00)
 	productB := insertAPITestProduct(ctx, t, db, businessB, "TenantBItem", 25.00)

@@ -21,6 +21,7 @@ var (
 	ErrOrderNotPaid             = errors.New("order has not been paid")
 	ErrRefundExceedsTotal       = errors.New("refund exceeds order total")
 	ErrLocationNotFound         = errors.New("location not found")
+	ErrCustomerNotFound         = errors.New("customer not found")
 	ErrTableNotFound            = errors.New("table not found")
 	ErrOrderCannotBeTransferred = errors.New("order cannot be transferred in current status")
 	ErrOrderNotEditable         = errors.New("order cannot be edited in current status")

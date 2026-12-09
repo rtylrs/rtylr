@@ -228,6 +228,10 @@ func mapOrderCompatError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrSessionNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Session not found")
+	case errors.Is(err, domain.ErrLocationNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Location not found")
+	case errors.Is(err, domain.ErrCustomerNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Customer not found")
 	case errors.Is(err, domain.ErrTableNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Table not found")
 	case errors.Is(err, domain.ErrOrderNotFound):

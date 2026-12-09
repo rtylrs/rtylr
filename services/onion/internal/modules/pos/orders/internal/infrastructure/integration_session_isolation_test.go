@@ -41,8 +41,15 @@ func TestSessionIsolation_CreateOrderAndTotalsQueriesScopedByBusiness(t *testing
 		businessB int64 = 991099
 		staffA    int64 = 4191
 		staffB    int64 = 994192
-		locB      int64 = 993001
 	)
+
+	locB, err := repo.CreateLocation(ctx, businessB, domain.LocationInput{Name: "IsoBranchB"})
+	if err != nil {
+		t.Fatalf("CreateLocation business B: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, locB)
+	})
 
 	productA := insertTestProductForBusiness(ctx, t, db, businessA, "IsoCoffeeA", 12.00)
 	productB := insertTestProductForBusiness(ctx, t, db, businessB, "IsoCoffeeB", 20.00)

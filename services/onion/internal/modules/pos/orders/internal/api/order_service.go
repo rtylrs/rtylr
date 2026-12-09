@@ -114,6 +114,12 @@ func (a *OrderAPI) CreateOrder(ctx context.Context, req *posordersv1.CreateOrder
 		if errors.Is(err, domain.ErrSessionNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Session not found")
 		}
+		if errors.Is(err, domain.ErrLocationNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Location not found")
+		}
+		if errors.Is(err, domain.ErrCustomerNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Customer not found")
+		}
 		if errors.Is(err, domain.ErrTableNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Table not found")
 		}
