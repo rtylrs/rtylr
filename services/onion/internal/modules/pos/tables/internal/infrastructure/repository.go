@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/tables/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/tables/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -12,6 +13,7 @@ import (
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -19,6 +21,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -50,6 +53,15 @@ func (r *Repository) List(ctx context.Context, businessID int64) ([]domain.Table
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.TableInput) (int64, error) {
+	if input.LocationID != nil && *input.LocationID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, *input.LocationID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
 	result, err := r.queries.CreateTable(ctx, sqlc.CreateTableParams{
 		OwnerID:    input.OwnerID,
 		BusinessID: input.BusinessID,
@@ -68,6 +80,15 @@ func (r *Repository) Update(ctx context.Context, input domain.TableUpdateInput) 
 	businessID := input.BusinessID
 	if businessID == 0 {
 		businessID = input.OwnerID
+	}
+	if input.LocationID != nil && *input.LocationID > 0 {
+		ok, err := r.refs.LocationExists(ctx, businessID, *input.LocationID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrLocationNotFound
+		}
 	}
 
 	err := r.queries.UpdateTable(ctx, sqlc.UpdateTableParams{
