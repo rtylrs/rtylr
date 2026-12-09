@@ -50,13 +50,33 @@ const PinLogin: React.FC = () => {
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [settingPin, setSettingPin] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resettingPin, setResettingPin] = useState(false);
   const [revealPin, setRevealPin] = useState(false);
   const [shake, setShake] = useState(false);
   const submittingRef = React.useRef(false);
   const mountedRef = React.useRef(true);
 
-  const busy = loading || settingPin;
+  const busy = loading || settingPin || resettingPin;
   const numericUserId = Number(userId);
+  const hasPosEmployeeManage = Boolean(
+    effectiveAccess?.apps?.some(
+      (app) =>
+        app.appId === 'pos' &&
+        app.hasAccess &&
+        app.permissions?.includes('pos:employees:manage')
+    )
+  );
+  const isLocationManager =
+    Number.isFinite(numericUserId) &&
+    numericUserId > 0 &&
+    roster.some((entry) => entry.userId === numericUserId && entry.isManager);
+  const canResetPin = Boolean(
+    effectiveAccess?.isOwner ||
+      effectiveAccess?.isAdmin ||
+      hasPosEmployeeManage ||
+      isLocationManager
+  );
   const canSelfAssign =
     Boolean(effectiveAccess?.isOwner || effectiveAccess?.isAdmin) &&
     Number.isFinite(numericUserId) &&
@@ -145,6 +165,7 @@ const PinLogin: React.FC = () => {
     setMember(null);
     setPin('');
     setConfirmPin('');
+    setConfirmReset(false);
     clearError();
   };
 
@@ -153,8 +174,35 @@ const PinLogin: React.FC = () => {
     setMember(m);
     setPin('');
     setConfirmPin('');
+    setConfirmReset(false);
     setStep(m.hasPin ? 'enter' : 'setup');
   };
+
+  const handleResetPin = useCallback(async () => {
+    if (!member || !locationId || !canResetPin || resettingPin) return;
+    setResettingPin(true);
+    try {
+      await userClient.resetPIN({
+        userId: String(member.userId),
+        locationId: String(locationId),
+      });
+      toast.success(`${member.name}'s PIN was reset. They will choose a new PIN at next sign-in.`);
+      if (mountedRef.current) {
+        setConfirmReset(false);
+        setStep('roster');
+        setMember(null);
+        setPin('');
+        setConfirmPin('');
+        clearError();
+      }
+      await loadRoster();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not reset PIN';
+      toast.error(msg);
+    } finally {
+      if (mountedRef.current) setResettingPin(false);
+    }
+  }, [canResetPin, clearError, loadRoster, locationId, member, resettingPin]);
 
   const submitEnter = useCallback(
     async (value: string) => {
@@ -259,6 +307,10 @@ const PinLogin: React.FC = () => {
   useEffect(() => {
     if (step === 'roster' || busy) return;
     const onKey = (e: KeyboardEvent): void => {
+      if (confirmReset) {
+        if (e.key === 'Escape') setConfirmReset(false);
+        return;
+      }
       // An Arabic-locale keyboard reports ٤ rather than 4; comparing the raw
       // key against '0'-'9' would drop the keystroke and the PIN never fills.
       const digit = normalizeDigits(e.key);
@@ -270,7 +322,7 @@ const PinLogin: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, busy, pushDigit, deleteDigit, confirmSubmit]);
+  }, [step, busy, confirmReset, pushDigit, deleteDigit, confirmSubmit]);
 
   const handleKey = (key: string): void => {
     if (busy) return;
@@ -404,8 +456,16 @@ const PinLogin: React.FC = () => {
       ? 'Re-enter to confirm'
       : `Pick a ${PIN_MIN_LENGTH}-${PIN_MAX_LENGTH} digit PIN for this location`
     : 'Enter your PIN';
-  const busyTitle = settingPin ? 'Setting up PIN' : 'Verifying PIN';
-  const busySubtitle = settingPin ? 'Saving this PIN and signing you in' : 'Checking your PIN';
+  const busyTitle = resettingPin
+    ? 'Resetting PIN'
+    : settingPin
+      ? 'Setting up PIN'
+      : 'Verifying PIN';
+  const busySubtitle = resettingPin
+    ? 'Clearing PIN for next sign-in'
+    : settingPin
+      ? 'Saving this PIN and signing you in'
+      : 'Checking your PIN';
   const displayTitle = busy ? busyTitle : title;
   const displaySubtitle = busy ? busySubtitle : subtitle;
 
@@ -488,6 +548,42 @@ const PinLogin: React.FC = () => {
             >
               {isSetup ? 'Set PIN' : 'Sign in'}
             </button>
+
+            {!isSetup && canResetPin && member && (
+              <div className="w-full pt-1 border-t border-pos-border flex flex-col items-center gap-2">
+                {confirmReset ? (
+                  <>
+                    <p className="text-xs text-pos-muted text-center">
+                      Clear {member.name}&apos;s PIN? They will choose a new PIN on next sign-in.
+                    </p>
+                    <div className="flex w-full gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="flex-1 h-9 rounded-xl border border-pos-border text-xs font-medium text-pos-muted hover:text-pos-text transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleResetPin()}
+                        className="flex-1 h-9 rounded-xl bg-destructive text-xs font-semibold text-white hover:opacity-90 transition-opacity"
+                      >
+                        Confirm reset
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className="text-xs text-pos-muted hover:text-pos-text underline transition-colors"
+                  >
+                    Reset PIN
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
