@@ -1,18 +1,72 @@
 import type { DaySummaryResponse } from '@voxire/voxie/pos/day_summary/v1/types';
 import type { DaySummary } from '../../shared/types/pos';
 import type { CashMovement } from '../../shared/stores/cashDrawerStore';
+import { roundCents } from '../../shared/utils/orderCalc';
 
 interface BuildLocalDaySummaryParams {
   date: string;
   openingFloat: number;
-  closingCash: number;
   movements: CashMovement[];
 }
 
 interface DaySummaryFallbacks {
   date: string;
   openingFloat: number;
-  closingCash: number;
+  movements?: CashMovement[];
+}
+
+interface DateMovementTotals {
+  sales: number;
+  saleCount: number;
+  refunds: number;
+  cashDrops: number;
+  paidIn: number;
+  paidOut: number;
+}
+
+export function filterMovementsForDate(movements: CashMovement[], date: string): CashMovement[] {
+  return movements.filter((movement) => typeof movement.at === 'string' && movement.at.slice(0, 10) === date);
+}
+
+function summarizeDateMovements(movements: CashMovement[], date: string): DateMovementTotals {
+  let sales = 0;
+  let saleCount = 0;
+  let refunds = 0;
+  let cashDrops = 0;
+  let paidIn = 0;
+  let paidOut = 0;
+
+  for (const movement of filterMovementsForDate(movements, date)) {
+    switch (movement.type) {
+      case 'sale':
+        sales += movement.amount;
+        saleCount += 1;
+        break;
+      case 'refund':
+        refunds += movement.amount;
+        break;
+      case 'drop':
+        cashDrops += movement.amount;
+        break;
+      case 'paid_in':
+        paidIn += movement.amount;
+        break;
+      case 'paid_out':
+        paidOut += movement.amount;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return {
+    sales: roundCents(sales),
+    saleCount,
+    refunds: roundCents(refunds),
+    cashDrops: roundCents(cashDrops),
+    paidIn: roundCents(paidIn),
+    paidOut: roundCents(paidOut),
+  };
 }
 
 export function normalizeDaySummaryResponse(
@@ -22,50 +76,59 @@ export function normalizeDaySummaryResponse(
   const totalSales = response.totalSales ?? 0;
   const totalRefunds = response.totalRefunds ?? 0;
   const totalOrders = response.totalOrders ?? 0;
+  const cashSales = response.paymentBreakdown?.cash ?? 0;
+  const dayMovements = summarizeDateMovements(fallbacks.movements ?? [], fallbacks.date);
+  const expectedCash = roundCents(
+    fallbacks.openingFloat +
+      cashSales +
+      dayMovements.paidIn -
+      dayMovements.cashDrops -
+      dayMovements.paidOut,
+  );
 
   return {
     date: fallbacks.date,
     grossSales: totalSales,
-    netSales: totalSales - totalRefunds,
+    netSales: roundCents(totalSales - totalRefunds),
     taxCollected: response.totalTax ?? 0,
     tips: response.totalTips ?? 0,
     refunds: totalRefunds,
     voids: 0,
     orderCount: totalOrders,
     averageTicket: totalOrders > 0 ? totalSales / totalOrders : 0,
-    cashDrops: 0,
+    cashDrops: dayMovements.cashDrops,
     openingFloat: fallbacks.openingFloat,
-    closingCash: fallbacks.closingCash,
+    closingCash: expectedCash,
   };
 }
 
 export function buildLocalDaySummary({
   date,
   openingFloat,
-  closingCash,
   movements,
 }: BuildLocalDaySummaryParams): DaySummary {
-  const sales = movements.filter((movement) => movement.type === 'sale');
-  const grossSales = sales.reduce((sum, movement) => sum + movement.amount, 0);
-  const refunds = movements
-    .filter((movement) => movement.type === 'refund')
-    .reduce((sum, movement) => sum + movement.amount, 0);
-  const cashDrops = movements
-    .filter((movement) => movement.type === 'drop')
-    .reduce((sum, movement) => sum + movement.amount, 0);
+  const dayMovements = summarizeDateMovements(movements, date);
+  const expectedCash = roundCents(
+    openingFloat +
+      dayMovements.sales +
+      dayMovements.paidIn -
+      dayMovements.cashDrops -
+      dayMovements.paidOut -
+      dayMovements.refunds,
+  );
 
   return {
     date,
-    grossSales,
-    netSales: grossSales - refunds,
+    grossSales: dayMovements.sales,
+    netSales: roundCents(dayMovements.sales - dayMovements.refunds),
     taxCollected: 0,
     tips: 0,
-    refunds,
+    refunds: dayMovements.refunds,
     voids: 0,
-    orderCount: sales.length,
-    averageTicket: sales.length > 0 ? grossSales / sales.length : 0,
-    cashDrops,
+    orderCount: dayMovements.saleCount,
+    averageTicket: dayMovements.saleCount > 0 ? dayMovements.sales / dayMovements.saleCount : 0,
+    cashDrops: dayMovements.cashDrops,
     openingFloat,
-    closingCash,
+    closingCash: expectedCash,
   };
 }
