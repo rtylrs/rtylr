@@ -56,7 +56,8 @@ const clearTokenCookie = (): void => {
   document.cookie = 'refresh_token=; Max-Age=0; path=/;';
 };
 
-const getRefreshToken = (): string | null => {
+export const getRefreshToken = (): string | null => {
+  if (typeof document === 'undefined') return null;
   const match = document.cookie.match(/(?:^|;\s*)refresh_token=([^;]+)/);
   if (!match) return null;
   try {
@@ -64,6 +65,50 @@ const getRefreshToken = (): string | null => {
   } catch {
     return match[1];
   }
+};
+
+/**
+ * Extracts the positive integer `business_id` claim from a JWT payload without
+ * verifying the signature. Returns null when the token or claim is absent or
+ * malformed.
+ */
+export const readTokenBusinessId = (token: string | null | undefined): string | null => {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length < 2 || !parts[1]) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const decoded = atob(padded);
+    const payload: unknown = JSON.parse(decoded);
+    if (!payload || typeof payload !== 'object' || !('business_id' in payload)) return null;
+    const raw = (payload as { business_id?: unknown }).business_id;
+    if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
+      return String(raw);
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (/^[1-9]\d*$/.test(trimmed)) return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Returns true when two tokens carry different `business_id` claims (including
+ * when only one carries a business id). Used to refuse replaying a failed
+ * request under a different business after a token refresh.
+ */
+export const tokensHaveDifferentBusiness = (
+  previousToken: string | null | undefined,
+  nextToken: string | null | undefined
+): boolean => {
+  const previousBusinessId = readTokenBusinessId(previousToken);
+  const nextBusinessId = readTokenBusinessId(nextToken);
+  if (previousBusinessId === null && nextBusinessId === null) return false;
+  return previousBusinessId !== nextBusinessId;
 };
 
 const setAccessToken = (token: string): void => {
@@ -371,7 +416,13 @@ export function createApiClient(appId: string): AxiosInstance {
             () => endSharedSession(appId)
           );
           const refreshedToken = safelyGetToken();
-          if (canRetry && !ended && refreshedToken && refreshedToken !== sentToken) {
+          if (
+            canRetry &&
+            !ended &&
+            refreshedToken &&
+            refreshedToken !== sentToken &&
+            !tokensHaveDifferentBusiness(sentToken, refreshedToken)
+          ) {
             // Axios creates a new config when replaying; carry the guard on
             // the config so mergeConfig preserves it across that copy.
             config.__voxireSessionRetried = true;
@@ -451,7 +502,14 @@ export function createOneKitFetch(appId: string): typeof fetch {
           () => endSharedSession(appId)
         );
         const refreshedToken = getToken();
-        if (!retry && !ended && token && refreshedToken && refreshedToken !== token) {
+        if (
+          !retry &&
+          !ended &&
+          token &&
+          refreshedToken &&
+          refreshedToken !== token &&
+          !tokensHaveDifferentBusiness(token, refreshedToken)
+        ) {
           return send(input, init, true);
         }
       }
