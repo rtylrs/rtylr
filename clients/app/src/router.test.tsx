@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -48,12 +49,20 @@ beforeEach(async () => {
   });
 });
 async function open(url: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const router = createRouter({
     routeTree: appRouter.options.routeTree,
+    defaultNotFoundComponent: appRouter.options.defaultNotFoundComponent,
     history: createMemoryHistory({ initialEntries: [url] }),
   });
   await router.load();
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
   return router;
 }
 describe('Portal native app routes', () => {
@@ -73,6 +82,32 @@ describe('Portal native app routes', () => {
     expect(await screen.findByRole('heading', { name: 'Project 42' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Flow app' })).toBeVisible();
   });
+  it.each([
+    ['/flow/p/10?openTask=%22448%22', '448'],
+    ['/flow/p/10?openTask=980', '980'],
+    ['/flow/p/10?openTask=%22448', '448'],
+  ])('loads direct Flow task deep link %s with normalized openTask %s', async (url, expected) => {
+    const router = await open(url);
+    expect(await screen.findByRole('heading', { name: 'Project 10' })).toBeVisible();
+    expect((router.state.location.search as { openTask?: string }).openTask).toBe(expected);
+  });
+  it.each(['/settings/notifications', '/notifications/settings'])(
+    'opens notification settings from direct link %s',
+    async (url) => {
+      await open(url);
+      await vi.waitFor(() =>
+        expect(useSettingsModalStore.getState().path).toBe('/settings/notifications')
+      );
+    }
+  );
+  it.each(['/unknown-portal-page', '/unknown/deep/path'])(
+    'renders the Portal NoMatch page instead of bare router text for %s',
+    async (url) => {
+      await open(url);
+      expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Go home' })).toBeVisible();
+    }
+  );
   it('lands read-only members in their task list', async () => {
     useUserStore.setState({
       user: {

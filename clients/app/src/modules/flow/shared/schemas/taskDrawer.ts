@@ -42,7 +42,13 @@ import { z } from 'zod';
 export const taskDrawerSearchSchema = z.object({
   openTask: z
     .union([z.string(), z.number()])
-    .transform((value) => String(value))
+    .transform((value) =>
+      String(value)
+        .trim()
+        .replace(/^"+|"+$/g, '')
+        .trim()
+    )
+    .transform((value) => (value ? value : undefined))
     .optional()
     .catch(undefined),
 });

@@ -27,6 +27,7 @@ const rootRoute = createRootRoute({
       </AppFlagGuard>
     </ErrorBoundary>
   ),
+  notFoundComponent: NotFound,
 });
 
 // Public routes
@@ -52,12 +53,6 @@ const applyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/$slug/$careerSlug/apply',
   component: ApplyPage,
-});
-
-const notFoundRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '*',
-  component: NotFound,
 });
 
 function redirectAdmin() {
@@ -88,6 +83,8 @@ const routeTree = rootRoute.addChildren([
   applyRoute,
   adminIndexRedirectRoute,
   adminRedirectRoute,
-  notFoundRoute,
 ]);
-export const publicRecruitRouter = createRouter({ routeTree });
+export const publicRecruitRouter = createRouter({
+  routeTree,
+  defaultNotFoundComponent: NotFound,
+});
