@@ -251,7 +251,7 @@ func (s *Service) CloseSession(ctx context.Context, ownerID, staffID int64, inpu
 		return domain.ErrSessionNotFound
 	}
 
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := s.repo.GetSessionTotals(ctx, input.SessionID)
+	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := s.repo.GetSessionTotals(ctx, ownerID, input.SessionID)
 	if err != nil {
 		return err
 	}

@@ -370,8 +370,11 @@ func (r *Repository) CloseSession(ctx context.Context, businessID, sessionID int
 	return nil
 }
 
-func (r *Repository) GetSessionTotals(ctx context.Context, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error) {
-	row, err := r.queries.GetSessionTotals(ctx, sql.NullInt64{Int64: sessionID, Valid: true})
+func (r *Repository) GetSessionTotals(ctx context.Context, businessID, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error) {
+	row, err := r.queries.GetSessionTotals(ctx, sqlc.GetSessionTotalsParams{
+		BusinessID: businessID,
+		SessionID:  sql.NullInt64{Int64: sessionID, Valid: true},
+	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to get session totals", logger.Error(err))
 		return totalSales, cashSales, cardSales, onlineSales, totalOrders, err
@@ -414,13 +417,14 @@ func (r *Repository) GetSessionCashAdjustments(ctx context.Context, businessID, 
 	return netMovement, refunds, nil
 }
 
-func (r *Repository) UpdateSessionTotals(ctx context.Context, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {
+func (r *Repository) UpdateSessionTotals(ctx context.Context, businessID, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {
 	err := r.queries.UpdateSessionTotals(ctx, sqlc.UpdateSessionTotalsParams{
 		TotalSales:       sql.NullString{String: sqlutil.FloatToDecimal(totalSales), Valid: true},
 		TotalCashSales:   sql.NullString{String: sqlutil.FloatToDecimal(cashSales), Valid: true},
 		TotalCardSales:   sql.NullString{String: sqlutil.FloatToDecimal(cardSales), Valid: true},
 		TotalOnlineSales: sql.NullString{String: sqlutil.FloatToDecimal(onlineSales), Valid: true},
 		TotalOrders:      sql.NullInt32{Int32: int32(totalOrders), Valid: true}, // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
+		BusinessID:       businessID,
 		ID:               sessionID,
 	})
 	if err != nil {
@@ -468,9 +472,10 @@ func (r *Repository) GetSessionByID(ctx context.Context, businessID, sessionID i
 	return s, nil
 }
 
-func (r *Repository) UpdateSessionRefundTotals(ctx context.Context, sessionID int64, refundAmount float64) error {
+func (r *Repository) UpdateSessionRefundTotals(ctx context.Context, businessID, sessionID int64, refundAmount float64) error {
 	err := r.queries.UpdateSessionRefundTotals(ctx, sqlc.UpdateSessionRefundTotalsParams{
 		TotalRefunds: sql.NullString{String: sqlutil.FloatToDecimal(refundAmount), Valid: true},
+		BusinessID:   businessID,
 		ID:           sessionID,
 	})
 	if err != nil {

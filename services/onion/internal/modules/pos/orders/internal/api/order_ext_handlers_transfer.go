@@ -226,6 +226,10 @@ func (h *ResumeOrderHandler) Serve(ctx context.Context, req *ResumeOrderRequest)
 
 func mapOrderCompatError(err error) error {
 	switch {
+	case errors.Is(err, domain.ErrSessionNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Session not found")
+	case errors.Is(err, domain.ErrTableNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Table not found")
 	case errors.Is(err, domain.ErrOrderNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Order not found")
 	case errors.Is(err, domain.ErrOrderNotEditable):

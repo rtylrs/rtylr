@@ -62,13 +62,13 @@ SELECT
     COALESCE(SUM(CASE WHEN payment_method = 'online' THEN total ELSE 0 END), 0) AS online_sales,
     COUNT(*) AS total_orders
 FROM pos_orders
-WHERE session_id = ? AND payment_status = 'paid';
+WHERE business_id = ? AND session_id = ? AND payment_status = 'paid';
 
 -- name: UpdateSessionTotals :exec
 UPDATE pos_sessions
 SET total_sales = ?, total_cash_sales = ?, total_card_sales = ?,
     total_online_sales = ?, total_orders = ?
-WHERE id = ?;
+WHERE business_id = ? AND id = ?;
 
 -- name: GetSessionByID :one
 SELECT id, owner_id, business_id, location_id, staff_id, status,
@@ -80,7 +80,7 @@ FROM pos_sessions
 WHERE business_id = ? AND id = ?;
 
 -- name: UpdateSessionRefundTotals :exec
-UPDATE pos_sessions SET total_refunds = total_refunds + ? WHERE id = ?;
+UPDATE pos_sessions SET total_refunds = total_refunds + ? WHERE business_id = ? AND id = ?;
 
 -- name: GetOrder :one
 SELECT id, owner_id, business_id, session_id, table_id, location_id,
@@ -173,7 +173,7 @@ SELECT COUNT(*) AS table_count,
 FROM pos_tables WHERE business_id = ?;
 
 -- name: GetOrderSessionID :one
-SELECT session_id FROM pos_orders WHERE id = ?;
+SELECT session_id FROM pos_orders WHERE business_id = ? AND id = ?;
 
 -- name: MaxOrderNumberSequence :one
 SELECT CAST(COALESCE(MAX(CAST(SUBSTRING_INDEX(order_number, '-', -1) AS UNSIGNED)), 0) AS UNSIGNED) AS sequence

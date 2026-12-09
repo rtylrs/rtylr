@@ -371,6 +371,21 @@ func (r *Repository) createOrderOnce(ctx context.Context, businessID, staffID in
 
 	qtx := r.queries.WithTx(tx)
 
+	if input.SessionID > 0 {
+		if _, sessionErr := qtx.GetSessionByID(ctx, sqlc.GetSessionByIDParams{
+			BusinessID: businessID,
+			ID:         input.SessionID,
+		}); sessionErr != nil {
+			if errors.Is(sessionErr, sql.ErrNoRows) {
+				logger.Ctx(ctx).Warn("CreateOrder rejected: session not in business scope",
+					logger.Any("session_id", input.SessionID), logger.Any("business_id", businessID))
+				return 0, domain.ErrSessionNotFound
+			}
+			logger.Ctx(ctx).Error("Failed to verify session ownership", logger.Error(sessionErr))
+			return 0, sessionErr
+		}
+	}
+
 	// Explicit numbers from imports are preserved.
 	if orderNumber == "" {
 		orderNumber, err = generateOrderNumber(ctx, tx, qtx, businessID)

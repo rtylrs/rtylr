@@ -29,7 +29,7 @@ func TestGetSessionTotals_FixtureSession(t *testing.T) {
 	repo := configuredOrderRepository(db)
 	ctx := context.Background()
 
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, 3201)
+	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, testutil.OwnerID, 3201)
 	if err != nil {
 		t.Fatalf("GetSessionTotals: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestUpdateSessionTotals_NoError(t *testing.T) {
 		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, id)
 	})
 
-	if err := repo.UpdateSessionTotals(ctx, id, 200.00, 100.00, 80.00, 20.00, 5); err != nil {
+	if err := repo.UpdateSessionTotals(ctx, testutil.OwnerID, id, 200.00, 100.00, 80.00, 20.00, 5); err != nil {
 		t.Fatalf("UpdateSessionTotals: %v", err)
 	}
 }
@@ -98,7 +98,7 @@ func TestUpdateSessionRefundTotals_NoError(t *testing.T) {
 		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, id)
 	})
 
-	if err := repo.UpdateSessionRefundTotals(ctx, id, 25.00); err != nil {
+	if err := repo.UpdateSessionRefundTotals(ctx, testutil.OwnerID, id, 25.00); err != nil {
 		t.Fatalf("UpdateSessionRefundTotals: %v", err)
 	}
 }
