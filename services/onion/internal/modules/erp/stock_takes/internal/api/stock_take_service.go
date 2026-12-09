@@ -9,6 +9,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/stock_takes/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	erpstocktakev1 "github.com/voxire/voxie/gen/go/erp/stock_take/v1"
@@ -73,6 +74,10 @@ func (a *StockTakeAPI) CreateStockTake(ctx context.Context, req *erpstocktakev1.
 		if errors.Is(createErr, domain.ErrStockTakeReferenceNotFound) {
 			return nil, stockTakeStatusError(http.StatusNotFound, createErr.Error())
 		}
+		logger.Ctx(ctx).Error("Failed to create stock take",
+			logger.Any("business_id", ownerID),
+			logger.Any("warehouse_id", req.GetWarehouseId()),
+			logger.Error(createErr))
 		return nil, stockTakeStatusError(http.StatusInternalServerError, "Failed to create stock take")
 	}
 	return &erpstocktakev1.CreateStockTakeResponse{
