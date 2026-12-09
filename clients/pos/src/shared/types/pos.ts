@@ -164,6 +164,12 @@ export interface OfflineQueuedOrder {
   id: string;
   /** Business id captured when the sale was queued so replay announces its origin. */
   businessId?: string | null;
+  /** Location id captured when the sale was queued. */
+  locationId?: number | null;
+  /** Register session id captured when the sale was queued. */
+  sessionId?: number | null;
+  /** Operator/user id captured when the sale was queued. */
+  userId?: string | null;
   /** Generated Voxie CreateOrderRequest, replayed verbatim on reconnect. */
   order: import('@voxire/voxie/pos/orders/v1/types').CreateOrderRequest;
   queuedAt: string;
