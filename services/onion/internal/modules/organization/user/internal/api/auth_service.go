@@ -72,14 +72,14 @@ func (a *AuthAPI) Register(ctx context.Context, req *commonauthv1.RegisterReques
 	}
 
 	platformClaims := a.provisionPlatformClaims(ctx, userID)
-	token, err := a.UserService.GenerateTokenWithPlatform(ctx, userID, platformClaims)
-	if err != nil {
-		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to generate authentication token")
-	}
 	device := authPkg.DeviceCtx(ctx)
-	refreshToken, err := a.UserService.CreateSession(ctx, userID, "email", device.IP, device.UserAgent)
+	sessionID, refreshToken, err := a.UserService.CreateSession(ctx, userID, "email", device.IP, device.UserAgent)
 	if err != nil {
 		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to create authentication session")
+	}
+	token, err := a.UserService.GenerateTokenWithSessionAndPlatform(ctx, userID, sessionID, 0, platformClaims)
+	if err != nil {
+		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to generate authentication token")
 	}
 
 	return &commonauthv1.RegisterResponse{
@@ -106,13 +106,13 @@ func (a *AuthAPI) Login(ctx context.Context, req *commonauthv1.LoginRequest) (*c
 		return nil, onekithttp.NewError(http.StatusInternalServerError, "Authentication failed")
 	}
 	device := authPkg.DeviceCtx(ctx)
-	refreshToken, err := a.UserService.CreateSession(ctx, userID, "email", device.IP, device.UserAgent)
+	sessionID, refreshToken, err := a.UserService.CreateSession(ctx, userID, "email", device.IP, device.UserAgent)
 	if err != nil {
 		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to create authentication session")
 	}
 
 	platformClaims := a.resolvePlatformClaims(ctx, userID)
-	token, err := a.UserService.GenerateTokenWithPlatform(ctx, userID, platformClaims)
+	token, err := a.UserService.GenerateTokenWithSessionAndPlatform(ctx, userID, sessionID, 0, platformClaims)
 	if err != nil {
 		logger.Ctx(ctx).Error("login: GenerateTokenWithPlatform failed", logger.Error(err))
 		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to generate authentication token")
@@ -181,13 +181,18 @@ func (a *AuthAPI) GoogleAuth(ctx context.Context, req *commonauthv1.GoogleAuthRe
 	if !result.IsNew && a.OnUserLogin != nil {
 		runAsyncUserHook(ctx, result.UserID, a.OnUserLogin)
 	}
-	refreshToken, err := a.UserService.CreateSession(ctx, result.UserID, "google", device.IP, device.UserAgent)
+	sessionID, refreshToken, err := a.UserService.CreateSession(ctx, result.UserID, "google", device.IP, device.UserAgent)
 	if err != nil {
 		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to create authentication session")
 	}
+	platformClaims := a.resolvePlatformClaims(ctx, result.UserID)
+	token, err := a.UserService.GenerateTokenWithSessionAndPlatform(ctx, result.UserID, sessionID, 0, platformClaims)
+	if err != nil {
+		return nil, onekithttp.NewError(http.StatusInternalServerError, "Failed to generate authentication token")
+	}
 
 	return &commonauthv1.GoogleAuthResponse{
-		Token:        result.Token,
+		Token:        token,
 		IsNew:        result.IsNew,
 		RefreshToken: refreshToken,
 	}, nil

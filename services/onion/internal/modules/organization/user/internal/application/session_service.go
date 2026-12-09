@@ -19,33 +19,35 @@ func sessionTokenHash(token string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *Service) CreateSession(ctx context.Context, userID int64, method, ip, userAgent string) (string, error) {
+func (s *Service) CreateSession(ctx context.Context, userID int64, method, ip, userAgent string) (int64, string, error) {
 	bytes := make([]byte, 32)
 	if _, err := rand.Read(bytes); err != nil {
-		return "", err
+		return 0, "", err
 	}
 	token := hex.EncodeToString(bytes)
-	if err := s.repo.CreateSession(ctx, userID, sessionTokenHash(token), ip, userAgent, method, time.Now().Add(refreshSessionTTL)); err != nil {
-		return "", err
+	initialBusinessID, _ := s.getUserBusinessID(ctx, userID)
+	sessionID, err := s.repo.CreateSession(ctx, userID, initialBusinessID, sessionTokenHash(token), ip, userAgent, method, time.Now().Add(refreshSessionTTL))
+	if err != nil {
+		return 0, "", err
 	}
-	return token, nil
+	return sessionID, token, nil
 }
 
 func (s *Service) RefreshSession(ctx context.Context, token string, resolve func(context.Context, int64) *PlatformClaims) (string, error) {
 	if strings.TrimSpace(token) == "" {
 		return "", ErrInvalidCredentials
 	}
-	userID, err := s.repo.GetSessionUserID(ctx, sessionTokenHash(token))
+	sess, err := s.repo.GetSession(ctx, sessionTokenHash(token))
 	if errors.Is(err, domain.ErrSessionNotFound) {
 		return "", ErrInvalidCredentials
 	}
 	if err != nil {
 		return "", err
 	}
-	if userID <= 0 {
+	if sess == nil || sess.UserID <= 0 {
 		return "", ErrInvalidCredentials
 	}
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := s.repo.GetUserByID(ctx, sess.UserID)
 	if errors.Is(err, domain.ErrUserNotFound) {
 		return "", ErrInvalidCredentials
 	}
@@ -59,11 +61,20 @@ func (s *Service) RefreshSession(ctx context.Context, token string, resolve func
 	if !active {
 		return "", ErrInvalidCredentials
 	}
+	if sess.ActiveBusinessID > 0 {
+		hasAccess, accessErr := s.repo.CheckBusinessAccess(ctx, sess.UserID, sess.ActiveBusinessID)
+		if accessErr != nil {
+			return "", accessErr
+		}
+		if !hasAccess {
+			return "", ErrInvalidCredentials
+		}
+	}
 	var pc *PlatformClaims
 	if resolve != nil {
-		pc = resolve(ctx, userID)
+		pc = resolve(ctx, sess.UserID)
 	}
-	return s.GenerateTokenWithPlatform(ctx, userID, pc)
+	return s.GenerateTokenWithSessionAndPlatform(ctx, sess.UserID, sess.ID, sess.ActiveBusinessID, pc)
 }
 
 func (s *Service) RevokeSession(ctx context.Context, token string) error {

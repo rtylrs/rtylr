@@ -330,23 +330,83 @@ func (r *Repository) UpdateUserPassword(ctx context.Context, id int64, passwordH
 	return tx.Commit()
 }
 
-func (r *Repository) CreateSession(ctx context.Context, userID int64, tokenHash, ip, userAgent, method string, expiresAt time.Time) error {
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO user_sessions (user_id, token_hash, ip_address, user_agent, method, expires_at)
-		VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?)`, userID, tokenHash, ip, userAgent, method, expiresAt)
-	return err
+func (r *Repository) CreateSession(ctx context.Context, userID, activeBusinessID int64, tokenHash, ip, userAgent, method string, expiresAt time.Time) (int64, error) {
+	var biz sql.NullInt64
+	if activeBusinessID > 0 {
+		biz = sql.NullInt64{Int64: activeBusinessID, Valid: true}
+	}
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO user_sessions (user_id, active_business_id, token_hash, ip_address, user_agent, method, expires_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?)`, userID, biz, tokenHash, ip, userAgent, method, expiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
 }
 
-func (r *Repository) GetSessionUserID(ctx context.Context, tokenHash string) (int64, error) {
-	var userID int64
+func (r *Repository) GetSession(ctx context.Context, tokenHash string) (*domain.RefreshSession, error) {
+	var (
+		sessionID int64
+		userID    int64
+		activeBiz sql.NullInt64
+	)
 	err := r.db.QueryRowContext(ctx, `
-		SELECT user_id FROM user_sessions
+		SELECT id, user_id, active_business_id FROM user_sessions
 		WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
-		ORDER BY id DESC LIMIT 1`, tokenHash).Scan(&userID)
+		ORDER BY id DESC LIMIT 1`, tokenHash).Scan(&sessionID, &userID, &activeBiz)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, domain.ErrSessionNotFound
+		return nil, domain.ErrSessionNotFound
 	}
-	return userID, err
+	if err != nil {
+		return nil, err
+	}
+	return &domain.RefreshSession{
+		ID:               sessionID,
+		UserID:           userID,
+		ActiveBusinessID: activeBiz.Int64,
+	}, nil
+}
+
+func (r *Repository) UpdateSessionActiveBusiness(ctx context.Context, sessionID, userID, businessID int64) (bool, error) {
+	var existingID int64
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id FROM user_sessions
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
+		sessionID, userID).Scan(&existingID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE user_sessions SET active_business_id = ?
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
+		businessID, sessionID, userID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *Repository) UpdateSessionActiveBusinessByTokenHash(ctx context.Context, tokenHash string, userID, businessID int64) (int64, error) {
+	var sessionID int64
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id FROM user_sessions
+		WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+		ORDER BY id DESC LIMIT 1`, tokenHash, userID).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE user_sessions SET active_business_id = ?
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
+		businessID, sessionID, userID); err != nil {
+		return 0, err
+	}
+	return sessionID, nil
 }
 
 func (r *Repository) RevokeSession(ctx context.Context, tokenHash string) error {

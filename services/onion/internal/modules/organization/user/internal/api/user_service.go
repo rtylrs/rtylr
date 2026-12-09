@@ -118,10 +118,13 @@ func (a *UserAPI) SwitchBusiness(ctx context.Context, req *hubuserv1.SwitchBusin
 		return nil, onekiterrors.New(http.StatusBadRequest, "business_id is required")
 	}
 
-	token, err := a.UserService.SwitchBusiness(ctx, device.User.UserID, businessID)
+	token, err := a.UserService.SwitchBusiness(ctx, device.User.UserID, businessID, device.User.SessionID, req.GetRefreshToken())
 	if err != nil {
 		if errors.Is(err, application.ErrBusinessAccessDenied) {
 			return nil, onekiterrors.PermissionDenied()
+		}
+		if errors.Is(err, application.ErrInvalidCredentials) {
+			return nil, onekiterrors.New(http.StatusUnauthorized, "Unauthorized")
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to switch business")
 	}
