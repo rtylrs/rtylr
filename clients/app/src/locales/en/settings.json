@@ -72,6 +72,8 @@
     "publicSlug": "Public slug",
     "slugPlaceholder": "your-business",
     "slugReserved": "This slug is reserved. Choose another one.",
+    "configLoadError": "Could not load this business's settings. Retry before making changes.",
+    "configRetry": "Retry",
     "addressTitle": "Business address",
     "addressDescription": "Your physical business location",
     "country": "Country",
