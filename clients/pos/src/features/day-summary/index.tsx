@@ -1,8 +1,11 @@
 import React from 'react';
-import { AlertTriangle, ChartNoAxesCombined } from 'lucide-react';
+import { AlertTriangle, Banknote, ChartNoAxesCombined, DoorClosed, DoorOpen } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import Skeleton from '../../shared/components/Skeleton';
 import EmptyState from '../../shared/components/EmptyState';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useDaySummary } from './useDaySummary';
 import { formatCurrency } from '../../shared/utils/format';
 
@@ -28,11 +31,71 @@ const Stat: React.FC<{ label: string; value: string; tone?: 'positive' | 'negati
 );
 
 const DaySummaryScreen: React.FC = () => {
+  const navigate = useNavigate();
   const { summary, loading, error } = useDaySummary();
+  const registerStatus = useRegisterSessionStore((s) => s.status);
+  const activeSession = useRegisterSessionStore((s) => s.activeSession);
+  const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
+
+  const openedDate = activeSession?.openedAt?.slice(0, 10);
+  const hasPriorDayOpenSession = Boolean(
+    registerStatus === 'open' && openedDate && summary?.date && openedDate < summary.date
+  );
+
+  const headerActions =
+    registerStatus === 'none' ? (
+      <button
+        type="button"
+        onClick={() => navigate('/')}
+        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
+      >
+        <DoorOpen className="h-4 w-4" aria-hidden="true" />
+        Open register
+      </button>
+    ) : (
+      <div className="flex items-center gap-2">
+        {cashDrawerEnabled && (
+          <button
+            type="button"
+            onClick={() => navigate('/cash-drop')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/8 hover:bg-white/14 border border-pos-border text-pos-text text-xs font-medium transition"
+          >
+            <Banknote className="h-4 w-4" aria-hidden="true" />
+            Cash drop
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => navigate('/close-session')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
+        >
+          <DoorClosed className="h-4 w-4" aria-hidden="true" />
+          Close register
+        </button>
+      </div>
+    );
 
   return (
-    <ScreenLayout title="Day Summary" subtitle={summary?.date}>
-      <div className="p-5">
+    <ScreenLayout title="Day Summary" subtitle={summary?.date} actions={headerActions}>
+      <div className="p-5 space-y-4">
+        {hasPriorDayOpenSession && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 max-w-5xl rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+          >
+            <span>
+              Register session opened on {openedDate} is still open. Close and count the register to
+              start a new shift.
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate('/close-session')}
+              className="px-3 py-1.5 rounded-lg bg-amber-400 text-black text-xs font-semibold hover:bg-amber-300 transition"
+            >
+              Close &amp; count
+            </button>
+          </div>
+        )}
         {loading ? (
           <Skeleton rows={8} />
         ) : error ? (

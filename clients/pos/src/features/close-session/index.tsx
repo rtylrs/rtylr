@@ -22,7 +22,9 @@ const CloseSessionScreen: React.FC = () => {
   const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
   const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
+  const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const enqueueSessionClose = useSessionCloseQueueStore((s) => s.enqueue);
+  const openedDate = activeSession?.openedAt?.slice(0, 10);
   const [actualCash, setActualCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
@@ -95,7 +97,7 @@ const CloseSessionScreen: React.FC = () => {
   };
 
   return (
-    <ScreenLayout title="Close Session">
+    <ScreenLayout title="Close Session" subtitle={openedDate ? `Opened ${openedDate}` : undefined}>
       <div className="p-5 max-w-xl space-y-5">
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           <div className="flex justify-between text-sm">
