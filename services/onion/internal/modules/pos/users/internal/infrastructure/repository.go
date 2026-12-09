@@ -108,6 +108,17 @@ func (r *Repository) UpdatePINHash(ctx context.Context, businessID, id int64, ha
 	})
 }
 
+// ClearPINHash removes the stored PIN hash so the operator must choose a new
+// PIN at next sign-in.
+func (r *Repository) ClearPINHash(ctx context.Context, businessID, id int64) error {
+	q := sqlc.New(r.pool)
+	return q.UpdatePOSUserPINHash(ctx, sqlc.UpdatePOSUserPINHashParams{
+		PinHash:    sql.NullString{Valid: false},
+		BusinessID: businessID,
+		ID:         id,
+	})
+}
+
 func (r *Repository) Deactivate(ctx context.Context, businessID, id int64) error {
 	q := sqlc.New(r.pool)
 	return q.DeactivatePOSUser(ctx, sqlc.DeactivatePOSUserParams{BusinessID: businessID, ID: id})

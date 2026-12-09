@@ -16,12 +16,16 @@ import (
 )
 
 const (
-	posUsersScope = "pos_users"
-	posUsersTTL   = 2 * time.Minute
+	posUsersScope      = "pos_users"
+	posMemberLocsScope = "pos_member_locations"
+	posUsersTTL        = 2 * time.Minute
 )
 
 func invalidatePosUsersScope(ctx context.Context, businessID int64) {
 	cacher.InvalidateScope(ctx, cacheKeys.ScopedPrefix(posUsersScope, businessID))
+	// Location roster caches has_pin for 30s; invalidate it on PIN changes so
+	// "Who's working?" immediately reflects Set up PIN vs Sign in.
+	cacher.InvalidateScope(ctx, cacheKeys.ScopedPrefix(posMemberLocsScope, businessID))
 }
 
 var ErrInvalidInput = errors.New("invalid input")
@@ -49,6 +53,7 @@ type repository interface {
 	Create(context.Context, int64, int64, domain.CreatePOSUserInput, string) (int64, error)
 	Update(context.Context, int64, int64, domain.UpdatePOSUserInput) error
 	UpdatePINHash(context.Context, int64, int64, string) error
+	ClearPINHash(context.Context, int64, int64) error
 	Deactivate(context.Context, int64, int64) error
 	FindByUserAndLocation(context.Context, int64, int64, int64) (*domain.POSUser, error)
 	GetMemberLocationAccess(context.Context, int64, int64, int64) (*domain.LocationAccess, error)
@@ -211,7 +216,13 @@ func (s *Service) SetPIN(ctx context.Context, businessID int64, actor SetPINActo
 		return err
 	}
 	if existing != nil {
-		return ErrPINAlreadySet
+		existingHash, hashErr := s.repo.GetPINHash(ctx, businessID, existing.ID)
+		if hashErr != nil && !errors.Is(hashErr, domain.ErrUserNotFound) {
+			return hashErr
+		}
+		if strings.TrimSpace(existingHash) != "" {
+			return ErrPINAlreadySet
+		}
 	}
 
 	hashed, err := passwordutils.HashPIN(input.PIN)
@@ -220,27 +231,73 @@ func (s *Service) SetPIN(ctx context.Context, businessID int64, actor SetPINActo
 	}
 	input.PIN = ""
 
-	role := roleForAccess(access)
-	caps := domain.DefaultCapabilities(role)
-	_, err = s.repo.Create(ctx, businessID, input.UserID, domain.CreatePOSUserInput{
-		UserID:           input.UserID,
-		LocationID:       input.LocationID,
-		Name:             input.Name,
-		Role:             role,
-		MaxDiscountPct:   caps.MaxDiscountPct,
-		CanVoid:          caps.CanVoid,
-		CanRefund:        caps.CanRefund,
-		CanOpenDrawer:    caps.CanOpenDrawer,
-		CanApplyDiscount: caps.CanApplyDiscount,
-	}, hashed)
-	if err != nil {
-		return err
+	if existing != nil {
+		if err = s.repo.UpdatePINHash(ctx, businessID, existing.ID, hashed); err != nil {
+			return err
+		}
+		s.clearPINAttemptsForPOSUser(ctx, businessID, existing.ID)
+	} else {
+		role := roleForAccess(access)
+		caps := domain.DefaultCapabilities(role)
+		_, err = s.repo.Create(ctx, businessID, input.UserID, domain.CreatePOSUserInput{
+			UserID:           input.UserID,
+			LocationID:       input.LocationID,
+			Name:             input.Name,
+			Role:             role,
+			MaxDiscountPct:   caps.MaxDiscountPct,
+			CanVoid:          caps.CanVoid,
+			CanRefund:        caps.CanRefund,
+			CanOpenDrawer:    caps.CanOpenDrawer,
+			CanApplyDiscount: caps.CanApplyDiscount,
+		}, hashed)
+		if err != nil {
+			return err
+		}
 	}
 	// Onboarding is the self-service unblock path for an operator a previous
 	// brute-force attempt locked out.
 	if s.pinAttempts != nil {
 		if resetErr := s.pinAttempts.ResetPINFailures(ctx, businessID, input.LocationID, input.UserID); resetErr != nil {
 			logger.Ctx(ctx).Warn("failed to clear pos pin attempt counter after set-pin",
+				logger.Any("business_id", businessID),
+				logger.Error(resetErr),
+			)
+		}
+	}
+	invalidatePosUsersScope(ctx, businessID)
+	return nil
+}
+
+// ResetPIN clears an operator's stored PIN hash and brute-force lockout counter
+// so they are prompted to choose a new PIN on next sign-in. Only a POS Admin
+// (or owner/admin) or the location's manager may reset a PIN.
+func (s *Service) ResetPIN(ctx context.Context, businessID int64, actor SetPINActor, userID, locationID int64) error {
+	if userID <= 0 || locationID <= 0 {
+		return ErrInvalidInput
+	}
+	if mgrErr := s.requireLocationManager(ctx, businessID, actor, locationID); mgrErr != nil {
+		return mgrErr
+	}
+	if _, err := s.repo.GetMemberLocationAccess(ctx, businessID, userID, locationID); err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			return ErrInvalidInput
+		}
+		return err
+	}
+
+	existing, err := s.repo.FindByUserAndLocation(ctx, businessID, userID, locationID)
+	if err != nil && !errors.Is(err, domain.ErrUserNotFound) {
+		return err
+	}
+	if existing != nil {
+		if err := s.repo.ClearPINHash(ctx, businessID, existing.ID); err != nil {
+			return err
+		}
+		s.clearPINAttemptsForPOSUser(ctx, businessID, existing.ID)
+	}
+	if s.pinAttempts != nil {
+		if resetErr := s.pinAttempts.ResetPINFailures(ctx, businessID, locationID, userID); resetErr != nil {
+			logger.Ctx(ctx).Warn("failed to clear pos pin attempt counter after reset-pin",
 				logger.Any("business_id", businessID),
 				logger.Error(resetErr),
 			)
@@ -296,7 +353,10 @@ func (missingPINVerifier) GetAuthorizationVersion(context.Context, int64, int64)
 }
 
 func (s *Service) requireLocationManager(ctx context.Context, businessID int64, actor SetPINActor, locationID int64) error {
-	if actor.EffectiveAccess != nil && hasPOSPermission(actor.EffectiveAccess, "pos:employees:manage") {
+	if actor.IsOwner {
+		return nil
+	}
+	if actor.EffectiveAccess != nil && (actor.EffectiveAccess.IsOwner || actor.EffectiveAccess.IsAdmin || hasPOSPermission(actor.EffectiveAccess, "pos:employees:manage")) {
 		return nil
 	}
 	access, err := s.repo.GetMemberLocationAccess(ctx, businessID, actor.UserID, locationID)

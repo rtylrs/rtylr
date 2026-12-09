@@ -5,17 +5,23 @@ import PinLogin from './index';
 
 const getLocationRoster = vi.hoisted(() => vi.fn());
 const assignLocation = vi.hoisted(() => vi.fn());
+const resetPIN = vi.hoisted(() => vi.fn());
 const clearTerminalContext = vi.hoisted(() => vi.fn());
 
 const userState = vi.hoisted(() => ({
   userId: '10' as string | null,
-  effectiveAccess: { isOwner: true, isAdmin: false } as { isOwner: boolean; isAdmin: boolean } | null,
+  effectiveAccess: { isOwner: true, isAdmin: false, apps: [] } as {
+    isOwner: boolean;
+    isAdmin: boolean;
+    apps?: Array<{ appId: string; hasAccess: boolean; permissions?: string[] }>;
+  } | null,
 }));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({
     getLocationRoster,
     assignLocation,
+    resetPIN,
   }),
 }));
 
@@ -102,5 +108,62 @@ describe('PinLogin roster recovery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch location' }));
     expect(clearTerminalContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a POS Admin or location manager clear a cashier PIN and returns to Set up PIN', async () => {
+    userState.userId = '10';
+    userState.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [{ appId: 'pos', hasAccess: true, permissions: ['pos:employees:manage'] }],
+    };
+    getLocationRoster
+      .mockResolvedValueOnce({
+        roster: [
+          { userId: 10, name: 'Lina Daher', hasPin: true, isManager: true, posRole: 'manager' },
+          { userId: 23, name: 'Fadi Karam', hasPin: true, isManager: false, posRole: 'cashier' },
+        ],
+      })
+      .mockResolvedValueOnce({
+        roster: [
+          { userId: 10, name: 'Lina Daher', hasPin: true, isManager: true, posRole: 'manager' },
+          { userId: 23, name: 'Fadi Karam', hasPin: false, isManager: false, posRole: 'cashier' },
+        ],
+      });
+    resetPIN.mockResolvedValueOnce({ success: true });
+
+    render(<PinLogin />);
+
+    fireEvent.click(await screen.findByText('Fadi Karam'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset PIN' }));
+    expect(
+      screen.getByText("Clear Fadi Karam's PIN? They will choose a new PIN on next sign-in.")
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+
+    await waitFor(() =>
+      expect(resetPIN).toHaveBeenCalledWith({ userId: '23', locationId: '7' })
+    );
+    expect(await screen.findByText('Set up PIN')).toBeTruthy();
+  });
+
+  it('hides Reset PIN for a regular cashier without manager or POS Admin access', async () => {
+    userState.userId = '23';
+    userState.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [{ appId: 'pos', hasAccess: true, permissions: ['pos:orders:create'] }],
+    };
+    getLocationRoster.mockResolvedValueOnce({
+      roster: [
+        { userId: 23, name: 'Fadi Karam', hasPin: true, isManager: false, posRole: 'cashier' },
+      ],
+    });
+
+    render(<PinLogin />);
+
+    fireEvent.click(await screen.findByText('Fadi Karam'));
+    expect(screen.queryByRole('button', { name: 'Reset PIN' })).toBeNull();
   });
 });
