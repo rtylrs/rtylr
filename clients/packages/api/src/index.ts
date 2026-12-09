@@ -36,6 +36,15 @@ export type {
   SignedAssetUrl,
   SignAssetUrlOptions,
 } from './upload';
+export {
+  DEVICE_PREFERENCE_STORAGE_KEYS,
+  WORKSPACE_SESSION_CHANNEL,
+  WORKSPACE_SESSION_EVENT_KEY,
+  broadcastWorkspaceSessionChange,
+  clearBusinessStorageOnSignOut,
+  startWorkspaceSessionWatcher,
+} from './businessContext';
+export type { WorkspaceSessionEvent, WorkspaceSessionEventKind } from './businessContext';
 export { safeRatio, toFiniteNumber, toOptionalFiniteNumber } from './wire';
 export {
   createTenantStateStorage,
