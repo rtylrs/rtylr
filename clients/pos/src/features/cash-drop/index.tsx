@@ -8,6 +8,7 @@ import { processCashDrawerAction, type CashDrawerAction } from './cashDrawerWork
 import { syncCashMovementWithApi } from './cashMovementQueueSync';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 
 const CashDropScreen: React.FC = () => {
@@ -23,6 +24,8 @@ const CashDropScreen: React.FC = () => {
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
   const employee = useEmployeeSessionStore((s) => s.employee);
+  const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
+  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
   const [action, setAction] = useState<CashDrawerAction>('drop');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -41,6 +44,7 @@ const CashDropScreen: React.FC = () => {
           branchId,
           terminalId,
           employeeId: Number(employee?.id) || null,
+          activeSessionId: activeSessionId ?? drawerSessionId,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,

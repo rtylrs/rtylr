@@ -6,9 +6,12 @@ import {
   type CashMovementPayload,
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { syncQueuedCashMovements } from './syncCashMovementQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
+import {
+  entryMatchesActiveBusiness,
+  getActiveDrainBusinessId,
+} from '../offline-queue/queueBusinessGuard';
 
 type SyncMovement = (
   action: QueuedCashMovementAction,
@@ -36,9 +39,11 @@ function buildCashRequest(
 }
 
 export const syncCashMovementWithApi: SyncMovement = async (action, payload, businessId) => {
-  const body: CashMovementPayload =
-    payload.session_id > 0 ? payload : { ...payload, session_id: await resolveOpenSessionId() };
-  const request = buildCashRequest(body);
+  // Never re-bind a queued movement to whatever session happens to be open.
+  if (!Number.isInteger(payload.session_id) || payload.session_id <= 0) {
+    throw new Error('Queued cash movement is missing its originating register session ID.');
+  }
+  const request = buildCashRequest(payload);
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
 
   if (action === 'drop') {
@@ -70,12 +75,19 @@ export async function syncPendingCashMovements(
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('cash-movements', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useCashMovementQueueStore.getState();
     // Recover entries stranded in 'syncing' by a crash before filtering.
     store.requeueStalled();
     const pending = useCashMovementQueueStore
       .getState()
-      .queue.filter((entry) => entry.status === 'pending');
+      .queue.filter(
+        (entry) =>
+          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+      );
 
     return syncQueuedCashMovements({
       entries: pending,
@@ -92,11 +104,18 @@ export async function syncAllCashMovements(
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('cash-movements', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useCashMovementQueueStore.getState();
     store.requeueStalled();
+    const eligible = useCashMovementQueueStore
+      .getState()
+      .queue.filter((entry) => entryMatchesActiveBusiness(entry.businessId, activeBusinessId));
 
     return syncQueuedCashMovements({
-      entries: useCashMovementQueueStore.getState().queue,
+      entries: eligible,
       syncMovement,
       retry: store.retry,
       markSynced: store.markSynced,
@@ -110,9 +129,11 @@ export async function retryCashMovement(
   id: string,
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<boolean> {
+  const activeBusinessId = getActiveDrainBusinessId();
+  if (!activeBusinessId) return false;
   const store = useCashMovementQueueStore.getState();
   const entry = store.queue.find((item) => item.id === id);
-  if (!entry) return false;
+  if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
 
   const result = await syncQueuedCashMovements({
     entries: [entry],

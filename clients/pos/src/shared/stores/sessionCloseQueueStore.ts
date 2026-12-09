@@ -1,16 +1,40 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { peekPinnedBusinessId, readTokenBusinessId } from '@voxire/api';
-import { getCookie } from '../services/api/cookies';
+import { resolveTenantBusinessId } from '@voxire/api';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { useTerminalContextStore } from './terminalContextStore';
+import { useEmployeeSessionStore } from './employeeSessionStore';
+import { useUserStore } from './userStore';
 import type { SessionClosePayload } from '../../features/close-session/closeSessionWorkflow';
 
-function resolveCurrentBusinessId(): string | null {
-  return readTokenBusinessId(getCookie('token')) ?? peekPinnedBusinessId();
+function positiveIntOrNull(value: unknown): number | null {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function nonEmptyStringOrNull(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.floor(value));
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+export interface QueuedSessionCloseMeta {
+  businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
 }
 
 export interface QueuedSessionClose {
   id: string;
   businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
   payload: SessionClosePayload;
   queuedAt: string;
   retries: number;
@@ -23,7 +47,10 @@ interface SessionCloseQueueState {
 }
 
 interface SessionCloseQueueActions {
-  enqueue: (payload: SessionClosePayload, businessId?: string | null) => QueuedSessionClose;
+  enqueue: (
+    payload: SessionClosePayload,
+    businessIdOrMeta?: string | null | QueuedSessionCloseMeta
+  ) => QueuedSessionClose;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -38,10 +65,20 @@ export const useSessionCloseQueueStore = create<
   persist(
     (set) => ({
       queue: [],
-      enqueue: (payload, businessId) => {
+      enqueue: (payload, businessIdOrMeta) => {
+        const meta: QueuedSessionCloseMeta =
+          typeof businessIdOrMeta === 'object' && businessIdOrMeta !== null
+            ? businessIdOrMeta
+            : { businessId: businessIdOrMeta };
         const queued: QueuedSessionClose = {
           id: 'sc_' + Math.random().toString(36).slice(2, 10),
-          businessId: businessId ?? resolveCurrentBusinessId(),
+          businessId: meta.businessId ?? resolveTenantBusinessId(),
+          locationId: meta.locationId ?? useTerminalContextStore.getState().locationId,
+          sessionId: meta.sessionId ?? positiveIntOrNull(payload.sessionId),
+          userId:
+            meta.userId ??
+            nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
+            nonEmptyStringOrNull(useUserStore.getState().userId),
           payload,
           queuedAt: new Date().toISOString(),
           retries: 0,
@@ -74,6 +111,10 @@ export const useSessionCloseQueueStore = create<
         })),
       clear: () => set({ queue: [] }),
     }),
-    { name: 'pos-session-close-queue' }
+    {
+      name: 'pos-session-close-queue',
+      storage: posBusinessStorage,
+      skipHydration: true,
+    }
   )
 );

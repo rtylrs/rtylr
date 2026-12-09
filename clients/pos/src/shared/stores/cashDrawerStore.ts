@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posLocationStorage } from '../services/storage/posTenantStorage';
 
 export interface CashMovement {
   id: string;
@@ -121,6 +122,10 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
         return s.openingFloat + delta;
       },
     }),
-    { name: 'pos-cash-drawer' }
+    {
+      name: 'pos-cash-drawer',
+      storage: posLocationStorage,
+      skipHydration: true,
+    }
   )
 );

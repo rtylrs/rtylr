@@ -142,7 +142,7 @@ describe("processCashDrawerAction", () => {
       payload: expect.objectContaining({
         branch_id: 1,
         amount: 20,
-        session_id: 0,
+        session_id: 10,
       }),
     });
   });

@@ -11,7 +11,8 @@
  * proved that `createOrder` was called, which is exactly how a replay that
  * creates the order and never charges it passed for green.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { syncPendingOfflineOrders } from './offlineQueueSync';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { buildOfflineTender } from '../payment/checkoutWorkflow';
@@ -112,12 +113,18 @@ async function queueOfflineCashSale(total: number, notes: string) {
 }
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   useOfflineQueueStore.setState({ queue: [], online: true });
   useCashDrawerStore.setState({ movements: [], openingFloat: 0, opened: true });
   api.createOrder.mockReset();
   api.processPayment.mockReset();
   api.createOrder.mockResolvedValue({ orderId: '501' });
   api.processPayment.mockResolvedValue({ message: 'Payment processed' });
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
 });
 
 /** The header the generated client actually put on the wire for a call. */
@@ -265,14 +272,17 @@ describe('offline queue sync under network failures', () => {
     const result = await syncPendingOfflineOrders();
 
     expect(result).toEqual({ attempted: 1, synced: 1, failed: 0 });
-    expect(api.createOrder).toHaveBeenCalledWith(expect.objectContaining({ notes: 'local-offline-2' }));
+    expect(api.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ notes: 'local-offline-2' }),
+      expect.objectContaining({ headers: expect.objectContaining({ 'X-Business-Id': '101' }) }),
+    );
     expect(api.processPayment).toHaveBeenCalledWith(
       {
         orderId: '501',
         paymentMethod: 'cash',
         amountPaid: 16.2,
       },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String), 'X-Business-Id': '101' }) },
     );
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
@@ -315,7 +325,7 @@ describe('offline queue sync under network failures', () => {
         paymentMethod: 'cash',
         amountPaid: 16.2,
       },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String), 'X-Business-Id': '101' }) },
     );
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
@@ -385,7 +395,7 @@ describe('offline queue sync under network failures', () => {
         paymentMethod: 'cash',
         amountPaid: 16.2,
       },
-      { headers: { 'Idempotency-Key': key } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': key, 'X-Business-Id': '101' }) },
     );
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
@@ -437,7 +447,7 @@ describe('offline queue sync under network failures', () => {
         paymentMethod: 'cash',
         amountPaid: 16.2,
       },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String), 'X-Business-Id': '101' }) },
     );
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
@@ -464,12 +474,12 @@ describe('offline queue sync under network failures', () => {
     expect(api.processPayment).toHaveBeenNthCalledWith(
       1,
       { orderId: '501', paymentMethod: 'cash', amountPaid: 16.2 },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String), 'X-Business-Id': '101' }) },
     );
     expect(api.processPayment).toHaveBeenNthCalledWith(
       2,
       { orderId: '502', paymentMethod: 'cash', amountPaid: 16.2 },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String), 'X-Business-Id': '101' }) },
     );
     const keys = api.processPayment.mock.calls.map(keyOf);
     expect(keys[0]).not.toBe(keys[1]);
@@ -485,6 +495,7 @@ describe('offline queue sync under network failures', () => {
       queue: [
         {
           id: 'legacy',
+          businessId: '101',
           order: payload,
           queuedAt: '2026-05-13T10:00:00.000Z',
           retries: 0,
@@ -537,7 +548,7 @@ describe('offline queue sync under network failures', () => {
     expect(result).toEqual({ attempted: 1, synced: 1, failed: 0 });
     expect(api.processPayment).toHaveBeenCalledWith(
       { orderId: '501', paymentMethod: 'qr', amountPaid: 31.5 },
-      { headers: { 'Idempotency-Key': 'k-qr' } },
+      { headers: expect.objectContaining({ 'Idempotency-Key': 'k-qr', 'X-Business-Id': '101' }) },
     );
   });
 });

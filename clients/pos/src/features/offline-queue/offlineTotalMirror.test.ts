@@ -12,7 +12,8 @@
  * running this arithmetic. They are the contract: if the server's totals change,
  * these fail rather than letting the two drift apart silently.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { syncPendingOfflineOrders } from './offlineQueueSync';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
@@ -99,11 +100,17 @@ function payloadWith(items: Item[]): CreateOrderRequest {
 }
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   useOfflineQueueStore.setState({ queue: [], online: true });
   api.createOrder.mockReset();
   api.processPayment.mockReset();
   api.createOrder.mockResolvedValue({ orderId: '501' });
   api.processPayment.mockResolvedValue({ message: 'Payment processed' });
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
 });
 
 describe('reconstructed tender for a pre-upgrade queue entry', () => {

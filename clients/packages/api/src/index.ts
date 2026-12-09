@@ -37,3 +37,13 @@ export type {
   SignAssetUrlOptions,
 } from './upload';
 export { safeRatio, toFiniteNumber, toOptionalFiniteNumber } from './wire';
+export {
+  createTenantStateStorage,
+  getTenantKey,
+  readTenantItem,
+  readTokenFromCookie,
+  removeTenantItem,
+  resolveTenantBusinessId,
+  writeTenantItem,
+} from './tenantStorage';
+export type { TenantStateStorage, TenantStorageOptions } from './tenantStorage';

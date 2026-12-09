@@ -11,6 +11,7 @@ import EmptyState from "../../shared/components/EmptyState";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import { useHeldOrdersStore } from "../../shared/stores/heldOrdersStore";
 import { useCartStore } from "../../shared/stores/cartStore";
+import { usePosQueryScope } from "../../shared/hooks/usePosQueryScope";
 import { formatDate, formatCurrency } from "../../shared/utils/format";
 import {
   buildHeldOrderCartProducts,
@@ -42,10 +43,11 @@ const HeldOrdersScreen: React.FC = () => {
   const setOrderType = useCartStore((s) => s.setOrderType);
 
   const queryClient = useQueryClient();
+  const { businessId, locationId } = usePosQueryScope();
   const [discarding, setDiscarding] = useState<string | null>(null);
   const [resuming, setResuming] = useState<number | null>(null);
   const { data: serverOrders = [] } = useQuery<ServerHeldOrder[]>({
-    queryKey: ["pos", "held-orders"],
+    queryKey: ["pos", "held-orders", businessId, locationId],
     queryFn: async () => {
       const response = await orderHoldClient.listHeldOrders({});
       return response.orders ?? [];

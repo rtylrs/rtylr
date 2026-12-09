@@ -3,7 +3,10 @@ import { encodeListMyBusinessesResponse } from '@voxire/voxie/hub/business/v1/ty
 import { encodeGetMeResponse } from '@voxire/voxie/hub/user/v1/types';
 
 export const PORTAL_URL = process.env.PORTAL_URL ?? 'http://localhost:5197';
-export const PREVIEW_TOKEN = 'fake-jwt.test.signature';
+// Synthetic unsigned JWT carrying {"user_id":1,"business_id":1} to match the
+// stubbed businessId ('1') below for token-scoped client storage and headers.
+export const PREVIEW_TOKEN =
+  'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ1c2VyX2lkIjoxLCJidXNpbmVzc19pZCI6MX0.signature';
 
 interface PortalSessionOptions {
   isOwner?: boolean;

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createOneKitClient } from '@voxire/api';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 
@@ -132,6 +133,8 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
     }),
     {
       name: 'employee-session',
+      storage: posBusinessStorage,
+      skipHydration: true,
       partialize: (state) => ({
         employee: state.employee,
         isActive: state.isActive,

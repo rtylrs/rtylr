@@ -125,11 +125,11 @@ test('direct POS settings load the saved configuration before saving', async ({
   );
   await page.addInitScript(() => {
     localStorage.setItem(
-      'pos-terminal-context',
-      JSON.stringify({ state: { locationId: 10, terminalId: 20 }, version: 0 })
+      'pos-terminal-context:1',
+      JSON.stringify({ state: { businessId: '1', locationId: 10, terminalId: 20 }, version: 0 })
     );
     localStorage.setItem(
-      'employee-session',
+      'employee-session:1',
       JSON.stringify({
         state: {
           isActive: true,
@@ -187,11 +187,11 @@ test('POS settings failures show an error and retry without exposing defaults', 
   );
   await page.addInitScript(() => {
     localStorage.setItem(
-      'pos-terminal-context',
-      JSON.stringify({ state: { locationId: 10, terminalId: 20 }, version: 0 })
+      'pos-terminal-context:1',
+      JSON.stringify({ state: { businessId: '1', locationId: 10, terminalId: 20 }, version: 0 })
     );
     localStorage.setItem(
-      'employee-session',
+      'employee-session:1',
       JSON.stringify({
         state: {
           isActive: true,

@@ -1,6 +1,7 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncPendingOfflineOrders } from './offlineQueueSync';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import type { Order } from '../../shared/types/pos';
 
 const makeOrder = (id: string): Order => ({
@@ -16,7 +17,13 @@ const makeOrder = (id: string): Order => ({
 });
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   useOfflineQueueStore.setState({ queue: [], online: true });
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
 });
 
 describe('syncPendingOfflineOrders', () => {

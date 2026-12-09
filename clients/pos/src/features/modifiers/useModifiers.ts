@@ -2,6 +2,7 @@ import { createOneKitClient } from '@voxire/api';
 import { ModifierServiceClient } from '@voxire/voxie/pos/modifier/v1/client';
 import { useQuery } from '@tanstack/react-query';
 import type { ModifierGroup } from '../../shared/types/pos';
+import { usePosQueryScope } from '../../shared/hooks/usePosQueryScope';
 
 const modifierClient = createOneKitClient(ModifierServiceClient, 'pos');
 
@@ -40,8 +41,9 @@ function toModifierGroups(
 }
 
 export function useModifiers() {
+  const { businessId, locationId } = usePosQueryScope();
   const query = useQuery({
-    queryKey: ['pos-modifiers'],
+    queryKey: ['pos-modifiers', businessId, locationId],
     queryFn: async (): Promise<ModifierGroup[]> => {
       const res = await modifierClient.listModifiers({});
       return toModifierGroups(res.modifiers);
