@@ -2,12 +2,14 @@ import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Armchair,
+  Banknote,
   Boxes,
   Calculator,
   ChartNoAxesCombined,
   ChefHat,
   CirclePause,
   ClipboardList,
+  DoorClosed,
   Gift,
   Monitor,
   ReceiptText,
@@ -79,6 +81,8 @@ const SECTIONS: QuickLinkSection[] = [
     links: [
       { to: '/receipts', label: 'Receipts', icon: Calculator },
       { to: '/day-summary', label: 'Day', icon: ChartNoAxesCombined },
+      { to: '/cash-drop', label: 'Cash', icon: Banknote, feature: 'cashDrawer' },
+      { to: '/close-session', label: 'Close', icon: DoorClosed },
       { to: '/offline', label: 'Offline', icon: WifiOff },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],

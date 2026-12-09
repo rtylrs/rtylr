@@ -7,7 +7,7 @@ const act = (fn: () => void) => {
 };
 
 beforeEach(() => {
-  setState({ openingFloat: 0, movements: [], opened: false });
+  setState({ sessionId: null, openingFloat: 0, movements: [], opened: false });
 });
 
 describe('cashDrawerStore', () => {
@@ -207,5 +207,33 @@ describe('cashDrawerStore', () => {
       getState().paidIn(0, 'no-op');
     });
     expect(getState().expectedCash()).toBe(100);
+  });
+
+  // ── syncSession ────────────────────────────────────────────────
+
+  it('syncSession adopts a legacy open drawer without discarding in-shift movements', () => {
+    act(() => {
+      getState().openDrawer(50);
+      getState().recordCashSale(12.5, 'ord-1');
+      getState().syncSession(42, 50);
+    });
+
+    expect(getState().sessionId).toBe(42);
+    expect(getState().openingFloat).toBe(50);
+    expect(getState().movements).toHaveLength(1);
+  });
+
+  it('syncSession resets stale movements when switching to a different server session', () => {
+    act(() => {
+      getState().openDrawer(50);
+      getState().syncSession(42, 50);
+      getState().recordCashSale(15.1, 'ord-old');
+      getState().syncSession(99, 75);
+    });
+
+    expect(getState().sessionId).toBe(99);
+    expect(getState().openingFloat).toBe(75);
+    expect(getState().movements).toEqual([]);
+    expect(getState().opened).toBe(true);
   });
 });

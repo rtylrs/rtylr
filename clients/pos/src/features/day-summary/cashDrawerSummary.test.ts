@@ -31,15 +31,21 @@ const movements: CashMovement[] = [
     reason: 'order-1',
     at: '2026-05-06T10:00:00.000Z',
   },
+  {
+    id: 'prior-day-sale',
+    type: 'sale',
+    amount: 15.1,
+    reason: 'order-old',
+    at: '2026-05-04T14:55:00.000Z',
+  },
 ];
 
-describe('buildLocalDaySummary', () => {
-  it('derives sales, refunds, drops, and average ticket from local cash movements', () => {
+describe('cashDrawerSummary', () => {
+  it('derives offline day summary from only the requested date movements', () => {
     expect(
       buildLocalDaySummary({
         date: '2026-05-06',
         openingFloat: 100,
-        closingCash: 140,
         movements,
       })
     ).toEqual({
@@ -58,7 +64,7 @@ describe('buildLocalDaySummary', () => {
     });
   });
 
-  it('normalizes a decoded day-summary response into local summary fields', () => {
+  it('computes expected cash from opening float, server cash sales, and same-day drawer adjustments', () => {
     expect(
       normalizeDaySummaryResponse(
         {
@@ -67,11 +73,12 @@ describe('buildLocalDaySummary', () => {
           totalTips: 8,
           totalRefunds: 2,
           totalOrders: 4,
+          paymentBreakdown: { cash: 60, card: 40.5 },
         },
         {
           date: '2026-05-06',
           openingFloat: 100,
-          closingCash: 160,
+          movements,
         },
       ),
     ).toEqual({
@@ -84,24 +91,57 @@ describe('buildLocalDaySummary', () => {
       voids: 0,
       orderCount: 4,
       averageTicket: 25.125,
-      cashDrops: 0,
+      cashDrops: 50,
       openingFloat: 100,
-      closingCash: 160,
+      closingCash: 110,
     });
   });
 
-  it('uses cash drawer fallbacks for missing remote opening and closing cash', () => {
+  it('excludes prior-day local drawer sales from expected cash when an earlier session stayed open', () => {
+    const priorDays: CashMovement[] = [
+      { id: 'mv-1', type: 'sale', amount: 4.5, at: '2026-11-30T14:18:00.000Z' },
+      { id: 'mv-2', type: 'sale', amount: 9, at: '2026-12-01T15:03:00.000Z' },
+      { id: 'mv-3', type: 'sale', amount: 1.6, at: '2026-12-03T14:55:00.000Z' },
+    ];
+
     expect(
       normalizeDaySummaryResponse(
-        { totalSales: 25, totalRefunds: 5 },
-        { date: '2026-05-06', openingFloat: 50, closingCash: 75 },
+        {},
+        { date: '2026-12-04', openingFloat: 50, movements: priorDays },
       ),
     ).toMatchObject({
-      date: '2026-05-06',
-      grossSales: 25,
-      netSales: 20,
+      date: '2026-12-04',
+      grossSales: 0,
+      orderCount: 0,
       openingFloat: 50,
-      closingCash: 75,
+      cashDrops: 0,
+      closingCash: 50,
+    });
+
+    expect(
+      normalizeDaySummaryResponse(
+        {
+          totalSales: 2.5,
+          totalOrders: 1,
+          paymentBreakdown: { cash: 2.5 },
+        },
+        {
+          date: '2026-12-05',
+          openingFloat: 50,
+          movements: [
+            ...priorDays,
+            { id: 'mv-4', type: 'sale', amount: 2.5, at: '2026-12-05T14:55:00.000Z' },
+          ],
+        },
+      ),
+    ).toMatchObject({
+      date: '2026-12-05',
+      grossSales: 2.5,
+      netSales: 2.5,
+      orderCount: 1,
+      openingFloat: 50,
+      cashDrops: 0,
+      closingCash: 52.5,
     });
   });
 });
