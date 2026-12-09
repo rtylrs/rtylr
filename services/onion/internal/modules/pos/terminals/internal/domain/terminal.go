@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-var ErrTerminalNotFound = errors.New("terminal not found")
+var (
+	ErrTerminalNotFound = errors.New("terminal not found")
+	ErrLocationNotFound = errors.New("location not found")
+)
 
 type Terminal struct {
 	ID         int64

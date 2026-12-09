@@ -58,10 +58,17 @@ func (r *Repository) ResumeOrder(ctx context.Context, businessID, staffID, order
 	if paymentStatus.Valid && paymentStatus.String != string(domain.PaymentStatusUnpaid) {
 		return domain.ErrOrderNotEditable
 	}
-	if input.LocationID <= 0 && locationID.Valid {
+	if input.LocationID > 0 {
+		if err = r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+			return err
+		}
+	} else if locationID.Valid {
 		if parsed, parseErr := strconv.ParseInt(locationID.String, 10, 64); parseErr == nil {
 			input.LocationID = parsed
 		}
+	}
+	if err = r.verifyCustomerBelongsToBusiness(ctx, businessID, input.CustomerID); err != nil {
+		return err
 	}
 	if input.Type == "" {
 		input.Type = domain.OrderType(orderType)

@@ -49,6 +49,11 @@ func (m *Module) WithOnlineOrderingReader(read func(context.Context, int64) (boo
 	return m
 }
 
+func (m *Module) WithCustomerExistsReader(read func(context.Context, int64, int64) (bool, error)) *Module {
+	m.repository.WithCustomerExistsReader(read)
+	return m
+}
+
 func (m *Module) WithPublicOrderHook(fn application.PublicOrderHook) *Module {
 	m.service.WithPublicOrderHook(fn)
 	return m

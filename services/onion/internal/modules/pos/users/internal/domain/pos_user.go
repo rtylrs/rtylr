@@ -40,6 +40,8 @@ var ErrInvalidPIN = errors.New("invalid pin")
 
 var ErrUserNotFound = errors.New("pos user not found")
 
+var ErrLocationNotFound = errors.New("location not found")
+
 type LocationAccess struct {
 	CanManagePOSUsers  bool
 	CanManageTerminals bool

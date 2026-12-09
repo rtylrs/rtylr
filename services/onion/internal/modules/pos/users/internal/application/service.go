@@ -57,6 +57,8 @@ type repository interface {
 	Deactivate(context.Context, int64, int64) error
 	FindByUserAndLocation(context.Context, int64, int64, int64) (*domain.POSUser, error)
 	GetMemberLocationAccess(context.Context, int64, int64, int64) (*domain.LocationAccess, error)
+	UserBelongsToBusiness(context.Context, int64, int64) (bool, error)
+	LocationExists(context.Context, int64, int64) (bool, error)
 	pinVerifier
 }
 
@@ -113,6 +115,23 @@ func (s *Service) Create(ctx context.Context, businessID, createdBy int64, input
 	}
 	if err := domain.ValidatePIN(input.PIN); err != nil {
 		return 0, err
+	}
+	if input.UserID <= 0 || input.LocationID <= 0 {
+		return 0, ErrInvalidInput
+	}
+	isMember, err := s.repo.UserBelongsToBusiness(ctx, businessID, input.UserID)
+	if err != nil {
+		return 0, err
+	}
+	if !isMember {
+		return 0, domain.ErrUserNotFound
+	}
+	locationOK, err := s.repo.LocationExists(ctx, businessID, input.LocationID)
+	if err != nil {
+		return 0, err
+	}
+	if !locationOK {
+		return 0, domain.ErrLocationNotFound
 	}
 	hashed, err := passwordutils.HashPIN(input.PIN)
 	if err != nil {

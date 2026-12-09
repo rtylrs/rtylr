@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -18,11 +19,13 @@ var ErrUserNotFound = domain.ErrUserNotFound
 
 type Repository struct {
 	pool          *sql.DB
+	refs          *references.Reader
 	versionReader func(context.Context, int64, int64) (int64, error)
+	memberReader  func(context.Context, int64, int64) (bool, error)
 }
 
 func NewRepository(db *sql.DB) *Repository {
-	return &Repository{pool: db}
+	return &Repository{pool: db, refs: references.NewReader(db)}
 }
 
 func (r *Repository) ListByOwner(ctx context.Context, businessID int64) ([]domain.POSUser, error) {
@@ -280,4 +283,20 @@ func parseFloat(s string) float64 {
 func (r *Repository) WithAuthorizationVersionReader(reader func(context.Context, int64, int64) (int64, error)) *Repository {
 	r.versionReader = reader
 	return r
+}
+
+func (r *Repository) WithBusinessMemberReader(reader func(context.Context, int64, int64) (bool, error)) *Repository {
+	r.memberReader = reader
+	return r
+}
+
+func (r *Repository) UserBelongsToBusiness(ctx context.Context, businessID, userID int64) (bool, error) {
+	if r.memberReader == nil {
+		return false, errors.New("business membership reader is not configured")
+	}
+	return r.memberReader(ctx, businessID, userID)
+}
+
+func (r *Repository) LocationExists(ctx context.Context, businessID, locationID int64) (bool, error) {
+	return r.refs.LocationExists(ctx, businessID, locationID)
 }

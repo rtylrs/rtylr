@@ -54,6 +54,12 @@ func (h *CreateOrderHandler) Serve(ctx context.Context, req *CreateOrderRequest)
 		if errors.Is(err, domain.ErrSessionNotFound) {
 			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Session not found")
 		}
+		if errors.Is(err, domain.ErrLocationNotFound) {
+			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
+		if errors.Is(err, domain.ErrCustomerNotFound) {
+			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Customer not found")
+		}
 		if errors.Is(err, domain.ErrTableNotFound) {
 			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Table not found")
 		}

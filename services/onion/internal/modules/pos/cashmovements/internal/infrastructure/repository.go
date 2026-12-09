@@ -3,10 +3,10 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
@@ -14,6 +14,7 @@ import (
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -21,6 +22,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -61,6 +63,24 @@ func (r *Repository) ListBySession(ctx context.Context, businessID, sessionID in
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
+	if input.BranchID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, input.BranchID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
+	if input.TerminalID != nil && *input.TerminalID > 0 {
+		ok, err := r.refs.TerminalExists(ctx, input.BusinessID, *input.TerminalID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrTerminalNotFound
+		}
+	}
 	var sessionOK int
 	if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM pos_sessions
@@ -68,7 +88,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		return 0, err
 	}
 	if sessionOK != 1 {
-		return 0, fmt.Errorf("cash movement requires the employee's open session")
+		return 0, domain.ErrSessionNotFound
 	}
 	var termID sql.NullInt64
 	if input.TerminalID != nil {

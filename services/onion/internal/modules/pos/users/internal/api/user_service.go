@@ -101,6 +101,12 @@ func (a *UserAPI) CreatePOSUser(ctx context.Context, req *posuserv1.CreatePOSUse
 		if errors.Is(createErr, application.ErrInvalidInput) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid input")
 		}
+		if errors.Is(createErr, domain.ErrUserNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "User not found")
+		}
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
 		if refusal := weakPINRefusal(createErr); refusal != nil {
 			return nil, refusal
 		}

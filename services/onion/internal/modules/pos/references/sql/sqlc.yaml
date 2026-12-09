@@ -2,7 +2,9 @@ version: "2"
 sql:
   - engine: mysql
     queries: queries
-    schema: ../../sql/schema/pos/schema.sql
+    schema:
+      - ../../sql/schema/pos/schema.sql
+      - ../../sql/schema/pos/v2_schema.sql
     gen:
       go:
         package: sqlc

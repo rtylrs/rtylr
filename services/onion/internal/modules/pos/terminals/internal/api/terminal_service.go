@@ -69,6 +69,9 @@ func (a *TerminalAPI) CreateTerminal(ctx context.Context, req *posterminalv1.Cre
 		DeviceID:   &deviceID,
 	})
 	if createErr != nil {
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create terminal")
 	}
 	return &posterminalv1.CreateTerminalResponse{TerminalId: id, Message: "Terminal created successfully"}, nil
@@ -98,6 +101,9 @@ func (a *TerminalAPI) UpdateTerminal(ctx context.Context, req *posterminalv1.Upd
 		DeviceID:   &deviceID,
 		IsActive:   body.GetIsActive(),
 	}); updateErr != nil {
+		if errors.Is(updateErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update terminal")
 	}
 	return &posterminalv1.UpdateTerminalResponse{Message: "Terminal updated successfully"}, nil

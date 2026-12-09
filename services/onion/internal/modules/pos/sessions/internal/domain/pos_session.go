@@ -8,6 +8,7 @@ import (
 var (
 	ErrSessionNotFound    = errors.New("session not found")
 	ErrSessionAlreadyOpen = errors.New("an open session already exists")
+	ErrLocationNotFound   = errors.New("location not found")
 )
 
 type Session struct {

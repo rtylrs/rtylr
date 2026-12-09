@@ -1,8 +1,11 @@
 package domain
 
 import (
+	"errors"
 	"time"
 )
+
+var ErrLocationNotFound = errors.New("location not found")
 
 type Floor struct {
 	ID         int64
