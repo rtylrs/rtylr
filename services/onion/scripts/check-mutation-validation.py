@@ -15,7 +15,10 @@ MUTATION = re.compile(r"\b(?:Post|Put|Patch|Delete)\s*\(")
 # protocol-specific request or response. Ordinary JSON mutations must use a
 # Register*WithValidation helper instead.
 ALLOWED_RAW_MUTATIONS = {
-    "internal/modules/recruit/careers/internal/api/routes.go": ("ApplyHandler",),
+    "internal/modules/recruit/careers/internal/api/routes.go": (
+        "ApplyHandler",
+        "ResumeUploadHandler",
+    ),
     "internal/modules/caret/module.go": ("streamHandler.ServeHTTP",),
     "internal/modules/hr/hr_reports/internal/api/routes.go": ("handler.ServeHTTP",),
     "internal/modules/pos/orders/internal/api/routes.go": (

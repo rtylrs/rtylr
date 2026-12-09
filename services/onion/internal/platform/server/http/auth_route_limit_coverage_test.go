@@ -67,6 +67,7 @@ func TestAuthRouteRateLimit_ShortSecretAndOracleRoutesAreLimited(t *testing.T) {
 		{path: "/hub/security/v1/mfa/recovery", wantAllow: 10},
 		// Anonymous presigned-URL mint.
 		{path: "/recruit/public/resume-upload-url", wantAllow: 10},
+		{path: "/recruit/public/resume-upload", wantAllow: 10},
 	} {
 		allowed, throttledAt := hitBurst(t, tc.path, tc.wantAllow+5)
 
@@ -93,6 +94,7 @@ func TestAuthRouteRateLimit_LegitimateBurstIsNotBroken(t *testing.T) {
 		{path: "/hub/security/v1/mfa/verify", wantAllow: 10},
 		{path: "/hub/security/v1/mfa/recovery", wantAllow: 10},
 		{path: "/recruit/public/resume-upload-url", wantAllow: 10},
+		{path: "/recruit/public/resume-upload", wantAllow: 10},
 		{path: "/common/auth/v1/email-exists", wantAllow: 20},
 	}
 

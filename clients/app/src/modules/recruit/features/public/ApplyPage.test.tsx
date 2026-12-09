@@ -241,4 +241,91 @@ describe('ApplyPage integration', () => {
     });
     expect(submitMutate.mock.calls[0][0].resumeUrl).toBeUndefined();
   });
+
+  it('blocks submission and never shows success when resume upload fails, then succeeds after retry', async () => {
+    submitMutate.mockReset();
+    submitMutate.mockImplementation((_body, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    const uploadResumeMock = vi.mocked(uploadResume);
+    uploadResumeMock.mockReset();
+    uploadResumeMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce('resumes/1/7/uuid-resume.pdf');
+
+    await renderAt('/acme/backend-engineer/apply');
+
+    fireEvent.change(screen.getByRole('textbox', { name: /full name/i }), {
+      target: { value: 'Jamie Doe' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /^email/i }), {
+      target: { value: 'jamie@example.com' },
+    });
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['%PDF-1.4'], 'resume.pdf', { type: 'application/pdf' })] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Failed to fetch');
+    });
+
+    // Submitting while the upload error is unresolved must not submit or show "You're in."
+    fireEvent.click(screen.getByRole('button', { name: /submit application/i }));
+    expect(submitMutate).not.toHaveBeenCalled();
+    expect(screen.queryByText(/you're in\./i)).toBeNull();
+
+    // Retrying succeeds and attaches the uploaded key on submit.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Uploaded')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit application/i }));
+    await waitFor(() => {
+      expect(submitMutate).toHaveBeenCalledTimes(1);
+    });
+    expect(submitMutate.mock.calls[0][0].resumeUrl).toBe('resumes/1/7/uuid-resume.pdf');
+    await waitFor(() => {
+      expect(screen.getByText(/you're in\./i)).toBeInTheDocument();
+    });
+  });
+
+  it('allows submitting without a resume only after explicitly removing a failed upload', async () => {
+    submitMutate.mockReset();
+    submitMutate.mockImplementation((_body, opts: { onSuccess?: () => void }) => {
+      opts.onSuccess?.();
+    });
+    const uploadResumeMock = vi.mocked(uploadResume);
+    uploadResumeMock.mockReset();
+    uploadResumeMock.mockRejectedValueOnce(new Error('Storage error'));
+
+    await renderAt('/acme/backend-engineer/apply');
+
+    fireEvent.change(screen.getByRole('textbox', { name: /full name/i }), {
+      target: { value: 'Jamie Doe' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /^email/i }), {
+      target: { value: 'jamie@example.com' },
+    });
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['%PDF-1.4'], 'resume.pdf', { type: 'application/pdf' })] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Storage error');
+    });
+
+    fireEvent.click(screen.getByTitle('Remove'));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /submit application/i }));
+    await waitFor(() => {
+      expect(submitMutate).toHaveBeenCalledTimes(1);
+    });
+    expect(submitMutate.mock.calls[0][0].resumeUrl).toBeUndefined();
+  });
 });

@@ -45,6 +45,7 @@ func (m *Module) GetAnonymousRoutes() []string {
 	anon = append(anon, api.GetPublicCareerRoutes()...)
 	anon = append(anon, api.SubmitApplicationRoutes()...)
 	anon = append(anon, api.ResumeUploadURLRoutes()...)
+	anon = append(anon, api.ResumeUploadRoutes()...)
 	anon = append(anon, api.PublicOGRoutes()...)
 	return anon
 }
