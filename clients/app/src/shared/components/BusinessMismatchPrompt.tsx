@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasBusinessMismatch, onBusinessMismatch } from '@voxire/api';
+import { hasBusinessMismatch, onBusinessMismatch, startWorkspaceSessionWatcher } from '@voxire/api';
 
 interface BusinessMismatchPromptProps {
   onReload?: () => void;
@@ -11,9 +11,14 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
   const [visible, setVisible] = useState(() => hasBusinessMismatch());
 
   useEffect(() => {
-    return onBusinessMismatch(() => {
+    const unsubscribe = onBusinessMismatch(() => {
       setVisible(true);
     });
+    const stopWatcher = startWorkspaceSessionWatcher();
+    return () => {
+      unsubscribe();
+      stopWatcher();
+    };
   }, []);
 
   if (!visible) return null;

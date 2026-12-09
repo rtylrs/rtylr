@@ -12,7 +12,6 @@ import {
   Pencil,
   UserRound,
 } from 'lucide-react';
-import { signOut } from '@voxire/auth';
 import { APP_URLS } from '@voxire/config';
 import {
   DropdownMenu,
@@ -24,12 +23,10 @@ import { Avatar } from '../shared/components/ui';
 import { useUserStore } from '../shared/stores/userStore';
 import { AvatarPicker, initialsOf } from '../shared/avatar/AvatarPicker';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
-import { useBusinessStore } from '../shared/stores/businessStore';
-import { useConfigStore } from '../shared/stores/configStore';
 import { useThemeStore } from '../shared/stores/themeStore';
 import { selectLanguage } from '../shared/services/i18next';
 import BusinessSwitcher from '../features/business-switcher/BusinessSwitcher';
-import { disablePushBeforeSignOut } from '../shared/notifications/push';
+import { signOutPortal } from '../shared/services/workspaceSession';
 
 /** Account settings: avatar, name and email. The portal's profile page. */
 const PROFILE_PATH = '/settings/account';
@@ -45,7 +42,7 @@ const languages = [
  * person moved it so low there's no room below.
  */
 export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean }) {
-  const { user, logout } = useUserStore();
+  const { user } = useUserStore();
   const { theme, setTheme } = useThemeStore();
   const { t, i18n } = useTranslation();
   const languageLabelId = useId();
@@ -240,13 +237,8 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
         <button
           className="portal-signout"
           type="button"
-          onClick={async () => {
-            // While still signed in: this browser stops getting their pushes.
-            await disablePushBeforeSignOut();
-            useBusinessStore.getState().reset();
-            useConfigStore.getState().reset();
-            logout();
-            signOut('dash');
+          onClick={() => {
+            void signOutPortal('dash');
           }}
         >
           <LogOut size={16} />

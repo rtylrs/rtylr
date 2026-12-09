@@ -2,11 +2,13 @@ import { Outlet, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveAppUrl, resolveAuthUrl } from '@voxire/config';
+import { capturePinnedBusinessId } from '@voxire/api';
 import { parseEffectiveAccess } from '@voxire/auth';
 import CreateBusinessOnboarding from '../../features/onboarding/CreateBusinessOnboarding';
 import { useUserStore, type StoredUser } from '../stores/userStore';
-import { normalizeConfigData, useConfigStore } from '../stores/configStore';
-import { configClient, userClient } from '../lib/clients';
+import { useConfigStore } from '../stores/configStore';
+import { userClient } from '../lib/clients';
+import { loadBusinessConfig } from '../services/loadBusinessConfig';
 import { useBusinessFavicon } from '../hooks/useBusinessFavicon';
 import { canAccessPortalPath } from './canAccessPortalPath';
 import PortalShell from '../../shell/PortalShell';
@@ -87,7 +89,6 @@ function BusinessRoute({
   const { t } = useTranslation();
   const token = getCookieToken();
   const { user, setUser, setToken } = useUserStore();
-  const { setWebsiteData, setContactInfo, setMaintanance, setAboutContent } = useConfigStore();
   const logoUrl = useConfigStore((s) => s.websiteData?.logoUrl as string | undefined);
   const [loading, setLoading] = useState(true);
   const [authLoadFailed, setAuthLoadFailed] = useState(false);
@@ -114,6 +115,7 @@ function BusinessRoute({
       return;
     }
 
+    capturePinnedBusinessId(token);
     setToken(token);
     setLoading(true);
     setAuthLoadFailed(false);
@@ -153,31 +155,7 @@ function BusinessRoute({
               }
             : undefined,
         } as StoredUser);
-        configClient
-          .getConfig({})
-          .then((configRes) => {
-            const business = configRes.business ?? {};
-            const config = normalizeConfigData({
-              site_name: business.name,
-              logo_url: business.logoUrl,
-              contact_email: business.email,
-              contact_number: business.phone,
-              address: business.address,
-              slug: business.slug,
-              website: business.website,
-              country: business.country,
-            });
-            setWebsiteData(config);
-            setContactInfo({
-              contactEmail: (config.contactEmail as string | null) ?? null,
-              contactNumber: (config.contactNumber as string | null) ?? null,
-            });
-            setMaintanance(configRes.maintenance ?? false);
-            setAboutContent({ aboutContent: config.aboutContent ?? null });
-          })
-          .catch(() => {
-            // config is non-critical - missing config won't block the app
-          });
+        void loadBusinessConfig(res.businessId);
       })
       .catch(() => {
         setAuthLoadFailed(true);
@@ -185,17 +163,7 @@ function BusinessRoute({
       .finally(() => {
         if (!leaving) setLoading(false);
       });
-  }, [
-    token,
-    standalone,
-    reloadCount,
-    setAboutContent,
-    setContactInfo,
-    setMaintanance,
-    setToken,
-    setUser,
-    setWebsiteData,
-  ]);
+  }, [token, standalone, reloadCount, setToken, setUser]);
 
   if (!token) return null;
 

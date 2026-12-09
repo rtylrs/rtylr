@@ -72,6 +72,8 @@
     "publicSlug": "Identifiant public",
     "slugPlaceholder": "votre-entreprise",
     "slugReserved": "Cet identifiant est réservé. Choisissez-en un autre.",
+    "configLoadError": "Impossible de charger les paramètres de cette entreprise. Réessayez avant de modifier.",
+    "configRetry": "Réessayer",
     "addressTitle": "Adresse de l'entreprise",
     "addressDescription": "Votre emplacement physique",
     "country": "Pays",

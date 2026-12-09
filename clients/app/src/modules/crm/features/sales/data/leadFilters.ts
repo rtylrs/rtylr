@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { createTenantStateStorage } from '@voxire/api';
 import type { LeadListFilters } from './queries';
 import { WORKING_STATUSES } from './model';
 
@@ -118,7 +119,11 @@ export const useLeadFilters = create<LeadFilterState>()(
     }),
     {
       name: 'crm-sales-lead-filters',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() =>
+        createTenantStateStorage({
+          storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+        })
+      ),
       // v1 added the popover's filters; older sessions start over.
       version: 1,
       migrate: () => ({ filters: DEFAULT_LEAD_FILTERS }),

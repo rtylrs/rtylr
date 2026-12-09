@@ -3,11 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Building2, Check, ChevronsUpDown, Loader2, Search, Settings2 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
-import { setCookie, removeCookie, getDefaultCookieDomain } from '@voxire/auth';
 import { EmptyState } from '../../shared/components/dash/EmptyState';
-import { useBusinessStore } from '../../shared/stores/businessStore';
-import { useConfigStore } from '../../shared/stores/configStore';
-import { useCaretStore, useChatsStore } from '@voxire/caret';
+import { switchPortalWorkspace } from '../../shared/services/workspaceSession';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,20 +83,7 @@ const BusinessSwitcher = ({
           toast.error(t('businesses.switchError'));
           return;
         }
-        removeCookie('token', { domain: getDefaultCookieDomain() });
-        removeCookie('token');
-        setCookie('token', token, {
-          days: 30,
-          sameSite: 'lax',
-          domain: getDefaultCookieDomain(),
-        });
-        useBusinessStore.getState().reset();
-        useConfigStore.getState().reset();
-        const caret = useCaretStore.getState();
-        for (const tab of caret.tabs.slice(1)) caret.closeTab(tab.id);
-        caret.reset();
-        useChatsStore.getState().clear();
-        window.location.reload();
+        switchPortalWorkspace(token);
       },
       onError: () => {
         toast.error(t('businesses.switchError'));

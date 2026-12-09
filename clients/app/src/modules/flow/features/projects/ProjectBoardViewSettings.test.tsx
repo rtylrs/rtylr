@@ -56,10 +56,14 @@ vi.mock('@tanstack/react-router', async () => {
   };
 });
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
-vi.mock('@voxire/config', () => ({
-  useFeatureFlag: () => false,
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    useFeatureFlag: () => false,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  };
+});
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => true,
   useCanEditTask: () => true,

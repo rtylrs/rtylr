@@ -338,6 +338,9 @@ importers:
       '@tanstack/react-query':
         specifier: '>=5.0.0'
         version: 5.99.2(react@19.2.5)
+      '@voxire/api':
+        specifier: workspace:*
+        version: link:../api
       '@voxire/config':
         specifier: workspace:*
         version: link:../config
@@ -381,6 +384,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.99.2
         version: 5.99.2(react@19.2.5)
+      '@voxire/api':
+        specifier: workspace:*
+        version: link:../api
       '@voxire/voxie':
         specifier: workspace:*
         version: link:../contracts

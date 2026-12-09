@@ -56,10 +56,14 @@ vi.mock('@tanstack/react-router', async () => {
   };
 });
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
-vi.mock('@voxire/config', () => ({
-  useFeatureFlag: () => false,
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    useFeatureFlag: () => false,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  };
+});
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => true,
   useCanEditTask: () => true,
@@ -170,6 +174,11 @@ beforeAll(async () => {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  const payload = btoa(JSON.stringify({ user_id: 1, business_id: 101 }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  document.cookie = `token=eyJhbGciOiJub25lIn0.${payload}.sig; path=/`;
   router.set({});
 });
 
@@ -218,9 +227,10 @@ describe('Board filters', () => {
     renderBoard();
     fireEvent.click(screen.getByRole('button', { name: /only mine/i }));
     expect(router.get().filter).toEqual({ assignees: ['1'] });
-    expect(JSON.parse(sessionStorage.getItem('flow:filters:project:2') ?? '{}')).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('flow:filters:project:2:101') ?? '{}')).toEqual({
       assignees: ['1'],
     });
+    expect(sessionStorage.getItem('flow:filters:project:2')).toBeNull();
     expect(localStorage.getItem('flow:filters:project:2')).toBeNull();
   });
 
@@ -232,7 +242,7 @@ describe('Board filters', () => {
   });
 
   it('keeps the filter when coming back to the board in the same visit', () => {
-    sessionStorage.setItem('flow:filters:project:2', JSON.stringify({ priorities: ['high'] }));
+    sessionStorage.setItem('flow:filters:project:2:101', JSON.stringify({ priorities: ['high'] }));
     renderBoard();
     expect(cardTitles()).toEqual(['3']);
     expect(router.get().filter).toEqual({ priorities: ['high'] });
