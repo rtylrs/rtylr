@@ -473,5 +473,10 @@
       "noAccess": "Accès refusé",
       "missing": "Introuvable dans rtylr"
     }
+  },
+  "businessMismatch": {
+    "title": "L'entreprise active a changé",
+    "description": "Votre compte a basculé vers une autre entreprise dans un autre onglet ou une autre session. Rechargez cette page avant de continuer afin que vos modifications soient enregistrées dans la bonne entreprise.",
+    "reload": "Recharger la page"
   }
 }
