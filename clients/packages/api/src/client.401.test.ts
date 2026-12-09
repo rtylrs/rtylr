@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AxiosError } from 'axios';
-import { createApiClient, createOneKitFetch } from './client';
+import {
+  createApiClient,
+  createOneKitFetch,
+  readTokenBusinessId,
+  tokensHaveDifferentBusiness,
+} from './client';
 import {
   resetSessionInvalidationForTests,
   setSessionRefresh,
@@ -424,5 +429,123 @@ describe('401 handling: stale responses and refresh races', () => {
     cookieTracker.makeThrow();
 
     await expect(runResponseRejection(client, error)).rejects.toBe(error);
+  });
+
+  it('parses JWT business_id claims and detects cross-business token changes', () => {
+    const makeJwt = (payload: Record<string, unknown>) =>
+      `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.sig`;
+
+    const bizA = makeJwt({ user_id: 1, business_id: 101 });
+    const bizAString = makeJwt({ user_id: 1, business_id: '101' });
+    const bizB = makeJwt({ user_id: 1, business_id: 202 });
+    const noBiz = makeJwt({ user_id: 1 });
+
+    expect(readTokenBusinessId(bizA)).toBe('101');
+    expect(readTokenBusinessId(bizAString)).toBe('101');
+    expect(readTokenBusinessId(bizB)).toBe('202');
+    expect(readTokenBusinessId(noBiz)).toBeNull();
+    expect(readTokenBusinessId('not-a-jwt')).toBeNull();
+
+    expect(tokensHaveDifferentBusiness(bizA, bizAString)).toBe(false);
+    expect(tokensHaveDifferentBusiness(bizA, bizB)).toBe(true);
+    expect(tokensHaveDifferentBusiness(bizB, noBiz)).toBe(true);
+    expect(tokensHaveDifferentBusiness(noBiz, noBiz)).toBe(false);
+  });
+
+  it('refuses to replay an Axios request when refresh returns a token for another business', async () => {
+    const makeJwt = (payload: Record<string, unknown>, sig: string) =>
+      `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.${sig}`;
+
+    const tokenBizB = makeJwt({ user_id: 1, business_id: 202 }, 'old_b');
+    const tokenBizA = makeJwt({ user_id: 1, business_id: 101 }, 'new_a');
+    setTokenCookie(tokenBizB);
+
+    setSessionRefresh(async () => {
+      setTokenCookie(tokenBizA);
+      return 'refreshed';
+    });
+
+    const client = createApiClient('pos');
+    const sentAuthHeaders: string[] = [];
+    client.defaults.adapter = async (config) => {
+      sentAuthHeaders.push(String(config.headers?.Authorization ?? ''));
+      const response = {
+        data: { message: 'Unauthorized' },
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config,
+      };
+      throw new AxiosError('Unauthorized', AxiosError.ERR_BAD_REQUEST, config, undefined, response);
+    };
+
+    await expect(client.post('/pos/orders', { total: 25 })).rejects.toBeInstanceOf(AxiosError);
+    expect(sentAuthHeaders).toEqual([`Bearer ${tokenBizB}`]);
+  });
+
+  it('refuses to replay a OneKit fetch request when refresh returns a token for another business', async () => {
+    const makeJwt = (payload: Record<string, unknown>, sig: string) =>
+      `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.${sig}`;
+
+    const tokenBizB = makeJwt({ user_id: 1, business_id: 202 }, 'old_b');
+    const tokenBizA = makeJwt({ user_id: 1, business_id: 101 }, 'new_a');
+    setTokenCookie(tokenBizB);
+
+    setSessionRefresh(async () => {
+      setTokenCookie(tokenBizA);
+      return 'refreshed';
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ message: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const oneKitFetch = createOneKitFetch('pos');
+    const res = await oneKitFetch('https://api.test.com/pos/orders/v1/orders', { method: 'POST' });
+
+    expect(res.status).toBe(401);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const firstCallHeaders = new Headers((fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined)?.headers);
+    expect(firstCallHeaders.get('Authorization')).toBe(`Bearer ${tokenBizB}`);
+  });
+
+  it('replays a OneKit fetch request when refresh returns a new token for the same business', async () => {
+    const makeJwt = (payload: Record<string, unknown>, sig: string) =>
+      `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.${sig}`;
+
+    const oldBizB = makeJwt({ user_id: 1, business_id: 202 }, 'old_b');
+    const newBizB = makeJwt({ user_id: 1, business_id: 202 }, 'new_b');
+    setTokenCookie(oldBizB);
+
+    setSessionRefresh(async () => {
+      setTokenCookie(newBizB);
+      return 'refreshed';
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    const oneKitFetch = createOneKitFetch('pos');
+    const res = await oneKitFetch('https://api.test.com/pos/orders/v1/orders', { method: 'POST' });
+
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const secondCallHeaders = new Headers((fetchSpy.mock.calls[1]?.[1] as RequestInit | undefined)?.headers);
+    expect(secondCallHeaders.get('Authorization')).toBe(`Bearer ${newBizB}`);
   });
 });
