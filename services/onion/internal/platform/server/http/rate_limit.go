@@ -337,6 +337,7 @@ var authRouteLimiters = map[string]func(http.Handler) http.Handler{
 	// per-route limit at all. The legitimate flow is a handful of presigns
 	// during one application, so 10/min leaves generous headroom.
 	"/recruit/public/resume-upload-url": PerRouteRateLimit(10, time.Minute),
+	"/recruit/public/resume-upload":     PerRouteRateLimit(10, time.Minute),
 
 	// --- public read & menu storefront surfaces ---
 	"/pos/orders/v1/orders/public":                   PerRouteRateLimit(10, time.Minute),
