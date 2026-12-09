@@ -37,7 +37,7 @@ test.describe('Finance - bank accounts fail to load', () => {
     await page.goto(`${FINANCE_URL}/bank`);
     const alert = page.getByRole('alert');
     await expect(alert.getByRole('heading', { name: "Bank accounts didn't load" })).toBeVisible();
-    await expect(alert.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(alert.getByRole('button', { name: 'Refresh' })).toBeEnabled();
     await expect(page.getByText(/connected account/)).toHaveCount(0);
   });
 
@@ -47,5 +47,53 @@ test.describe('Finance - bank accounts fail to load', () => {
     await expect(alert.getByRole('heading', { name: "Bank accounts didn't load" })).toBeVisible();
     await expect(alert).toContainText('nothing here can be matched yet');
     await expect(page.getByText('All transactions reconciled')).toHaveCount(0);
+  });
+});
+
+test.describe('Finance - bank accounts empty paginated response', () => {
+  test.beforeEach(async ({ context, page }) => {
+    await context.addCookies([{ name: 'token', value: 'e2e-stub-token', url: FINANCE_URL }]);
+    await page.route(`${API_URL}/finance/**`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ transactions: [], total: 0, limit: 20, offset: 0 }),
+      })
+    );
+    await stubPortalSession(page, page.context(), {
+      isOwner: false,
+      appIds: ['finance'],
+      permissions: ['finance:bank_feeds:view'],
+    });
+    await page.route(`${API_URL}/hub/subscription/v1/my`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ subscription: null }),
+      })
+    );
+    await page.route(`${API_URL}/finance/bank-account/v1/bank-accounts**`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ pagination: { page: 1, limit: 100 } }),
+      })
+    );
+  });
+
+  test('Bank Feeds renders the empty state when the server omits empty accounts', async ({
+    page,
+  }) => {
+    await page.goto(`${FINANCE_URL}/bank`);
+    await expect(page.getByRole('heading', { name: 'No bank accounts yet' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('Reconcile renders the no-accounts state when the server omits empty accounts', async ({
+    page,
+  }) => {
+    await page.goto(`${FINANCE_URL}/reconcile`);
+    await expect(page.getByRole('heading', { name: 'No bank account connected' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 });
