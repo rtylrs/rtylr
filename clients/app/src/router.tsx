@@ -189,6 +189,20 @@ const menuRoute = createRoute({
 const createItemRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/create-item',
+  validateSearch: (search: Record<string, unknown>) => {
+    const normalize = (value: unknown): string | undefined => {
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+      if (typeof value !== 'string') return undefined;
+      const trimmed = value.trim();
+      return trimmed || undefined;
+    };
+    const itemId = normalize(search.itemId);
+    const categoryId = normalize(search.categoryId);
+    return {
+      ...(itemId ? { itemId } : {}),
+      ...(categoryId ? { categoryId } : {}),
+    };
+  },
   component: () => wrap(<CreateItem />),
 });
 
