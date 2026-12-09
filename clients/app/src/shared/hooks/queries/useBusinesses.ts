@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getRefreshToken } from '@voxire/api';
 import { businessClient, userClient } from '../../lib/clients';
 import { useConfigStore } from '../../stores/configStore';
 import { useUserStore } from '../../stores/userStore';
@@ -133,12 +134,15 @@ export const useDeleteBusiness = () => {
 
 export const useSwitchBusiness = () =>
   useMutation({
-    mutationFn: (businessId: number) =>
-      userClient.switchBusiness({
+    mutationFn: (businessId: number) => {
+      const refreshToken = getRefreshToken();
+      return userClient.switchBusiness({
         // OneKit serializes int64 request fields as JSON strings so values
         // remain lossless across JavaScript clients and the Go server.
         businessId: String(businessId),
-      }),
+        ...(refreshToken ? { refreshToken } : {}),
+      });
+    },
   });
 
 // Live availability check for the onboarding screen (business names are globally unique).
