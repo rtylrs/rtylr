@@ -22,4 +22,7 @@ func TestCORSMiddlewareAllowsIdempotencyKey(t *testing.T) {
 	if !strings.Contains(recorder.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key") {
 		t.Fatalf("Access-Control-Allow-Headers = %q, want Idempotency-Key", recorder.Header().Get("Access-Control-Allow-Headers"))
 	}
+	if !strings.Contains(recorder.Header().Get("Access-Control-Allow-Headers"), "X-Business-Id") {
+		t.Fatalf("Access-Control-Allow-Headers = %q, want X-Business-Id", recorder.Header().Get("Access-Control-Allow-Headers"))
+	}
 }
