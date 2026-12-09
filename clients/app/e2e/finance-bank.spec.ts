@@ -63,7 +63,7 @@ test.describe('Finance - bank accounts empty paginated response', () => {
     await stubPortalSession(page, page.context(), {
       isOwner: false,
       appIds: ['finance'],
-      permissions: ['finance:bank_feeds:view'],
+      permissions: ['finance:bank_feeds:view', 'finance:reconciliation:manage'],
     });
     await page.route(`${API_URL}/hub/subscription/v1/my`, (route) =>
       route.fulfill({
