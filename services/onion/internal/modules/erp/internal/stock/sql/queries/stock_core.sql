@@ -11,7 +11,7 @@ SELECT id FROM stock_locations
 -- name: InsertDefaultWarehouseLocation :exec
 INSERT INTO stock_locations (owner_id, business_id, kind, source_table, source_id, name, is_default, is_active)
  VALUES (?, ?, 'warehouse', 'native', 0, 'Default Warehouse', TRUE, TRUE)
- ON DUPLICATE KEY UPDATE id = id;
+ ON DUPLICATE KEY UPDATE business_id = VALUES(business_id);
 
 -- name: GetPOSBranchLocationID :one
 SELECT id FROM stock_locations
@@ -20,7 +20,7 @@ SELECT id FROM stock_locations
 -- name: InsertPOSBranchLocation :exec
 INSERT INTO stock_locations (owner_id, business_id, kind, source_table, source_id, name, is_default, is_active)
  VALUES (?, ?, 'pos_branch', 'pos_locations', ?, 'POS Branch', FALSE, TRUE)
- ON DUPLICATE KEY UPDATE source_id = VALUES(source_id);
+ ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), source_id = VALUES(source_id);
 
 -- name: GetWarehouseBusinessID :one
 SELECT business_id FROM erp_warehouses WHERE id = ?;
@@ -31,12 +31,12 @@ SELECT id FROM stock_locations
 
 -- name: InsertWarehouseLocation :exec
 INSERT INTO stock_locations (owner_id, business_id, kind, source_table, source_id, name, is_default, is_active)
- SELECT ?, ?, 'warehouse', 'erp_warehouses', w.id, w.name, FALSE, w.is_active FROM erp_warehouses w WHERE w.id = ?
- ON DUPLICATE KEY UPDATE source_id = VALUES(source_id);
+ SELECT ?, ?, 'warehouse', 'erp_warehouses', w.id, w.name, FALSE, COALESCE(w.is_active, 1) FROM erp_warehouses w WHERE w.id = ?
+ ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), name = VALUES(name), is_active = VALUES(is_active);
 
 -- name: EnsureStockLevelRow :exec
 INSERT INTO stock_levels (owner_id, business_id, location_id, product_id, on_hand)
- VALUES (?, ?, ?, ?, 0) ON DUPLICATE KEY UPDATE on_hand = on_hand;
+ VALUES (?, ?, ?, ?, 0) ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), on_hand = on_hand;
 
 -- name: LockStockLevelOnHand :one
 SELECT on_hand FROM stock_levels

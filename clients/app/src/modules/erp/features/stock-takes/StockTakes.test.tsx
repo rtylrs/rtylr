@@ -114,6 +114,49 @@ describe('StockTakes physical counts', () => {
       })
     );
   });
+
+  it('allows completing a draft stock take when expectedQty was omitted as zero on the wire', async () => {
+    mocks.useStockTakes.mockReturnValue({
+      data: {
+        stockTakes: [
+          {
+            id: 'st-zero',
+            warehouseId: '1',
+            status: 'draft',
+            notes: 'Opening count',
+            items: [{ productId: '5201' }],
+          },
+        ],
+        hasMore: false,
+      },
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: mocks.refetch,
+    });
+
+    render(<StockTakes />);
+
+    const complete = screen.getByRole('button', { name: 'Complete stock take' });
+    expect(complete).toBeDisabled();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Counted quantity for Widget' }), {
+      target: { value: '50' },
+    });
+    expect(complete).toBeEnabled();
+    fireEvent.click(complete);
+
+    await waitFor(() =>
+      expect(mocks.updateStockTake).toHaveBeenCalledWith({
+        id: 'st-zero',
+        body: {
+          status: 'completed',
+          notes: 'Opening count',
+          items: [{ productId: '5201', expectedQty: 0, countedQty: 50 }],
+        },
+      })
+    );
+  });
 });
 
 describe('StockTakes empty state', () => {
