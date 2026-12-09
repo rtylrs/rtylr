@@ -72,6 +72,8 @@
     "publicSlug": "المعرّف العام",
     "slugPlaceholder": "your-business",
     "slugReserved": "هذا المعرّف محجوز. اختر معرّفًا آخر.",
+    "configLoadError": "تعذّر تحميل إعدادات هذا النشاط. أعد المحاولة قبل إجراء أي تعديلات.",
+    "configRetry": "إعادة المحاولة",
     "addressTitle": "عنوان النشاط",
     "addressDescription": "الموقع الفعلي لنشاطك",
     "country": "البلد",
