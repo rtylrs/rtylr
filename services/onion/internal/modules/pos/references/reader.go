@@ -18,3 +18,11 @@ func (r *Reader) LocationExists(ctx context.Context, businessID, id int64) (bool
 	}
 	return r.queries.LocationExists(ctx, sqlc.LocationExistsParams{BusinessID: businessID, ID: id})
 }
+
+// TerminalExists reports whether a POS terminal belongs to the requested business.
+func (r *Reader) TerminalExists(ctx context.Context, businessID, id int64) (bool, error) {
+	if businessID <= 0 || id <= 0 {
+		return false, nil
+	}
+	return r.queries.TerminalExists(ctx, sqlc.TerminalExistsParams{BusinessID: businessID, ID: id})
+}
