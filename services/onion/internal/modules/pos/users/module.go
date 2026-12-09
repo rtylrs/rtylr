@@ -37,3 +37,8 @@ func (m *Module) WithAuthorizationVersionReader(reader func(context.Context, int
 	m.repository.WithAuthorizationVersionReader(reader)
 	return m
 }
+
+func (m *Module) WithBusinessMemberReader(reader func(context.Context, int64, int64) (bool, error)) *Module {
+	m.repository.WithBusinessMemberReader(reader)
+	return m
+}
