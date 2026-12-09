@@ -254,51 +254,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
 	expensesModule := expenses.NewModule(ctx, dbclient.Pool())
 	webhooksModule := webhooks.NewModule(ctx, dbclient.Pool())
-	validateMenuLocation := func(vCtx context.Context, businessID, locationID int64) error {
-		if locationID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM hr_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			UNION ALL
-			SELECT 1 FROM pos_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			LIMIT 1`,
-			locationID, businessID, businessID, locationID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("location %d does not belong to business", locationID)
-		}
-		return nil
-	}
-	validateMenuTable := func(vCtx context.Context, businessID, tableID int64) error {
-		if tableID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM pos_tables WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			tableID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("table %d does not belong to business", tableID)
-		}
-		return nil
-	}
-	validateMenuItem := func(vCtx context.Context, businessID, menuItemID int64) error {
-		if menuItemID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM erp_products WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			menuItemID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("menu item %d does not belong to business", menuItemID)
-		}
-		return nil
-	}
+	validateMenuLocation := newMenuLocationValidator(dbclient.Pool())
+	validateMenuTable := newMenuTableValidator(dbclient.Pool())
+	validateMenuItem := newMenuItemValidator(dbclient.Pool())
 	featureSupportModule := featuresupport.NewModule(ctx, dbclient.Pool())
 	// Unlaunched Flow features are off unless their flag is on for the
 	// business or user; a missing flag row counts as off.
@@ -379,6 +337,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		})
 	posOrdersModule := orders.NewModule(ctx, dbclient.Pool()).
 		WithSalesProductReader(productsModule.SalesProduct).
+		WithCustomerExistsReader(customersModule.CustomerExists).
 		WithProductStockReader(productsModule.ProductStockAvailability).
 		WithOnlineOrderingReader(func(ordCtx context.Context, businessID int64) (bool, error) {
 			if !featureSupportModule.IsFlagEnabled(ordCtx, "app.menu.ordering", true) {
@@ -493,7 +452,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	})
 	inventoryModule.WithPOSBranchReader(posLocationsModule.StockBranchExists)
 	posTerminalsModule := terminals.NewModule(ctx, dbclient.Pool())
-	posUsersModule := users.NewModule(ctx, dbclient.Pool()).WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion)
+	posUsersModule := users.NewModule(ctx, dbclient.Pool()).
+		WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion).
+		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
