@@ -1,15 +1,15 @@
-import { createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { resolveOpenSessionId, type SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 
-type SyncClose = (payload: SessionClosePayload) => Promise<void>;
+type SyncClose = (payload: SessionClosePayload, businessId?: string | null) => Promise<void>;
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-const syncCloseWithApi: SyncClose = async (payload) => {
+const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   // Prefer the session captured at enqueue time; re-resolving could close a
   // different terminal's newly-opened session. Legacy entries without an id
   // still fall back to resolution.
@@ -17,7 +17,15 @@ const syncCloseWithApi: SyncClose = async (payload) => {
     payload.sessionId != null && Number.isInteger(payload.sessionId) && payload.sessionId > 0
       ? payload.sessionId
       : await resolveOpenSessionId();
-  await sessionClient.closeSession({ id: String(sessionId), closingFloat: payload.closingFloat });
+  const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
+  if (opts) {
+    await sessionClient.closeSession(
+      { id: String(sessionId), closingFloat: payload.closingFloat },
+      opts
+    );
+  } else {
+    await sessionClient.closeSession({ id: String(sessionId), closingFloat: payload.closingFloat });
+  }
 };
 
 export async function syncPendingSessionCloses(
