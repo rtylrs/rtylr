@@ -1,9 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { peekPinnedBusinessId, readTokenBusinessId } from '@voxire/api';
+import { getCookie } from '../services/api/cookies';
 import type { SessionClosePayload } from '../../features/close-session/closeSessionWorkflow';
+
+function resolveCurrentBusinessId(): string | null {
+  return readTokenBusinessId(getCookie('token')) ?? peekPinnedBusinessId();
+}
 
 export interface QueuedSessionClose {
   id: string;
+  businessId?: string | null;
   payload: SessionClosePayload;
   queuedAt: string;
   retries: number;
@@ -16,7 +23,7 @@ interface SessionCloseQueueState {
 }
 
 interface SessionCloseQueueActions {
-  enqueue: (payload: SessionClosePayload) => QueuedSessionClose;
+  enqueue: (payload: SessionClosePayload, businessId?: string | null) => QueuedSessionClose;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -31,9 +38,10 @@ export const useSessionCloseQueueStore = create<
   persist(
     (set) => ({
       queue: [],
-      enqueue: (payload) => {
+      enqueue: (payload, businessId) => {
         const queued: QueuedSessionClose = {
           id: 'sc_' + Math.random().toString(36).slice(2, 10),
+          businessId: businessId ?? resolveCurrentBusinessId(),
           payload,
           queuedAt: new Date().toISOString(),
           retries: 0,

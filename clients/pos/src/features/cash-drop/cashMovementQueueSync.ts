@@ -1,4 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type { CashAdjustRequest, CashDropRequest, CashPickupRequest } from '@voxire/voxie/pos/cash/v1/types';
 import {
@@ -12,7 +12,8 @@ import { runExclusiveDrain } from '../offline-queue/drainGuard';
 
 type SyncMovement = (
   action: QueuedCashMovementAction,
-  payload: CashMovementPayload
+  payload: CashMovementPayload,
+  businessId?: string | null
 ) => Promise<void>;
 
 const cashClient = createOneKitClient(CashServiceClient, 'pos');
@@ -34,22 +35,35 @@ function buildCashRequest(
   };
 }
 
-export const syncCashMovementWithApi: SyncMovement = async (action, payload) => {
+export const syncCashMovementWithApi: SyncMovement = async (action, payload, businessId) => {
   const body: CashMovementPayload =
     payload.session_id > 0 ? payload : { ...payload, session_id: await resolveOpenSessionId() };
   const request = buildCashRequest(body);
+  const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
 
   if (action === 'drop') {
-    await cashClient.cashDrop(request);
+    if (opts) {
+      await cashClient.cashDrop(request, opts);
+    } else {
+      await cashClient.cashDrop(request);
+    }
     return;
   }
 
   if (action === 'paid_out') {
-    await cashClient.cashPickup(request);
+    if (opts) {
+      await cashClient.cashPickup(request, opts);
+    } else {
+      await cashClient.cashPickup(request);
+    }
     return;
   }
 
-  await cashClient.cashAdjust(request);
+  if (opts) {
+    await cashClient.cashAdjust(request, opts);
+  } else {
+    await cashClient.cashAdjust(request);
+  }
 };
 
 export async function syncPendingCashMovements(

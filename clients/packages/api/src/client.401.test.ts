@@ -4,6 +4,7 @@ import {
   createApiClient,
   createOneKitFetch,
   readTokenBusinessId,
+  resetBusinessContextForTests,
   tokensHaveDifferentBusiness,
 } from './client';
 import {
@@ -113,6 +114,7 @@ let cookieTracker: ReturnType<typeof trackCookieWrites>;
 
 beforeEach(() => {
   clearAllCookies();
+  resetBusinessContextForTests();
   resetSessionInvalidationForTests();
   vi.restoreAllMocks();
   cookieTracker = trackCookieWrites();
@@ -120,6 +122,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cookieTracker.stop();
+  resetBusinessContextForTests();
   resetSessionInvalidationForTests();
 });
 

@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { peekPinnedBusinessId, readTokenBusinessId } from '@voxire/api';
+import { getCookie } from '../services/api/cookies';
 import type { OfflineQueuedOrder, OfflineTender } from '../types/pos';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
+
+function resolveCurrentBusinessId(): string | null {
+  return readTokenBusinessId(getCookie('token')) ?? peekPinnedBusinessId();
+}
 
 /**
  * What checkout already knows about the sale when it hands it to the queue.
@@ -12,6 +18,7 @@ import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 export interface OfflineQueueEntryMeta {
   tender: OfflineTender;
   idempotencyKey: string;
+  businessId?: string | null;
 }
 
 interface OfflineQueueState {
@@ -53,6 +60,7 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
       enqueue: (order, meta) => {
         const queued: OfflineQueuedOrder = {
           id: 'oq_' + Math.random().toString(36).slice(2, 10),
+          businessId: meta?.businessId ?? resolveCurrentBusinessId(),
           order,
           queuedAt: new Date().toISOString(),
           retries: 0,

@@ -30,6 +30,8 @@ import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
 import { buildCartContext } from './shared/services/terminal/cartContext';
 import { getCookie } from './shared/services/api/cookies';
+import { capturePinnedBusinessId } from '@voxire/api';
+import { BusinessMismatchPrompt } from './shared/components/BusinessMismatchPrompt';
 import { runDesktopAutoUpdater } from './shared/services/desktop/autoUpdater';
 import {
   businessAddress,
@@ -100,6 +102,7 @@ const AppShell = (): React.JSX.Element => {
     hasRestoredSession.current = true;
 
     const cookieToken = getTokenFromCookie();
+    capturePinnedBusinessId(cookieToken ?? token);
     restoreUserSessionFromCookie({
       cookieToken,
       storeToken: token,
@@ -193,6 +196,7 @@ const AppShell = (): React.JSX.Element => {
 
 const App = (): React.JSX.Element => (
   <ErrorBoundary onError={reportReactError}>
+    <BusinessMismatchPrompt />
     <AppShell />
   </ErrorBoundary>
 );

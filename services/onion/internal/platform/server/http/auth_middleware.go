@@ -2,8 +2,10 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -13,12 +15,26 @@ import (
 )
 
 const (
-	AuthHeaderKey = "Authorization"
-	BearerPrefix  = "Bearer "
+	AuthHeaderKey           = "Authorization"
+	BearerPrefix            = "Bearer "
+	BusinessIDHeaderKey     = "X-Business-Id"
+	BusinessMismatchCode    = "business_mismatch"
+	BusinessMismatchMessage = "Your active business has changed. Reload the page to continue."
 )
 
 func writeUnauthorizedResponse(ctx context.Context, w http.ResponseWriter, message string) {
 	WriteOneKitError(ctx, w, onekiterrors.New(http.StatusUnauthorized, message))
+}
+
+func writeBusinessMismatchResponse(ctx context.Context, w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	if err := json.NewEncoder(w).Encode(map[string]string{
+		"code":    BusinessMismatchCode,
+		"message": BusinessMismatchMessage,
+	}); err != nil {
+		logger.Ctx(ctx).Error("Failed to write business mismatch response", logger.Error(err))
+	}
 }
 
 func extractToken(authHeader string) string {
@@ -131,6 +147,17 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 				writeUnauthorizedResponse(ctx, w, "Unauthorized")
 
 				return
+			}
+			if rawBusinessID := strings.TrimSpace(r.Header.Get(BusinessIDHeaderKey)); rawBusinessID != "" {
+				claimedBusinessID, parseErr := strconv.ParseInt(rawBusinessID, 10, 64)
+				if parseErr != nil || claimedBusinessID <= 0 || authUser.BusinessID <= 0 || claimedBusinessID != authUser.BusinessID {
+					logger.Ctx(ctx).Warn("Rejected request due to business context mismatch",
+						logger.String("path", requestRouteTemplate(r)),
+						logger.Any("token_business_id", authUser.BusinessID),
+					)
+					writeBusinessMismatchResponse(ctx, w)
+					return
+				}
 			}
 			if authUser.IsOAuthToken() {
 				if required, allowed := requiredOAuthScope(r.Method, path); !allowed {

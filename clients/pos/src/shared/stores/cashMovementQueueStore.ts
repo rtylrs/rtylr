@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { peekPinnedBusinessId, readTokenBusinessId } from '@voxire/api';
+import { getCookie } from '../services/api/cookies';
+
+function resolveCurrentBusinessId(): string | null {
+  return readTokenBusinessId(getCookie('token')) ?? peekPinnedBusinessId();
+}
 
 export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in';
 
@@ -14,6 +20,7 @@ export interface CashMovementPayload {
 
 export interface QueuedCashMovement {
   id: string;
+  businessId?: string | null;
   action: QueuedCashMovementAction;
   payload: CashMovementPayload;
   queuedAt: string;
@@ -27,7 +34,9 @@ interface CashMovementQueueState {
 }
 
 interface CashMovementQueueActions {
-  enqueue: (movement: Pick<QueuedCashMovement, 'action' | 'payload'>) => QueuedCashMovement;
+  enqueue: (
+    movement: Pick<QueuedCashMovement, 'action' | 'payload'> & { businessId?: string | null }
+  ) => QueuedCashMovement;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -42,9 +51,10 @@ export const useCashMovementQueueStore = create<
   persist(
     (set) => ({
       queue: [],
-      enqueue: ({ action, payload }) => {
+      enqueue: ({ action, payload, businessId }) => {
         const queued: QueuedCashMovement = {
           id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          businessId: businessId ?? resolveCurrentBusinessId(),
           action,
           payload,
           queuedAt: new Date().toISOString(),
