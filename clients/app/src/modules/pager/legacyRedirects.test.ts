@@ -68,10 +68,30 @@ describe('Portal redirects for the old pager URLs', () => {
     expect(resolve(rules, from)).toEqual({ to, status: 302 });
   });
 
-  it.each(['/', '/flow', '/acme/menu', '/settings/pos', '/pagers'])(
-    'leaves the Portal route %s to the app',
-    (from) => {
-      expect(resolve(rules, from)).toEqual({ to: '/index.html', status: 200 });
+  it.each([
+    '/',
+    '/flow',
+    '/flow/p/10',
+    '/hr/schedule',
+    '/hr/payroll',
+    '/settings/notifications',
+    '/acme/menu',
+    '/settings/pos',
+    '/pagers',
+  ])('leaves the Portal route %s to Cloudflare Pages native SPA fallback', (from) => {
+    expect(resolve(rules, from)).toBeNull();
+  });
+
+  it('does not include a Netlify-style /* /index.html 200 loop rule in Cloudflare Pages _redirects', () => {
+    const redirectFiles = [
+      '../../../public/_redirects',
+      '../../../entrypoints/auth/public/_redirects',
+      '../../../entrypoints/recruit/public/_redirects',
+      '../../../../pos/public/_redirects',
+    ];
+    for (const rel of redirectFiles) {
+      const content = readFileSync(path.resolve(__dirname, rel), 'utf8');
+      expect(content, rel).not.toMatch(/^\s*\/\*\s+\/index\.html\s+200\s*$/m);
     }
-  );
+  });
 });
