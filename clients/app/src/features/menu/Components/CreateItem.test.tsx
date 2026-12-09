@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { validateUpdateMenuItemRequest } from '@voxire/voxie/pos/menu_item/v1/types';
 import common from '../../../locales/en/common.json';
 import menu from '../../../locales/en/menu.json';
 
@@ -16,11 +17,14 @@ void i18n.init({
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
-const routeState = vi.hoisted(() => ({ searchStr: '?itemId=42' }));
+const routeState = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  searchStr: '?itemId=42',
+}));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ location: { searchStr: routeState.searchStr } }),
+    select({ location: { search: routeState.search, searchStr: routeState.searchStr } }),
 }));
 
 const mutations = vi.hoisted(() => ({
@@ -109,6 +113,7 @@ function save() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  routeState.search = {};
   routeState.searchStr = '?itemId=42';
   menuApi.listBranchMenuItems.mockResolvedValue({ items: [storedDefault] });
   menuApi.upsertBranchMenuItem.mockImplementation(async (req: unknown) => ({ item: req }));
@@ -169,6 +174,7 @@ describe('CreateItem prep time', () => {
   });
 
   it('sets the prep time on a newly created item', async () => {
+    routeState.search = {};
     routeState.searchStr = '';
     renderForm();
     fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Mocha' } });
@@ -184,5 +190,67 @@ describe('CreateItem prep time', () => {
       hasPriceOverride: false,
       prepMinutes: 0,
     });
+  });
+});
+
+describe('CreateItem edit URL itemId decoding (T-1006)', () => {
+  it('prefills and saves with an unquoted int64 id when router JSON-quotes itemId in searchStr', async () => {
+    routeState.search = { itemId: '42' };
+    routeState.searchStr = '?itemId=%2242%22';
+    renderForm();
+
+    await waitFor(() => expect(screen.getByLabelText('Name *')).toHaveValue('Flat white'));
+    expect(screen.getByLabelText('Price *')).toHaveValue(4);
+
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'كابتشينو' } });
+    save();
+
+    await waitFor(() => expect(mutations.update).toHaveBeenCalledTimes(1));
+    const payload = mutations.update.mock.calls[0][0] as {
+      id: string;
+      name: string;
+      salePrice: number;
+      isActive: boolean;
+      stock: number;
+      description?: string;
+    };
+    expect(payload.id).toBe('42');
+    expect(payload.name).toBe('كابتشينو');
+    expect(
+      validateUpdateMenuItemRequest({
+        id: payload.id,
+        body: {
+          name: payload.name,
+          salePrice: payload.salePrice,
+          isActive: payload.isActive,
+          stock: payload.stock,
+          description: payload.description,
+        },
+      })
+    ).toEqual([]);
+  });
+
+  it('strips JSON quotes even when only raw searchStr is populated', async () => {
+    routeState.search = {};
+    routeState.searchStr = '?itemId=%2242%22';
+    renderForm();
+
+    await waitFor(() => expect(screen.getByLabelText('Name *')).toHaveValue('Flat white'));
+    save();
+
+    await waitFor(() => expect(mutations.update).toHaveBeenCalledTimes(1));
+    expect((mutations.update.mock.calls[0][0] as { id: string }).id).toBe('42');
+  });
+
+  it('normalizes a numeric itemId parsed from an unquoted URL', async () => {
+    routeState.search = { itemId: 42 };
+    routeState.searchStr = '?itemId=42';
+    renderForm();
+
+    await waitFor(() => expect(screen.getByLabelText('Name *')).toHaveValue('Flat white'));
+    save();
+
+    await waitFor(() => expect(mutations.update).toHaveBeenCalledTimes(1));
+    expect((mutations.update.mock.calls[0][0] as { id: string }).id).toBe('42');
   });
 });
