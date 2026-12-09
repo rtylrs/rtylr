@@ -50,10 +50,14 @@ vi.mock('@tanstack/react-router', async () => {
   };
 });
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
-vi.mock('@voxire/config', () => ({
-  useFeatureFlag: () => false,
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    useFeatureFlag: () => false,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  };
+});
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanEditTask: () => true,
   useCanCreateTask: () => true,
@@ -148,6 +152,11 @@ beforeAll(async () => {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  const payload = btoa(JSON.stringify({ user_id: 1, business_id: 101 }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  document.cookie = `token=eyJhbGciOiJub25lIn0.${payload}.sig; path=/`;
   router.set({});
 });
 
@@ -161,7 +170,7 @@ describe('Project list filters', () => {
   });
 
   it('opens with the project filter the board left behind in the same visit', () => {
-    sessionStorage.setItem('flow:filters:project:7', JSON.stringify({ priorities: ['low'] }));
+    sessionStorage.setItem('flow:filters:project:7:101', JSON.stringify({ priorities: ['low'] }));
     renderList();
     expect(screen.queryByText('Payment plan tracker')).toBeNull();
     expect(screen.getByText('Document vault')).toBeTruthy();

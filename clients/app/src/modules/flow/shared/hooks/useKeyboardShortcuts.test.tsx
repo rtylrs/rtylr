@@ -6,10 +6,14 @@ const navigateSpy = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigateSpy }));
 
 const flagState = vi.hoisted(() => ({ previewRoutes: false }));
-vi.mock('@voxire/config', () => ({
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'APP_FLOW_PREVIEW_ROUTES' },
-  useFeatureFlag: () => flagState.previewRoutes,
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'APP_FLOW_PREVIEW_ROUTES' },
+    useFeatureFlag: () => flagState.previewRoutes,
+  };
+});
 
 const storeState = vi.hoisted(() => ({
   setCommandBarOpen: vi.fn(),

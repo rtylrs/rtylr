@@ -5,9 +5,13 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 
-vi.mock('@voxire/auth', () => ({
-  signOut: mocks.signOut,
-}));
+vi.mock('@voxire/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/auth')>();
+  return {
+    ...actual,
+    signOut: mocks.signOut,
+  };
+});
 
 vi.mock('../stores/hrConfigStore', () => ({
   useHRConfigStore: {
