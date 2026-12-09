@@ -1,10 +1,25 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { peekPinnedBusinessId, readTokenBusinessId } from '@voxire/api';
-import { getCookie } from '../services/api/cookies';
+import { resolveTenantBusinessId } from '@voxire/api';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { useTerminalContextStore } from './terminalContextStore';
+import { useRegisterSessionStore } from './registerSessionStore';
+import { useEmployeeSessionStore } from './employeeSessionStore';
+import { useUserStore } from './userStore';
 
-function resolveCurrentBusinessId(): string | null {
-  return readTokenBusinessId(getCookie('token')) ?? peekPinnedBusinessId();
+function positiveIntOrNull(value: unknown): number | null {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function nonEmptyStringOrNull(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.floor(value));
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
 }
 
 export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in';
@@ -21,6 +36,9 @@ export interface CashMovementPayload {
 export interface QueuedCashMovement {
   id: string;
   businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
   action: QueuedCashMovementAction;
   payload: CashMovementPayload;
   queuedAt: string;
@@ -35,7 +53,12 @@ interface CashMovementQueueState {
 
 interface CashMovementQueueActions {
   enqueue: (
-    movement: Pick<QueuedCashMovement, 'action' | 'payload'> & { businessId?: string | null }
+    movement: Pick<QueuedCashMovement, 'action' | 'payload'> & {
+      businessId?: string | null;
+      locationId?: number | null;
+      sessionId?: number | null;
+      userId?: string | null;
+    }
   ) => QueuedCashMovement;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
@@ -51,10 +74,28 @@ export const useCashMovementQueueStore = create<
   persist(
     (set) => ({
       queue: [],
-      enqueue: ({ action, payload, businessId }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+        const resolvedLocationId =
+          locationId ??
+          positiveIntOrNull(payload.branch_id) ??
+          useTerminalContextStore.getState().locationId;
+        const resolvedSessionId =
+          sessionId ??
+          positiveIntOrNull(payload.session_id) ??
+          useRegisterSessionStore.getState().activeSession?.id ??
+          null;
+        const resolvedUserId =
+          userId ??
+          nonEmptyStringOrNull(payload.employee_id) ??
+          nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
+          nonEmptyStringOrNull(useUserStore.getState().userId);
+
         const queued: QueuedCashMovement = {
           id: 'cm_' + Math.random().toString(36).slice(2, 10),
-          businessId: businessId ?? resolveCurrentBusinessId(),
+          businessId: businessId ?? resolveTenantBusinessId(),
+          locationId: resolvedLocationId,
+          sessionId: resolvedSessionId,
+          userId: resolvedUserId,
           action,
           payload,
           queuedAt: new Date().toISOString(),
@@ -88,6 +129,10 @@ export const useCashMovementQueueStore = create<
         })),
       clear: () => set({ queue: [] }),
     }),
-    { name: 'pos-cash-movement-queue' }
+    {
+      name: 'pos-cash-movement-queue',
+      storage: posBusinessStorage,
+      skipHydration: true,
+    }
   )
 );

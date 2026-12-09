@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { createOneKitClient } from '@voxire/api';
 import { parseEffectiveAccess } from '@voxire/auth';
 import { OauthServiceClient } from '@voxire/voxie/common/oauth/v1/client';
@@ -239,6 +240,8 @@ export const useUserStore = create<UserState & UserActions>()(
     }),
     {
       name: 'pos-user-store',
+      storage: posBusinessStorage,
+      skipHydration: true,
       version: 1,
       partialize: (state) => ({
         user: state.user,

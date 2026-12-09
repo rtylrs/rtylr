@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 
 export type PrinterTransportType = 'windows' | 'serial' | 'network';
 
@@ -251,6 +252,11 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
       setKdsStation: (kdsStation) => set({ kdsStation }),
       reset: () => set(freshDefaults()),
     }),
-    { name: 'pos-settings', merge: mergeSettings }
+    {
+      name: 'pos-settings',
+      storage: posBusinessStorage,
+      skipHydration: true,
+      merge: mergeSettings,
+    }
   )
 );
