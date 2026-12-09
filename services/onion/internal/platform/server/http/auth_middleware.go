@@ -239,6 +239,10 @@ func hasCrossAppReadAccess(method, path string, user *authPkg.AuthUser) bool {
 		return authPkg.HasAppPermission(user, authorization.AppFinance, "finance:invoices:view") ||
 			authPkg.HasAppPermission(user, authorization.AppFinance, "finance:invoices:create")
 	}
+	if normalized == "/pos/table/v1/tables" {
+		return authPkg.HasAppAccess(user, authorization.AppMenu) &&
+			authPkg.HasAppPermission(user, authorization.AppMenu, "menu:menus:view")
+	}
 	return false
 }
 
