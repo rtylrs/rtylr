@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { createTenantStateStorage } from '@voxire/api';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import type { Currency } from './money';
 
 export const DEFAULT_CATEGORY_COLOR = '#14b8a6';
@@ -35,6 +36,21 @@ const DEFAULTS = {
   invoiceNotes: 'Thank you for your business!',
 };
 
+const tenantStorage = createTenantStateStorage();
+let suspendingPersist = false;
+
+const guardedStorage = {
+  getItem: (name: string) => tenantStorage.getItem(name),
+  setItem: (name: string, value: string) => {
+    if (suspendingPersist) return;
+    tenantStorage.setItem(name, value);
+  },
+  removeItem: (name: string) => {
+    if (suspendingPersist) return;
+    tenantStorage.removeItem(name);
+  },
+};
+
 export const useSettings = create<FinanceSettings>()(
   persist(
     (set) => ({
@@ -44,7 +60,18 @@ export const useSettings = create<FinanceSettings>()(
     }),
     {
       name: 'rtylr-finance-settings',
-      storage: createJSONStorage(() => createTenantStateStorage()),
+      storage: createJSONStorage(() => guardedStorage),
     }
   )
 );
+
+useUserStore.subscribe((state, previous) => {
+  if (state.user?.businessId === previous.user?.businessId) return;
+  suspendingPersist = true;
+  try {
+    useSettings.setState({ ...DEFAULTS });
+  } finally {
+    suspendingPersist = false;
+  }
+  void useSettings.persist.rehydrate();
+});
