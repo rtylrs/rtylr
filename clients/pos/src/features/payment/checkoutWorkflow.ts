@@ -6,6 +6,10 @@ import type {
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
 import { roundCents } from "../../shared/utils/orderCalc";
+import {
+  extractUnresolvedPricedItemIds,
+  UnresolvedPriceError,
+} from "./unresolvedPriceError";
 
 export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card";
 
@@ -225,6 +229,10 @@ export async function processCheckout({
       orderId = positiveInteger(createRes.orderId);
       orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
+      const unresolvedIds = extractUnresolvedPricedItemIds(error);
+      if (unresolvedIds) {
+        throw new UnresolvedPriceError(unresolvedIds);
+      }
       if (method === "cash" && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
@@ -246,7 +254,11 @@ export async function processCheckout({
   if (orderId && persistExistingOrder) {
     try {
       await persistExistingOrder();
-    } catch {
+    } catch (error) {
+      const unresolvedIds = extractUnresolvedPricedItemIds(error);
+      if (unresolvedIds) {
+        throw new UnresolvedPriceError(unresolvedIds);
+      }
       throw new Error("Could not save the resumed order. Please try again.");
     }
   }
