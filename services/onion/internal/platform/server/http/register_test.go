@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -239,6 +240,52 @@ func TestWriteOneKitErrorDoesNotExposeInternalError(t *testing.T) {
 	}
 	if !strings.Contains(body, "Internal server error") {
 		t.Fatalf("response missing generic error message: %s", body)
+	}
+}
+
+func TestWriteOneKitErrorAndContractErrorIncludePublicDetails(t *testing.T) {
+	err := onekiterrors.NewWithDetails(http.StatusBadRequest, "Item price could not be resolved", map[string]any{
+		"code":                  "unresolved_item_price",
+		"failing_menu_item_ids": []int64{41, 42},
+		"message":               "must-not-override",
+	})
+
+	rec := httptest.NewRecorder()
+	WriteOneKitError(context.Background(), rec, err)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("WriteOneKitError status = %d, want 400", rec.Code)
+	}
+	var got map[string]any
+	if decErr := json.Unmarshal(rec.Body.Bytes(), &got); decErr != nil {
+		t.Fatalf("decode WriteOneKitError body: %v", decErr)
+	}
+	if got["message"] != "Item price could not be resolved" {
+		t.Fatalf("message = %v, want preserved message", got["message"])
+	}
+	if got["code"] != "unresolved_item_price" {
+		t.Fatalf("code = %v, want unresolved_item_price", got["code"])
+	}
+	ids, ok := got["failing_menu_item_ids"].([]any)
+	if !ok || len(ids) != 2 || ids[0] != float64(41) || ids[1] != float64(42) {
+		t.Fatalf("failing_menu_item_ids = %#v, want [41 42]", got["failing_menu_item_ids"])
+	}
+
+	contractRec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/pos/orders/v1/orders", http.NoBody)
+	WriteContractError(contractRec, req, http.StatusBadRequest, "Item price could not be resolved", nil, err)
+	if contractRec.Code != http.StatusBadRequest {
+		t.Fatalf("WriteContractError status = %d, want 400", contractRec.Code)
+	}
+	var contractGot map[string]any
+	if decErr := json.Unmarshal(contractRec.Body.Bytes(), &contractGot); decErr != nil {
+		t.Fatalf("decode WriteContractError body: %v", decErr)
+	}
+	if contractGot["code"] != "unresolved_item_price" {
+		t.Fatalf("contract code = %v, want unresolved_item_price", contractGot["code"])
+	}
+	contractIDs, ok := contractGot["failing_menu_item_ids"].([]any)
+	if !ok || len(contractIDs) != 2 || contractIDs[0] != float64(41) || contractIDs[1] != float64(42) {
+		t.Fatalf("contract failing_menu_item_ids = %#v, want [41 42]", contractGot["failing_menu_item_ids"])
 	}
 }
 
