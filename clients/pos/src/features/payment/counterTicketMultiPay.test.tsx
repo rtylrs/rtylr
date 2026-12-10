@@ -8,6 +8,8 @@ const navigate = vi.hoisted(() => vi.fn());
 const addReceipt = vi.hoisted(() => vi.fn());
 const settings = vi.hoisted(() => ({ tables: true }));
 
+const locationState = vi.hoisted(() => ({ state: null as unknown }));
+
 vi.mock('@voxire/api', () => ({
   createOneKitClient: (client: { name?: string }) =>
     client.name === 'OrderPaymentServiceClient' ? { processPayment } : { getOrderDetail },
@@ -15,6 +17,7 @@ vi.mock('@voxire/api', () => ({
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigate,
   useParams: () => ({ orderId: '700' }),
+  useLocation: () => locationState,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -56,7 +59,10 @@ beforeEach(() => {
   processPayment.mockResolvedValue({ message: 'ok' });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  locationState.state = null;
+});
 
 describe('Rennili after a multi-pay or split ticket payment', () => {
   it('ends a counter order on the order placed screen with its ticket', async () => {
@@ -101,5 +107,23 @@ describe('Rennili after a multi-pay or split ticket payment', () => {
     await waitFor(() => expect(processPayment).toHaveBeenCalled());
     expect(navigate).not.toHaveBeenCalled();
     expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('advances directly to the next split ticket after paying ticket 1 of 2', async () => {
+    locationState.state = { splitTickets: ['700', '701'], splitIndex: 0 };
+    getOrderDetail.mockResolvedValue({ order: order() });
+
+    render(<MultiPayment />);
+    expect(await screen.findByText('Paying split ticket 1 of 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/payment/701', {
+        replace: true,
+        state: { splitTickets: ['700', '701'], splitIndex: 1 },
+      });
+    });
   });
 });
