@@ -1,4 +1,5 @@
 import { createOneKitClient } from '@voxire/api';
+import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderSplitServiceClient } from '@voxire/voxie/pos/orders/splits/v1/client';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,8 +9,27 @@ import ScreenLayout from '../../layouts/ScreenLayout';
 import { formatCurrency } from '../../shared/utils/format';
 import { parseLocalizedAmount, sanitiseAmountInput } from '../../shared/utils/amount';
 import { useCartStore } from '../../shared/stores/cartStore';
-import { buildSplitBillRequest } from './splitBillWorkflow';
+import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import {
+  buildOrderCompatPayload,
+  buildResumeOrderPayload,
+  createOrderCompat,
+  persistResumedOrder,
+  requiresCompatOrder,
+} from '../orders/orderCompatWorkflow';
+import { buildCreateOrderPayload } from './checkoutWorkflow';
+import { resetAfterCheckout } from './checkoutState';
+import { confirmSplitBillOrder } from './splitBillWorkflow';
+import {
+  findFailingCartItems,
+  formatFailingItemNames,
+  UnresolvedPriceError,
+  type UnresolvedPricedItemIds,
+} from './unresolvedPriceError';
 
+const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const orderSplitClient = createOneKitClient(OrderSplitServiceClient, 'pos');
 
 type SplitMode = 'seat' | 'amount' | 'items';
@@ -22,6 +42,18 @@ const SplitBillScreen: React.FC = () => {
   const items = useCartStore((s) => s.items);
   const total = useCartStore((s) => s.total());
   const serverOrderId = useCartStore((s) => s.serverOrderId);
+  const setServerOrderId = useCartStore((s) => s.setServerOrderId);
+  const clearCart = useCartStore((s) => s.clearCart);
+  const newOrder = useCartStore((s) => s.newOrder);
+  const removeItem = useCartStore((s) => s.removeItem);
+  const customerId = useCartStore((s) => s.customerId);
+  const customerName = useCartStore((s) => s.customerName);
+  const orderType = useCartStore((s) => s.orderType);
+  const tableId = useCartStore((s) => s.tableId);
+  const notes = useCartStore((s) => s.notes);
+  const kitchenNotes = useCartStore((s) => s.kitchenNotes);
+  const locationId = useTerminalContextStore((s) => s.locationId);
+  const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const [mode, setMode] = useState<SplitMode>('seat');
   const [seats, setSeats] = useState(2);
   const [assignments, setAssignments] = useState<Record<string, number>>({});
@@ -29,6 +61,13 @@ const SplitBillScreen: React.FC = () => {
   // CURRENT total so the fields never go stale after cart changes.
   const [amountInputs, setAmountInputs] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [unresolvedPriceIds, setUnresolvedPriceIds] =
+    useState<UnresolvedPricedItemIds | null>(null);
+
+  const unresolvedCartItems = useMemo(
+    () => (unresolvedPriceIds ? findFailingCartItems(items, unresolvedPriceIds) : []),
+    [items, unresolvedPriceIds],
+  );
 
   const evenSplit = total / seats;
 
@@ -37,12 +76,12 @@ const SplitBillScreen: React.FC = () => {
       amountInputs.length === seats
         ? amountInputs
         : Array.from({ length: seats }, () => evenSplit.toFixed(2)),
-    [amountInputs, seats, evenSplit]
+    [amountInputs, seats, evenSplit],
   );
 
   const amountSum = useMemo(
     () => amountSplits.reduce((sum, raw) => sum + parseLocalizedAmount(raw, locale), 0),
-    [amountSplits, locale]
+    [amountSplits, locale],
   );
   const amountMatchesTotal = total > 0 && Math.abs(amountSum - total) < 0.005;
 
@@ -65,37 +104,113 @@ const SplitBillScreen: React.FC = () => {
     setAmountInputs(amountSplits.map((v, i) => (i === idx ? text : v)));
   };
 
+  const handleRemoveUnresolvedItems = (): void => {
+    if (unresolvedCartItems.length === 0) return;
+    const removedNames = formatFailingItemNames(unresolvedCartItems);
+    for (const item of unresolvedCartItems) {
+      removeItem(item.lineId);
+    }
+    setUnresolvedPriceIds(null);
+    toast.success(
+      removedNames
+        ? `Removed from cart: ${removedNames}`
+        : 'Removed unavailable items from cart.',
+    );
+  };
+
   const confirm = async (): Promise<void> => {
     if (mode !== 'seat') {
       toast.error('Only seat-based splits can be confirmed right now.');
       return;
     }
-    let request: ReturnType<typeof buildSplitBillRequest>;
+    setConfirming(true);
+    setUnresolvedPriceIds(null);
     try {
-      request = buildSplitBillRequest({
+      const effectiveTableId = tablesEnabled ? tableId : null;
+      const result = await confirmSplitBillOrder({
         routeOrderId: orderId,
         serverOrderId,
         seats,
         items,
         assignments,
+        onOrderCreated: setServerOrderId,
+        createOrder: async () => {
+          const sessionId = await resolveOpenSessionId();
+          if (requiresCompatOrder(items)) {
+            return createOrderCompat(
+              buildOrderCompatPayload({
+                items,
+                sessionId,
+                locationId,
+                tableId: effectiveTableId,
+                orderType,
+                customerId,
+                customerName,
+                paymentMethod: 'cash',
+                notes,
+                kitchenNotes,
+              }),
+            );
+          }
+          return orderClient.createOrder(
+            buildCreateOrderPayload({
+              items,
+              method: 'cash',
+              locationId,
+              sessionId,
+              tableId: effectiveTableId,
+              orderType,
+              customerId,
+              customerName,
+              notes,
+              kitchenNotes,
+            }),
+          );
+        },
+        persistExistingOrder: async (existingId) => {
+          await persistResumedOrder(
+            buildResumeOrderPayload({
+              orderId: existingId,
+              items,
+              locationId,
+              tableId: effectiveTableId,
+              orderType,
+              customerId,
+              customerName,
+              notes,
+              kitchenNotes,
+            }),
+          );
+        },
+        getOrderDetail: (persistedId) =>
+          orderClient.getOrderDetail({ orderId: String(persistedId) }),
+        splitOrder: (payload) => orderSplitClient.splitOrder(payload),
+      });
+
+      resetAfterCheckout({ newOrder, clearCart });
+      const ticketCount = result.splitOrderIds.length;
+      toast.success(
+        `Split into ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}. Opening ticket 1 of ${ticketCount}.`,
+      );
+      navigate(`/payment/${result.splitOrderIds[0]}`, {
+        state: {
+          splitTickets: result.splitOrderIds,
+          splitIndex: 0,
+        },
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to split order');
-      return;
-    }
-
-    if (request.localOnly) {
-      // Nothing is persisted for a purely local cart - do not pretend success.
-      toast.warning('Sync this order with the server before splitting it.');
-      return;
-    }
-    setConfirming(true);
-    try {
-      await orderSplitClient.splitOrder(request.payload);
-      toast.success(`Split into ${seats} ticket${seats === 1 ? '' : 's'}`);
-      navigate(-1);
-    } catch {
-      toast.error('Failed to split order');
+      if (error instanceof UnresolvedPriceError) {
+        setUnresolvedPriceIds(error.ids);
+        const failing = findFailingCartItems(items, error.ids);
+        const names = formatFailingItemNames(failing);
+        toast.error(
+          names
+            ? `Item price could not be resolved: ${names}`
+            : 'Item price could not be resolved.',
+        );
+      } else {
+        toast.error(error instanceof Error ? error.message : 'Failed to split order');
+      }
     } finally {
       setConfirming(false);
     }
@@ -104,6 +219,36 @@ const SplitBillScreen: React.FC = () => {
   return (
     <ScreenLayout title="Split Payment" subtitle={`Order #${orderId ?? 'current'}`}>
       <div className="p-5 space-y-5 max-w-5xl">
+        {unresolvedCartItems.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2.5"
+          >
+            <p className="text-sm font-semibold text-amber-200">
+              Item price could not be resolved
+            </p>
+            <p className="text-xs text-pos-muted">
+              The server could not price the following{' '}
+              {unresolvedCartItems.length === 1 ? 'item' : 'items'} for this business:
+            </p>
+            <ul className="list-disc pl-5 text-xs text-pos-text space-y-0.5">
+              {unresolvedCartItems.map((item) => (
+                <li key={item.lineId}>
+                  {item.quantity}× {item.name}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={handleRemoveUnresolvedItems}
+              className="py-2 px-4 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors"
+            >
+              {unresolvedCartItems.length === 1
+                ? 'Remove item from cart'
+                : `Remove ${unresolvedCartItems.length} items from cart`}
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {(['seat', 'amount', 'items'] as SplitMode[]).map((m) => (
             <button

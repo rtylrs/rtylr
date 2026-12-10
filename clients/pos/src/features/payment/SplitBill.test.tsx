@@ -8,20 +8,42 @@
  * the mode ships.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const splitOrder = vi.hoisted(() => vi.fn());
+const createOrder = vi.hoisted(() => vi.fn());
+const getOrderDetail = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
+const routeParams = vi.hoisted(() => ({ orderId: '42' as string | undefined }));
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+const cartState = vi.hoisted(() => ({
+  items: [] as Array<Record<string, unknown>>,
+  total: () => 25,
+  serverOrderId: 42 as number | null,
+  setServerOrderId: vi.fn(),
+  clearCart: vi.fn(),
+  newOrder: vi.fn(),
+  removeItem: vi.fn(),
+  customerId: null as number | null,
+  customerName: null as string | null,
+  orderType: 'dine_in',
+  tableId: null as number | null,
+  notes: '',
+  kitchenNotes: '',
+}));
 let currentLanguage = 'en';
 
 vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => ({ splitOrder }),
+  createOneKitClient: (client: { name?: string }) =>
+    client.name === 'OrderServiceClient'
+      ? { createOrder, getOrderDetail }
+      : { splitOrder },
 }));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigate,
-  useParams: () => ({ orderId: '42' }),
+  useParams: () => routeParams,
 }));
 
 vi.mock('react-i18next', () => ({
@@ -31,7 +53,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  toast: toastMock,
 }));
 
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -39,8 +61,29 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 
 vi.mock('../../shared/stores/cartStore', () => ({
-  useCartStore: (selector: (state: unknown) => unknown) =>
-    selector({ items: [], total: () => 25, serverOrderId: 42 }),
+  useCartStore: (selector: (state: unknown) => unknown) => selector(cartState),
+}));
+
+vi.mock('../../shared/stores/settingsStore', () => ({
+  useSettingsStore: (selector: (state: unknown) => unknown) =>
+    selector({ features: { tables: true } }),
+}));
+
+vi.mock('../../shared/stores/terminalContextStore', () => ({
+  useTerminalContextStore: (selector: (state: unknown) => unknown) =>
+    selector({ locationId: 7 }),
+}));
+
+vi.mock('../close-session/closeSessionWorkflow', () => ({
+  resolveOpenSessionId: vi.fn(() => Promise.resolve(9)),
+}));
+
+vi.mock('../orders/orderCompatWorkflow', () => ({
+  buildOrderCompatPayload: vi.fn(),
+  buildResumeOrderPayload: vi.fn(),
+  createOrderCompat: vi.fn(),
+  persistResumedOrder: vi.fn(),
+  requiresCompatOrder: () => false,
 }));
 
 import SplitBillScreen from './SplitBill';
@@ -118,5 +161,83 @@ describe('SplitBill amount mode', () => {
     const confirm = screen.getByText('Confirm Split') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(splitOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe('SplitBill new order confirm flow', () => {
+  beforeEach(() => {
+    currentLanguage = 'en';
+    routeParams.orderId = 'current';
+    cartState.serverOrderId = null;
+    cartState.items = [
+      {
+        id: 'local-1',
+        lineId: 'local-1',
+        productId: 101,
+        name: 'Espresso',
+        unitPrice: 4,
+        price: 4,
+        quantity: 1,
+        modifiers: [],
+        discountPct: 0,
+        discountAmount: 0,
+        taxRate: 0,
+        status: 'pending',
+      },
+      {
+        id: 'local-2',
+        lineId: 'local-2',
+        productId: 102,
+        name: 'Croissant',
+        unitPrice: 5,
+        price: 5,
+        quantity: 1,
+        modifiers: [],
+        discountPct: 0,
+        discountAmount: 0,
+        taxRate: 0,
+        status: 'pending',
+      },
+    ];
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    routeParams.orderId = '42';
+    cartState.serverOrderId = 42;
+    cartState.items = [];
+  });
+
+  it('saves a new order, splits it on the server, clears cart, and navigates to pay ticket 1', async () => {
+    createOrder.mockResolvedValue({ orderId: '300', orderNumber: 'ORD-300' });
+    getOrderDetail.mockResolvedValue({
+      order: {
+        id: '300',
+        items: [
+          { id: '901', menuItemId: '101', name: 'Espresso', quantity: 1 },
+          { id: '902', menuItemId: '102', name: 'Croissant', quantity: 1 },
+        ],
+      },
+    });
+    splitOrder.mockResolvedValue({ orderIds: ['501', '502'] });
+
+    render(<SplitBillScreen />);
+    const selects = screen.getAllByRole('combobox');
+    fireEvent.change(selects[1], { target: { value: '1' } });
+    fireEvent.click(screen.getByText('Confirm Split'));
+
+    await waitFor(() => {
+      expect(splitOrder).toHaveBeenCalledWith({
+        orderId: '300',
+        splits: [{ itemIds: ['901'] }, { itemIds: ['902'] }],
+      });
+    });
+
+    expect(createOrder).toHaveBeenCalledTimes(1);
+    expect(cartState.newOrder).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('/payment/501', {
+      state: { splitTickets: ['501', '502'], splitIndex: 0 },
+    });
   });
 });

@@ -98,6 +98,10 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	register(posordersv1.RegisterOrderServiceServer(
 		api.NewOrderAPI(m.service),
 		posordersv1.WithMux(mux),
+		posordersv1.WithErrorWriter(func(w http.ResponseWriter, r *http.Request, e *posordersv1.ServerError) {
+			status, _, message, _, violations, cause := e.Parts()
+			serverHttp.WriteContractError(w, r, status, message, violations, cause)
+		}),
 	), "POS order service")
 
 	register(posorderspaymentsv1.RegisterOrderPaymentServiceServer(

@@ -124,7 +124,7 @@ func (a *OrderAPI) CreateOrder(ctx context.Context, req *posordersv1.CreateOrder
 			return nil, orderAPIStatusError(http.StatusNotFound, "Table not found")
 		}
 		if errors.Is(err, domain.ErrPricedItemNotFound) {
-			return nil, orderAPIStatusError(http.StatusBadRequest, "Item price could not be resolved")
+			return nil, pricedItemResolutionError(err)
 		}
 		if errors.Is(err, domain.ErrDiscountNotAllowed) {
 			return nil, orderAPIStatusError(http.StatusForbidden, "You cannot apply discounts")
@@ -315,6 +315,25 @@ func orderAPIError(err error) error {
 
 func orderAPIStatusError(status int, message string) error {
 	return onekiterrors.New(status, message)
+}
+
+func pricedItemResolutionError(err error) error {
+	details := map[string]any{
+		"code": "unresolved_item_price",
+	}
+	var unresolved *domain.UnresolvedPricedItemsError
+	if errors.As(err, &unresolved) {
+		if len(unresolved.MenuItemIDs) > 0 {
+			details["failing_menu_item_ids"] = unresolved.MenuItemIDs
+		}
+		if len(unresolved.ComboIDs) > 0 {
+			details["failing_combo_ids"] = unresolved.ComboIDs
+		}
+		if len(unresolved.ModifierIDs) > 0 {
+			details["failing_modifier_ids"] = unresolved.ModifierIDs
+		}
+	}
+	return onekiterrors.NewWithDetails(http.StatusBadRequest, "Item price could not be resolved", details)
 }
 
 func validateOrderListDates(req *posordersv1.ListOrdersRequest) error {
