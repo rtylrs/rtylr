@@ -352,7 +352,8 @@ func (r *Repository) MarkOrderPaidByPaddleTx(ctx context.Context, txID string) (
 	res, err := tx.ExecContext(ctx, `
 		UPDATE pos_orders
 		SET status = 'paid', payment_status = 'paid', paid_at = NOW()
-		WHERE paddle_transaction_id = ? AND payment_status <> 'paid'`, txID)
+		WHERE id = ? AND business_id = ? AND paddle_transaction_id = ? AND payment_status <> 'paid'`,
+		orderID, businessID, txID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to mark order paid by paddle tx", logger.Error(err))
 		return 0, err
