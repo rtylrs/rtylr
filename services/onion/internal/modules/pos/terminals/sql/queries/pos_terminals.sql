@@ -6,7 +6,7 @@ FROM pos_terminals WHERE business_id = ? ORDER BY name;
 INSERT INTO pos_terminals (business_id, branch_id, name, device_id, is_active)
 VALUES (?, ?, ?, ?, TRUE);
 
--- name: UpdateTerminal :exec
+-- name: UpdateTerminal :execresult
 UPDATE pos_terminals SET branch_id = ?, name = ?, device_id = ?, is_active = ?
 WHERE id = ? AND business_id = ?;
 

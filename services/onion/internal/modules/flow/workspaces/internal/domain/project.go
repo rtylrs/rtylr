@@ -123,12 +123,14 @@ type TransferProjectOwnershipInput struct {
 	ProjectID  int64
 	NewOwnerID int64
 	CallerID   int64
+	BusinessID int64
 }
 
 type MoveProjectInput struct {
 	ProjectID   int64
 	WorkspaceID int64
 	CallerID    int64
+	BusinessID  int64
 }
 
 // FlowProfile is a business member's in-app profile: identity plus the projects

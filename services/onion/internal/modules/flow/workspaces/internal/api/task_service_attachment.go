@@ -89,7 +89,7 @@ func (a *TaskAPI) DeleteTimeLog(ctx context.Context, req *flowtaskv1.DeleteTimeL
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		// Same shape as DeleteComment: a log written by someone else is a
 		// permission answer from the row-scoped delete, not an outage.
 		if errors.Is(err, domain.ErrUnauthorized) {

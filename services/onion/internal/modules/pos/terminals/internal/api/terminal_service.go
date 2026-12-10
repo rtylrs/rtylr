@@ -101,6 +101,9 @@ func (a *TerminalAPI) UpdateTerminal(ctx context.Context, req *posterminalv1.Upd
 		DeviceID:   &deviceID,
 		IsActive:   body.GetIsActive(),
 	}); updateErr != nil {
+		if errors.Is(updateErr, domain.ErrTerminalNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Terminal not found")
+		}
 		if errors.Is(updateErr, domain.ErrLocationNotFound) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
 		}

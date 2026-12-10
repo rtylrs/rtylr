@@ -87,7 +87,7 @@ func (r *Repository) Update(ctx context.Context, input domain.TerminalUpdateInpu
 			return domain.ErrLocationNotFound
 		}
 	}
-	err := r.queries.UpdateTerminal(ctx, sqlc.UpdateTerminalParams{
+	res, err := r.queries.UpdateTerminal(ctx, sqlc.UpdateTerminalParams{
 		BranchID:   input.BranchID,
 		Name:       input.Name,
 		DeviceID:   nullStringPtr(input.DeviceID),
@@ -98,6 +98,19 @@ func (r *Repository) Update(ctx context.Context, input domain.TerminalUpdateInpu
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to update terminal", logger.Error(err))
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var exists bool
+		if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pos_terminals WHERE id = ? AND business_id = ?)`, input.ID, input.BusinessID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrTerminalNotFound
+		}
 	}
 	return nil
 }

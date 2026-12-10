@@ -232,8 +232,8 @@ func (s *Service) CreateTimeLog(ctx context.Context, input domain.TimeLogInput) 
 	return id, nil
 }
 
-func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, taskID int64) error {
-	if err := s.repo.DeleteTimeLog(ctx, id, userID); err != nil {
+func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, businessID, taskID int64) error {
+	if err := s.repo.DeleteTimeLog(ctx, id, userID, businessID); err != nil {
 		return err
 	}
 	if recalcErr := s.repo.RecalcActualHours(ctx, taskID, userID); recalcErr != nil {
@@ -243,12 +243,12 @@ func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, taskID int64) e
 }
 
 // DeleteTimeLogFlat deletes a time log by ID, looking up the task_id automatically.
-func (s *Service) DeleteTimeLogFlat(ctx context.Context, id, userID int64) error {
+func (s *Service) DeleteTimeLogFlat(ctx context.Context, id, userID, businessID int64) error {
 	taskID, err := s.repo.GetTimeLogTaskID(ctx, id)
 	if err != nil {
 		return err
 	}
-	return s.DeleteTimeLog(ctx, id, userID, taskID)
+	return s.DeleteTimeLog(ctx, id, userID, businessID, taskID)
 }
 
 // ─────────────────────────────────────────────

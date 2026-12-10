@@ -111,7 +111,7 @@ func (a *TaskAPIV2) DeleteTimeLog(ctx context.Context, req *flowtaskv2.DeleteTim
 	if roleErr := a.Service.RequireTimeLogRole(ctx, req.GetId(), caller.UserID, businessID, domain.FlowRoleAdmin); roleErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), caller.UserID); err != nil {
+	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), caller.UserID, businessID); err != nil {
 		// Same shape as DeleteComment: a log written by someone else is a
 		// permission answer from the row-scoped delete, not an outage.
 		if errors.Is(err, domain.ErrUnauthorized) {

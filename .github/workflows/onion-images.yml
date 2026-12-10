@@ -17,6 +17,19 @@ permissions:
   contents: read
 
 jobs:
+  tenant-query-check:
+    name: Tenant query check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check tenant query scoping
+        run: |
+          set -euo pipefail
+          python3 services/onion/scripts/check_tenant_queries.py
+          python3 -m unittest discover -s services/onion/scripts -p "test_check_tenant_queries.py"
+
   build:
     name: Build ${{ matrix.name }}
     runs-on: ubuntu-24.04

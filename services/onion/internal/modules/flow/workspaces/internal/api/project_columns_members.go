@@ -325,15 +325,16 @@ func (a *ProjectAPI) InviteProjectMember(ctx context.Context, req *flowprojectv1
 }
 
 func (a *ProjectAPI) TransferProjectOwnership(ctx context.Context, req *flowprojectv1.TransferProjectOwnershipRequest) (*flowprojectv1.TransferProjectOwnershipResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := a.Service.TransferProjectOwnership(ctx, domain.TransferProjectOwnershipInput{
 		ProjectID:  req.GetProjectId(),
 		NewOwnerID: req.GetNewOwnerId(),
 		CallerID:   authUser.UserID,
+		BusinessID: businessID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to transfer ownership")
 	}
@@ -341,9 +342,9 @@ func (a *ProjectAPI) TransferProjectOwnership(ctx context.Context, req *flowproj
 }
 
 func (a *ProjectAPI) MoveProject(ctx context.Context, req *flowprojectv1.MoveProjectRequest) (*flowprojectv1.MoveProjectResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, req.GetWorkspaceId()) {
 		return nil, onekiterrors.PermissionDenied()
@@ -353,6 +354,7 @@ func (a *ProjectAPI) MoveProject(ctx context.Context, req *flowprojectv1.MovePro
 		ProjectID:   req.GetProjectId(),
 		WorkspaceID: req.GetWorkspaceId(),
 		CallerID:    authUser.UserID,
+		BusinessID:  businessID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to move project")
 	}

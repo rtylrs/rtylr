@@ -375,7 +375,7 @@ type repository interface {
 	GetTaskHierarchyNode(ctx context.Context, taskID, businessID int64) (domain.HierarchyNode, bool, error)
 	ListEpicRollups(ctx context.Context, projectID, businessID int64) ([]domain.EpicRollup, error)
 	SetTaskParent(ctx context.Context, taskID, businessID int64, parentID *int64, decide func(child domain.HierarchyNode, parent *domain.HierarchyNode) (domain.TaskPlacement, error)) error
-	DeleteTimeLog(ctx context.Context, id, userID int64) error
+	DeleteTimeLog(ctx context.Context, id, userID, businessID int64) error
 	DeleteView(ctx context.Context, id, actorID, businessID int64) error
 	DeleteWorkDayLine(ctx context.Context, id, businessID int64) (bool, error)
 	DeleteWorkType(ctx context.Context, id, businessID int64) (bool, error)
@@ -480,7 +480,7 @@ type repository interface {
 	RemoveProjectMember(ctx context.Context, input domain.RemoveProjectMemberInput) error
 	RemoveTaskDependency(ctx context.Context, input domain.RemoveTaskDependencyInput) error
 	RemoveWorkspaceMember(ctx context.Context, input domain.RemoveWorkspaceMemberInput) error
-	RenameProject(ctx context.Context, projectID, ownerID, workspaceID int64, name string) error
+	RenameProject(ctx context.Context, projectID, ownerID, workspaceID, businessID int64, name string) error
 	ReorderStatuses(ctx context.Context, businessID, projectID int64, ids []int64) ([]domain.Status, error)
 	RestoreProjectV2(ctx context.Context, id, businessID int64) error
 	SearchTasks(ctx context.Context, workspaceID int64, q string, limit, offset int64) ([]domain.Task, int64, error)

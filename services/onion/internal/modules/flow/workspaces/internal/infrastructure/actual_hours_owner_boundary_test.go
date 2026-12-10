@@ -45,7 +45,7 @@ func TestActualHoursCombinesFlowAndHRTimeThroughTheOwnerPort(t *testing.T) {
 		t.Fatalf("create Flow time log: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID); err != nil {
+		if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID, testutil.BusinessID); err != nil {
 			t.Errorf("delete Flow time log fixture: %v", err)
 		}
 	})
