@@ -35,6 +35,23 @@ var (
 	ErrOrderStatusRequiresWorkflow = errors.New("order status must be changed through its dedicated flow")
 )
 
+// UnresolvedPricedItemsError wraps ErrPricedItemNotFound with the caller-supplied
+// menu item, combo, and modifier IDs whose price could not be resolved for the
+// active business. It never reveals whether an ID belongs to another business.
+type UnresolvedPricedItemsError struct {
+	MenuItemIDs []int64
+	ComboIDs    []int64
+	ModifierIDs []int64
+}
+
+func (e *UnresolvedPricedItemsError) Error() string {
+	return ErrPricedItemNotFound.Error()
+}
+
+func (e *UnresolvedPricedItemsError) Unwrap() error {
+	return ErrPricedItemNotFound
+}
+
 // ─── Location ────────────────────────────────────────────────────────────────
 
 type Location struct {
