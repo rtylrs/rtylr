@@ -63,12 +63,12 @@ WHERE project_id = ? AND user_id = ?;
 -- name: TransferProjectOwnership :exec
 UPDATE flow_projects
 SET owner_id = ?
-WHERE id = ? AND owner_id = ?;
+WHERE id = ? AND owner_id = ? AND business_id = ?;
 
 -- name: MoveProject :exec
 UPDATE flow_projects
 SET workspace_id = ?
-WHERE id = ? AND owner_id = ?;
+WHERE id = ? AND owner_id = ? AND business_id = ?;
 
 -- name: GetUserWorkspaceRole :one
 SELECT role

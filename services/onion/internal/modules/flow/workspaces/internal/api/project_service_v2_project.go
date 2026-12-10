@@ -198,15 +198,16 @@ func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowproject
 }
 
 func (a *ProjectAPIV2) TransferProjectOwnership(ctx context.Context, req *flowprojectv2.TransferProjectOwnershipRequest) (*flowprojectv2.TransferProjectOwnershipResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := a.Service.TransferProjectOwnership(ctx, domain.TransferProjectOwnershipInput{
 		ProjectID:  req.GetProjectId(),
 		NewOwnerID: req.GetNewOwnerId(),
 		CallerID:   authUser.UserID,
+		BusinessID: businessID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to transfer ownership")
 	}

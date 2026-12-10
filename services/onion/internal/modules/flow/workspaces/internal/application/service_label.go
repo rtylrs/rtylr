@@ -429,7 +429,7 @@ func (s *Service) EnsureMyTasksProject(
 
 	if existingID, existingName := s.repo.GetMyTasksProject(ctx, userID, workspaceID); existingID != 0 {
 		if existingName == "Inbox" {
-			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, "My Tasks"); renameErr != nil {
+			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, businessID, "My Tasks"); renameErr != nil {
 				logger.Ctx(ctx).Warn("migrate Inbox->My Tasks failed", logger.Error(renameErr))
 			} else {
 				invalidateWorkspacesScope(ctx, businessID)

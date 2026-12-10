@@ -407,8 +407,8 @@ func (r *Repository) GetTimeLogTaskID(ctx context.Context, id int64) (int64, err
 	return r.queries.GetTimeLogTaskID(ctx, id)
 }
 
-func (r *Repository) DeleteTimeLog(ctx context.Context, id, userID int64) error {
-	res, err := r.queries.DeleteTimeLog(ctx, sqlc.DeleteTimeLogParams{ID: id, UserID: userID})
+func (r *Repository) DeleteTimeLog(ctx context.Context, id, userID, businessID int64) error {
+	res, err := r.queries.DeleteTimeLog(ctx, sqlc.DeleteTimeLogParams{ID: id, UserID: userID, BusinessID: businessID})
 	if err != nil {
 		logger.Ctx(ctx).Error("DeleteTimeLog failed", logger.Error(err))
 		return err
