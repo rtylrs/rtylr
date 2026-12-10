@@ -74,7 +74,7 @@ func (r *Repository) Create(ctx context.Context, input domain.FloorInput) (int64
 }
 
 func (r *Repository) Update(ctx context.Context, input domain.FloorUpdateInput) error {
-	err := r.queries.UpdateFloor(ctx, sqlc.UpdateFloorParams{
+	res, err := r.queries.UpdateFloor(ctx, sqlc.UpdateFloorParams{
 		Name:       input.Name,
 		SortOrder:  sql.NullInt32{Int32: int32(input.SortOrder), Valid: true}, // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		ID:         input.ID,
@@ -83,6 +83,19 @@ func (r *Repository) Update(ctx context.Context, input domain.FloorUpdateInput) 
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to update floor", logger.Error(err))
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var exists bool
+		if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pos_floors WHERE id = ? AND business_id = ?)`, input.ID, input.BusinessID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrFloorNotFound
+		}
 	}
 	return nil
 }

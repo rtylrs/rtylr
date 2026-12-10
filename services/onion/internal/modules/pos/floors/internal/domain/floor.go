@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-var ErrLocationNotFound = errors.New("location not found")
+var (
+	ErrFloorNotFound    = errors.New("floor not found")
+	ErrLocationNotFound = errors.New("location not found")
+)
 
 type Floor struct {
 	ID         int64
