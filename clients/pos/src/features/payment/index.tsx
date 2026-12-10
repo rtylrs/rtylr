@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Banknote, CreditCard, Gift, Smartphone } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -41,6 +41,12 @@ import {
   requiresCompatOrder,
   persistResumedOrder,
 } from "../orders/orderCompatWorkflow";
+import {
+  findFailingCartItems,
+  formatFailingItemNames,
+  UnresolvedPriceError,
+  type UnresolvedPricedItemIds,
+} from "./unresolvedPriceError";
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
@@ -73,6 +79,7 @@ const Payment: React.FC = () => {
   const storedTip = useCartStore((s) => s.tipAmount);
   const clearCart = useCartStore((s) => s.clearCart);
   const newOrder = useCartStore((s) => s.newOrder);
+  const removeItem = useCartStore((s) => s.removeItem);
   const customerId = useCartStore((s) => s.customerId);
   const customerName = useCartStore((s) => s.customerName);
   const orderType = useCartStore((s) => s.orderType);
@@ -105,6 +112,12 @@ const Payment: React.FC = () => {
     active: boolean;
   } | null>(null);
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
+  const [unresolvedPriceIds, setUnresolvedPriceIds] =
+    useState<UnresolvedPricedItemIds | null>(null);
+  const unresolvedCartItems = useMemo(
+    () => (unresolvedPriceIds ? findFailingCartItems(items, unresolvedPriceIds) : []),
+    [items, unresolvedPriceIds],
+  );
   // `processing` only reaches the DOM on the next render, so a second tap in
   // the same tick still reaches handleCharge. Without this synchronous claim a
   // double-tap starts two checkouts, and two checkouts are two sales.
@@ -199,6 +212,7 @@ const Payment: React.FC = () => {
     if (chargeInFlight.current) return;
     chargeInFlight.current = true;
     setProcessing(true);
+    setUnresolvedPriceIds(null);
     try {
       const order = buildCheckoutOrder({
         id: localOrderRef,
@@ -384,15 +398,40 @@ const Payment: React.FC = () => {
 
       navigate("/receipt");
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Payment failed. Please try again.",
-      );
+      if (error instanceof UnresolvedPriceError) {
+        setUnresolvedPriceIds(error.ids);
+        const failing = findFailingCartItems(items, error.ids);
+        const names = formatFailingItemNames(failing);
+        toast.error(
+          names
+            ? `Item price could not be resolved: ${names}`
+            : "Item price could not be resolved.",
+        );
+      } else {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Payment failed. Please try again.",
+        );
+      }
     } finally {
       setProcessing(false);
       chargeInFlight.current = false;
     }
+  };
+
+  const handleRemoveUnresolvedItems = (): void => {
+    if (unresolvedCartItems.length === 0) return;
+    const removedNames = formatFailingItemNames(unresolvedCartItems);
+    for (const item of unresolvedCartItems) {
+      removeItem(item.lineId);
+    }
+    setUnresolvedPriceIds(null);
+    toast.success(
+      removedNames
+        ? `Removed from cart: ${removedNames}`
+        : "Removed unavailable items from cart.",
+    );
   };
 
   useEffect(() => {
@@ -451,6 +490,37 @@ const Payment: React.FC = () => {
           </div>
 
           {/* Summary */}
+          {unresolvedCartItems.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5"
+            >
+              <p className="text-sm font-semibold text-amber-200">
+                Item price could not be resolved
+              </p>
+              <p className="text-xs text-pos-muted">
+                The server could not price the following{" "}
+                {unresolvedCartItems.length === 1 ? "item" : "items"} for this
+                business:
+              </p>
+              <ul className="list-disc pl-5 text-xs text-pos-text space-y-0.5">
+                {unresolvedCartItems.map((item) => (
+                  <li key={item.lineId}>
+                    {item.quantity}× {item.name}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={handleRemoveUnresolvedItems}
+                className="w-full py-2 px-3 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors"
+              >
+                {unresolvedCartItems.length === 1
+                  ? "Remove item from cart"
+                  : `Remove ${unresolvedCartItems.length} items from cart`}
+              </button>
+            </div>
+          )}
           <div className="space-y-2 text-sm">
             {items.map((item) => (
               <div
