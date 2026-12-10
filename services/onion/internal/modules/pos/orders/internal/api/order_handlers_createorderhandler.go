@@ -64,7 +64,7 @@ func (h *CreateOrderHandler) Serve(ctx context.Context, req *CreateOrderRequest)
 			return CreateOrderResponse{}, onekiterrors.New(http.StatusNotFound, "Table not found")
 		}
 		if errors.Is(err, domain.ErrPricedItemNotFound) {
-			return CreateOrderResponse{}, onekiterrors.New(http.StatusBadRequest, "Item price could not be resolved")
+			return CreateOrderResponse{}, pricedItemResolutionError(err)
 		}
 		if errors.Is(err, domain.ErrDiscountNotAllowed) {
 			return CreateOrderResponse{}, onekiterrors.New(http.StatusForbidden, "You cannot apply discounts")

@@ -239,7 +239,7 @@ func mapOrderCompatError(err error) error {
 	case errors.Is(err, domain.ErrOrderNotEditable):
 		return onekiterrors.New(http.StatusConflict, "Order cannot be edited in its current status")
 	case errors.Is(err, domain.ErrPricedItemNotFound):
-		return onekiterrors.New(http.StatusBadRequest, "Item price could not be resolved")
+		return pricedItemResolutionError(err)
 	case errors.Is(err, domain.ErrDiscountNotAllowed):
 		return onekiterrors.New(http.StatusForbidden, "You cannot apply discounts")
 	case errors.Is(err, domain.ErrDiscountExceedsLimit):
