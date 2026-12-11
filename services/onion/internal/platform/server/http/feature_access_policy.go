@@ -185,6 +185,9 @@ func financeFeaturePermission(method, path string) (string, bool) {
 		}
 		return "finance:bank_feeds:manage", true
 	case strings.HasPrefix(path, "/finance/reconciliation"):
+		if method == http.MethodGet {
+			return "finance:reconciliation:view", true
+		}
 		return "finance:reconciliation:manage", true
 	case strings.HasPrefix(path, "/finance/report"), strings.HasPrefix(path, "/finance/dashboard"):
 		if strings.HasSuffix(path, "/export") {

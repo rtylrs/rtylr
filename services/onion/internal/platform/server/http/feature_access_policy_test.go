@@ -32,6 +32,8 @@ func TestFinanceAndCRMFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 		{http.MethodGet, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:view"},
 		{http.MethodPut, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:create"},
 		{http.MethodPut, "/finance/invoices/9", authorization.AppFinance, "finance:invoices:create"},
+		{http.MethodGet, "/finance/reconciliation/v1/reconciliation", authorization.AppFinance, "finance:reconciliation:view"},
+		{http.MethodPost, "/finance/reconciliation/v1/reconciliation/match", authorization.AppFinance, "finance:reconciliation:manage"},
 		{http.MethodGet, "/crm/dashboard", authorization.AppCRM, "crm:customers:view"},
 		{http.MethodDelete, "/crm/campaign/v1/campaigns/9", authorization.AppCRM, "crm:campaigns:manage"},
 		{http.MethodPut, "/crm/campaigns/9/status", authorization.AppCRM, "crm:campaigns:manage"},

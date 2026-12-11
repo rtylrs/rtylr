@@ -22,6 +22,7 @@ shared/zz_authorization.sql	internal/modules/organization/sql/schema/shared/zz_a
 shared/zz_authorization_cleanup.sql	internal/modules/organization/sql/schema/shared/zz_authorization_cleanup.sql
 shared/zz_authorization_email_verification.sql	internal/modules/organization/sql/schema/shared/zz_authorization_email_verification.sql
 shared/zz_authorization_finance_bills.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_bills.sql
+shared/zz_authorization_finance_reconciliation.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_reconciliation.sql
 shared/zz_authorization_hr_manager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_manager.sql
 shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/schema/shared/zz_authorization_insights_settings.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
