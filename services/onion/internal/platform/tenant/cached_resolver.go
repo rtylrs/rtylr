@@ -17,6 +17,9 @@ type cachedScopeResolver struct {
 // lookups for ttl so hot API requests do not repeat identical MySQL checks.
 // Negative/error results and default-business (businessID == 0) lookups are
 // never cached so revocations and failures remain fail-closed.
+// Entries live in Redis only. Invalidation clears Redis and the invalidating
+// pod's memory, so a per-pod copy would let a removed member keep resolving
+// on other pods.
 func NewCachedScopeResolver(inner ScopeResolver, ttl time.Duration) ScopeResolver {
 	if inner == nil || ttl <= 0 {
 		return inner
@@ -31,7 +34,7 @@ func (r *cachedScopeResolver) ActiveBusinessOwner(ctx context.Context, businessI
 
 	key := cacheKeys.BusinessActiveOwner(businessID)
 	cache := cacher.Of[int64]()
-	if ownerID, ok := cache.Get(ctx, key); ok && ownerID > 0 {
+	if ownerID, ok := cache.Get(ctx, key, cacher.RemoteOnly()); ok && ownerID > 0 {
 		return ownerID, nil
 	}
 
@@ -40,7 +43,7 @@ func (r *cachedScopeResolver) ActiveBusinessOwner(ctx context.Context, businessI
 		return ownerID, err
 	}
 
-	cache.Put(ctx, key, ownerID, cacher.WithExpiry(ctx, r.ttl))
+	cache.Put(ctx, key, ownerID, cacher.RemoteOnly(), cacher.WithExpiry(ctx, r.ttl))
 	return ownerID, nil
 }
 
@@ -51,7 +54,7 @@ func (r *cachedScopeResolver) UserBusiness(ctx context.Context, businessID, user
 
 	key := cacheKeys.UserBusinessScope(userID, businessID)
 	cache := cacher.Of[int64]()
-	if resolved, ok := cache.Get(ctx, key); ok && resolved > 0 {
+	if resolved, ok := cache.Get(ctx, key, cacher.RemoteOnly()); ok && resolved > 0 {
 		return resolved, nil
 	}
 
@@ -60,6 +63,6 @@ func (r *cachedScopeResolver) UserBusiness(ctx context.Context, businessID, user
 		return resolved, err
 	}
 
-	cache.Put(ctx, key, resolved, cacher.WithExpiry(ctx, r.ttl))
+	cache.Put(ctx, key, resolved, cacher.RemoteOnly(), cacher.WithExpiry(ctx, r.ttl))
 	return resolved, nil
 }
