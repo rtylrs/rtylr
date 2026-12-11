@@ -183,12 +183,12 @@ func TestAdjustInventory_DecreasesStock(t *testing.T) {
 	ctx := context.Background()
 
 	// Burger (5201) has stock=50; decrease by 5
-	if err := repo.AdjustInventory(ctx, testutil.OwnerID, 5201, -5, domain.InventoryTypeAdjustment, "test decrease"); err != nil {
+	if err := repo.AdjustInventory(ctx, testutil.OwnerID, domain.InventoryAdjustInput{ProductID: 5201, WarehouseID: 1, Change: -5, Type: domain.InventoryTypeAdjustment, Notes: "test decrease"}); err != nil {
 		t.Fatalf("AdjustInventory decrease: %v", err)
 	}
 	// Restore
 	t.Cleanup(func() {
-		_ = repo.AdjustInventory(ctx, testutil.OwnerID, 5201, 5, domain.InventoryTypeAdjustment, "restore after test decrease")
+		_ = repo.AdjustInventory(ctx, testutil.OwnerID, domain.InventoryAdjustInput{ProductID: 5201, WarehouseID: 1, Change: 5, Type: domain.InventoryTypeAdjustment, Notes: "restore after test decrease"})
 	})
 }
 
@@ -198,12 +198,12 @@ func TestAdjustInventory_IncreasesStock(t *testing.T) {
 	ctx := context.Background()
 
 	// Burger (5201) has stock=50; increase by 10
-	if err := repo.AdjustInventory(ctx, testutil.OwnerID, 5201, 10, domain.InventoryTypePurchase, "test increase"); err != nil {
+	if err := repo.AdjustInventory(ctx, testutil.OwnerID, domain.InventoryAdjustInput{ProductID: 5201, WarehouseID: 1, Change: 10, Type: domain.InventoryTypePurchase, Notes: "test increase"}); err != nil {
 		t.Fatalf("AdjustInventory increase: %v", err)
 	}
 	// Restore
 	t.Cleanup(func() {
-		_ = repo.AdjustInventory(ctx, testutil.OwnerID, 5201, -10, domain.InventoryTypeAdjustment, "restore after test increase")
+		_ = repo.AdjustInventory(ctx, testutil.OwnerID, domain.InventoryAdjustInput{ProductID: 5201, WarehouseID: 1, Change: -10, Type: domain.InventoryTypeAdjustment, Notes: "restore after test increase"})
 	})
 }
 
@@ -213,7 +213,7 @@ func TestAdjustInventory_ZeroChange_NoError(t *testing.T) {
 	ctx := context.Background()
 
 	// A zero change should not error (no-op transaction)
-	err := repo.AdjustInventory(ctx, testutil.OwnerID, 5201, 0, domain.InventoryTypeAdjustment, "zero change")
+	err := repo.AdjustInventory(ctx, testutil.OwnerID, domain.InventoryAdjustInput{ProductID: 5201, WarehouseID: 1, Change: 0, Type: domain.InventoryTypeAdjustment, Notes: "zero change"})
 	if err != nil {
 		t.Fatalf("AdjustInventory(change=0): unexpected error: %v", err)
 	}

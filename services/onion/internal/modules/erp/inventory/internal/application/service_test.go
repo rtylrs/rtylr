@@ -20,7 +20,11 @@ type mockRepo struct {
 	}
 }
 
-func (m *mockRepo) AdjustInventory(_ context.Context, _, _ int64, _ float64, _ domain.InventoryTransactionType, _ string) error {
+func (m *mockRepo) ListStockLevels(_ context.Context, _ int64, _ []int64) ([]domain.StockLevel, error) {
+	return nil, nil
+}
+
+func (m *mockRepo) AdjustInventory(_ context.Context, _ int64, _ domain.InventoryAdjustInput) error {
 	return m.adjustErr
 }
 
