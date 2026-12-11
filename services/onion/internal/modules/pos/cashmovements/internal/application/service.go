@@ -54,12 +54,15 @@ func (s *Service) CashDrop(ctx context.Context, input domain.CreateCashMovementI
 	return s.create(ctx, input, "drop")
 }
 
+// CashPickup records a paid out. Every client that ever called it did so from
+// the paid-out button, so it is stored as cash_out.
 func (s *Service) CashPickup(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	return s.create(ctx, input, "pickup")
+	return s.create(ctx, input, "cash_out")
 }
 
+// CashAdjust records a paid in, stored as cash_in for the same reason.
 func (s *Service) CashAdjust(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	return s.create(ctx, input, "adjustment")
+	return s.create(ctx, input, "cash_in")
 }
 
 type repository interface {
