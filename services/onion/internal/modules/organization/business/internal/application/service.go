@@ -212,6 +212,6 @@ func (s *Service) DeleteBusiness(ctx context.Context, businessID, ownerUserID in
 
 	cacher.Of[domain.BusinessProfile]().Delete(ctx, []string{cacheKeys.BusinessProfile(businessID)})
 	cacher.Of[[]domain.OwnedBusiness]().Delete(ctx, []string{cacheKeys.UserBusinesses(ownerUserID)})
-	cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(businessID), cacheKeys.BusinessUserPrefix(businessID))
+	cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(businessID), cacheKeys.BusinessUserPrefix(businessID), cacheKeys.MenuPrefix(businessID))
 	return nil
 }
