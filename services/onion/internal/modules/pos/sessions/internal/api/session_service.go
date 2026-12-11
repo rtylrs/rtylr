@@ -134,6 +134,37 @@ func (a *SessionAPI) CloseSession(ctx context.Context, req *possessionv1.CloseSe
 	return &possessionv1.CloseSessionResponse{Message: "Session closed successfully"}, nil
 }
 
+// GetSessionCash returns what a session's drawer should hold. The same
+// permission as closing, and a staff caller reads only their own session.
+func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSessionCashRequest) (*possessionv1.GetSessionCashResponse, error) {
+	businessID, err := requireSessionPermission(ctx, "pos:orders:create")
+	if err != nil {
+		return nil, err
+	}
+	device := authPkg.DeviceCtx(ctx)
+	// Drawer figures need a location, as cash movements do; owner and admin
+	// hold every location.
+	if !authPkg.HasAnyAppScope(device.User, authorization.AppPOS) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	cash, cashErr := a.Service.Cash(ctx, businessID, device.User.UserID, req.GetId())
+	if cashErr != nil {
+		if errors.Is(cashErr, domain.ErrSessionNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Session not found")
+		}
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load session cash")
+	}
+	return &possessionv1.GetSessionCashResponse{Cash: &possessionv1.SessionCash{
+		OpeningFloat: cash.OpeningFloat.Float64(),
+		CashSales:    cash.CashSales.Float64(),
+		CashRefunds:  cash.CashRefunds.Float64(),
+		Drops:        cash.Drops.Float64(),
+		PaidIns:      cash.PaidIns.Float64(),
+		PaidOuts:     cash.PaidOuts.Float64(),
+		ExpectedCash: cash.Expected().Float64(),
+	}}, nil
+}
+
 func requireSessionPermission(ctx context.Context, permission string) (int64, error) {
 	device := authPkg.DeviceCtx(ctx)
 	if device.User == nil || !authPkg.HasAppPermission(device.User, authorization.AppPOS, permission) {

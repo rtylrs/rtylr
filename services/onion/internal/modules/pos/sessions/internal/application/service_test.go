@@ -16,6 +16,8 @@ type mockRepo struct {
 	getErr   error
 	openErr  error
 	closeErr error
+	cash     domain.SessionCash
+	closed   domain.CloseSessionInput
 }
 
 func (m *mockRepo) List(_ context.Context, _ int64) ([]domain.Session, error) {
@@ -30,8 +32,13 @@ func (m *mockRepo) Open(_ context.Context, _ domain.OpenSessionInput) (int64, er
 	return m.openID, m.openErr
 }
 
-func (m *mockRepo) Close(_ context.Context, _ domain.CloseSessionInput) error {
+func (m *mockRepo) Close(_ context.Context, input domain.CloseSessionInput) error {
+	m.closed = input
 	return m.closeErr
+}
+
+func (m *mockRepo) SessionCash(context.Context, int64, int64) (domain.SessionCash, error) {
+	return m.cash, nil
 }
 
 func TestList_Delegates(t *testing.T) {
@@ -80,5 +87,30 @@ func TestGet_HappyPath(t *testing.T) {
 	got, _ := s.Get(context.Background(), 1, 7)
 	if got != want {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// Close stores the same expected figure the session cash read returns, so the
+// recorded variance is the one the cashier saw.
+func TestClose_StoresTheSessionExpectedCash(t *testing.T) {
+	repo := &mockRepo{cash: domain.SessionCash{OpeningFloat: 10000, CashSales: 2500, CashRefunds: 500}}
+	s := &Service{repo: repo}
+	if err := s.Close(context.Background(), domain.CloseSessionInput{ID: 7, OwnerID: 1, BusinessID: 1, ClosingFloat: 120}); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := repo.closed.ExpectedCash.String(); got != "120.00" {
+		t.Fatalf("stored expected cash = %s, want 120.00", got)
+	}
+}
+
+// A staff caller reads only the session they opened, as with closing.
+func TestCash_RefusesAnotherStaffMembersSession(t *testing.T) {
+	owner := int64(5)
+	s := &Service{repo: &mockRepo{sess: &domain.Session{ID: 7, StaffID: &owner}}}
+	if _, err := s.Cash(context.Background(), 1, 6, 7); err != domain.ErrSessionNotFound {
+		t.Fatalf("Cash for another staff member's session: err = %v, want ErrSessionNotFound", err)
+	}
+	if _, err := s.Cash(context.Background(), 1, 5, 7); err != nil {
+		t.Fatalf("Cash for own session: %v", err)
 	}
 }

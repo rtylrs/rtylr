@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import type { DaySummary } from '../../shared/types/pos';
-import { buildLocalDaySummary, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { buildLocalDaySummary, localDate, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { fetchSessionCash } from '../close-session/sessionCash';
 
 const daySummaryClient = createOneKitClient(DaySummaryServiceClient, 'pos');
 
@@ -21,13 +22,19 @@ export function useDaySummary(date?: string) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const requestDate = date?.trim() || new Date().toISOString().slice(0, 10);
+    const requestDate = date?.trim() || localDate();
     try {
-      const res = await daySummaryClient.daySummary({ date: requestDate });
+      // The session figure is best effort: without it the summary still loads
+      // and expected cash falls back to this device's own drawer, labelled so.
+      const [res, sessionCash] = await Promise.all([
+        daySummaryClient.daySummary({ date: requestDate }),
+        fetchSessionCash().catch(() => null),
+      ]);
       const mapped = normalizeDaySummaryResponse(res, {
         date: requestDate,
         openingFloat,
         movements,
+        sessionCash,
       });
       setSummary(mapped);
     } catch (e) {

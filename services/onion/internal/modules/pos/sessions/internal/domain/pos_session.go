@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"time"
+
+	"github.com/voxire/onion/internal/platform/money"
 )
 
 var (
@@ -40,4 +42,6 @@ type CloseSessionInput struct {
 	BusinessID   int64
 	StaffID      int64
 	ClosingFloat float64
+	// ExpectedCash is set by the service from SessionCash, never by callers.
+	ExpectedCash money.Amount
 }

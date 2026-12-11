@@ -141,7 +141,16 @@ export interface DaySummary {
   averageTicket: number;
   cashDrops: number;
   openingFloat: number;
+  /** Cash this register's drawer should hold. */
   closingCash: number;
+  /**
+   * 'server' when closingCash is the open session's own figure, the same one
+   * Close Session shows; 'device' when the server could not be reached and it
+   * was worked out from this device's own drawer movements.
+   */
+  expectedCashSource: 'server' | 'device';
+  /** Cash sales across every register for the day: business-wide, not this drawer. */
+  cashSalesAllRegisters: number;
 }
 
 /**

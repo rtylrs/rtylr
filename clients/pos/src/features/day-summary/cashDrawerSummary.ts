@@ -2,6 +2,7 @@ import type { DaySummaryResponse } from '@voxire/voxie/pos/day_summary/v1/types'
 import type { DaySummary } from '../../shared/types/pos';
 import type { CashMovement } from '../../shared/stores/cashDrawerStore';
 import { roundCents } from '../../shared/utils/orderCalc';
+import type { SessionCashFigures } from '../close-session/sessionCash';
 
 interface BuildLocalDaySummaryParams {
   date: string;
@@ -13,6 +14,8 @@ interface DaySummaryFallbacks {
   date: string;
   openingFloat: number;
   movements?: CashMovement[];
+  /** The open session's own cash from the server; null when unavailable. */
+  sessionCash?: SessionCashFigures | null;
 }
 
 interface DateMovementTotals {
@@ -24,8 +27,20 @@ interface DateMovementTotals {
   paidOut: number;
 }
 
+// The register's calendar day, not the UTC one: late in a Beirut evening the
+// UTC date is already tomorrow, or still yesterday just after midnight.
+export function localDate(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 export function filterMovementsForDate(movements: CashMovement[], date: string): CashMovement[] {
-  return movements.filter((movement) => typeof movement.at === 'string' && movement.at.slice(0, 10) === date);
+  return movements.filter((movement) => {
+    if (typeof movement.at !== 'string') return false;
+    const at = new Date(movement.at);
+    return !Number.isNaN(at.getTime()) && localDate(at) === date;
+  });
 }
 
 function summarizeDateMovements(movements: CashMovement[], date: string): DateMovementTotals {
@@ -76,15 +91,11 @@ export function normalizeDaySummaryResponse(
   const totalSales = response.totalSales ?? 0;
   const totalRefunds = response.totalRefunds ?? 0;
   const totalOrders = response.totalOrders ?? 0;
-  const cashSales = response.paymentBreakdown?.cash ?? 0;
+  // Business-wide: every register's cash sales for the day. It is shown on
+  // its own and never added to this drawer's expected cash.
+  const cashSalesAllRegisters = response.paymentBreakdown?.cash ?? 0;
   const dayMovements = summarizeDateMovements(fallbacks.movements ?? [], fallbacks.date);
-  const expectedCash = roundCents(
-    fallbacks.openingFloat +
-      cashSales +
-      dayMovements.paidIn -
-      dayMovements.cashDrops -
-      dayMovements.paidOut,
-  );
+  const session = fallbacks.sessionCash ?? null;
 
   return {
     date: fallbacks.date,
@@ -96,10 +107,26 @@ export function normalizeDaySummaryResponse(
     voids: 0,
     orderCount: totalOrders,
     averageTicket: totalOrders > 0 ? totalSales / totalOrders : 0,
-    cashDrops: dayMovements.cashDrops,
-    openingFloat: fallbacks.openingFloat,
-    closingCash: expectedCash,
+    cashDrops: session ? session.drops : dayMovements.cashDrops,
+    openingFloat: session ? session.openingFloat : fallbacks.openingFloat,
+    closingCash: session
+      ? session.expectedCash
+      : localExpectedCash(fallbacks.openingFloat, dayMovements),
+    expectedCashSource: session ? 'server' : 'device',
+    cashSalesAllRegisters,
   };
+}
+
+// This device's own drawer: its cash sales and refunds, never other registers'.
+function localExpectedCash(openingFloat: number, movements: DateMovementTotals): number {
+  return roundCents(
+    openingFloat +
+      movements.sales +
+      movements.paidIn -
+      movements.cashDrops -
+      movements.paidOut -
+      movements.refunds,
+  );
 }
 
 export function buildLocalDaySummary({
@@ -108,14 +135,6 @@ export function buildLocalDaySummary({
   movements,
 }: BuildLocalDaySummaryParams): DaySummary {
   const dayMovements = summarizeDateMovements(movements, date);
-  const expectedCash = roundCents(
-    openingFloat +
-      dayMovements.sales +
-      dayMovements.paidIn -
-      dayMovements.cashDrops -
-      dayMovements.paidOut -
-      dayMovements.refunds,
-  );
 
   return {
     date,
@@ -129,6 +148,8 @@ export function buildLocalDaySummary({
     averageTicket: dayMovements.saleCount > 0 ? dayMovements.sales / dayMovements.saleCount : 0,
     cashDrops: dayMovements.cashDrops,
     openingFloat,
-    closingCash: expectedCash,
+    closingCash: localExpectedCash(openingFloat, dayMovements),
+    expectedCashSource: 'device',
+    cashSalesAllRegisters: dayMovements.sales,
   };
 }
