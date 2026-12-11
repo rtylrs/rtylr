@@ -128,6 +128,7 @@ pos/schema.sql	internal/modules/pos/sql/schema/pos/schema.sql
 pos/v2_schema.sql	internal/modules/pos/sql/schema/pos/v2_schema.sql
 pos/v3_paddle_schema.sql	internal/modules/pos/sql/schema/pos/v3_paddle_schema.sql
 pos/zz_pos_manager_pins_hash.sql	internal/modules/pos/sql/schema/pos/zz_pos_manager_pins_hash.sql
+pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_entries.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql
 hub/hub_menu_banners.sql	internal/modules/hub_menu/sql/schema/hub/hub_menu_banners.sql

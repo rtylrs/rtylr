@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS `pos_audit_log` (
   KEY `idx_audit_action` (`action`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Each row is one Register entry: any money or goods event at the till. Columns
+-- added after the table first shipped are brought to existing databases by
+-- zz_pos_register_entries.sql.
 CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `business_id` bigint NOT NULL,
@@ -69,14 +72,51 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `terminal_id` bigint DEFAULT NULL,
   `session_id` bigint NOT NULL,
   `employee_id` bigint NOT NULL,
-  `type` enum('drop','pickup','adjustment','float','tip_out','cash_in','cash_out') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
+  `recorded_by_user_id` bigint DEFAULT NULL,
+  `pos_user_id` bigint DEFAULT NULL,
+  `client_entry_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `exchange_rate` decimal(24,10) DEFAULT NULL,
+  `base_amount` decimal(18,2) DEFAULT NULL,
+  `base_currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `payment_method` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'cash',
+  `category_id` bigint DEFAULT NULL,
+  `supplier_id` bigint DEFAULT NULL,
+  `customer_id` bigint DEFAULT NULL,
+  `related_user_id` bigint DEFAULT NULL,
+  `reference_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `receipt_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `reason` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `attachment_url` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `review_status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
+  `reviewed_by` bigint DEFAULT NULL,
+  `reviewed_at` timestamp NULL DEFAULT NULL,
   `approved_by` bigint DEFAULT NULL,
+  `occurred_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
   KEY `idx_cash_session` (`session_id`),
-  KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`)
+  KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
+  KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Records a Register entry created elsewhere (a Finance expense, a journal entry,
+-- a stock movement), so the entry and everything it caused can be found from
+-- either side.
+CREATE TABLE IF NOT EXISTS `pos_register_entry_links` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `business_id` bigint NOT NULL,
+  `entry_id` bigint NOT NULL,
+  `kind` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `record_id` bigint NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pos_register_entry_links` (`business_id`,`entry_id`,`kind`,`record_id`),
+  KEY `idx_pos_register_entry_links_record` (`business_id`,`kind`,`record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_loyalty_config` (
