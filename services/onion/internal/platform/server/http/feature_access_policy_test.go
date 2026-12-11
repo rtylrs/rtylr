@@ -93,6 +93,15 @@ func TestPOSTerminalsSeparateReadAndManagePermissions(t *testing.T) {
 	}
 }
 
+// A session's expected cash is drawer data: reading it needs cash view, which
+// every cashier holds, on top of the session handler's own check.
+func TestPOSSessionCashNeedsCashView(t *testing.T) {
+	app, permission, ok := featurePermissionForRequest(http.MethodGet, "/pos/session/v1/sessions/7/cash")
+	if !ok || app != authorization.AppPOS || permission != "pos:cash:view" {
+		t.Fatalf("mapping = %s:%s,%t, want pos:pos:cash:view,true", app, permission, ok)
+	}
+}
+
 func TestInsightsSettingsSeparateReadAndWritePermissions(t *testing.T) {
 	for _, request := range []struct {
 		method     string
