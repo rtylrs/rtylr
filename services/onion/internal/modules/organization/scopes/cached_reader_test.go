@@ -1,4 +1,4 @@
-package tenant
+package scopes
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func TestCachedScopeResolverKeepsNoPerPodCopy(t *testing.T) {
 	}
 
 	stub := &countingScopeResolver{ownerID: 11, businessID: 77}
-	cached := NewCachedScopeResolver(stub, time.Minute)
+	cached := NewCachedReader(stub, time.Minute)
 	t.Cleanup(func() {
 		cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(77), cacheKeys.BusinessUserPrefix(77))
 	})
@@ -87,7 +87,7 @@ func TestCachedScopeResolverNeverCachesErrorsOrDefaultBusiness(t *testing.T) {
 	}
 
 	stub := &countingScopeResolver{ownerErr: errors.New("db error"), businessID: 77}
-	cached := NewCachedScopeResolver(stub, time.Minute)
+	cached := NewCachedReader(stub, time.Minute)
 
 	if _, err := cached.ActiveBusinessOwner(ctx, 88); err == nil {
 		t.Fatal("expected first ActiveBusinessOwner error")
