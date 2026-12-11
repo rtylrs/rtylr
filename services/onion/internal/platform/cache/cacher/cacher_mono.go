@@ -7,8 +7,6 @@ import (
 	"github.com/voxire/onion/internal/platform/utils/maputils"
 )
 
-var asyncRedisWriteSem = make(chan struct{}, 32)
-
 // Put sets or updates a key-value pair in cache.
 func (c Cache[M]) Put(ctx context.Context, key string, val M, options ...ClientOption) {
 	c.PutMulti(ctx, map[string]M{key: val}, options...)
@@ -40,27 +38,15 @@ func (c Cache[M]) PutMulti(ctx context.Context, keyVals map[string]M, options ..
 	shouldMemory := !configuration.remoteOnly
 	shouldRemote := !configuration.memoryOnly
 
-	if shouldMemory {
-		GetInMemoryCache(ctx).PutMulti(ctx, marshalledKeyVals, configuration.expiry)
+	// Redis is written in line, before the local copy. A background write
+	// could land after an invalidation and put stale access state back for
+	// every pod, and a full queue would drop the write without a trace.
+	if shouldRemote {
+		getRedisCache().PutMulti(ctx, marshalledKeyVals, configuration.expiry)
 	}
 
-	if shouldRemote {
-		if shouldMemory {
-			// Local cache is already warm; write to Redis asynchronously so WAN
-			// latency never stalls the HTTP response.
-			select {
-			case asyncRedisWriteSem <- struct{}{}:
-				bgCtx := context.WithoutCancel(ctx)
-				expiry := configuration.expiry
-				go func() {
-					defer func() { <-asyncRedisWriteSem }()
-					getRedisCache().PutMulti(bgCtx, marshalledKeyVals, expiry)
-				}()
-			default:
-			}
-		} else {
-			getRedisCache().PutMulti(ctx, marshalledKeyVals, configuration.expiry)
-		}
+	if shouldMemory {
+		GetInMemoryCache(ctx).PutMulti(ctx, marshalledKeyVals, configuration.expiry)
 	}
 }
 
