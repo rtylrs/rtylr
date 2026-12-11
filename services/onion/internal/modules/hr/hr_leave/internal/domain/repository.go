@@ -14,7 +14,7 @@ type Repository interface {
 	ListLeaveRequests(ctx context.Context, ownerID int64, params ListLeaveRequestsParams) ([]LeaveRequestRecord, int64, error)
 	GetLeaveRequest(ctx context.Context, ownerID, requestID int64) (*LeaveRequestRecord, error)
 	CreateLeaveRequest(ctx context.Context, ownerID int64, req LeaveRequestRecord) (*LeaveRequestRecord, error)
-	CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req LeaveRequestRecord, allocations []LeaveDayAllocation) (*LeaveRequestRecord, error)
+	CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req LeaveRequestRecord, allocations []LeaveDayAllocation, seeds []FutureYearSeed) (*LeaveRequestRecord, error)
 	ApproveLeaveRequest(ctx context.Context, ownerID, requestID int64) error
 	ApproveLeaveRequestWithBalance(ctx context.Context, ownerID, requestID, employeeID, leaveTypeID int64, year int32, days float64) error
 	ApproveLeaveRequestWithAllocations(ctx context.Context, ownerID, requestID, employeeID, leaveTypeID int64, allocations []LeaveDayAllocation) error
