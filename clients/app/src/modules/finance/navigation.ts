@@ -60,7 +60,7 @@ export const financeNavItems = [
     key: 'reconcile',
     path: '/finance/reconcile',
     icon: Shuffle,
-    permission: 'finance:reconciliation:manage',
+    permission: 'finance:reconciliation:view',
   },
   { key: 'pl', path: '/finance/pl', icon: TrendingUp, permission: 'finance:reports:view' },
   {

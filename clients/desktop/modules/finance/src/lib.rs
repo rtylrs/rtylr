@@ -105,7 +105,7 @@ pub fn module() -> ModuleSpec {
             route("/finance/bank", "finance:bank_feeds:view", bank::build),
             route(
                 "/finance/reconcile",
-                "finance:reconciliation:manage",
+                "finance:reconciliation:view",
                 reconcile::build,
             ),
             route("/finance/pl", "finance:reports:view", profit_loss::build),
