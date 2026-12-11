@@ -2,12 +2,14 @@ import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Armchair,
+  Banknote,
   Boxes,
   Calculator,
   ChartNoAxesCombined,
   ChefHat,
   CirclePause,
   ClipboardList,
+  DoorClosed,
   Gift,
   Monitor,
   ReceiptText,
@@ -16,14 +18,23 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { useNavOrderCounts } from '../hooks/useNavOrderCounts';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { POSBusinessProfile, POSFeatureKey } from '../stores/settingsStore';
+import {
+  describeNavCount,
+  formatNavCount,
+  hasNavCount,
+  type NavCount,
+  type NavOrderCounts,
+} from '../utils/navOrderCounts';
 
 type QuickLink = {
   to: string;
   label: string | ((profile: POSBusinessProfile) => string);
   icon: LucideIcon;
   feature?: POSFeatureKey;
+  counts?: keyof NavOrderCounts;
 };
 
 type QuickLinkSection = {
@@ -38,10 +49,10 @@ const SECTIONS: QuickLinkSection[] = [
     title: 'Sales',
     links: [
       { to: '/', label: 'Terminal', icon: Monitor },
-      { to: '/orders', label: 'Orders', icon: ReceiptText },
+      { to: '/orders', label: 'Orders', icon: ReceiptText, counts: 'orders' },
       { to: '/held-orders', label: 'Held', icon: CirclePause },
       { to: '/tables', label: 'Tables', icon: Armchair, feature: 'tables' },
-      { to: '/kds', label: 'KDS', icon: ChefHat, feature: 'kitchenDisplay' },
+      { to: '/kds', label: 'KDS', icon: ChefHat, feature: 'kitchenDisplay', counts: 'kds' },
     ],
   },
   {
@@ -70,16 +81,45 @@ const SECTIONS: QuickLinkSection[] = [
     links: [
       { to: '/receipts', label: 'Receipts', icon: Calculator },
       { to: '/day-summary', label: 'Day', icon: ChartNoAxesCombined },
+      { to: '/cash-drop', label: 'Cash', icon: Banknote, feature: 'cashDrawer' },
+      { to: '/close-session', label: 'Close', icon: DoorClosed },
       { to: '/offline', label: 'Offline', icon: WifiOff },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];
 
+/** The new count sits on the icon and pulses; the live count sits under the label. */
+const NewCountBadge: React.FC<{ count: NavCount }> = ({ count }) =>
+  count.newCount > 0 ? (
+    <span
+      aria-hidden="true"
+      data-nav-count="new"
+      className="absolute -top-2 left-3 flex h-[1.125rem] min-w-[1.125rem]"
+    >
+      <span className="absolute inset-0 rounded-full bg-amber-400/70 motion-safe:animate-ping motion-safe:[animation-duration:2s]" />
+      <span className="relative inline-flex h-full min-w-full items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-none text-black ring-2 ring-pos-card">
+        {formatNavCount(count.newCount)}
+      </span>
+    </span>
+  ) : null;
+
+const LiveCountLabel: React.FC<{ count: NavCount }> = ({ count }) =>
+  count.liveCount > 0 ? (
+    <span
+      aria-hidden="true"
+      data-nav-count="live"
+      className="rounded-full bg-white/8 px-1.5 text-[9px] font-semibold leading-[0.875rem] text-pos-muted"
+    >
+      {formatNavCount(count.liveCount)} live
+    </span>
+  ) : null;
+
 const QuickAccessSidebar: React.FC = () => {
   const enabled = useSettingsStore((s) => s.quickAccessSidebar);
   const features = useSettingsStore((s) => s.features);
   const businessProfile = useSettingsStore((s) => s.businessProfile);
+  const orderCounts = useNavOrderCounts(enabled);
   if (!enabled) return null;
 
   const visibleSections = SECTIONS.map((section) => ({
@@ -105,11 +145,15 @@ const QuickAccessSidebar: React.FC = () => {
           {section.links.map((l) => {
             const Icon = l.icon;
             const label = typeof l.label === 'function' ? l.label(businessProfile) : l.label;
+            const count = l.counts && orderCounts ? orderCounts[l.counts] : undefined;
+            const showCount = hasNavCount(count);
             return (
               <NavLink
                 key={l.to}
                 to={l.to}
                 end={l.to === '/'}
+                aria-label={showCount ? describeNavCount(label, count) : undefined}
+                title={showCount ? describeNavCount(label, count) : undefined}
                 className={({ isActive }) =>
                   `flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-medium transition-colors ${
                     isActive
@@ -118,8 +162,12 @@ const QuickAccessSidebar: React.FC = () => {
                   }`
                 }
               >
-                <Icon className="h-5 w-5" aria-hidden="true" strokeWidth={2} />
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden="true" strokeWidth={2} />
+                  {showCount && <NewCountBadge count={count} />}
+                </span>
                 <span>{label}</span>
+                {showCount && <LiveCountLabel count={count} />}
               </NavLink>
             );
           })}

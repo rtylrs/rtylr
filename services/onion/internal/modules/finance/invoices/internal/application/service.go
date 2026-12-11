@@ -28,6 +28,8 @@ func invalidateInvoicesScope(ctx context.Context, businessID int64) {
 }
 
 type repository interface {
+	ListOverdueNoticeCandidates(ctx context.Context, oldest, newest time.Time) ([]domain.OverdueCandidate, error)
+	ClaimOverdueNotice(ctx context.Context, businessID, invoiceID int64, stage int) (bool, error)
 	ListInvoices(ctx context.Context, businessID int64, status, search, dateFrom, dateTo string, limit, offset int) ([]domain.Invoice, error)
 	ListInvoicesForCustomer(ctx context.Context, businessID, customerID int64, status, search, dateFrom, dateTo string, limit, offset int) ([]domain.Invoice, error)
 	ListInvoicesForProject(ctx context.Context, businessID, projectID int64, status, search, dateFrom, dateTo string, limit, offset int) ([]domain.Invoice, error)
@@ -80,6 +82,9 @@ type Service struct {
 	customerSnapshots CustomerSnapshotProvider
 	projectReferences ProjectReferenceReader
 	billableTime      BillableTimeReader
+	// notifier tells people about payments and overdue invoices; nil is silent.
+	notifier domain.InvoiceNotifier
+	now      func() time.Time
 }
 
 func NewService(repo repository, sendEmail invoiceEmailSender) *Service {
@@ -296,6 +301,7 @@ func (s *Service) CreateInvoice(ctx context.Context, businessID int64, input dom
 
 	inv := domain.Invoice{
 		OwnerID:        businessID,
+		CreatedBy:      input.CreatedBy,
 		ClientName:     input.ClientName,
 		ClientEmail:    input.ClientEmail,
 		ClientAddress:  input.ClientAddress,

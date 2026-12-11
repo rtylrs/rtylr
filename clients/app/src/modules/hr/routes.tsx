@@ -9,8 +9,9 @@ import HRConfigRoute from './features/setup-wizard/HRConfigRoute';
 import WizardLayout from './layouts/WizardLayout';
 import HRPermissionGuard from './shared/components/HRPermissionGuard';
 import { PayrollConfigGuard } from './shared/components/PayrollConfigGuard';
-import type { HRPermission } from './shared/lib/hrPermissions';
+import { canHrPermission, type HRPermission } from './shared/lib/hrPermissions';
 import { useHRConfigStore } from './shared/stores/hrConfigStore';
+import { useUserStore } from '../../shared/stores/userStore';
 
 type FeatureConfig = {
   timeTrackingModel?: string;
@@ -52,6 +53,7 @@ const EmployeeDetail = React.lazy(() => import('./features/employees/EmployeeDet
 const NewEmployee = React.lazy(() => import('./features/employees/NewEmployee'));
 const Staff = React.lazy(() => import('./features/staff/Staff'));
 const Shifts = React.lazy(() => import('./features/shifts/Shifts'));
+const MySchedule = React.lazy(() => import('./features/shifts/MySchedule'));
 const Payroll = React.lazy(() => import('./features/payroll/Payroll'));
 const PayrollRunDetail = React.lazy(() => import('./features/payroll/PayrollRunDetail'));
 const MyPaySlips = React.lazy(() => import('./features/payroll/MyPaySlips'));
@@ -110,8 +112,20 @@ const payrollWrap = (screen: React.ReactNode): React.JSX.Element =>
 // admin-tier permission `staff` doesn't have) blocked employees from their
 // own pay slips for no security reason - `AppGuard` already confirms the
 // user has HR app access before this route tree even mounts.
-const myPayslipsWrap = (screen: React.ReactNode): React.JSX.Element =>
-  wrap(<PayrollConfigGuard>{screen}</PayrollConfigGuard>);
+const myPayslipsWrap = (screen: React.ReactNode): React.JSX.Element => wrap(screen);
+
+const ScheduleOrSelfView = ({
+  managerScreen,
+}: {
+  managerScreen: React.ReactNode;
+}): React.JSX.Element => {
+  const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
+  return canHrPermission('hr:schedules:manage', effectiveAccess) ? (
+    <>{managerScreen}</>
+  ) : (
+    <MySchedule />
+  );
+};
 
 const configWrap = (
   screen: React.ReactNode,
@@ -136,7 +150,7 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
     getParentRoute: () => rootRoute,
     path: '/setup',
     component: () => (
-      <HRPermissionGuard permission="hub:business:settings:manage">
+      <HRPermissionGuard permission="hr:employees:manage">
         <WizardLayout>
           <Suspense fallback={<PageLoader />}>
             <SetupWizard />
@@ -249,15 +263,25 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       ),
   });
 
+  const myScheduleRoute = createRoute({
+    getParentRoute: () => hrConfigRoute,
+    path: '/my-schedule',
+    component: () =>
+      wrap(
+        <Suspense fallback={<PageLoader />}>
+          <MySchedule />
+        </Suspense>
+      ),
+  });
+
   const scheduleRoute = createRoute({
     getParentRoute: () => hrConfigRoute,
     path: '/schedule',
     component: () =>
       wrap(
         <Suspense fallback={<PageLoader />}>
-          <Schedule />
-        </Suspense>,
-        'hr:schedules:manage'
+          <ScheduleOrSelfView managerScreen={<Schedule />} />
+        </Suspense>
       ),
   });
 
@@ -343,7 +367,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       wrap(
         <Suspense fallback={<PageLoader />}>
           <TimeOffNew />
-        </Suspense>
+        </Suspense>,
+        'hr:time_off:request'
       ),
   });
 
@@ -391,6 +416,18 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
           <PaySlip />
         </Suspense>
       ),
+  });
+
+  const legacyPayrollPayslipsRoute = createRoute({
+    getParentRoute: () => hrConfigRoute,
+    path: '/payroll/payslips',
+    component: () => <Navigate to="/hr/payroll/my-payslips" replace />,
+  });
+
+  const legacyPayslipsRoute = createRoute({
+    getParentRoute: () => hrConfigRoute,
+    path: '/payslips',
+    component: () => <Navigate to="/hr/payroll/my-payslips" replace />,
   });
 
   const payrollRunDetailRoute = createRoute({
@@ -609,9 +646,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
     component: () =>
       wrap(
         <Suspense fallback={<PageLoader />}>
-          <RosterBuilder />
-        </Suspense>,
-        'hr:schedules:manage'
+          <ScheduleOrSelfView managerScreen={<RosterBuilder />} />
+        </Suspense>
       ),
   });
 
@@ -720,6 +756,7 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       reportingLinesRoute,
       staffProfileRoute,
       shiftsRoute,
+      myScheduleRoute,
       scheduleRoute,
       timeRoute,
       timesheetsRoute,
@@ -732,6 +769,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       payrollRoute,
       myPaySlipsRoute,
       paySlipViewRoute,
+      legacyPayrollPayslipsRoute,
+      legacyPayslipsRoute,
       payrollRunDetailRoute,
       payrollConfigRoute,
       departmentsRoute,

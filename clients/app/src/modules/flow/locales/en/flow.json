@@ -260,7 +260,20 @@
     "branchCopied": "Branch name copied",
     "duplicate": "Duplicate",
     "duplicateHint": "Copy this task with its description, fields and subtasks",
-    "duplicateTitle": "{{title}} (copy)"
+    "duplicateTitle": "{{title}} (copy)",
+    "follow": {
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "followed": "You’ll hear about comments and changes on this task",
+      "unfollowed": "You won’t hear about this task unless you’re mentioned or assigned",
+      "failed": "Couldn’t change following. Try again.",
+      "hint_one": "{{count}} follower",
+      "hint_other": "{{count}} followers"
+    },
+    "groupReach_one": "This will notify up to {{count}} person",
+    "groupReach_other": "This will notify up to {{count}} people",
+    "groupPeople_one": "{{count}} person",
+    "groupPeople_other": "{{count}} people"
   },
   "time": {
     "add": {
@@ -478,33 +491,8 @@
     },
     "sectionNotAvailable": "This section is not yet available.",
     "notifications": {
-      "subtitle": "Control what you get notified about.",
-      "items": {
-        "taskAssigned": {
-          "label": "Task assigned to me",
-          "desc": "When someone assigns a task to you"
-        },
-        "taskComments": {
-          "label": "Comments on my tasks",
-          "desc": "When someone comments on your tasks"
-        },
-        "mentions": {
-          "label": "Mentions",
-          "desc": "When someone @mentions you"
-        },
-        "statusChanges": {
-          "label": "Status changes",
-          "desc": "When a task you follow changes status"
-        },
-        "weeklyDigest": {
-          "label": "Weekly digest",
-          "desc": "A weekly summary of your activity"
-        },
-        "emailNotifications": {
-          "label": "Email notifications",
-          "desc": "Receive notifications via email"
-        }
-      }
+      "shared": "Work’s notifications are set with every other app’s, so this tab and Settings › Notifications show the same switches.",
+      "openAll": "Open all notification settings"
     },
     "life": {
       "quietStart": "Quiet hours start",
@@ -592,7 +580,10 @@
       "emptyList": "No labels yet. Create one above.",
       "deleteLabel": "Delete label",
       "deleteConfirmPrefix": "Delete",
-      "deleteConfirmSuffix": "? It is removed from every task it is attached to."
+      "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
+      "editLabel": "Edit label",
+      "editNamed": "Edit {{name}}",
+      "readOnlyReason": "Only people who manage the Work team, or this project's admins, can change labels."
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",
@@ -1201,7 +1192,8 @@
       "fields": "Fields",
       "integrations": "Integrations",
       "danger": "Danger zone",
-      "templates": "Templates"
+      "templates": "Templates",
+      "labels": "Labels"
     },
     "transferConfirmHint": "Ownership will transfer immediately. Click Confirm to proceed.",
     "transferCta": "Transfer",
@@ -1260,7 +1252,8 @@
       "fibonacci": "Fibonacci (1, 2, 3, 5, 8, 13)",
       "linear": "Linear (1 to 10)",
       "tshirt": "T-shirt (XS to XL)"
-    }
+    },
+    "labelsShared": "Labels are shared by every project in your business, so changes here show up on all of them."
   },
   "bulkEdit": {
     "clearSelectionLabel": "Clear selection",
@@ -1398,7 +1391,15 @@
   },
   "projectNotFound": "Project not found. The link may be old, or it may have been deleted.",
   "labels": {
-    "removeLabel": "Remove {{name}}"
+    "removeLabel": "Remove {{name}}",
+    "searchOrCreate": "Search or create a label",
+    "createNamed": "Create “{{name}}”",
+    "emptyHint": "No labels yet. Type a name to create one.",
+    "noMatches": "No matching labels",
+    "newLabelColor": "Color for the new label",
+    "search": "Search labels",
+    "duplicate": "A label named “{{name}}” already exists.",
+    "editTaskLabels": "Add or remove labels"
   },
   "previewRoute": {
     "title": "Preview route unavailable",
@@ -1717,5 +1718,107 @@
       "failed": "Failed"
     },
     "openLog": "Open the log"
+  },
+  "notifyLevel": {
+    "button": "Notifications for this project: {{level}}",
+    "menu": "Notify me about",
+    "failed": "Couldn’t save that. Try again.",
+    "saved": {
+      "all": "You’ll hear about every task in this project",
+      "default": "Back to your usual notifications for this project",
+      "mentions": "You’ll only hear about mentions and assignments here",
+      "mute": "Project muted. You’ll still hear when you’re assigned."
+    },
+    "all": {
+      "title": "All activity",
+      "description": "Every task, as if you followed them all"
+    },
+    "default": {
+      "title": "Default",
+      "description": "Your tasks and the ones you follow"
+    },
+    "mentions": {
+      "title": "Mentions only",
+      "description": "When you’re @mentioned or assigned"
+    },
+    "mute": {
+      "title": "Mute",
+      "description": "Only when you’re assigned"
+    },
+    "listTitle": "Projects",
+    "listDescription": "How much of each project you hear about. Each project’s bell changes the same setting.",
+    "noProjects": "No open projects yet."
+  },
+  "previews": {
+    "heading": "Previews",
+    "open": "Open preview",
+    "openLink": "Open",
+    "openBuild": "Open build",
+    "log": "Build log",
+    "showQr": "QR code",
+    "hideQr": "Hide QR code",
+    "qrHint": "Scan to open the build on a phone",
+    "state": {
+      "building": "Building",
+      "ready": "Ready",
+      "failed": "Failed",
+      "inactive": "Replaced"
+    }
+  },
+  "releases": {
+    "badgeVersion": "Released in {{version}}",
+    "badgeLive": "Live {{date}}",
+    "badgeTitle": "Shipped in release {{version}}",
+    "tab": "Releases",
+    "pageTitle": "Releases",
+    "mark": "Mark released",
+    "markTitle": "Mark tasks released",
+    "markDescription": "Name the version and tick the tasks that shipped in it.",
+    "version": "Version",
+    "tasksShipped_one": "{{count}} task shipped",
+    "tasksShipped_other": "{{count}} tasks shipped",
+    "nothingToRelease": "Every task is already in a release.",
+    "done": "Done",
+    "markSubmit": "Mark released",
+    "emptyTitle": "No releases yet",
+    "emptyBody": "A production deploy or a published GitHub release of this project's repositories adds a release of the merged work. You can also mark tasks released by hand.",
+    "source": {
+      "deployment": "Production deploy",
+      "release": "GitHub release",
+      "manual": "Marked by hand"
+    },
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "openRelease": "Open",
+    "showOlder": "Show older releases",
+    "undo": "Undo release",
+    "undoTitle": "Undo {{version}}?",
+    "undoBody": "Its tasks go back to unreleased and can ship in a later release. Nothing on GitHub changes.",
+    "tooMany": "A release can list at most {{count}} tasks."
+  },
+  "changelog": {
+    "title": "Changelog for {{version}}",
+    "description": "Written from the release's tasks. Edit it, then copy, download or save it.",
+    "language": "Language",
+    "regenerate": "Regenerate",
+    "internalOnlyHeading": "Internal only (left out of the client version)",
+    "client": "Client",
+    "internal": "Internal",
+    "copy": "Copy",
+    "download": "Download .md",
+    "copied": "Changelog copied",
+    "generate": "Generate changelog",
+    "open": "Changelog",
+    "nothing": "No changes to list.",
+    "count": "{{used}} / {{max}} characters",
+    "tooLong": "Over {{max}} characters. Shorten it to save.",
+    "replaceBody": "Your edits will be replaced by text written from the tasks.",
+    "replace": "Replace",
+    "keepEditing": "Keep editing",
+    "section": {
+      "new": "New",
+      "improved": "Improved",
+      "fixed": "Fixed"
+    }
   }
 }

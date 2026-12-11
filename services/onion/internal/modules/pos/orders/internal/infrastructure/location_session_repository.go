@@ -89,6 +89,9 @@ func (r *Repository) ListTables(ctx context.Context, businessID, locationID int6
 }
 
 func (r *Repository) CreateTable(ctx context.Context, businessID int64, input domain.TableInput) (int64, error) {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return 0, err
+	}
 	res, err := r.queries.CreatePosTable(ctx, sqlc.CreatePosTableParams{
 		OwnerID:    businessID,
 		BusinessID: businessID,
@@ -105,6 +108,9 @@ func (r *Repository) CreateTable(ctx context.Context, businessID int64, input do
 }
 
 func (r *Repository) UpdateTable(ctx context.Context, businessID int64, input domain.TableInput) error {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return err
+	}
 	err := r.queries.UpdatePosTable(ctx, sqlc.UpdatePosTableParams{
 		LocationID: sqlutil.NullInt64(input.LocationID),
 		Name:       input.Name,
@@ -262,6 +268,9 @@ func (r *Repository) ListSessions(ctx context.Context, businessID, locationID in
 }
 
 func (r *Repository) OpenSession(ctx context.Context, businessID, staffID, locationID int64, openingCash float64) (int64, error) {
+	if err := r.verifyLocationBelongsToBusiness(ctx, businessID, locationID); err != nil {
+		return 0, err
+	}
 	tx, err := r.pool.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return 0, err
@@ -370,8 +379,11 @@ func (r *Repository) CloseSession(ctx context.Context, businessID, sessionID int
 	return nil
 }
 
-func (r *Repository) GetSessionTotals(ctx context.Context, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error) {
-	row, err := r.queries.GetSessionTotals(ctx, sql.NullInt64{Int64: sessionID, Valid: true})
+func (r *Repository) GetSessionTotals(ctx context.Context, businessID, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error) {
+	row, err := r.queries.GetSessionTotals(ctx, sqlc.GetSessionTotalsParams{
+		BusinessID: businessID,
+		SessionID:  sql.NullInt64{Int64: sessionID, Valid: true},
+	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to get session totals", logger.Error(err))
 		return totalSales, cashSales, cardSales, onlineSales, totalOrders, err
@@ -414,13 +426,14 @@ func (r *Repository) GetSessionCashAdjustments(ctx context.Context, businessID, 
 	return netMovement, refunds, nil
 }
 
-func (r *Repository) UpdateSessionTotals(ctx context.Context, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {
+func (r *Repository) UpdateSessionTotals(ctx context.Context, businessID, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {
 	err := r.queries.UpdateSessionTotals(ctx, sqlc.UpdateSessionTotalsParams{
 		TotalSales:       sql.NullString{String: sqlutil.FloatToDecimal(totalSales), Valid: true},
 		TotalCashSales:   sql.NullString{String: sqlutil.FloatToDecimal(cashSales), Valid: true},
 		TotalCardSales:   sql.NullString{String: sqlutil.FloatToDecimal(cardSales), Valid: true},
 		TotalOnlineSales: sql.NullString{String: sqlutil.FloatToDecimal(onlineSales), Valid: true},
 		TotalOrders:      sql.NullInt32{Int32: int32(totalOrders), Valid: true}, // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
+		BusinessID:       businessID,
 		ID:               sessionID,
 	})
 	if err != nil {
@@ -468,9 +481,10 @@ func (r *Repository) GetSessionByID(ctx context.Context, businessID, sessionID i
 	return s, nil
 }
 
-func (r *Repository) UpdateSessionRefundTotals(ctx context.Context, sessionID int64, refundAmount float64) error {
+func (r *Repository) UpdateSessionRefundTotals(ctx context.Context, businessID, sessionID int64, refundAmount float64) error {
 	err := r.queries.UpdateSessionRefundTotals(ctx, sqlc.UpdateSessionRefundTotalsParams{
 		TotalRefunds: sql.NullString{String: sqlutil.FloatToDecimal(refundAmount), Valid: true},
+		BusinessID:   businessID,
 		ID:           sessionID,
 	})
 	if err != nil {

@@ -13,6 +13,7 @@ This is `rtylrs/rtylr`, a pnpm monorepo. Inspect the checkout, branch, status an
 | `clients/web/landing/` | Next.js marketing site, public legal pages and localized copy; production uses static export          |
 | `clients/web/docs/`    | Product documentation site                                                                            |
 | `clients/pos/`         | POS frontend and native/Tauri code; web and native checks are separate                                |
+| `clients/desktop/`     | Native GPUI desktop app (Portal + POS, Rust Cargo workspace); see its `AGENTS.md`                      |
 | `clients/mcp/`         | MCP server and tool integration                                                                       |
 | `clients/packages/`    | Shared `@voxire/*` libraries and the generated contracts package; changes can affect several products |
 | `voxie/`               | API contracts (TypeSpec, compiled by onekit's `onkt`) and generated Go/TypeScript/OpenAPI output      |
@@ -88,7 +89,7 @@ pnpm filters resolve relative to `clients/`, and some aggregate scripts under `c
 - Documentation-only changes need a content, link and formatting review, not an app build. Copy or styling changes need the relevant locale, rendering or accessibility checks, not unrelated unit tests.
 - Use real translations when testing rendered copy. Mock external boundaries, not the behavior under test.
 - Use browser tests for browser-dependent behavior such as navigation, consent, persistence or focus. Use existing fixtures and block external/production traffic. Tests must never send real campaigns, payments, telemetry or customer mutations.
-- POS native changes need the Rust/Tauri checks; a web build does not validate native behavior. Landing checks must exercise the static export where it matters.
+- POS native changes need the Rust/Tauri checks; a web build does not validate native behavior. Desktop app changes need `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` in `clients/desktop`; contract changes also rebuild its generated client. Landing checks must exercise the static export where it matters.
 - Do not rerun passing checks without a change or concern that justifies it. Report what ran, what failed and what was not checked, and separate baseline failures from regressions with evidence.
 
 ## Privacy, security and legal claims

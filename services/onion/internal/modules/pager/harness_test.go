@@ -101,7 +101,11 @@ func newHarness(t *testing.T, db *sql.DB) *harness {
 func (h *harness) newVenue(businessID int64, slug, name string, members fakeScopes) venue {
 	h.businesses.bySlug[slug] = businessID
 	h.businesses.names[businessID] = name
-	owner := &authPkg.AuthUser{UserID: businessID*10 + 1, BusinessID: businessID, EffectiveAccess: &authorization.EffectiveAccess{IsOwner: true}}
+	// The owner runs the POS, so they may move the orders behind tickets.
+	owner := &authPkg.AuthUser{UserID: businessID*10 + 1, BusinessID: businessID, EffectiveAccess: &authorization.EffectiveAccess{
+		IsOwner: true,
+		Apps:    []authorization.EffectiveAppAccess{{AppID: authorization.AppPOS, Licensed: true, HasAccess: true}},
+	}}
 	member := &authPkg.AuthUser{UserID: businessID*10 + 2, BusinessID: businessID, EffectiveAccess: &authorization.EffectiveAccess{}}
 	members[owner.UserID], members[member.UserID] = businessID, businessID
 	return venue{businessID: businessID, slug: slug, owner: owner, member: member}

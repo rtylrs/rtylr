@@ -52,6 +52,7 @@ import { useMilestones } from '../milestones/useMilestones';
 import { apiTaskToTask } from '../../shared/lib/taskMapper';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import { useLabels, useSetTaskLabels } from './useLabels';
+import LabelPicker from '../../shared/components/LabelPicker';
 import { useCreateStatus, useProjectStatuses, useSetTaskStatus } from '../projects/useStatuses';
 import { displayStatusName, insertionPlan, sortStatuses } from '../projects/statusUtils';
 import NewStatusDialog from '../projects/components/NewStatusDialog';
@@ -72,6 +73,8 @@ import {
 import Breadcrumbs from '../../shared/components/Breadcrumbs';
 import CommentList from '../../shared/components/CommentList';
 import CommentInput, { type MentionCandidate } from '../../shared/components/CommentInput';
+import FollowButton from './components/FollowButton';
+import { useMentionGroups } from './useTaskFollow';
 import { useProjectMembers } from '../projects/useProjectMembers';
 import SubtaskList from '../../shared/components/SubtaskList';
 import AttachmentUpload from '../../shared/components/AttachmentUpload';
@@ -187,6 +190,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const pointsScale = useProjectPointsScale(taskProjectId);
   const { project: taskProject } = useCurrentProject(taskProjectId);
   const { data: projectMembers = [] } = useProjectMembers(taskProjectId);
+  const { data: mentionGroups = [] } = useMentionGroups(id);
   const { data: allLabels = [] } = useLabels();
   // The parent crumb and the change parent picker choose among these.
   const tasksQuery = useTasks({});
@@ -197,7 +201,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const members = useFlowStore((state) => state.members);
   const projects = useFlowStore((state) => state.projects);
 
-  const [labelPickerOpen, setLabelPickerOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -262,6 +265,17 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       initials: getInitials(member.name),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // @project and the workspace's groups reach several people at once, so the
+  // comment box shows them with a head count and says how many will hear.
+  const groupCandidates: MentionCandidate[] = [
+    ...(mentionCandidates.length > 0
+      ? [{ id: 'group:project', name: 'project', initials: '', people: mentionCandidates.length }]
+      : []),
+    ...mentionGroups
+      .filter((g) => g.name && g.name.toLocaleLowerCase() !== 'project')
+      .map((g) => ({ id: `group:${g.name}`, name: g.name, initials: '', people: g.people })),
+  ];
+  const commentCandidates = [...mentionCandidates, ...groupCandidates];
   const taskComments = (detail?.comments ?? []).map((c) => {
     const authorName =
       c.actorName?.trim() || peopleNames[String(c.userId)] || t('flow.time.unknownAuthor');
@@ -435,7 +449,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       ? current.filter((id) => id !== labelId)
       : [...current, labelId];
     setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: next });
-    setLabelPickerOpen(false);
   };
 
   return (
@@ -531,6 +544,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 <span className="hidden sm:inline">{t('flow.taskDetail.duplicate')}</span>
               </button>
             )}
+            <FollowButton taskId={String(task.id)} />
             <button
               type="button"
               onClick={() => setPrinting(true)}
@@ -651,6 +665,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 typeLabel={t(`flow.taskType.${task.taskType ?? 'task'}`)}
                 branchName={branchNameFor(task)}
                 points={task.storyPoints ? formatPoints(task.storyPoints, pointsScale) : undefined}
+                released={{
+                  version: task.releasedVersion,
+                  at: task.releasedAt,
+                  asVersion: task.releasedAsVersion,
+                }}
               />
             )}
 
@@ -704,7 +723,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               )}
               composer={
                 <CommentInput
-                  mentionCandidates={mentionCandidates}
+                  mentionCandidates={commentCandidates}
                   onSubmit={(body) =>
                     addComment(
                       task.id,
@@ -1140,17 +1159,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         </DetailField>
 
         <DetailField icon={Tag} label={t('flow.taskDetail.labels')}>
-          <div className="flex flex-wrap gap-1 relative">
-            {taskLabels.length === 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addLabel')}
-              </button>
-            )}
+          <div className="flex flex-wrap gap-1">
             {taskLabels.map((l) => (
               <LabelChip
                 key={l.id}
@@ -1159,57 +1168,25 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 onRemove={canEdit ? () => handleToggleLabel(l.id) : undefined}
               />
             ))}
-            {taskLabels.length > 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addShort')}
-              </button>
-            )}
-            {labelPickerOpen && (
-              <div
-                className="absolute top-6 start-0 z-50 rounded-lg shadow-lg p-2 min-w-[160px] space-y-0.5"
-                style={{ background: 'var(--flow-card)', border: '1px solid var(--flow-border)' }}
-              >
-                {allLabels.length === 0 && (
-                  <p className="text-flow-meta px-2 py-1" style={{ color: 'var(--flow-text-dim)' }}>
-                    {t('flow.taskDetail.noLabels')}
-                  </p>
-                )}
-                {allLabels.map((l) => {
-                  const active = taskLabelIds.includes(String(l.id));
-                  return (
-                    <button
-                      type="button"
-                      key={l.id}
-                      onClick={() => handleToggleLabel(l.id)}
-                      className="w-full flex items-center gap-2 px-2 py-1 rounded-sm text-start hover:bg-[var(--flow-hover)]"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ background: l.color }}
-                      />
-                      <span
-                        className="text-flow-meta flex-1"
-                        style={{
-                          color: active ? l.color : 'var(--flow-text)',
-                          fontWeight: active ? 600 : 400,
-                        }}
-                      >
-                        {l.name}
-                      </span>
-                      {active && (
-                        <span className="text-flow-meta" style={{ color: l.color }}>
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {canEdit && (
+              <LabelPicker
+                selectedIds={taskLabelIds}
+                onChange={(ids) =>
+                  setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: ids.map(Number) })
+                }
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t('flow.labels.editTaskLabels')}
+                    className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
+                    style={{ color: 'var(--flow-text-dim)' }}
+                  >
+                    {taskLabels.length === 0
+                      ? t('flow.taskDetail.addLabel')
+                      : t('flow.taskDetail.addShort')}
+                  </button>
+                }
+              />
             )}
           </div>
         </DetailField>

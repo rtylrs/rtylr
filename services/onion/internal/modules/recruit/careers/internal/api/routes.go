@@ -92,6 +92,10 @@ func RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, careers
 		&ResumeUploadURLHandler{CareersService: careersService},
 		serverHttp.PerRouteRateLimit(10, time.Minute),
 	)
+	for _, path := range ResumeUploadRoutes() {
+		router.With(serverHttp.PerRouteRateLimit(10, time.Minute)).
+			Post(path, ResumeUploadHandler(careersService))
+	}
 	serverHttp.RegisterGETWithValidation[ResumeDownloadURLRequest, ResumeDownloadURLResponse](
 		ctx, router, ResumeDownloadURLRoutes(),
 		&ResumeDownloadURLHandler{CareersService: careersService},

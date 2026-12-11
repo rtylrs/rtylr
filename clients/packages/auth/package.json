@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@voxire/api": "workspace:*",
     "@voxire/config": "workspace:*",
     "@voxire/observability": "workspace:*",
     "@voxire/permissions": "workspace:*",

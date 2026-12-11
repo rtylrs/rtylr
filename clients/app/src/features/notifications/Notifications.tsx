@@ -1,187 +1,175 @@
 import { PageHeader } from '../../shared/components/dash/PageHeader';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
-import { useNavigate } from '@tanstack/react-router';
-import { resolveAppUrl } from '@voxire/config';
 import { useTranslation } from 'react-i18next';
-import { Bell, CheckCheck } from 'lucide-react';
-import { EmptyState } from '../../shared/components/dash/EmptyState';
-import { Button } from '../../shared/components/ui';
-import { NotificationItem, SkeletonList } from '../../shared/components/dash';
+import { CheckCheck, Keyboard } from 'lucide-react';
 import {
-  useNotificationPages,
-  useMarkNotificationRead,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../shared/components/ui';
+import {
   useMarkAllNotificationsRead,
+  useNotificationPages,
+  type NotificationFilter,
 } from '../../shared/hooks/queries/useNotifications';
-import { VirtualList } from '../../shared/components/VirtualList';
+import { NotificationList } from '../../shared/notifications/NotificationList';
+import { PauseControl } from '../../shared/notifications/PauseControl';
+import { needsYou } from '../../shared/notifications/present';
+import { useMediaQuery } from '@voxire/utils';
+import '../../shared/notifications/notifications.css';
+import { SHORTCUTS, VIEWS, type View } from './views';
 
-const TABS = ['all', 'unread'] as const;
-
-type NotificationTarget = {
-  path: string;
-  isCurrentOrigin: boolean;
-  href: string;
-};
-
-export function resolveNotificationTarget(
-  link: string | undefined,
-  originOverride?: string,
-  dashOriginOverride?: string
-): NotificationTarget | null {
-  if (!link) return null;
-
-  try {
-    const currentOrigin = originOverride ?? window.location.origin;
-    const dashOrigin = dashOriginOverride ?? new URL(resolveAppUrl('dash')).origin;
-    const parsed = new URL(link, currentOrigin);
-    if (
-      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-      parsed.username ||
-      parsed.password ||
-      (parsed.origin !== currentOrigin && parsed.origin !== dashOrigin)
-    ) {
-      return null;
-    }
-
-    return {
-      path: `${parsed.pathname}${parsed.search}${parsed.hash}`,
-      isCurrentOrigin: parsed.origin === currentOrigin,
-      href: parsed.toString(),
-    };
-  } catch {
-    return null;
-  }
-}
+export { resolveNotificationTarget } from '../../shared/notifications/target';
 
 const Notifications: React.FC = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('all');
-  const {
-    data: pages,
-    isLoading,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    refetch,
-  } = useNotificationPages();
-  const markRead = useMarkNotificationRead();
+  const touch = useMediaQuery('(max-width: 900px)');
+  const { data } = useNotificationPages();
   const markAll = useMarkAllNotificationsRead();
+  const [view, setView] = useState<View>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [app, setApp] = useState('');
+  const [help, setHelp] = useState(false);
 
-  const data = pages?.pages.flatMap((page) => page.notifications) ?? [];
-  const filtered = tab === 'unread' ? data.filter((n) => !n.read) : data;
-  const unreadCount = data.filter((n) => !n.read).length;
+  const notifications = useMemo(
+    () => data?.pages.flatMap((page) => page.notifications) ?? [],
+    [data]
+  );
+  const unreadCount = notifications.filter((n) => !n.read).length;
+  const waitingCount = notifications.filter(needsYou).length;
+  // Only offer an app filter once there is more than one app to choose from.
+  const apps = useMemo(() => [...new Set(notifications.map((n) => n.app))].sort(), [notifications]);
 
-  const handleNotificationClick = (notification: (typeof data)[number]) => {
-    const target = resolveNotificationTarget(notification.link ?? notification.href);
-    if (!target) return;
-    if (target.isCurrentOrigin) {
-      void navigate({ to: target.path });
-    } else {
-      window.location.assign(target.href);
-    }
-  };
+  const filter: NotificationFilter =
+    view === 'done'
+      ? { done: true }
+      : { kind: view === 'all' ? undefined : view, unread: unreadOnly || undefined };
 
   return (
     <>
       <HelmetContainer title="Notifications · rtylr" />
-      <div className="portal-management-page space-y-5 max-w-3xl">
+      <div className="portal-management-page notif-ui space-y-4 max-w-3xl">
         <PageHeader
           title={t('common.nav.notifications')}
-          description={t('common.management.notificationCount', {
-            unread: unreadCount,
-            total: data.length,
-          })}
+          // Counts only once the list has loaded, so it never claims zero first.
+          description={
+            data
+              ? t('notifications.summary', { unread: unreadCount, waiting: waitingCount })
+              : undefined
+          }
           actions={
-            unreadCount > 0 && (
-              <Button variant="outline" onClick={() => markAll.mutate()}>
-                <CheckCheck />
-                {t('common.management.markAllRead')}
-              </Button>
-            )
+            <div className="flex flex-wrap items-center gap-2">
+              <PauseControl />
+              {unreadCount > 0 && (
+                <Button variant="outline" onClick={() => markAll.mutate()}>
+                  <CheckCheck />
+                  {t('notifications.markAllRead')}
+                </Button>
+              )}
+            </div>
           }
         />
 
-        <div className="portal-filter-list" aria-label={t('common.management.notificationFilter')}>
-          {TABS.map((tabId) => (
+        <div className="notif-filters">
+          <div
+            className="notif-segment"
+            role="tablist"
+            aria-label={t('notifications.filters.label')}
+          >
+            {VIEWS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                className={view === value ? 'is-on' : ''}
+                onClick={() => setView(value)}
+              >
+                {t(`notifications.filters.${value}`)}
+              </button>
+            ))}
+          </div>
+          {view !== 'done' && (
+            <label className="notif-filter-toggle">
+              <input
+                type="checkbox"
+                checked={unreadOnly}
+                onChange={(event) => setUnreadOnly(event.target.checked)}
+              />
+              {t('notifications.filters.unreadOnly')}
+            </label>
+          )}
+          {(apps.length > 1 || app) && (
+            <>
+              <label className="sr-only" htmlFor="notif-app-filter">
+                {t('notifications.filters.app')}
+              </label>
+              <select
+                id="notif-app-filter"
+                className="notif-filter-select"
+                value={app}
+                onChange={(event) => setApp(event.target.value)}
+              >
+                <option value="">{t('notifications.filters.allApps')}</option>
+                {apps.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`appNames.short.${value}`, { defaultValue: value })}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {!touch && (
             <button
               type="button"
-              key={tabId}
-              onClick={() => setTab(tabId)}
-              className="portal-filter-pill"
-              aria-pressed={tab === tabId}
+              className="notif-help-button"
+              onClick={() => setHelp(true)}
+              aria-label={t('notifications.keys.title')}
+              title={t('notifications.keys.title')}
             >
-              {t(
-                tabId === 'all'
-                  ? 'common.management.allNotifications'
-                  : 'common.management.unreadNotifications'
-              )}
-              {tabId === 'unread' && unreadCount > 0 && (
-                <span className="ms-1.5">({unreadCount})</span>
-              )}
+              <Keyboard size={16} aria-hidden="true" />
             </button>
-          ))}
+          )}
         </div>
 
         <div
           className="rounded-xl overflow-hidden"
           style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
         >
-          {isLoading ? (
-            <div className="p-2">
-              <SkeletonList rows={5} />
-            </div>
-          ) : (
-            <>
-              {filtered.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    icon={Bell}
-                    title={t('notifications.emptyAllCaughtUpTitle')}
-                    description={
-                      tab === 'unread'
-                        ? t('notifications.emptyNoUnreadDescription')
-                        : t('notifications.emptyNoneDescription')
-                    }
-                    action={
-                      tab === 'unread'
-                        ? { label: t('notifications.viewAll'), onClick: () => setTab('all') }
-                        : { label: t('common.refresh'), onClick: () => void refetch() }
-                    }
-                  />
-                </div>
-              ) : (
-                <VirtualList
-                  className="p-2"
-                  count={filtered.length}
-                  estimateSize={72}
-                  renderRow={(index, rowProps) => (
-                    <NotificationItem
-                      key={filtered[index].id}
-                      rowProps={rowProps}
-                      notification={filtered[index]}
-                      onRead={(id) => markRead.mutate(id)}
-                      onClick={handleNotificationClick}
-                    />
-                  )}
-                />
-              )}
-              {hasNextPage && (
-                <div className="px-2 pb-2 pt-1 flex justify-center">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void fetchNextPage()}
-                    disabled={isFetchingNextPage}
-                  >
-                    {isFetchingNextPage ? 'Loading…' : 'Load more'}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
+          <NotificationList
+            touch={touch}
+            app={app || undefined}
+            filter={filter}
+            triage
+            onHelp={() => setHelp(true)}
+          />
         </div>
       </div>
+
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent className="notif-ui">
+          <DialogHeader>
+            <DialogTitle>{t('notifications.keys.title')}</DialogTitle>
+            <DialogDescription>{t('notifications.keys.description')}</DialogDescription>
+          </DialogHeader>
+          <dl className="notif-keys">
+            {SHORTCUTS.map((shortcut) => (
+              <div key={shortcut.label}>
+                <dt>
+                  {shortcut.keys.map((key) => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dt>
+                <dd>{t(`notifications.keys.${shortcut.label}`)}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

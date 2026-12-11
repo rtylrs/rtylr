@@ -33,7 +33,7 @@ func holdsCode(t *domain.Ticket) bool {
 }
 
 func numberOf(t *domain.Ticket) string {
-	if isOpen(t) && t.LabelKind == domain.LabelNumber {
+	if isOpen(t) && t.LabelKind == domain.LabelNumber && !t.FollowsOrder() {
 		return t.Label
 	}
 	return ""
@@ -158,11 +158,66 @@ func (r *memoryRepository) ExpireStaleLabelled(_ context.Context, businessID int
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, t := range r.where(businessID, isOpen) {
-		if t.Labelled() && t.CreatedAt.Before(openSince) {
+		if t.Labelled() && !t.FollowsOrder() && t.CreatedAt.Before(openSince) {
 			t.Status = domain.StatusExpired
 		}
 	}
 	return nil
+}
+
+func (r *memoryRepository) ExpireStaleOrders(_ context.Context, businessID int64, orderSince time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range r.where(businessID, isOpen) {
+		if t.FollowsOrder() && t.CreatedAt.Before(orderSince) {
+			t.Status = domain.StatusExpired
+		}
+	}
+	return nil
+}
+
+func (r *memoryRepository) CreateOrderTicket(_ context.Context, ticket domain.Ticket) (domain.Ticket, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.where(ticket.BusinessID, func(t *domain.Ticket) bool { return t.OrderID == ticket.OrderID })) > 0 {
+		return domain.Ticket{}, false, nil
+	}
+	ticket.ID = int64(len(r.tickets) + 1)
+	ticket.LabelKind = domain.LabelNumber
+	r.tickets = append(r.tickets, &ticket)
+	return ticket, true, nil
+}
+
+func (r *memoryRepository) TicketByOrder(_ context.Context, businessID, orderID int64) (domain.Ticket, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range r.where(businessID, func(t *domain.Ticket) bool { return t.FollowsOrder() && t.OrderID == orderID }) {
+		return *t, true, nil
+	}
+	return domain.Ticket{}, false, nil
+}
+
+func (r *memoryRepository) SaveOrderStep(_ context.Context, ticket domain.Ticket) error {
+	return r.update(ticket.BusinessID, ticket.ID, (*domain.Ticket).FollowsOrder, func(t *domain.Ticket) {
+		t.Status, t.OrderStatus, t.AlertAt, t.AcknowledgedAt = ticket.Status, ticket.OrderStatus, ticket.AlertAt, ticket.AcknowledgedAt
+		t.ReadyAt, t.RemindedAt, t.AcceptedAt = ticket.ReadyAt, ticket.RemindedAt, ticket.AcceptedAt
+		t.ExpectedReadyAt, t.CancelReason = ticket.ExpectedReadyAt, ticket.CancelReason
+	})
+}
+
+func (r *memoryRepository) SetEta(_ context.Context, businessID, id int64, expectedReadyAt, at time.Time) error {
+	return r.update(businessID, id, func(t *domain.Ticket) bool { return t.Status == domain.StatusWaiting }, func(t *domain.Ticket) {
+		t.ExpectedReadyAt, t.AlertAt, t.AcknowledgedAt = expectedReadyAt, at, time.Time{}
+	})
+}
+
+func (r *memoryRepository) OrdersExpectedBetween(_ context.Context, businessID int64, from, to, orderSince time.Time) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.where(businessID, func(t *domain.Ticket) bool {
+		return t.FollowsOrder() && t.Status == domain.StatusWaiting && !t.CreatedAt.Before(orderSince) &&
+			!t.ExpectedReadyAt.IsZero() && !t.ExpectedReadyAt.Before(from) && t.ExpectedReadyAt.Before(to)
+	})), nil
 }
 
 func (r *memoryRepository) ExpireStaleTicket(_ context.Context, businessID int64, number string, openSince time.Time) error {
@@ -176,12 +231,12 @@ func (r *memoryRepository) ExpireStaleTicket(_ context.Context, businessID int64
 	return nil
 }
 
-func (r *memoryRepository) ListOpenTickets(_ context.Context, businessID int64, openSince, unlabelledSince time.Time) ([]domain.Ticket, error) {
+func (r *memoryRepository) ListOpenTickets(_ context.Context, businessID int64, openSince, unlabelledSince, orderSince time.Time) ([]domain.Ticket, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []domain.Ticket
 	for _, t := range r.where(businessID, isOpen) {
-		if fresh(t, openSince, unlabelledSince) {
+		if t.FollowsOrder() && !t.CreatedAt.Before(orderSince) || !t.FollowsOrder() && fresh(t, openSince, unlabelledSince) {
 			out = append(out, *t)
 		}
 	}
@@ -261,9 +316,19 @@ func (r *memoryRepository) Collect(_ context.Context, businessID, id int64, open
 }
 
 func (r *memoryRepository) Acknowledge(_ context.Context, businessID, id int64, at, openSince time.Time) error {
-	ringing := openIn(openSince, domain.StatusReady)
+	ready := openIn(openSince, domain.StatusReady)
+	orderStep := openIn(openSince, domain.StatusWaiting)
+	ringing := func(t *domain.Ticket) bool {
+		return ready(t) || orderStep(t) && t.FollowsOrder() && !t.AlertAt.IsZero()
+	}
 	return r.update(businessID, id, func(t *domain.Ticket) bool { return ringing(t) && t.AcknowledgedAt.IsZero() }, func(t *domain.Ticket) {
 		t.AcknowledgedAt = at
+	})
+}
+
+func (r *memoryRepository) TouchPhoneSeen(_ context.Context, businessID, id int64, at time.Time) error {
+	return r.update(businessID, id, func(*domain.Ticket) bool { return true }, func(t *domain.Ticket) {
+		t.PhoneSeenAt = at
 	})
 }
 

@@ -173,3 +173,20 @@ func (r *Reader) AssistantIdentity(ctx context.Context, businessID, userID int64
 	value, err := r.queries.AssistantIdentity(ctx, sqlc.AssistantIdentityParams{BusinessID: businessID, UserID: userID})
 	return value.Name, value.Business, value.Timezone, value.Currency, err
 }
+
+// BusinessGroupMembers maps each group in the business, by name, to its
+// members, for @group mentions. This grants no access.
+func (r *Reader) BusinessGroupMembers(ctx context.Context, businessID int64) (map[string][]int64, error) {
+	rows, err := r.queries.BusinessGroupMembers(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]int64)
+	for _, row := range rows {
+		name := strings.TrimSpace(row.Name)
+		if name != "" {
+			out[name] = append(out[name], row.UserID)
+		}
+	}
+	return out, nil
+}

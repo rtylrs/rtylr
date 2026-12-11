@@ -5,10 +5,31 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { financeApi } from '../services/financeApi';
 import { BankAccountServiceClient } from '@voxire/voxie/finance/bank_account/v1/client';
+import type { BankAccount } from '@voxire/voxie/finance/bank_account/v1/types';
 import { bankAccountSchema, bankTransactionSchema } from '../schemas/accounts';
-import { unwrapList } from '../lib/unwrapList';
 
 const bankAccountClient = createOneKitClient(BankAccountServiceClient, 'finance');
+
+function bankAccountRows(payload: unknown): BankAccount[] {
+  if (Array.isArray(payload)) return payload as BankAccount[];
+  if (payload && typeof payload === 'object') {
+    const record = payload as { accounts?: unknown; pagination?: unknown };
+    if (Array.isArray(record.accounts)) {
+      return record.accounts as BankAccount[];
+    }
+    // OneKit's Go JSON serializer omits empty repeated slices, so an empty page
+    // arrives as `{ pagination: { page, limit } }` without an `accounts` key.
+    if (
+      record.accounts === undefined &&
+      record.pagination !== null &&
+      typeof record.pagination === 'object' &&
+      !Array.isArray(record.pagination)
+    ) {
+      return [];
+    }
+  }
+  throw new TypeError('Expected a list response with "accounts"');
+}
 
 export function useBankAccounts() {
   return useQuery({
@@ -18,14 +39,15 @@ export function useBankAccounts() {
       // sorts by name by default.
       const res = await bankAccountClient.listBankAccounts({ page: 1, limit: 100 });
       return z.array(bankAccountSchema).parse(
-        unwrapList<NonNullable<typeof res.accounts>[number]>(res, 'accounts').map((a) => ({
+        bankAccountRows(res).map((a) => ({
           id: a.id,
-          name: a.name,
-          type: a.accountType,
-          balance: a.balance,
-          currency: a.currency,
-          institution: a.bankName,
-          mask: a.lastFour,
+          name: a.name ?? '',
+          type: a.accountType ?? null,
+          // Go omits zero balances on the wire; treat omitted balance as 0.
+          balance: a.balance ?? 0,
+          currency: a.currency ?? null,
+          institution: a.bankName ?? null,
+          mask: a.lastFour ?? null,
         }))
       );
     },

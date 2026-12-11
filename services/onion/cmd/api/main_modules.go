@@ -2,6 +2,7 @@ package main
 
 import (
 	crmcontract "github.com/voxire/onion/internal/contracts/crm"
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
 	identityadapter "github.com/voxire/onion/internal/modules/flow/workspaces/adapters/identity"
 	posreferences "github.com/voxire/onion/internal/modules/pos/references"
@@ -10,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -35,6 +37,7 @@ import (
 	"github.com/voxire/onion/internal/modules/caret/memory"
 	"github.com/voxire/onion/internal/modules/crm/campaigns"
 	crmsales "github.com/voxire/onion/internal/modules/crm/crm_sales"
+	salesadapters "github.com/voxire/onion/internal/modules/crm/crm_sales/adapters"
 	crmsettings "github.com/voxire/onion/internal/modules/crm/crm_settings"
 	"github.com/voxire/onion/internal/modules/crm/customers"
 	"github.com/voxire/onion/internal/modules/crm/feedback"
@@ -82,6 +85,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/hr_documents"
 	"github.com/voxire/onion/internal/modules/hr/hr_equipment"
 	"github.com/voxire/onion/internal/modules/hr/hr_leave"
+	leaveadapters "github.com/voxire/onion/internal/modules/hr/hr_leave/adapters"
 	"github.com/voxire/onion/internal/modules/hr/hr_onboarding"
 	"github.com/voxire/onion/internal/modules/hr/hr_overtime"
 	"github.com/voxire/onion/internal/modules/hr/hr_payroll"
@@ -95,6 +99,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/reviews"
 	"github.com/voxire/onion/internal/modules/hr/staff"
 	"github.com/voxire/onion/internal/modules/hr/time_off"
+	timeoffadapters "github.com/voxire/onion/internal/modules/hr/time_off/adapters"
 	"github.com/voxire/onion/internal/modules/hr/timesheets"
 	"github.com/voxire/onion/internal/modules/hr/training"
 	hubmenu "github.com/voxire/onion/internal/modules/hub_menu"
@@ -232,58 +237,32 @@ func initializeModules(ctx context.Context) *apiModules {
 	// The project dashboard asks Flow who may see a project rather than
 	// restating Flow's privacy rules.
 	flowInsightsModule.SetProjectAccess(workspacesModule)
-	notificationsModule := notifications.NewModule(ctx, dbclient.Pool())
+	notificationScopes := scopes.NewReader(dbclient.Pool())
+	notificationsModule := notifications.NewModule(ctx, dbclient.Pool()).
+		WithMembers(notificationScopes).
+		WithActorNames(notificationActorNames(notificationScopes)).
+		WithPeople(notificationPeople(notificationScopes)).
+		WithAccess(teamModule.Service().GetEffectiveAccess).
+		WithPushFromEnv(ctx)
+	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
+	hrLeaveModule.SetNotifier(leaveadapters.NewLeaveNotifier(notificationsModule))
+	timeOffModule := time_off.NewModule(ctx, dbclient.Pool())
+	timeOffModule.SetNotifier(timeoffadapters.NewTimeOffNotifier(notificationsModule))
+	workspacesModule.SetTargeting(workspaceadapters.NewTargeting(notificationsModule, notificationScopes))
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
 	expensesModule := expenses.NewModule(ctx, dbclient.Pool())
 	webhooksModule := webhooks.NewModule(ctx, dbclient.Pool())
-	validateMenuLocation := func(vCtx context.Context, businessID, locationID int64) error {
-		if locationID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM hr_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			UNION ALL
-			SELECT 1 FROM pos_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			LIMIT 1`,
-			locationID, businessID, businessID, locationID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("location %d does not belong to business", locationID)
-		}
-		return nil
-	}
-	validateMenuTable := func(vCtx context.Context, businessID, tableID int64) error {
-		if tableID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM pos_tables WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			tableID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("table %d does not belong to business", tableID)
-		}
-		return nil
-	}
-	validateMenuItem := func(vCtx context.Context, businessID, menuItemID int64) error {
-		if menuItemID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM erp_products WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			menuItemID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("menu item %d does not belong to business", menuItemID)
-		}
-		return nil
-	}
+	validateMenuLocation := newMenuLocationValidator(dbclient.Pool())
+	validateMenuTable := newMenuTableValidator(dbclient.Pool())
+	validateMenuItem := newMenuItemValidator(dbclient.Pool())
 	featureSupportModule := featuresupport.NewModule(ctx, dbclient.Pool())
+	// Unlaunched Flow features are off unless their flag is on for the
+	// business or user; a missing flag row counts as off.
+	workspacesModule.SetFeatureGate(func(gateCtx context.Context, key string, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, key, businessID, userID, false)
+	})
 	hubMenuModule := hubmenu.NewModule(ctx, dbclient.Pool()).
 		WithFeatureFlagChecker(featureSupportModule.IsFlagEnabled).
 		WithGuestCapturer(func(capCtx context.Context, businessID, _ int64, name, phone, email, _ string) error {
@@ -358,6 +337,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		})
 	posOrdersModule := orders.NewModule(ctx, dbclient.Pool()).
 		WithSalesProductReader(productsModule.SalesProduct).
+		WithCustomerExistsReader(customersModule.CustomerExists).
 		WithProductStockReader(productsModule.ProductStockAvailability).
 		WithOnlineOrderingReader(func(ordCtx context.Context, businessID int64) (bool, error) {
 			if !featureSupportModule.IsFlagEnabled(ordCtx, "app.menu.ordering", true) {
@@ -472,7 +452,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	})
 	inventoryModule.WithPOSBranchReader(posLocationsModule.StockBranchExists)
 	posTerminalsModule := terminals.NewModule(ctx, dbclient.Pool())
-	posUsersModule := users.NewModule(ctx, dbclient.Pool()).WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion)
+	posUsersModule := users.NewModule(ctx, dbclient.Pool()).
+		WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion).
+		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
@@ -496,7 +478,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	financeReconciliationModule := financereconciliation.NewModule(ctx, dbclient.Pool())
 	financeReportsModule := financereports.NewModule(ctx, dbclient.Pool()).WithReportingCurrency(businessModule.ReportingCurrency)
 	hrReportsModule := hr_reports.NewModule(ctx, dbclient.Pool())
-	crmSalesModule := crmsales.NewModule(ctx, dbclient.Pool()).WithMembershipReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).WithRepReader(crmSalesReps(scopes.NewReader(dbclient.Pool())))
+	crmSalesModule := crmsales.NewModule(ctx, dbclient.Pool()).WithMembershipReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).WithRepReader(crmSalesReps(scopes.NewReader(dbclient.Pool()))).
+		WithNotifier(salesadapters.NewSalesNotifier(notificationsModule))
 	// The project dashboard names overdue tasks' assignees the way Flow's task
 	// list does, through Flow's own identity reader.
 	flowInsightsModule.SetAssigneeNames(workspacesModule.AssigneeNames)
@@ -532,6 +515,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posDaySummaryModule := daysummary.NewModule(ctx, dbclient.Pool())
 	invoicesModule := invoices.NewModule(ctx, dbclient.Pool())
 	invoicesModule.SetBillableTimeReader(invoiceadapters.NewBillableTimeReader(hrTimeModule))
+	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
 	hrTimeModule.SetInvoiceExistenceProvider(invoicesModule)
 	// CRM->FIN-02 (#840): invoices verify a supplied customer_id against the
 	// customers module and snapshot its name/email/address onto the invoice.
@@ -560,6 +544,23 @@ func initializeModules(ctx context.Context) *apiModules {
 	}
 
 	portalModule := portal.NewModule(dbclient.Pool())
+
+	// Rennili follows menu and counter orders: the POS and the kitchen tell it
+	// about every status change, a menu checkout opens the ticket its order page
+	// follows, and the board moves orders through the POS.
+	pagerModule := pager.NewModule(ctx, dbclient.Pool(), businessModule).
+		WithOnEnabled(renniliLeadRecorder(businessModule, userModule, crmSalesModule)).
+		WithOrders(pagerOrders{orders: posOrdersModule, menu: hubMenuModule})
+	posKDSModule := kds.NewModule(ctx, dbclient.Pool()).WithOrderObserver(pagerModule.OrderChanged)
+	posOrdersModule.
+		WithOrderObserver(pagerModule.OrderChanged).
+		WithPublicOrderPager(func(pagerCtx context.Context, businessID, orderID int64, fulfillmentMode string) string {
+			token, err := pagerModule.OpenMenuOrderTicket(pagerCtx, businessID, orderID, fulfillmentMode)
+			if err != nil {
+				logger.Ctx(pagerCtx).Warn("menu order ticket not opened", logger.Any("order_id", orderID), logger.Error(err))
+			}
+			return token
+		})
 
 	return &apiModules{
 		Accounts:              accountsModule,
@@ -617,7 +618,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		HRPayroll:             hrPayrollModule,
 		HRPerformance:         hr_performance.NewModule(ctx, dbclient.Pool()),
 		HRReports:             hrReportsModule,
-		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule),
+		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule).WithPayrollConfigProvider(hrPayrollModule),
 		HRShifts:              hr_shifts.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		HRTime:                hrTimeModule,
 		Insights:              insightsModule,
@@ -631,7 +632,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Notifications:         notificationsModule,
 		OAuth:                 oauth.NewModule(ctx, dbclient.Pool(), platformConfig.GlobalConfig.AuthAppURL),
 		OneOnOnes:             oneonones.NewModule(ctx, dbclient.Pool()),
-		Pager:                 pager.NewModule(ctx, dbclient.Pool(), businessModule).WithOnEnabled(renniliLeadRecorder(businessModule, userModule, crmSalesModule)),
+		Pager:                 pagerModule,
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		PosAudit:              audit.NewModule(ctx, dbclient.Pool()),
 		PosCashMovements:      posCashMovementsModule,
@@ -639,7 +640,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		PosDaySummary:         posDaySummaryModule,
 		PosFloors:             posFloorsModule,
 		PosGiftCards:          giftcards.NewModule(ctx, dbclient.Pool()),
-		PosKDS:                kds.NewModule(ctx, dbclient.Pool()),
+		PosKDS:                posKDSModule,
 		PosLocations:          posLocationsModule,
 		PosLoyalty:            posloyalty.NewModule(ctx, dbclient.Pool()),
 		PosManager:            manager.NewModule(ctx, dbclient.Pool()).WithPasswordVerifier(scopes.NewReader(dbclient.Pool()).VerifyAccountPassword),
@@ -682,7 +683,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Tax:                   taxModule,
 		Team:                  teamModule,
 		Templates:             templates.NewModule(ctx, dbclient.Pool()),
-		TimeOff:               time_off.NewModule(ctx, dbclient.Pool()),
+		TimeOff:               timeOffModule,
 		Timesheets:            timesheets.NewModule(ctx, dbclient.Pool()),
 		Training:              training.NewModule(ctx, dbclient.Pool()),
 		User:                  userModule,
@@ -858,4 +859,78 @@ func splitLeadName(full string) (first, last string) {
 	default:
 		return parts[0], strings.Join(parts[1:], " ")
 	}
+}
+
+// notificationActorNames names who did what in the hub list from the member
+// directory, falling back to the email address the way Flow names people. It
+// lives here because notifications and organization already depend the other
+// way round.
+// notificationPeople offers the workspace's active people by name when someone
+// chooses important people.
+func notificationPeople(reader *scopes.Reader) notifications.PeopleDirectory {
+	return func(ctx context.Context, businessID int64) ([]notifications.Person, error) {
+		users, err := reader.ActiveBusinessUsers(ctx, businessID)
+		if err != nil {
+			return nil, err
+		}
+		people := make([]notifications.Person, 0, len(users))
+		for _, u := range users {
+			name := u.Name
+			if name == "" {
+				name = u.Email
+			}
+			people = append(people, notifications.Person{ID: u.ID, Name: name})
+		}
+		return people, nil
+	}
+}
+
+func notificationActorNames(reader *scopes.Reader) notifications.ActorNames {
+	return func(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error) {
+		users, err := reader.BusinessUsers(ctx, businessID, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		names := make(map[int64]string, len(users))
+		for _, u := range users {
+			if u.Name != "" {
+				names[u.ID] = u.Name
+			} else if u.Email != "" {
+				names[u.ID] = u.Email
+			}
+		}
+		return names, nil
+	}
+}
+
+// pagerOrders is the POS and the menu's prep times as the pager reads them.
+type pagerOrders struct {
+	orders *orders.Module
+	menu   *hubmenu.Module
+}
+
+func (p pagerOrders) Order(ctx context.Context, businessID, orderID int64) (pager.Order, error) {
+	order, err := p.orders.OrderSnapshot(ctx, businessID, orderID)
+	if errors.Is(err, poscontract.ErrOrderNotFound) {
+		return pager.Order{}, pager.ErrOrderNotFound
+	}
+	if err != nil {
+		return pager.Order{}, err
+	}
+	return pager.Order(order), nil
+}
+
+func (p pagerOrders) SetOrderStatus(ctx context.Context, businessID, orderID int64, status string) error {
+	err := p.orders.SetOrderStatus(ctx, businessID, orderID, status)
+	switch {
+	case errors.Is(err, poscontract.ErrOrderNotFound):
+		return pager.ErrOrderNotFound
+	case errors.Is(err, poscontract.ErrOrderStatusRejected):
+		return pager.ErrOrderStatusRejected
+	}
+	return err
+}
+
+func (p pagerOrders) PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error) {
+	return p.menu.PrepMinutes(ctx, businessID, locationID, menuItemIDs)
 }

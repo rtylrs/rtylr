@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.99.2",
+    "@voxire/api": "workspace:*",
     "@voxire/voxie": "workspace:*",
     "lowlight": "^3.3.0",
     "lucide-react": "^1.8.0",

@@ -7,8 +7,12 @@ import (
 	"github.com/voxire/onion/internal/modules/crm"
 	"github.com/voxire/onion/internal/modules/erp"
 	"github.com/voxire/onion/internal/modules/finance"
+	"github.com/voxire/onion/internal/modules/finance/invoices"
+	invoiceadapters "github.com/voxire/onion/internal/modules/finance/invoices/adapters"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
+	workspaceadapters "github.com/voxire/onion/internal/modules/flow/workspaces/adapters"
 	identityadapter "github.com/voxire/onion/internal/modules/flow/workspaces/adapters/identity"
+	"github.com/voxire/onion/internal/modules/notifications"
 	"github.com/voxire/onion/internal/modules/pos"
 	posreferences "github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/store"
@@ -16,6 +20,8 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -293,6 +299,8 @@ type jobModules struct {
 	Team              *team.Module
 	WebsiteLead       *websitelead.Module
 	Pager             *pager.Module
+	Notifications     *notifications.Module
+	Invoices          *invoices.Module
 }
 
 func initializeJobModules(ctx context.Context) *jobModules {
@@ -317,6 +325,18 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	workspacesModule := workspaces.NewModule(ctx, db).WithIdentityReaders(identityadapter.NewIdentityReader(scopes.NewReader(db)), scopes.NewReader(db).AccountByEmail, scopes.NewReader(db).BusinessUserByUsername)
 	workspacesModule.Service().SetLabourCostProvider(hrPayrollModule.LabourCostProvider())
 	teamModule := team.NewModule(ctx, db)
+	notificationsModule := notifications.NewModule(ctx, db).
+		WithMembers(scopes.NewReader(db)).
+		WithActorNames(notificationActorNames(scopes.NewReader(db))).
+		WithEmail(notificationRecipients(scopes.NewReader(db))).
+		WithPeople(notificationPeople(scopes.NewReader(db))).
+		WithAccess(teamModule.Service().GetEffectiveAccess).
+		WithPushFromEnv(ctx)
+	workspacesModule.SetNotificationStore(workspaceadapters.NewNotificationStore(notificationsModule))
+	workspacesModule.SetTargeting(workspaceadapters.NewTargeting(notificationsModule, scopes.NewReader(db)))
+	// Overdue invoice notices are sent from here, once a day.
+	invoicesModule := invoices.NewModule(ctx, db)
+	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
 	businessModule := business.NewModule(ctx, db)
 	customersModule := customers.NewModule(ctx, db).WithReportingTimezone(businessModule.ReportingTimezone).WithBusinessOwnerResolver(businessModule.GetBusinessOwnerID)
@@ -328,6 +348,8 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	webhooksModule.SetNotificationContactResolver(teamModule.GetActiveMemberContact)
 	return &jobModules{
 		Pager:             pager.NewModule(ctx, db, businessModule),
+		Notifications:     notificationsModule,
+		Invoices:          invoicesModule,
 		CaretBuddy:        buddy.NewModule(ctx, db),
 		Automations:       automations.NewModule(ctx, db, automationContacts),
 		Customers:         customersModule,
@@ -351,5 +373,65 @@ func initializeJobModules(ctx context.Context) *jobModules {
 			NewsletterEmails: platformConfig.GlobalConfig.NewsletterNotifyEmails,
 			AudienceID:       platformConfig.GlobalConfig.ResendAudienceID,
 		}),
+	}
+}
+
+// notificationPeople lists the workspace's active people, for notices
+// addressed by permission such as overdue invoices.
+func notificationPeople(reader *scopes.Reader) notifications.PeopleDirectory {
+	return func(ctx context.Context, businessID int64) ([]notifications.Person, error) {
+		users, err := reader.ActiveBusinessUsers(ctx, businessID)
+		if err != nil {
+			return nil, err
+		}
+		people := make([]notifications.Person, 0, len(users))
+		for _, u := range users {
+			people = append(people, notifications.Person{ID: u.ID, Name: u.Name})
+		}
+		return people, nil
+	}
+}
+
+// notificationActorNames names who did what in notification emails, from the
+// business's members; a member without a name is shown by email.
+func notificationActorNames(reader *scopes.Reader) notifications.ActorNames {
+	return func(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error) {
+		users, err := reader.BusinessUsers(ctx, businessID, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		names := make(map[int64]string, len(users))
+		for _, u := range users {
+			if u.Name != "" {
+				names[u.ID] = u.Name
+			} else if u.Email != "" {
+				names[u.ID] = u.Email
+			}
+		}
+		return names, nil
+	}
+}
+
+// notificationRecipients finds where a notification email goes: the person's
+// account address, only while they still belong to the business, and the
+// business's name for the subject line.
+func notificationRecipients(reader *scopes.Reader) notifications.RecipientDirectory {
+	return func(ctx context.Context, businessID, userID int64) (notifications.Recipient, bool, error) {
+		member, err := reader.IsBusinessUser(ctx, businessID, userID)
+		if err != nil || !member {
+			return notifications.Recipient{}, false, err
+		}
+		address, err := reader.AccountEmail(ctx, userID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return notifications.Recipient{}, false, nil
+		}
+		if err != nil {
+			return notifications.Recipient{}, false, err
+		}
+		_, business, _, _, err := reader.AssistantIdentity(ctx, businessID, userID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return notifications.Recipient{}, false, err
+		}
+		return notifications.Recipient{Email: address, Business: business}, address != "", nil
 	}
 }

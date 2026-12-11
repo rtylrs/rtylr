@@ -92,7 +92,10 @@ describe('useLayoutRealtime', () => {
     it('invalidates notifications on a notification event', () => {
       const spy = mount('1');
       handler?.(event({ topic: 'user:42', type: 'notification.created' }));
-      expect(keys(spy)).toEqual([JSON.stringify(['flow-notifications'])]);
+      expect(keys(spy)).toEqual([
+        JSON.stringify(['flow-notifications']),
+        JSON.stringify(['notifications']),
+      ]);
     });
   });
 
@@ -112,7 +115,10 @@ describe('useLayoutRealtime', () => {
     it('processes notification events even when the current user is the actor', () => {
       const spy = mount('1');
       handler?.(event({ type: 'notification.created', actor_id: 42 }));
-      expect(keys(spy)).toEqual([JSON.stringify(['flow-notifications'])]);
+      expect(keys(spy)).toEqual([
+        JSON.stringify(['flow-notifications']),
+        JSON.stringify(['notifications']),
+      ]);
     });
 
     // actor_id arrives numeric from the server while the store holds a string.

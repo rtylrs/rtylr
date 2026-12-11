@@ -1,5 +1,5 @@
 -- name: GetInvoiceByID :one
-SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id,
+SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
        notes, terms, created_at, updated_at
@@ -13,7 +13,7 @@ WHERE id = ? AND business_id = ?
 FOR UPDATE;
 
 -- name: GetInvoiceByIDForUpdate :one
-SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id,
+SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
        notes, terms, created_at, updated_at
@@ -24,9 +24,9 @@ FOR UPDATE;
 -- name: CreateInvoice :execresult
 INSERT INTO finance_invoices
   (owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id,
-   project_id, status, issue_date, due_date, currency, subtotal, discount_type, discount_value,
+   project_id, created_by, status, issue_date, due_date, currency, subtotal, discount_type, discount_value,
    discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due, notes, terms)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
 
 -- name: UpdateInvoice :exec
 UPDATE finance_invoices SET
@@ -72,7 +72,7 @@ WHERE business_id = ?
 GROUP BY status;
 
 -- name: ListOverdueInvoices :many
-SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id,
+SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
        notes, terms, created_at, updated_at
@@ -204,7 +204,7 @@ SELECT COALESCE(SUM(tax_amount),0) FROM finance_expenses WHERE business_id = ? A
 -- name: ListInvoicesByCustomer :many
 -- Customer-filtered page backing crm.sales-style per-customer views; the
 -- index idx_finance_invoices_business_customer serves it.
-SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id,
+SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
        notes, terms, created_at, updated_at
@@ -259,3 +259,22 @@ FROM finance_invoices
 WHERE business_id = ? AND status = 'paid' AND paid_date IS NOT NULL
 ORDER BY paid_date DESC, id DESC
 LIMIT ?;
+
+-- name: ListOverdueNoticeCandidates :many
+-- Open invoices whose due date fell within the last few weeks and that have
+-- not had every overdue notice yet, across businesses, for the daily job.
+SELECT id, business_id, invoice_number, client_name, currency, amount_due, due_date, created_by, overdue_notice_stage
+FROM finance_invoices
+WHERE status IN ('sent', 'viewed', 'partial', 'overdue')
+  AND amount_due > 0
+  AND due_date BETWEEN sqlc.arg('oldest') AND sqlc.arg('newest')
+  AND overdue_notice_stage < sqlc.arg('last_stage')
+ORDER BY business_id, id
+LIMIT 1000;
+
+-- name: ClaimOverdueNotice :execresult
+-- Records that a notice stage went out; only one run can claim it. The
+-- invoice's own updated_at is left alone, since nobody edited it.
+UPDATE finance_invoices
+SET overdue_notice_stage = sqlc.arg('stage'), updated_at = updated_at
+WHERE id = sqlc.arg('id') AND business_id = sqlc.arg('business_id') AND overdue_notice_stage < sqlc.arg('stage');

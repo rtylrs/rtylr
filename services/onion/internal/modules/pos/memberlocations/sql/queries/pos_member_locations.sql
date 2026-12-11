@@ -40,7 +40,7 @@ ORDER BY l.name ASC;
 -- POS role if so. cross-schema read from users + pos_users.
 SELECT ml.user_id,
        ml.can_manage_pos_users,
-       (pu.id IS NOT NULL) AS has_pin,
+       (pu.id IS NOT NULL AND COALESCE(pu.pin_hash, '') != '') AS has_pin,
        COALESCE(pu.role, '') AS pos_role
 FROM pos_member_locations ml
 LEFT JOIN pos_users pu

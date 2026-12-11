@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach } from 'vitest';
+import { resetBusinessContextForTests } from '@voxire/api';
 import {
   DEFAULT_TIME_SETTINGS,
   TIME_SETTINGS_STORAGE_KEY,
@@ -116,12 +117,36 @@ describe('migrateTimeSettingsV1', () => {
   });
 });
 
+function setTokenCookie(businessId: number): void {
+  const payload = btoa(JSON.stringify({ user_id: 1, business_id: businessId }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  document.cookie = `token=eyJhbGciOiJub25lIn0.${payload}.sig; path=/`;
+}
+
+function clearTokenCookie(): void {
+  document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
+}
+
 describe('persistence', () => {
-  it('writes through to storage under a versioned key', () => {
+  beforeEach(() => {
+    clearTokenCookie();
+    resetBusinessContextForTests();
+    setTokenCookie(101);
+  });
+
+  afterEach(() => {
+    clearTokenCookie();
+    resetBusinessContextForTests();
+  });
+
+  it('writes through to storage under a business-scoped versioned key', () => {
     useTimeSettingsStore.getState().setWeekStart('sunday');
 
-    const raw = localStorage.getItem(TIME_SETTINGS_STORAGE_KEY);
+    const raw = localStorage.getItem(`${TIME_SETTINGS_STORAGE_KEY}:101`);
     expect(raw).toContain('sunday');
+    expect(localStorage.getItem(TIME_SETTINGS_STORAGE_KEY)).toBeNull();
   });
 });
 
@@ -146,9 +171,21 @@ describe('roundLoggedMinutes', () => {
 });
 
 describe('retired time configuration', () => {
+  beforeEach(() => {
+    clearTokenCookie();
+    resetBusinessContextForTests();
+    setTokenCookie(101);
+  });
+
+  afterEach(() => {
+    clearTokenCookie();
+    resetBusinessContextForTests();
+  });
+
   it('rehydrates working preferences and removes unused v2 fields', async () => {
+    const scopedKey = `${TIME_SETTINGS_STORAGE_KEY}:101`;
     localStorage.setItem(
-      TIME_SETTINGS_STORAGE_KEY,
+      scopedKey,
       JSON.stringify({
         version: 2,
         state: {
@@ -163,7 +200,7 @@ describe('retired time configuration', () => {
     await useTimeSettingsStore.persist.rehydrate();
     expect(useTimeSettingsStore.getState().weekStart).toBe('sunday');
     expect(useTimeSettingsStore.getState().roundingMinutes).toBe(30);
-    const saved = JSON.parse(localStorage.getItem(TIME_SETTINGS_STORAGE_KEY)!);
+    const saved = JSON.parse(localStorage.getItem(scopedKey)!);
     expect(saved.state).not.toHaveProperty('approvalLocksEntry');
     expect(saved.state).not.toHaveProperty('autoLockDays');
     expect(saved.state).not.toHaveProperty('categories');

@@ -181,7 +181,7 @@ func (a *API) UpdateDeal(ctx context.Context, req *crmsalesv1.UpdateDealRequest)
 	if err != nil {
 		return nil, err
 	}
-	deal, err := a.Service.UpdateDeal(ctx, c.businessID, req.Id, in)
+	deal, err := a.Service.UpdateDeal(ctx, c.businessID, c.userID, req.Id, in)
 	if err != nil {
 		return nil, fail(ctx, "update deal", err)
 	}

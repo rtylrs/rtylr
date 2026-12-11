@@ -6,12 +6,14 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/floors/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/floors/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -19,6 +21,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -48,6 +51,15 @@ func (r *Repository) List(ctx context.Context, businessID, branchID int64) ([]do
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.FloorInput) (int64, error) {
+	if input.BranchID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, input.BranchID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
 	result, err := r.queries.CreateFloor(ctx, sqlc.CreateFloorParams{
 		BusinessID: input.BusinessID,
 		BranchID:   input.BranchID,
@@ -62,7 +74,7 @@ func (r *Repository) Create(ctx context.Context, input domain.FloorInput) (int64
 }
 
 func (r *Repository) Update(ctx context.Context, input domain.FloorUpdateInput) error {
-	err := r.queries.UpdateFloor(ctx, sqlc.UpdateFloorParams{
+	res, err := r.queries.UpdateFloor(ctx, sqlc.UpdateFloorParams{
 		Name:       input.Name,
 		SortOrder:  sql.NullInt32{Int32: int32(input.SortOrder), Valid: true}, // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		ID:         input.ID,
@@ -71,6 +83,19 @@ func (r *Repository) Update(ctx context.Context, input domain.FloorUpdateInput) 
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to update floor", logger.Error(err))
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var exists bool
+		if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pos_floors WHERE id = ? AND business_id = ?)`, input.ID, input.BusinessID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrFloorNotFound
+		}
 	}
 	return nil
 }

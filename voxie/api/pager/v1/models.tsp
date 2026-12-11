@@ -57,6 +57,35 @@ model Ticket {
 
   /** When the venue expects the order ready; absent when it gave no estimate. */
   expected_ready_at: string;
+
+  /**
+   * When the customer's page last asked about the ticket, to within about 20
+   * seconds; absent when no page has. A page polls every few seconds while
+   * it is open, so a stale time means the page is closed or asleep.
+   */
+  phone_seen_at: string;
+
+  /** True when a browser follows the ticket by lock-screen notification. */
+  push_on: boolean;
+
+  /** The POS order this ticket follows; absent for a phone that scanned the venue QR. */
+  @encode(string)
+  order_id?: int64;
+
+  /**
+   * The order's step as the customer sees it, for a ticket that follows an
+   * order: pending, confirmed, preparing, ready, collected or cancelled.
+   */
+  order_status: string;
+
+  /** customer (a phone scanned or typed its number), menu or counter. */
+  source: string;
+
+  /** Moves on every order step that rings the phone; absent until one does. */
+  alert_at: string;
+
+  /** Why the venue cancelled the order; absent otherwise. */
+  cancel_reason: string;
 }
 
 // ── Public ────────────────────────────────────────────────────────
@@ -156,6 +185,13 @@ model GetPublicTicketResponse {
   /** The venue's ringtone: bell, chime, marimba, ring or beep. The customer may pick another. */
   ringtone: string;
 
+  /** As on Ticket, for a ticket that follows a POS order. */
+  order_status: string;
+
+  source: string;
+  alert_at: string;
+  cancel_reason: string;
+
   /**
    * When the server built this answer; drop an answer older than the one
    * already shown.
@@ -216,6 +252,18 @@ model ListTicketsResponse {
   tickets: Ticket[];
 
   server_time: string;
+
+  /**
+   * Whether the caller may move the POS orders behind tickets, which takes
+   * the same permission as managing orders in the Portal.
+   */
+  can_manage_orders: boolean;
+
+  /** Minutes Busy Mode adds to new estimates while it lasts; 0 when off. */
+  busy_extra_minutes: int32;
+
+  /** When Busy Mode turns itself off; absent when off. */
+  busy_until: string;
 }
 
 model LabelTicketRequest {
@@ -292,6 +340,75 @@ model CollectTicketResponse {
   ticket: Ticket;
 }
 
+/** Opens, or returns, the ticket that follows a POS order rung up at the counter. */
+model OpenOrderTicketRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  order_id: int64;
+}
+
+/** counter_orders_off when the venue does not page counter orders. */
+model OpenOrderTicketResponse {
+  ticket: Ticket;
+
+  /** The token the counter QR opens; the customer's only credential. */
+  public_token: string;
+}
+
+/**
+ * Moves the POS order behind a ticket. Needs the Portal order permission
+ * (permission_denied otherwise); not_an_order for a ticket without an order.
+ */
+model SetOrderStatusRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** confirmed, preparing, ready, served or cancelled. */
+  @Onkt.required
+  @minLength(1)
+  @maxLength(16)
+  status: string;
+
+  /** Shown to the customer when the order is cancelled. */
+  @maxLength(120)
+  reason?: string;
+}
+
+model SetOrderStatusResponse {
+  ticket: Ticket;
+}
+
+/** Sets a new ready-time estimate on an open ticket and rings its phone with it. */
+model SetTicketEtaRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  @minValue(1)
+  @maxValue(120)
+  minutes: int32;
+}
+
+model SetTicketEtaResponse {
+  ticket: Ticket;
+}
+
+model SetBusyModeRequest {
+  /** Minutes added to new estimates: 10, 15 or 20; 0 turns Busy Mode off. */
+  @minValue(0)
+  @maxValue(20)
+  extra_minutes: int32;
+
+  /** How long Busy Mode lasts: 15, 30 or 60 minutes. Needed unless turning it off. */
+  for_minutes?: int32;
+}
+
+model SetBusyModeResponse {
+  busy_extra_minutes: int32;
+  busy_until: string;
+}
+
 model GetSettingsRequest {}
 
 model GetSettingsResponse {
@@ -312,6 +429,23 @@ model GetSettingsResponse {
 
   /** What the customers' phones ring with: bell, chime, marimba, ring or beep. */
   ringtone: string;
+
+  /** Menu orders open a ticket that follows the order. */
+  menu_orders: boolean;
+
+  /** Which menu fulfillment modes get one: self_service, pickup, dine_in. */
+  menu_order_types: string[];
+
+  /** Counter orders in the POS can open one, shown as a QR. */
+  counter_orders: boolean;
+
+  /** Orders the kitchen finishes per 15 minutes, for estimates; 0 is off. */
+  orders_per_15min: int32;
+
+  busy_extra_minutes: int32;
+
+  /** Absent when Busy Mode is off. */
+  busy_until: string;
 }
 
 model UpdateSettingsRequest {
@@ -336,6 +470,37 @@ model UpdateSettingsRequest {
   /** bell, chime, marimba, ring or beep. Unchanged when absent. */
   @maxLength(16)
   ringtone?: string;
+
+  /** Unchanged when absent. */
+  menu_orders?: boolean;
+
+  /**
+   * Comma separated self_service, pickup and dine_in, in any combination;
+   * empty for none. A list could not say "none" on the wire. Unchanged when absent.
+   */
+  @maxLength(64)
+  menu_order_types?: string;
+
+  /** Unchanged when absent. */
+  counter_orders?: boolean;
+
+  /** 0 to 50. Unchanged when absent. */
+  @minValue(0)
+  @maxValue(50)
+  orders_per_15min?: int32;
+
+  /**
+   * Turns Busy Mode on with 10, 15 or 20 extra minutes for busy_for_minutes,
+   * or off with 0. Unchanged when absent.
+   */
+  @minValue(0)
+  @maxValue(20)
+  busy_extra_minutes?: int32;
+
+  /** 15, 30 or 60; needed with busy_extra_minutes above 0. */
+  @minValue(0)
+  @maxValue(60)
+  busy_for_minutes?: int32;
 }
 
 model UpdateSettingsResponse {
@@ -345,6 +510,12 @@ model UpdateSettingsResponse {
   prep_minutes: int32;
   customer_numbers: boolean;
   ringtone: string;
+  menu_orders: boolean;
+  menu_order_types: string[];
+  counter_orders: boolean;
+  orders_per_15min: int32;
+  busy_extra_minutes: int32;
+  busy_until: string;
 }
 
 model GetStatsRequest {

@@ -3,11 +3,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pager/internal/application"
 	"github.com/voxire/onion/internal/modules/pager/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	pagerv1 "github.com/voxire/voxie/gen/go/pager/v1"
@@ -79,6 +81,10 @@ func (a *PagerAPI) GetPublicTicket(ctx context.Context, req *pagerv1.GetPublicTi
 		ReviewUrl:       view.ReviewURL,
 		Ringtone:        view.Ringtone,
 		ServerTime:      timestamp(view.ServerTime),
+		OrderStatus:     view.Ticket.OrderStatus,
+		Source:          view.Ticket.Source,
+		AlertAt:         timestamp(view.Ticket.AlertAt),
+		CancelReason:    view.Ticket.CancelReason,
 	}, nil
 }
 
@@ -114,11 +120,24 @@ func (a *PagerAPI) ListTickets(ctx context.Context, _ *pagerv1.ListTicketsReques
 	if err != nil {
 		return nil, publicError(ctx, "list tickets", err)
 	}
+	settings, err := a.Service.Settings(ctx, businessID)
+	if err != nil {
+		return nil, publicError(ctx, "list tickets", err)
+	}
 	out := make([]*pagerv1.Ticket, 0, len(tickets))
 	for _, ticket := range tickets {
 		out = append(out, toTicket(ticket))
 	}
-	return &pagerv1.ListTicketsResponse{Tickets: out, ServerTime: timestamp(readAt)}, nil
+	resp := &pagerv1.ListTicketsResponse{
+		Tickets:          out,
+		ServerTime:       timestamp(readAt),
+		CanManageOrders:  canManageOrders(ctx),
+		BusyExtraMinutes: int32(settings.BusyExtraAt(readAt)),
+	}
+	if resp.BusyExtraMinutes > 0 {
+		resp.BusyUntil = timestamp(settings.BusyUntil)
+	}
+	return resp, nil
 }
 
 func (a *PagerAPI) LabelTicket(ctx context.Context, req *pagerv1.LabelTicketRequest) (*pagerv1.LabelTicketResponse, error) {
@@ -132,7 +151,7 @@ func (a *PagerAPI) LabelTicket(ctx context.Context, req *pagerv1.LabelTicketRequ
 }
 
 func (a *PagerAPI) MarkReady(ctx context.Context, req *pagerv1.MarkReadyRequest) (*pagerv1.MarkReadyResponse, error) {
-	ticket, err := a.move(ctx, "mark ready", req.GetId(), a.Service.MarkReady)
+	ticket, err := a.move(ctx, "mark ready", req.GetId(), a.orderGuarded(a.Service.MarkReady))
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +159,7 @@ func (a *PagerAPI) MarkReady(ctx context.Context, req *pagerv1.MarkReadyRequest)
 }
 
 func (a *PagerAPI) RemindTicket(ctx context.Context, req *pagerv1.RemindTicketRequest) (*pagerv1.RemindTicketResponse, error) {
-	ticket, err := a.move(ctx, "remind ticket", req.GetId(), a.Service.Remind)
+	ticket, err := a.move(ctx, "remind ticket", req.GetId(), a.orderGuarded(a.Service.Remind))
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +167,7 @@ func (a *PagerAPI) RemindTicket(ctx context.Context, req *pagerv1.RemindTicketRe
 }
 
 func (a *PagerAPI) UndoReady(ctx context.Context, req *pagerv1.UndoReadyRequest) (*pagerv1.UndoReadyResponse, error) {
-	ticket, err := a.move(ctx, "undo ready", req.GetId(), a.Service.UndoReady)
+	ticket, err := a.move(ctx, "undo ready", req.GetId(), a.orderGuarded(a.Service.UndoReady))
 	if err != nil {
 		return nil, err
 	}
@@ -156,11 +175,95 @@ func (a *PagerAPI) UndoReady(ctx context.Context, req *pagerv1.UndoReadyRequest)
 }
 
 func (a *PagerAPI) CollectTicket(ctx context.Context, req *pagerv1.CollectTicketRequest) (*pagerv1.CollectTicketResponse, error) {
-	ticket, err := a.move(ctx, "collect ticket", req.GetId(), a.Service.Collect)
+	ticket, err := a.move(ctx, "collect ticket", req.GetId(), a.orderGuarded(a.Service.Collect))
 	if err != nil {
 		return nil, err
 	}
 	return &pagerv1.CollectTicketResponse{Ticket: ticket}, nil
+}
+
+// OpenOrderTicket is for staff who can take orders: it opens the ticket a
+// counter order's QR leads to.
+func (a *PagerAPI) OpenOrderTicket(ctx context.Context, req *pagerv1.OpenOrderTicketRequest) (*pagerv1.OpenOrderTicketResponse, error) {
+	businessID, err := staffBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !canManageOrders(ctx) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	ticket, err := a.Service.OpenCounterOrderTicket(ctx, businessID, req.GetOrderId())
+	if err != nil {
+		return nil, publicError(ctx, "open order ticket", err)
+	}
+	return &pagerv1.OpenOrderTicketResponse{Ticket: toTicket(ticket), PublicToken: ticket.PublicToken}, nil
+}
+
+func (a *PagerAPI) SetOrderStatus(ctx context.Context, req *pagerv1.SetOrderStatusRequest) (*pagerv1.SetOrderStatusResponse, error) {
+	if !canManageOrders(ctx) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	reason := ""
+	if req.Reason != nil {
+		reason = *req.Reason
+	}
+	ticket, err := a.move(ctx, "set order status", req.GetId(), func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+		return a.Service.SetOrderStatus(ctx, businessID, id, req.GetStatus(), reason)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pagerv1.SetOrderStatusResponse{Ticket: ticket}, nil
+}
+
+func (a *PagerAPI) SetTicketEta(ctx context.Context, req *pagerv1.SetTicketEtaRequest) (*pagerv1.SetTicketEtaResponse, error) {
+	ticket, err := a.move(ctx, "set ticket eta", req.GetId(), a.orderGuarded(func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+		return a.Service.SetEta(ctx, businessID, id, int(req.GetMinutes()))
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return &pagerv1.SetTicketEtaResponse{Ticket: ticket}, nil
+}
+
+// SetBusyMode is for staff who run orders, not only owners and admins: whoever
+// is on the floor when the queue builds up can slow the estimates down.
+func (a *PagerAPI) SetBusyMode(ctx context.Context, req *pagerv1.SetBusyModeRequest) (*pagerv1.SetBusyModeResponse, error) {
+	businessID, err := staffBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !canManageOrders(ctx) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	extra := int(req.GetExtraMinutes())
+	settings, err := a.Service.UpdateSettings(ctx, businessID, application.SettingsPatch{
+		BusyExtraMinutes: &extra,
+		BusyForMinutes:   intOrNil(req.ForMinutes),
+	})
+	if err != nil {
+		return nil, publicError(ctx, "set busy mode", err)
+	}
+	resp := &pagerv1.SetBusyModeResponse{BusyExtraMinutes: int32(settings.BusyExtraMinutes)}
+	if settings.BusyExtraMinutes > 0 {
+		resp.BusyUntil = timestamp(settings.BusyUntil)
+	}
+	return resp, nil
+}
+
+// orderGuarded lets any member move a walk-in ticket, but a ticket that
+// follows a POS order moves the order, which takes the Portal order permission.
+func (a *PagerAPI) orderGuarded(apply func(ctx context.Context, businessID, id int64) (domain.Ticket, error)) func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+	return func(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+		follows, err := a.Service.FollowsOrder(ctx, businessID, id)
+		if err != nil {
+			return domain.Ticket{}, err
+		}
+		if follows && !canManageOrders(ctx) {
+			return domain.Ticket{}, errPermissionDenied
+		}
+		return apply(ctx, businessID, id)
+	}
 }
 
 // move runs one staff action on a ticket of the caller's business.
@@ -170,6 +273,9 @@ func (a *PagerAPI) move(ctx context.Context, action string, id int64, apply func
 		return nil, err
 	}
 	ticket, err := apply(ctx, businessID, id)
+	if errors.Is(err, errPermissionDenied) {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	if err != nil {
 		return nil, publicError(ctx, action, err)
 	}
@@ -186,12 +292,18 @@ func (a *PagerAPI) GetSettings(ctx context.Context, _ *pagerv1.GetSettingsReques
 		return nil, publicError(ctx, "get settings", err)
 	}
 	return &pagerv1.GetSettingsResponse{
-		Enabled:         settings.Enabled,
-		LabelMode:       settings.LabelMode,
-		ReviewUrl:       settings.ReviewURL,
-		PrepMinutes:     int32(settings.PrepMinutes),
-		CustomerNumbers: settings.CustomerNumbers,
-		Ringtone:        settings.Ringtone,
+		Enabled:          settings.Enabled,
+		LabelMode:        settings.LabelMode,
+		ReviewUrl:        settings.ReviewURL,
+		PrepMinutes:      int32(settings.PrepMinutes),
+		CustomerNumbers:  settings.CustomerNumbers,
+		Ringtone:         settings.Ringtone,
+		MenuOrders:       settings.MenuOrders,
+		MenuOrderTypes:   settings.MenuOrderTypes,
+		CounterOrders:    settings.CounterOrders,
+		OrdersPer15min:   int32(settings.OrdersPer15Min),
+		BusyExtraMinutes: int32(settings.BusyExtraMinutes),
+		BusyUntil:        timestamp(settings.BusyUntil),
 	}, nil
 }
 
@@ -206,23 +318,35 @@ func (a *PagerAPI) UpdateSettings(ctx context.Context, req *pagerv1.UpdateSettin
 		return nil, onekiterrors.PermissionDenied()
 	}
 	settings, err := a.Service.UpdateSettings(ctx, businessID, application.SettingsPatch{
-		Enabled:         req.Enabled,
-		LabelMode:       req.LabelMode,
-		ReviewURL:       req.ReviewUrl,
-		PrepMinutes:     intOrNil(req.PrepMinutes),
-		CustomerNumbers: req.CustomerNumbers,
-		Ringtone:        req.Ringtone,
+		Enabled:          req.Enabled,
+		LabelMode:        req.LabelMode,
+		ReviewURL:        req.ReviewUrl,
+		PrepMinutes:      intOrNil(req.PrepMinutes),
+		CustomerNumbers:  req.CustomerNumbers,
+		Ringtone:         req.Ringtone,
+		MenuOrders:       req.MenuOrders,
+		MenuOrderTypes:   req.MenuOrderTypes,
+		CounterOrders:    req.CounterOrders,
+		OrdersPer15Min:   intOrNil(req.OrdersPer15min),
+		BusyExtraMinutes: intOrNil(req.BusyExtraMinutes),
+		BusyForMinutes:   intOrNil(req.BusyForMinutes),
 	})
 	if err != nil {
 		return nil, publicError(ctx, "update settings", err)
 	}
 	return &pagerv1.UpdateSettingsResponse{
-		Enabled:         settings.Enabled,
-		LabelMode:       settings.LabelMode,
-		ReviewUrl:       settings.ReviewURL,
-		PrepMinutes:     int32(settings.PrepMinutes),
-		CustomerNumbers: settings.CustomerNumbers,
-		Ringtone:        settings.Ringtone,
+		Enabled:          settings.Enabled,
+		LabelMode:        settings.LabelMode,
+		ReviewUrl:        settings.ReviewURL,
+		PrepMinutes:      int32(settings.PrepMinutes),
+		CustomerNumbers:  settings.CustomerNumbers,
+		Ringtone:         settings.Ringtone,
+		MenuOrders:       settings.MenuOrders,
+		MenuOrderTypes:   settings.MenuOrderTypes,
+		CounterOrders:    settings.CounterOrders,
+		OrdersPer15min:   int32(settings.OrdersPer15Min),
+		BusyExtraMinutes: int32(settings.BusyExtraMinutes),
+		BusyUntil:        timestamp(settings.BusyUntil),
 	}, nil
 }
 
@@ -288,7 +412,7 @@ func staffBusinessID(ctx context.Context) (int64, error) {
 }
 
 func toTicket(ticket domain.Ticket) *pagerv1.Ticket {
-	return &pagerv1.Ticket{
+	out := &pagerv1.Ticket{
 		Id:              ticket.ID,
 		Label:           ticket.Label,
 		LabelKind:       ticket.LabelKind,
@@ -299,7 +423,31 @@ func toTicket(ticket domain.Ticket) *pagerv1.Ticket {
 		RemindedAt:      timestamp(ticket.RemindedAt),
 		AcknowledgedAt:  timestamp(ticket.AcknowledgedAt),
 		ExpectedReadyAt: timestamp(ticket.ExpectedReadyAt),
+		PhoneSeenAt:     timestamp(ticket.PhoneSeenAt),
+		PushOn:          ticket.PushOn,
+		OrderStatus:     ticket.OrderStatus,
+		Source:          ticket.Source,
+		AlertAt:         timestamp(ticket.AlertAt),
+		CancelReason:    ticket.CancelReason,
 	}
+	if ticket.OrderID > 0 {
+		out.OrderId = &ticket.OrderID
+	}
+	return out
+}
+
+// errPermissionDenied is what orderGuarded reports for move to answer 403.
+var errPermissionDenied = errors.New("pager order permission denied")
+
+// canManageOrders is the Portal Orders permission: POS staff who take orders,
+// or Menu managers in a menu-only workspace.
+func canManageOrders(ctx context.Context) bool {
+	user := authPkg.DeviceCtx(ctx).User
+	if user == nil {
+		return false
+	}
+	return authPkg.HasAppPermission(user, authorization.AppPOS, "pos:orders:create") && authPkg.HasAnyAppScope(user, authorization.AppPOS) ||
+		authPkg.HasAppPermission(user, authorization.AppMenu, "menu:menus:edit")
 }
 
 // shownCode is the match code to show for a ticket: only until it is

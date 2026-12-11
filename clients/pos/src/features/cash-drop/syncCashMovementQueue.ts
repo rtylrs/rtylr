@@ -7,7 +7,11 @@ import { getOneKitErrorMessage } from '@voxire/api';
 
 interface SyncQueuedCashMovementsParams {
   entries: QueuedCashMovement[];
-  syncMovement: (action: QueuedCashMovementAction, payload: CashMovementPayload) => Promise<void>;
+  syncMovement: (
+    action: QueuedCashMovementAction,
+    payload: CashMovementPayload,
+    businessId?: string | null
+  ) => Promise<void>;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -40,7 +44,11 @@ export async function syncQueuedCashMovements({
     retry(current.id);
 
     try {
-      await syncMovement(current.action, current.payload);
+      if (current.businessId) {
+        await syncMovement(current.action, current.payload, current.businessId);
+      } else {
+        await syncMovement(current.action, current.payload);
+      }
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {

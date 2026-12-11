@@ -3,6 +3,7 @@ package hr_payroll
 import (
 	"context"
 	"database/sql"
+	"errors"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 
 	moduleinfra "github.com/voxire/onion/internal/modules/hr/hr_payroll/internal/infrastructure"
@@ -77,6 +78,22 @@ func (m *Module) SetFinancePoster(p domain.FinanceJournalPoster) {
 // exposing the payroll service or compensation details.
 func (m *Module) LabourCostProvider() labourcost.Provider {
 	return m.service
+}
+
+// GetPayrollPeriod returns the configured payroll period and true when the
+// business has saved a payroll configuration row.
+func (m *Module) GetPayrollPeriod(ctx context.Context, businessID int64) (string, bool, error) {
+	cfg, err := m.service.GetPayrollConfig(ctx, businessID)
+	if err != nil {
+		if errors.Is(err, domain.ErrPayrollNotConfigured) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if cfg == nil || cfg.PeriodType == "" {
+		return "", false, nil
+	}
+	return cfg.PeriodType, true, nil
 }
 
 func (m *Module) RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, _ ...interface{}) {

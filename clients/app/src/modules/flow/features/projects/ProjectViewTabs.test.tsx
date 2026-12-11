@@ -3,7 +3,17 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectViewTabs from './ProjectViewTabs';
 import { initTestI18n } from '../../shared/testing/i18n';
-const state = vi.hoisted(() => ({ pathname: '/flow/p/2', canAdminister: true, canCreate: true }));
+// The bell reads the caller's levels from the server; it has its own tests.
+vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
+const state = vi.hoisted(() => ({
+  pathname: '/flow/p/2',
+  canAdminister: true,
+  canCreate: true,
+  developer: false,
+}));
+vi.mock('../projects-v2/useDeveloperMode', () => ({
+  useIsDeveloperProject: () => state.developer,
+}));
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => state.canCreate,
   useCanAdministerProject: () => state.canAdminister,
@@ -27,6 +37,7 @@ beforeEach(async () => {
   state.pathname = '/flow/p/2';
   state.canAdminister = true;
   state.canCreate = true;
+  state.developer = false;
 });
 
 const mockUseFeatureFlag = vi.fn();
@@ -52,7 +63,10 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('@voxire/config', () => ({
   useFeatureFlag: (flag: string) => mockUseFeatureFlag(flag),
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  FLAG_KEYS: {
+    APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes',
+    APP_FLOW_RELEASES: 'app.flow.releases',
+  },
 }));
 
 function renderTabs(
@@ -67,6 +81,19 @@ function renderTabs(
 }
 
 describe('ProjectViewTabs preview-route gating', () => {
+  it('shows Releases on developer projects only, with app.flow.releases on (T-378)', () => {
+    mockUseFeatureFlag.mockImplementation((flag: string) => flag === 'app.flow.releases');
+    const { unmount } = renderTabs();
+    expect(screen.queryByText('Releases')).not.toBeInTheDocument();
+    unmount();
+    state.developer = true;
+    renderTabs();
+    expect(screen.getByText('Releases').closest('a')).toHaveAttribute(
+      'href',
+      '/flow/p/$projectId/releases'
+    );
+  });
+
   it('hides Overview, but not Timeline, when the preview-routes flag is off', () => {
     mockUseFeatureFlag.mockReturnValue(false);
     renderTabs();

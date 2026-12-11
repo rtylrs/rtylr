@@ -2,5 +2,332 @@
   "emptyAllCaughtUpTitle": "لا يوجد جديد",
   "emptyNoUnreadDescription": "لا توجد إشعارات غير مقروءة.",
   "emptyNoneDescription": "لا توجد إشعارات بعد.",
-  "viewAll": "عرض جميع الإشعارات"
+  "viewAll": "عرض جميع الإشعارات",
+  "needsYou": "بانتظارك",
+  "updates": "التحديثات",
+  "done": "تم",
+  "markRead": "تحديد كمقروء",
+  "markAllRead": "تحديد الكل كمقروء",
+  "seeAll": "عرض كل الإشعارات",
+  "close": "إغلاق",
+  "someone": "شخص ما",
+  "swipeRead": "مقروء",
+  "summary": "{{unread}} غير مقروءة · {{waiting}} بانتظارك",
+  "moreUpdates_zero": "+ {{count}} تحديث آخر",
+  "moreUpdates_one": "+ تحديث آخر",
+  "moreUpdates_two": "+ تحديثان آخران",
+  "moreUpdates_few": "+ {{count}} تحديثات أخرى",
+  "moreUpdates_many": "+ {{count}} تحديثًا آخر",
+  "moreUpdates_other": "+ {{count}} تحديث آخر",
+  "loadFailedTitle": "تعذّر تحميل الإشعارات",
+  "loadFailedDescription": "تحقّق من الاتصال ثم أعد المحاولة.",
+  "retry": "إعادة المحاولة",
+  "time": {
+    "justNow": "الآن",
+    "todayAt": "اليوم {{time}}",
+    "yesterdayAt": "أمس {{time}}",
+    "pick": "اختر وقتًا",
+    "invalid": "اختر وقتًا خلال الثلاثين يومًا القادمة.",
+    "zone": "الأوقات بتوقيت {{zone}}",
+    "snooze": {
+      "hour": "بعد ساعة",
+      "later": "لاحقًا اليوم",
+      "tomorrow": "غدًا",
+      "monday": "الاثنين القادم"
+    },
+    "pause": {
+      "30m": "لمدة 30 دقيقة",
+      "1h": "لمدة ساعة",
+      "tomorrow": "حتى الغد"
+    }
+  },
+  "sentence": {
+    "assigned": "مهمة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "assignedNoActor": "مهمة مسندة إليك: <subject>{{subject}}</subject>",
+    "mentioned": "إشارة إليك من <actor>{{actor}}</actor> في <subject>{{subject}}</subject>",
+    "commented": "تعليق جديد من <actor>{{actor}}</actor> على <subject>{{subject}}</subject>",
+    "status_changed": "نُقلت <subject>{{subject}}</subject> إلى <status>{{status}}</status> بواسطة <actor>{{actor}}</actor>",
+    "due_soon": "موعد <subject>{{subject}}</subject> قريب",
+    "keyword": "«<status>{{status}}</status>» في <subject>{{subject}}</subject>، من <actor>{{actor}}</actor>",
+    "reassigned": "إسناد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "due_changed": "تغيير موعد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "due_cleared": "إزالة موعد <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
+    "lead_assigned": "عميل محتمل مسند إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "deal_assigned": "صفقة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
+    "stage_changed": "نقل <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
+    "requested": "طلب إجازة من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>، <status>{{status}}</status>",
+    "approved": "الموافقة على <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
+    "rejected": "رفض <subject>{{subject}}</subject> (<status>{{status}}</status>) من <actor>{{actor}}</actor>",
+    "overdue": "تأخّر سداد <subject>{{subject}}</subject>، والمبلغ المستحق <status>{{status}}</status>",
+    "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
+    "imported": "عملاء محتملون مستوردون لك من <subject>{{subject}}</subject> بواسطة <actor>{{actor}}</actor>: <status>{{status}}</status>",
+    "captured": "عميل محتمل جديد من <status>{{status}}</status>: <subject>{{subject}}</subject>"
+  },
+  "status": {
+    "backlog": "قائمة الانتظار",
+    "todo": "للتنفيذ",
+    "in_progress": "قيد التنفيذ",
+    "in_review": "قيد المراجعة",
+    "done": "تم",
+    "cancelled": "ملغاة"
+  },
+  "loadMore": "عرض المزيد",
+  "more": "إجراءات أخرى",
+  "mute": {
+    "task": "كتم هذه المهمة",
+    "other": "كتم هذا"
+  },
+  "muted": "تم الكتم. لن تصلك إشعارات عن {{subject}} بعد الآن.",
+  "undo": "تراجع",
+  "actionFailed": "لم ينجح ذلك. حاول مرة أخرى.",
+  "settings": {
+    "pageTitle": "إعدادات الإشعارات",
+    "description": "اختر ما يصلك وأين يصلك.",
+    "scope": "إعدادات من",
+    "scopes": {
+      "me": "إشعاراتي",
+      "workspace": "إعدادات مساحة العمل"
+    },
+    "workspaceNote": "هذه هي الاختيارات التي يبدأ بها الجميع في هذا العمل. يمكن لكل شخص تغيير اختياراته، ومن غيّرها سابقًا يحتفظ بها.",
+    "gridTitle": "ما يصلك",
+    "gridDescription": "إيقاف شيء يوقف ما يأتي منه لاحقًا. ما ينتظرك حاليًا يبقى حتى يُنجَز.",
+    "reset": "العودة إلى إعدادات مساحة العمل",
+    "event": "الحدث",
+    "soon": "قريبًا",
+    "channels": {
+      "in_app": "داخل التطبيق",
+      "email": "البريد",
+      "push": "الهاتف"
+    },
+    "switchLabel": "{{event}}: {{channel}}",
+    "events": {
+      "flow_task_assigned": {
+        "label": "أُسندت إليّ",
+        "description": "عند إسناد مهمة إليك"
+      },
+      "flow_task_mentioned": {
+        "label": "إشارة إليّ",
+        "description": "عندما يشير إليك أحد بـ @"
+      },
+      "flow_task_commented": {
+        "label": "التعليقات",
+        "description": "على المهام التي تتابعها"
+      },
+      "flow_task_status_changed": {
+        "label": "تغيّر الحالة",
+        "description": "على المهام التي تتابعها"
+      },
+      "flow_task_due_soon": {
+        "label": "موعدها قريب",
+        "description": "قبل موعد المهمة بيوم"
+      },
+      "flow_task_unblocked": {
+        "label": "لم تعد معلّقة",
+        "description": "انتهت مهمة كنت تنتظرها"
+      },
+      "flow_task_keyword": {
+        "label": "كلماتي",
+        "description": "يستخدم تعليق أو عنوان مهمة إحدى كلماتك"
+      },
+      "flow_task_reassigned": {
+        "label": "إعادة الإسناد",
+        "description": "تُسند مهمة تتابعها إلى شخص آخر"
+      },
+      "flow_task_due_changed": {
+        "label": "تغيّر الموعد",
+        "description": "يتغيّر موعد مهمة تتابعها"
+      },
+      "hr_leave_requested": {
+        "label": "إجازة بانتظار موافقتي",
+        "description": "طلب إجازة يمكنك الموافقة عليه"
+      },
+      "hr_leave_approved": {
+        "label": "الموافقة على إجازتي",
+        "description": "تمت الموافقة على طلب إجازتك"
+      },
+      "hr_leave_rejected": {
+        "label": "رفض إجازتي",
+        "description": "رُفض طلب إجازتك"
+      },
+      "finance_invoice_overdue": {
+        "label": "فاتورة متأخرة",
+        "description": "في اليوم التالي لموعدها، وبعد أسبوع، وبعد شهر"
+      },
+      "finance_invoice_payment_received": {
+        "label": "تسجيل دفعة",
+        "description": "تسجيل دفعة على فاتورة"
+      },
+      "crm_lead_assigned": {
+        "label": "عميل محتمل مسند إليّ",
+        "description": "يُسند إليك عميل محتمل"
+      },
+      "crm_lead_imported": {
+        "label": "عملاء محتملون مستوردون لي",
+        "description": "يستورد أحدهم عملاء محتملين ويسندهم إليك"
+      },
+      "crm_lead_captured": {
+        "label": "عميل محتمل جديد للتوزيع",
+        "description": "يصل عميل محتمل من الخارج ولم يُسند إلى أحد بعد"
+      },
+      "crm_deal_assigned": {
+        "label": "صفقة مسندة إليّ",
+        "description": "تُسند إليك صفقة"
+      },
+      "crm_deal_stage_changed": {
+        "label": "نقل صفقتي",
+        "description": "نقل صفقتك أو ربحها أو خسارتها من شخص آخر"
+      }
+    },
+    "email": {
+      "title": "وتيرة البريد",
+      "description": "تنتظر الرسائل خمس دقائق، ولا تُرسل إلا إذا لم ترها في RTYLR. وتصل عدة إشعارات في رسالة واحدة.",
+      "send": "إرسال البريد",
+      "sendHint": "فورًا، أو ملخّص واحد يوميًا",
+      "instant": "فورًا",
+      "digest": "ملخّص يومي",
+      "digestAt": "وقت الملخّص اليومي"
+    },
+    "timezone": "منطقتك الزمنية: {{zone}}",
+    "quiet": {
+      "title": "ساعات الهدوء",
+      "description": "لا بريد ولا إشعارات هاتف في هذه الساعات. تنتظر الرسائل حتى تنتهي، ويبقى الجرس يمتلئ بهدوء.",
+      "from": "من",
+      "to": "إلى",
+      "on": "في"
+    },
+    "push": {
+      "title": "الإشعارات على هذا الجهاز",
+      "description": "تنبيه على هذا الحاسوب أو الهاتف حين يحتاجك أمر ما ولا يكون RTYLR مفتوحًا أمامك. يُفعَّل كل جهاز على حدة.",
+      "on": "مفعّلة في هذا المتصفح",
+      "off": "متوقفة في هذا المتصفح",
+      "turnOn": "تفعيل",
+      "turnOff": "إيقاف",
+      "blocked": "هذا المتصفح يحظر إشعارات RTYLR. اسمح بها من إعدادات الموقع (رمز القفل بجانب العنوان)، ثم عُد إلى هنا.",
+      "unsupported": "هذا المتصفح لا يعرض إشعارات المواقع.",
+      "iosTab": "على iPhone وiPad، أضف RTYLR إلى الشاشة الرئيسية (مشاركة › إضافة إلى الشاشة الرئيسية) وافتحه من هناك لتفعيلها.",
+      "failed": "تعذّر تفعيل الإشعارات على هذا الجهاز. حاول مرة أخرى."
+    },
+    "days": {
+      "sun": "الأحد",
+      "sunShort": "ح",
+      "mon": "الاثنين",
+      "monShort": "ن",
+      "tue": "الثلاثاء",
+      "tueShort": "ث",
+      "wed": "الأربعاء",
+      "wedShort": "ر",
+      "thu": "الخميس",
+      "thuShort": "خ",
+      "fri": "الجمعة",
+      "friShort": "ج",
+      "sat": "السبت",
+      "satShort": "س"
+    },
+    "muted": {
+      "title": "المكتوم والمؤجَّل",
+      "description": "اكتم مهمة أو أجّل إشعارًا من قائمة «⋯» الخاصة به.",
+      "empty": "لا شيء مكتوم أو مؤجَّل.",
+      "mutedIn": "مكتوم · {{app}}",
+      "snoozedUntil": "مؤجَّل حتى {{time}}",
+      "unmute": "إلغاء الكتم",
+      "showNow": "إظهار الآن"
+    },
+    "saveFailed": "تعذّر الحفظ. حاول مرة أخرى.",
+    "loadFailed": "تعذّر تحميل إعدادات الإشعارات",
+    "keywords": {
+      "title": "الكلمات المفتاحية",
+      "description": "يصلك إشعار عن التعليقات وعناوين المهام التي تحتوي هذه الكلمات، في المهام التي يمكنك رؤيتها. تصل كإشارات.",
+      "placeholder": "أضف كلمة أو عبارة",
+      "add": "إضافة",
+      "remove": "إزالة {{word}}",
+      "count": "{{n}} من {{max}} كلمة",
+      "tooShort": "استخدم حرفين على الأقل.",
+      "tooLong": "استخدم 60 حرفًا أو أقل.",
+      "duplicate": "هذه الكلمة موجودة بالفعل.",
+      "limit": "يمكنك إضافة {{n}} كلمة على الأكثر."
+    },
+    "important": {
+      "title": "الأشخاص المهمّون",
+      "description": "عندما يشير إليك هؤلاء أو يسندون إليك مهمة، يصلك الإشعار عبر الدفع والبريد حتى في ساعات الهدوء وأثناء الإيقاف المؤقت.",
+      "add": "أضف شخصًا",
+      "remove": "إزالة {{name}}",
+      "none": "لا أحد بعد.",
+      "limit": "{{n}} أشخاص على الأكثر"
+    }
+  },
+  "snooze": "تأجيل",
+  "snoozeUntil": "تأجيل حتى",
+  "snoozedUntil": "مؤجَّل حتى {{time}}",
+  "doneHistory": "ما أُنجز في آخر 30 يومًا",
+  "pause": {
+    "button": "إيقاف مؤقت",
+    "hint": "إيقاف البريد والإشعارات الفورية مؤقتًا. يبقى الجرس يمتلئ.",
+    "title": "إيقاف الإشعارات مؤقتًا",
+    "confirm": "إيقاف مؤقت",
+    "pausedUntil": "متوقفة مؤقتًا حتى {{time}}",
+    "resume": "استئناف",
+    "pausedToast": "متوقفة مؤقتًا حتى {{time}}. يبقى الجرس يمتلئ، وينتظر البريد والإشعارات الفورية.",
+    "resumedToast": "عادت الإشعارات",
+    "bellTitle": "الإشعارات · متوقفة مؤقتًا حتى {{time}}"
+  },
+  "reply": {
+    "button": "رد",
+    "label": "الرد على {{name}}",
+    "placeholder": "اكتب ردًا…",
+    "hint": "⌘/Ctrl + Enter للإرسال",
+    "cancel": "إلغاء",
+    "send": "إرسال",
+    "sent": "نُشر ردك على المهمة",
+    "failed": "لم يُنشر ردك. حاول مرة أخرى."
+  },
+  "bulk": {
+    "label": "الإشعارات المحدَّدة",
+    "select": "تحديد",
+    "selected_zero": "المحدَّد: {{count}}",
+    "selected_one": "المحدَّد: {{count}}",
+    "selected_two": "المحدَّد: {{count}}",
+    "selected_few": "المحدَّد: {{count}}",
+    "selected_many": "المحدَّد: {{count}}",
+    "selected_other": "المحدَّد: {{count}}",
+    "markUnread": "تعليم كغير مقروء",
+    "selectAll": "تحديد الكل ({{n}})",
+    "clear": "إلغاء التحديد",
+    "snoozed_zero": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_one": "أُجِّل إشعار واحد حتى {{time}}",
+    "snoozed_two": "أُجِّل إشعاران حتى {{time}}",
+    "snoozed_few": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_many": "أُجِّلت ({{count}}) حتى {{time}}",
+    "snoozed_other": "أُجِّلت ({{count}}) حتى {{time}}"
+  },
+  "filters": {
+    "label": "عرض",
+    "all": "الكل",
+    "mentioned": "الإشارات",
+    "assigned": "المسنَدة إليّ",
+    "done": "المنجَزة",
+    "unreadOnly": "غير المقروءة فقط",
+    "app": "التطبيق",
+    "allApps": "كل التطبيقات"
+  },
+  "empty": {
+    "done": "لم يُنجز شيء في آخر 30 يومًا.",
+    "filtered": "لا شيء يطابق هذا الفلتر.",
+    "kind": {
+      "mentioned": "لا إشارات.",
+      "assigned": "لا شيء مسنَد إليك."
+    }
+  },
+  "keys": {
+    "title": "اختصارات لوحة المفاتيح",
+    "description": "في صفحة الإشعارات. تتوقف أثناء الكتابة.",
+    "move": "التالي / السابق",
+    "open": "فتح",
+    "done": "تم، أو تعليم كمقروء",
+    "unread": "مقروء / غير مقروء",
+    "snooze": "تأجيل",
+    "reply": "رد",
+    "select": "تحديد",
+    "clear": "إلغاء التحديد",
+    "help": "عرض هذه الاختصارات"
+  }
 }

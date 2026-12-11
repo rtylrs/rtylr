@@ -67,7 +67,7 @@ func (t invoiceTotals) LineTotal(i int) float64 {
 // negative money, non-finite numbers, or rates outside 0..100.
 func computeInvoiceTotals(items []domain.InvoiceItemInput, headerTaxRate float64, discountType string, discountValue float64) (invoiceTotals, error) {
 	if err := validateMoneyInput(items, headerTaxRate, discountType, discountValue); err != nil {
-		return invoiceTotals{}, err
+		return invoiceTotals{}, fmt.Errorf("%w: %w", domain.ErrInvalidInvoiceAmounts, err)
 	}
 
 	// Steps 1-4.

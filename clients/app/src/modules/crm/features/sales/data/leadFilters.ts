@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { createTenantStateStorage } from '@voxire/api';
 import type { LeadListFilters } from './queries';
 import { WORKING_STATUSES } from './model';
 
@@ -37,6 +38,21 @@ export const DEFAULT_LEAD_FILTERS: LeadListFilters = {
   search: '',
   sort: 'newest',
 };
+
+/**
+ * The list a notification about an import opens: the reader's working leads
+ * from that import, with every other filter cleared. Null when the link names
+ * no import.
+ */
+export function importFilters(search: string, userId?: number): LeadListFilters | null {
+  const importId = new URLSearchParams(search).get('import') ?? '';
+  if (!/^[1-9][0-9]*$/.test(importId)) return null;
+  return {
+    ...DEFAULT_LEAD_FILTERS,
+    importId,
+    reps: userId ? [String(userId)] : [],
+  };
+}
 
 /**
  * The popover's filter groups, each with the fields it owns. A range or a
@@ -103,7 +119,11 @@ export const useLeadFilters = create<LeadFilterState>()(
     }),
     {
       name: 'crm-sales-lead-filters',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() =>
+        createTenantStateStorage({
+          storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+        })
+      ),
       // v1 added the popover's filters; older sessions start over.
       version: 1,
       migrate: () => ({ filters: DEFAULT_LEAD_FILTERS }),

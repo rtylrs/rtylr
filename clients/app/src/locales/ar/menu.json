@@ -14,5 +14,9 @@
   "photoUploaded": "تم رفع صورة العنصر",
   "photoUploadFailed": "فشل رفع الصورة",
   "descriptionLabel": "الوصف (اختياري)",
-  "descriptionPlaceholder": "وصف قصير يظهر على قائمتك الرقمية"
+  "descriptionPlaceholder": "وصف قصير يظهر على قائمتك الرقمية",
+  "prepTimeLabel": "وقت التحضير (دقيقة)",
+  "prepTimePlaceholder": "غير محدد",
+  "prepTimeInvalid": "يجب أن يكون وقت التحضير عددًا صحيحًا من 0 إلى {{max}} دقيقة",
+  "prepTimeSaveFailed": "تم حفظ العنصر، لكن لم يتم حفظ وقت التحضير"
 }

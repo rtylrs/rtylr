@@ -1,11 +1,20 @@
 name: Desktop Release
 
+# Builds the RTYLR desktop app (GPUI, clients/desktop) for macOS, Windows and
+# Linux, signs updater artifacts with the existing minisign key, and publishes
+# installers plus `latest.json` to the same download site the Tauri POS used,
+# so installed clients keep receiving updates.
+
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+  PACKAGER_VERSION: 0.11.8
 
 jobs:
   build:
@@ -17,31 +26,31 @@ jobs:
         include:
           - label: macOS Apple Silicon
             os: macos-15
-            rust_targets: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
+            target: aarch64-apple-darwin
+            formats: app,dmg
           - label: Windows
             os: windows-2025
-            rust_targets: ''
-            args: ''
+            target: x86_64-pc-windows-msvc
+            formats: nsis,wix
           - label: Linux
             os: ubuntu-22.04
-            rust_targets: ''
-            args: ''
+            target: x86_64-unknown-linux-gnu
+            formats: appimage,deb
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.PAT_TOKEN || github.token }}
 
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 libudev-dev
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libasound2-dev \
+            libudev-dev libssl-dev libfuse2
 
-      # onkt compiles the TypeSpec contracts with the TypeSpec compiler, which
-      # needs Node.js 22+; the versions are pinned in voxie/package-lock.json.
+      # onkt compiles the TypeSpec contracts; the Rust client is generated from
+      # the resulting OpenAPI at build time.
       - name: Set up Node for contracts
         uses: actions/setup-node@v4
         with:
@@ -51,54 +60,61 @@ jobs:
         shell: bash
         working-directory: voxie
         run: |
-          python3 scripts/generate_validation_metadata.py --proto-root api --out-dir gen/ts/validation || python scripts/generate_validation_metadata.py --proto-root api --out-dir gen/ts/validation
           npm ci --no-audit --no-fund
           npx --no-install onkt build
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          package_json_file: clients/package.json
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: '**/pnpm-lock.yaml'
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_targets }}
+          targets: ${{ matrix.target }}
 
       - name: Cache Rust
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: clients/pos/core -> target
+          workspaces: clients/desktop -> target
 
-      - name: Install dependencies
-        working-directory: clients
-        run: pnpm install --frozen-lockfile
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version ${{ env.PACKAGER_VERSION }}
 
-      - name: Build and publish desktop release
-        uses: tauri-apps/tauri-action@v0
+      - name: Build release binary
+        working-directory: clients/desktop
+        run: cargo build --release --locked -p rtylr-desktop --target ${{ matrix.target }}
+
+      - name: Package
+        working-directory: clients/desktop/app
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.voxire.com/' }}
-          VITE_APP_ENV: production
-          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
-          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: cargo packager --release --target ${{ matrix.target }} --formats ${{ matrix.formats }}
+
+      # The updater installs macOS builds from a signed .app.tar.gz.
+      - name: Archive and sign macOS updater bundle
+        if: runner.os == 'macOS'
+        working-directory: clients/desktop/dist
+        shell: bash
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --manifest-path ../app/Cargo.toml | jq -r '.packages[] | select(.name=="rtylr-desktop") | .version')
+          archive="RTYLR_${version}_aarch64.app.tar.gz"
+          tar -czf "$archive" RTYLR.app
+          cargo packager signer sign "$archive"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
         with:
-          projectPath: clients/pos
-          tagName: pos-v__VERSION__
-          releaseName: rtylr POS v__VERSION__
-          releaseBody: Internal staging release. Customer-facing desktop downloads are deployed to Cloudflare Pages.
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
+          name: desktop-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            clients/desktop/dist/*.dmg
+            clients/desktop/dist/*.app.tar.gz
+            clients/desktop/dist/*.exe
+            clients/desktop/dist/*.msi
+            clients/desktop/dist/*.AppImage
+            clients/desktop/dist/*.deb
+            clients/desktop/dist/*.sig
 
   publish-downloads:
     name: Publish Cloudflare downloads
@@ -107,37 +123,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          package_json_file: clients/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: '**/pnpm-lock.yaml'
 
-      - name: Install dependencies
-        working-directory: clients
-        run: pnpm install --frozen-lockfile
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: clients/desktop/desktop-downloads
 
-      - name: Resolve release tag
-        id: release
-        working-directory: clients/pos
+      - name: Write updater manifest
+        working-directory: clients/desktop
         run: |
-          version=$(node -p "require('./package.json').version")
-          echo "tag=pos-v${version}" >> "$GITHUB_OUTPUT"
-
-      - name: Download signed desktop assets
-        working-directory: clients/pos
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "${{ steps.release.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --dir desktop-downloads --clobber
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          node scripts/make-latest-json.mjs desktop-downloads "$version" https://pos-download-assets.rtylr.com
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -146,7 +149,7 @@ jobs:
           aws-region: eu-west-1
 
       - name: Upload desktop assets to S3
-        working-directory: clients/pos
+        working-directory: clients/desktop
         run: |
           for file in desktop-downloads/*; do
             [ -f "$file" ] || continue
@@ -158,7 +161,6 @@ jobs:
               *.exe) content_type="application/vnd.microsoft.portable-executable" ;;
               *.msi) content_type="application/x-msi" ;;
               *.deb) content_type="application/vnd.debian.binary-package" ;;
-              *.rpm) content_type="application/x-rpm" ;;
               *.AppImage) content_type="application/octet-stream" ;;
               *.app.tar.gz) content_type="application/gzip" ;;
               *.sig) content_type="text/plain" ;;
@@ -171,21 +173,15 @@ jobs:
           done
 
       - name: Prepare public download site
-        working-directory: clients/pos
+        working-directory: clients/desktop
         env:
           DOWNLOADS_BASE_URL: https://pos-downloads.rtylr.com
           DOWNLOADS_ASSETS_BASE_URL: https://pos-download-assets.rtylr.com
         run: node scripts/prepare-desktop-downloads.mjs desktop-downloads desktop-public
 
       - name: Deploy downloads to Cloudflare Pages
-        working-directory: clients/pos
+        working-directory: clients/desktop
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm dlx wrangler@latest pages deploy desktop-public --project-name rtylr-pos-downloads --branch main --commit-dirty=true
-
-      - name: Delete private staging release
-        if: always()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release delete "${{ steps.release.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --yes || true
+        run: npx --yes wrangler@4 pages deploy desktop-public --project-name rtylr-pos-downloads --branch main --commit-dirty=true

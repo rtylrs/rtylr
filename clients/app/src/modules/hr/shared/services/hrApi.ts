@@ -1,3 +1,4 @@
+import type { ListShiftsResponse } from '@voxire/voxie/hr/shift/v1/types';
 import { hrTransport } from '../lib/clients';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -141,11 +142,18 @@ export const hrApi = {
     hrTransport.post<{ success: boolean; time: string }>('/hr/staff/clock-out', { staffId }),
 
   // Shifts
-  listShifts: (params?: { day?: string; staffId?: number }) =>
-    hrTransport.get<Shift[]>('/hr/shifts', {
+  listShifts: (params?: {
+    day?: string;
+    staffId?: number;
+    kind?: 'attendance' | 'template';
+    offset?: number;
+  }) =>
+    hrTransport.get<ListShiftsResponse>('/hr/shifts', {
       params: {
         ...(params?.day ? { date: params.day } : {}),
         ...(params?.staffId ? { staff_id: params.staffId } : {}),
+        ...(params?.kind ? { kind: params.kind } : {}),
+        ...(params?.offset !== undefined ? { offset: params.offset } : {}),
       },
     }),
   createShift: (data: CreateShiftInput) =>
@@ -154,12 +162,6 @@ export const hrApi = {
     hrTransport.put<Shift>('/hr/shifts', toShiftUpdatePayload(data)),
 
   // Payroll
-
-  // Dashboard
-  getDashboard: () => hrTransport.get<HRDashboardStats>('/hr/dashboard/v1/dashboard'),
-  getDashboardWidgets: () => hrTransport.get<unknown>('/hr/dashboard/v1/dashboard/widgets'),
-  updateWidgetLayout: (widgets: unknown[]) =>
-    hrTransport.put<{ success: boolean }>('/hr/dashboard/v1/dashboard/widgets', { widgets }),
 
   // Reports
   generateReport: (request: unknown) =>

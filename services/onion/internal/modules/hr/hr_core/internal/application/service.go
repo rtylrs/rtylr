@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -136,7 +137,35 @@ func (s *Service) EnsureEmployeeForUser(ctx context.Context, businessID, userID 
 		}
 	}
 	defer invalidateHRCoreScope(ctx, businessID)
-	return s.repo.EnsureEmployeeForUser(ctx, businessID, userID, firstName, lastName, email)
+	if err := s.repo.EnsureEmployeeForUser(ctx, businessID, userID, firstName, lastName, email); err != nil {
+		return err
+	}
+	if err := assignDefaultEmployeeRoleForUser(ctx, s.repo, businessID, userID); err != nil {
+		return fmt.Errorf("assign default HR employee role: %w", err)
+	}
+	return nil
+}
+
+// defaultEmployeeRoleAssigner is the slice of the repository needed to give a
+// provisioned member the system Employee role.
+type defaultEmployeeRoleAssigner interface {
+	GetEmployeeIDByUserID(ctx context.Context, businessID, userID int64) (int64, error)
+	AssignDefaultEmployeeRole(ctx context.Context, businessID, employeeID int64) error
+}
+
+// assignDefaultEmployeeRoleForUser gives the user's employee row in this
+// business the system Employee role when it holds no role. The ensure insert
+// is skipped for a user already employed by another business, so a missing row
+// here is not an error.
+func assignDefaultEmployeeRoleForUser(ctx context.Context, repo defaultEmployeeRoleAssigner, businessID, userID int64) error {
+	employeeID, err := repo.GetEmployeeIDByUserID(ctx, businessID, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrEmployeeNotFound) {
+			return nil
+		}
+		return err
+	}
+	return repo.AssignDefaultEmployeeRole(ctx, businessID, employeeID)
 }
 
 func (s *Service) DeleteEmployeeForUser(ctx context.Context, businessID, userID int64) error {
@@ -212,6 +241,9 @@ func (s *Service) InviteEmployee(ctx context.Context, ownerID int64, emp domain.
 
 	created, err := s.repo.CreateEmployee(ctx, ownerID, emp)
 	if err != nil {
+		return "", err
+	}
+	if err := s.repo.AssignDefaultEmployeeRole(ctx, ownerID, created.ID); err != nil {
 		return "", err
 	}
 
@@ -493,6 +525,7 @@ func mustJSON(v interface{}) string {
 
 type repository interface {
 	AcceptInvite(ctx context.Context, businessID, employeeID, userID int64, token string) error
+	AssignDefaultEmployeeRole(ctx context.Context, businessID, employeeID int64) error
 	AssignDefaultOwnerRole(ctx context.Context, businessID, userID int64) error
 	AssignRole(ctx context.Context, businessID, employeeID, roleID int64) error
 	CompleteSetupStep(ctx context.Context, businessID int64, stepKey string) (*domain.SetupStepRecord, error)

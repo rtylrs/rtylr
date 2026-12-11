@@ -25,4 +25,7 @@ func TestCORSMiddlewareAllowsIdempotencyKey(t *testing.T) {
 	if got := recorder.Header().Get("Access-Control-Max-Age"); got != "86400" {
 		t.Fatalf("Access-Control-Max-Age = %q, want 86400", got)
 	}
+	if !strings.Contains(recorder.Header().Get("Access-Control-Allow-Headers"), "X-Business-Id") {
+		t.Fatalf("Access-Control-Allow-Headers = %q, want X-Business-Id", recorder.Header().Get("Access-Control-Allow-Headers"))
+	}
 }

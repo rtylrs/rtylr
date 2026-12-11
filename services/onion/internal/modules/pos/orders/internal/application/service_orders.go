@@ -92,6 +92,7 @@ func (s *Service) ResumeOrder(ctx context.Context, ownerID, staffID, orderID int
 		Type:     "pos:order:resumed",
 		EntityID: orderID,
 	})
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -109,6 +110,15 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, ownerID, orderID int64,
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	// Accepting an online order (pending to confirmed) moves it onto the
+	// kitchen display and out of the "new" count on every terminal, so the
+	// other screens need the hint as much as this one.
+	wsbus.Publish(wsbus.Event{
+		Topic:    businessTopic(ownerID),
+		Type:     "pos:order:updated",
+		EntityID: orderID,
+	})
+	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
@@ -131,21 +141,22 @@ func (s *Service) UpdateOrderItemStatus(ctx context.Context, ownerID, orderID, i
 		Type:     "pos:kds:item:updated",
 		EntityID: itemID,
 	})
+	s.observe(ctx, ownerID, orderID)
 
 	return nil
 }
 
 type paymentSessionTotalsRefresher interface {
-	GetOrderSessionID(context.Context, int64) (int64, error)
-	GetSessionTotals(context.Context, int64) (float64, float64, float64, float64, int, error)
-	UpdateSessionTotals(context.Context, int64, float64, float64, float64, float64, int) error
+	GetOrderSessionID(context.Context, int64, int64) (int64, error)
+	GetSessionTotals(context.Context, int64, int64) (float64, float64, float64, float64, int, error)
+	UpdateSessionTotals(context.Context, int64, int64, float64, float64, float64, float64, int) error
 }
 
 // refreshSessionTotalsAfterPayment is deliberately best effort. The payment
 // transaction has already committed when this runs, so a totals refresh must
 // not turn a durable payment into a failed request.
-func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTotalsRefresher, orderID int64) {
-	sessionID, err := repo.GetOrderSessionID(ctx, orderID)
+func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTotalsRefresher, businessID, orderID int64) {
+	sessionID, err := repo.GetOrderSessionID(ctx, businessID, orderID)
 	if err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session lookup failed",
 			logger.Any("order_id", orderID),
@@ -157,7 +168,7 @@ func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTo
 		return
 	}
 
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, sessionID)
+	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, businessID, sessionID)
 	if err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session totals read failed",
 			logger.Any("order_id", orderID),
@@ -167,7 +178,7 @@ func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTo
 		return
 	}
 
-	if err := repo.UpdateSessionTotals(ctx, sessionID, totalSales, cashSales, cardSales, onlineSales, totalOrders); err != nil {
+	if err := repo.UpdateSessionTotals(ctx, businessID, sessionID, totalSales, cashSales, cardSales, onlineSales, totalOrders); err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session totals update failed",
 			logger.Any("order_id", orderID),
 			logger.Any("session_id", sessionID),
@@ -193,7 +204,8 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 
 	invalidateOrderScope(ctx, ownerID)
 
-	refreshSessionTotalsAfterPayment(ctx, s.repo, input.OrderID)
+	refreshSessionTotalsAfterPayment(ctx, s.repo, ownerID, input.OrderID)
+	s.observe(ctx, ownerID, input.OrderID)
 	return nil
 }
 
@@ -220,9 +232,9 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 
 	invalidateOrderScope(ctx, ownerID)
 
-	sessionID, err := s.repo.GetOrderSessionID(ctx, input.OrderID)
+	sessionID, err := s.repo.GetOrderSessionID(ctx, ownerID, input.OrderID)
 	if err == nil && sessionID > 0 {
-		if updateErr := s.repo.UpdateSessionRefundTotals(ctx, sessionID, input.Amount); updateErr != nil {
+		if updateErr := s.repo.UpdateSessionRefundTotals(ctx, ownerID, sessionID, input.Amount); updateErr != nil {
 			logger.Ctx(ctx).Warn("refund recorded but session totals update failed",
 				logger.Any("session_id", sessionID),
 				logger.Any("order_id", input.OrderID),
@@ -233,6 +245,7 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		}
 	}
 
+	s.observe(ctx, ownerID, input.OrderID)
 	return refundID, nil
 }
 

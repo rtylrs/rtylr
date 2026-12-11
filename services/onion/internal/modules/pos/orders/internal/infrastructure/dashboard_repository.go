@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
+	"github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
@@ -36,8 +37,11 @@ func (r *Repository) GetDashboardStats(ctx context.Context, businessID int64) (d
 }
 
 // GetOrderSessionID returns the session associated with an order.
-func (r *Repository) GetOrderSessionID(ctx context.Context, orderID int64) (int64, error) {
-	sessionID, err := r.queries.GetOrderSessionID(ctx, orderID)
+func (r *Repository) GetOrderSessionID(ctx context.Context, businessID, orderID int64) (int64, error) {
+	sessionID, err := r.queries.GetOrderSessionID(ctx, sqlc.GetOrderSessionIDParams{
+		BusinessID: businessID,
+		ID:         orderID,
+	})
 	if err != nil {
 		return 0, err
 	}

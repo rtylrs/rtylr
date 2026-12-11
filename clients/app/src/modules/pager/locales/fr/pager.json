@@ -38,6 +38,9 @@
     "ahead_many": "{{count}} commandes avant vous",
     "ahead_other": "{{count}} commandes avant vous",
     "keepOpen": "Gardez cette page ouverte, le son activé. Votre téléphone sonnera quand la commande sera prête.",
+    "keepAliveTitle": "En attente chez {{venue}}",
+    "keepAliveOn": "Mode test écran verrouillé activé : cette page continue de tourner quand le téléphone se verrouille. La musique en cours peut se mettre en pause pendant l'attente.",
+    "keepAliveTap": "Le mode test écran verrouillé est activé sur ce téléphone. Touchez n'importe où sur cette page pour le lancer.",
     "iphoneTitle": "Sur iPhone, gardez cette page ouverte",
     "iphoneBody": "Votre iPhone ne peut sonner que si cette page est à l’écran. Ne le verrouillez pas et ne changez pas d’app avant que votre commande soit prête.",
     "iphonePwaTitle": "Vous voulez la vibration et les alertes écran verrouillé sur iPhone ?",
@@ -45,6 +48,14 @@
     "androidWebViewTitle": "Ouvrez dans Chrome pour la vibration et les alertes",
     "androidWebViewBody": "Les lecteurs QR intégrés bloquent souvent la vibration et les notifications. Ouvrez ce ticket dans Chrome pour des alertes fiables.",
     "openInChrome": "Ouvrir dans Chrome",
+    "iosInAppTitle": "Ouvrez dans Safari pour que votre téléphone sonne",
+    "iosInAppBody": "Le navigateur de cette application peut arrêter la page quand vous changez d'application ou verrouillez le téléphone, et l'alerte risque de ne jamais arriver. Ouvrez ce ticket dans Safari : touchez le bouton ci-dessous, ou le menu ••• puis Ouvrir dans le navigateur.",
+    "openInSafari": "Ouvrir dans Safari",
+    "testAlert": "Tester mon alerte",
+    "testDone": "Vous devriez avoir entendu le son et senti une vibration. Rien ? Montez le volume et désactivez le mode silencieux.",
+    "testDoneIphone": "Vous devriez avoir entendu le son. Un iPhone ne peut pas vibrer depuis une page web : gardez cette page ouverte et le volume haut.",
+    "testNotificationTitle": "Test : voici comment nous vous appellerons",
+    "testNotificationBody": "{{venue}} sonnera ainsi quand votre commande sera prête.",
     "ready": "Votre commande est prête !",
     "readyHint": "Récupérez-la au comptoir.",
     "readyTitle": "La commande {{label}} est prête",
@@ -88,7 +99,39 @@
     "remindTitle": "La commande {{label}} vous attend",
     "remindBody": "{{venue}} appelle à nouveau votre numéro.",
     "readyTitleName": "{{label}}, votre commande est prête",
-    "remindTitleName": "{{label}}, votre commande vous attend"
+    "remindTitleName": "{{label}}, votre commande vous attend",
+    "confirmedTitle": "La commande {{label}} a été acceptée",
+    "confirmedBody": "{{venue}} a accepté votre commande.",
+    "preparingTitle": "La commande {{label}} est en préparation",
+    "preparingBody": "{{venue}} a commencé votre commande.",
+    "cancelledTitle": "La commande {{label}} a été annulée",
+    "cancelledBody": "{{venue}} a annulé votre commande. Ouvrez-la pour voir pourquoi.",
+    "etaTitle": "Nouvelle heure pour la commande {{label}}",
+    "etaBody": "{{venue}} a mis à jour l’heure à laquelle votre commande sera prête."
+  },
+  "order": {
+    "stepsLabel": "Avancement de la commande",
+    "steps": {
+      "received": "Reçue",
+      "accepted": "Acceptée",
+      "preparing": "En préparation",
+      "ready": "Prête",
+      "collected": "Récupérée"
+    },
+    "headline": {
+      "received": "En attente de l’acceptation de {{venue}}",
+      "accepted": "{{venue}} a accepté votre commande",
+      "preparing": "Nous préparons votre commande",
+      "ready": "Votre commande est prête !",
+      "collected": "Commande récupérée. Bon appétit !"
+    },
+    "eta": "Prête dans {{from}} à {{to}} min",
+    "cancelled": "Commande annulée",
+    "cancelReason": "Motif : <reason>{{reason}}</reason>",
+    "cancelledHint": "{{venue}} a annulé votre commande. Renseignez-vous au comptoir si besoin.",
+    "notify": "Activer les alertes",
+    "notifyHint": "Touchez une fois pour que votre téléphone sonne et vibre à chaque étape de votre commande. Rien à saisir.",
+    "keepOpen": "Gardez cette page ouverte avec le son activé. Votre téléphone sonnera à chaque étape de votre commande."
   },
   "board": {
     "pageTitle": "Bipeur · $t(pager.brand.name)",
@@ -99,6 +142,12 @@
     "emptyWaiting": "Aucune commande en attente.",
     "emptyReady": "Aucune commande prête.",
     "acknowledged": "Le client arrive",
+    "notAnswering": "Pas de réponse. Appelez {{label}}",
+    "reach": {
+      "page": "Page ouverte",
+      "push": "Alertes écran verrouillé",
+      "none": "Téléphone injoignable"
+    },
     "markReady": "Prête",
     "remind": "Rappeler",
     "undo": "Annuler",
@@ -185,7 +234,90 @@
     "statsLink": "Statistiques",
     "ringtoneLabel": "Sonnerie",
     "ringtoneHint": "Le son des téléphones de vos clients. Chaque client peut en choisir une autre sur son téléphone.",
-    "ringtonePlay": "Écouter {{tone}}"
+    "ringtonePlay": "Écouter {{tone}}",
+    "orderForbidden": "Seul le personnel qui gère les commandes peut modifier les commandes.",
+    "orderRefused": "La caisse n'a pas accepté ce changement. Vérifiez la commande dans la caisse.",
+    "orderGone": "Cette commande n'existe plus dans la caisse.",
+    "invalidOrderSettings": "Ce réglage n'a pas été accepté. Choisissez une des options et réessayez.",
+    "order": {
+      "stage": {
+        "pending": "Nouvelle commande",
+        "confirmed": "Acceptée",
+        "preparing": "En préparation",
+        "ready": "Prête"
+      },
+      "source": {
+        "menu": "Menu",
+        "counter": "Comptoir"
+      },
+      "next": {
+        "pending": "Accepter",
+        "confirmed": "Préparer",
+        "preparing": "Prête",
+        "ready": "Récupérée"
+      },
+      "reject": "Refuser",
+      "cancel": "Annuler",
+      "reasonLabel": "Motif affiché au client",
+      "reasonPlaceholder": "Facultatif, ex. : épuisé",
+      "confirmReject": "Refuser la commande",
+      "confirmCancel": "Annuler la commande",
+      "keep": "Garder la commande",
+      "readOnly": "Seul le personnel qui gère les commandes peut modifier cette commande.",
+      "pendingNotice_one": "{{count}} nouvelle commande à accepter",
+      "pendingNotice_many": "{{count}} nouvelles commandes à accepter",
+      "pendingNotice_other": "{{count}} nouvelles commandes à accepter"
+    },
+    "eta": {
+      "button": "Changer l'heure prévue",
+      "group": "Nouvelle heure prévue pour {{label}}",
+      "sooner_one": "{{count}} min plus tôt",
+      "sooner_many": "{{count}} min plus tôt",
+      "sooner_other": "{{count}} min plus tôt",
+      "later_one": "{{count}} min plus tard",
+      "later_many": "{{count}} min plus tard",
+      "later_other": "{{count}} min plus tard",
+      "custom": "Minutes à partir de maintenant",
+      "customPlaceholder": "min",
+      "set": "Valider"
+    },
+    "busy": {
+      "button": "Mode affluence",
+      "heading": "Mode affluence",
+      "hint": "Ajoute du temps à l'estimation de chaque nouvelle commande, puis se désactive tout seul.",
+      "extraLabel": "Ajouter aux nouvelles commandes",
+      "forLabel": "Pendant",
+      "extraOption_one": "+{{count}} min",
+      "extraOption_many": "+{{count}} min",
+      "extraOption_other": "+{{count}} min",
+      "turnOn": "Activer",
+      "turnOff": "Désactiver",
+      "banner_one": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "banner_many": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "banner_other": "Mode affluence : +{{count}} min sur les nouvelles commandes",
+      "left_one": "Encore {{count}} min",
+      "left_many": "Encore {{count}} min",
+      "left_other": "Encore {{count}} min"
+    },
+    "orderSettings": {
+      "menuOrdersLabel": "Les commandes du menu sonnent ici",
+      "menuOrdersHint": "Les commandes passées depuis votre menu en ligne s'affichent sur ce tableau et font sonner le téléphone du client à chaque étape.",
+      "menuOrderTypesLabel": "Commandes du menu concernées",
+      "menuOrderType": {
+        "self_service": "Libre-service",
+        "pickup": "À emporter",
+        "dine_in": "Sur place"
+      },
+      "menuOrderTypesHint": "Choisissez quels types de commande du menu reçoivent un ticket $t(pager.brand.name).",
+      "counterOrdersLabel": "QR des commandes au comptoir",
+      "counterOrdersHint": "La caisse affiche un QR sur les commandes au comptoir pour que le client suive la sienne sur son téléphone.",
+      "capacityLabel": "Capacité de la cuisine",
+      "capacityOff": "Désactivée",
+      "capacityOption_one": "{{count}} commande par 15 min",
+      "capacityOption_many": "{{count}} commandes par 15 min",
+      "capacityOption_other": "{{count}} commandes par 15 min",
+      "capacityHint": "Nombre de commandes que votre cuisine termine toutes les 15 minutes. Quand elle est pleine, les nouvelles estimations sont repoussées."
+    }
   },
   "insights": {
     "pageTitle": "Statistiques · $t(pager.brand.name)",
@@ -448,7 +580,7 @@
       }
     },
     "compare": {
-      "title": "Bipeurs plastique ou téléphone du client\u00a0?",
+      "title": "Bipeurs plastique ou téléphone du client ?",
       "intro": "Vos clients portent déjà un écran plus lumineux et un haut-parleur plus clair que n’importe quel boîtier.",
       "oldTitle": "Socle de bipeurs plastique",
       "oldBadge": "Matériel daté",
@@ -474,7 +606,7 @@
       "title": "Gratuit pour votre établissement.",
       "figure": "Gratuit",
       "figureSub": "Sans forfait · Sans essai limité · Sans carte",
-      "whyTitle": "Pourquoi RTYLR l’offre gratuitement\u00a0?",
+      "whyTitle": "Pourquoi RTYLR l’offre gratuitement ?",
       "whyBody": "RTYLR conçoit un logiciel de caisse pour restaurants et cafés. Nous offrons $t(pager.brand.name) pour que les restaurateurs découvrent notre qualité d’exécution avec un outil utile au comptoir dès aujourd’hui.",
       "primaryCta": "Configurer mon établissement",
       "secondaryCta": "Essayer la démo",

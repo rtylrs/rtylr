@@ -27,6 +27,10 @@ const router = vi.hoisted(() => {
 
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
+// The project bell reads the caller's levels from the server; it has its own tests.
+// The Releases tab reads developer mode (T-378); these screens test other things.
+vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
+vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),
   useSetTaskFieldValues: () => ({ mutate: vi.fn(), isPending: false }),
@@ -52,10 +56,14 @@ vi.mock('@tanstack/react-router', async () => {
   };
 });
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
-vi.mock('@voxire/config', () => ({
-  useFeatureFlag: () => false,
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    useFeatureFlag: () => false,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes' },
+  };
+});
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanCreateTask: () => true,
   useCanEditTask: () => true,

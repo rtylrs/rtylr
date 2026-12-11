@@ -81,6 +81,15 @@ func (r *Repository) CreateEmployeeWithBalances(ctx context.Context, businessID 
 		}
 	}
 
+	if err := qtx.AssignDefaultEmployeeRole(ctx, sqlc.AssignDefaultEmployeeRoleParams{
+		BusinessID: businessID,
+		ID:         employeeID,
+	}); err != nil {
+		_ = tx.Rollback()
+		logger.Ctx(ctx).Error("failed to assign default HR employee role", logger.Any("business_id", businessID), logger.Any("employee_id", employeeID), logger.Error(err))
+		return nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}

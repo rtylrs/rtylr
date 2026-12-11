@@ -96,6 +96,11 @@ export const hrNavSections: NavSection[] = [
     i18nKey: 'hrLayout.sections.time',
     items: [
       {
+        i18nKey: 'hrNav.mySchedule',
+        path: '/hr/my-schedule',
+        icon: CalendarDays,
+      },
+      {
         i18nKey: 'hrNav.shifts',
         path: '/hr/shifts',
         icon: Clock,
@@ -143,12 +148,6 @@ export const hrNavSections: NavSection[] = [
         path: '/hr/timesheets/approvals',
         icon: CheckSquare,
         permission: 'hr:time_off:approve',
-      },
-      {
-        i18nKey: 'hrNav.timeOff',
-        path: '/hr/time-off',
-        icon: Calendar,
-        permission: 'hr:time_off:request',
       },
       {
         i18nKey: 'hrNav.leave',
@@ -219,14 +218,12 @@ export const hrNavSections: NavSection[] = [
         permission: 'hr:payroll:view',
       },
       {
-        // No `permission` here: `/hr/payroll/my-runs` already scopes to the
-        // caller's own employee id server-side, so every HR app user should
-        // see their own pay slips regardless of role - see the comment on
-        // `myPayslipsWrap` in `router.tsx`.
+        // No `permission` or `configGuard` here: `/hr/payroll/my-runs` already
+        // scopes to the caller's own employee id server-side, so every HR app
+        // user can always reach their own pay slips from the sidebar.
         i18nKey: 'hrNav.myPaySlips',
         path: '/hr/payroll/my-payslips',
         icon: Receipt,
-        configGuard: (_m, cfg) => isPayrollConfigured(cfg),
       },
       {
         i18nKey: 'hrNav.payrollConfig',
@@ -264,13 +261,13 @@ export const hrNavSections: NavSection[] = [
         i18nKey: 'hrNav.rolesPermissions',
         path: '/hr/settings/roles-permissions',
         icon: Shield,
-        permission: 'hub:business:settings:manage',
+        permission: 'hr:roles:manage',
       },
       {
         i18nKey: 'hrNav.settings',
         path: '/hr/settings',
         icon: Settings,
-        permission: 'hub:business:settings:manage',
+        permission: 'hr:employees:manage',
       },
     ],
   },
@@ -286,7 +283,8 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
   if (access?.isOwner || access?.isAdmin) return true;
   if (path === '/hr') return true;
   if (path === '/hr/setup' || path === '/settings/hr' || path === '/hr/settings')
-    return canHrPermission('hub:business:settings:manage', access);
+    return canHrPermission('hr:employees:manage', access);
+  if (path === '/hr/settings/roles-permissions') return canHrPermission('hr:roles:manage', access);
   if (path.startsWith('/settings/hr/payroll-config'))
     return canHrPermission('hr:payroll:manage', access);
   if (path.startsWith('/settings/hr/leave-policy'))
@@ -295,7 +293,16 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
   if (path.startsWith('/hr/employees')) return canHrPermission('hr:employees:view', access);
   if (path.startsWith('/hr/onboarding/templates'))
     return canHrPermission('hr:employees:manage', access);
-  if (path === '/hr/time-off/new') return true;
+  if (path === '/hr/time-off' || path === '/hr/time-off/new')
+    return canHrPermission('hr:time_off:request', access);
+  if (
+    path === '/hr/my-schedule' ||
+    path === '/hr/schedule' ||
+    path === '/hr/shifts/roster' ||
+    path === '/hr/payslips' ||
+    path === '/hr/payroll/payslips'
+  )
+    return true;
   const item = hrNavItems
     .filter(
       (item) => item.path !== '/hr' && (path === item.path || path.startsWith(`${item.path}/`))

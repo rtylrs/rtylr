@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { bankTransactionsMock, bankAccountsMock } = vi.hoisted(() => ({
@@ -90,12 +90,14 @@ describe('BankFeeds transaction states', () => {
     expect(screen.getByText('financeBankAccounts.emptyDescription')).toBeInTheDocument();
   });
 
-  it('shows the list failure rather than zero accounts', () => {
+  it('shows the list failure with an enabled Refresh button when settled', () => {
+    const refetch = vi.fn();
     bankAccountsMock.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
-      refetch: vi.fn(),
+      isFetching: false,
+      refetch,
     });
     bankTransactionsMock.mockReturnValue({ data: [], isLoading: false, isError: false });
 
@@ -103,6 +105,49 @@ describe('BankFeeds transaction states', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('financeBankAccounts.loadFailed');
     expect(screen.queryByText(/accountCount/)).not.toBeInTheDocument();
+    const refreshButton = screen.getByRole('button', { name: 'financeCommon.refresh' });
+    expect(refreshButton).toBeEnabled();
+    fireEvent.click(refreshButton);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Refresh only while the retry fetch is in flight', () => {
+    bankAccountsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    bankTransactionsMock.mockReturnValue({ data: [], isLoading: false, isError: false });
+
+    render(<BankFeeds />);
+
+    expect(screen.getByRole('button', { name: 'financeCommon.refresh' })).toBeDisabled();
+  });
+
+  it('renders an account whose optional fields were omitted with zero balance', () => {
+    bankAccountsMock.mockReturnValue({
+      data: [
+        {
+          id: '2',
+          name: 'Operating Account',
+          type: null,
+          balance: 0,
+          currency: 'USD',
+          institution: null,
+          mask: null,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    bankTransactionsMock.mockReturnValue({ data: [], isLoading: false, isError: false });
+
+    render(<BankFeeds />);
+
+    expect(screen.getByText('Operating Account')).toBeInTheDocument();
+    expect(screen.getAllByText('0.00').length).toBeGreaterThan(0);
   });
 
   it('renders a retryable error instead of an empty transaction table', () => {

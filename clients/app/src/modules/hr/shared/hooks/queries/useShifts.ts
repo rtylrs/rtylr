@@ -56,6 +56,41 @@ interface CreateShiftAssignmentPayload {
   date: string;
 }
 
+export interface MyScheduleShift {
+  id: number;
+  source: 'shift' | 'assignment';
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: string;
+  name?: string;
+  color?: string;
+  notes?: string;
+  published: boolean;
+}
+
+export interface MyScheduleResponse {
+  weekStart: string;
+  shifts: MyScheduleShift[];
+}
+
+export const useMySchedule = (weekStart: string) => {
+  return useQuery<MyScheduleResponse>({
+    queryKey: ['hr', 'my-schedule', weekStart],
+    queryFn: async (): Promise<MyScheduleResponse> => {
+      const res = await unwrap(
+        hrTransport.get<MyScheduleResponse>('/hr/shifts/my-schedule', {
+          params: { week_start: weekStart },
+        })
+      );
+      return {
+        weekStart: res?.weekStart ?? weekStart,
+        shifts: res?.shifts ?? [],
+      };
+    },
+  });
+};
+
 export const useListShifts = () => {
   return useQuery<ShiftPayload[]>({
     queryKey: ['hr', 'shifts'],

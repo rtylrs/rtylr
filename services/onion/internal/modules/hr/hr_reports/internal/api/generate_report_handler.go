@@ -14,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/hr_reports/internal/application"
 	"github.com/voxire/onion/internal/modules/hr/hr_reports/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/csvsafe"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
@@ -60,19 +61,25 @@ func (h *GenerateReportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		writeError(w, onekiterrors.PermissionDenied())
 		return
 	}
-	if h.Permissions == nil {
-		writeError(w, onekiterrors.PermissionDenied())
-		return
-	}
-	employeeID, employeeErr := h.Permissions.GetEmployeeIDByUserID(ctx, businessID, device.User.UserID)
-	if employeeErr != nil {
-		writeError(w, onekiterrors.PermissionDenied())
-		return
-	}
-	allowed, permissionErr := h.Permissions.HasPermission(ctx, businessID, employeeID, "view_reports")
-	if permissionErr != nil || !allowed {
-		writeError(w, onekiterrors.PermissionDenied())
-		return
+	dashAllowed := authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		(authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:manage") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:view") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:manage"))
+	if !dashAllowed {
+		if h.Permissions == nil {
+			writeError(w, onekiterrors.PermissionDenied())
+			return
+		}
+		employeeID, employeeErr := h.Permissions.GetEmployeeIDByUserID(ctx, businessID, device.User.UserID)
+		if employeeErr != nil {
+			writeError(w, onekiterrors.PermissionDenied())
+			return
+		}
+		allowed, permissionErr := h.Permissions.HasPermission(ctx, businessID, employeeID, "view_reports")
+		if permissionErr != nil || !allowed {
+			writeError(w, onekiterrors.PermissionDenied())
+			return
+		}
 	}
 
 	var req GenerateReportRequest

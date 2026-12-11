@@ -10,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   updateStockTake: vi.fn(),
   refetch: vi.fn(),
   effectiveAccess: undefined as unknown,
+  stockLevels: { data: new Map(), isError: false } as {
+    data: Map<string, { locationKind: string; onHand: number }[]>;
+    isError: boolean;
+  },
 }));
 
 // i18next is deliberately not mocked. An identity `t` makes an assertion and
@@ -54,7 +58,10 @@ vi.mock('../warehouses/useWarehouses', () => ({
   useWarehouses: () => ({ data: [{ id: '1', name: 'Main warehouse' }] }),
 }));
 
-vi.mock('../inventory/useInventory', () => ({
+vi.mock('../inventory/useInventory', async (importOriginal) => ({
+  unassignedQuantity: (await importOriginal<typeof import('../inventory/useInventory')>())
+    .unassignedQuantity,
+  useStockLevels: () => mocks.stockLevels,
   useInventoryReport: () => ({
     data: [{ productId: '5201', productName: 'Widget', stockQuantity: 7 }],
     isLoading: false,
@@ -70,6 +77,7 @@ describe('StockTakes physical counts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.effectiveAccess = createEffectiveAccess('erp', { isOwner: true });
+    mocks.stockLevels = { data: new Map(), isError: false };
     mocks.updateStockTake.mockResolvedValue({ message: 'completed' });
     mocks.useStockTakes.mockReturnValue({
       data: {
@@ -91,6 +99,37 @@ describe('StockTakes physical counts', () => {
     });
   });
 
+  it('warns on a line whose product also has stock outside every warehouse', () => {
+    mocks.stockLevels = {
+      data: new Map([
+        [
+          '5201',
+          [
+            { locationKind: 'warehouse', onHand: 7 },
+            { locationKind: 'unassigned', onHand: 3 },
+          ],
+        ],
+      ]),
+      isError: false,
+    };
+    render(<StockTakes />);
+
+    expect(screen.getByText('Expected 7')).toBeInTheDocument();
+    expect(
+      screen.getByText('3 more not assigned to a warehouse, so the total will not match this count')
+    ).toBeInTheDocument();
+  });
+
+  it('shows no warning when all of a product is in warehouses', () => {
+    mocks.stockLevels = {
+      data: new Map([['5201', [{ locationKind: 'warehouse', onHand: 7 }]]]),
+      isError: false,
+    };
+    render(<StockTakes />);
+
+    expect(screen.queryByText(/not assigned to a warehouse/)).not.toBeInTheDocument();
+  });
+
   it('requires an explicit count, including an intentional zero, before completion', async () => {
     render(<StockTakes />);
 
@@ -110,6 +149,49 @@ describe('StockTakes physical counts', () => {
           status: 'completed',
           notes: '',
           items: [{ productId: '5201', expectedQty: 7, countedQty: 0 }],
+        },
+      })
+    );
+  });
+
+  it('allows completing a draft stock take when expectedQty was omitted as zero on the wire', async () => {
+    mocks.useStockTakes.mockReturnValue({
+      data: {
+        stockTakes: [
+          {
+            id: 'st-zero',
+            warehouseId: '1',
+            status: 'draft',
+            notes: 'Opening count',
+            items: [{ productId: '5201' }],
+          },
+        ],
+        hasMore: false,
+      },
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: mocks.refetch,
+    });
+
+    render(<StockTakes />);
+
+    const complete = screen.getByRole('button', { name: 'Complete stock take' });
+    expect(complete).toBeDisabled();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Counted quantity for Widget' }), {
+      target: { value: '50' },
+    });
+    expect(complete).toBeEnabled();
+    fireEvent.click(complete);
+
+    await waitFor(() =>
+      expect(mocks.updateStockTake).toHaveBeenCalledWith({
+        id: 'st-zero',
+        body: {
+          status: 'completed',
+          notes: 'Opening count',
+          items: [{ productId: '5201', expectedQty: 0, countedQty: 50 }],
         },
       })
     );

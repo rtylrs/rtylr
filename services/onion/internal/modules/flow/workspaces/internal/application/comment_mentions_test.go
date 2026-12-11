@@ -43,6 +43,7 @@ func TestAddCommentNotifiesProjectMemberMentionedByName(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 	mentionID, _ := createNotificationUser(ctx, t, db)
 	fullName := fmt.Sprintf("Mention Person %d", time.Now().UnixNano())
 	if _, err := db.ExecContext(ctx, "UPDATE users SET username = NULL, full_name = ? WHERE id = ?", fullName, mentionID); err != nil {
@@ -59,7 +60,7 @@ func TestAddCommentNotifiesProjectMemberMentionedByName(t *testing.T) {
 		t.Fatalf("AddComment: %v", err)
 	}
 
-	mentioned, _, err := svc.ListNotifications(ctx, mentionID, 100, 0)
+	mentioned, _, err := svc.ListNotifications(ctx, cacheTestBusiness, mentionID, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications: %v", err)
 	}

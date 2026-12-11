@@ -49,7 +49,7 @@ export const financeNavItems = [
     icon: Tag,
     permission: 'finance:expenses:view',
   },
-  { key: 'bills', path: '/finance/bills', icon: Wallet, permission: 'finance:expenses:view' },
+  { key: 'bills', path: '/finance/bills', icon: Wallet, permission: 'finance:bills:view' },
   {
     key: 'bankFeeds',
     path: '/finance/bank',

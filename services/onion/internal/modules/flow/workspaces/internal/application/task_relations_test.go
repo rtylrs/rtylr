@@ -31,10 +31,35 @@ func newRelationFixture(t *testing.T) *relationFixture {
 	t.Helper()
 	db := testutil.OpenDB(t)
 	repo := testsupport.NewRepository(db)
-	return &relationFixture{
-		t: t, ctx: context.Background(), db: db, repo: repo,
-		svc: application.NewService(context.Background(), repo),
+	svc := application.NewService(context.Background(), repo)
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
+	grantRelationMember(t, db, testutil.BusinessID, relationAssignee)
+	return &relationFixture{t: t, ctx: context.Background(), db: db, repo: repo, svc: svc}
+}
+
+// grantRelationMember makes a user an active member of the fixture business,
+// since notifications only reach people still active in the business.
+func grantRelationMember(t *testing.T, db *sql.DB, businessID, userID int64) {
+	t.Helper()
+	ctx := context.Background()
+	created, err := db.ExecContext(ctx,
+		`INSERT IGNORE INTO users (id, email, password_hash, full_name) VALUES (?, ?, 'test', ?)`,
+		userID, fmt.Sprintf("relation-member-%d@test.local", userID), fmt.Sprintf("Relation Member %d", userID))
+	if err != nil {
+		t.Fatalf("seed user %d: %v", userID, err)
 	}
+	if n, _ := created.RowsAffected(); n == 1 {
+		t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, userID) })
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO authorization_business_members (business_id, user_id, member_type, status)
+		VALUES (?, ?, 'member', 'active')
+		ON DUPLICATE KEY UPDATE status = 'active'`, businessID, userID); err != nil {
+		t.Fatalf("grant membership: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM authorization_business_members WHERE business_id = ? AND user_id = ?`, businessID, userID)
+	})
 }
 
 // project creates a project owned by relationOwner in businessID and removes
@@ -54,7 +79,7 @@ func (f *relationFixture) project(businessID int64, name string) int64 {
 			f.t.Errorf("cleanup: %v", cleanupErr)
 		}
 		for _, stmt := range []string{
-			"DELETE FROM flow_notifications WHERE task_id IN (SELECT id FROM flow_tasks WHERE project_id = ?)",
+			"DELETE FROM hub_notifications WHERE app = 'flow' AND subject_type = 'task' AND subject_id IN (SELECT id FROM flow_tasks WHERE project_id = ?)",
 			"DELETE FROM flow_task_activity WHERE task_id IN (SELECT id FROM flow_tasks WHERE project_id = ?)",
 			"DELETE FROM flow_tasks WHERE project_id = ?",
 			"DELETE FROM flow_statuses WHERE project_id = ?",
@@ -120,7 +145,7 @@ func (f *relationFixture) groups(taskID int64) map[string][]int64 {
 
 func (f *relationFixture) unblockedNotifications(userID, taskID int64) int {
 	f.t.Helper()
-	notifications, _, err := f.svc.ListNotifications(f.ctx, userID, 500, 0)
+	notifications, _, err := f.svc.ListNotifications(f.ctx, testutil.BusinessID, userID, 500, 0)
 	if err != nil {
 		f.t.Fatalf("ListNotifications: %v", err)
 	}
@@ -387,6 +412,17 @@ func TestTaskRelations_UnblockNotifiesAssigneeOnceForLastBlocker(t *testing.T) {
 	}
 	if got := f.unblockedNotifications(relationAssignee, blocked); got != 1 {
 		t.Fatalf("%d notifications after the last blocker closed, want exactly 1", got)
+	}
+	// Its own event, so people can keep it on while status changes are off.
+	var eventType string
+	if err := f.db.QueryRowContext(f.ctx, `
+		SELECT event_type FROM hub_notifications
+		WHERE app = 'flow' AND user_id = ? AND subject_type = 'task' AND subject_id = ? AND title = ?`,
+		relationAssignee, blocked, fmt.Sprintf("T-%d is no longer blocked", blocked)).Scan(&eventType); err != nil {
+		t.Fatalf("read the unblocked row: %v", err)
+	}
+	if eventType != "flow.task.unblocked" {
+		t.Errorf("unblocked event type = %q, want flow.task.unblocked", eventType)
 	}
 	if got := f.unblockedNotifications(relationOwner, ownBlocked); got != 0 {
 		t.Fatalf("the actor was notified about their own task %d times", got)

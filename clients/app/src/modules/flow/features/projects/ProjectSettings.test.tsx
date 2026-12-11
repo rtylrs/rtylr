@@ -24,6 +24,16 @@ const projectMembersData = vi.hoisted(() => ({
 }));
 const refetchMembersMock = vi.hoisted(() => vi.fn());
 
+const flowFlags = vi.hoisted(() => ({ labelCreate: false }));
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: (key: string) => key === 'app.flow.labelCreate' && flowFlags.labelCreate,
+}));
+vi.mock('../settings/sections/LabelsSection', () => ({
+  LabelsSection: ({ canManage }: { canManage: boolean }) => (
+    <p>labels section, canManage={String(canManage)}</p>
+  ),
+}));
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ projectId: 'p1', workspaceId: 'w1' }),
   useNavigate: () => vi.fn(),
@@ -591,5 +601,29 @@ describe('ProjectSettings general tab layout (#1088)', () => {
   it('keeps the 24px rhythm S-11 asks for', () => {
     const { container } = renderProjectSettings();
     expect(container.querySelector('.space-y-6[class*="max-w-"]')).toBeTruthy();
+  });
+});
+
+describe('ProjectSettings labels tab (T-338)', () => {
+  beforeEach(() => {
+    useFlowStore.setState({ projects: [], workspaces: [] });
+    projectMembersData.data = [];
+  });
+  afterEach(() => {
+    flowFlags.labelCreate = false;
+  });
+
+  it('has no Labels tab while app.flow.labelCreate is off', () => {
+    renderProjectSettings();
+    expect(screen.queryByRole('button', { name: 'flow.projectSettings.tabs.labels' })).toBeNull();
+  });
+
+  it('shows business labels, editable only by a project admin', () => {
+    flowFlags.labelCreate = true;
+    canManageProjectMock.mockReturnValue(false);
+    renderProjectSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.labels' }));
+    expect(screen.getByText('labels section, canManage=false')).toBeInTheDocument();
+    canManageProjectMock.mockReturnValue(true);
   });
 });

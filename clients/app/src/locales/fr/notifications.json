@@ -2,5 +2,320 @@
   "emptyAllCaughtUpTitle": "Tout est à jour",
   "emptyNoUnreadDescription": "Aucune notification non lue.",
   "emptyNoneDescription": "Aucune notification pour l'instant.",
-  "viewAll": "Voir toutes les notifications"
+  "viewAll": "Voir toutes les notifications",
+  "needsYou": "Pour vous",
+  "updates": "Mises à jour",
+  "done": "Fait",
+  "markRead": "Marquer comme lu",
+  "markAllRead": "Tout marquer comme lu",
+  "seeAll": "Voir toutes les notifications",
+  "close": "Fermer",
+  "someone": "Quelqu’un",
+  "swipeRead": "Lu",
+  "summary": "{{unread}} non lues · {{waiting}} en attente de vous",
+  "moreUpdates_one": "+ {{count}} autre mise à jour",
+  "moreUpdates_other": "+ {{count}} autres mises à jour",
+  "loadFailedTitle": "Impossible de charger les notifications",
+  "loadFailedDescription": "Vérifiez votre connexion et réessayez.",
+  "retry": "Réessayer",
+  "time": {
+    "justNow": "À l’instant",
+    "todayAt": "Aujourd’hui à {{time}}",
+    "yesterdayAt": "Hier à {{time}}",
+    "pick": "Choisir une heure",
+    "invalid": "Choisissez une heure dans les 30 prochains jours.",
+    "zone": "Heures en {{zone}}",
+    "snooze": {
+      "hour": "Dans 1 heure",
+      "later": "Plus tard aujourd’hui",
+      "tomorrow": "Demain",
+      "monday": "Lundi prochain"
+    },
+    "pause": {
+      "30m": "Pendant 30 minutes",
+      "1h": "Pendant 1 heure",
+      "tomorrow": "Jusqu’à demain"
+    }
+  },
+  "sentence": {
+    "assigned": "<actor>{{actor}}</actor> vous a confié <subject>{{subject}}</subject>",
+    "assignedNoActor": "Une tâche vous a été confiée : <subject>{{subject}}</subject>",
+    "mentioned": "Mention de <actor>{{actor}}</actor> dans <subject>{{subject}}</subject>",
+    "commented": "Nouveau commentaire de <actor>{{actor}}</actor> sur <subject>{{subject}}</subject>",
+    "status_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
+    "due_soon": "<subject>{{subject}}</subject> arrive bientôt à échéance",
+    "keyword": "<actor>{{actor}}</actor> a écrit « <status>{{status}}</status> » dans <subject>{{subject}}</subject>",
+    "reassigned": "<actor>{{actor}}</actor> a confié <subject>{{subject}}</subject> à <status>{{status}}</status>",
+    "due_changed": "<actor>{{actor}}</actor> a déplacé l’échéance de <subject>{{subject}}</subject> au <status>{{status}}</status>",
+    "due_cleared": "<actor>{{actor}}</actor> a retiré l’échéance de <subject>{{subject}}</subject>",
+    "lead_assigned": "<actor>{{actor}}</actor> vous a confié le prospect <subject>{{subject}}</subject>",
+    "deal_assigned": "<actor>{{actor}}</actor> vous a confié l’affaire <subject>{{subject}}</subject>",
+    "stage_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
+    "requested": "<actor>{{actor}}</actor> demande <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "approved": "<actor>{{actor}}</actor> a approuvé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "rejected": "<actor>{{actor}}</actor> a refusé votre demande : <subject>{{subject}}</subject>, <status>{{status}}</status>",
+    "overdue": "<subject>{{subject}}</subject> est en retard, reste dû : <status>{{status}}</status>",
+    "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>",
+    "imported": "<actor>{{actor}}</actor> a importé des prospects pour vous depuis <subject>{{subject}}</subject> : <status>{{status}}</status>",
+    "captured": "Nouveau prospect venu de <status>{{status}}</status> : <subject>{{subject}}</subject>"
+  },
+  "status": {
+    "backlog": "Backlog",
+    "todo": "À faire",
+    "in_progress": "En cours",
+    "in_review": "En revue",
+    "done": "Terminé",
+    "cancelled": "Annulé"
+  },
+  "loadMore": "Charger plus",
+  "more": "Plus d’actions",
+  "mute": {
+    "task": "Mettre cette tâche en sourdine",
+    "other": "Mettre en sourdine"
+  },
+  "muted": "En sourdine. Vous ne recevrez plus rien sur {{subject}}.",
+  "undo": "Annuler",
+  "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
+  "settings": {
+    "pageTitle": "Paramètres des notifications",
+    "description": "Choisissez ce que vous recevez et où.",
+    "scope": "Quels paramètres",
+    "scopes": {
+      "me": "Mes notifications",
+      "workspace": "Valeurs de l’espace de travail"
+    },
+    "workspaceNote": "Ce sont les choix de départ de toute l’entreprise. Chacun peut modifier les siens, et ceux qui l’ont déjà fait les gardent.",
+    "gridTitle": "Ce que vous recevez",
+    "gridDescription": "Désactiver un événement arrête les nouveaux. Ce qui vous attend déjà reste jusqu’à ce que ce soit fait.",
+    "reset": "Revenir aux valeurs de l’espace",
+    "event": "Événement",
+    "soon": "Bientôt",
+    "channels": {
+      "in_app": "Dans l’app",
+      "email": "E-mail",
+      "push": "Push"
+    },
+    "switchLabel": "{{event}} : {{channel}}",
+    "events": {
+      "flow_task_assigned": {
+        "label": "Tâche qui m’est assignée",
+        "description": "Une tâche vous est confiée"
+      },
+      "flow_task_mentioned": {
+        "label": "Mention",
+        "description": "Quelqu’un vous @mentionne"
+      },
+      "flow_task_commented": {
+        "label": "Commentaires",
+        "description": "Sur les tâches que vous suivez"
+      },
+      "flow_task_status_changed": {
+        "label": "Changements de statut",
+        "description": "Sur les tâches que vous suivez"
+      },
+      "flow_task_due_soon": {
+        "label": "Échéance proche",
+        "description": "La veille de l’échéance"
+      },
+      "flow_task_unblocked": {
+        "label": "Débloquée",
+        "description": "Une tâche que vous attendiez est terminée"
+      },
+      "flow_task_keyword": {
+        "label": "Mes mots-clés",
+        "description": "Un commentaire ou un titre de tâche utilise un de vos mots-clés"
+      },
+      "flow_task_reassigned": {
+        "label": "Réassignée",
+        "description": "Une tâche que vous suivez passe à quelqu’un d’autre"
+      },
+      "flow_task_due_changed": {
+        "label": "Échéance modifiée",
+        "description": "Une tâche que vous suivez change d’échéance"
+      },
+      "hr_leave_requested": {
+        "label": "Congé à approuver",
+        "description": "Une demande de congé que vous pouvez approuver"
+      },
+      "hr_leave_approved": {
+        "label": "Mon congé approuvé",
+        "description": "Votre demande de congé est approuvée"
+      },
+      "hr_leave_rejected": {
+        "label": "Mon congé refusé",
+        "description": "Votre demande de congé est refusée"
+      },
+      "finance_invoice_overdue": {
+        "label": "Facture en retard",
+        "description": "Le lendemain de l’échéance, une semaine après et un mois après"
+      },
+      "finance_invoice_payment_received": {
+        "label": "Paiement enregistré",
+        "description": "Quelqu’un enregistre un paiement sur une facture"
+      },
+      "crm_lead_assigned": {
+        "label": "Prospect qui m’est confié",
+        "description": "Un prospect vous est confié"
+      },
+      "crm_lead_imported": {
+        "label": "Prospects importés pour moi",
+        "description": "Quelqu’un importe des prospects et vous les confie"
+      },
+      "crm_lead_captured": {
+        "label": "Nouveau prospect à confier",
+        "description": "Un prospect arrive de l’extérieur sans personne pour le suivre"
+      },
+      "crm_deal_assigned": {
+        "label": "Affaire qui m’est confiée",
+        "description": "Une affaire vous est confiée"
+      },
+      "crm_deal_stage_changed": {
+        "label": "Mon affaire déplacée",
+        "description": "Quelqu’un d’autre déplace, gagne ou perd votre affaire"
+      }
+    },
+    "email": {
+      "title": "Rythme des e-mails",
+      "description": "Les e-mails attendent cinq minutes et ne partent que si vous ne les avez pas vus dans RTYLR. Plusieurs arrivent en un seul.",
+      "send": "Envoyer les e-mails",
+      "sendHint": "Tout de suite, ou un résumé par jour",
+      "instant": "Tout de suite",
+      "digest": "Résumé quotidien",
+      "digestAt": "Résumé quotidien à"
+    },
+    "timezone": "Votre fuseau horaire : {{zone}}",
+    "quiet": {
+      "title": "Heures calmes",
+      "description": "Ni e-mail ni push pendant ces heures. Les e-mails attendent la fin ; la cloche continue de se remplir en silence.",
+      "from": "De",
+      "to": "à",
+      "on": "Les jours"
+    },
+    "push": {
+      "title": "Notifications sur cet appareil",
+      "description": "Une bannière sur cet ordinateur ou ce téléphone quand quelque chose vous attend et que RTYLR n’est pas ouvert devant vous. Chaque appareil s’active séparément.",
+      "on": "Activées pour ce navigateur",
+      "off": "Désactivées pour ce navigateur",
+      "turnOn": "Activer",
+      "turnOff": "Désactiver",
+      "blocked": "Ce navigateur bloque les notifications de RTYLR. Autorisez-les dans les paramètres du site (le cadenas à côté de l’adresse), puis revenez ici.",
+      "unsupported": "Ce navigateur ne peut pas afficher les notifications des sites web.",
+      "iosTab": "Sur iPhone et iPad, ajoutez RTYLR à l’écran d’accueil (Partager › Sur l’écran d’accueil) et ouvrez-le depuis là pour les activer.",
+      "failed": "Impossible d’activer les notifications sur cet appareil. Réessayez."
+    },
+    "days": {
+      "sun": "Dimanche",
+      "sunShort": "D",
+      "mon": "Lundi",
+      "monShort": "L",
+      "tue": "Mardi",
+      "tueShort": "M",
+      "wed": "Mercredi",
+      "wedShort": "M",
+      "thu": "Jeudi",
+      "thuShort": "J",
+      "fri": "Vendredi",
+      "friShort": "V",
+      "sat": "Samedi",
+      "satShort": "S"
+    },
+    "muted": {
+      "title": "En sourdine et reportés",
+      "description": "Mettez une tâche en sourdine ou reportez une notification depuis son menu « ⋯ ».",
+      "empty": "Rien en sourdine ni reporté.",
+      "mutedIn": "En sourdine · {{app}}",
+      "snoozedUntil": "Reporté jusqu’à {{time}}",
+      "unmute": "Réactiver",
+      "showNow": "Afficher maintenant"
+    },
+    "saveFailed": "Impossible d’enregistrer. Réessayez.",
+    "loadFailed": "Impossible de charger vos paramètres de notification",
+    "keywords": {
+      "title": "Mots-clés",
+      "description": "Soyez averti des commentaires et titres de tâches contenant ces mots, sur les tâches que vous voyez. Ils arrivent comme des mentions.",
+      "placeholder": "Ajouter un mot ou une expression",
+      "add": "Ajouter",
+      "remove": "Retirer {{word}}",
+      "count": "{{n}} mots-clés sur {{max}}",
+      "tooShort": "Utilisez au moins 2 caractères.",
+      "tooLong": "Utilisez 60 caractères au maximum.",
+      "duplicate": "Ce mot-clé existe déjà.",
+      "limit": "Vous pouvez avoir jusqu’à {{n}} mots-clés."
+    },
+    "important": {
+      "title": "Personnes importantes",
+      "description": "Quand ces personnes vous mentionnent ou vous assignent une tâche, vous êtes averti par push et e-mail même pendant les heures calmes et une pause.",
+      "add": "Ajouter une personne",
+      "remove": "Retirer {{name}}",
+      "none": "Personne pour l’instant.",
+      "limit": "Jusqu’à {{n}} personnes"
+    }
+  },
+  "snooze": "Reporter",
+  "snoozeUntil": "Reporter jusqu’à",
+  "snoozedUntil": "Reporté jusqu’à {{time}}",
+  "doneHistory": "Fait ces 30 derniers jours",
+  "pause": {
+    "button": "Pause",
+    "hint": "Met en pause les e-mails et les notifications push. La cloche continue de se remplir.",
+    "title": "Mettre les notifications en pause",
+    "confirm": "Mettre en pause",
+    "pausedUntil": "En pause jusqu’à {{time}}",
+    "resume": "Reprendre",
+    "pausedToast": "En pause jusqu’à {{time}}. La cloche se remplit toujours ; e-mails et push attendent.",
+    "resumedToast": "Les notifications sont de retour",
+    "bellTitle": "Notifications · en pause jusqu’à {{time}}"
+  },
+  "reply": {
+    "button": "Répondre",
+    "label": "Répondre à {{name}}",
+    "placeholder": "Écrire une réponse…",
+    "hint": "⌘/Ctrl + Entrée pour envoyer",
+    "cancel": "Annuler",
+    "send": "Envoyer",
+    "sent": "Réponse publiée sur la tâche",
+    "failed": "Votre réponse n’a pas été publiée. Réessayez."
+  },
+  "bulk": {
+    "label": "Notifications sélectionnées",
+    "select": "Sélectionner",
+    "selected_one": "{{count}} sélectionnée",
+    "selected_other": "{{count}} sélectionnées",
+    "markUnread": "Marquer comme non lu",
+    "selectAll": "Tout sélectionner ({{n}})",
+    "clear": "Effacer la sélection",
+    "snoozed_one": "{{count}} reportée jusqu’à {{time}}",
+    "snoozed_other": "{{count}} reportées jusqu’à {{time}}"
+  },
+  "filters": {
+    "label": "Afficher",
+    "all": "Tout",
+    "mentioned": "Mentions",
+    "assigned": "Assignées",
+    "done": "Faites",
+    "unreadOnly": "Non lues seulement",
+    "app": "Application",
+    "allApps": "Toutes les applications"
+  },
+  "empty": {
+    "done": "Rien de fait ces 30 derniers jours.",
+    "filtered": "Rien ne correspond à ce filtre.",
+    "kind": {
+      "mentioned": "Aucune mention.",
+      "assigned": "Rien ne vous est assigné."
+    }
+  },
+  "keys": {
+    "title": "Raccourcis clavier",
+    "description": "Sur la page des notifications. Ils s’arrêtent pendant que vous écrivez.",
+    "move": "Suivante / précédente",
+    "open": "Ouvrir",
+    "done": "Fait, ou marquer comme lu",
+    "unread": "Lu / non lu",
+    "snooze": "Reporter",
+    "reply": "Répondre",
+    "select": "Sélectionner",
+    "clear": "Effacer la sélection",
+    "help": "Afficher ces raccourcis"
+  }
 }

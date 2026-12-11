@@ -58,6 +58,9 @@ func (a *TableAPI) CreateTable(ctx context.Context, req *postablev1.CreateTableR
 		Seats:      int(req.GetSeats()),
 	})
 	if createErr != nil {
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create table")
 	}
 	return &postablev1.CreateTableResponse{TableId: id, Message: "Table created successfully"}, nil
@@ -93,6 +96,9 @@ func (a *TableAPI) UpdateTable(ctx context.Context, req *postablev1.UpdateTableR
 	}); updateErr != nil {
 		if errors.Is(updateErr, domain.ErrTableNotFound) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Table not found")
+		}
+		if errors.Is(updateErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update table")
 	}

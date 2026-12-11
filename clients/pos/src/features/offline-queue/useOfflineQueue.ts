@@ -7,9 +7,9 @@ import { replayQueuedOrder } from './offlineQueueSync';
 import {
   retrySessionClose,
   syncAllSessionCloses,
-  syncPendingSessionCloses,
 } from '../close-session/sessionCloseQueueSync';
 import { retryCashMovement, syncAllCashMovements } from '../cash-drop/cashMovementQueueSync';
+import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
 
 export function useOfflineQueue() {
   const store = useOfflineQueueStore();
@@ -17,9 +17,15 @@ export function useOfflineQueue() {
   const cashMovementStore = useCashMovementQueueStore();
 
   const flush = useCallback(async () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return { attempted: 0, synced: 0, failed: 0 };
+    }
     const ordersResult = await (async () => {
       const { retry, markSynced, markFailed } = useOfflineQueueStore.getState();
-      const entries = useOfflineQueueStore.getState().queue;
+      const entries = useOfflineQueueStore
+        .getState()
+        .queue.filter((entry) => entryMatchesActiveBusiness(entry.businessId, activeBusinessId));
       return syncQueuedOrders({
         entries,
         syncOrder: replayQueuedOrder,
@@ -39,8 +45,10 @@ export function useOfflineQueue() {
   }, []);
 
   const retryOne = useCallback(async (id: string) => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) return false;
     const entry = useOfflineQueueStore.getState().queue.find((q) => q.id === id);
-    if (!entry) return false;
+    if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
     const { retry, markSynced, markFailed } = useOfflineQueueStore.getState();
     const result = await syncQueuedOrders({
       entries: [entry],

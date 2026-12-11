@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -57,7 +58,7 @@ func (a *CashAPI) CashDrop(ctx context.Context, req *poscashv1.CashDropRequest) 
 
 	id, createErr := a.Service.CashDrop(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, req.GetAmount(), req.GetReason()))
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create cash drop")
+		return nil, mapCashMovementError(createErr, "Failed to create cash drop")
 	}
 
 	return &poscashv1.CashDropResponse{MovementId: id, Message: "Cash drop recorded successfully"}, nil
@@ -75,7 +76,7 @@ func (a *CashAPI) CashPickup(ctx context.Context, req *poscashv1.CashPickupReque
 
 	id, createErr := a.Service.CashPickup(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, req.GetAmount(), req.GetReason()))
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create cash pickup")
+		return nil, mapCashMovementError(createErr, "Failed to create cash pickup")
 	}
 
 	return &poscashv1.CashPickupResponse{MovementId: id, Message: "Cash pickup recorded successfully"}, nil
@@ -98,10 +99,23 @@ func (a *CashAPI) CashAdjust(ctx context.Context, req *poscashv1.CashAdjustReque
 	input.ApprovedBy = &user.UserID
 	id, createErr := a.Service.CashAdjust(ctx, input)
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create cash adjustment")
+		return nil, mapCashMovementError(createErr, "Failed to create cash adjustment")
 	}
 
 	return &poscashv1.CashAdjustResponse{MovementId: id, Message: "Cash adjustment recorded successfully"}, nil
+}
+
+func mapCashMovementError(err error, fallback string) error {
+	switch {
+	case errors.Is(err, domain.ErrLocationNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Location not found")
+	case errors.Is(err, domain.ErrTerminalNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Terminal not found")
+	case errors.Is(err, domain.ErrSessionNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Session not found")
+	default:
+		return onekiterrors.New(http.StatusInternalServerError, fallback)
+	}
 }
 
 func requireCashPermission(ctx context.Context, permission string) (*authPkg.AuthUser, error) {

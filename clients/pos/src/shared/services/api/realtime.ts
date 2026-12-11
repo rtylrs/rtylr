@@ -2,6 +2,7 @@ import {
   RealtimeClient,
   createOneKitFetch,
   type RealtimeEvent,
+  type RealtimeStatus,
 } from "@voxire/api";
 import { resolveApiBaseUrl, resolveWsBaseUrl } from "../server/serverConfig";
 
@@ -71,6 +72,11 @@ function ensureRealtimeClient(): RealtimeClient {
 }
 
 export const posRealtime = {
+  /** Follow the socket state; the handler gets the current state at once. */
+  subscribeStatus(handler: (status: RealtimeStatus) => void): () => void {
+    return ensureRealtimeClient().subscribeStatus(handler);
+  },
+
   subscribe(topic: string, handler: RealtimeEventHandler): () => void {
     const client = ensureRealtimeClient();
     let active = activeTopics.get(topic);

@@ -111,8 +111,14 @@ func TestTransferTable_RejectsTableFromAnotherBusiness(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = repo.DeleteTable(ctx, testutil.OwnerID, ownTableID) })
 
+	foreignLocID, err := repo.CreateLocation(ctx, foreignBusinessID, domain.LocationInput{Name: "Transfer Foreign Branch"})
+	if err != nil {
+		t.Fatalf("CreateLocation foreign: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, foreignLocID) })
+
 	foreignTableID, err := repo.CreateTable(ctx, foreignBusinessID, domain.TableInput{
-		LocationID: 3001,
+		LocationID: foreignLocID,
 		Name:       "Transfer Foreign Table",
 		Capacity:   2,
 	})
@@ -172,8 +178,14 @@ func TestProcessPayment_DoesNotFreeForeignTable(t *testing.T) {
 		t.Fatalf("disable inventory tracking: %v", err)
 	}
 
+	foreignLocID, err := repo.CreateLocation(ctx, foreignBusinessID, domain.LocationInput{Name: "Payment Foreign Branch"})
+	if err != nil {
+		t.Fatalf("CreateLocation foreign: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, foreignLocID) })
+
 	foreignTableID, err := repo.CreateTable(ctx, foreignBusinessID, domain.TableInput{
-		LocationID: 3001,
+		LocationID: foreignLocID,
 		Name:       "Payment Foreign Table",
 		Capacity:   2,
 	})

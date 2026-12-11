@@ -16,9 +16,13 @@ vi.mock('sonner', () => ({
 
 const uploadAssetMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@voxire/api', () => ({
-  uploadAsset: uploadAssetMock,
-}));
+vi.mock('@voxire/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/api')>();
+  return {
+    ...actual,
+    uploadAsset: uploadAssetMock,
+  };
+});
 
 vi.mock('@voxire/auth', () => ({
   setCookie: vi.fn(),

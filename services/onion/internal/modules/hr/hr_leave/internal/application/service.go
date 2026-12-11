@@ -26,6 +26,8 @@ type Service struct {
 	repo             repository
 	approvalProvider domain.ApprovalChainProvider
 	permissions      domain.PermissionProvider
+	employees        domain.EmployeeDirectory
+	notifier         domain.LeaveNotifier
 }
 
 func NewService(_ context.Context, repo repository, approvalProvider domain.ApprovalChainProvider, permissions domain.PermissionProvider) *Service {
@@ -222,14 +224,17 @@ func (s *Service) CreateLeaveRequest(ctx context.Context, ownerID, callerUserID 
 	req.Status = "pending"
 	req.CurrentApprovalLevel = 0
 
-	if err := s.ensureLeaveBalances(ctx, ownerID, req.EmployeeID); err != nil {
-		return nil, err
+	for _, allocation := range allocations {
+		if err := s.ensureLeaveBalancesForYear(ctx, ownerID, req.EmployeeID, allocation.Year); err != nil {
+			return nil, err
+		}
 	}
 
 	created, err := s.repo.CreateLeaveRequestWithBalance(ctx, ownerID, req, allocations)
 	if err != nil {
 		return nil, err
 	}
+	s.askApprovers(ctx, ownerID, callerUserID, *created, lt)
 
 	invalidateHRLeaveScope(ctx, ownerID)
 	return created, nil

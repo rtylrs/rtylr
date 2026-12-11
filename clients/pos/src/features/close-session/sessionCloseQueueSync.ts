@@ -1,35 +1,57 @@
-import { createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
-import { resolveOpenSessionId, type SessionClosePayload } from './closeSessionWorkflow';
+import type { SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
+import {
+  entryMatchesActiveBusiness,
+  getActiveDrainBusinessId,
+} from '../offline-queue/queueBusinessGuard';
 
-type SyncClose = (payload: SessionClosePayload) => Promise<void>;
+type SyncClose = (payload: SessionClosePayload, businessId?: string | null) => Promise<void>;
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-const syncCloseWithApi: SyncClose = async (payload) => {
-  // Prefer the session captured at enqueue time; re-resolving could close a
-  // different terminal's newly-opened session. Legacy entries without an id
-  // still fall back to resolution.
-  const sessionId =
-    payload.sessionId != null && Number.isInteger(payload.sessionId) && payload.sessionId > 0
-      ? payload.sessionId
-      : await resolveOpenSessionId();
-  await sessionClient.closeSession({ id: String(sessionId), closingFloat: payload.closingFloat });
+export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
+  // Never resolve and close whatever session happens to be open when a queued
+  // close lacks its originating session id.
+  if (
+    payload.sessionId == null ||
+    !Number.isInteger(payload.sessionId) ||
+    payload.sessionId <= 0
+  ) {
+    throw new Error('Queued session close is missing its originating register session ID.');
+  }
+  const sessionId = payload.sessionId;
+  const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
+  if (opts) {
+    await sessionClient.closeSession(
+      { id: String(sessionId), closingFloat: payload.closingFloat },
+      opts
+    );
+  } else {
+    await sessionClient.closeSession({ id: String(sessionId), closingFloat: payload.closingFloat });
+  }
 };
 
 export async function syncPendingSessionCloses(
   syncClose: SyncClose = syncCloseWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('session-closes', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useSessionCloseQueueStore.getState();
     // Recover entries stranded in 'syncing' by a crash before filtering.
     store.requeueStalled();
     const pending = useSessionCloseQueueStore
       .getState()
-      .queue.filter((entry) => entry.status === 'pending');
+      .queue.filter(
+        (entry) =>
+          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+      );
 
     return syncQueuedSessionCloses({
       entries: pending,
@@ -46,11 +68,18 @@ export async function syncAllSessionCloses(
   syncClose: SyncClose = syncCloseWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('session-closes', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useSessionCloseQueueStore.getState();
     store.requeueStalled();
+    const eligible = useSessionCloseQueueStore
+      .getState()
+      .queue.filter((entry) => entryMatchesActiveBusiness(entry.businessId, activeBusinessId));
 
     return syncQueuedSessionCloses({
-      entries: useSessionCloseQueueStore.getState().queue,
+      entries: eligible,
       syncClose,
       retry: store.retry,
       markSynced: store.markSynced,
@@ -64,9 +93,11 @@ export async function retrySessionClose(
   id: string,
   syncClose: SyncClose = syncCloseWithApi
 ): Promise<boolean> {
+  const activeBusinessId = getActiveDrainBusinessId();
+  if (!activeBusinessId) return false;
   const store = useSessionCloseQueueStore.getState();
   const entry = store.queue.find((item) => item.id === id);
-  if (!entry) return false;
+  if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
 
   const result = await syncQueuedSessionCloses({
     entries: [entry],

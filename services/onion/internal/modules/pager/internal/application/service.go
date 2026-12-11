@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pager/internal/domain"
+	"github.com/voxire/onion/internal/platform/logger"
 )
 
 // repository is the pager's storage. Every ticket method takes the business,
@@ -43,7 +44,8 @@ type repository interface {
 	// ExpireStaleTicket closes the open ticket holding number if it is older
 	// than openSince, which frees the number.
 	ExpireStaleTicket(ctx context.Context, businessID int64, number string, openSince time.Time) error
-	ListOpenTickets(ctx context.Context, businessID int64, openSince, unlabelledSince time.Time) ([]domain.Ticket, error)
+	// ListOpenTickets keeps tickets that follow an order open from orderSince.
+	ListOpenTickets(ctx context.Context, businessID int64, openSince, unlabelledSince, orderSince time.Time) ([]domain.Ticket, error)
 	Ticket(ctx context.Context, businessID, id int64) (domain.Ticket, bool, error)
 	TicketByToken(ctx context.Context, token string) (domain.Ticket, bool, error)
 	// CountWaitingAhead counts the labelled waiting tickets opened before id.
@@ -69,6 +71,22 @@ type repository interface {
 	UndoReady(ctx context.Context, businessID, id int64, openSince time.Time) error
 	Collect(ctx context.Context, businessID, id int64, openSince, unlabelledSince time.Time) error
 	Acknowledge(ctx context.Context, businessID, id int64, at, openSince time.Time) error
+	// TouchPhoneSeen records that the ticket's page asked about it at at.
+	TouchPhoneSeen(ctx context.Context, businessID, id int64, at time.Time) error
+	// PushTicketIDs lists the open tickets some browser follows by push.
+	PushTicketIDs(ctx context.Context, businessID int64, openSince time.Time) ([]int64, error)
+
+	// CreateOrderTicket reports false when the order already has a ticket.
+	CreateOrderTicket(ctx context.Context, ticket domain.Ticket) (domain.Ticket, bool, error)
+	TicketByOrder(ctx context.Context, businessID, orderID int64) (domain.Ticket, bool, error)
+	// SaveOrderStep writes the order fields of a ticket that follows an order.
+	SaveOrderStep(ctx context.Context, ticket domain.Ticket) error
+	// SetEta changes a waiting ticket's estimate and moves its alert to at.
+	SetEta(ctx context.Context, businessID, id int64, expectedReadyAt, at time.Time) error
+	// OrdersExpectedBetween counts the open orders expected ready in [from, to).
+	OrdersExpectedBetween(ctx context.Context, businessID int64, from, to, orderSince time.Time) (int, error)
+	// ExpireStaleOrders closes the tickets of orders older than orderSince.
+	ExpireStaleOrders(ctx context.Context, businessID int64, orderSince time.Time) error
 
 	// SavePushSubscription returns domain.ErrTooManyPushSubscriptions once the
 	// ticket holds limit subscriptions.
@@ -76,7 +94,7 @@ type repository interface {
 	PushSubscriptions(ctx context.Context, businessID, ticketID int64) ([]domain.PushSubscription, error)
 	DeletePushSubscription(ctx context.Context, businessID, id int64) error
 	DeleteTicketPushSubscriptions(ctx context.Context, businessID, ticketID int64) error
-	DeleteStalePushSubscriptions(ctx context.Context, openSince time.Time) error
+	DeleteStalePushSubscriptions(ctx context.Context, openSince, orderSince time.Time) error
 }
 
 // venueReader resolves the business behind a pager link. Both methods return
@@ -96,6 +114,11 @@ type Service struct {
 	// push is nil while lock-screen notifications are off.
 	push    PushSender
 	runPush func(func())
+	// repeat is nil while ready pushes are sent once.
+	repeat *readyRepeat
+
+	// orders is nil until the POS is wired in; order tickets need it.
+	orders OrderSource
 
 	// onEnabled runs when a business transitions its pager from off to on.
 	onEnabled func(ctx context.Context, businessID int64)
@@ -341,9 +364,10 @@ func (s *Service) PublicTicket(ctx context.Context, token string) (PublicTicket,
 		return PublicTicket{}, err
 	}
 	ticket.Status = ticket.StatusAt(now)
+	s.notePhoneSeen(ctx, ticket, now)
 	var ahead int64
 	if ticket.Status == domain.StatusWaiting && ticket.Labelled() {
-		ahead, err = s.repo.CountWaitingAhead(ctx, ticket.BusinessID, ticket.ID, domain.OpenSince(now))
+		ahead, err = s.repo.CountWaitingAhead(ctx, ticket.BusinessID, ticket.ID, ticket.OpenSinceAt(now))
 		if err != nil {
 			return PublicTicket{}, err
 		}
@@ -359,6 +383,20 @@ func (s *Service) PublicTicket(ctx context.Context, token string) (PublicTicket,
 	}, nil
 }
 
+// notePhoneSeen keeps the board's view of an open ticket's phone current. A
+// failed write only leaves the board's view staler, so the poll still answers.
+func (s *Service) notePhoneSeen(ctx context.Context, ticket domain.Ticket, now time.Time) {
+	if ticket.Status != domain.StatusWaiting && ticket.Status != domain.StatusReady {
+		return
+	}
+	if !ticket.PhoneSeenAt.IsZero() && now.Sub(ticket.PhoneSeenAt) < domain.PhoneSeenEvery {
+		return
+	}
+	if err := s.repo.TouchPhoneSeen(ctx, ticket.BusinessID, ticket.ID, now); err != nil {
+		logger.Ctx(ctx).Warn("pager phone seen not recorded", logger.Any("ticket_id", ticket.ID), logger.Error(err))
+	}
+}
+
 // Acknowledge records that a customer silenced the bell. It leaves the status
 // alone, and a ticket that is not ringing is left as it is.
 func (s *Service) Acknowledge(ctx context.Context, token string) error {
@@ -367,10 +405,10 @@ func (s *Service) Acknowledge(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	if ticket.StatusAt(now) != domain.StatusReady || !ticket.AcknowledgedAt.IsZero() {
+	if !ringing(ticket, now) || !ticket.AcknowledgedAt.IsZero() {
 		return nil
 	}
-	return s.repo.Acknowledge(ctx, ticket.BusinessID, ticket.ID, now, domain.OpenSince(now))
+	return s.repo.Acknowledge(ctx, ticket.BusinessID, ticket.ID, now, ticket.OpenSinceAt(now))
 }
 
 // ticketByToken resolves a public token, and its venue's settings, while the
@@ -400,11 +438,26 @@ func (s *Service) ticketByToken(ctx context.Context, token string) (domain.Ticke
 // and the time they were read at.
 func (s *Service) ListOpen(ctx context.Context, businessID int64) ([]domain.Ticket, time.Time, error) {
 	now := s.clock()
-	tickets, err := s.repo.ListOpenTickets(ctx, businessID, domain.OpenSince(now), domain.UnlabelledSince(now))
-	return tickets, now, err
+	tickets, err := s.repo.ListOpenTickets(ctx, businessID, domain.OpenSince(now), domain.UnlabelledSince(now), domain.OrderSince(now))
+	if err != nil || len(tickets) == 0 {
+		return tickets, now, err
+	}
+	followed, err := s.repo.PushTicketIDs(ctx, businessID, domain.OrderSince(now))
+	if err != nil {
+		return nil, now, err
+	}
+	for i := range tickets {
+		tickets[i].PushOn = slices.Contains(followed, tickets[i].ID)
+	}
+	return tickets, now, nil
 }
 
+// MarkReady, UndoReady and Collect move the POS order instead for a ticket
+// that follows one, so the board and the POS never disagree.
 func (s *Service) MarkReady(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+	if order, err := s.followsOrder(ctx, businessID, id); err != nil || order {
+		return s.orderAction(ctx, businessID, id, err, "ready")
+	}
 	ticket, err := s.move(ctx, businessID, id, domain.StatusReady, []string{domain.StatusWaiting},
 		func(now, openSince time.Time) error { return s.repo.MarkReady(ctx, businessID, id, now, openSince) })
 	if err == nil {
@@ -423,11 +476,17 @@ func (s *Service) Remind(ctx context.Context, businessID, id int64) (domain.Tick
 }
 
 func (s *Service) UndoReady(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+	if order, err := s.followsOrder(ctx, businessID, id); err != nil || order {
+		return s.orderAction(ctx, businessID, id, err, "preparing")
+	}
 	return s.move(ctx, businessID, id, domain.StatusWaiting, []string{domain.StatusReady},
 		func(_, openSince time.Time) error { return s.repo.UndoReady(ctx, businessID, id, openSince) })
 }
 
 func (s *Service) Collect(ctx context.Context, businessID, id int64) (domain.Ticket, error) {
+	if order, err := s.followsOrder(ctx, businessID, id); err != nil || order {
+		return s.orderAction(ctx, businessID, id, err, "served")
+	}
 	ticket, err := s.move(ctx, businessID, id, domain.StatusCollected, []string{domain.StatusWaiting, domain.StatusReady},
 		func(now, openSince time.Time) error {
 			return s.repo.Collect(ctx, businessID, id, openSince, domain.UnlabelledSince(now))
@@ -451,7 +510,7 @@ func (s *Service) move(ctx context.Context, businessID, id int64, to string, fro
 	if !slices.Contains(from, ticket.Status) || to == domain.StatusReady && !ticket.Labelled() {
 		return domain.Ticket{}, domain.ErrInvalidTransition
 	}
-	if err := apply(now, domain.OpenSince(now)); err != nil {
+	if err := apply(now, ticket.OpenSinceAt(now)); err != nil {
 		return domain.Ticket{}, err
 	}
 	ticket, err = s.staffTicket(ctx, businessID, id, now)
@@ -478,7 +537,14 @@ func (s *Service) staffTicket(ctx context.Context, businessID, id int64, now tim
 }
 
 func (s *Service) Settings(ctx context.Context, businessID int64) (domain.Settings, error) {
-	return s.repo.Settings(ctx, businessID)
+	settings, err := s.repo.Settings(ctx, businessID)
+	if err != nil {
+		return settings, err
+	}
+	if settings.BusyExtraAt(s.clock()) == 0 {
+		settings.BusyExtraMinutes, settings.BusyUntil = 0, time.Time{}
+	}
+	return settings, nil
 }
 
 // SettingsPatch holds the settings to change; nil leaves one as it is.
@@ -489,6 +555,14 @@ type SettingsPatch struct {
 	PrepMinutes     *int
 	CustomerNumbers *bool
 	Ringtone        *string
+	MenuOrders      *bool
+	// MenuOrderTypes is a comma separated list; empty is none.
+	MenuOrderTypes *string
+	CounterOrders  *bool
+	OrdersPer15Min *int
+	// BusyExtraMinutes 0 turns Busy Mode off; otherwise BusyForMinutes is needed.
+	BusyExtraMinutes *int
+	BusyForMinutes   *int
 }
 
 // UpdateSettings changes the settings that are given and leaves the rest.
@@ -501,6 +575,21 @@ func (s *Service) UpdateSettings(ctx context.Context, businessID int64, patch Se
 	}
 	if patch.Ringtone != nil && !domain.ValidRingtone(*patch.Ringtone) {
 		return domain.Settings{}, domain.ErrInvalidRingtone
+	}
+	var menuOrderTypes []string
+	if patch.MenuOrderTypes != nil {
+		var err error
+		if menuOrderTypes, err = domain.ParseMenuOrderTypes(*patch.MenuOrderTypes); err != nil {
+			return domain.Settings{}, err
+		}
+	}
+	if patch.OrdersPer15Min != nil && (*patch.OrdersPer15Min < 0 || *patch.OrdersPer15Min > domain.MaxOrdersPer15Min) {
+		return domain.Settings{}, domain.ErrInvalidCapacity
+	}
+	if patch.BusyExtraMinutes != nil && *patch.BusyExtraMinutes != 0 &&
+		(!slices.Contains(domain.BusyExtraOptions, *patch.BusyExtraMinutes) ||
+			patch.BusyForMinutes == nil || !slices.Contains(domain.BusyForOptions, *patch.BusyForMinutes)) {
+		return domain.Settings{}, domain.ErrInvalidBusyMode
 	}
 	var reviewURL string
 	if patch.ReviewURL != nil {
@@ -532,6 +621,25 @@ func (s *Service) UpdateSettings(ctx context.Context, businessID int64, patch Se
 	if patch.Ringtone != nil {
 		settings.Ringtone = *patch.Ringtone
 	}
+	if patch.MenuOrders != nil {
+		settings.MenuOrders = *patch.MenuOrders
+	}
+	if patch.MenuOrderTypes != nil {
+		settings.MenuOrderTypes = menuOrderTypes
+	}
+	if patch.CounterOrders != nil {
+		settings.CounterOrders = *patch.CounterOrders
+	}
+	if patch.OrdersPer15Min != nil {
+		settings.OrdersPer15Min = *patch.OrdersPer15Min
+	}
+	if patch.BusyExtraMinutes != nil {
+		settings.BusyExtraMinutes, settings.BusyUntil = 0, time.Time{}
+		if *patch.BusyExtraMinutes > 0 {
+			settings.BusyExtraMinutes = *patch.BusyExtraMinutes
+			settings.BusyUntil = s.clock().Add(time.Duration(*patch.BusyForMinutes) * time.Minute)
+		}
+	}
 	if err := s.repo.SaveSettings(ctx, businessID, settings); err != nil {
 		return domain.Settings{}, err
 	}
@@ -559,9 +667,17 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 		if err := s.repo.ExpireStaleLabelled(ctx, businessID, domain.OpenSince(now)); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("business %d: %w", businessID, err))
+			continue
+		}
+		if err := s.repo.ExpireStaleOrders(ctx, businessID, domain.OrderSince(now)); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("business %d: %w", businessID, err))
+			continue
+		}
+		if err := s.reconcileOrders(ctx, businessID); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("business %d: %w", businessID, err))
 		}
 	}
-	return errors.Join(failed, s.repo.DeleteStalePushSubscriptions(ctx, domain.OpenSince(now)))
+	return errors.Join(failed, s.repo.DeleteStalePushSubscriptions(ctx, domain.OpenSince(now), domain.OrderSince(now)))
 }
 
 // Stats counts the business's orders over its last days days, in its own time

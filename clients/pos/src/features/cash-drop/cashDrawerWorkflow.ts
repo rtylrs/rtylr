@@ -32,7 +32,16 @@ interface CashMovementContext {
   branchId: number | null;
   terminalId?: number | null;
   employeeId: number | null;
+  /** Already-known active register session id so offline queues keep the exact session. */
+  activeSessionId?: number | null;
   resolveSessionId: () => Promise<number>;
+}
+
+function positiveSessionId(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    return null;
+  }
+  return value;
 }
 
 function requireMovementContext(context: CashMovementContext): {
@@ -147,12 +156,15 @@ export async function processCashDrawerAction({
   const prepared = prepareCashDrawerAction({ action, amountInput, reason });
   let queued = false;
 
+  let resolvedSessionId: number | null = positiveSessionId(
+    context.activeSessionId,
+  );
   try {
-    const sessionId = await context.resolveSessionId();
+    resolvedSessionId = await context.resolveSessionId();
     const payload: CashMovementPayload = {
       branch_id: branchId,
       terminal_id: context.terminalId ?? null,
-      session_id: sessionId,
+      session_id: resolvedSessionId,
       employee_id: employeeId,
       amount: prepared.amount,
       reason: prepared.reason || null,
@@ -166,12 +178,15 @@ export async function processCashDrawerAction({
     ) {
       throw error;
     }
-    // Queue with a session_id of 0; the replay path re-resolves the open
-    // session before posting.
+    // Never enqueue a cash movement without its originating register session id:
+    // re-resolving on replay could attach it to another shift or business.
+    if (resolvedSessionId === null) {
+      throw new NoOpenRegisterSessionError();
+    }
     const payload: CashMovementPayload = {
       branch_id: branchId,
       terminal_id: context.terminalId ?? null,
-      session_id: 0,
+      session_id: resolvedSessionId,
       employee_id: employeeId,
       amount: prepared.amount,
       reason: prepared.reason || null,

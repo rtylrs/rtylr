@@ -31,6 +31,9 @@ type GitHubApp interface {
 	GetInstallation(ctx context.Context, installationID int64) (domain.GitHubInstallationInfo, error)
 	ListInstallationRepositories(ctx context.Context, installationID int64) ([]domain.GitHubRepository, error)
 	DeleteInstallation(ctx context.Context, installationID int64) error
+	// CommitContains reports whether head contains base: base is an ancestor
+	// of head, or the same commit. head may be a commit or a tag.
+	CommitContains(ctx context.Context, installationID int64, repoFullName, base, head string) (bool, error)
 }
 
 type githubStore interface {

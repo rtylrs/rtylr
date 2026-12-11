@@ -1,4 +1,4 @@
-.PHONY: onion setup build build-all build-media-engine generate contracts generate-module lint vet architecture-check test test-db authorization-evidence route-contract-check json-tags-check mutation-validation-check run run-api run-upload dev sql-check sql-case-check db-prelaunch-check local-env-up local-env-down local-env-logs local-env-mindsdb-init
+.PHONY: onion setup build build-all build-media-engine generate contracts generate-module lint vet architecture-check test test-db authorization-evidence route-contract-check json-tags-check mutation-validation-check tenant-query-check run run-api run-upload dev sql-check sql-case-check db-prelaunch-check local-env-up local-env-down local-env-logs local-env-mindsdb-init
 
 onion: sql-check test build
 	@echo "✅ Onion project is ready!"
@@ -105,8 +105,11 @@ local-env-logs:
 local-env-mindsdb-init:
 	./local-env/mindsdb/bootstrap.sh
 
-sql-check:
+sql-check: tenant-query-check
 	./scripts/check_sql_case.sh
+
+tenant-query-check:
+	python3 ./scripts/check_tenant_queries.py
 
 db-prelaunch-check:
 	./scripts/db-prelaunch-check.sh

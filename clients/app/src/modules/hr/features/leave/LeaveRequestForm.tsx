@@ -49,13 +49,6 @@ const LeaveRequestForm = (): React.JSX.Element => {
     isError: typesError,
     refetch: refetchLeaveTypes,
   } = useListLeaveTypes();
-  const { data: balances } = useListLeaveBalances(employeeId);
-  const { data: existingRequests } = useListLeaveRequests({
-    employeeId,
-    status: undefined,
-  });
-  const createRequest = useCreateLeaveRequest();
-
   const [form, setForm] = useState({
     leaveTypeId: '',
     startDate: '',
@@ -63,6 +56,16 @@ const LeaveRequestForm = (): React.JSX.Element => {
     notes: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const requestYear = /^\d{4}-/.test(form.startDate)
+    ? Number(form.startDate.slice(0, 4))
+    : undefined;
+  const { data: balances } = useListLeaveBalances(employeeId, requestYear);
+  const { data: existingRequests } = useListLeaveRequests({
+    employeeId,
+    status: undefined,
+  });
+  const createRequest = useCreateLeaveRequest();
 
   const selectedBalance = useMemo(() => {
     if (!balances || form.leaveTypeId === '') return null;
@@ -98,8 +101,9 @@ const LeaveRequestForm = (): React.JSX.Element => {
     }
 
     const requestedDays = daysBetween(startDate, endDate);
-    const remainingDays = selectedBalance?.remainingDays;
-    if (remainingDays !== undefined && requestedDays > remainingDays) {
+    const spansYears = startDate.slice(0, 4) !== endDate.slice(0, 4);
+    const remainingDays = selectedBalance ? (selectedBalance.remainingDays ?? 0) : undefined;
+    if (!spansYears && remainingDays !== undefined && requestedDays > remainingDays) {
       toast.error(
         `Requested ${requestedDays} day(s) exceeds remaining balance of ${remainingDays} day(s)`
       );
@@ -225,7 +229,7 @@ const LeaveRequestForm = (): React.JSX.Element => {
                   {t('hrLeave.form.remainingBalance')}:{' '}
                 </span>
                 <span style={{ fontWeight: 700, color: 'var(--hr-text)' }}>
-                  {selectedBalance.remainingDays} {t('hrLeave.balances.daysLeft')}
+                  {selectedBalance.remainingDays ?? 0} {t('hrLeave.balances.daysLeft')}
                 </span>
               </div>
             )}

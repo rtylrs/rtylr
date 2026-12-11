@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -13,7 +13,11 @@ import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
+import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useReceiptsStore } from '../../shared/stores/receiptsStore';
+import { buildReceiptFromOrder } from '../receipts/orderReceipt';
+import { isCounterTicketOrder } from '../rennili/counterTicket';
 import { isOrderFinalized } from '../../shared/utils/orderStatus';
 import type { OrderStatus } from '../../shared/types/pos';
 
@@ -33,6 +37,11 @@ function isSettled(status: string | undefined): boolean {
 const MultiPaymentScreen: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const splitQueue = useMemo(
+    () => parseSplitTicketsRouteState(location?.state),
+    [location?.state],
+  );
   // MultiPayment pays a PERSISTED order (route /payment/:orderId), so totals
   // come from that order — never the live cart, which is unrelated.
   const [order, setOrder] = useState<Order | null>(null);
@@ -54,6 +63,8 @@ const MultiPaymentScreen: React.FC = () => {
   // render only, so a second tap in the same tick would charge twice.
   const finalizing = useRef(false);
   const tipsEnabled = useSettingsStore((s) => s.features.tips);
+  const tablesEnabled = useSettingsStore((s) => s.features.tables);
+  const addReceipt = useReceiptsStore((s) => s.add);
 
   const loadOrder = useCallback(async (canApply: () => boolean = () => true): Promise<void> => {
     const id = Number(orderId);
@@ -215,8 +226,47 @@ const MultiPaymentScreen: React.FC = () => {
           });
         },
       });
-      toast.success('Payment complete');
-      navigate('/receipts');
+      const nextSplitIndex =
+        splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
+          ? splitQueue.splitIndex + 1
+          : null;
+      if (splitQueue && nextSplitIndex !== null) {
+        const nextOrderId = splitQueue.splitTickets[nextSplitIndex];
+        setPayments([]);
+        setAmount('');
+        setTip(0);
+        setVerifiedCard(null);
+        setGiftCardCode('');
+        toast.success(
+          `Ticket ${splitQueue.splitIndex + 1} of ${splitQueue.splitTickets.length} paid. Opening ticket ${nextSplitIndex + 1}.`,
+        );
+        navigate(`/payment/${nextOrderId}`, {
+          replace: true,
+          state: {
+            splitTickets: splitQueue.splitTickets,
+            splitIndex: nextSplitIndex,
+          },
+        });
+        return;
+      }
+
+      toast.success(splitQueue ? 'All split tickets paid' : 'Payment complete');
+      // A counter customer is still at the till: show the order placed screen,
+      // which opens the Rennili ticket and prints it with the QR.
+      const tableId = tablesEnabled ? Number(order?.tableId) || null : null;
+      if (order?.id && isCounterTicketOrder(order.type ?? '', tableId)) {
+        const printedAt = new Date().toISOString();
+        addReceipt({
+          ...buildReceiptFromOrder(order),
+          total,
+          printedAt,
+          payments,
+          counterTicketOrderId: String(order.id),
+        });
+        navigate('/receipt');
+      } else {
+        navigate('/receipts');
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Payment failed. Please try again.');
     } finally {
@@ -267,7 +317,55 @@ const MultiPaymentScreen: React.FC = () => {
   }
 
   return (
-    <ScreenLayout title="Payment" subtitle={`Order #${orderId ?? ''}`}>
+    <ScreenLayout
+      title="Payment"
+      subtitle={
+        splitQueue
+          ? `Split ticket ${splitQueue.splitIndex + 1} of ${splitQueue.splitTickets.length} · Order #${orderId ?? ''}`
+          : `Order #${orderId ?? ''}`
+      }
+    >
+      {splitQueue && (
+        <div className="px-5 pt-5">
+          <div className="rounded-xl border border-pos-border bg-pos-card p-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-pos-text">
+              Paying split ticket {splitQueue.splitIndex + 1} of {splitQueue.splitTickets.length}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {splitQueue.splitTickets.map((ticketId, idx) => (
+                <button
+                  key={ticketId}
+                  type="button"
+                  onClick={() => {
+                    if (idx === splitQueue.splitIndex) return;
+                    setPayments([]);
+                    setAmount('');
+                    setTip(0);
+                    navigate(`/payment/${ticketId}`, {
+                      replace: true,
+                      state: { splitTickets: splitQueue.splitTickets, splitIndex: idx },
+                    });
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                    idx === splitQueue.splitIndex
+                      ? 'bg-pos-text text-pos-bg'
+                      : 'bg-white/8 text-pos-muted hover:text-pos-text'
+                  }`}
+                >
+                  Ticket {idx + 1}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => navigate('/orders')}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/8 text-pos-muted hover:text-pos-text"
+              >
+                All orders
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="w-full p-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="space-y-5">
           <div className="rounded-xl bg-pos-card border border-pos-border p-4">

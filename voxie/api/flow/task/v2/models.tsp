@@ -211,6 +211,15 @@ model FlowTask {
    */
   pr_checks_state?: string;
 
+  /** released_version is the release that shipped the task (T-378). Absent until one does. */
+  released_version?: string;
+
+  /** released_at is when that release shipped, RFC 3339. */
+  released_at?: string;
+
+  /** released_as_version is true when the release is named after a version (v1.4), not a commit. */
+  released_as_version?: boolean;
+
   /**
    * Custom field values keyed by field id (flow.field.v2). Only fields with a
    * value appear, so a task without any carries an empty map. Read-only
@@ -1348,6 +1357,45 @@ model ListTaskRelationsResponse {
    * duplicated_by, clones, cloned_by.
    */
   groups: TaskRelationGroup[];
+}
+
+model ListMentionGroupsRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+}
+
+model MentionGroup {
+  /** The group's name, as typed after "@". */
+  name: string;
+
+  /** How many people who can see the task it reaches. */
+  people: int32;
+}
+
+model ListMentionGroupsResponse {
+  groups: MentionGroup[];
+}
+
+model GetTaskFollowRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+}
+
+model SetTaskFollowRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+
+  following: boolean;
+}
+
+model TaskFollowResponse {
+  following: boolean;
+
+  /** How many people follow the task, the caller included. */
+  followers: int32;
 }
 
 model RemoveTaskRelationRequest {

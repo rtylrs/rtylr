@@ -5,6 +5,7 @@ import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import { helpers } from '@voxire/utils';
 import { BellOff, BellRing } from 'lucide-react';
+import { keepAliveWanted, startKeepAlive } from '../../../../shared/alarm/keepAlive';
 import { readyAlarm } from '../../../../shared/alarm/readyAlarm';
 import { pagerTicketPath } from '../../pagerPaths';
 import LanguageSwitch from '../../shared/components/LanguageSwitch';
@@ -218,6 +219,10 @@ const Scan = ({ slug: givenSlug, onScanned }: ScanProps = {}): React.JSX.Element
     // permission synchronously inside the tap handler before any await.
     readyAlarm.unlock();
     readyAlarm.blip();
+    // This tap is usually the only one, so the lock-screen experiment starts here.
+    if (!sandbox && keepAliveWanted(window.location.search)) {
+      startKeepAlive(t('pager.ticket.keepAliveTitle', { venue: venue?.name ?? '' }));
+    }
     if (!sandbox) {
       if (pushKey) askPushPermission(pushKey);
       else void askPushPermissionNow();

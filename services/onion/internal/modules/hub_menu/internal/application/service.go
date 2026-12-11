@@ -57,6 +57,7 @@ type repository interface {
 
 	ListBranchMenuItems(ctx context.Context, businessID, locationID int64) ([]domain.BranchMenuItem, error)
 	UpsertBranchMenuItem(ctx context.Context, item domain.BranchMenuItem) error
+	ListBranchItemPrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) ([]domain.BranchPrepMinutes, error)
 
 	ListMenuTranslations(ctx context.Context, businessID, locationID int64, locale string) ([]domain.MenuTranslation, error)
 	UpsertMenuTranslation(ctx context.Context, tr domain.MenuTranslation) error

@@ -21,3 +21,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 UPDATE hr_time_off_requests
 SET status = ?, approved_by = ?, approved_at = NOW(), notes = COALESCE(sqlc.narg('notes'), notes), updated_at = NOW()
 WHERE id = ? AND business_id = ? AND status = 'pending';
+
+-- name: GetTimeOffNoticeRef :one
+-- What a time-off notification says, and whose account the staff member is.
+SELECT t.id, t.type, t.start_date, t.end_date, t.reason, s.user_id AS staff_user_id
+FROM hr_time_off_requests t
+LEFT JOIN hr_staff s ON s.id = t.staff_id AND s.business_id = t.business_id
+WHERE t.id = ? AND t.business_id = ?;

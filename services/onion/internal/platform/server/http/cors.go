@@ -12,6 +12,7 @@ func allowedHeaders() []string {
 		"Authorization",
 		"Content-Type",
 		"Idempotency-Key",
+		"X-Business-Id",
 		"Accept",
 		"Origin",
 		"User-Agent",

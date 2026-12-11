@@ -1006,3 +1006,57 @@ func TestOnEnabledFiresOnlyWhenPagerTurnsOn(t *testing.T) {
 		t.Fatalf("captured after disable = %v, want 1", captured)
 	}
 }
+
+func TestStaffSeeWhetherThePhoneIsFollowing(t *testing.T) {
+	eachBackend(t, func(h *harness) {
+		h.enablePush()
+		h.enable(h.a)
+		token, id := h.labelled(h.a, "42")
+		ticketOf := func() map[string]any {
+			for _, ticket := range h.open(h.a) {
+				if fmt.Sprint(ticket["id"]) == fmt.Sprint(id) {
+					return ticket
+				}
+			}
+			h.Fatalf("ticket %v not on the board", id)
+			return nil
+		}
+
+		if ticket := ticketOf(); ticket["phone_seen_at"] != nil || ticket["push_on"] == true {
+			h.Fatalf("a ticket no page has opened = %v, want no phone yet", ticket)
+		}
+
+		h.want(h.publicTicket(token), http.StatusOK, "")
+		first := ticketOf()["phone_seen_at"]
+		if first != "2026-11-19T12:00:00.000Z" {
+			h.Fatalf("phone_seen_at after a poll = %v", first)
+		}
+		// Polls closer together than PhoneSeenEvery keep the first time.
+		h.clock.advance(domain.PhoneSeenEvery - time.Second)
+		h.want(h.publicTicket(token), http.StatusOK, "")
+		if got := ticketOf()["phone_seen_at"]; got != first {
+			h.Fatalf("phone_seen_at moved within %v: %v", domain.PhoneSeenEvery, got)
+		}
+		h.clock.advance(time.Second)
+		h.want(h.publicTicket(token), http.StatusOK, "")
+		if got := ticketOf()["phone_seen_at"]; got != "2026-11-19T12:00:20.000Z" {
+			h.Fatalf("phone_seen_at after %v = %v", domain.PhoneSeenEvery, got)
+		}
+
+		h.want(h.subscribe(token, endpoint("a"), testP256dh, testAuth), http.StatusOK, "")
+		if ticketOf()["push_on"] != true {
+			h.Fatalf("push_on after a subscription = %v", ticketOf()["push_on"])
+		}
+
+		// A ticket nobody follows stays unfollowed, whatever other venues' browsers do.
+		_, quietID := h.labelled(h.a, "43")
+		h.enable(h.b)
+		other, _ := h.labelled(h.b, "43")
+		h.want(h.subscribe(other, endpoint("b"), testP256dh, testAuth), http.StatusOK, "")
+		for _, ticket := range h.open(h.a) {
+			if fmt.Sprint(ticket["id"]) == fmt.Sprint(quietID) && (ticket["push_on"] == true || ticket["phone_seen_at"] != nil) {
+				h.Fatalf("an unfollowed ticket reads as followed: %v", ticket)
+			}
+		}
+	})
+}

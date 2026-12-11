@@ -159,17 +159,45 @@ func (s *Service) CreateDeal(ctx context.Context, businessID, actorID int64, in 
 	if err != nil {
 		return domain.Deal{}, err
 	}
-	return s.repo.CreateDeal(ctx, businessID, actorID, in, stage, s.now())
+	deal, err := s.repo.CreateDeal(ctx, businessID, actorID, in, stage, s.now())
+	if err != nil {
+		return domain.Deal{}, err
+	}
+	if s.notifier != nil {
+		s.handOver(ctx, businessID, actorID, domain.NoticeDeal, deal.ID, deal.Title, s.pipelineName(ctx, businessID, deal.PipelineID), 0, assignee(deal.AssignedTo))
+	}
+	return deal, nil
 }
 
-func (s *Service) UpdateDeal(ctx context.Context, businessID, id int64, in domain.DealInput) (domain.Deal, error) {
+// UpdateDeal edits a deal; actorID is who made the edit, for the assignee's
+// notice.
+func (s *Service) UpdateDeal(ctx context.Context, businessID, actorID, id int64, in domain.DealInput) (domain.Deal, error) {
 	if err := in.Normalize(); err != nil {
 		return domain.Deal{}, err
 	}
 	if err := s.validateAssignee(ctx, businessID, in.AssignedTo); err != nil {
 		return domain.Deal{}, err
 	}
-	return s.repo.UpdateDeal(ctx, businessID, id, in)
+	var previous int64
+	if s.notifier != nil {
+		if before, err := s.repo.GetDeal(ctx, businessID, id); err == nil {
+			previous = assignee(before.AssignedTo)
+		}
+	}
+	deal, err := s.repo.UpdateDeal(ctx, businessID, id, in)
+	if err != nil {
+		return domain.Deal{}, err
+	}
+	next := assignee(deal.AssignedTo)
+	if s.notifier != nil && previous != next {
+		if deal.Status != domain.DealOpen {
+			// A closed deal waits on nobody, whoever has it now.
+			s.resolve(ctx, businessID, domain.NoticeDeal, deal.ID, previous)
+		} else {
+			s.handOver(ctx, businessID, actorID, domain.NoticeDeal, deal.ID, deal.Title, s.pipelineName(ctx, businessID, deal.PipelineID), previous, next)
+		}
+	}
+	return deal, nil
 }
 
 // MoveDeal puts a deal in another open stage, in its pipeline or another.
@@ -183,7 +211,11 @@ func (s *Service) MoveDeal(ctx context.Context, businessID, actorID, id, stageID
 		return domain.Deal{}, &domain.ValidationError{Message: "use win or lose to close a deal"}
 	}
 	deal, _, err := s.repo.MoveDeal(ctx, businessID, actorID, id, stage, "", nil, s.now())
-	return deal, err
+	if err != nil {
+		return domain.Deal{}, err
+	}
+	s.announceDealMove(ctx, businessID, actorID, deal, stage)
+	return deal, nil
 }
 
 // WinDeal closes a deal as won in its pipeline's won stage and, when asked,
@@ -224,6 +256,7 @@ func (s *Service) WinDeal(ctx context.Context, businessID, actorID, id int64, in
 		return domain.Deal{}, nil, err
 	}
 	s.invalidate(ctx, businessID)
+	s.announceDealMove(ctx, businessID, actorID, won, stage)
 	return won, contract, nil
 }
 
@@ -244,7 +277,11 @@ func (s *Service) LoseDeal(ctx context.Context, businessID, actorID, id int64, r
 		return domain.Deal{}, err
 	}
 	lost, _, err := s.repo.MoveDeal(ctx, businessID, actorID, id, stage, reason, nil, s.now())
-	return lost, err
+	if err != nil {
+		return domain.Deal{}, err
+	}
+	s.announceDealMove(ctx, businessID, actorID, lost, stage)
+	return lost, nil
 }
 
 // ReopenDeal returns a closed deal to an open stage (by default its
@@ -262,7 +299,11 @@ func (s *Service) ReopenDeal(ctx context.Context, businessID, actorID, id, stage
 		return domain.Deal{}, &domain.ValidationError{Message: "reopen a deal into an open stage"}
 	}
 	reopened, _, err := s.repo.MoveDeal(ctx, businessID, actorID, id, stage, "", nil, s.now())
-	return reopened, err
+	if err != nil {
+		return domain.Deal{}, err
+	}
+	s.announceDealMove(ctx, businessID, actorID, reopened, stage)
+	return reopened, nil
 }
 
 func (s *Service) closingStage(ctx context.Context, businessID, pipelineID int64, kind domain.StageKind) (domain.Stage, error) {
@@ -278,5 +319,11 @@ func (s *Service) closingStage(ctx context.Context, businessID, pipelineID int64
 }
 
 func (s *Service) DeleteDeal(ctx context.Context, businessID, id int64) error {
-	return s.repo.DeleteDeal(ctx, businessID, id)
+	if err := s.repo.DeleteDeal(ctx, businessID, id); err != nil {
+		return err
+	}
+	if s.notifier != nil {
+		s.resolve(ctx, businessID, domain.NoticeDeal, id, 0)
+	}
+	return nil
 }

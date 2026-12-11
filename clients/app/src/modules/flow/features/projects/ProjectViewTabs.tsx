@@ -10,11 +10,14 @@ import {
   BarChart3,
   Settings as SettingsIcon,
   Plus,
+  Rocket,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlag, FLAG_KEYS } from '@voxire/config';
 import ProjectIcon from '../../shared/components/ProjectIcon';
+import ProjectNotifyMenu from './components/ProjectNotifyMenu';
 import { useCanAdministerProject, useCanCreateTask } from '../../shared/lib/currentUser';
+import { useIsDeveloperProject } from '../projects-v2/useDeveloperMode';
 
 interface ProjectViewTabsProps {
   project: { name: string; color: string; icon?: string };
@@ -31,6 +34,7 @@ type ProjectViewPath =
   | '/flow/p/$projectId/list'
   | '/flow/p/$projectId/timeline'
   | '/flow/p/$projectId/calendar'
+  | '/flow/p/$projectId/releases'
   | '/flow/p/$projectId/dashboard';
 
 interface ViewDef {
@@ -50,6 +54,8 @@ interface ViewDef {
   // Route is wrapped in AppFlagGuard(APP_FLOW_PREVIEW_ROUTES) in router.tsx -
   // keep this in sync with which routes are gated there.
   previewOnly?: boolean;
+  /** Shown on developer projects only. */
+  developerOnly?: boolean;
 }
 
 const VIEWS: ViewDef[] = [
@@ -100,6 +106,14 @@ const VIEWS: ViewDef[] = [
     match: (p) => p.endsWith('/calendar'),
   },
   {
+    key: 'releases',
+    labelKey: 'flow.releases.tab',
+    icon: Rocket,
+    to: '/flow/p/$projectId/releases',
+    match: (p) => p.endsWith('/releases'),
+    developerOnly: true,
+  },
+  {
     key: 'dashboard',
     labelKey: 'flowNav.dashboard',
     icon: BarChart3,
@@ -120,7 +134,14 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
   const canCreate = useCanCreateTask(projectId);
   const canAdminister = useCanAdministerProject(projectId);
   const showPreviewRoutes = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
-  const visibleViews = VIEWS.filter((v) => !v.previewOnly || showPreviewRoutes);
+  const isDeveloper = useIsDeveloperProject(projectId);
+  const releasesOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_RELEASES);
+  const visibleViews = VIEWS.filter(
+    (v) =>
+      (!v.previewOnly || showPreviewRoutes) &&
+      (!v.developerOnly || isDeveloper) &&
+      (v.key !== 'releases' || releasesOn)
+  );
 
   return (
     <div
@@ -184,6 +205,8 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
             );
           })}
         </div>
+
+        <ProjectNotifyMenu projectId={projectId} />
 
         {canAdminister && (
           <Link

@@ -113,6 +113,21 @@ func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error 
 	return m.service.CaptureContactFromEvent(ctx, event, contact)
 }
 
+func (m *Module) CustomerExists(ctx context.Context, businessID, customerID int64) (bool, error) {
+	if businessID <= 0 || customerID <= 0 {
+		return false, nil
+	}
+	var exists bool
+	err := m.db.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM crm_customers WHERE id = ? AND business_id = ?)`,
+		customerID, businessID,
+	).Scan(&exists)
+	if err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
 func (m *Module) ResolveEmailRecipient(ctx context.Context, businessID, customerID int64) (EmailRecipient, bool, error) {
 	customer, err := m.service.GetCustomer(ctx, businessID, customerID)
 	if errors.Is(err, domain.ErrCustomerNotFound) {

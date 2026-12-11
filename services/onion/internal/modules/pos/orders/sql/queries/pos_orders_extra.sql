@@ -45,6 +45,11 @@ SELECT COALESCE(SUM(price_delta), 0) AS price_delta, COUNT(*) AS modifier_count
 FROM pos_modifiers
 WHERE business_id = ? AND id IN (sqlc.slice('modifier_ids'));
 
+-- name: ListValidPOSModifierIDs :many
+SELECT id
+FROM pos_modifiers
+WHERE business_id = ? AND id IN (sqlc.slice('modifier_ids'));
+
 -- name: GetPOSUserCapabilities :one
 SELECT can_apply_discount, max_discount_pct
 FROM pos_users

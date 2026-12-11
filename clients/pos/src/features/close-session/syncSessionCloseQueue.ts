@@ -4,7 +4,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 
 interface SyncQueuedSessionClosesParams {
   entries: QueuedSessionClose[];
-  syncClose: (payload: SessionClosePayload) => Promise<void>;
+  syncClose: (payload: SessionClosePayload, businessId?: string | null) => Promise<void>;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -37,7 +37,11 @@ export async function syncQueuedSessionCloses({
     retry(current.id);
 
     try {
-      await syncClose(current.payload);
+      if (current.businessId) {
+        await syncClose(current.payload, current.businessId);
+      } else {
+        await syncClose(current.payload);
+      }
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {

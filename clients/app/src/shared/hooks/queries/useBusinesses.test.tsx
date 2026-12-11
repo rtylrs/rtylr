@@ -22,8 +22,11 @@ const mockBusinessClient = vi.hoisted(() => ({
 }));
 const mockUserClient = vi.hoisted(() => ({ switchBusiness: vi.fn() }));
 
+const mockGetRefreshToken = vi.hoisted(() => vi.fn<() => string | null>(() => null));
+
 vi.mock('@voxire/api', () => ({
   unwrap: vi.fn((value) => value),
+  getRefreshToken: mockGetRefreshToken,
 }));
 
 vi.mock('../../lib/clients', () => ({
@@ -42,6 +45,7 @@ function createWrapper() {
 describe('business queries', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetRefreshToken.mockReturnValue(null);
   });
 
   it('normalizes numeric IDs returned as JSON strings', async () => {
@@ -123,6 +127,23 @@ describe('business queries', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockUserClient.switchBusiness).toHaveBeenCalledWith({ businessId: '42' });
+  });
+
+  it('includes refreshToken when switching business with an active refresh cookie', async () => {
+    mockGetRefreshToken.mockReturnValue('refresh-tok-123');
+    mockUserClient.switchBusiness.mockResolvedValue({ token: 'new-token' });
+
+    const { result } = renderHook(() => useSwitchBusiness(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.mutate(42);
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockUserClient.switchBusiness).toHaveBeenCalledWith({
+      businessId: '42',
+      refreshToken: 'refresh-tok-123',
+    });
   });
 });
 

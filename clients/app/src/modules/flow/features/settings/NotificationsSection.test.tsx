@@ -4,27 +4,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const { getUserSettings, updateUserSettings } = vi.hoisted(() => ({
-  getUserSettings: vi.fn(),
-  updateUserSettings: vi.fn(),
+const { getPreferences, updatePreferences } = vi.hoisted(() => ({
+  getPreferences: vi.fn(),
+  updatePreferences: vi.fn(),
+}));
+
+vi.mock('../../../../shared/lib/clients', () => ({
+  notificationClient: {
+    getPreferences,
+    updatePreferences,
+    listNotificationLevels: async () => ({ levels: [] }),
+    setNotificationLevel: async () => ({}),
+    getPushConfig: async () => ({ enabled: false, publicKey: '' }),
+  },
 }));
 
 vi.mock('../../shared/services/flowApi', () => ({
-  flowApi: {
-    getUserSettings,
-    updateUserSettings,
-    // FlowSettings imports a wide surface; these are never reached by the
-    // notifications section but must exist for the module to evaluate.
-    getUserProfile: vi.fn(),
-    listLabels: vi.fn(),
-    getFlowTeam: vi.fn(),
-  },
+  // FlowSettings imports a wide surface; the notifications section reaches none of it.
+  flowApi: new Proxy({}, { get: () => vi.fn() }),
 }));
 
 vi.mock('@voxire/api', () => ({
   unwrap: async (value: unknown) => await value,
-  // The module graph reaches shared/lib/clients, which builds OneKit clients at
-  // module scope. None of them are called from this section.
   createOneKitClient: () => new Proxy({}, { get: () => vi.fn() }),
   createRestRouteClient: () => new Proxy({}, { get: () => vi.fn() }),
   oneKitResult: vi.fn(),
@@ -32,153 +33,127 @@ vi.mock('@voxire/api', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-  // shared/services/i18next calls i18next.use(initReactI18next) at import.
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, string>) =>
+      values?.event ? `${values.event} / ${values.channel}` : key,
+  }),
   initReactI18next: { type: '3rdParty', init: () => undefined },
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@tanstack/react-router', () => ({
+  getRouteApi: () => ({ useSearch: () => ({}) }),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
 
 import { NotificationsSection } from './FlowSettings';
 
-const ALL_SIX = [
-  'taskAssigned',
-  'taskComments',
-  'mentions',
-  'statusChanges',
-  'weeklyDigest',
-  'emailNotifications',
-] as const;
+const FLOW_EVENTS = [
+  'flow.task.assigned',
+  'flow.task.mentioned',
+  'flow.task.commented',
+  'flow.task.status_changed',
+  'flow.task.due_soon',
+  'flow.task.unblocked',
+  'flow.task.keyword',
+  'flow.task.reassigned',
+  'flow.task.due_changed',
+];
 
-const renderSection = (): void => {
+const preference = (eventType: string, channel: string, enabled: boolean) => ({
+  eventType,
+  channel,
+  enabled,
+  source: 'default',
+  workspaceEnabled: enabled,
+});
+
+const serverPrefs = () => ({
+  preferences: FLOW_EVENTS.flatMap((e) => [
+    preference(e, 'in_app', e !== 'flow.task.status_changed'),
+    preference(e, 'email', false),
+    preference(e, 'push', false),
+  ]),
+  workspace: [],
+  delivery: undefined,
+  canManageWorkspace: false,
+});
+
+const renderSection = () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    React.createElement(
-      QueryClientProvider,
-      { client: queryClient },
-      React.createElement(NotificationsSection)
-    )
+    <QueryClientProvider client={queryClient}>
+      <NotificationsSection />
+    </QueryClientProvider>
   );
 };
 
-/**
- * Renders with the settings query held open, then resolves it inside `act`.
- *
- * `waitFor` is the wrong tool for these assertions: it retries until something
- * becomes true, so for a value that is supposed to STAY as it is it passes on
- * the first tick, before the query has resolved and before the effect under
- * test has run. That made an earlier version of these tests pass with the fix
- * reverted. Resolving explicitly makes "the effect has run" a fact.
- */
-const renderAndResolveWith = async (settings: unknown): Promise<void> => {
-  let resolveSettings: (value: unknown) => void = () => undefined;
-  getUserSettings.mockReturnValue(
-    new Promise((resolve) => {
-      resolveSettings = resolve;
-    })
-  );
-  renderSection();
-  await act(async () => {
-    resolveSettings(settings);
-  });
-  // Two macrotask flushes: one for react-query to commit the query result,
-  // one for the effect that reads it to run. Without both, an assertion made
-  // here is really an assertion about the component's initial defaults.
-  for (let i = 0; i < 2; i += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-};
-
-const switchFor = (key: string): HTMLElement =>
+const assignedInApp = () =>
   screen.getByRole('switch', {
-    name: `flow.settings.notifications.items.${key}.label`,
+    name: 'notifications.settings.events.flow_task_assigned.label / notifications.settings.channels.in_app',
   });
 
-describe('NotificationsSection sends every preference (#1063)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    updateUserSettings.mockResolvedValue({});
+beforeEach(() => {
+  vi.clearAllMocks();
+  getPreferences.mockResolvedValue(serverPrefs());
+});
+
+describe('Flow notification settings', () => {
+  it('shows the Work rows of the shared settings, one switch per channel', async () => {
+    renderSection();
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(FLOW_EVENTS.length * 3));
+    expect(assignedInApp()).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByRole('switch', {
+        name: 'notifications.settings.events.flow_task_status_changed.label / notifications.settings.channels.in_app',
+      })
+    ).toHaveAttribute('aria-checked', 'false');
+    expect(
+      screen.getByRole('link', { name: 'flow.settings.notifications.openAll' })
+    ).toHaveAttribute('href', '/settings/notifications');
   });
 
-  it('sends all six booleans when one is toggled', async () => {
-    await renderAndResolveWith({
-      taskAssigned: true,
-      taskComments: true,
-      mentions: true,
-      statusChanges: true,
-      weeklyDigest: true,
-      emailNotifications: true,
-    });
-    // statusChanges, not taskAssigned: the component's own default for
-    // taskAssigned is already true, so asserting that would not prove the
-    // server settings were adopted.
-    expect(switchFor('statusChanges')).toHaveAttribute('aria-checked', 'true');
+  it('saves only the choice that changed', async () => {
+    updatePreferences.mockResolvedValue({});
+    renderSection();
+    await waitFor(() => expect(assignedInApp()).toBeInTheDocument());
+    // The refetch after saving reads the stored choice back, as the API does.
+    const saved = serverPrefs();
+    saved.preferences[0] = { ...saved.preferences[0], enabled: false, source: 'user' };
+    getPreferences.mockResolvedValue(saved);
 
-    fireEvent.click(switchFor('taskAssigned'));
+    fireEvent.click(assignedInApp());
 
-    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(1));
-    const sent = updateUserSettings.mock.calls[0][0] as Record<string, unknown>;
-    // The reported bug was a body carrying only the changed field, which the
-    // server reads as the other five being false.
-    for (const key of ALL_SIX) expect(sent).toHaveProperty(key);
-    expect(sent).toMatchObject({
-      taskAssigned: false,
-      taskComments: true,
-      mentions: true,
-      statusChanges: true,
-      weeklyDigest: true,
-      emailNotifications: true,
-    });
+    await waitFor(() => expect(assignedInApp()).toHaveAttribute('aria-checked', 'false'));
+    await waitFor(() =>
+      expect(updatePreferences).toHaveBeenCalledWith({
+        preferences: [{ eventType: 'flow.task.assigned', channel: 'in_app', enabled: false }],
+      })
+    );
   });
 
-  it('does not adopt an empty settings object, so a toggle still sends six fields', async () => {
-    // This is the shape the ['flow-settings'] cache entry used to hold, because
-    // the sidebar save cached the save endpoint's empty 200 {} response.
-    await renderAndResolveWith({});
+  it('puts the switch back and says so when the save fails', async () => {
+    let reject: (reason: Error) => void = () => undefined;
+    updatePreferences.mockReturnValue(
+      new Promise((_resolve, rej) => {
+        reject = rej;
+      })
+    );
+    renderSection();
+    await waitFor(() => expect(assignedInApp()).toBeInTheDocument());
 
-    // Adopting {} would leave every switch reading false, because
-    // settings[key] would be undefined. Keeping the defaults is what says the
-    // empty payload was rejected.
-    expect(switchFor('taskAssigned')).toHaveAttribute('aria-checked', 'true');
-    expect(switchFor('mentions')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(assignedInApp());
+    await waitFor(() => expect(assignedInApp()).toHaveAttribute('aria-checked', 'false'));
+    // Hold the refetch on the old value so the revert is the hook's, not the server's.
+    getPreferences.mockReturnValue(new Promise(() => undefined));
+    await act(async () => reject(new Error('offline')));
 
-    fireEvent.click(switchFor('taskAssigned'));
-
-    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(1));
-    const sent = updateUserSettings.mock.calls[0][0] as Record<string, unknown>;
-    for (const key of ALL_SIX) expect(sent).toHaveProperty(key);
-    expect(Object.keys(sent).length).toBeGreaterThanOrEqual(ALL_SIX.length);
-  });
-
-  it('adopts real server settings rather than keeping its own defaults', async () => {
-    // The component's defaults have statusChanges false and weeklyDigest true.
-    await renderAndResolveWith({
-      taskAssigned: false,
-      taskComments: false,
-      mentions: false,
-      statusChanges: true,
-      weeklyDigest: false,
-      emailNotifications: false,
-    });
-
-    expect(switchFor('statusChanges')).toHaveAttribute('aria-checked', 'true');
-    expect(switchFor('weeklyDigest')).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('names every switch, so six controls are not announced anonymously', async () => {
-    await renderAndResolveWith({
-      taskAssigned: true,
-      taskComments: true,
-      mentions: true,
-      statusChanges: true,
-      weeklyDigest: true,
-      emailNotifications: true,
-    });
-
-    expect(screen.getAllByRole('switch')).toHaveLength(ALL_SIX.length);
-    for (const key of ALL_SIX) expect(switchFor(key)).toBeInTheDocument();
+    await waitFor(() => expect(assignedInApp()).toHaveAttribute('aria-checked', 'true'));
+    expect(toastError).toHaveBeenCalledWith('flowToasts.notification.savePreferencesFailed');
   });
 });

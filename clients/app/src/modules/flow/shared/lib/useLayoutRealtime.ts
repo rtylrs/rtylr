@@ -16,8 +16,9 @@ export function useLayoutRealtime(
   const onEvent = useCallback(
     (e: RealtimeEvent): void => {
       if (e.type.startsWith('notification.')) {
-        // Refresh the inbox list + header badge across all user tabs.
+        // Refresh the inbox list, sidebar badge and bell across all user tabs.
         qc.invalidateQueries({ queryKey: ['flow-notifications'] });
+        qc.invalidateQueries({ queryKey: ['notifications'] });
         return;
       }
       if (e.actor_id && currentUserId && String(e.actor_id) === currentUserId) {

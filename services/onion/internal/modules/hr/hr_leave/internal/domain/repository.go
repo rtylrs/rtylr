@@ -61,3 +61,44 @@ type PermissionProvider interface {
 	HasPermission(ctx context.Context, ownerID, employeeID int64, permissionKey string) (bool, error)
 	HasRole(ctx context.Context, ownerID, employeeID, roleID int64) (bool, error)
 }
+
+// EmployeeRef is an employee and the account they sign in with, if any.
+type EmployeeRef struct {
+	ID     int64
+	UserID int64
+}
+
+// EmployeeDirectory finds the people behind employees, so leave can reach
+// the person who asked and the people who can decide.
+type EmployeeDirectory interface {
+	ActiveEmployees(ctx context.Context, ownerID int64) ([]EmployeeRef, error)
+	EmployeeUserID(ctx context.Context, ownerID, employeeID int64) (int64, error)
+}
+
+// Leave notification events.
+const (
+	LeaveRequested = "requested"
+	LeaveApproved  = "approved"
+	LeaveRejected  = "rejected"
+)
+
+// LeaveNotice is one thing to tell people about a leave request.
+type LeaveNotice struct {
+	BusinessID  int64
+	Event       string
+	ActorID     int64
+	RequestID   int64
+	LeaveType   string
+	StartDate   string
+	EndDate     string
+	Reason      string
+	NeedsAction bool
+	Recipients  []int64
+}
+
+// LeaveNotifier delivers leave notices and clears the approvals waiting on a
+// request once it is decided or withdrawn.
+type LeaveNotifier interface {
+	Notify(ctx context.Context, notice LeaveNotice) error
+	Resolve(ctx context.Context, businessID, requestID int64) error
+}

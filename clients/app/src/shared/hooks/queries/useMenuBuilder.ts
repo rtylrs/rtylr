@@ -11,6 +11,7 @@ import type {
   MenuStampCard,
   MenuTableAction,
   MenuTranslationSourceEntry,
+  UpsertBranchMenuItemRequest,
 } from '@voxire/voxie/hub/menu/v1/types';
 import { MenuItemServiceClient } from '@voxire/voxie/pos/menu_item/v1/client';
 import type { MenuItem as ApiMenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
@@ -226,9 +227,10 @@ export const useDeleteMenuPreset = () => {
   });
 };
 
-export const useBranchMenuItems = (locationId: number) =>
+export const useBranchMenuItems = (locationId: number, enabled = true) =>
   useQuery<BranchMenuItemConfig[]>({
     queryKey: ['menu-builder', 'branch-items', locationId],
+    enabled,
     queryFn: async () => {
       const res = await menuClient.listBranchMenuItems({
         ...(locationId > 0 ? { locationId: String(locationId) } : {}),
@@ -237,27 +239,68 @@ export const useBranchMenuItems = (locationId: number) =>
     },
   });
 
-export const useUpsertBranchMenuItem = () => {
+export type BranchMenuItemChanges = Partial<
+  Pick<
+    BranchMenuItemConfig,
+    'isVisible' | 'hasPriceOverride' | 'priceOverride' | 'displayOrder' | 'featuredBadge'
+  >
+> & { prepMinutes?: number | null };
+
+/**
+ * The upsert replaces the whole row, so every field not being changed is
+ * carried over from the stored row. `prepMinutes: null` clears it.
+ */
+export function buildBranchMenuItemUpsert(
+  locationId: number,
+  menuItemId: string,
+  existing: BranchMenuItemConfig | undefined,
+  changes: BranchMenuItemChanges
+): UpsertBranchMenuItemRequest {
+  const merged = { ...existing, ...changes };
+  return {
+    ...(locationId > 0 ? { locationId: String(locationId) } : {}),
+    menuItemId,
+    isVisible: merged.isVisible ?? true,
+    hasPriceOverride: merged.hasPriceOverride ?? false,
+    priceOverride: merged.hasPriceOverride ? (merged.priceOverride ?? 0) : 0,
+    displayOrder: merged.displayOrder ?? 0,
+    featuredBadge: merged.featuredBadge ?? '',
+    dietaryTags: existing?.dietaryTags ?? [],
+    allergens: existing?.allergens ?? [],
+    calories: existing?.calories ?? 0,
+    mediaUrls: existing?.mediaUrls ?? [],
+    upsellItemIds: existing?.upsellItemIds ?? [],
+    ...(merged.prepMinutes != null ? { prepMinutes: merged.prepMinutes } : {}),
+  };
+}
+
+export const MAX_PREP_MINUTES = 120;
+
+/** Empty clears the prep time; anything but a whole number from 0 to 120 is invalid. */
+export function parsePrepMinutes(raw: string): number | null | 'invalid' {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  const value = Number(trimmed);
+  return Number.isInteger(value) && value >= 0 && value <= MAX_PREP_MINUTES ? value : 'invalid';
+}
+
+export const useUpsertBranchMenuItem = ({ notify = true }: { notify?: boolean } = {}) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (params: {
       locationId: number;
       menuItemId: string;
-      isVisible: boolean;
-      hasPriceOverride?: boolean;
-      priceOverride?: number;
-      displayOrder?: number;
-      featuredBadge?: string;
+      existing?: BranchMenuItemConfig;
+      changes: BranchMenuItemChanges;
     }) => {
-      const res = await menuClient.upsertBranchMenuItem({
-        ...(params.locationId > 0 ? { locationId: String(params.locationId) } : {}),
-        menuItemId: params.menuItemId,
-        isVisible: params.isVisible,
-        hasPriceOverride: params.hasPriceOverride ?? false,
-        priceOverride: params.priceOverride ?? 0,
-        displayOrder: params.displayOrder ?? 0,
-        featuredBadge: params.featuredBadge ?? '',
-      });
+      const res = await menuClient.upsertBranchMenuItem(
+        buildBranchMenuItemUpsert(
+          params.locationId,
+          params.menuItemId,
+          params.existing,
+          params.changes
+        )
+      );
       return res.item;
     },
     onSuccess: (_data, vars) => {
@@ -265,9 +308,10 @@ export const useUpsertBranchMenuItem = () => {
         queryKey: ['menu-builder', 'branch-items', vars.locationId],
       });
       void queryClient.invalidateQueries({ queryKey: ['public-menu-brand-bundle'] });
-      toast.success(i18next.t('design.toasts.branchItemSaved', 'Branch item updated'));
+      if (notify) toast.success(i18next.t('design.toasts.branchItemSaved', 'Branch item updated'));
     },
     onError: (err: unknown) => {
+      if (!notify) return;
       const msg =
         (err as { message?: string })?.message ||
         i18next.t('design.toasts.branchItemFailed', 'Failed to update branch item');

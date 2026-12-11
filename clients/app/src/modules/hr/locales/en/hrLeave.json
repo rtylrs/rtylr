@@ -13,7 +13,17 @@
   "goToSettings": "Go to Settings",
   "tabs": {
     "myLeave": "My Leave",
+    "teamLeave": "Team Leave",
     "teamCalendar": "Team Calendar"
+  },
+  "team": {
+    "allEmployees": "All employees",
+    "filterByEmployee": "Filter by employee",
+    "year": "Year",
+    "balancesTitle": "Employee leave balances",
+    "requestsTitle": "Employee leave requests",
+    "emptyBalances": "No team leave balances",
+    "emptyBalancesDescription": "Balances will appear here once employees and leave policies are configured."
   },
   "statuses": {
     "all": "All",
@@ -58,6 +68,18 @@
     "pageTitle": "Leave policy settings",
     "title": "Leave policies",
     "subtitle": "Create the leave types employees can request.",
+    "existingTitle": "Existing leave policies",
+    "emptyTitle": "No leave policies yet",
+    "emptyDescription": "Create a leave policy below so employees can request time off.",
+    "createTitle": "Create leave policy",
+    "createButton": "Create leave policy",
+    "creating": "Creating…",
+    "unpaidLeave": "Unpaid leave",
+    "perYear": "{{count}} days/year",
+    "perMonth": "{{count}} days/month",
+    "carryoverSummary": "Max carryover: {{count}} days",
+    "noticeSummary": "Min notice: {{count}} days",
+    "createdOn": "Created {{date}}",
     "namePlaceholder": "Annual leave",
     "annualAllowance": "Days per year",
     "maxCarryover": "Maximum carryover days",

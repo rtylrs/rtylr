@@ -14,7 +14,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { setCookie, removeCookie, getDefaultCookieDomain } from '@voxire/auth';
+import { switchPortalWorkspace } from '../../../../../shared/services/workspaceSession';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import { cn } from '../../../../../shared/lib/utils';
 import {
@@ -127,14 +127,8 @@ const Businesses: React.FC = () => {
           toast.error(t('businesses.switchError'));
           return;
         }
-        removeCookie('token');
-        setCookie('token', token, {
-          days: 30,
-          sameSite: 'lax',
-          domain: getDefaultCookieDomain(),
-        });
         toast.success(t('businesses.switchSuccess', { name: business.name }));
-        window.location.reload();
+        switchPortalWorkspace(token);
       },
       onError: (error) => {
         setSwitchingId(null);
@@ -219,12 +213,7 @@ const Businesses: React.FC = () => {
 
         const { token } = await switchBusiness.mutateAsync(replacement.id);
         if (!token) throw new Error(t('businesses.switchError'));
-        removeCookie('token');
-        setCookie('token', token, {
-          days: 30,
-          sameSite: 'lax',
-          domain: getDefaultCookieDomain(),
-        });
+        switchPortalWorkspace(token, { reload: false });
         switched = true;
       }
 

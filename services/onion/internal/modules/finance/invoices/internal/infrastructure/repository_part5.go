@@ -199,6 +199,7 @@ func invoiceFromSqlc(row sqlc.FinanceInvoice) domain.Invoice {
 		ClientTaxID:    nullStr(row.ClientTaxID, ""),
 		CustomerID:     nullableInt64Ptr(row.CustomerID),
 		ProjectID:      nullableInt64Ptr(row.ProjectID),
+		CreatedBy:      row.CreatedBy.Int64,
 		Status:         string(row.Status.FinanceInvoicesStatus),
 		IssueDate:      row.IssueDate,
 		DueDate:        row.DueDate,
@@ -224,4 +225,47 @@ func invoiceFromSqlc(row sqlc.FinanceInvoice) domain.Invoice {
 	}
 
 	return inv
+}
+
+// ListOverdueNoticeCandidates lists open invoices due between oldest and
+// newest that have not had every overdue notice yet, across businesses.
+func (r *Repository) ListOverdueNoticeCandidates(ctx context.Context, oldest, newest time.Time) ([]domain.OverdueCandidate, error) {
+	rows, err := r.queries.ListOverdueNoticeCandidates(ctx, sqlc.ListOverdueNoticeCandidatesParams{
+		Oldest:    oldest,
+		Newest:    newest,
+		LastStage: domain.OverdueStageMonth,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.OverdueCandidate, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, domain.OverdueCandidate{
+			ID:         row.ID,
+			BusinessID: row.BusinessID,
+			Number:     row.InvoiceNumber,
+			Client:     row.ClientName,
+			Currency:   nullStr(row.Currency, "USD"),
+			AmountDue:  nullStr(row.AmountDue, "0"),
+			DueDate:    row.DueDate,
+			CreatedBy:  row.CreatedBy.Int64,
+			Stage:      int(row.OverdueNoticeStage),
+		})
+	}
+	return out, nil
+}
+
+// ClaimOverdueNotice records that stage went out for the invoice; it reports
+// false when another run already claimed it.
+func (r *Repository) ClaimOverdueNotice(ctx context.Context, businessID, invoiceID int64, stage int) (bool, error) {
+	result, err := r.queries.ClaimOverdueNotice(ctx, sqlc.ClaimOverdueNoticeParams{
+		Stage:      int8(stage), // #nosec G115 -- stages are 1 to 3.
+		ID:         invoiceID,
+		BusinessID: businessID,
+	})
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected == 1, err
 }

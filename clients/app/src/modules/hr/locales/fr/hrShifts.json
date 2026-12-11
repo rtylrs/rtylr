@@ -48,5 +48,10 @@
     "saveShift": "Enregistrer le poste",
     "confirmDelete": "Supprimer le poste de {{name}} ?",
     "standardName": "Standard"
+  },
+  "mySchedule": {
+    "subtitle": "Vos quarts planifiés pour la semaine",
+    "emptyTitle": "Aucun quart planifié cette semaine",
+    "emptyDescription": "Vous n'avez aucun quart planifié pour la semaine sélectionnée."
   }
 }

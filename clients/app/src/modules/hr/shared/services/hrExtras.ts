@@ -1,6 +1,9 @@
 /**
  * Extended HR service layer backed by real API endpoints.
  */
+import { unwrap } from '@voxire/api';
+import { z } from 'zod';
+import { hrApi } from './hrApi';
 import { hrTransport } from '../lib/clients';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -210,6 +213,41 @@ const toTimeOffPayload = (data: Omit<TimeOffEntry, 'id' | 'status' | 'createdAt'
   notes: data.note,
 });
 
+const attendanceId = z.coerce.number().int().positive();
+const attendancePage = z.object({
+  shifts: z.array(
+    z.object({
+      id: attendanceId,
+      staffId: attendanceId,
+      date: z.string(),
+      startTime: z.string(),
+      endTime: z.string(),
+      color: z.string().optional(),
+      status: z
+        .enum(['scheduled', 'in_progress', 'completed', 'absent', 'cancelled'])
+        .default('scheduled'),
+    })
+  ),
+  total: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(),
+});
+
+async function listDayShifts(day: string) {
+  const rows: z.infer<typeof attendancePage>['shifts'] = [];
+  let total: number;
+  do {
+    const page = attendancePage.parse(
+      await unwrap(hrApi.listShifts({ day, kind: 'attendance', offset: rows.length }))
+    );
+    if (page.offset !== rows.length || (!page.shifts.length && rows.length < page.total)) {
+      throw new Error('Incomplete shift page');
+    }
+    rows.push(...page.shifts);
+    total = page.total;
+  } while (rows.length < total);
+  return rows;
+}
+
 // Keys are snake_case to match the API's request binding. "published" is not a
 // shift status -- the status column only accepts scheduled, in_progress,
 // completed, absent or cancelled, and publishing is a property of a roster
@@ -267,10 +305,7 @@ export const hrExtras = {
     }),
 
   // Schedule
-  listSchedule: (weekStart?: string) =>
-    hrTransport.get<ScheduleShift[]>('/hr/shifts', {
-      params: weekStart ? { date: weekStart } : {},
-    }),
+  listDayShifts,
   upsertScheduleShift: (shift: Omit<ScheduleShift, 'id'> & { id?: number }) =>
     shift.id
       ? hrTransport.put<{ success: boolean }>('/hr/shifts', toScheduleShiftUpdatePayload(shift))
@@ -337,8 +372,9 @@ export const hrExtras = {
       params: { id, progress, action: 'update-progress' },
     }),
 
-  // Birthdays & anniversaries
-  listBirthdays: () => hrTransport.get<Birthday[]>('/hr/staff', { params: { view: 'birthdays' } }),
+  // Birthdays: no /hr/staff route or date-of-birth column exists in onion, so
+  // listBirthdays was retired rather than issuing a guaranteed 404 on every
+  // dashboard load.
 
   // Availability lives in shared/hooks/queries/useAvailability.ts, which calls
   // the hr.shift.v1 availability endpoints through the generated client. The

@@ -183,8 +183,8 @@ func (r *Repository) ListLeaveRequests(ctx context.Context, ownerID int64, param
 
 	total, err := r.queries.CountLeaveRequests(ctx, sqlc.CountLeaveRequestsParams{
 		BusinessID: ownerID,
-		EmployeeID: params.EmployeeID,
-		Status:     params.Status,
+		EmployeeID: sqlutil.NullInt64(params.EmployeeID),
+		Status:     sqlutil.NullString(params.Status),
 		FromDate:   fromDate,
 		ToDate:     toDate,
 	})
@@ -195,8 +195,8 @@ func (r *Repository) ListLeaveRequests(ctx context.Context, ownerID int64, param
 
 	rows, err := r.queries.ListLeaveRequests(ctx, sqlc.ListLeaveRequestsParams{
 		BusinessID: ownerID,
-		EmployeeID: params.EmployeeID,
-		Status:     params.Status,
+		EmployeeID: sqlutil.NullInt64(params.EmployeeID),
+		Status:     sqlutil.NullString(params.Status),
 		FromDate:   fromDate,
 		ToDate:     toDate,
 		Limit:      params.Limit,

@@ -160,6 +160,7 @@ func (a *MenuAPI) UpsertBranchMenuItem(ctx context.Context, req *hubmenuv1.Upser
 		Calories:         req.GetCalories(),
 		MediaURLs:        req.GetMediaUrls(),
 		UpsellItemIDs:    req.GetUpsellItemIds(),
+		PrepMinutes:      req.PrepMinutes,
 	})
 	if err != nil {
 		return nil, builderError(err, "Failed to save branch menu item")
@@ -650,6 +651,7 @@ func toProtoBranchItem(it domain.BranchMenuItem) *hubmenuv1.BranchMenuItemConfig
 		Calories:         it.Calories,
 		MediaUrls:        it.MediaURLs,
 		UpsellItemIds:    it.UpsellItemIDs,
+		PrepMinutes:      it.PrepMinutes,
 		UpdatedAt:        formatTimeUTC(it.UpdatedAt),
 	}
 }

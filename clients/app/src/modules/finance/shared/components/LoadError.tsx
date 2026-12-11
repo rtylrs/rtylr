@@ -32,7 +32,13 @@ const LoadError: React.FC<LoadErrorProps> = ({ title, message, onRetry, retrying
       </p>
       <button
         type="button"
-        style={{ ...ghostBtn, alignSelf: 'flex-start' }}
+        style={{
+          ...ghostBtn,
+          alignSelf: 'flex-start',
+          color: retrying ? 'var(--hub-text-muted)' : 'var(--hub-text)',
+          opacity: retrying ? 0.6 : 1,
+          cursor: retrying ? 'not-allowed' : 'pointer',
+        }}
         disabled={retrying}
         onClick={onRetry}
       >

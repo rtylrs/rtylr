@@ -33,6 +33,7 @@ type repository interface {
 	DeleteLeads(ctx context.Context, businessID int64, ids []int64) (int64, error)
 	UpdateLeads(ctx context.Context, businessID int64, update domain.BulkLeadUpdate) (int64, error)
 	ConvertLead(ctx context.Context, businessID, actorID, id int64, deal *domain.DealInput, stage *domain.Stage, now time.Time) (domain.Lead, *domain.Deal, error)
+	LeadRefs(ctx context.Context, businessID int64, ids []int64) ([]domain.LeadRef, error)
 	LinkLeadCustomer(ctx context.Context, businessID, leadID, customerID int64) error
 
 	LogActivity(ctx context.Context, businessID, actorID int64, in domain.ActivityInput) (domain.Activity, *domain.Task, error)
@@ -76,6 +77,7 @@ type repository interface {
 	ListImportBatches(ctx context.Context, businessID int64) ([]domain.ImportBatch, error)
 	ImportLeadRows(ctx context.Context, businessID, actorID, batchID int64, opts domain.ImportOptions, rows []domain.ImportRow, failed []domain.ImportRowResult) ([]domain.ImportRowResult, error)
 	FinishImport(ctx context.Context, businessID, id int64, now time.Time) (domain.ImportBatch, error)
+	ImportLeadsByRep(ctx context.Context, businessID, id int64) ([]domain.RepLeadCount, error)
 	UndoImport(ctx context.Context, businessID, id int64, now time.Time) (domain.UndoImportResult, error)
 
 	ListContracts(ctx context.Context, businessID int64, limit, offset int32) ([]domain.Contract, int64, error)
@@ -89,6 +91,8 @@ type repository interface {
 type Service struct {
 	repo repository
 	now  func() time.Time
+	// notifier tells people about assignments and deal moves; nil is silent.
+	notifier domain.SalesNotifier
 }
 
 func NewService(_ context.Context, repo repository) *Service {

@@ -48,5 +48,10 @@
     "saveShift": "Save shift",
     "confirmDelete": "Delete shift for {{name}}?",
     "standardName": "Standard"
+  },
+  "mySchedule": {
+    "subtitle": "Your scheduled shifts for the week",
+    "emptyTitle": "No shifts scheduled this week",
+    "emptyDescription": "You have no scheduled shifts for the selected week."
   }
 }

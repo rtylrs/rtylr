@@ -21,10 +21,12 @@ type repository interface {
 	StaffBelongsToUser(ctx context.Context, businessID, userID, staffID int64) (bool, error)
 	CreateTimeOffRequest(ctx context.Context, input domain.TimeOffInput) (int64, error)
 	ApproveTimeOffRequest(ctx context.Context, businessID int64, input domain.TimeOffApprovalInput) error
+	TimeOffNoticeRef(ctx context.Context, businessID, id int64) (domain.TimeOffRef, error)
 }
 
 type Service struct {
-	repo repository
+	repo     repository
+	notifier domain.TimeOffNotifier
 }
 
 func NewService(_ context.Context, repo repository) *Service {
@@ -68,6 +70,7 @@ func (s *Service) SubmitTimeOffRequest(ctx context.Context, input domain.TimeOff
 		return 0, err
 	}
 	invalidateTimeOffScope(ctx, input.BusinessID)
+	s.askApprovers(ctx, input.BusinessID, input.OwnerID, id)
 	return id, nil
 }
 
@@ -76,5 +79,6 @@ func (s *Service) ApproveTimeOffRequest(ctx context.Context, businessID int64, i
 		return err
 	}
 	invalidateTimeOffScope(ctx, businessID)
+	s.announceDecision(ctx, businessID, input)
 	return nil
 }

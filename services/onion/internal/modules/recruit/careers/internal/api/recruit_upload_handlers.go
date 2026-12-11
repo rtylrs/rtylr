@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -11,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/voxire/onion/internal/modules/recruit/careers/internal/application"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/storage"
 	"github.com/voxire/onion/internal/platform/tenant"
@@ -21,7 +25,20 @@ import (
 // ─────────────────────────────────────────────
 
 func ResumeUploadURLRoutes() []string   { return []string{"/recruit/public/resume-upload-url"} }
+func ResumeUploadRoutes() []string      { return []string{"/recruit/public/resume-upload"} }
 func ResumeDownloadURLRoutes() []string { return []string{"/recruit/submissions/resume-url"} }
+
+const maxResumeUploadMultipartBytes = storage.MaxResumeBytes + (512 << 10)
+
+type resumeObjectUploader interface {
+	Upload(ctx context.Context, key, contentType string, body io.Reader) error
+}
+
+// defaultResumeUploader resolves the default object storage client; tests swap
+// it to verify multipart upload behavior without requiring live S3/Floci.
+var defaultResumeUploader = func() (resumeObjectUploader, error) {
+	return storage.Default()
+}
 
 // ─────────────────────────────────────────────
 // POST /recruit/public/resume-upload-url  (anonymous)
@@ -99,7 +116,7 @@ func (h *ResumeUploadURLHandler) Serve(ctx context.Context, req *ResumeUploadURL
 	key := fmt.Sprintf("resumes/%d/%d/%s-%s", custom.OwnerID, career.ID, uuid.NewString(), safeName)
 
 	const expiresIn = 15 * time.Minute
-	uploadURL, err := client.PresignUpload(ctx, key, req.ContentType, storage.MaxResumeBytes, expiresIn)
+	uploadURL, err := client.PresignUpload(ctx, key, req.ContentType, 0, expiresIn)
 	if err != nil {
 		return ResumeUploadURLResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to generate upload URL")
 	}
@@ -110,6 +127,142 @@ func (h *ResumeUploadURLHandler) Serve(ctx context.Context, req *ResumeUploadURL
 		ExpiresAt: time.Now().Add(expiresIn).UTC().Format(time.RFC3339),
 		MaxBytes:  storage.MaxResumeBytes,
 	}, nil
+}
+
+// ─────────────────────────────────────────────
+// POST /recruit/public/resume-upload  (anonymous, multipart/form-data)
+//
+// Receives the candidate's CV through the API so public careers pages
+// do not depend on cross-origin browser PUTs to S3.
+// ─────────────────────────────────────────────
+
+type ResumeUploadResponse struct {
+	Key      string `json:"key"`
+	MaxBytes int64  `json:"max_bytes"`
+}
+
+func ResumeUploadHandler(careersService *application.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxResumeUploadMultipartBytes)
+		// #nosec G120 -- MaxBytesReader caps the complete request before parsing.
+		if err := r.ParseMultipartForm(storage.MaxResumeBytes); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeApplyError(w, http.StatusRequestEntityTooLarge, "Resume must be 10 MB or smaller")
+				return
+			}
+			writeApplyError(w, http.StatusBadRequest, "Invalid multipart form")
+			return
+		}
+
+		slug := strings.TrimSpace(r.FormValue("slug"))
+		careerSlug := strings.TrimSpace(r.FormValue("career_slug"))
+		if slug == "" || careerSlug == "" {
+			writeApplyError(w, http.StatusBadRequest, "slug and career_slug are required")
+			return
+		}
+
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			writeApplyError(w, http.StatusBadRequest, "file is required")
+			return
+		}
+		defer file.Close()
+
+		if header.Size <= 0 {
+			writeApplyError(w, http.StatusBadRequest, "Resume file is empty")
+			return
+		}
+		if header.Size > storage.MaxResumeBytes {
+			writeApplyError(w, http.StatusRequestEntityTooLarge, "Resume must be 10 MB or smaller")
+			return
+		}
+
+		contentType := resolveResumeContentType(header.Header.Get("Content-Type"), header.Filename)
+		if !storage.AllowedResumeContentTypes[contentType] {
+			writeApplyError(w, http.StatusBadRequest, "Only PDF or Word resumes are accepted")
+			return
+		}
+
+		sniff := make([]byte, 512)
+		n, readErr := io.ReadFull(file, sniff)
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			writeApplyError(w, http.StatusBadRequest, "Could not read resume file")
+			return
+		}
+		sniff = sniff[:n]
+		if !matchesResumeSignature(contentType, sniff) {
+			writeApplyError(w, http.StatusBadRequest, "Only PDF or Word resumes are accepted")
+			return
+		}
+
+		ctx := r.Context()
+		custom, err := careersService.GetCustomizationBySlug(ctx, slug)
+		if err != nil {
+			writeApplyError(w, http.StatusNotFound, "Careers page not found")
+			return
+		}
+		career, err := careersService.GetCareerBySlug(ctx, custom.BusinessID, careerSlug)
+		if err != nil || !career.IsPublished {
+			writeApplyError(w, http.StatusNotFound, "Role not found or no longer open")
+			return
+		}
+
+		uploader, err := defaultResumeUploader()
+		if err != nil {
+			code, msg := storage.BuildHTTPError(err)
+			writeApplyError(w, code, msg)
+			return
+		}
+
+		safeName := storage.SanitizeObjectKey(header.Filename)
+		key := fmt.Sprintf("resumes/%d/%d/%s-%s", custom.OwnerID, career.ID, uuid.NewString(), safeName)
+		body := io.MultiReader(bytes.NewReader(sniff), file)
+		if uploadErr := uploader.Upload(ctx, key, contentType, body); uploadErr != nil {
+			logger.Ctx(ctx).Error("Failed to upload recruit resume",
+				logger.Error(uploadErr),
+				logger.String("key", key),
+			)
+			writeApplyError(w, http.StatusInternalServerError, "Failed to upload resume")
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(ResumeUploadResponse{
+			Key:      key,
+			MaxBytes: storage.MaxResumeBytes,
+		})
+	}
+}
+
+func resolveResumeContentType(headerContentType, filename string) string {
+	ct := strings.TrimSpace(strings.Split(headerContentType, ";")[0])
+	if ct == "" || ct == "application/octet-stream" {
+		lower := strings.ToLower(filename)
+		switch {
+		case strings.HasSuffix(lower, ".pdf"):
+			return "application/pdf"
+		case strings.HasSuffix(lower, ".docx"):
+			return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+		case strings.HasSuffix(lower, ".doc"):
+			return "application/msword"
+		}
+	}
+	return ct
+}
+
+func matchesResumeSignature(contentType string, head []byte) bool {
+	switch contentType {
+	case "application/pdf":
+		return bytes.HasPrefix(head, []byte("%PDF-"))
+	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06"))
+	case "application/msword":
+		return bytes.HasPrefix(head, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1})
+	default:
+		return false
+	}
 }
 
 // ─────────────────────────────────────────────

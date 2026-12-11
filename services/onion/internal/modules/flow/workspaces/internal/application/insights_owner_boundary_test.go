@@ -84,7 +84,7 @@ func TestGetInsightsCombinesOwnerAggregatesAndProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create Flow time log: %v", err)
 	}
-	t.Cleanup(func() { _ = repo.DeleteTimeLog(ctx, timeLogID, testutil.OwnerID) })
+	t.Cleanup(func() { _ = repo.DeleteTimeLog(ctx, timeLogID, testutil.OwnerID, testutil.BusinessID) })
 
 	insights, err := module.Service().GetInsights(ctx, testutil.BusinessID, workspaceID)
 	if err != nil {

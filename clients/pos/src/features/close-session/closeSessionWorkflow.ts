@@ -2,6 +2,7 @@ import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import type { CloseSessionRequest } from "@voxire/voxie/pos/session/v1/types";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
+import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 
@@ -81,12 +82,26 @@ export async function resolveOpenSessionId(): Promise<number> {
   if (staffId == null) throw new NoOpenRegisterSessionError();
   // Recorded on every lookup so the open-register step appears as soon as any
   // screen finds the session gone, and clears once one exists again.
-  const { setStatus } = useRegisterSessionStore.getState();
+  const { setStatus, setActiveSession } = useRegisterSessionStore.getState();
   if (sessionId == null) {
     setStatus("none");
     throw new NoOpenRegisterSessionError();
   }
-  setStatus("open");
+  const openingFloat =
+    typeof open?.openingFloat === "number" && Number.isFinite(open.openingFloat)
+      ? open.openingFloat
+      : 0;
+  setActiveSession({
+    id: sessionId,
+    openingFloat,
+    openedAt: open?.openedAt,
+  });
+  useCashDrawerStore
+    .getState()
+    .syncSession(
+      sessionId,
+      typeof open?.openingFloat === "number" ? open.openingFloat : undefined,
+    );
   return sessionId;
 }
 

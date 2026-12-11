@@ -37,6 +37,7 @@ vi.mock('../tasks/useLabels', () => ({
   useLabels: () => ({ data: labelsData.data, isLoading: false }),
   useCreateLabel: () => ({ mutate: createLabelMutate, isPending: false }),
   useDeleteLabel: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateLabel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const authState = vi.hoisted(() => ({ effectiveAccess: undefined as EffectiveAccess | undefined }));
@@ -51,9 +52,24 @@ vi.mock('../../../../shared/stores/userStore', () => ({
 const searchState = vi.hoisted(() => ({ section: undefined as string | undefined }));
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({ useSearch: () => searchState }),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
 }));
+vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
+  useNotificationPreferences: () => ({
+    data: { mine: [], workspace: [], canManageWorkspace: false },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useUpdateNotificationPreferences: () => ({ mutate: vi.fn() }),
+  usePushConfig: () => ({ data: { enabled: false, publicKey: '' } }),
+}));
+const notificationsLink = { name: 'flow.settings.notifications.openAll' };
 
-import FlowSettings, { LabelsSection } from './FlowSettings';
+import FlowSettings from './FlowSettings';
+import { LabelsSection } from './sections/LabelsSection';
 
 function makeFlowAccess(
   permissions: string[] = [],
@@ -98,13 +114,13 @@ describe('Flow settings permissions', () => {
     authState.effectiveAccess = makeFlowAccess([], { isAdmin: true });
     renderWith(<FlowSettings />);
     expect(screen.getByPlaceholderText('flow.settings.labels.namePlaceholder')).toBeVisible();
-    expect(screen.queryByText('flow.settings.notifications.items.taskAssigned.label')).toBeNull();
+    expect(screen.queryByRole('link', notificationsLink)).toBeNull();
   });
   it('ignores a management panel without its permission', () => {
     searchState.section = 'bin';
     authState.effectiveAccess = makeFlowAccess([]);
     renderWith(<FlowSettings />);
-    expect(screen.getByText('flow.settings.notifications.items.taskAssigned.label')).toBeVisible();
+    expect(screen.getByRole('link', notificationsLink)).toBeVisible();
   });
   it('validates a requested section against the same effective permission gate', () => {
     authState.effectiveAccess = makeFlowAccess([]);
@@ -116,15 +132,13 @@ describe('Flow settings permissions', () => {
   it('uses Notifications as the default section for both members and admins', () => {
     authState.effectiveAccess = makeFlowAccess([], { isAdmin: true });
     renderWith(<FlowSettings />);
-    expect(
-      screen.getByText('flow.settings.notifications.items.taskAssigned.label')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', notificationsLink)).toBeInTheDocument();
   });
 });
 
 describe('Labels section', () => {
   it('focuses the new-label input from the empty-state action', () => {
-    renderWith(<LabelsSection />);
+    renderWith(<LabelsSection canManage />);
     const input = screen.getByPlaceholderText('flow.settings.labels.namePlaceholder');
     fireEvent.click(screen.getByRole('button', { name: 'flow.settings.labels.newLabel' }));
     expect(input).toHaveFocus();

@@ -75,7 +75,7 @@ func TestDeleteTimeLogRefusesWhenCallerIsNotTheAuthor(t *testing.T) {
 		t.Fatalf("CreateTimeLog: %v", err)
 	}
 
-	if err := repo.DeleteTimeLog(ctx, logID, testutil.OtherOwnerID); !errors.Is(err, domain.ErrUnauthorized) {
+	if err := repo.DeleteTimeLog(ctx, logID, testutil.OtherOwnerID, testutil.BusinessID); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatalf("DeleteTimeLog as a non-author = %v, want ErrUnauthorized", err)
 	}
 
@@ -94,7 +94,7 @@ func TestDeleteTimeLogRefusesWhenCallerIsNotTheAuthor(t *testing.T) {
 	}
 
 	// The author's own delete still has to work.
-	if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID); err != nil {
+	if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID, testutil.BusinessID); err != nil {
 		t.Fatalf("DeleteTimeLog as the author: %v", err)
 	}
 	logs, err = repo.GetTimeLogsByTask(ctx, taskID)

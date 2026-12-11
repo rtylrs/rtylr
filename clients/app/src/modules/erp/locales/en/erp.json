@@ -150,7 +150,15 @@
     "empty": "No products found.",
     "clearSearch": "Clear Search",
     "adjustFailed": "Failed to adjust inventory",
-    "decreaseUnsupported": "Decreasing stock is not supported by the inventory API yet"
+    "levelsFailed": "Could not load stock per warehouse",
+    "notAssigned": "Not assigned to a warehouse",
+    "posBranch": "POS branch",
+    "byLocation": "Stock by location",
+    "quickAdjusted": "Stock adjusted by {{change}}",
+    "adjustWarehouse": "Warehouse for this change",
+    "chooseWarehouse": "Choose a warehouse",
+    "decreaseStock": "Decrease stock",
+    "increaseStock": "Increase stock"
   },
   "suppliers": {
     "title": "Suppliers",
@@ -388,7 +396,9 @@
     "noInventoryToCount": "No inventory items to count",
     "itemsWillBeIncluded": "Products will be snapshotted from the selected warehouse.",
     "uncountedWarning_one": "{{count}} uncounted item. Complete anyway?",
-    "uncountedWarning_other": "{{count}} uncounted items. Complete anyway?"
+    "uncountedWarning_other": "{{count}} uncounted items. Complete anyway?",
+    "expectedQty": "Expected {{quantity}}",
+    "unassignedStock": "{{quantity}} more not assigned to a warehouse, so the total will not match this count"
   },
   "categories": {
     "empty": {

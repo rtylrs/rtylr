@@ -14,8 +14,15 @@ import {
   BarChart3,
   BellRing,
   Check,
+  Flame,
+  Inbox,
+  type LucideIcon,
+  Megaphone,
   MonitorSmartphone,
   Play,
+  Smartphone,
+  SmartphoneNfc,
+  WifiOff,
   Printer,
   QrCode,
   RotateCcw,
@@ -33,12 +40,30 @@ import {
   useStaffPagerClient,
 } from '../../shared/lib/pagerClients';
 import { RINGTONES, asRingtone, previewRingtone } from '../../shared/lib/ringtones';
+import { type PhoneReach, notAnswering, phoneReach } from '../../shared/lib/phoneReach';
 import { normaliseTicketNumber } from '../../shared/lib/ticketNumber';
 import { TICKET_POLL_INTERVAL_MS, isStaleAnswer } from '../../shared/lib/ticketPoller';
 import { usePagerVenue } from '../../shared/lib/usePagerVenue';
 import { VenueLogo } from '../../shared/components/VenueLogo';
 import { Dropdown } from '../../shared/components/Dropdown';
 import { VenueQr } from './VenueQr';
+import {
+  BusyBanner,
+  BusyPanel,
+  EtaPanel,
+  EtaToggle,
+  OrderActions,
+  OrderSettings,
+  OrderTags,
+} from './BoardOrders';
+import {
+  type OrderStep,
+  canSetEta,
+  minutesUntil,
+  orderSource,
+  orderStage,
+  pendingFirst,
+} from './orderSteps';
 
 const TICKETS_KEY = ['pager', 'tickets'] as const;
 const SETTINGS_KEY = ['pager', 'settings'] as const;
@@ -48,6 +73,11 @@ type QueueTab = 'new' | 'waiting' | 'ready';
 // Minutes a venue or cashier can pick for the ready-time estimate; 0 is none.
 const PREP_OPTIONS = [0, 3, 5, 8, 10, 15, 20, 30] as const;
 const QUICK_PREP_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
+const REACH_ICON: Record<PhoneReach, LucideIcon> = {
+  page: Smartphone,
+  push: SmartphoneNfc,
+  none: WifiOff,
+};
 
 type BoardError =
   | 'invalidLabel'
@@ -55,20 +85,34 @@ type BoardError =
   | 'invalidTransition'
   | 'invalidReviewUrl'
   | 'settingsAdminOnly'
+  | 'orderForbidden'
+  | 'orderRefused'
+  | 'orderGone'
+  | 'invalidOrderSettings'
   | 'actionFailed';
 
-function boardErrorFor(error: unknown): BoardError {
+/** `forbidden` is what a 403 means here: the order permission or the admin one. */
+function boardErrorFor(error: unknown, forbidden: BoardError): BoardError {
   switch (errorCode(error)) {
     case PAGER_ERROR.invalidLabel:
       return 'invalidLabel';
     case PAGER_ERROR.labelTaken:
       return 'labelTaken';
     case PAGER_ERROR.invalidTransition:
+    case PAGER_ERROR.notAnOrder:
       return 'invalidTransition';
     case PAGER_ERROR.invalidReviewUrl:
       return 'invalidReviewUrl';
+    case PAGER_ERROR.orderStatusRefused:
+      return 'orderRefused';
+    case PAGER_ERROR.orderNotFound:
+      return 'orderGone';
+    case PAGER_ERROR.invalidMenuOrderTypes:
+    case PAGER_ERROR.invalidCapacity:
+    case PAGER_ERROR.invalidBusyMode:
+      return 'invalidOrderSettings';
     default:
-      return errorStatus(error) === 403 ? 'settingsAdminOnly' : 'actionFailed';
+      return errorStatus(error) === 403 ? forbidden : 'actionFailed';
   }
 }
 
@@ -99,15 +143,6 @@ function asLabelMode(value: string | undefined): LabelMode {
 function minutesSince(createdAt: string | undefined, serverTime: string | undefined): number {
   const since = Date.parse(serverTime ?? '') - Date.parse(createdAt ?? '');
   return Number.isNaN(since) ? 0 : Math.max(0, Math.floor(since / 60_000));
-}
-
-/** Minutes left until an order's estimate, rounded up; null without one. */
-function minutesUntil(
-  expectedAt: string | undefined,
-  serverTime: string | undefined
-): number | null {
-  const left = Date.parse(expectedAt ?? '') - Date.parse(serverTime ?? '');
-  return Number.isNaN(left) ? null : Math.max(0, Math.ceil(left / 60_000));
 }
 
 interface NewPhonesDockProps {
@@ -389,6 +424,8 @@ const Board = (): React.JSX.Element => {
   const [activeTab, setActiveTab] = useState<QueueTab>('new');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [busyOpen, setBusyOpen] = useState(false);
+  const [etaFor, setEtaFor] = useState<string | null>(null);
   const shown = useRef<ListTicketsResponse | null>(null);
   const staffPagerClient = useStaffPagerClient();
   const sandbox = usePagerSandbox();
@@ -422,7 +459,11 @@ const Board = (): React.JSX.Element => {
     await queryClient.cancelQueries({ queryKey: TICKETS_KEY });
   };
   const afterChange = (): Promise<void> => queryClient.invalidateQueries({ queryKey: TICKETS_KEY });
-  const onChangeFailed = (error: unknown): void => setBoardError(boardErrorFor(error));
+  // Any member moves a walk-in ticket, so a 403 on a ticket is the order permission.
+  const onChangeFailed = (error: unknown): void =>
+    setBoardError(boardErrorFor(error, 'orderForbidden'));
+  const onSettingsFailed = (error: unknown): void =>
+    setBoardError(boardErrorFor(error, 'settingsAdminOnly'));
 
   const labelTicket = useMutation({
     mutationFn: ({ id, label, prepMinutes }: { id: string; label: string; prepMinutes?: number }) =>
@@ -440,12 +481,41 @@ const Board = (): React.JSX.Element => {
     onSettled: afterChange,
   });
 
+  const moveOrder = useMutation({
+    mutationFn: ({ id, step, reason }: { id: string; step: OrderStep; reason?: string }) =>
+      staffPagerClient.setOrderStatus({ id, status: step, reason }),
+    onMutate: beforeChange,
+    onError: onChangeFailed,
+    onSettled: afterChange,
+  });
+
+  const setEta = useMutation({
+    mutationFn: ({ id, minutes }: { id: string; minutes: number }) =>
+      staffPagerClient.setTicketEta({ id, minutes }),
+    onMutate: beforeChange,
+    onSuccess: () => setEtaFor(null),
+    onError: onChangeFailed,
+    onSettled: afterChange,
+  });
+
   const updateSettings = useMutation({
     mutationFn: (patch: UpdateSettingsRequest) => staffPagerClient.updateSettings(patch),
     onMutate: () => setBoardError(null),
     onSuccess: (next) => queryClient.setQueryData(SETTINGS_KEY, next),
-    onError: onChangeFailed,
+    onError: onSettingsFailed,
   });
+
+  // Busy Mode has its own call so staff who run orders can switch it, not only
+  // owners and admins; the board shows it from the ticket list.
+  const busyMode = useMutation({
+    mutationFn: (busy: { extraMinutes: number; forMinutes?: number }) =>
+      staffPagerClient.setBusyMode(busy),
+    onMutate: () => setBoardError(null),
+    onError: onSettingsFailed,
+    onSettled: afterChange,
+  });
+  const setBusyMode = (extraMinutes: number, forMinutes?: number, done?: () => void): void =>
+    busyMode.mutate({ extraMinutes, forMinutes }, { onSuccess: done });
 
   const venue = usePagerVenue();
   const customerLink = venue.joinUrl;
@@ -471,21 +541,53 @@ const Board = (): React.JSX.Element => {
   const pagerEnabled = settings.data?.enabled ?? false;
   const open = tickets.data?.tickets ?? [];
   const newPhones = open.filter((ticket) => ticket.status === 'waiting' && !ticket.labelKind);
-  const waiting = open.filter((ticket) => ticket.status === 'waiting' && ticket.labelKind);
+  const waiting = pendingFirst(
+    open.filter((ticket) => ticket.status === 'waiting' && ticket.labelKind)
+  );
   const ready = open.filter((ticket) => ticket.status === 'ready');
+  const pendingCount = waiting.filter((ticket) => orderStage(ticket) === 'pending').length;
+  const canManageOrders = tickets.data?.canManageOrders ?? false;
+  const canSwitchBusy = !sandbox && (canManageOrders || isOwnerOrAdmin);
+  const busyExtra = tickets.data?.busyExtraMinutes ?? 0;
+  const busyLeft = minutesUntil(tickets.data?.busyUntil, tickets.data?.serverTime);
   const busyId =
     (changeTicket.isPending ? changeTicket.variables?.id : undefined) ??
-    (labelTicket.isPending ? labelTicket.variables?.id : undefined);
+    (labelTicket.isPending ? labelTicket.variables?.id : undefined) ??
+    (moveOrder.isPending ? moveOrder.variables?.id : undefined) ??
+    (setEta.isPending ? setEta.variables?.id : undefined);
 
   const renderOrderTile = (ticket: Ticket, kind: 'waiting' | 'ready'): React.JSX.Element => {
     const minutes = minutesSince(ticket.createdAt, tickets.data?.serverTime);
     const isBusy = busyId === ticket.id;
     const left =
       kind === 'waiting' ? minutesUntil(ticket.expectedReadyAt, tickets.data?.serverTime) : null;
+    const reach = phoneReach(ticket, tickets.data?.serverTime);
+    const unanswered = notAnswering(ticket, tickets.data?.serverTime);
+    const ReachIcon = REACH_ICON[reach];
+    const stage = orderStage(ticket);
+    const id = ticket.id ?? '';
+    const label = ticket.label ?? '';
+    const etaAllowed =
+      kind === 'waiting' && canSetEta(stage) && (stage === null || canManageOrders);
+    const etaToggle = etaAllowed ? (
+      <EtaToggle
+        label={label}
+        open={etaFor === id}
+        disabled={isBusy}
+        onToggle={() => setEtaFor((current) => (current === id ? null : id))}
+      />
+    ) : null;
     return (
       <li
         key={ticket.id}
-        className={`pager-board-tile ${kind === 'ready' ? 'pager-board-tile--ready' : ''}`}
+        className={[
+          'pager-board-tile',
+          kind === 'ready' ? 'pager-board-tile--ready' : '',
+          stage === 'pending' ? 'pager-board-tile--pending' : '',
+          unanswered ? 'pager-board-tile--unanswered' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         <div className="pager-board-tile-top">
           <div className="pager-board-tile-id">
@@ -507,6 +609,20 @@ const Board = (): React.JSX.Element => {
           </span>
         </div>
 
+        {stage && <OrderTags stage={stage} source={orderSource(ticket)} />}
+
+        {unanswered && (
+          <p className="pager-board-tile-alert" role="status">
+            <Megaphone size={14} aria-hidden="true" />
+            <span>{t('pager.board.notAnswering', { label: ticket.label ?? '' })}</span>
+          </p>
+        )}
+
+        <p className={`pager-board-tile-reach pager-board-tile-reach--${reach}`}>
+          <ReachIcon size={13} aria-hidden="true" />
+          <span>{t(`pager.board.reach.${reach}`)}</span>
+        </p>
+
         {(ticket.acknowledgedAt || left !== null) && (
           <div className="pager-board-tile-meta">
             {ticket.acknowledgedAt && (
@@ -520,82 +636,108 @@ const Board = (): React.JSX.Element => {
           </div>
         )}
 
-        <div className="pager-board-tile-actions">
-          {kind === 'waiting' ? (
-            <>
-              <Button
-                size="sm"
-                variant="default"
-                className="pager-board-ready-btn flex-1"
-                aria-label={t('pager.board.actionFor', {
-                  action: t('pager.board.markReady'),
-                  label: ticket.label ?? '',
-                })}
-                disabled={isBusy}
-                onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'ready' })}
-              >
-                <BellRing size={14} aria-hidden="true" />
-                {t('pager.board.markReady')}
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                className="pager-board-icon-btn"
-                aria-label={t('pager.board.actionFor', {
-                  action: t('pager.board.remove'),
-                  label: ticket.label ?? '',
-                })}
-                disabled={isBusy}
-                onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'collect' })}
-              >
-                <X size={15} aria-hidden="true" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                size="sm"
-                variant="default"
-                className="pager-board-collect-btn flex-1"
-                aria-label={t('pager.board.actionFor', {
-                  action: t('pager.board.collect'),
-                  label: ticket.label ?? '',
-                })}
-                disabled={isBusy}
-                onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'collect' })}
-              >
-                <Check size={14} aria-hidden="true" />
-                {t('pager.board.collect')}
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                className="pager-board-icon-btn"
-                aria-label={t('pager.board.actionFor', {
-                  action: t('pager.board.remind'),
-                  label: ticket.label ?? '',
-                })}
-                disabled={isBusy}
-                onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'remind' })}
-              >
-                <BellRing size={15} aria-hidden="true" />
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                className="pager-board-icon-btn"
-                aria-label={t('pager.board.actionFor', {
-                  action: t('pager.board.undo'),
-                  label: ticket.label ?? '',
-                })}
-                disabled={isBusy}
-                onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'undo' })}
-              >
-                <RotateCcw size={15} aria-hidden="true" />
-              </Button>
-            </>
-          )}
-        </div>
+        {stage && canManageOrders && (
+          <OrderActions
+            label={label}
+            stage={stage}
+            busy={isBusy}
+            onStep={(step, reason) => moveOrder.mutate({ id, step, reason })}
+            onRemind={() => changeTicket.mutate({ id, action: 'remind' })}
+            etaToggle={etaToggle}
+          />
+        )}
+        {stage && !canManageOrders && (
+          <p className="pager-board-tile-note">{t('pager.board.order.readOnly')}</p>
+        )}
+
+        {!stage && (
+          <div className="pager-board-tile-actions">
+            {kind === 'waiting' ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="pager-board-ready-btn flex-1"
+                  aria-label={t('pager.board.actionFor', {
+                    action: t('pager.board.markReady'),
+                    label: ticket.label ?? '',
+                  })}
+                  disabled={isBusy}
+                  onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'ready' })}
+                >
+                  <BellRing size={14} aria-hidden="true" />
+                  {t('pager.board.markReady')}
+                </Button>
+                {etaToggle}
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="pager-board-icon-btn"
+                  aria-label={t('pager.board.actionFor', {
+                    action: t('pager.board.remove'),
+                    label: ticket.label ?? '',
+                  })}
+                  disabled={isBusy}
+                  onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'collect' })}
+                >
+                  <X size={15} aria-hidden="true" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="pager-board-collect-btn flex-1"
+                  aria-label={t('pager.board.actionFor', {
+                    action: t('pager.board.collect'),
+                    label: ticket.label ?? '',
+                  })}
+                  disabled={isBusy}
+                  onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'collect' })}
+                >
+                  <Check size={14} aria-hidden="true" />
+                  {t('pager.board.collect')}
+                </Button>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="pager-board-icon-btn"
+                  aria-label={t('pager.board.actionFor', {
+                    action: t('pager.board.remind'),
+                    label: ticket.label ?? '',
+                  })}
+                  disabled={isBusy}
+                  onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'remind' })}
+                >
+                  <BellRing size={15} aria-hidden="true" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="pager-board-icon-btn"
+                  aria-label={t('pager.board.actionFor', {
+                    action: t('pager.board.undo'),
+                    label: ticket.label ?? '',
+                  })}
+                  disabled={isBusy}
+                  onClick={() => changeTicket.mutate({ id: ticket.id ?? '', action: 'undo' })}
+                >
+                  <RotateCcw size={15} aria-hidden="true" />
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
+        {etaToggle && etaFor === id && (
+          <EtaPanel
+            label={label}
+            left={left}
+            busy={isBusy}
+            onSet={(minutes) => setEta.mutate({ id, minutes })}
+          />
+        )}
       </li>
     );
   };
@@ -688,6 +830,18 @@ const Board = (): React.JSX.Element => {
                 </Link>
               </>
             )}
+            {canSwitchBusy && (
+              <Button
+                size="sm"
+                variant="outline"
+                className={busyOpen || busyExtra > 0 ? 'pager-board-toggle-active' : undefined}
+                aria-expanded={busyOpen}
+                onClick={() => setBusyOpen((openState) => !openState)}
+              >
+                <Flame size={15} aria-hidden="true" />
+                <span>{t('pager.board.busy.button')}</span>
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
@@ -704,6 +858,23 @@ const Board = (): React.JSX.Element => {
         {boardError && <Alert variant="destructive">{t(`pager.board.${boardError}`)}</Alert>}
         {settings.data && !settings.data.enabled && (
           <Alert variant="warning">{t('pager.board.disabledNotice')}</Alert>
+        )}
+        {busyExtra > 0 && (
+          <BusyBanner
+            extra={busyExtra}
+            left={busyLeft}
+            canChange={canSwitchBusy}
+            busy={busyMode.isPending}
+            onTurnOff={() => setBusyMode(0)}
+          />
+        )}
+        {busyOpen && canSwitchBusy && (
+          <BusyPanel
+            busy={busyMode.isPending}
+            onStart={(extraMinutes, forMinutes) =>
+              setBusyMode(extraMinutes, forMinutes, () => setBusyOpen(false))
+            }
+          />
         )}
 
         {qrOpen && customerLink && (
@@ -891,6 +1062,13 @@ const Board = (): React.JSX.Element => {
                   </p>
                 </div>
                 {/* Keyed on the saved link, so a save or another tab's change refills it. */}
+                {!sandbox && (
+                  <OrderSettings
+                    settings={settings.data}
+                    locked={settingsLocked}
+                    onPatch={(patch) => updateSettings.mutate(patch)}
+                  />
+                )}
                 <ReviewLinkField
                   key={settings.data?.reviewUrl ?? ''}
                   saved={settings.data?.reviewUrl ?? ''}
@@ -950,6 +1128,18 @@ const Board = (): React.JSX.Element => {
 
         {tickets.data && (
           <>
+            {pendingCount > 0 && (
+              <div role="status">
+                <button
+                  type="button"
+                  className="pager-board-pending-note"
+                  onClick={() => setActiveTab('waiting')}
+                >
+                  <Inbox size={16} aria-hidden="true" />
+                  <span>{t('pager.board.order.pendingNotice', { count: pendingCount })}</span>
+                </button>
+              </div>
+            )}
             {/* Segmented tabs on compact screens: keeps 20+ tickets clean without stacked boxes. */}
             <div
               className="pager-board-tabs"
@@ -972,7 +1162,11 @@ const Board = (): React.JSX.Element => {
                   onClick={() => setActiveTab(tab.id)}
                 >
                   <span>{tab.label}</span>
-                  <span className="pager-board-tab-count">{tab.count}</span>
+                  <span
+                    className={`pager-board-tab-count ${tab.id === 'waiting' && pendingCount > 0 ? 'pager-board-tab-count--pending' : ''}`}
+                  >
+                    {tab.count}
+                  </span>
                 </button>
               ))}
             </div>

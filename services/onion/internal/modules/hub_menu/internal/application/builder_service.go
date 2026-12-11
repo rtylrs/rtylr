@@ -295,6 +295,9 @@ func (s *Service) UpsertBranchMenuItem(ctx context.Context, businessID int64, it
 	if item.HasPriceOverride && item.PriceOverride < 0 {
 		return domain.BranchMenuItem{}, fmt.Errorf("%w: price_override must be non-negative", domain.ErrBranchItemInvalidInput)
 	}
+	if item.PrepMinutes != nil && (*item.PrepMinutes < 0 || *item.PrepMinutes > domain.MaxPrepMinutes) {
+		return domain.BranchMenuItem{}, fmt.Errorf("%w: prep_minutes must be between 0 and %d", domain.ErrBranchItemInvalidInput, domain.MaxPrepMinutes)
+	}
 	item.BusinessID = businessID
 	item.FeaturedBadge = strings.TrimSpace(item.FeaturedBadge)
 	if len(item.FeaturedBadge) > 64 {
@@ -1179,6 +1182,31 @@ func (s *Service) ResolveBranchItemOverride(ctx context.Context, businessID, loc
 		}
 	}
 	return true, false, 0, nil
+}
+
+// PrepMinutes returns each item's prep time at the location, falling back to
+// the location 0 default. Items with neither are left out.
+func (s *Service) PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error) {
+	ids := make([]int64, 0, len(menuItemIDs))
+	seen := make(map[int64]struct{}, len(menuItemIDs))
+	for _, id := range menuItemIDs {
+		if _, dup := seen[id]; id <= 0 || dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if businessID <= 0 || len(ids) == 0 {
+		return map[int64]int{}, nil
+	}
+	if locationID < 0 {
+		locationID = 0
+	}
+	rows, err := s.repo.ListBranchItemPrepMinutes(ctx, businessID, locationID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return domain.ResolvePrepMinutes(rows, locationID), nil
 }
 
 func (s *Service) emitEvent(ctx context.Context, businessID int64, eventType string, payload map[string]any) {

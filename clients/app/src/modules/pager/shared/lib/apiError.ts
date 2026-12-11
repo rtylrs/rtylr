@@ -10,6 +10,14 @@ export const PAGER_ERROR = {
   typeYourNumber: 'type_your_number',
   invalidReviewUrl: 'invalid_review_url',
   invalidPrepMinutes: 'invalid_prep_minutes',
+  notAnOrder: 'not_an_order',
+  counterOrdersOff: 'counter_orders_off',
+  invalidOrderStatus: 'invalid_order_status',
+  invalidMenuOrderTypes: 'invalid_menu_order_types',
+  invalidCapacity: 'invalid_capacity',
+  invalidBusyMode: 'invalid_busy_mode',
+  orderNotFound: 'order_not_found',
+  orderStatusRefused: 'order_status_refused',
 } as const;
 
 /** Generated clients throw an `ApiError` carrying `statusCode` and `code`. */

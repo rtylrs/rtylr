@@ -97,6 +97,12 @@ func (m *Module) ResolveBranchItemOverride(ctx context.Context, businessID, loca
 	return m.service.ResolveBranchItemOverride(ctx, businessID, locationID, menuItemID)
 }
 
+// PrepMinutes returns per-item prep minutes for a location (branch value, else
+// the location 0 default); items with neither are omitted.
+func (m *Module) PrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) (map[int64]int, error) {
+	return m.service.PrepMinutes(ctx, businessID, locationID, menuItemIDs)
+}
+
 func (m *Module) AwardStampsForOrder(ctx context.Context, businessID, locationID, orderID int64, phone, name string, orderTotal float64) error {
 	return m.service.AwardStampsForOrder(ctx, businessID, locationID, orderID, phone, name, orderTotal)
 }

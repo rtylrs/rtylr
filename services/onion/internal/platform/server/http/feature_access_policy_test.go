@@ -23,7 +23,8 @@ func TestFinanceAndCRMFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 	}{
 		{http.MethodGet, "/finance/account/v1/accounts", authorization.AppFinance, "finance:accounts:view"},
 		{http.MethodPut, "/finance/account/v1/accounts/9", authorization.AppFinance, "finance:accounts:manage"},
-		{http.MethodPost, "/finance/bill/v1/bills", authorization.AppFinance, "finance:accounts:manage"},
+		{http.MethodGet, "/finance/bill/v1/bills", authorization.AppFinance, "finance:bills:view"},
+		{http.MethodPost, "/finance/bill/v1/bills", authorization.AppFinance, "finance:bills:manage"},
 		{http.MethodGet, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:view"},
 		{http.MethodPost, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:manage"},
 		{http.MethodGet, "/finance/statement/v1/balance-sheet", authorization.AppFinance, "finance:accounts:view"},
@@ -356,5 +357,67 @@ func TestCrossAppFinanceCustomerReadAccess(t *testing.T) {
 		if hasCrossAppReadAccess(denied.method, denied.path, financeUser) {
 			t.Fatalf("unexpected cross-app access for %s %s", denied.method, denied.path)
 		}
+	}
+}
+
+func TestCrossAppMenuTablesReadAccess(t *testing.T) {
+	menuViewer := &authPkg.AuthUser{
+		UserID:     36,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppMenu,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"menu:menus:view"},
+			}},
+		},
+	}
+
+	if !hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", menuViewer) {
+		t.Fatal("expected menu viewer to have read-only access to POS table list for QR codes")
+	}
+	for _, denied := range []struct{ method, path string }{
+		{http.MethodPost, "/pos/table/v1/tables"},
+		{http.MethodPut, "/pos/table/v1/tables/1"},
+		{http.MethodPatch, "/pos/table/v1/tables/1/status"},
+		{http.MethodDelete, "/pos/table/v1/tables/1"},
+		{http.MethodGet, "/pos/orders/v1/orders"},
+	} {
+		if hasCrossAppReadAccess(denied.method, denied.path, menuViewer) {
+			t.Fatalf("unexpected cross-app access for %s %s", denied.method, denied.path)
+		}
+	}
+
+	menuWithoutView := &authPkg.AuthUser{
+		UserID:     37,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppMenu,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"menu:analytics:view"},
+			}},
+		},
+	}
+	if hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", menuWithoutView) {
+		t.Fatal("expected menu user without menu:menus:view to be denied POS table list")
+	}
+
+	unrelatedUser := &authPkg.AuthUser{
+		UserID:     38,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppFinance,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"finance:invoices:view"},
+			}},
+		},
+	}
+	if hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", unrelatedUser) {
+		t.Fatal("expected non-Menu user without POS access to be denied POS table list")
 	}
 }

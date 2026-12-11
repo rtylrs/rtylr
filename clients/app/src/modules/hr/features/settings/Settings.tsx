@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -148,6 +149,29 @@ const Settings: React.FC = () => {
         />
         {renderGeneral()}
         <CompanyDirectorySetting />
+        <Card>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontWeight: 600, color: 'var(--hr-text)' }}>
+                {t('hrSetup.hrSettings.leavePoliciesTitle')}
+              </div>
+              <p style={{ marginTop: 4, fontSize: 12, color: 'var(--hr-text-muted)' }}>
+                {t('hrSetup.hrSettings.leavePoliciesDescription')}
+              </p>
+            </div>
+            <Link to="/settings/hr/leave-policy" style={{ textDecoration: 'none' }}>
+              <Button variant="secondary">{t('hrSetup.hrSettings.manageLeavePolicies')}</Button>
+            </Link>
+          </div>
+        </Card>
       </div>
     </>
   );

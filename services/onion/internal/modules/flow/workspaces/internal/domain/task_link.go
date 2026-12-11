@@ -47,15 +47,36 @@ type ClassifiedLink struct {
 	Owner, Repo, Number string
 }
 
-// ClassifyLink validates a pasted URL and recognises its type. Only http and
-// https are accepted, so a stored link can never become a javascript: href.
-func ClassifyLink(raw string) (ClassifiedLink, error) {
+// parseWebURL accepts an http(s) URL with a host and no user info, at most
+// maxTaskLinkURLLength long, so a stored link can never become a javascript:
+// href or a "trusted.example@evil.example" look-alike.
+func parseWebURL(raw string) (*url.URL, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > maxTaskLinkURLLength {
-		return ClassifiedLink{}, ErrInvalidTaskLink
+		return nil, false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return nil, false
+	}
+	return u, true
+}
+
+// WebURL is parseWebURL for links Flow stores from elsewhere (GitHub
+// deployments and bot comments): the normalised URL, or false.
+func WebURL(raw string) (string, bool) {
+	u, ok := parseWebURL(raw)
+	if !ok {
+		return "", false
+	}
+	return u.String(), true
+}
+
+// ClassifyLink validates a pasted URL and recognises its type. Only http and
+// https are accepted, so a stored link can never become a javascript: href.
+func ClassifyLink(raw string) (ClassifiedLink, error) {
+	u, ok := parseWebURL(raw)
+	if !ok {
 		return ClassifiedLink{}, ErrInvalidTaskLink
 	}
 	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")

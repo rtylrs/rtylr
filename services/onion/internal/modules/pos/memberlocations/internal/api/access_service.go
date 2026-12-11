@@ -14,11 +14,22 @@ import (
 	posaccessv1 "github.com/voxire/voxie/gen/go/pos/access/v1"
 )
 
-type AccessAPI struct {
-	Service *application.Service
+type accessService interface {
+	ListForUser(ctx context.Context, businessID, userID int64) ([]domain.MemberLocation, error)
+	GetMyLocations(ctx context.Context, businessID, userID int64) ([]domain.MyLocation, error)
+	GetBusinessLocations(ctx context.Context, businessID int64) ([]domain.MyLocation, error)
+	GetLocationRoster(ctx context.Context, businessID, locationID int64) ([]domain.RosterEntry, error)
+	IsAssignedToLocation(ctx context.Context, businessID, userID, locationID int64) (bool, error)
+	LocationBelongsToBusiness(ctx context.Context, businessID, locationID int64) (bool, error)
+	Assign(ctx context.Context, businessID, userID, locationID int64, canManagePOSUsers, canManageTerminals, canViewReports bool) (int64, error)
+	Remove(ctx context.Context, businessID, id int64) error
 }
 
-func NewAccessAPI(service *application.Service) *AccessAPI {
+type AccessAPI struct {
+	Service accessService
+}
+
+func NewAccessAPI(service accessService) *AccessAPI {
 	return &AccessAPI{Service: service}
 }
 
@@ -57,7 +68,16 @@ func (a *AccessAPI) GetLocationRoster(ctx context.Context, req *posaccessv1.GetL
 		return nil, onekiterrors.New(http.StatusBadRequest, "location_id required")
 	}
 
-	if !hasBusinessWidePOSAccess(authUser) {
+	isBusinessAdmin := hasBusinessWidePOSAccess(authUser)
+	if isBusinessAdmin {
+		belongs, checkErr := a.Service.LocationBelongsToBusiness(ctx, businessID, req.GetLocationId())
+		if checkErr != nil {
+			return nil, onekiterrors.New(http.StatusInternalServerError, checkErr.Error())
+		}
+		if !belongs {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
+	} else {
 		assigned, accessErr := a.Service.IsAssignedToLocation(ctx, businessID, authUser.UserID, req.GetLocationId())
 		if accessErr != nil {
 			return nil, onekiterrors.New(http.StatusInternalServerError, accessErr.Error())
@@ -70,6 +90,16 @@ func (a *AccessAPI) GetLocationRoster(ctx context.Context, req *posaccessv1.GetL
 	roster, listErr := a.Service.GetLocationRoster(ctx, businessID, req.GetLocationId())
 	if listErr != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, listErr.Error())
+	}
+
+	// Auto-assign the calling business owner/admin when a location has no staff
+	// assigned yet so they can onboard a PIN directly from POS.
+	if isBusinessAdmin && len(roster) == 0 {
+		if _, assignErr := a.Service.Assign(ctx, businessID, authUser.UserID, req.GetLocationId(), true, true, true); assignErr == nil {
+			if refreshed, refreshErr := a.Service.GetLocationRoster(ctx, businessID, req.GetLocationId()); refreshErr == nil {
+				roster = refreshed
+			}
+		}
 	}
 
 	out := make([]*posaccessv1.RosterEntry, 0, len(roster))

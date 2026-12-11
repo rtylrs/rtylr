@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"strconv"
 
@@ -121,94 +120,30 @@ func (r *Repository) GetRoadmap(ctx context.Context, workspaceID, limit, offset 
 // Notifications
 // ─────────────────────────────────────────────
 
-func (r *Repository) ListNotifications(ctx context.Context, userID, limit, offset int64) ([]domain.Notification, int64, error) {
-	total, err := r.queries.CountNotifications(ctx, userID)
-	if err != nil {
-		logger.Ctx(ctx).Error("CountNotifications failed", logger.Error(err))
-		return nil, 0, err
-	}
-
-	rows, err := r.queries.ListNotifications(ctx, sqlc.ListNotificationsParams{
-		UserID: userID,
-		Limit:  int32(limit),  // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
-		Offset: int32(offset), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
-	})
-	if err != nil {
-		logger.Ctx(ctx).Error("ListNotifications failed", logger.Error(err))
-		return nil, 0, err
-	}
-
-	keys := make([]identity.IdentityKey, 0, len(rows))
-	for _, row := range rows {
-		if row.ActorID.Valid {
-			keys = append(keys, identity.IdentityKey{BusinessID: row.BusinessID, UserID: row.ActorID.Int64})
+// FillNotificationActors sets each notification's actor name, and its
+// initials, from the actor's current profile in the business.
+func (r *Repository) FillNotificationActors(ctx context.Context, businessID int64, notifications []domain.Notification) error {
+	keys := make([]identity.IdentityKey, 0, len(notifications))
+	for _, n := range notifications {
+		if n.ActorID != nil {
+			keys = append(keys, identity.IdentityKey{BusinessID: businessID, UserID: *n.ActorID})
 		}
 	}
 	profiles, err := r.readIdentities(ctx, keys)
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
-	notifs := make([]domain.Notification, 0, len(rows))
-	for _, row := range rows {
-		name := displayName(profiles[identity.IdentityKey{BusinessID: row.BusinessID, UserID: row.ActorID.Int64}])
-		actorInitials := row.ActorInitials
-		if actorInitials == "" {
-			actorInitials = initialsOf(name)
+	for i := range notifications {
+		if notifications[i].ActorID == nil {
+			continue
 		}
-		n := domain.Notification{
-			ID:            row.ID,
-			UserID:        row.UserID,
-			Type:          string(row.Type),
-			Title:         row.Title,
-			Description:   row.Description,
-			TaskTitle:     row.TaskTitle,
-			ActorName:     name,
-			ActorInitials: actorInitials,
-			Project:       row.Project,
-			ProjectColor:  row.ProjectColor,
-			IsRead:        row.IsRead.Bool,
-			CreatedAt:     row.CreatedAt,
+		name := displayName(profiles[identity.IdentityKey{BusinessID: businessID, UserID: *notifications[i].ActorID}])
+		notifications[i].ActorName = name
+		if notifications[i].ActorInitials == "" {
+			notifications[i].ActorInitials = initialsOf(name)
 		}
-		if row.WorkspaceID.Valid {
-			n.WorkspaceID = &row.WorkspaceID.Int64
-		}
-		if row.TaskID.Valid {
-			n.TaskID = &row.TaskID.Int64
-		}
-		if row.ActorID.Valid {
-			n.ActorID = &row.ActorID.Int64
-		}
-		notifs = append(notifs, n)
 	}
-	return notifs, total, nil
-}
-
-func (r *Repository) CreateNotification(ctx context.Context, input domain.CreateNotificationInput) error {
-	err := r.queries.CreateNotification(ctx, sqlc.CreateNotificationParams{
-		UserID:        input.UserID,
-		WorkspaceID:   nullInt64PtrFromPtr(input.WorkspaceID),
-		Type:          sqlc.FlowNotificationsType(input.Type),
-		Title:         input.Title,
-		Description:   sql.NullString{String: input.Description, Valid: input.Description != ""},
-		TaskID:        nullInt64PtrFromPtr(input.TaskID),
-		TaskTitle:     sql.NullString{String: input.TaskTitle, Valid: input.TaskTitle != ""},
-		ActorID:       nullInt64PtrFromPtr(input.ActorID),
-		ActorInitials: sql.NullString{String: input.ActorInitials, Valid: input.ActorInitials != ""},
-		Project:       sql.NullString{String: input.Project, Valid: input.Project != ""},
-		ProjectColor:  sql.NullString{String: input.ProjectColor, Valid: input.ProjectColor != ""},
-	})
-	if err != nil {
-		logger.Ctx(ctx).Error("CreateNotification failed", logger.Error(err))
-	}
-	return err
-}
-
-func (r *Repository) MarkNotificationRead(ctx context.Context, id, userID int64) error {
-	return r.queries.MarkNotificationRead(ctx, sqlc.MarkNotificationReadParams{ID: id, UserID: userID})
-}
-
-func (r *Repository) MarkAllNotificationsRead(ctx context.Context, userID int64) error {
-	return r.queries.MarkAllNotificationsRead(ctx, userID)
+	return nil
 }
 
 // ─────────────────────────────────────────────

@@ -114,6 +114,7 @@ func (r *Repository) CloneMenuProfile(ctx context.Context, businessID, sourceLoc
 			Calories:      item.Calories,
 			MediaUrls:     item.MediaUrls,
 			UpsellItemIds: item.UpsellItemIds,
+			PrepMinutes:   item.PrepMinutes,
 		}); err != nil {
 			return err
 		}
@@ -301,7 +302,38 @@ func (r *Repository) UpsertBranchMenuItem(ctx context.Context, item domain.Branc
 		Calories:      calories,
 		MediaUrls:     mediaRaw,
 		UpsellItemIds: upsellsRaw,
+		PrepMinutes:   nullPrepMinutes(item.PrepMinutes),
 	})
+}
+
+func (r *Repository) ListBranchItemPrepMinutes(ctx context.Context, businessID, locationID int64, menuItemIDs []int64) ([]domain.BranchPrepMinutes, error) {
+	rows, err := r.queries.ListBranchItemPrepMinutes(ctx, sqlc.ListBranchItemPrepMinutesParams{
+		BusinessID:  businessID,
+		LocationID:  locationID,
+		MenuItemIds: menuItemIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.BranchPrepMinutes, 0, len(rows))
+	for _, row := range rows {
+		if !row.PrepMinutes.Valid {
+			continue
+		}
+		out = append(out, domain.BranchPrepMinutes{
+			LocationID:  row.LocationID,
+			MenuItemID:  row.MenuItemID,
+			PrepMinutes: int32(row.PrepMinutes.Int16),
+		})
+	}
+	return out, nil
+}
+
+func nullPrepMinutes(v *int32) sql.NullInt16 {
+	if v == nil {
+		return sql.NullInt16{}
+	}
+	return sql.NullInt16{Int16: int16(*v), Valid: true}
 }
 
 func (r *Repository) ListMenuTranslations(ctx context.Context, businessID, locationID int64, locale string) ([]domain.MenuTranslation, error) {
@@ -791,6 +823,11 @@ func branchItemFromRow(row sqlc.ListBranchMenuItemsRow) domain.BranchMenuItem {
 	if row.Calories.Valid {
 		calories = row.Calories.Int32
 	}
+	var prepMinutes *int32
+	if row.PrepMinutes.Valid {
+		v := int32(row.PrepMinutes.Int16)
+		prepMinutes = &v
+	}
 	return domain.BranchMenuItem{
 		ID:               row.ID,
 		BusinessID:       row.BusinessID,
@@ -806,6 +843,7 @@ func branchItemFromRow(row sqlc.ListBranchMenuItemsRow) domain.BranchMenuItem {
 		Calories:         calories,
 		MediaURLs:        nonNilStrings(media),
 		UpsellItemIDs:    nonNilInt64s(upsells),
+		PrepMinutes:      prepMinutes,
 		UpdatedAt:        row.UpdatedAt,
 	}
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useParams, useNavigate, Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,7 @@ import {
   useTrainingProgress,
   useBenefitEnrollments,
 } from '../../shared/hooks/useHrExtras';
+import { useListEmployees } from '../../shared/hooks/queries/useEmployees';
 import {
   Card,
   SectionHeader,
@@ -32,6 +33,8 @@ import {
 } from '../../shared/components/ui';
 import TrainingProgress from '../../shared/components/TrainingProgress';
 import { initials, paletteFor } from '../../shared/components/EmployeeCard';
+import LeaveBalances from '../leave/LeaveBalances';
+import { canHrPermission } from '../../shared/lib/hrPermissions';
 
 const EmployeeProfile: React.FC = () => {
   const { t } = useTranslation('hrCommon');
@@ -47,6 +50,23 @@ const EmployeeProfile: React.FC = () => {
   const { data: docs = [] } = useDocuments();
   const { data: training = [] } = useTrainingProgress();
   const { data: enrollments = [] } = useBenefitEnrollments();
+  const canViewLeaveBalances =
+    canHrPermission('hr:time_off:approve') && canHrPermission('hr:employees:view');
+  const { data: employeesData } = useListEmployees(
+    { limit: 100, offset: 0 },
+    { enabled: canViewLeaveBalances }
+  );
+
+  // hr_staff and hr_employees hold separate primary keys; match by email to
+  // query leave balances under the canonical hr_employees id.
+  const matchedEmployeeId = useMemo(() => {
+    const staffEmail = staff?.email?.trim().toLowerCase();
+    if (!staffEmail) return undefined;
+    const match = (employeesData?.employees ?? []).find(
+      (emp) => emp.email?.trim().toLowerCase() === staffEmail
+    );
+    return match?.id ? String(match.id) : undefined;
+  }, [staff?.email, employeesData]);
 
   if (isLoading) {
     return (
@@ -225,6 +245,16 @@ const EmployeeProfile: React.FC = () => {
             </p>
           </Card>
         </div>
+
+        {/* Leave balances (HR approvers) */}
+        {canViewLeaveBalances && matchedEmployeeId && (
+          <Card>
+            <SectionHeader title={t('hrStaff.profile.leaveBalances')} />
+            <div style={{ marginTop: 12 }}>
+              <LeaveBalances employeeId={matchedEmployeeId} />
+            </div>
+          </Card>
+        )}
 
         {/* Documents */}
         <Card>

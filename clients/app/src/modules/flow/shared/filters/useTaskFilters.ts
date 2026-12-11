@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
+import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
 import {
   EMPTY_TASK_FILTERS,
   hasActiveTaskFilters,
@@ -20,7 +21,9 @@ const DIM_KEY = 'flow:filters:dim';
  */
 function load(scope: string): TaskFilters {
   try {
-    const raw = sessionStorage.getItem(storageKey(scope));
+    const raw = readTenantItem(storageKey(scope), {
+      storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+    });
     return raw ? parseTaskFilters(JSON.parse(raw)) : EMPTY_TASK_FILTERS;
   } catch {
     // Private mode, quota, or a corrupt entry: start unfiltered.
@@ -31,8 +34,9 @@ function load(scope: string): TaskFilters {
 function save(scope: string, filters: TaskFilters): void {
   try {
     const value = serializeTaskFilters(filters);
-    if (value) sessionStorage.setItem(storageKey(scope), JSON.stringify(value));
-    else sessionStorage.removeItem(storageKey(scope));
+    const opts = { storage: typeof window !== 'undefined' ? window.sessionStorage : undefined };
+    if (value) writeTenantItem(storageKey(scope), JSON.stringify(value), opts);
+    else removeTenantItem(storageKey(scope), opts);
   } catch {
     // Not being remembered is fine; the URL still carries the filter.
   }

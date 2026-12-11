@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
-import { useUserStore } from '../../../../shared/stores/userStore';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { Plus, Clock } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
-import { useListLeaveRequests, useApproveLeave } from '../../shared/hooks/queries/useLeave';
+import { useListLeaveRequests, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
+import { useListEmployees } from '../../shared/hooks/queries/useEmployees';
+import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import {
   Card,
   SectionHeader,
@@ -16,8 +17,8 @@ import {
   Tabs,
   Pill,
 } from '../../shared/components/ui';
-import ApprovalButtons from '../../shared/components/ApprovalButtons';
 import LeaveBalances from './LeaveBalances';
+import TeamLeave from './TeamLeave';
 import { canHrPermission } from '../../shared/lib/hrPermissions';
 import { isHrRequestStatus, normalizeHrRequestStatus } from '../../shared/lib/requestStatus';
 
@@ -27,8 +28,7 @@ const STATUS_COLORS: Record<string, string> = {
   rejected: 'var(--hr-status-rejected)',
 };
 
-const TAB_KEYS = ['myLeave', 'teamCalendar'] as const;
-type TabKey = (typeof TAB_KEYS)[number];
+type TabKey = 'myLeave' | 'teamLeave' | 'teamCalendar';
 
 const FILTER_STATUSES = ['All', 'Pending', 'Approved', 'Rejected'] as const;
 
@@ -39,15 +39,68 @@ const Leave = (): React.JSX.Element => {
   const navigate = useNavigate();
   const [tab, setTab] = useState<TabKey>('myLeave');
   const [statusFilter, setStatusFilter] = useState<(typeof FILTER_STATUSES)[number]>('All');
-  const { data: requests, isLoading, isError, isFetching, refetch } = useListLeaveRequests();
-  const approveLeave = useApproveLeave();
   const canApprove = canHrPermission('hr:time_off:approve');
+  const canViewEmployees = canHrPermission('hr:employees:view');
+  const { data: myEmployeeId } = useMyEmployeeId();
+  const { data: leaveTypes } = useListLeaveTypes();
+  const { data: employeesData } = useListEmployees(
+    { limit: 100, offset: 0 },
+    { enabled: canApprove && canViewEmployees }
+  );
+
+  // When an approver views "My Leave", filter to their own employee row so
+  // team requests stay on the dedicated Team Leave tab instead of mixing in.
+  const myRequestsParams =
+    canApprove && myEmployeeId !== undefined
+      ? { employeeId: String(myEmployeeId), limit: 100, status: undefined }
+      : undefined;
+  const {
+    data: requests,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useListLeaveRequests(myRequestsParams, {
+    enabled: !canApprove || myEmployeeId !== undefined,
+  });
+
+  const tabKeys: readonly TabKey[] = useMemo(
+    () => (canApprove ? ['myLeave', 'teamLeave', 'teamCalendar'] : ['myLeave', 'teamCalendar']),
+    [canApprove]
+  );
+
+  const leaveTypesById = useMemo(() => {
+    const map = new Map<string, string>();
+    (leaveTypes ?? []).forEach((lt) => {
+      if (lt.id && lt.name) {
+        map.set(String(lt.id), lt.name);
+      }
+    });
+    return map;
+  }, [leaveTypes]);
+
+  const { employeeNamesById, employeeOptions } = useMemo(() => {
+    const map = new Map<string, string>();
+    const options: Array<{ id: string; name: string }> = [];
+    (employeesData?.employees ?? []).forEach((emp) => {
+      if (!emp.id) return;
+      const id = String(emp.id);
+      const name =
+        emp.displayName || `${emp.firstName ?? ''} ${emp.lastName ?? ''}`.trim() || emp.email || '';
+      if (name) {
+        map.set(id, name);
+        options.push({ id, name });
+      }
+    });
+    options.sort((a, b) => a.name.localeCompare(b.name));
+    return { employeeNamesById: map, employeeOptions: options };
+  }, [employeesData]);
 
   const filteredRequests = (requests ?? []).filter((r) =>
     statusFilter === 'All' ? true : isHrRequestStatus(r.status, statusFilter)
   );
 
-  const tabLabels = TAB_KEYS.map((key) => t(`hrLeave.tabs.${key}`));
+  const tabLabels = tabKeys.map((key) => t(`hrLeave.tabs.${key}`));
 
   return (
     <>
@@ -70,7 +123,7 @@ const Leave = (): React.JSX.Element => {
           active={t(`hrLeave.tabs.${tab}`)}
           onChange={(label) => {
             const idx = tabLabels.indexOf(label);
-            if (idx >= 0) setTab(TAB_KEYS[idx]);
+            if (idx >= 0) setTab(tabKeys[idx]);
           }}
         />
 
@@ -120,7 +173,8 @@ const Leave = (): React.JSX.Element => {
                         style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
                       >
                         <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--hr-text)' }}>
-                          {t('hrLeave.employee')} #{req.employeeId}
+                          {employeeNamesById.get(String(req.employeeId)) ??
+                            `${t('hrLeave.employee')} #${req.employeeId}`}
                         </span>
                         <Pill color={STATUS_COLORS[normalizeHrRequestStatus(req.status)]}>
                           {t(`hrLeave.statuses.${(req.status ?? '').toLowerCase()}`, {
@@ -128,7 +182,7 @@ const Leave = (): React.JSX.Element => {
                           })}
                         </Pill>
                         <span style={{ fontSize: 10, color: 'var(--hr-text-dim)' }}>
-                          #{req.leaveTypeId}
+                          {leaveTypesById.get(String(req.leaveTypeId)) ?? `#${req.leaveTypeId}`}
                         </span>
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--hr-text-muted)', marginTop: 3 }}>
@@ -140,33 +194,20 @@ const Leave = (): React.JSX.Element => {
                         </div>
                       )}
                     </div>
-                    {canApprove && isHrRequestStatus(req.status, 'pending') && (
-                      <ApprovalButtons
-                        allowNote
-                        rejectNoteRequired
-                        onApprove={() => {
-                          if (req.id) {
-                            approveLeave.mutate({
-                              requestId: req.id,
-                              body: { approved: true },
-                            });
-                          }
-                        }}
-                        onReject={(reason) => {
-                          if (req.id && reason?.trim()) {
-                            approveLeave.mutate({
-                              requestId: req.id,
-                              body: { approved: false, rejectionReason: reason.trim() },
-                            });
-                          }
-                        }}
-                      />
-                    )}
                   </Card>
                 ))}
               </div>
             )}
           </>
+        )}
+
+        {tab === 'teamLeave' && canApprove && (
+          <TeamLeave
+            employeeNamesById={employeeNamesById}
+            employeeOptions={employeeOptions}
+            leaveTypesById={leaveTypesById}
+            myEmployeeId={myEmployeeId}
+          />
         )}
 
         {tab === 'teamCalendar' && (

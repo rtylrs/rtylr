@@ -1,6 +1,7 @@
 package email
 
 import (
+	"html/template"
 	"io/fs"
 	"sort"
 	"strings"
@@ -28,6 +29,8 @@ const (
 	TemplateInvoice Template = "billing/invoice"
 	// TemplateAccessRequest notifies a business owner that a user requested app access.
 	TemplateAccessRequest Template = "team/access_request"
+	// TemplateNotifications carries one or more in-app notifications by email.
+	TemplateNotifications Template = "notifications/notifications"
 )
 
 // wiredTemplates are the templates referenced from Go code — each has a typed
@@ -40,6 +43,7 @@ var wiredTemplates = []Template{
 	TemplateEmailVerification,
 	TemplateInvoice,
 	TemplateAccessRequest,
+	TemplateNotifications,
 }
 
 // fsTemplateRoot is where body templates live in the embedded FS: the templates
@@ -135,4 +139,42 @@ type AccessRequestData struct {
 	RequesterEmail string
 	App            string
 	TeamLink       string
+}
+
+// NotificationsData is the data for TemplateNotifications: one notification,
+// or several bundled, in the reader's language.
+type NotificationsData struct {
+	Subject  string
+	Language string
+	Heading  string
+	Intro    string
+	Items    []NotificationItem
+	// OpenURL and OpenLabel are the main button.
+	OpenURL   string
+	OpenLabel string
+	// Why says why this email came, and links to the settings.
+	Why           string
+	SettingsURL   string
+	SettingsLabel string
+	// Unsubscribe holds one "stop emails like this" link per kind of event.
+	Unsubscribe []NotificationLink
+}
+
+// EmailLanguage writes the email in the reader's language and direction.
+func (d NotificationsData) EmailLanguage() string { return d.Language }
+
+// NotificationItem is one notification. Sentence is markup built from
+// escaped values, with the actor and subject in <strong>.
+type NotificationItem struct {
+	Sentence  template.HTML
+	Quote     string
+	Meta      string
+	URL       string
+	OpenLabel string
+}
+
+// NotificationLink is a labelled link.
+type NotificationLink struct {
+	URL   string
+	Label string
 }

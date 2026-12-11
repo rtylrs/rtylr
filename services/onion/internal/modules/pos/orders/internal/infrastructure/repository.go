@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/internal/outbox"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/searchutil"
@@ -22,8 +23,10 @@ import (
 type Repository struct {
 	queries        *sqlc.Queries
 	pool           *sql.DB
+	refs           *references.Reader
 	salesProduct   func(context.Context, int64, int64) (string, string, string, string, error)
 	onlineOrdering func(context.Context, int64) (bool, error)
+	customerExists func(context.Context, int64, int64) (bool, error)
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -31,6 +34,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -50,6 +54,42 @@ func (r *Repository) WithSalesProductReader(read func(context.Context, int64, in
 func (r *Repository) WithOnlineOrderingReader(read func(context.Context, int64) (bool, error)) *Repository {
 	r.onlineOrdering = read
 	return r
+}
+
+func (r *Repository) WithCustomerExistsReader(read func(context.Context, int64, int64) (bool, error)) *Repository {
+	r.customerExists = read
+	return r
+}
+
+func (r *Repository) verifyLocationBelongsToBusiness(ctx context.Context, businessID, locationID int64) error {
+	if locationID <= 0 {
+		return nil
+	}
+	ok, err := r.refs.LocationExists(ctx, businessID, locationID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrLocationNotFound
+	}
+	return nil
+}
+
+func (r *Repository) verifyCustomerBelongsToBusiness(ctx context.Context, businessID, customerID int64) error {
+	if customerID <= 0 {
+		return nil
+	}
+	if r.customerExists == nil {
+		return errors.New("customer existence reader is not configured")
+	}
+	ok, err := r.customerExists(ctx, businessID, customerID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrCustomerNotFound
+	}
+	return nil
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
@@ -203,8 +243,10 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 		builder = builder.Where(sq.Eq{"o.session_id": sessionID})
 	}
 
-	if status != "" {
-		builder = builder.Where(sq.Eq{"o.status": status})
+	if statuses := splitStatusFilter(status); len(statuses) == 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses[0]})
+	} else if len(statuses) > 1 {
+		builder = builder.Where(sq.Eq{"o.status": statuses})
 	}
 
 	if dateFrom != "" {
@@ -217,19 +259,57 @@ func applyPOSOrderListFilters(builder sq.SelectBuilder, sessionID int64, status,
 
 	search = strings.TrimSpace(search)
 	if search != "" {
-		booleanQuery := searchutil.BooleanPrefixQuery(search)
-		if booleanQuery != "" {
-			builder = builder.Where(
-				"(o.order_number = ? OR MATCH(o.order_number, o.customer_name, o.customer_phone) AGAINST (? IN BOOLEAN MODE))",
-				search,
+		matches := sq.Or{sq.Eq{"o.order_number": search}}
+		if booleanQuery := searchutil.BooleanPrefixQuery(search); booleanQuery != "" {
+			matches = append(matches, sq.Expr(
+				"MATCH(o.order_number, o.customer_name, o.customer_phone) AGAINST (? IN BOOLEAN MODE)",
 				booleanQuery,
-			)
-		} else {
-			builder = builder.Where(sq.Eq{"o.order_number": search})
+			))
 		}
+		if suffix, ok := shortOrderNumberSuffix(search); ok {
+			matches = append(matches, sq.Like{"o.order_number": "%-" + suffix})
+		}
+		builder = builder.Where(matches)
 	}
 
 	return builder
+}
+
+// shortOrderNumberSuffix turns a short order number the POS shows ("4", "#4",
+// "0004") into the tail generateOrderNumber writes ("0004" in
+// "ORD-20261202-0004"). Full-text search cannot find it: "4" is below the
+// minimum token length and is not a prefix of "0004".
+func shortOrderNumberSuffix(search string) (string, bool) {
+	digits := strings.TrimPrefix(strings.TrimSpace(search), "#")
+	if digits == "" || len(digits) > 9 {
+		return "", false
+	}
+	for _, ch := range digits {
+		if ch < '0' || ch > '9' {
+			return "", false
+		}
+	}
+	digits = strings.TrimLeft(digits, "0")
+	if digits == "" {
+		return "", false
+	}
+	if len(digits) < 4 {
+		digits = strings.Repeat("0", 4-len(digits)) + digits
+	}
+	return digits, true
+}
+
+// splitStatusFilter reads the list's status filter, which may name several
+// statuses separated by commas ("pending,confirmed"). Blank entries are ignored.
+func splitStatusFilter(status string) []string {
+	parts := strings.Split(status, ",")
+	statuses := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			statuses = append(statuses, part)
+		}
+	}
+	return statuses
 }
 
 func (r *Repository) GetOrder(ctx context.Context, businessID, orderID int64) (*domain.Order, error) {
@@ -330,6 +410,28 @@ func (r *Repository) createOrderOnce(ctx context.Context, businessID, staffID in
 	}()
 
 	qtx := r.queries.WithTx(tx)
+
+	if input.SessionID > 0 {
+		if _, sessionErr := qtx.GetSessionByID(ctx, sqlc.GetSessionByIDParams{
+			BusinessID: businessID,
+			ID:         input.SessionID,
+		}); sessionErr != nil {
+			if errors.Is(sessionErr, sql.ErrNoRows) {
+				logger.Ctx(ctx).Warn("CreateOrder rejected: session not in business scope",
+					logger.Any("session_id", input.SessionID), logger.Any("business_id", businessID))
+				return 0, domain.ErrSessionNotFound
+			}
+			logger.Ctx(ctx).Error("Failed to verify session ownership", logger.Error(sessionErr))
+			return 0, sessionErr
+		}
+	}
+
+	if err = r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return 0, err
+	}
+	if err = r.verifyCustomerBelongsToBusiness(ctx, businessID, input.CustomerID); err != nil {
+		return 0, err
+	}
 
 	// Explicit numbers from imports are preserved.
 	if orderNumber == "" {

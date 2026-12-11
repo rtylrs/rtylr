@@ -72,7 +72,9 @@
     "createFailed": "Impossible de créer l'étiquette",
     "deleted": "Étiquette supprimée",
     "deleteFailed": "Impossible de supprimer l'étiquette",
-    "setFailed": "Échec de l'attribution des étiquettes de la tâche"
+    "setFailed": "Échec de l'attribution des étiquettes de la tâche",
+    "updated": "Étiquette mise à jour",
+    "updateFailed": "Impossible de mettre à jour l'étiquette"
   },
   "notification": {
     "markReadFailed": "Échec du marquage de la notification comme lue",
@@ -208,5 +210,14 @@
     "saved": "Modèle enregistré",
     "removed": "Modèle supprimé",
     "saveFailed": "Échec de l’enregistrement du modèle"
+  },
+  "release": {
+    "created": "Version {{version}} enregistrée",
+    "createFailed": "Impossible de marquer les tâches comme livrées",
+    "deleted": "Version annulée",
+    "deleteFailed": "Impossible d'annuler la version",
+    "changelogSaved": "Notes de version enregistrées",
+    "changelogSaveFailed": "Impossible d'enregistrer les notes de version",
+    "internalFailed": "Impossible de mettre à jour la tâche"
   }
 }

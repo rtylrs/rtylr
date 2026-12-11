@@ -15,7 +15,7 @@ import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { stockTakeStatusLabel, stockTakeProgress } from './stockTakeSchema';
 import type { UpdateStockTakeItemBody } from '@voxire/voxie/erp/stock_take/v1/types';
 import { useWarehouses } from '../warehouses/useWarehouses';
-import { useInventoryReport } from '../inventory/useInventory';
+import { unassignedQuantity, useInventoryReport, useStockLevels } from '../inventory/useInventory';
 import { buildStockTakeItems } from './stockTakeUtils';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -70,6 +70,12 @@ const StockTakes: React.FC = () => {
     isLoading: inventoryLoading,
     isError: inventoryError,
   } = useInventoryReport();
+  // Stock outside every warehouse is never part of a count, so flag it per line.
+  const stockLevels = useStockLevels(
+    stockTakes
+      .filter((st) => st.status !== 'completed')
+      .flatMap((st) => (st.items ?? []).map((item) => item.productId ?? ''))
+  );
   const createMut = useCreateStockTake();
   const updateMut = useUpdateStockTake();
   const effectiveAccess = useUserStore((state) => state.user?.effectiveAccess);
@@ -106,8 +112,9 @@ const StockTakes: React.FC = () => {
     const items: UpdateStockTakeItemBody[] = [];
     for (const item of sourceItems) {
       const countedQty = getCountValue(st, item);
-      if (!item.productId || item.expectedQty == null || countedQty == null) return null;
-      items.push({ productId: item.productId, expectedQty: item.expectedQty, countedQty });
+      // Go JSON omitempty omits zero expected_qty; treat omitted values as 0.
+      if (!item.productId || countedQty == null) return null;
+      items.push({ productId: item.productId, expectedQty: item.expectedQty ?? 0, countedQty });
     }
     return items;
   };
@@ -325,7 +332,17 @@ const StockTakes: React.FC = () => {
                             className="shrink-0 text-[10px]"
                             style={{ color: 'var(--hub-text-dim)' }}
                           >
-                            Expected {item.expectedQty ?? 0}
+                            {t('erp.stockTakes.expectedQty', { quantity: item.expectedQty ?? 0 })}
+                            {unassignedQuantity(stockLevels.data?.get(item.productId ?? '')) >
+                              0 && (
+                              <span className="block" style={{ color: 'var(--erp-warning)' }}>
+                                {t('erp.stockTakes.unassignedStock', {
+                                  quantity: unassignedQuantity(
+                                    stockLevels.data?.get(item.productId ?? '')
+                                  ),
+                                })}
+                              </span>
+                            )}
                           </span>
                           <input
                             type="number"

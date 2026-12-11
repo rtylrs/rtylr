@@ -41,24 +41,52 @@ func (s *Service) CreateLead(ctx context.Context, businessID, actorID int64, in 
 	if err := s.validateAssignee(ctx, businessID, in.AssignedTo); err != nil {
 		return domain.Lead{}, err
 	}
-	return s.repo.CreateLead(ctx, businessID, actorID, in)
+	lead, err := s.repo.CreateLead(ctx, businessID, actorID, in)
+	if err != nil {
+		return domain.Lead{}, err
+	}
+	s.handOver(ctx, businessID, actorID, domain.NoticeLead, lead.ID, lead.DisplayName(), "", 0, assignee(lead.AssignedTo))
+	return lead, nil
 }
 
 // UpdateLead applies a full edit; the status rules are checked against the
-// stored status.
-func (s *Service) UpdateLead(ctx context.Context, businessID, id int64, changes domain.LeadChanges) (domain.Lead, error) {
+// stored status. actorID is who made the edit, for the assignee's notice.
+func (s *Service) UpdateLead(ctx context.Context, businessID, actorID, id int64, changes domain.LeadChanges) (domain.Lead, error) {
 	if err := s.validateAssignee(ctx, businessID, changes.AssignedTo); err != nil {
 		return domain.Lead{}, err
 	}
-	return s.repo.UpdateLead(ctx, businessID, id, changes)
+	var previous int64
+	if s.notifier != nil {
+		if before, err := s.repo.GetLead(ctx, businessID, id); err == nil {
+			previous = assignee(before.AssignedTo)
+		}
+	}
+	lead, err := s.repo.UpdateLead(ctx, businessID, id, changes)
+	if err != nil {
+		return domain.Lead{}, err
+	}
+	s.taken(ctx, businessID, lead.ID, previous, assignee(lead.AssignedTo))
+	s.handOver(ctx, businessID, actorID, domain.NoticeLead, lead.ID, lead.DisplayName(), "", previous, assignee(lead.AssignedTo))
+	if s.notifier != nil && !lead.Status.IsWorking() {
+		// A lead no longer being worked asks nothing more of anyone.
+		s.resolve(ctx, businessID, domain.NoticeLead, lead.ID, 0)
+	}
+	return lead, nil
 }
 
 func (s *Service) DeleteLead(ctx context.Context, businessID, id int64) error {
-	return s.repo.DeleteLead(ctx, businessID, id)
+	if err := s.repo.DeleteLead(ctx, businessID, id); err != nil {
+		return err
+	}
+	if s.notifier != nil {
+		s.resolve(ctx, businessID, domain.NoticeLead, id, 0)
+	}
+	return nil
 }
 
 // UpdateLeads assigns or re-statuses many leads and reports how many changed.
-func (s *Service) UpdateLeads(ctx context.Context, businessID int64, update domain.BulkLeadUpdate) (int64, error) {
+// actorID is who made the change, for the new assignee's notices.
+func (s *Service) UpdateLeads(ctx context.Context, businessID, actorID int64, update domain.BulkLeadUpdate) (int64, error) {
 	if err := update.Normalize(); err != nil {
 		return 0, err
 	}
@@ -67,7 +95,41 @@ func (s *Service) UpdateLeads(ctx context.Context, businessID int64, update doma
 	} else if err := s.validateAssignee(ctx, businessID, update.AssignTo); err != nil {
 		return 0, err
 	}
-	return s.repo.UpdateLeads(ctx, businessID, update)
+	var before []domain.LeadRef
+	if update.Status == "" {
+		before = s.leadAssignees(ctx, businessID, update.IDs)
+	}
+	updated, err := s.repo.UpdateLeads(ctx, businessID, update)
+	if err != nil {
+		return 0, err
+	}
+	if s.notifier == nil {
+		return updated, nil
+	}
+	if update.Status != "" {
+		if !update.Status.IsWorking() {
+			for _, id := range update.IDs {
+				s.resolve(ctx, businessID, domain.NoticeLead, id, 0)
+			}
+		}
+		return updated, nil
+	}
+	sent := 0
+	for _, lead := range before {
+		previous, next := assignee(lead.AssignedTo), assignee(update.AssignTo)
+		if previous == next {
+			continue
+		}
+		s.taken(ctx, businessID, lead.ID, previous, next)
+		if sent == maxBulkAssignNotices {
+			// The rest are still cleared for whoever had them.
+			next = 0
+		} else if next > 0 && next != actorID {
+			sent++
+		}
+		s.handOver(ctx, businessID, actorID, domain.NoticeLead, lead.ID, lead.Name, "", previous, next)
+	}
+	return updated, nil
 }
 
 // DeleteLeads removes the unconverted leads among ids and reports how many.
@@ -75,7 +137,15 @@ func (s *Service) DeleteLeads(ctx context.Context, businessID int64, ids []int64
 	if len(ids) == 0 || len(ids) > 1000 {
 		return 0, &domain.ValidationError{Message: "delete between 1 and 1000 leads at a time"}
 	}
-	return s.repo.DeleteLeads(ctx, businessID, ids)
+	deleted, err := s.repo.DeleteLeads(ctx, businessID, ids)
+	if err != nil || s.notifier == nil {
+		return deleted, err
+	}
+	// Converted leads stay, and their notices were already cleared.
+	for _, id := range ids {
+		s.resolve(ctx, businessID, domain.NoticeLead, id, 0)
+	}
+	return deleted, nil
 }
 
 // ConvertLead qualifies a lead. With a deal, it opens in the chosen pipeline
@@ -90,7 +160,12 @@ func (s *Service) ConvertLead(ctx context.Context, businessID, actorID, id int64
 		return domain.Lead{}, nil, domain.ErrLeadConverted
 	}
 	if !in.CreateDeal {
-		return s.repo.ConvertLead(ctx, businessID, actorID, id, nil, nil, s.now())
+		converted, _, err := s.repo.ConvertLead(ctx, businessID, actorID, id, nil, nil, s.now())
+		if err != nil {
+			return domain.Lead{}, nil, err
+		}
+		s.announceConversion(ctx, businessID, actorID, converted, nil)
+		return converted, nil, nil
 	}
 	deal := in.Deal
 	if deal.Title == "" {
@@ -112,7 +187,24 @@ func (s *Service) ConvertLead(ctx context.Context, businessID, actorID, id int64
 	if err != nil {
 		return domain.Lead{}, nil, err
 	}
-	return s.repo.ConvertLead(ctx, businessID, actorID, id, &deal, &stage, s.now())
+	converted, opened, err := s.repo.ConvertLead(ctx, businessID, actorID, id, &deal, &stage, s.now())
+	if err != nil {
+		return domain.Lead{}, nil, err
+	}
+	s.announceConversion(ctx, businessID, actorID, converted, opened)
+	return converted, opened, nil
+}
+
+// announceConversion clears the lead's assignment, which is done, and tells
+// whoever the new deal went to.
+func (s *Service) announceConversion(ctx context.Context, businessID, actorID int64, lead domain.Lead, deal *domain.Deal) {
+	if s.notifier == nil {
+		return
+	}
+	s.resolve(ctx, businessID, domain.NoticeLead, lead.ID, 0)
+	if deal != nil {
+		s.handOver(ctx, businessID, actorID, domain.NoticeDeal, deal.ID, deal.Title, s.pipelineName(ctx, businessID, deal.PipelineID), 0, assignee(deal.AssignedTo))
+	}
 }
 
 // LinkLeadCustomer records the customer a converted lead's person became.

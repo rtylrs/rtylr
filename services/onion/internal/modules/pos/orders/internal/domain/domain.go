@@ -21,6 +21,7 @@ var (
 	ErrOrderNotPaid             = errors.New("order has not been paid")
 	ErrRefundExceedsTotal       = errors.New("refund exceeds order total")
 	ErrLocationNotFound         = errors.New("location not found")
+	ErrCustomerNotFound         = errors.New("customer not found")
 	ErrTableNotFound            = errors.New("table not found")
 	ErrOrderCannotBeTransferred = errors.New("order cannot be transferred in current status")
 	ErrOrderNotEditable         = errors.New("order cannot be edited in current status")
@@ -33,6 +34,23 @@ var (
 	// (paid -> payment, refunded -> refund, voided -> void).
 	ErrOrderStatusRequiresWorkflow = errors.New("order status must be changed through its dedicated flow")
 )
+
+// UnresolvedPricedItemsError wraps ErrPricedItemNotFound with the caller-supplied
+// menu item, combo, and modifier IDs whose price could not be resolved for the
+// active business. It never reveals whether an ID belongs to another business.
+type UnresolvedPricedItemsError struct {
+	MenuItemIDs []int64
+	ComboIDs    []int64
+	ModifierIDs []int64
+}
+
+func (e *UnresolvedPricedItemsError) Error() string {
+	return ErrPricedItemNotFound.Error()
+}
+
+func (e *UnresolvedPricedItemsError) Unwrap() error {
+	return ErrPricedItemNotFound
+}
 
 // ─── Location ────────────────────────────────────────────────────────────────
 

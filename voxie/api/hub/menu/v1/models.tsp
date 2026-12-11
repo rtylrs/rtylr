@@ -260,6 +260,9 @@ model BranchMenuItemConfig {
   @Onkt.encode("string")
   upsell_item_ids: int64[];
 
+  /** Minutes to prepare the item; absent when not set. */
+  prep_minutes?: int32;
+
   updated_at: string;
 }
 
@@ -293,6 +296,11 @@ model UpsertBranchMenuItemRequest {
 
   @Onkt.encode("string")
   upsell_item_ids: int64[];
+
+  /** Minutes to prepare the item, 0 to 120. The upsert replaces the row, so omitting it clears the value. */
+  @minValue(0)
+  @maxValue(120)
+  prep_minutes?: int32;
 }
 
 model UpsertBranchMenuItemResponse {

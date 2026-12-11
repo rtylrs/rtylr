@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { posLocationStorage } from "../services/storage/posTenantStorage";
 import type { CartDiscount, CartItemModifier } from "./cartStore";
 
 export interface HeldOrderItem {
@@ -158,6 +159,8 @@ export const useHeldOrdersStore = create<HeldOrdersState & HeldOrdersActions>()(
     }),
     {
       name: "pos-held-orders",
+      storage: posLocationStorage,
+      skipHydration: true,
       version: 2,
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<HeldOrdersState> | null;

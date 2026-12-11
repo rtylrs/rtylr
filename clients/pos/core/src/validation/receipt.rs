@@ -14,6 +14,7 @@ pub const MAX_MODIFIERS_PER_ITEM: usize = 64;
 pub const MAX_BUSINESS_NAME_LEN: usize = 80;
 pub const MAX_NAME_LEN: usize = 120;
 pub const MAX_FREE_TEXT_LEN: usize = 200;
+pub const MAX_RENNILI_URL_LEN: usize = 200;
 
 pub fn validate_receipt(data: &ReceiptData) -> Result<(), String> {
     // Header strings
@@ -24,10 +25,14 @@ pub fn validate_receipt(data: &ReceiptData) -> Result<(), String> {
     validate_optional("business_address", &data.business_address, MAX_FREE_TEXT_LEN)?;
     validate_optional("business_phone", &data.business_phone, 40)?;
     validate_printable("order_number", &data.order_number, 64)?;
+    validate_optional("full_order_number", &data.full_order_number, 64)?;
     validate_optional("order_type", &data.order_type, 40)?;
     validate_optional("cashier_name", &data.cashier_name, 80)?;
     validate_optional("table_number", &data.table_number, 20)?;
     validate_optional("footer_message", &data.footer_message, MAX_FREE_TEXT_LEN)?;
+    if let Some(ref url) = data.rennili_url {
+        validate_rennili_url(url)?;
+    }
     validate_printable("payment_method", &data.payment_method, 40)?;
 
     // Item invariants
@@ -97,6 +102,16 @@ pub fn validate_receipt(data: &ReceiptData) -> Result<(), String> {
     Ok(())
 }
 
+/// The URL is the QR's payload, so it stays printable and https-only rather
+/// than letting arbitrary bytes into the store command.
+fn validate_rennili_url(url: &str) -> Result<(), String> {
+    validate_printable("rennili_url", url, MAX_RENNILI_URL_LEN)?;
+    if !url.starts_with("https://") || url.chars().any(char::is_whitespace) {
+        return Err("rennili_url must be an https URL".to_string());
+    }
+    Ok(())
+}
+
 fn validate_item(index: usize, item: &ReceiptItem) -> Result<(), String> {
     validate_printable(&format!("items[{}].name", index), &item.name, MAX_NAME_LEN)?;
     if item.name.trim().is_empty() {
@@ -145,6 +160,7 @@ mod tests {
             business_address: Some("123 Main".to_string()),
             business_phone: Some("555-1234".to_string()),
             order_number: "ORD-1".to_string(),
+            full_order_number: None,
             order_type: Some("Dine In".to_string()),
             cashier_name: Some("Alice".to_string()),
             table_number: Some("5".to_string()),
@@ -165,6 +181,7 @@ mod tests {
             amount_paid: 10.00,
             change_due: 0.97,
             footer_message: None,
+            rennili_url: None,
             open_drawer: false,
             drawer_pin: None,
         }
@@ -261,6 +278,38 @@ mod tests {
         r.open_drawer = true;
         r.drawer_pin = None;
         assert!(validate_receipt(&r).is_ok());
+    }
+
+    #[test]
+    fn accepts_a_rennili_url_next_to_a_full_length_footer() {
+        let mut r = good_receipt();
+        r.footer_message = Some("x".repeat(MAX_FREE_TEXT_LEN));
+        r.rennili_url =
+            Some("https://rennili.rtylr.com/t/AbCdEfGhIjKlMnOpQrStUvWxYz012345".to_string());
+        assert!(validate_receipt(&r).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_rennili_url_that_is_not_https() {
+        for url in [
+            "http://rennili.rtylr.com/t/a",
+            "javascript:alert(1)",
+            "https://x.io/a b",
+            "",
+        ] {
+            let mut r = good_receipt();
+            r.rennili_url = Some(url.to_string());
+            assert!(validate_receipt(&r).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn rejects_a_rennili_url_with_control_bytes_or_too_long() {
+        let mut r = good_receipt();
+        r.rennili_url = Some("https://x.io/\x1D(k".to_string());
+        assert!(validate_receipt(&r).is_err());
+        r.rennili_url = Some(format!("https://x.io/{}", "a".repeat(MAX_RENNILI_URL_LEN)));
+        assert!(validate_receipt(&r).is_err());
     }
 
     #[test]

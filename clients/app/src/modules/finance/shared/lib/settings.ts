@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { createTenantStateStorage } from '@voxire/api';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import type { Currency } from './money';
 
@@ -35,6 +36,8 @@ const DEFAULTS = {
   invoiceNotes: 'Thank you for your business!',
 };
 
+let suspendingPersist = false;
+
 export const useSettings = create<FinanceSettings>()(
   persist(
     (set) => ({
@@ -42,17 +45,33 @@ export const useSettings = create<FinanceSettings>()(
       setSetting: (key, value) => set({ [key]: value } as Partial<FinanceSettings>),
       reset: () => set({ ...DEFAULTS }),
     }),
-    { name: `rtylr-finance-settings:${useUserStore.getState().user?.businessId ?? 'none'}` }
+    {
+      name: 'rtylr-finance-settings',
+      storage: createJSONStorage(() => {
+        const tenantStorage = createTenantStateStorage();
+        return {
+          getItem: (name: string) => tenantStorage.getItem(name),
+          setItem: (name: string, value: string) => {
+            if (suspendingPersist) return;
+            tenantStorage.setItem(name, value);
+          },
+          removeItem: (name: string) => {
+            if (suspendingPersist) return;
+            tenantStorage.removeItem(name);
+          },
+        };
+      }),
+    }
   )
 );
 
 useUserStore.subscribe((state, previous) => {
-  const businessId = state.user?.businessId;
-  if (businessId === previous.user?.businessId) return;
-  const name = `rtylr-finance-settings:${businessId ?? 'none'}`;
-  const saved = localStorage.getItem(name);
-  useSettings.persist.setOptions({ name });
-  useSettings.setState(useSettings.getInitialState(), true);
-  if (saved) localStorage.setItem(name, saved);
+  if (state.user?.businessId === previous.user?.businessId) return;
+  suspendingPersist = true;
+  try {
+    useSettings.setState({ ...DEFAULTS });
+  } finally {
+    suspendingPersist = false;
+  }
   void useSettings.persist.rehydrate();
 });

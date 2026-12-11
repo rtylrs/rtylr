@@ -58,6 +58,8 @@ type SendParams struct {
 	Text    string
 	From    string // optional, defaults to noreply@voxire.com
 	ReplyTo string // optional
+	// DedupeKey makes a queued email idempotent; see emailqueue.Job.
+	DedupeKey string
 }
 
 // RateLimitError preserves the provider's retry advice for queue workers.
@@ -161,6 +163,10 @@ func WithFrom(from string) Option { return func(p *SendParams) { p.From = from }
 // WithReplyTo sets the Reply-To address.
 func WithReplyTo(replyTo string) Option { return func(p *SendParams) { p.ReplyTo = replyTo } }
 
+// WithDedupeKey queues the email at most once under key, so a retried
+// producer does not send a second copy.
+func WithDedupeKey(key string) Option { return func(p *SendParams) { p.DedupeKey = key } }
+
 // EnqueueInvitation queues a team invitation to `to`, with the subject worded
 // from the data's names.
 func EnqueueInvitation(ctx context.Context, db *sql.DB, to string, data InvitationData) error {
@@ -181,13 +187,14 @@ func EnqueueTemplate(ctx context.Context, db *sql.DB, priority int, to, subject 
 		opt(&params)
 	}
 	return emailqueue.Enqueue(ctx, db, emailqueue.Job{
-		Priority: priority,
-		To:       to,
-		Subject:  subject,
-		HTML:     html,
-		Text:     htmlToText(html),
-		From:     params.From,
-		ReplyTo:  params.ReplyTo,
+		Priority:  priority,
+		To:        to,
+		Subject:   subject,
+		HTML:      html,
+		Text:      htmlToText(html),
+		From:      params.From,
+		ReplyTo:   params.ReplyTo,
+		DedupeKey: params.DedupeKey,
 	})
 }
 

@@ -1,0 +1,109 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useSettingsStore } from '../../shared/stores/settingsStore';
+
+const { navigateMock, useDaySummaryMock } = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+  useDaySummaryMock: vi.fn(),
+}));
+
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => navigateMock,
+}));
+
+vi.mock('../../layouts/ScreenLayout', () => ({
+  default: ({
+    title,
+    subtitle,
+    actions,
+    children,
+  }: {
+    title: string;
+    subtitle?: string;
+    actions?: React.ReactNode;
+    children: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      {subtitle && <p>{subtitle}</p>}
+      <div>{actions}</div>
+      <div>{children}</div>
+    </div>
+  ),
+}));
+
+vi.mock('./useDaySummary', () => ({
+  useDaySummary: () => useDaySummaryMock(),
+}));
+
+import DaySummaryScreen from './index';
+
+describe('DaySummaryScreen', () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    useDaySummaryMock.mockReturnValue({
+      loading: false,
+      error: null,
+      summary: {
+        date: '2026-12-05',
+        grossSales: 2.5,
+        netSales: 2.5,
+        taxCollected: 0,
+        tips: 0,
+        refunds: 0,
+        voids: 0,
+        orderCount: 1,
+        averageTicket: 2.5,
+        cashDrops: 0,
+        openingFloat: 50,
+        closingCash: 52.5,
+      },
+    });
+    useRegisterSessionStore.setState({
+      status: 'open',
+      activeSession: { id: 10, openingFloat: 50, openedAt: '2026-12-05T08:00:00Z' },
+    });
+    useSettingsStore.setState({
+      features: { ...useSettingsStore.getState().features, cashDrawer: true },
+    });
+  });
+
+  afterEach(cleanup);
+
+  it('shows Close register and Cash drop actions when a session is open', () => {
+    render(<DaySummaryScreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close register' }));
+    expect(navigateMock).toHaveBeenCalledWith('/close-session');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cash drop' }));
+    expect(navigateMock).toHaveBeenCalledWith('/cash-drop');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('highlights a leftover session from a previous day with a direct close control', () => {
+    useRegisterSessionStore.setState({
+      status: 'open',
+      activeSession: { id: 10, openingFloat: 50, openedAt: '2026-11-26T12:00:00Z' },
+    });
+
+    render(<DaySummaryScreen />);
+
+    const notice = screen.getByRole('status');
+    expect(notice.textContent).toContain('2026-11-26');
+    fireEvent.click(screen.getByRole('button', { name: 'Close & count' }));
+    expect(navigateMock).toHaveBeenCalledWith('/close-session');
+  });
+
+  it('shows Open register after the register session has been closed', () => {
+    useRegisterSessionStore.setState({ status: 'none', activeSession: null });
+
+    render(<DaySummaryScreen />);
+
+    expect(screen.queryByRole('button', { name: 'Close register' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open register' }));
+    expect(navigateMock).toHaveBeenCalledWith('/');
+  });
+});

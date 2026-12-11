@@ -30,6 +30,14 @@ import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
 import { buildCartContext } from './shared/services/terminal/cartContext';
 import { getCookie } from './shared/services/api/cookies';
+import { capturePinnedBusinessId } from '@voxire/api';
+import { BusinessMismatchPrompt } from './shared/components/BusinessMismatchPrompt';
+import { LegacyQuarantineBanner } from './shared/components/LegacyQuarantineBanner';
+import { useTokenBusinessWatcher } from './shared/hooks/useTokenBusinessWatcher';
+import {
+  hydratePosBusinessStores,
+  hydratePosLocationStores,
+} from './shared/services/storage/tenantHydration';
 import { runDesktopAutoUpdater } from './shared/services/desktop/autoUpdater';
 import {
   businessAddress,
@@ -52,6 +60,7 @@ const AppInner = (): React.JSX.Element => {
   const features = useSettingsStore((s) => s.features);
   return (
     <Suspense fallback={null}>
+      <LegacyQuarantineBanner />
       <AppFlagGuard flag={FLAG_KEYS.APP_POS}>
         <RegisterSessionGate>
           <Routes key={location.pathname} location={location}>
@@ -81,13 +90,19 @@ const AppInner = (): React.JSX.Element => {
 const AppShell = (): React.JSX.Element => {
   const [settingsReady, setSettingsReady] = useState(false);
   const [settingsError, setSettingsError] = useState<Error | null>(null);
+  const [hydratedBusinessId, setHydratedBusinessId] = useState<string | null>(null);
+  const [locationHydratedKey, setLocationHydratedKey] = useState<string | null>(null);
   const { token, setToken, getUserInfo } = useUserStore();
+  const businessId = useUserStore((s) => s.businessId);
   const userBusinessProfile = useUserStore((s) => s.businessProfile);
   const { isActive, employee, endSession } = useEmployeeSessionStore();
   const setContext = useCartStore((s) => s.setContext);
   const setBusiness = useSettingsStore((s) => s.setBusiness);
-  const { locationId, terminalId, setTerminalContext } = useTerminalContextStore();
+  const { locationId, terminalId, setTerminalContext, syncBusinessContext } =
+    useTerminalContextStore();
   const hasRestoredSession = useRef(false);
+
+  useTokenBusinessWatcher();
 
   useEffect(() => {
     runDesktopAutoUpdater();
@@ -97,19 +112,56 @@ const AppShell = (): React.JSX.Element => {
     if (hasRestoredSession.current) return;
     hasRestoredSession.current = true;
 
+    let active = true;
     const cookieToken = getTokenFromCookie();
-    restoreUserSessionFromCookie({
-      cookieToken,
-      storeToken: token,
-      setToken,
-      getUserInfo,
-      redirectToAuth: () => {
-        window.location.href = `${resolveAuthUrl()}?redirect=pos`;
-      },
-    });
+    const pinnedBusinessId = capturePinnedBusinessId(cookieToken ?? token);
+
+    const start = async (): Promise<void> => {
+      if (pinnedBusinessId) {
+        await hydratePosBusinessStores(pinnedBusinessId);
+        if (active) {
+          setHydratedBusinessId(pinnedBusinessId);
+        }
+      }
+      if (!active) return;
+      restoreUserSessionFromCookie({
+        cookieToken,
+        storeToken: token,
+        setToken,
+        getUserInfo,
+        redirectToAuth: () => {
+          window.location.href = `${resolveAuthUrl()}?redirect=pos`;
+        },
+      });
+    };
+
+    void start();
+    return () => {
+      active = false;
+    };
   }, [getUserInfo, setToken, token]);
 
   useEffect(() => {
+    if (!hydratedBusinessId) return;
+    let active = true;
+    if (!locationId) {
+      setLocationHydratedKey(null);
+      void hydratePosLocationStores(hydratedBusinessId, null);
+      return;
+    }
+    const targetKey = `${hydratedBusinessId}:${locationId}`;
+    void hydratePosLocationStores(hydratedBusinessId, locationId).then(() => {
+      if (active) {
+        setLocationHydratedKey(targetKey);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [hydratedBusinessId, locationId]);
+
+  useEffect(() => {
+    if (!hydratedBusinessId) return;
     const name = businessDisplayName(userBusinessProfile);
     if (!name) return;
 
@@ -118,11 +170,12 @@ const AppShell = (): React.JSX.Element => {
       address: businessAddress(userBusinessProfile) ?? '',
       phone: businessContactPhone(userBusinessProfile) ?? '',
     });
-  }, [setBusiness, userBusinessProfile]);
+  }, [hydratedBusinessId, setBusiness, userBusinessProfile]);
 
   const effectiveToken = token ?? getTokenFromCookie();
 
   useEffect(() => {
+    if (!hydratedBusinessId) return;
     if (!effectiveToken) return;
 
     let active = true;
@@ -141,10 +194,19 @@ const AppShell = (): React.JSX.Element => {
     return () => {
       active = false;
     };
-  }, [effectiveToken]);
+  }, [effectiveToken, hydratedBusinessId]);
 
   useEffect(() => {
-    if (!locationId || !terminalId || !isActive || !employee) return;
+    if (!hydratedBusinessId || !businessId) return;
+    const switchedWorkspace = syncBusinessContext(businessId);
+    if (switchedWorkspace) {
+      endSession();
+    }
+  }, [businessId, endSession, hydratedBusinessId, syncBusinessContext]);
+
+  useEffect(() => {
+    if (!hydratedBusinessId || !locationId || !terminalId || !isActive || !employee) return;
+    if (locationHydratedKey !== `${hydratedBusinessId}:${locationId}`) return;
 
     const context = buildCartContext(locationId, terminalId, employee.id);
     if (!context) {
@@ -153,10 +215,10 @@ const AppShell = (): React.JSX.Element => {
     }
 
     setContext(context.branchId, context.terminalId, context.employeeId);
-  }, [employee, endSession, isActive, locationId, setContext, terminalId]);
+  }, [employee, endSession, hydratedBusinessId, isActive, locationHydratedKey, locationId, setContext, terminalId]);
 
   if (settingsError) throw settingsError;
-  if ((token || getTokenFromCookie()) && !settingsReady)
+  if ((token || getTokenFromCookie()) && (!hydratedBusinessId || !settingsReady))
     return (
       <div className="flex min-h-48 items-center justify-center">
         <Spinner />
@@ -168,9 +230,17 @@ const AppShell = (): React.JSX.Element => {
     return (
       <LocationSelect
         onComplete={(locId, termId) => {
-          setTerminalContext(locId, termId);
+          setTerminalContext(locId, termId, businessId ?? hydratedBusinessId);
         }}
       />
+    );
+  }
+
+  if (hydratedBusinessId && locationHydratedKey !== `${hydratedBusinessId}:${locationId}`) {
+    return (
+      <div className="flex min-h-48 items-center justify-center">
+        <Spinner />
+      </div>
     );
   }
 
@@ -185,6 +255,7 @@ const AppShell = (): React.JSX.Element => {
 
 const App = (): React.JSX.Element => (
   <ErrorBoundary onError={reportReactError}>
+    <BusinessMismatchPrompt />
     <AppShell />
   </ErrorBoundary>
 );

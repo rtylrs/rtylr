@@ -149,6 +149,35 @@ func TestAssistantWebSearchSurfacesProviderFailure(t *testing.T) {
 	}
 }
 
+func TestSearXNGSearchWidensAnEmptyRecencyWindowOnce(t *testing.T) {
+	var ranges []string
+	search := SearXNGWebSearch{BaseURL: "https://search.example", Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ranges = append(ranges, r.URL.Query().Get("time_range"))
+		payload := `{"results":[]}`
+		if len(ranges) == 2 {
+			payload = `{"results":[{"title":"T","url":"https://news.example/a","content":"c"}]}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})}}
+	ctx := withWebSearchOptions(context.Background(), WebSearchOptions{Recency: "day"})
+	if _, err := search.Search(ctx, "roads closed this morning"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ranges, ",") != "day,week" {
+		t.Fatalf("time ranges = %v", ranges)
+	}
+
+	ranges = nil
+	ctx = withWebSearchOptions(context.Background(), WebSearchOptions{})
+	search.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ranges = append(ranges, r.URL.Query().Get("time_range"))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[]}`))}, nil
+	})}
+	if _, err := search.Search(ctx, "q"); !errors.Is(err, errNoUsableResults) || len(ranges) != 1 {
+		t.Fatalf("unbounded search retried: err %v, requests %d", err, len(ranges))
+	}
+}
+
 func TestSearXNGUnresponsiveEnginesNamesEachFailure(t *testing.T) {
 	payload := []byte(`{"results":[],"unresponsive_engines":[["bing","timeout"],["qwant news","CAPTCHA"]]}`)
 	if got := searXNGUnresponsiveEngines(payload); got != "bing: timeout, qwant news: CAPTCHA" {

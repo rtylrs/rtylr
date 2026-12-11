@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { rawNavItems, rawMenuSubItems, settingsNavItems, routeKeys } from '../shell/navigation';
+import { rawNavItems, menuNavItems, settingsNavItems, routeKeys } from '../shell/navigation';
+import { CHANNELS, NOTIFICATION_APPS, eventKey } from '../shared/notifications/settings/catalog';
+import { PAUSE_PRESETS, SNOOZE_PRESETS } from '../shared/notifications/when';
+import { SHORTCUTS, VIEWS } from '../features/notifications/views';
+import { KINDS } from '../shared/notifications/present';
 
 /**
  * Keys that are built rather than written, and are therefore invisible to
@@ -43,7 +47,7 @@ const FAMILIES: Record<string, string[]> = {
   // DefaultLayout and Breadcrumbs: t(`common.nav.${key}`)
   nav: [
     ...rawNavItems.map((i) => i.key),
-    ...rawMenuSubItems.map((i) => i.key),
+    ...menuNavItems.map((i) => i.key),
     ...settingsNavItems.map((i) => i.key),
     ...Object.values(routeKeys),
   ]
@@ -62,6 +66,46 @@ const FAMILIES: Record<string, string[]> = {
 
   // Design: t(`design.pages.${key}`)
   designPages: ['about', 'gallery', 'reviews', 'offers'].map((p) => `design.pages.${p}`),
+
+  // PreferenceGrid: one row per catalogue event and one column per channel.
+  notificationEvents: NOTIFICATION_APPS.flatMap((app) => app.events).flatMap((e) => [
+    `notifications.settings.events.${eventKey(e)}.label`,
+    `notifications.settings.events.${eventKey(e)}.description`,
+  ]),
+  notificationChannels: CHANNELS.map((c) => `notifications.settings.channels.${c}`),
+  // NotificationRow: t(`notifications.sentence.${kind}`), with lead and deal
+  // assignments and the no-actor and cleared-date variants.
+  notificationSentences: [
+    ...KINDS,
+    'assignedNoActor',
+    'due_cleared',
+    'lead_assigned',
+    'deal_assigned',
+  ].map((k) => `notifications.sentence.${k}`),
+  notificationApps: NOTIFICATION_APPS.map((a) => `appNames.short.${a.app}`),
+
+  // Notification settings: quiet-hours days, scope tabs and email modes.
+  notificationDays: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].flatMap((d) => [
+    `notifications.settings.days.${d}`,
+    `notifications.settings.days.${d}Short`,
+  ]),
+  notificationScopes: ['me', 'workspace'].map((s) => `notifications.settings.scopes.${s}`),
+  notificationEmailModes: ['instant', 'digest'].map((m) => `notifications.settings.email.${m}`),
+
+  // NotificationRow: t(`notifications.mute.${subjectType}`), with other as fallback.
+  notificationMute: ['task', 'other'].map((k) => `notifications.mute.${k}`),
+
+  // Snooze and pause menus: t(`notifications.time.snooze.${key}`) and pause twin.
+  notificationSnooze: SNOOZE_PRESETS.map((k) => `notifications.time.snooze.${k}`),
+  notificationPause: PAUSE_PRESETS.map((k) => `notifications.time.pause.${k}`),
+
+  // The notifications page: filter tabs, shortcut help, and the empty state
+  // for the two kind filters it offers.
+  notificationFilters: VIEWS.map((v) => `notifications.filters.${v}`),
+  notificationShortcuts: SHORTCUTS.map((s) => `notifications.keys.${s.label}`),
+  notificationEmptyKinds: VIEWS.filter((v) => v === 'mentioned' || v === 'assigned').map(
+    (v) => `notifications.empty.kind.${v}`
+  ),
 };
 
 describe.each(LANGS)('dash dynamic i18n keys resolve in %s', (lang) => {

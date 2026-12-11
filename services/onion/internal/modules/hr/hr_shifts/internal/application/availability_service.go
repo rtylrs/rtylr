@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_shifts/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
@@ -135,6 +137,12 @@ func (s *Service) callerStaffID(ctx context.Context, businessID, callerUserID in
 // callerHasManageSchedules resolves the caller to an employee and checks the
 // permission, reusing the same provider hr_payroll gates on.
 func (s *Service) callerHasManageSchedules(ctx context.Context, businessID, callerUserID int64) (bool, error) {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil &&
+		authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:schedules:manage") {
+		return true, nil
+	}
 	if s.permissions == nil {
 		return false, nil
 	}

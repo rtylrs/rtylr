@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 
@@ -16,6 +17,13 @@ import {
 
 beforeEach(() => {
   mockListSessions.mockReset();
+  useRegisterSessionStore.setState({ status: "unknown", activeSession: null });
+  useCashDrawerStore.setState({
+    sessionId: null,
+    openingFloat: 0,
+    movements: [],
+    opened: false,
+  });
 });
 
 const mockResolveSessionId = async (): Promise<number> => 42;
@@ -106,17 +114,34 @@ describe("resolveOpenSessionId", () => {
     useUserStore.setState({ userId: "7" });
     mockListSessions.mockResolvedValue({
       sessions: [
-        { id: "99", staffId: "8", status: "open" },
-        { id: "42", staffId: "7", status: "open" },
+        { id: "99", staffId: "8", status: "open", openingFloat: 100 },
+        {
+          id: "42",
+          staffId: "7",
+          status: "open",
+          openingFloat: 50,
+          openedAt: "2026-11-26T12:00:00Z",
+        },
       ],
     });
 
     await expect(resolveOpenSessionId()).resolves.toBe(42);
     expect(useRegisterSessionStore.getState().status).toBe("open");
+    expect(useRegisterSessionStore.getState().activeSession).toEqual({
+      id: 42,
+      openingFloat: 50,
+      openedAt: "2026-11-26T12:00:00Z",
+    });
+    expect(useCashDrawerStore.getState().sessionId).toBe(42);
+    expect(useCashDrawerStore.getState().openingFloat).toBe(50);
   });
 
   it("does not fall back to another staff member when no matching session exists", async () => {
     useUserStore.setState({ userId: "7" });
+    useRegisterSessionStore.setState({
+      status: "open",
+      activeSession: { id: 42, openingFloat: 50 },
+    });
     mockListSessions.mockResolvedValue({
       sessions: [{ id: "99", staffId: "8", status: "open" }],
     });
@@ -125,6 +150,7 @@ describe("resolveOpenSessionId", () => {
       NoOpenRegisterSessionError,
     );
     expect(useRegisterSessionStore.getState().status).toBe("none");
+    expect(useRegisterSessionStore.getState().activeSession).toBeNull();
   });
 
   it("leaves the recorded status alone when the list cannot be reached", async () => {

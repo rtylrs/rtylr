@@ -91,6 +91,28 @@ type Rep struct {
 
 // WithRepReader supplies the business's assignable teammates (owner and
 // active members) for the rep pickers.
+// SalesNotice is one thing to tell people about a lead or a deal.
+type SalesNotice = domain.SalesNotice
+
+// SalesNotifier delivers sales notices; an adapter over notifications.
+type SalesNotifier = domain.SalesNotifier
+
+// What a sales notice is about, and what happened.
+const (
+	NoticeLead         = domain.NoticeLead
+	NoticeDeal         = domain.NoticeDeal
+	NoticeAssigned     = domain.NoticeAssigned
+	NoticeStageChanged = domain.NoticeStageChanged
+	NoticeImported     = domain.NoticeImported
+	NoticeCaptured     = domain.NoticeCaptured
+)
+
+// WithNotifier lets assignments and deal moves reach the people they concern.
+func (m *Module) WithNotifier(notifier SalesNotifier) *Module {
+	m.service.SetNotifier(notifier)
+	return m
+}
+
 func (m *Module) WithRepReader(reader func(context.Context, int64) ([]Rep, error)) *Module {
 	m.repository.WithRepReader(func(ctx context.Context, businessID int64) ([]domain.Rep, error) {
 		reps, err := reader(ctx, businessID)
@@ -140,7 +162,8 @@ type ExternalLead struct {
 }
 
 // CaptureLeadIfNew inserts a CRM lead for businessID unless a lead with the
-// same source and email (or company name when email is absent) already exists.
+// same source and email (or company name when email is absent) already exists,
+// and asks the people who hand out leads to take or assign it.
 func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64, in ExternalLead) (bool, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	company := strings.TrimSpace(in.CompanyName)
@@ -168,7 +191,7 @@ func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64
 			}
 		}
 	}
-	_, err := m.service.CreateLead(ctx, businessID, actorID, domain.LeadInput{
+	lead, err := m.service.CreateLead(ctx, businessID, actorID, domain.LeadInput{
 		FirstName:   in.FirstName,
 		LastName:    in.LastName,
 		Email:       email,
@@ -181,5 +204,6 @@ func (m *Module) CaptureLeadIfNew(ctx context.Context, businessID, actorID int64
 	if err != nil {
 		return false, err
 	}
+	m.service.AnnounceCapturedLead(ctx, businessID, lead)
 	return true, nil
 }

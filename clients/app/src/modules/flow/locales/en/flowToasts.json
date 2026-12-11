@@ -68,7 +68,9 @@
     "createFailed": "Failed to create label",
     "deleted": "Label deleted",
     "deleteFailed": "Failed to delete label",
-    "setFailed": "Failed to set task labels"
+    "setFailed": "Failed to set task labels",
+    "updated": "Label updated",
+    "updateFailed": "Failed to update label"
   },
   "notification": {
     "markReadFailed": "Failed to mark notification read",
@@ -201,5 +203,14 @@
     "saved": "Template saved",
     "removed": "Template removed",
     "saveFailed": "Failed to save the template"
+  },
+  "release": {
+    "created": "Released {{version}}",
+    "createFailed": "Could not mark the tasks released",
+    "deleted": "Release undone",
+    "deleteFailed": "Could not undo the release",
+    "changelogSaved": "Changelog saved",
+    "changelogSaveFailed": "Could not save the changelog",
+    "internalFailed": "Could not update the task"
   }
 }

@@ -27,6 +27,9 @@ const api = vi.hoisted(() => ({
   remindTicket: vi.fn(),
   undoReady: vi.fn(),
   collectTicket: vi.fn(),
+  setOrderStatus: vi.fn(),
+  setTicketEta: vi.fn(),
+  setBusyMode: vi.fn(),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
 }));
@@ -112,6 +115,64 @@ describe('pager staff board', () => {
     expect(within(waiting).getByText('Sara')).toBeInTheDocument();
     expect(within(ready).getByText('40')).toBeInTheDocument();
     expect(within(ready).getByText('Customer is on the way')).toBeInTheDocument();
+  });
+
+  it('shows how each phone is followed and flags a ready order nobody answers', async () => {
+    api.listTickets.mockResolvedValue({
+      serverTime,
+      tickets: [
+        {
+          id: '1',
+          label: '41',
+          labelKind: 'number',
+          status: 'waiting',
+          phoneSeenAt: '2026-11-19T10:05:50.000Z',
+        },
+        { id: '2', label: 'Sara', labelKind: 'name', status: 'waiting', pushOn: true },
+        {
+          id: '3',
+          label: '40',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:04:30.000Z',
+        },
+      ],
+    });
+    renderBoard();
+
+    const waiting = await section(/^Waiting\s*2$/);
+    const ready = await section(/^Ready\s*1$/);
+    expect(within(waiting).getByText('Page open')).toBeInTheDocument();
+    expect(within(waiting).getByText('Lock-screen alerts on')).toBeInTheDocument();
+    expect(within(ready).getByText('Phone not reachable')).toBeInTheDocument();
+    expect(within(ready).getByText('Not answering. Call out 40')).toBeInTheDocument();
+  });
+
+  it('does not flag a ready order that was answered or rang a moment ago', async () => {
+    api.listTickets.mockResolvedValue({
+      serverTime,
+      tickets: [
+        {
+          id: '3',
+          label: '40',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:05:30.000Z',
+        },
+        {
+          id: '4',
+          label: '39',
+          labelKind: 'number',
+          status: 'ready',
+          readyAt: '2026-11-19T10:00:00.000Z',
+          acknowledgedAt: '2026-11-19T10:00:10.000Z',
+        },
+      ],
+    });
+    renderBoard();
+
+    await section(/^Ready\s*2$/);
+    expect(screen.queryByText(/Not answering/)).not.toBeInTheDocument();
   });
 
   it('shows a phone that scans within one poll', async () => {
@@ -395,6 +456,389 @@ describe('pager staff board', () => {
     await waitFor(() => expect(numbers).toBeEnabled());
     fireEvent.click(numbers);
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ customerNumbers: true }));
+  });
+
+  describe('menu and counter orders', () => {
+    const orders = [
+      { id: '1', label: '41', labelKind: 'number', status: 'waiting' },
+      {
+        id: '11',
+        label: '53',
+        labelKind: 'number',
+        status: 'waiting',
+        orderId: '9053',
+        orderStatus: 'confirmed',
+        source: 'counter',
+      },
+      {
+        id: '12',
+        label: '54',
+        labelKind: 'number',
+        status: 'waiting',
+        orderId: '9054',
+        orderStatus: 'preparing',
+        source: 'menu',
+        expectedReadyAt: '2026-11-19T10:16:00.000Z',
+      },
+      {
+        id: '10',
+        label: '52',
+        labelKind: 'number',
+        status: 'waiting',
+        orderId: '9052',
+        orderStatus: 'pending',
+        source: 'menu',
+      },
+      {
+        id: '13',
+        label: '55',
+        labelKind: 'number',
+        status: 'ready',
+        orderId: '9055',
+        orderStatus: 'ready',
+        source: 'menu',
+      },
+    ];
+
+    beforeEach(() => {
+      api.listTickets.mockResolvedValue({ tickets: orders, serverTime, canManageOrders: true });
+    });
+
+    it('labels each order with its step and source, and puts the one to accept first', async () => {
+      renderBoard();
+
+      const waiting = await section(/^Waiting\s*4$/);
+      const tiles = within(waiting).getAllByRole('listitem');
+      expect(tiles[0]).toHaveTextContent('52');
+      expect(within(tiles[0]).getByText('New order')).toBeInTheDocument();
+      expect(within(tiles[0]).getByText('Menu')).toBeInTheDocument();
+      const counter = tiles.find((tile) => within(tile).queryByText('53'));
+      expect(within(counter as HTMLElement).getByText('Accepted')).toBeInTheDocument();
+      expect(within(counter as HTMLElement).getByText('Counter')).toBeInTheDocument();
+      expect(within(waiting).getByText('Preparing')).toBeInTheDocument();
+      // A walk-in phone keeps its plain card.
+      const walkIn = tiles.find((tile) => within(tile).queryByText('41')) as HTMLElement;
+      expect(within(walkIn).queryByText(/^(Menu|Counter)$/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '1 new order to accept' })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['Accept: 52', '10', 'confirmed'],
+      ['Start preparing: 53', '11', 'preparing'],
+      ['Ready: 54', '12', 'ready'],
+      ['Collected: 55', '13', 'served'],
+      ['Undo: 55', '13', 'preparing'],
+    ] as const)('"%s" moves the POS order to %s', async (name, id, status) => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name }));
+
+      await waitFor(() => expect(api.setOrderStatus).toHaveBeenCalledWith({ id, status }));
+      await waitFor(() => expect(api.listTickets).toHaveBeenCalledTimes(2));
+      expect(api.markReady).not.toHaveBeenCalled();
+      expect(api.collectTicket).not.toHaveBeenCalled();
+    });
+
+    it('calls a ready order again', async () => {
+      renderBoard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Call again: 55' }));
+      await waitFor(() => expect(api.remindTicket).toHaveBeenCalledWith({ id: '13' }));
+    });
+
+    it('rejects a new order with the reason the customer is shown', async () => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject: 52' }));
+      const reason = screen.getByLabelText('Reason shown to the customer');
+      expect(reason).toHaveFocus();
+      fireEvent.change(reason, { target: { value: '  Sold out ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Reject order: 52' }));
+
+      await waitFor(() =>
+        expect(api.setOrderStatus).toHaveBeenCalledWith({
+          id: '10',
+          status: 'cancelled',
+          reason: 'Sold out',
+        })
+      );
+    });
+
+    it('cancels an accepted order without a reason, or keeps it', async () => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel: 53' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep order' }));
+      expect(screen.queryByLabelText('Reason shown to the customer')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel: 53' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel order: 53' }));
+      await waitFor(() =>
+        expect(api.setOrderStatus).toHaveBeenCalledWith({ id: '11', status: 'cancelled' })
+      );
+      expect(api.setOrderStatus.mock.calls[0]?.[0]).not.toHaveProperty('reason', '');
+    });
+
+    it('shows orders read-only to staff who cannot manage orders', async () => {
+      api.listTickets.mockResolvedValue({ tickets: orders, serverTime, canManageOrders: false });
+      renderBoard();
+
+      const waiting = await section(/^Waiting\s*4$/);
+      expect(within(waiting).getByText('New order')).toBeInTheDocument();
+      expect(
+        within(waiting).getAllByText('Only staff who can manage orders can change this order.')
+      ).toHaveLength(3);
+      for (const name of ['Accept: 52', 'Reject: 52', 'Ready: 54', 'Collected: 55']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
+      expect(
+        screen.queryByRole('button', { name: 'Change ready time: 54' })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Call again: 55' })).not.toBeInTheDocument();
+      // Walk-in phones are still theirs to run.
+      expect(screen.getByRole('button', { name: 'Ready: 41' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Change ready time: 41' })).toBeEnabled();
+    });
+
+    it('explains an order change the POS refused or the member may not make', async () => {
+      api.setOrderStatus.mockRejectedValueOnce({ statusCode: 409, code: 'order_status_refused' });
+      api.setOrderStatus.mockRejectedValueOnce({ statusCode: 403 });
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Accept: 52' }));
+      expect(
+        await screen.findByText("The POS didn't accept this change. Check the order in the POS.")
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Accept: 52' }));
+      expect(
+        await screen.findByText('Only staff who can manage orders can change orders.')
+      ).toBeInTheDocument();
+    });
+
+    it('gives a preparing order a new ready time', async () => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Change ready time: 54' }));
+      const times = screen.getByRole('group', { name: 'New ready time for 54' });
+      fireEvent.click(within(times).getByRole('button', { name: '5 min sooner' }));
+      await waitFor(() => expect(api.setTicketEta).toHaveBeenCalledWith({ id: '12', minutes: 5 }));
+      // A pending order is estimated again once accepted, so it has no time button.
+      expect(
+        screen.queryByRole('button', { name: 'Change ready time: 52' })
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('ready time', () => {
+    beforeEach(() => {
+      api.listTickets.mockResolvedValue({
+        serverTime,
+        tickets: [
+          {
+            id: '1',
+            label: '41',
+            labelKind: 'number',
+            status: 'waiting',
+            expectedReadyAt: '2026-11-19T10:09:00.000Z',
+          },
+          { id: '2', label: 'Sara', labelKind: 'name', status: 'waiting' },
+        ],
+      });
+    });
+
+    it.each([
+      ['5 min later', 8],
+      ['15 min later', 18],
+      ['5 min sooner', 1],
+    ])('"%s" on a walk-in order due in 3 min asks for %s min', async (name, minutes) => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Change ready time: 41' }));
+      fireEvent.click(screen.getByRole('button', { name }));
+
+      await waitFor(() => expect(api.setTicketEta).toHaveBeenCalledWith({ id: '1', minutes }));
+      await waitFor(() =>
+        expect(screen.queryByRole('group', { name: /New ready time/ })).not.toBeInTheDocument()
+      );
+    });
+
+    it('takes a typed time, and cannot move up an order with no estimate', async () => {
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Change ready time: Sara' }));
+      const times = screen.getByRole('group', { name: 'New ready time for Sara' });
+      expect(within(times).getByRole('button', { name: '5 min sooner' })).toBeDisabled();
+      const set = within(times).getByRole('button', { name: 'Set' });
+      const typed = within(times).getByLabelText('Minutes from now');
+      fireEvent.change(typed, { target: { value: '121' } });
+      expect(set).toBeDisabled();
+      fireEvent.change(typed, { target: { value: '25' } });
+      fireEvent.click(set);
+
+      await waitFor(() => expect(api.setTicketEta).toHaveBeenCalledWith({ id: '2', minutes: 25 }));
+    });
+  });
+
+  describe('Busy Mode', () => {
+    it('shows how long it has left and turns it off', async () => {
+      api.listTickets.mockResolvedValue({
+        tickets,
+        serverTime,
+        busyExtraMinutes: 15,
+        busyUntil: '2026-11-19T10:28:30.000Z',
+      });
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 0, busyUntil: '' });
+      renderBoard();
+
+      expect(await screen.findByText('Busy Mode: new orders get +15 min')).toBeInTheDocument();
+      expect(screen.getByText('23 min left')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+      await waitFor(() =>
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 0, forMinutes: undefined })
+      );
+      await waitFor(() => expect(api.listTickets).toHaveBeenCalledTimes(2));
+      expect(api.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('turns on with the extra minutes and how long it lasts', async () => {
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 20, busyUntil: '' });
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Busy mode' }));
+      const extra = screen.getByRole('group', { name: 'Add to new orders' });
+      fireEvent.click(within(extra).getByRole('button', { name: '+20 min' }));
+      const lasts = screen.getByRole('group', { name: 'For' });
+      fireEvent.click(within(lasts).getByRole('button', { name: '60 min' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+      await waitFor(() =>
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 20, forMinutes: 60 })
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+      );
+    });
+
+    it('shows the banner to a member who cannot change it, without the controls', async () => {
+      useUserStore.setState({
+        user: { businessSlug: 'acme', effectiveAccess: createEffectiveAccess('insights') },
+      });
+      api.listTickets.mockResolvedValue({
+        tickets,
+        serverTime,
+        busyExtraMinutes: 10,
+        busyUntil: '2026-11-19T10:20:00.000Z',
+      });
+      renderBoard();
+
+      expect(await screen.findByText('Busy Mode: new orders get +10 min')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Busy mode' })).not.toBeInTheDocument();
+    });
+
+    it('lets a member who runs orders switch it without being an admin', async () => {
+      useUserStore.setState({
+        user: { businessSlug: 'acme', effectiveAccess: createEffectiveAccess('insights') },
+      });
+      api.listTickets.mockResolvedValue({
+        tickets,
+        serverTime,
+        canManageOrders: true,
+        busyExtraMinutes: 10,
+        busyUntil: '2026-11-19T10:20:00.000Z',
+      });
+      api.setBusyMode.mockResolvedValue({ busyExtraMinutes: 0, busyUntil: '' });
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+      await waitFor(() =>
+        expect(api.setBusyMode).toHaveBeenCalledWith({ extraMinutes: 0, forMinutes: undefined })
+      );
+      expect(screen.getByRole('button', { name: 'Busy mode' })).toBeInTheDocument();
+    });
+  });
+
+  describe('order settings', () => {
+    const saved = {
+      enabled: true,
+      labelMode: 'either',
+      menuOrders: true,
+      menuOrderTypes: ['pickup'],
+      counterOrders: false,
+      ordersPer15min: 0,
+    };
+
+    beforeEach(() => {
+      api.getSettings.mockResolvedValue(saved);
+      // As the server: the list goes up comma separated and comes back as a list.
+      api.updateSettings.mockImplementation(
+        async ({ menuOrderTypes, ...patch }: { menuOrderTypes?: string }) => ({
+          ...saved,
+          ...patch,
+          ...(menuOrderTypes === undefined
+            ? {}
+            : { menuOrderTypes: menuOrderTypes.split(',').filter(Boolean) }),
+        })
+      );
+    });
+
+    it('saves each order setting with only what changed', async () => {
+      renderBoard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+
+      const dineIn = await screen.findByRole('checkbox', { name: 'Dine-in' });
+      await waitFor(() => expect(dineIn).toBeEnabled());
+      fireEvent.click(dineIn);
+      await waitFor(() =>
+        expect(api.updateSettings).toHaveBeenCalledWith({ menuOrderTypes: 'pickup,dine_in' })
+      );
+
+      const counter = screen.getByRole('switch', { name: 'Counter order QR' });
+      await waitFor(() => expect(counter).toBeEnabled());
+      fireEvent.click(counter);
+      await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ counterOrders: true }));
+
+      const capacity = screen.getByRole('combobox', { name: 'Kitchen capacity' });
+      await waitFor(() => expect(capacity).toBeEnabled());
+      expect(capacity).toHaveTextContent('Off');
+      fireEvent.click(capacity);
+      fireEvent.click(screen.getByRole('option', { name: '8 orders per 15 min' }));
+      await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ ordersPer15min: 8 }));
+
+      const menu = screen.getByRole('switch', { name: 'Menu orders ring here' });
+      await waitFor(() => expect(menu).toBeEnabled());
+      fireEvent.click(menu);
+      await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ menuOrders: false }));
+    });
+
+    it('sends an empty list when the last menu order type is unticked', async () => {
+      renderBoard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+
+      const pickup = await screen.findByRole('checkbox', { name: 'Pickup' });
+      await waitFor(() => expect(pickup).toBeEnabled());
+      expect(pickup).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Self-service' })).not.toBeChecked();
+      fireEvent.click(pickup);
+
+      await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ menuOrderTypes: '' }));
+    });
+
+    it('locks the order settings for a member who is not an admin', async () => {
+      useUserStore.setState({
+        user: { businessSlug: 'acme', effectiveAccess: createEffectiveAccess('insights') },
+      });
+      renderBoard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+
+      const menu = await screen.findByRole('switch', { name: 'Menu orders ring here' });
+      await waitFor(() => expect(menu).toBeChecked());
+      expect(menu).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: 'Pickup' })).toBeDisabled();
+      expect(screen.getByRole('switch', { name: 'Counter order QR' })).toBeDisabled();
+      expect(screen.getByLabelText('Kitchen capacity')).toBeDisabled();
+    });
   });
 
   it("saves the venue's ringtone", async () => {

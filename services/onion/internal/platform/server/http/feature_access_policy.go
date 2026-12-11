@@ -130,7 +130,12 @@ func hubFeaturePermission(method, path string) (string, bool) {
 
 func financeFeaturePermission(method, path string) (string, bool) {
 	switch {
-	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"), strings.HasPrefix(path, "/finance/bill"):
+	case strings.HasPrefix(path, "/finance/bill"):
+		if method == http.MethodGet {
+			return "finance:bills:view", true
+		}
+		return "finance:bills:manage", true
+	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"):
 		if method == http.MethodGet {
 			return "finance:accounts:view", true
 		}
@@ -329,6 +334,10 @@ func isHRPolicyExemptPath(method, path string) bool {
 	}
 	if method == http.MethodGet &&
 		(path == "/hr/payroll/my-runs" || strings.HasPrefix(path, "/hr/payroll/my-runs/")) {
+		return true
+	}
+	// The handler takes the employee from the session and accepts only a week.
+	if method == http.MethodGet && path == "/hr/shifts/my-schedule" {
 		return true
 	}
 	// Invite acceptance and verification are self-scoped: both handlers take the

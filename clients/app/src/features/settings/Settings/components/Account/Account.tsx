@@ -2,7 +2,7 @@ import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
-import { signOut } from '@voxire/auth';
+import { signOutPortal } from '../../../../../shared/services/workspaceSession';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import type { LoginEntry as ApiLoginEntry } from '@voxire/voxie/hub/security/v1/types';
 import { toast } from 'sonner';
@@ -264,7 +264,7 @@ const Account: React.FC = () => {
 
   const invalidateSessions = useMutation({
     mutationFn: () => securityClient.invalidateSessions({}),
-    onSuccess: () => signOut('dash'),
+    onSuccess: () => void signOutPortal('dash'),
     onError: () => toast.error(t('settings.accountPage.invalidateFailed')),
   });
 

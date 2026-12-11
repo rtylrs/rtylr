@@ -229,8 +229,18 @@ func WriteOneKitError(ctx context.Context, w http.ResponseWriter, err error) {
 		logger.Ctx(ctx).Error("Unhandled internal error", logger.Error(err))
 	}
 
+	body := map[string]any{"message": message}
+	var detailed interface{ PublicDetails() map[string]any }
+	if stdErrors.As(err, &detailed) {
+		for k, v := range detailed.PublicDetails() {
+			if k != "" && k != "message" {
+				body[k] = v
+			}
+		}
+	}
+
 	w.WriteHeader(statusCode)
-	if encodeErr := json.NewEncoder(w).Encode(map[string]string{"message": message}); encodeErr != nil {
+	if encodeErr := json.NewEncoder(w).Encode(body); encodeErr != nil {
 		logger.Ctx(ctx).Error("Failed to write error response", logger.Error(encodeErr))
 	}
 }

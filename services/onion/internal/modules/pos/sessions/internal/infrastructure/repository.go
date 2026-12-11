@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -15,6 +16,7 @@ import (
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -22,6 +24,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -94,6 +97,15 @@ func (r *Repository) Get(ctx context.Context, businessID, id int64) (*domain.Ses
 }
 
 func (r *Repository) Open(ctx context.Context, input domain.OpenSessionInput) (int64, error) {
+	if input.LocationID != nil && *input.LocationID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, *input.LocationID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
 	var staffID int64
 	if input.StaffID != nil {
 		staffID = *input.StaffID

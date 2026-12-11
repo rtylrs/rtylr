@@ -1,7 +1,32 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { resolveTenantBusinessId } from '@voxire/api';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { useTerminalContextStore } from './terminalContextStore';
+import { useRegisterSessionStore } from './registerSessionStore';
+import { useEmployeeSessionStore } from './employeeSessionStore';
+import { useUserStore } from './userStore';
 import type { OfflineQueuedOrder, OfflineTender } from '../types/pos';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
+
+function resolveCurrentBusinessId(): string | null {
+  return resolveTenantBusinessId();
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  const num = typeof value === 'string' ? Number(value.trim()) : Number(value);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function nonEmptyStringOrNull(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.floor(value));
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
 
 /**
  * What checkout already knows about the sale when it hands it to the queue.
@@ -12,6 +37,10 @@ import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 export interface OfflineQueueEntryMeta {
   tender: OfflineTender;
   idempotencyKey: string;
+  businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
 }
 
 interface OfflineQueueState {
@@ -51,8 +80,26 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
       queue: [],
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       enqueue: (order, meta) => {
+        const locationId =
+          meta?.locationId ??
+          positiveIntOrNull(order.locationId) ??
+          useTerminalContextStore.getState().locationId;
+        const sessionId =
+          meta?.sessionId ??
+          positiveIntOrNull(order.sessionId) ??
+          useRegisterSessionStore.getState().activeSession?.id ??
+          null;
+        const userId =
+          meta?.userId ??
+          nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
+          nonEmptyStringOrNull(useUserStore.getState().userId);
+
         const queued: OfflineQueuedOrder = {
           id: 'oq_' + Math.random().toString(36).slice(2, 10),
+          businessId: meta?.businessId ?? resolveCurrentBusinessId(),
+          locationId,
+          sessionId,
+          userId,
           order,
           queuedAt: new Date().toISOString(),
           retries: 0,
@@ -97,7 +144,12 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
         })),
       clear: () => set({ queue: [] }),
     }),
-    { name: 'pos-offline-queue' }
+    {
+      name: 'pos-offline-queue',
+      storage: posBusinessStorage,
+      skipHydration: true,
+      partialize: (state) => ({ queue: state.queue }),
+    }
   )
 );
 
@@ -112,7 +164,12 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     useOfflineQueueStore.getState().setOnline(true);
-    const pending = useOfflineQueueStore.getState().queue.filter((q) => q.status === 'pending');
+    const activeBusinessId = resolveCurrentBusinessId();
+    const pending = useOfflineQueueStore
+      .getState()
+      .queue.filter(
+        (q) => q.status === 'pending' && activeBusinessId !== null && q.businessId === activeBusinessId
+      );
     if (pending.length > 0) {
       window.dispatchEvent(
         new CustomEvent<{ count: number }>('rtylr-offline-queue-reconnected', {

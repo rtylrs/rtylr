@@ -28,7 +28,7 @@ import {
   NEAR_WHITE,
 } from '@voxire/utils';
 import { useThemeStore } from '../shared/stores/themeStore';
-import { PanelLeft, Search, Bell, Webhook, Plus, X } from 'lucide-react';
+import { PanelLeft, Search, Bell, BellOff, Webhook, Plus, X } from 'lucide-react';
 import { AutomationsIcon } from '@voxire/ui';
 import {
   CaretHostProvider,
@@ -42,9 +42,14 @@ import {
 } from '@voxire/caret';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUserStore } from '../shared/stores/userStore';
+import { useSyncNotificationLanguage } from '../shared/hooks/useSyncNotificationLanguage';
+import { useLiveNotifications, useTitleCount } from '../shared/notifications/live';
 import { useCommandPalette } from '../shared/stores/commandPaletteStore';
 import { useNotifications } from '../shared/hooks/queries/useNotifications';
-import { useAddons, isAddonEnabled } from '../shared/hooks/queries/useAddons';
+import { BellPanel } from '../shared/notifications/BellPanel';
+import { usePaused } from '../shared/notifications/PauseControl';
+import { useReaderZone } from '../shared/notifications/timeOptions';
+import { shortWhen } from '../shared/notifications/when';
 import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
 import { useOnboardingTour } from '../shared/hooks/useOnboardingTour';
 import CommandPalette from './command-palette/CommandPalette';
@@ -62,7 +67,7 @@ import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { PortalHeaderActionsProvider } from './PortalHeaderActions';
 import { SidebarCollapseProvider } from './SidebarCollapseContext';
-import { rawNavItems, rawMenuSubItems, PortalNavLink, routeKeys } from './navigation';
+import { rawNavItems, menuNavItems, PortalNavLink, routeKeys } from './navigation';
 import { arrangeItems, portalLayoutKey, usePortalLayout } from './portalLayout';
 import { RAIL_BOTTOM, RAIL_ICONS, railItems, type RailItem } from './railItems';
 import { spotlightControl } from './spotlight';
@@ -175,9 +180,16 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   const [caretMounted, setCaretMounted] = useState(caretOpen);
   const caretWidth = useCaretSettingsStore((state) => state.panelWidth);
   const { data: notifications = [] } = useNotifications();
-  const { data: addons = [] } = useAddons();
   const portalLayout = usePortalLayout(user?.id);
+  useSyncNotificationLanguage(user?.id ? String(user.id) : undefined, i18n.language);
+  useLiveNotifications(user?.id ? String(user.id) : undefined);
   const unreadCount = notifications.filter((notification) => !notification.read).length;
+  useTitleCount(unreadCount);
+  const pausedUntil = usePaused();
+  const readerZone = useReaderZone();
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const closeBell = useCallback(() => setBellOpen(false), []);
   const isInsights = pathname === '/insights' || pathname.startsWith('/insights/');
   const isAutomations = pathname === '/automations' || pathname.startsWith('/automations/');
   const isCaret = pathname === '/caret';
@@ -188,6 +200,15 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   const isErp = pathname === '/erp' || pathname.startsWith('/erp/');
   const isCrm = pathname === '/crm' || pathname.startsWith('/crm/');
   const isFlow = pathname === '/flow' || pathname.startsWith('/flow/');
+  const isMenuApp =
+    pathname === '/menus' ||
+    pathname.startsWith('/menus/') ||
+    pathname === '/menu' ||
+    pathname === '/create-item' ||
+    pathname === '/create-banner' ||
+    pathname === '/design' ||
+    pathname === '/qr-codes' ||
+    pathname.startsWith('/qr-codes/');
   const insightsPage = insightsNavItems.find((item) => item.path === pathname);
   const pageKey =
     routeKeys[pathname] ||
@@ -258,14 +279,12 @@ export default function PortalShell({ children }: { children: ReactNode }) {
               ? [...erpNavItems]
               : isCrm
                 ? [...crmSidebarItems]
-                : arrangeItems(
-                    [...rawNavItems, ...(isAddonEnabled(addons, 'menu') ? rawMenuSubItems : [])]
-                      .sort(
-                        (a, b) => Number(a.key === 'extensions') - Number(b.key === 'extensions')
-                      )
-                      .map((item) => ({ ...item, id: item.key ?? item.path })),
-                    portalLayout?.workspace
-                  ).top
+                : isMenuApp
+                  ? [...menuNavItems]
+                  : arrangeItems(
+                      rawNavItems.map((item) => ({ ...item, id: item.key ?? item.path })),
+                      portalLayout?.workspace
+                    ).top
   ).filter((item) => canAccessPortalPath(user, item.path));
   const apps = useMemo(
     () =>
@@ -345,19 +364,40 @@ export default function PortalShell({ children }: { children: ReactNode }) {
       >
         <Search size={18} />
       </button>
-      <Link
-        to="/notifications"
+      <button
+        type="button"
+        ref={bellRef}
         className="portal-icon-button"
         aria-label={
           unreadCount
             ? t('common.nav.notificationsUnread', { count: unreadCount })
             : t('common.nav.notifications')
         }
-        title={t('common.nav.notifications')}
+        aria-haspopup="dialog"
+        aria-expanded={bellOpen}
+        title={
+          pausedUntil
+            ? t('notifications.pause.bellTitle', {
+                time: shortWhen(pausedUntil, readerZone, i18n.language),
+              })
+            : t('common.nav.notifications')
+        }
+        onClick={() => setBellOpen((value) => !value)}
       >
-        <Bell size={18} />
-        {unreadCount > 0 && <span className="portal-notification-dot" />}
-      </Link>
+        {pausedUntil ? <BellOff size={18} /> : <Bell size={18} />}
+        {unreadCount > 0 && (
+          <span className="portal-notification-count" aria-hidden="true">
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
+      </button>
+      <BellPanel
+        open={bellOpen}
+        onClose={closeBell}
+        anchorRef={bellRef}
+        fullScreen={isMobile}
+        unreadCount={unreadCount}
+      />
     </div>
   );
   const isHomeApp =
@@ -369,7 +409,8 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     !isErp &&
     !isFinance &&
     !isHr &&
-    !isRecruit;
+    !isRecruit &&
+    !isMenuApp;
   const activeRail = isInsights
     ? 'insights'
     : isFlow
@@ -382,13 +423,15 @@ export default function PortalShell({ children }: { children: ReactNode }) {
             ? 'finance'
             : isHr
               ? 'hr'
-              : isAutomations
-                ? 'automations'
-                : isCaret
-                  ? 'caret'
-                  : isHomeApp
-                    ? 'home'
-                    : '';
+              : isMenuApp
+                ? 'menu'
+                : isAutomations
+                  ? 'automations'
+                  : isCaret
+                    ? 'caret'
+                    : isHomeApp
+                      ? 'home'
+                      : '';
   const railEntries: RailEntry[] = railItems(user, t).map((item) => ({
     ...item,
     active: item.id === 'settings' ? settingsOpen : item.id === activeRail,
@@ -520,9 +563,11 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                     ? t('appNames.short.erp')
                     : isCrm
                       ? t('appNames.short.crm')
-                      : isInsights
-                        ? t('appNames.short.insights')
-                        : t('common.portal.workspace')}
+                      : isMenuApp
+                        ? t('appNames.short.menu')
+                        : isInsights
+                          ? t('appNames.short.insights')
+                          : t('common.portal.workspace')}
         </p>
         {nav.map((item, index) => {
           const group = 'group' in item ? item.group : undefined;

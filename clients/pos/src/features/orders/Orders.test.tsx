@@ -1,7 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
 
 const listOrdersMock = vi.hoisted(() => vi.fn());
 const getOrderDetailMock = vi.hoisted(() => vi.fn());
@@ -39,7 +40,63 @@ vi.mock('../../shared/hooks/useCapabilities', () => ({
 
 import OrdersScreen from './index';
 
-describe('POS OrdersScreen online menu integration', () => {
+const PAST_QUERY = 'served,paid,cancelled,voided,refunded';
+
+/** Answers listOrders like onion: status may be a comma list, results are paged. */
+function stubOrders(orders: Order[]) {
+  listOrdersMock.mockImplementation(async (req: ListOrdersRequest) => {
+    const statuses = String(req.status ?? '')
+      .split(',')
+      .filter(Boolean);
+    const matched = orders.filter((o) => statuses.length === 0 || statuses.includes(String(o.status)));
+    const page = req.page ?? 1;
+    const pageSize = req.pageSize ?? 50;
+    const start = (page - 1) * pageSize;
+    return {
+      orders: matched.slice(start, start + pageSize),
+      total: matched.length,
+      hasMore: start + pageSize < matched.length,
+    };
+  });
+}
+
+function order(id: string, status: string, createdAt: string, extra: Partial<Order> = {}): Order {
+  return {
+    id,
+    sessionId: '4',
+    orderNumber: `ORD-20261202-${id.padStart(4, '0')}`,
+    status,
+    total: 5,
+    createdAt,
+    items: [{ id: `${id}-1`, name: 'Flat White', quantity: 1 }],
+    ...extra,
+  };
+}
+
+function renderOrders(path = '/orders') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <OrdersScreen />
+    </MemoryRouter>
+  );
+}
+
+/** Card titles ("#4") in the order the list shows them. */
+function visibleShortNumbers(): string[] {
+  return within(screen.getByRole('tabpanel'))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent?.match(/^#\d+/)?.[0] ?? '');
+}
+
+/** The status chips are the toggle buttons. */
+function chipNames(): string[] {
+  return screen
+    .getAllByRole('button')
+    .filter((b) => b.hasAttribute('aria-pressed'))
+    .map((b) => b.textContent ?? '');
+}
+
+describe('POS OrdersScreen', () => {
   beforeEach(() => {
     listOrdersMock.mockReset();
     getOrderDetailMock.mockReset();
@@ -53,45 +110,160 @@ describe('POS OrdersScreen online menu integration', () => {
     cleanup();
   });
 
-  it('shows incoming online menu orders by default without requiring an open shift session and confirms to kitchen', async () => {
-    resolveOpenSessionIdMock.mockRejectedValue(new Error('No open register session'));
-    listOrdersMock.mockResolvedValue({
-      orders: [
-        {
-          id: '4',
-          sessionId: '0',
-          orderNumber: 'ORD-20261126-0002',
-          status: 'pending',
-          customerName: 'Anonymous Client Test',
-          total: 5.5,
-          createdAt: '2026-11-26T22:11:06Z',
-          items: [{ id: '1', name: 'Iced Matcha Latte', quantity: 1 }],
-        },
-        {
-          id: '5',
-          sessionId: '4',
-          orderNumber: 'ORD-20261126-0003',
-          status: 'paid',
-          total: 4.5,
-          createdAt: '2026-11-26T22:12:00Z',
-          items: [{ id: '2', name: 'Signature Espresso', quantity: 1 }],
-        },
-      ],
-      total: 2,
-      hasMore: false,
-    });
+  it('opens on Active, keeps finished orders out of it and counts both views like the sidebar', async () => {
+    stubOrders([
+      order('1', 'served', '2026-12-02T08:00:00Z'),
+      order('2', 'cancelled', '2026-12-02T08:10:00Z'),
+      order('3', 'preparing', '2026-12-02T08:20:00Z'),
+      order('4', 'pending', '2026-12-02T08:30:00Z'),
+      order('5', 'paid', '2026-12-02T08:40:00Z'),
+      order('6', 'held', '2026-12-02T08:50:00Z'),
+    ]);
+
+    renderOrders();
+
+    const activeTab = await screen.findByRole('tab', { name: 'Active 2' });
+    expect(activeTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Past 3' }).getAttribute('aria-selected')).toBe('false');
+    await waitFor(() => expect(visibleShortNumbers()).toEqual(['#4', '#3']));
+
+    // Active asks per status, exactly as the sidebar badge counts; held is in neither view.
+    for (const status of ['pending', 'confirmed', 'preparing', 'ready']) {
+      expect(listOrdersMock).toHaveBeenCalledWith(expect.objectContaining({ status, page: 1 }));
+    }
+    expect(listOrdersMock).toHaveBeenCalledWith(
+      expect.objectContaining({ status: PAST_QUERY, page: 1, pageSize: 1 })
+    );
+    expect(screen.queryByText('#6')).toBeNull();
+  });
+
+  it('puts pending orders on top of Active, then the oldest first', async () => {
+    stubOrders([
+      order('7', 'ready', '2026-12-02T10:30:00Z'),
+      order('8', 'pending', '2026-12-02T10:20:00Z'),
+      order('2', 'confirmed', '2026-12-02T09:00:00Z'),
+      order('1', 'pending', '2026-12-01T18:00:00Z'),
+    ]);
+
+    renderOrders();
+
+    await waitFor(() => expect(visibleShortNumbers()).toEqual(['#1', '#8', '#2', '#7']));
+  });
+
+  it('shows only the chips of the selected view and pages Past newest first from the server', async () => {
+    stubOrders([
+      order('1', 'pending', '2026-12-02T08:00:00Z'),
+      order('2', 'paid', '2026-12-02T08:10:00Z'),
+      order('3', 'voided', '2026-12-02T08:20:00Z'),
+    ]);
+
+    renderOrders();
+
+    await screen.findByRole('tab', { name: 'Active 1' });
+    expect(chipNames()).toEqual(['All', 'Pending', 'Confirmed', 'Preparing', 'Ready']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Past 2' }));
+
+    await waitFor(() =>
+      expect(listOrdersMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: PAST_QUERY, page: 1, pageSize: 25 })
+      )
+    );
+    expect(screen.getByRole('tab', { name: 'Past 2' }).getAttribute('aria-selected')).toBe('true');
+    expect(chipNames()).toEqual(['All', 'Served', 'Paid', 'Cancelled', 'Voided', 'Refunded']);
+    await waitFor(() => expect(visibleShortNumbers()).toEqual(['#2', '#3']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    await waitFor(() =>
+      expect(listOrdersMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'paid', page: 1, pageSize: 25 })
+      )
+    );
+    await waitFor(() => expect(visibleShortNumbers()).toEqual(['#2']));
+  });
+
+  it('switches views with the arrow keys and moves focus with the selection', async () => {
+    stubOrders([order('1', 'pending', '2026-12-02T08:00:00Z')]);
+
+    renderOrders();
+
+    const activeTab = await screen.findByRole('tab', { name: /^Active/ });
+    expect(activeTab.tabIndex).toBe(0);
+    activeTab.focus();
+    fireEvent.keyDown(activeTab, { key: 'ArrowRight' });
+
+    const pastTab = screen.getByRole('tab', { name: /^Past/ });
+    expect(pastTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(pastTab);
+    expect(activeTab.tabIndex).toBe(-1);
+
+    fireEvent.keyDown(pastTab, { key: 'Home' });
+    expect(activeTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(activeTab.id);
+  });
+
+  it('titles a card with the short number and keeps the full number beside it', async () => {
+    stubOrders([order('4', 'pending', '2026-12-02T08:00:00Z')]);
+
+    renderOrders();
+
+    expect(await screen.findByText('#4')).toBeTruthy();
+    expect(screen.getByText('ORD-20261202-0004')).toBeTruthy();
+    expect(screen.queryByText('#ORD-20261202-0004')).toBeNull();
+  });
+
+  it('sends the short or the full number as the search to every view', async () => {
+    stubOrders([order('4', 'pending', '2026-12-02T08:00:00Z')]);
+
+    renderOrders();
+    await screen.findByText('#4');
+
+    for (const term of ['#4', 'ORD-20261202-0004']) {
+      listOrdersMock.mockClear();
+      fireEvent.change(screen.getByPlaceholderText(/Search by order number/), { target: { value: term } });
+
+      await waitFor(() => {
+        for (const status of ['pending', 'confirmed', 'preparing', 'ready', PAST_QUERY]) {
+          expect(listOrdersMock).toHaveBeenCalledWith(expect.objectContaining({ status, search: term }));
+        }
+      });
+      expect(await screen.findByText('#4')).toBeTruthy();
+    }
+  });
+
+  it('moves a served order from Active to Past and updates both counts', async () => {
+    stubOrders([order('5', 'ready', '2026-12-02T08:00:00Z'), order('6', 'paid', '2026-12-02T07:00:00Z')]);
     updateOrderStatusMock.mockResolvedValue({ message: 'Order status updated' });
 
-    render(
-      <MemoryRouter>
-        <OrdersScreen />
-      </MemoryRouter>
+    renderOrders();
+
+    await screen.findByRole('tab', { name: 'Active 1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Served' }));
+
+    await waitFor(() =>
+      expect(updateOrderStatusMock).toHaveBeenCalledWith({ orderId: '5', body: { status: 'served' } })
     );
+    expect(await screen.findByRole('tab', { name: 'Active 0' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Past 2' })).toBeTruthy();
+    expect(screen.getByText('No active orders')).toBeTruthy();
+  });
 
-    await waitFor(() => {
-      expect(screen.getByText('#ORD-20261126-0002')).toBeTruthy();
-    });
+  it('shows incoming online menu orders without an open shift and confirms them to the kitchen', async () => {
+    resolveOpenSessionIdMock.mockRejectedValue(new Error('No open register session'));
+    stubOrders([
+      order('2', 'pending', '2026-11-26T22:11:06Z', {
+        sessionId: '0',
+        orderNumber: 'ORD-20261126-0002',
+        customerName: 'Anonymous Client Test',
+        items: [{ id: '1', name: 'Iced Matcha Latte', quantity: 1 }],
+      }),
+      order('3', 'confirmed', '2026-11-26T22:12:00Z', { orderNumber: 'ORD-20261126-0003' }),
+    ]);
+    updateOrderStatusMock.mockResolvedValue({ message: 'Order status updated' });
 
+    renderOrders();
+
+    expect(await screen.findByText('#2')).toBeTruthy();
     // Default scope ('all') must omit sessionId so online menu orders are never hidden.
     expect(listOrdersMock).toHaveBeenCalledWith(
       expect.not.objectContaining({ sessionId: expect.anything() })
@@ -100,60 +272,45 @@ describe('POS OrdersScreen online menu integration', () => {
     expect(screen.getByText('Anonymous Client Test')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm & Send to Kitchen' }));
-
     await waitFor(() => {
-      expect(updateOrderStatusMock).toHaveBeenCalledWith({
-        orderId: '4',
-        body: { status: 'confirmed' },
-      });
+      expect(updateOrderStatusMock).toHaveBeenCalledWith({ orderId: '2', body: { status: 'confirmed' } });
     });
 
-    // Switching to "Online Menu" filters strictly to orders without a register session.
+    // "Online Menu" keeps only orders without a register session; its Past total is not known.
     fireEvent.click(screen.getByRole('button', { name: 'Online Menu' }));
     await waitFor(() => {
-      expect(screen.getByText('#ORD-20261126-0002')).toBeTruthy();
-      expect(screen.queryByText('#ORD-20261126-0003')).toBeNull();
+      expect(screen.getByText('#2')).toBeTruthy();
+      expect(screen.queryByText('#3')).toBeNull();
     });
+    expect(screen.getByRole('tab', { name: 'Active 1' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Past' })).toBeTruthy();
   });
 
   it('scopes by open register session when This Shift is selected', async () => {
     resolveOpenSessionIdMock.mockResolvedValue(4);
-    listOrdersMock.mockResolvedValue({ orders: [], total: 0, hasMore: false });
+    stubOrders([]);
 
-    render(
-      <MemoryRouter>
-        <OrdersScreen />
-      </MemoryRouter>
-    );
+    renderOrders();
 
     await waitFor(() => expect(listOrdersMock).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole('button', { name: 'This Shift' }));
 
     await waitFor(() => {
-      expect(listOrdersMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ sessionId: '4' })
-      );
+      expect(listOrdersMock).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: '4' }));
     });
   });
 
-  it('opens an itemized receipt modal for online menu orders and emails receipts', async () => {
-    listOrdersMock.mockResolvedValue({
-      orders: [
-        {
-          id: '12',
-          sessionId: '0',
-          orderNumber: 'ORD-20261127-0012',
-          status: 'pending',
-          customerName: 'Sam Guest',
-          total: 11.0,
-          createdAt: '2026-11-27T10:00:00Z',
-          items: [{ id: '1', name: 'Iced Matcha Latte', quantity: 2 }],
-        },
-      ],
-      total: 1,
-      hasMore: false,
-    });
+  it('opens a receipt titled with the short number and emails it', async () => {
+    stubOrders([
+      order('12', 'pending', '2026-11-27T10:00:00Z', {
+        sessionId: '0',
+        orderNumber: 'ORD-20261127-0012',
+        customerName: 'Sam Guest',
+        total: 11,
+        items: [{ id: '1', name: 'Iced Matcha Latte', quantity: 2 }],
+      }),
+    ]);
     getOrderDetailMock.mockResolvedValue({
       order: {
         id: '12',
@@ -167,20 +324,14 @@ describe('POS OrdersScreen online menu integration', () => {
     });
     emailReceiptMock.mockResolvedValue({ message: 'Receipt sent' });
 
-    render(
-      <MemoryRouter>
-        <OrdersScreen />
-      </MemoryRouter>
-    );
+    renderOrders();
 
-    await waitFor(() => expect(screen.getByText('#ORD-20261127-0012')).toBeTruthy());
-
+    await screen.findByText('#12');
     fireEvent.click(screen.getByRole('button', { name: 'Receipt' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: 'Receipt for order ORD-20261127-0012' })).toBeTruthy();
-      expect(screen.getByText('2× Iced Matcha Latte')).toBeTruthy();
-    });
+    const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #12' });
+    await waitFor(() => expect(within(dialog).getByText('2× Iced Matcha Latte')).toBeTruthy());
+    expect(within(dialog).getByText('Receipt · #12')).toBeTruthy();
 
     fireEvent.change(screen.getByPlaceholderText('email@example.com'), {
       target: { value: 'guest@example.com' },
@@ -190,5 +341,15 @@ describe('POS OrdersScreen online menu integration', () => {
     await waitFor(() => {
       expect(emailReceiptMock).toHaveBeenCalledWith({ id: '12', email: 'guest@example.com' });
     });
+  });
+
+  it('opens on Past for the manager reopen override, where paid orders are', async () => {
+    stubOrders([order('9', 'paid', '2026-12-02T08:00:00Z')]);
+
+    renderOrders('/orders?reopen=1');
+
+    const pastTab = await screen.findByRole('tab', { name: /^Past/ });
+    expect(pastTab.getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy();
   });
 });

@@ -37,6 +37,19 @@ var renderCases = map[Template]struct {
 		data: InvoiceData{Subject: "Invoice", CustomerName: "Jordan", InvoiceNumber: "INV-42", Amount: "$10", DueDate: "soon", ViewLink: "https://x.test/v"},
 		want: []string{"Invoice INV-42", "Jordan", "$10", "https://x.test/v"},
 	},
+	TemplateNotifications: {
+		data: NotificationsData{
+			Subject: "Rana assigned you Order stock", Heading: "Rana assigned you Order stock",
+			Items: []NotificationItem{{
+				Sentence: "<strong>Rana</strong> assigned you <strong>Order stock</strong>", Quote: "Before Friday",
+				Meta: "Work · Storefront", URL: "https://x.test/flow/task/9", OpenLabel: "Open",
+			}},
+			OpenURL: "https://x.test/notifications", OpenLabel: "Open notifications",
+			Why: "You get these emails because of your settings.", SettingsURL: "https://x.test/settings", SettingsLabel: "Change settings",
+			Unsubscribe: []NotificationLink{{URL: "https://x.test/unsub?token=abc", Label: "Stop emails when a task is assigned to me"}},
+		},
+		want: []string{`lang="en" dir="ltr"`, "<strong>Rana</strong> assigned you", "Before Friday", "https://x.test/flow/task/9", "Open notifications", "https://x.test/unsub?token=abc"},
+	},
 	TemplateAccessRequest: {
 		data: AccessRequestData{Subject: "Access", RequesterName: "Pat", RequesterEmail: "pat@x.test", App: "ERP", TeamLink: "https://x.test/team"},
 		want: []string{"Pat wants access to ERP", "pat@x.test", "https://x.test/team"},
@@ -162,5 +175,34 @@ func TestButtonIsBulletproofAndEscaped(t *testing.T) {
 	}
 	if strings.Contains(unsafe, "javascript:alert") {
 		t.Error("an unsafe link must be filtered")
+	}
+}
+
+func TestNotificationsEmailInArabicIsRightToLeft(t *testing.T) {
+	html, err := Render(TemplateNotifications, NotificationsData{
+		Subject: "x", Language: "ar", Heading: "مهمة مسندة إليك",
+		Items:   []NotificationItem{{Sentence: "مهمة مسندة إليك من <strong>رنا</strong>", Meta: "العمل"}},
+		OpenURL: "https://x.test/n", OpenLabel: "فتح الإشعارات",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`lang="ar" dir="rtl"`, `dir="rtl" style="text-align:right;`, "IBM+Plex+Sans+Arabic", "مهمة مسندة إليك"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("Arabic email is missing %q", want)
+		}
+	}
+}
+
+func TestNotificationsEmailEscapesTheQuote(t *testing.T) {
+	html, err := Render(TemplateNotifications, NotificationsData{
+		Subject: "x", Heading: "h", OpenURL: "https://x.test/n", OpenLabel: "Open",
+		Items: []NotificationItem{{Sentence: "s", Quote: "<script>alert(1)</script>"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, "<script>alert(1)</script>") {
+		t.Error("a quote's markup reached the email unescaped")
 	}
 }

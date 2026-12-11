@@ -201,3 +201,19 @@ model SetPINRequest {
 model SetPINResponse {
   success: boolean;
 }
+
+model ResetPINRequest {
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  user_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  location_id?: int64;
+}
+
+model ResetPINResponse {
+  success: boolean;
+}

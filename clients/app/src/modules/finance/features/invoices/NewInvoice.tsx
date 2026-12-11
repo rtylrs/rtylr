@@ -192,7 +192,8 @@ const NewInvoice: React.FC = () => {
       issueDate: issuedDate,
       dueDate,
       currency: settings.currency,
-      discountType: discount > 0 ? discountType : 'none',
+      // No discount is a fixed discount of zero; the API knows no 'none'.
+      discountType: discount > 0 && discountType !== 'none' ? discountType : 'fixed',
       discountValue: discount,
       taxRate: settings.defaultTaxRate,
       notes,

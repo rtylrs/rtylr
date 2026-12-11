@@ -1,4 +1,4 @@
-import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
@@ -7,6 +7,10 @@ import type { OfflineQueueEntryMeta } from '../../shared/stores/offlineQueueStor
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
+import {
+  entryMatchesActiveBusiness,
+  getActiveDrainBusinessId,
+} from './queueBusinessGuard';
 
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const paymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
@@ -97,9 +101,16 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
   const live = useOfflineQueueStore.getState().queue.find((q) => q.id === entry.id) ?? entry;
   const { tender, idempotencyKey } = replayStateFor(live);
 
+  const businessHeaders: Record<string, string> = live.businessId
+    ? { [BUSINESS_ID_HEADER]: live.businessId }
+    : {};
+
   let orderId = live.serverOrderId;
   if (!orderId) {
-    const created = await orderClient.createOrder(entry.order);
+    const created =
+      Object.keys(businessHeaders).length > 0
+        ? await orderClient.createOrder(entry.order, { headers: businessHeaders })
+        : await orderClient.createOrder(entry.order);
     const createdId = String(created?.orderId ?? '');
     if (!/^[1-9][0-9]*$/.test(createdId)) {
       throw new Error('Create order did not return an order id');
@@ -120,7 +131,7 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
       // The key the sale was queued under, hours after the tap if the till was
       // offline. Reusing it is what makes this the same action rather than a
       // second one; the server rejects the POST with 428 if it is missing.
-      { headers: { 'Idempotency-Key': idempotencyKey } }
+      { headers: { 'Idempotency-Key': idempotencyKey, ...businessHeaders } }
     );
   } catch (error) {
     if (!isAlreadyPaid(error)) throw error;
@@ -131,11 +142,18 @@ export async function syncPendingOfflineOrders(
   syncOrder: SyncOrder = replayQueuedOrder
 ): Promise<{ attempted: number; synced: number; failed: number }> {
   return runExclusiveDrain('orders', () => {
+    const activeBusinessId = getActiveDrainBusinessId();
+    if (!activeBusinessId) {
+      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+    }
     const store = useOfflineQueueStore.getState();
     // Recover entries stranded in 'syncing' by a crash before filtering.
     store.requeueStalled();
     const queue = useOfflineQueueStore.getState().queue;
-    const pending = queue.filter((entry) => entry.status === 'pending');
+    const pending = queue.filter(
+      (entry) =>
+        entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+    );
 
     return syncQueuedOrders({
       entries: pending,

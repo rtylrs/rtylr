@@ -84,7 +84,9 @@
     "createFailed": "تعذّر إنشاء التسمية",
     "deleted": "تم حذف التسمية",
     "deleteFailed": "تعذّر حذف التسمية",
-    "setFailed": "فشل تعيين تسميات المهمة"
+    "setFailed": "فشل تعيين تسميات المهمة",
+    "updated": "تم تحديث التسمية",
+    "updateFailed": "تعذّر تحديث التسمية"
   },
   "notification": {
     "markReadFailed": "فشل تعليم الإشعار كمقروء",
@@ -233,5 +235,14 @@
     "saved": "تم حفظ القالب",
     "removed": "تمت إزالة القالب",
     "saveFailed": "فشل حفظ القالب"
+  },
+  "release": {
+    "created": "تم تسجيل الإصدار {{version}}",
+    "createFailed": "تعذّر تحديد المهام كصادرة",
+    "deleted": "تم التراجع عن الإصدار",
+    "deleteFailed": "تعذّر التراجع عن الإصدار",
+    "changelogSaved": "تم حفظ سجل التغييرات",
+    "changelogSaveFailed": "تعذّر حفظ سجل التغييرات",
+    "internalFailed": "تعذّر تحديث المهمة"
   }
 }

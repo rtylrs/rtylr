@@ -151,7 +151,15 @@
     "empty": "No products found.",
     "clearSearch": "Effacer la recherche",
     "adjustFailed": "Échec de l'ajustement du stock",
-    "decreaseUnsupported": "La diminution du stock n'est pas encore prise en charge par l'API d'inventaire"
+    "levelsFailed": "Impossible de charger le stock par entrepôt",
+    "notAssigned": "Non affecté à un entrepôt",
+    "posBranch": "Point de vente",
+    "byLocation": "Stock par emplacement",
+    "quickAdjusted": "Stock ajusté de {{change}}",
+    "adjustWarehouse": "Entrepôt concerné par cette modification",
+    "chooseWarehouse": "Choisir un entrepôt",
+    "decreaseStock": "Diminuer le stock",
+    "increaseStock": "Augmenter le stock"
   },
   "suppliers": {
     "title": "Suppliers",
@@ -392,7 +400,9 @@
     "itemsWillBeIncluded": "Les produits seront relevés à partir de l'entrepôt sélectionné.",
     "uncountedWarning_one": "{{count}} article non compté. Terminer quand même ?",
     "uncountedWarning_many": "{{count}} d'articles non comptés. Terminer quand même ?",
-    "uncountedWarning_other": "{{count}} articles non comptés. Terminer quand même ?"
+    "uncountedWarning_other": "{{count}} articles non comptés. Terminer quand même ?",
+    "expectedQty": "Attendu {{quantity}}",
+    "unassignedStock": "Encore {{quantity}} hors entrepôt, donc le total ne correspondra pas à ce comptage"
   },
   "categories": {
     "empty": {

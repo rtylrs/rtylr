@@ -37,4 +37,9 @@ interface UserService {
   @post
   @route("/users/set-pin")
   setPIN(...SetPINRequest): SetPINResponse;
+
+  /** Clears an operator's PIN so they must choose a new one at next sign-in. */
+  @post
+  @route("/users/reset-pin")
+  resetPIN(...ResetPINRequest): ResetPINResponse;
 }

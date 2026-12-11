@@ -59,13 +59,21 @@ beforeEach(() => {
   const emptyTabId = useCaretStore.getState().activeTabId;
   useCaretStore.getState().reset(emptyTabId);
   // Open a saved chat: its transcript is fetched when the panel mounts.
+  const payload = btoa(JSON.stringify({ user_id: 1, business_id: 101 }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  document.cookie = `token=eyJhbGciOiJub25lIn0.${payload}.sig; path=/`;
   useCaretStore
     .getState()
     .newTab({ sessionId: "chat-1", title: "Weekly report" });
   useCaretStore.getState().open();
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.cookie = "token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/";
+});
 
 describe("CaretPanel new chats", () => {
   it.each([
@@ -104,7 +112,7 @@ describe("CaretPanel new chats", () => {
       const request = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(request.project_id).toBe(projectId ?? "");
       const persisted = JSON.parse(
-        localStorage.getItem("caret-session") ?? "{}",
+        localStorage.getItem("caret-session:101") ?? "{}",
       );
       expect(
         persisted.state.tabs.find(

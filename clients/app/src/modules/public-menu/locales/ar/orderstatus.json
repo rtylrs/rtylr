@@ -28,5 +28,8 @@
   "backToMenu": "الرجوع إلى القائمة",
   "activeOrderTitle": "الطلب #{{number}}",
   "trackOrder": "تتبع الطلب",
-  "dismissActiveOrder": "إخفاء شريط الطلب"
+  "dismissActiveOrder": "إخفاء شريط الطلب",
+  "alertsOn": "التنبيهات مفعّلة",
+  "otherOrders": "طلباتك الأخرى في {{venue}}",
+  "byRennili": "من رنّيلي"
 }

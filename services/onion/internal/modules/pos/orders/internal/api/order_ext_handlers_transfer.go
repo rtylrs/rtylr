@@ -226,12 +226,20 @@ func (h *ResumeOrderHandler) Serve(ctx context.Context, req *ResumeOrderRequest)
 
 func mapOrderCompatError(err error) error {
 	switch {
+	case errors.Is(err, domain.ErrSessionNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Session not found")
+	case errors.Is(err, domain.ErrLocationNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Location not found")
+	case errors.Is(err, domain.ErrCustomerNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Customer not found")
+	case errors.Is(err, domain.ErrTableNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Table not found")
 	case errors.Is(err, domain.ErrOrderNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Order not found")
 	case errors.Is(err, domain.ErrOrderNotEditable):
 		return onekiterrors.New(http.StatusConflict, "Order cannot be edited in its current status")
 	case errors.Is(err, domain.ErrPricedItemNotFound):
-		return onekiterrors.New(http.StatusBadRequest, "Item price could not be resolved")
+		return pricedItemResolutionError(err)
 	case errors.Is(err, domain.ErrDiscountNotAllowed):
 		return onekiterrors.New(http.StatusForbidden, "You cannot apply discounts")
 	case errors.Is(err, domain.ErrDiscountExceedsLimit):

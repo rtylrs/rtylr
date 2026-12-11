@@ -10,7 +10,6 @@ import (
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	"github.com/voxire/onion/internal/platform/logger"
-	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
 func (s *Service) DeleteLabel(ctx context.Context, id, actorID, businessID int64) error {
@@ -251,40 +250,6 @@ func (s *Service) GetRoadmap(ctx context.Context, workspaceID, limit, offset int
 }
 
 // ─────────────────────────────────────────────
-// Notifications
-// ─────────────────────────────────────────────
-
-func (s *Service) ListNotifications(ctx context.Context, userID, limit, offset int64) ([]domain.Notification, int64, error) {
-	return s.repo.ListNotifications(ctx, userID, limit, offset)
-}
-
-func (s *Service) MarkNotificationRead(ctx context.Context, id, userID int64) error {
-	return s.repo.MarkNotificationRead(ctx, id, userID)
-}
-
-func (s *Service) MarkAllNotificationsRead(ctx context.Context, userID int64) error {
-	return s.repo.MarkAllNotificationsRead(ctx, userID)
-}
-
-func (s *Service) CreateNotification(ctx context.Context, input domain.CreateNotificationInput) error {
-	if err := s.repo.CreateNotification(ctx, input); err != nil {
-		return err
-	}
-	// Push a hint to the recipient's user topic so their inbox badge
-	// and list update in real time. The entity id is the recipient
-	// rather than the notification row — consumers invalidate their
-	// `['notifications']` query rather than patching by id.
-	if input.UserID != 0 {
-		wsbus.Publish(wsbus.Event{
-			Topic:    fmt.Sprintf("user:%d", input.UserID),
-			Type:     "notification.created",
-			EntityID: input.UserID,
-		})
-	}
-	return nil
-}
-
-// ─────────────────────────────────────────────
 // User Settings
 // ─────────────────────────────────────────────
 
@@ -464,7 +429,7 @@ func (s *Service) EnsureMyTasksProject(
 
 	if existingID, existingName := s.repo.GetMyTasksProject(ctx, userID, workspaceID); existingID != 0 {
 		if existingName == "Inbox" {
-			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, "My Tasks"); renameErr != nil {
+			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, businessID, "My Tasks"); renameErr != nil {
 				logger.Ctx(ctx).Warn("migrate Inbox->My Tasks failed", logger.Error(renameErr))
 			} else {
 				invalidateWorkspacesScope(ctx, businessID)

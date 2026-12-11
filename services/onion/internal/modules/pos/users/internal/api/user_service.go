@@ -32,6 +32,7 @@ type posUserService interface {
 	Update(ctx context.Context, businessID, id int64, input domain.UpdatePOSUserInput) error
 	Deactivate(ctx context.Context, businessID, id int64) error
 	SetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, input domain.SetPINInput) error
+	ResetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, userID, locationID int64) error
 	VerifyPIN(ctx context.Context, businessID, locationID, userID int64, pin string) (*domain.VerifiedPOSUser, error)
 }
 
@@ -99,6 +100,12 @@ func (a *UserAPI) CreatePOSUser(ctx context.Context, req *posuserv1.CreatePOSUse
 	if createErr != nil {
 		if errors.Is(createErr, application.ErrInvalidInput) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid input")
+		}
+		if errors.Is(createErr, domain.ErrUserNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "User not found")
+		}
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
 		}
 		if refusal := weakPINRefusal(createErr); refusal != nil {
 			return nil, refusal
@@ -204,6 +211,34 @@ func (a *UserAPI) SetPIN(ctx context.Context, req *posuserv1.SetPINRequest) (*po
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to set PIN")
 	}
 	return &posuserv1.SetPINResponse{Success: true}, nil
+}
+
+func (a *UserAPI) ResetPIN(ctx context.Context, req *posuserv1.ResetPINRequest) (*posuserv1.ResetPINResponse, error) {
+	device, businessID, err := authenticatedPOSUserDevice(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	resetErr := a.Service.ResetPIN(ctx, businessID, application.SetPINActor{
+		UserID:          device.User.UserID,
+		IsOwner:         device.User.EffectiveAccess != nil && device.User.EffectiveAccess.IsOwner,
+		EffectiveAccess: device.User.EffectiveAccess,
+	}, req.GetUserId(), req.GetLocationId())
+	if resetErr != nil {
+		if errors.Is(resetErr, application.ErrInvalidInput) {
+			return nil, onekiterrors.New(http.StatusBadRequest, "Not assigned to this location")
+		}
+		if errors.Is(resetErr, application.ErrForbidden) {
+			return nil, onekiterrors.PermissionDenied()
+		}
+		logger.Ctx(ctx).Error("pos_users reset-pin failed",
+			logger.Any("business_id", businessID),
+			logger.Any("target_user", req.GetUserId()),
+			logger.Error(resetErr),
+		)
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to reset PIN")
+	}
+	return &posuserv1.ResetPINResponse{Success: true}, nil
 }
 
 func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOSUserPINRequest) (*posuserv1.VerifyPOSUserPINResponse, error) {

@@ -38,6 +38,14 @@ type PaddlePaymentResult struct {
 // PublicOrderHook is invoked after a public menu order lands in POS (stamps, webhooks, CRM).
 type PublicOrderHook func(ctx context.Context, businessID, locationID, tableID, orderID int64, orderNumber, fulfillmentMode, customerName, customerPhone, customerEmail string, crmOptIn bool, total float64)
 
+// OrderObserver hears about every change that can move an order's status, after
+// it is stored. It must not fail the change, so it returns nothing.
+type OrderObserver func(ctx context.Context, businessID, orderID int64)
+
+// PublicOrderPager opens what follows a menu checkout's order for its customer
+// (a Rennili ticket) and returns its token, "" for none.
+type PublicOrderPager func(ctx context.Context, businessID, orderID int64, fulfillmentMode string) string
+
 // PaymentRedirectResolver resolves an optional third-party payment redirect URL for a branch.
 type PaymentRedirectResolver func(ctx context.Context, businessID, locationID int64) string
 
@@ -58,6 +66,8 @@ type Service struct {
 	branchItemPriceResolver     BranchItemPriceResolver
 	publicOrderTenancyValidator PublicOrderTenancyValidator
 	productStockReader          ProductStockReader
+	orderObserver               OrderObserver
+	publicOrderPager            PublicOrderPager
 }
 
 func NewService(repo repository, settings settingsReader) *Service {
@@ -67,6 +77,23 @@ func NewService(repo repository, settings settingsReader) *Service {
 func (s *Service) WithPublicOrderHook(fn PublicOrderHook) *Service {
 	s.publicOrderHook = fn
 	return s
+}
+
+func (s *Service) WithOrderObserver(fn OrderObserver) *Service {
+	s.orderObserver = fn
+	return s
+}
+
+func (s *Service) WithPublicOrderPager(fn PublicOrderPager) *Service {
+	s.publicOrderPager = fn
+	return s
+}
+
+// observe tells the observer an order may have moved.
+func (s *Service) observe(ctx context.Context, businessID, orderID int64) {
+	if s.orderObserver != nil && orderID > 0 {
+		s.orderObserver(ctx, businessID, orderID)
+	}
 }
 
 func (s *Service) WithPaymentRedirectResolver(fn PaymentRedirectResolver) *Service {
@@ -224,7 +251,7 @@ func (s *Service) CloseSession(ctx context.Context, ownerID, staffID int64, inpu
 		return domain.ErrSessionNotFound
 	}
 
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := s.repo.GetSessionTotals(ctx, input.SessionID)
+	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := s.repo.GetSessionTotals(ctx, ownerID, input.SessionID)
 	if err != nil {
 		return err
 	}

@@ -11,6 +11,7 @@ import EmptyState from "../../shared/components/EmptyState";
 import ConfirmModal from "../../shared/components/ConfirmModal";
 import { useHeldOrdersStore } from "../../shared/stores/heldOrdersStore";
 import { useCartStore } from "../../shared/stores/cartStore";
+import { usePosQueryScope } from "../../shared/hooks/usePosQueryScope";
 import { formatDate, formatCurrency } from "../../shared/utils/format";
 import {
   buildHeldOrderCartProducts,
@@ -33,6 +34,7 @@ const HeldOrdersScreen: React.FC = () => {
   );
   const setTableNumber = useCartStore((s) => s.setTableNumber);
   const setServerOrderId = useCartStore((s) => s.setServerOrderId);
+  const setOrderNumber = useCartStore((s) => s.setOrderNumber);
   const setCustomer = useCartStore((s) => s.setCustomer);
   const setOrderDiscount = useCartStore((s) => s.setOrderDiscount);
   const setTip = useCartStore((s) => s.setTip);
@@ -41,10 +43,11 @@ const HeldOrdersScreen: React.FC = () => {
   const setOrderType = useCartStore((s) => s.setOrderType);
 
   const queryClient = useQueryClient();
+  const { businessId, locationId } = usePosQueryScope();
   const [discarding, setDiscarding] = useState<string | null>(null);
   const [resuming, setResuming] = useState<number | null>(null);
   const { data: serverOrders = [] } = useQuery<ServerHeldOrder[]>({
-    queryKey: ["pos", "held-orders"],
+    queryKey: ["pos", "held-orders", businessId, locationId],
     queryFn: async () => {
       const response = await orderHoldClient.listHeldOrders({});
       return response.orders ?? [];
@@ -125,6 +128,7 @@ const HeldOrdersScreen: React.FC = () => {
       );
       replaceItemsFromProducts(resume.products);
       setServerOrderId(resume.orderId);
+      setOrderNumber(o.orderNumber ?? "");
       setTableNumber(resume.tableId != null ? String(resume.tableId) : null);
       setCustomer(resume.customerId ?? null, resume.customerName ?? null);
       setOrderDiscount(

@@ -1,0 +1,19 @@
+[package]
+name = "rtylr-core"
+description = "Desktop app state that is not UI: config, i18n, access checks, secrets, formatting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rtylr-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+dirs.workspace = true
+jiff.workspace = true
+log.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "windows-native"] }

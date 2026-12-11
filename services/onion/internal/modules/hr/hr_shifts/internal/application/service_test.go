@@ -10,6 +10,8 @@ import (
 
 type mockRepo struct {
 	shifts      []domain.ShiftRecord
+	staffShifts []domain.ShiftRecord
+	pubAssigns  []domain.MyScheduleShift
 	shift       *domain.ShiftRecord
 	totalShifts int64
 	assignments []domain.ShiftAssignmentRecord
@@ -82,6 +84,14 @@ func (m *mockRepo) PublishRosterAssignments(_ context.Context, _ int64, _, _ str
 
 func (m *mockRepo) ListEmployeeAssignmentsForDate(_ context.Context, _, _ int64, _ string) ([]domain.ShiftAssignmentRecord, error) {
 	return m.dateAssigns, m.err
+}
+
+func (m *mockRepo) ListStaffShiftsInRange(_ context.Context, _, _ int64, _, _ string) ([]domain.ShiftRecord, error) {
+	return m.staffShifts, m.err
+}
+
+func (m *mockRepo) ListPublishedEmployeeAssignmentsInRange(_ context.Context, _, _ int64, _, _ string) ([]domain.MyScheduleShift, error) {
+	return m.pubAssigns, m.err
 }
 
 func (m *mockRepo) ListAvailability(_ context.Context, _ int64, params domain.ListAvailabilityParams) ([]domain.AvailabilityRecord, int64, error) {

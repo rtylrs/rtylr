@@ -23,6 +23,9 @@ func RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, service
 	serverHttp.RegisterGET[GetRosterRequest, GetRosterResponse](
 		ctx, router, GetRosterRoutes(), &GetRosterHandler{Service: service},
 	)
+	serverHttp.RegisterGET[GetMyScheduleRequest, GetMyScheduleResponse](
+		ctx, router, GetMyScheduleRoutes(), &GetMyScheduleHandler{Service: service},
+	)
 	serverHttp.RegisterPOSTWithValidation[CreateShiftAssignmentRequest, CreateShiftAssignmentResponse](
 		ctx, router, CreateShiftAssignmentRoutes(), &CreateShiftAssignmentHandler{Service: service},
 	)

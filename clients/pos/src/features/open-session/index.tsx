@@ -8,7 +8,7 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useUserStore } from '../../shared/stores/userStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { positiveInteger, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { openRegisterErrorMessage, openRegisterSession } from './openSessionWorkflow';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
@@ -18,6 +18,7 @@ const OpenRegisterScreen: React.FC = () => {
   const staffId = useUserStore((s) => s.userId);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const setStatus = useRegisterSessionStore((s) => s.setStatus);
+  const setActiveSession = useRegisterSessionStore((s) => s.setActiveSession);
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const [openingFloat, setOpeningFloat] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,20 +33,35 @@ const OpenRegisterScreen: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
+      let openedSessionId: number | undefined;
       const result = await openRegisterSession({
         floatInput: openingFloat,
         locationId,
         staffId,
-        openSession: (payload) => sessionClient.openSession(payload),
+        openSession: async (payload) => {
+          const res = await sessionClient.openSession(payload);
+          openedSessionId = positiveInteger(res?.sessionId);
+          return res;
+        },
         resolveSessionId: resolveOpenSessionId,
         openDrawer,
       });
       if (result.status === 'opened') {
+        if (openedSessionId != null) {
+          useCashDrawerStore.getState().syncSession(openedSessionId, result.openingFloat);
+          setActiveSession({
+            id: openedSessionId,
+            openingFloat: result.openingFloat,
+            openedAt: new Date().toISOString(),
+          });
+        } else {
+          setStatus('open');
+        }
         toast.success(`Register opened with ${formatCurrency(result.openingFloat)} float`);
       } else {
+        setStatus('open');
         toast.success('Register is already open');
       }
-      setStatus('open');
     } catch (err) {
       setError(openRegisterErrorMessage(err));
       openingRef.current = false;

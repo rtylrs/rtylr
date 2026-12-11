@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import type { GetPublicTicketResponse } from '@voxire/voxie/pager/v1/types';
-import { BellRing, Check, ExternalLink, Lock, SearchX, Share, Star } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Lock, SearchX, Share, Star, Volume2 } from 'lucide-react';
+import { VIBRATION_PATTERN } from '../../../../shared/alarm/alarm';
 import { readyAlarm } from '../../../../shared/alarm/readyAlarm';
 import { useAlarm } from '../../../../shared/alarm/useAlarm';
 import { pagerTicketPath } from '../../pagerPaths';
@@ -12,6 +13,7 @@ import LanguageSwitch from '../../shared/components/LanguageSwitch';
 import { ByRtylr, RenniliLogo, RenniliMark } from '../../shared/components/RenniliLogo';
 import { VenueLogo } from '../../shared/components/VenueLogo';
 import MatchCode from '../../shared/components/MatchCode';
+import { OrderProgress } from '../../shared/components/OrderProgress';
 import { DEPLOY_GAP_PATIENCE_MS } from '../../shared/lib/apiError';
 import { usePagerSandbox, usePublicPagerClient } from '../../shared/lib/pagerClients';
 import {
@@ -20,16 +22,32 @@ import {
   askPushPermissionNow,
   closeTicketNotification,
   followTicketByPush,
+  iosInAppBrowser,
   iosTabWithoutPush,
   notificationPermission,
   openInChromeUrl,
+  openInSafariUrl,
   showTicketNotification,
   usePushKey,
 } from '../../shared/lib/pushAlerts';
 import { useDynamicManifest } from '../../shared/lib/pwaManifest';
 import { forgetScanByToken, rememberedSlugForToken } from '../../shared/lib/scanSession';
-import { ticketAlarmState } from '../../shared/lib/ticketAlarm';
+import { alertKind, pushTextFor } from '../../shared/lib/orderSteps';
+import {
+  heardAlert,
+  rememberHeardAlert,
+  ringsUntilAnswered,
+  ticketAlarmState,
+  ticketAlertKey,
+  ticketRingKey,
+} from '../../shared/lib/ticketAlarm';
 import { createTicketPoller, isOpenStatus, type TicketPoller } from '../../shared/lib/ticketPoller';
+import {
+  keepAliveRunning,
+  keepAliveWanted,
+  startKeepAlive,
+  stopKeepAlive,
+} from '../../../../shared/alarm/keepAlive';
 import {
   RINGTONES,
   type RingtoneId,
@@ -43,6 +61,8 @@ import {
 // Shorter than the client's default so one stuck request on a weak signal
 // cannot hold up the polls behind it for half a minute.
 const POLL_TIMEOUT_MS = 10_000;
+// The test notification goes before the real one can be confused with it.
+const TEST_NOTIFICATION_MS = 6_000;
 
 const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Element => {
   const { t, i18n } = useTranslation('pager');
@@ -61,6 +81,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   );
   const chromeIntentUrl =
     isAndroidWebView && typeof openInChromeUrl === 'function' ? openInChromeUrl() : null;
+  const [isIosInApp] = useState(
+    () => !sandbox && typeof iosInAppBrowser === 'function' && iosInAppBrowser()
+  );
+  const safariUrl = isIosInApp && typeof openInSafariUrl === 'function' ? openInSafariUrl() : null;
+  // The customer heard (or felt) the test alert; shows what to check if not.
+  const [alertTested, setAlertTested] = useState(false);
   const alarm = useAlarm(readyAlarm);
   const pushKey = usePushKey();
   // Bumped by the "alert me" tap so a permission granted there subscribes.
@@ -71,6 +97,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   const [venueSlug] = useState<string | null>(() =>
     !sandbox ? rememberedSlugForToken(token) : null
   );
+  // Experiment, off unless this phone opened a link with ?keepalive=1.
+  const [keepAlive] = useState(
+    () => !sandbox && typeof window !== 'undefined' && keepAliveWanted(window.location.search)
+  );
+  // The scan page's tap usually started it already; this page only needs one after a reload.
+  const [keepAliveOn, setKeepAliveOn] = useState(() => keepAliveRunning());
 
   const [ticket, setTicket] = useState<GetPublicTicketResponse | null>(null);
   const [notFound, setNotFound] = useState(token === '');
@@ -83,6 +115,10 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
   // The ring this phone answered, so its buttons go away before the next poll
   // confirms it and come back if the staff call again.
   const [answeredRing, setAnsweredRing] = useState<string | null>(null);
+  // A cancelled order's alert this phone answered: the server cannot keep it.
+  const [heard, setHeard] = useState<string | null>(() =>
+    !sandbox && token ? heardAlert(token) : null
+  );
   const poller = useRef<TicketPoller | null>(null);
 
   useEffect(() => {
@@ -107,24 +143,41 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     };
   }, [token, publicPagerClient]);
 
+  const statusRef = useRef(ticket?.status);
+  statusRef.current = ticket?.status;
+
   const label = ticket?.label ?? '';
   // A name reads "Sara, your order is ready"; a number "Order 42 is ready".
   const byKind = (key: string): string =>
     t(ticket?.labelKind === 'name' ? `${key}Name` : key, { label });
   const readyTitle = byKind('pager.ticket.readyTitle');
-  const readyPushTitle = byKind('pager.push.readyTitle');
-  const remindPushTitle = byKind('pager.push.remindTitle');
+  const venueName = ticket?.venueName ?? '';
+  const labelKind = ticket?.labelKind;
+  // i18n.language: a language switch builds the notification text again.
+  const pushText = useMemo(
+    () => pushTextFor(t, { label, labelKind, venue: venueName }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t, i18n.language, label, labelKind, venueName]
+  );
+  const ringKind = alertKind(notFound ? null : ticket, heard);
+  const alarmTitle =
+    ringKind && ringKind !== 'ready' && ringKind !== 'remind'
+      ? pushText[ringKind].title
+      : readyTitle;
   const ringtone = pickedTone ?? asRingtone(ticket?.ringtone);
   useEffect(() => {
-    readyAlarm.sync(ticketAlarmState(notFound ? null : ticket, readyTitle, ringtoneSrc(ringtone)));
-  }, [ticket, notFound, readyTitle, ringtone]);
+    readyAlarm.sync(
+      ticketAlarmState(notFound ? null : ticket, alarmTitle, ringtoneSrc(ringtone), heard)
+    );
+  }, [ticket, notFound, alarmTitle, ringtone, heard]);
   useEffect(() => () => readyAlarm.release(), []);
 
   const open = isOpenStatus(ticket?.status);
-  const venueName = ticket?.venueName ?? '';
+  const keepAliveTitle = t('pager.ticket.keepAliveTitle', { venue: venueName });
   const ticketFinished =
     ticket?.status === 'collected' ||
     ticket?.status === 'expired' ||
+    ticket?.status === 'cancelled' ||
     (ticket?.status === 'ready' && Boolean(ticket.acknowledgedAt));
 
   // Keep the active PWA manifest pinned to this ticket so "Add to Home Screen"
@@ -142,15 +195,21 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     return () => document.removeEventListener('pointerdown', onFirstTap);
   }, [sandbox, open, alarm.unlocked]);
 
-  // Fire a local Service Worker notification once per ready/remind ring so
-  // Android Chrome vibrates through the OS notification motor even while open
-  // or when Touch Feedback haptics are off.
+  useEffect(() => {
+    if (!keepAlive || !open || keepAliveOn || typeof document === 'undefined') return undefined;
+    const onTap = (): void => {
+      startKeepAlive(keepAliveTitle);
+      setKeepAliveOn(keepAliveRunning());
+    };
+    document.addEventListener('pointerdown', onTap, { once: true, passive: true });
+    return () => document.removeEventListener('pointerdown', onTap);
+  }, [keepAlive, open, keepAliveOn, keepAliveTitle]);
+
+  // Fire a local Service Worker notification once per ring so Android Chrome
+  // vibrates through the OS notification motor even while open or when Touch
+  // Feedback haptics are off.
   const notifiedRing = useRef<string | null>(null);
-  const currentRingMark =
-    ticket?.status === 'ready' && !ticket.acknowledgedAt
-      ? `${ticket.readyAt ?? ''}|${ticket.remindedAt ?? ''}`
-      : null;
-  const isRemindedRing = Boolean(ticket?.remindedAt);
+  const currentRingMark = ticketRingKey(ticket, heard);
   useEffect(() => {
     if (sandbox || !token) return;
     if (!currentRingMark) {
@@ -160,28 +219,16 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
       }
       return;
     }
-    if (notifiedRing.current === currentRingMark) return;
+    if (notifiedRing.current === currentRingMark || !ringKind) return;
     notifiedRing.current = currentRingMark;
+    const untilAnswered = ringsUntilAnswered(ticket);
+    // A step that rings once needs no answer; remembering it keeps a reload quiet.
+    if (!untilAnswered) rememberHeardAlert(token, currentRingMark);
     if (typeof showTicketNotification === 'function') {
-      void showTicketNotification({
-        token,
-        title: isRemindedRing ? remindPushTitle : readyPushTitle,
-        body: t(isRemindedRing ? 'pager.push.remindBody' : 'pager.push.readyBody', {
-          venue: venueName,
-        }),
-      });
+      void showTicketNotification({ token, ...pushText[ringKind], persistent: untilAnswered });
     }
-  }, [
-    sandbox,
-    token,
-    currentRingMark,
-    isRemindedRing,
-    ticketFinished,
-    readyPushTitle,
-    remindPushTitle,
-    venueName,
-    t,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sandbox, token, currentRingMark, ringKind, ticketFinished, pushText]);
 
   useEffect(() => {
     if (!sandbox && ticketFinished && token) {
@@ -189,31 +236,16 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     }
   }, [sandbox, ticketFinished, token]);
   useEffect(() => {
+    if (!notFound && !ticketFinished) return;
+    stopKeepAlive();
+    setKeepAliveOn(false);
+  }, [notFound, ticketFinished]);
+  useEffect(() => () => stopKeepAlive(), []);
+  useEffect(() => {
     if (!open || !pushKey) return;
-    const text = {
-      ready: {
-        title: readyPushTitle,
-        body: t('pager.push.readyBody', { venue: venueName }),
-      },
-      remind: {
-        title: remindPushTitle,
-        body: t('pager.push.remindBody', { venue: venueName }),
-      },
-    };
     // The bell on the page does not depend on this, so a failure stays quiet.
-    followTicketByPush({ publicKey: pushKey, token, text }).catch(() => undefined);
-    // i18n.language: a language switch stores the notification text again.
-  }, [
-    open,
-    pushKey,
-    token,
-    readyPushTitle,
-    remindPushTitle,
-    venueName,
-    pushAsked,
-    i18n.language,
-    t,
-  ]);
+    followTicketByPush({ publicKey: pushKey, token, text: pushText }).catch(() => undefined);
+  }, [open, pushKey, token, pushText, pushAsked]);
 
   if (notFound) {
     return (
@@ -256,8 +288,11 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
 
   const status = ticket.status ?? '';
   const ready = status === 'ready';
-  const ringMark = `${ticket.readyAt ?? ''}|${ticket.remindedAt ?? ''}`;
-  const acknowledged = Boolean(ticket.acknowledgedAt) || answeredRing === ringMark;
+  const cancelled = status === 'cancelled';
+  const isOrder = Boolean(ticket.orderStatus);
+  const ringMark = ticketAlertKey(ticket) ?? '';
+  const acknowledged =
+    Boolean(ticket.acknowledgedAt) || answeredRing === ringMark || heard === ringMark;
   const ahead = ticket.ahead ?? 0;
   const labelled = Boolean(ticket.labelKind);
   // Whole minutes to the venue's estimate, by the server's clock; null without one.
@@ -273,6 +308,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     if (!sandbox && token && typeof closeTicketNotification === 'function') {
       void closeTicketNotification(token);
     }
+    if (cancelled) {
+      // The server keeps no answer for a closed ticket; this phone remembers it.
+      if (!sandbox && token) rememberHeardAlert(token, ringMark);
+      setHeard(ringMark);
+      return;
+    }
     setAcknowledging(true);
     setAcknowledgeFailed(false);
     try {
@@ -285,6 +326,35 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
     } finally {
       setAcknowledging(false);
     }
+  };
+
+  // Rings and vibrates once now, through the same sound the order will use and,
+  // where notifications are on, through the lock-screen notification too.
+  const testAlert = (): void => {
+    readyAlarm.unlock();
+    previewRingtone(ringtone);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(VIBRATION_PATTERN);
+    }
+    if (
+      !sandbox &&
+      token &&
+      notifPerm === 'granted' &&
+      typeof showTicketNotification === 'function'
+    ) {
+      void showTicketNotification({
+        token,
+        title: t('pager.ticket.testNotificationTitle'),
+        body: t('pager.ticket.testNotificationBody', { venue: venueName }),
+      });
+      if (typeof closeTicketNotification === 'function') {
+        setTimeout(() => {
+          // By now it may be the real one: same tag.
+          if (statusRef.current !== 'ready') void closeTicketNotification(token);
+        }, TEST_NOTIFICATION_MS);
+      }
+    }
+    setAlertTested(true);
   };
 
   const needsPushPrompt = !sandbox && Boolean(pushKey) && notifPerm === 'default';
@@ -341,7 +411,12 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
                   {label}
                 </bdi>
               </h1>
-              {status === 'waiting' && (
+              {status === 'waiting' && isOrder && (
+                <div className="pager-card-status">
+                  <OrderProgress ticket={ticket} venue={venueName} />
+                </div>
+              )}
+              {status === 'waiting' && !isOrder && (
                 <div className="pager-card-status" role="status">
                   <p className="pager-status">{t('pager.ticket.waiting')}</p>
                   <p className="pager-text">
@@ -387,6 +462,8 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
               {t('pager.ticket.collected')}
             </p>
           )}
+
+          {cancelled && <OrderProgress ticket={ticket} venue={venueName} />}
 
           {status === 'expired' && (
             <div role="status">
@@ -458,7 +535,23 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
           </div>
         )}
 
-        {status === 'waiting' && iosTab && (
+        {status === 'waiting' && isIosInApp && (
+          <div className="pager-warning" role="note">
+            <p className="pager-warning-title">
+              <ExternalLink size={16} strokeWidth={2.4} aria-hidden="true" />
+              {t('pager.ticket.iosInAppTitle')}
+            </p>
+            <p className="pager-warning-text">{t('pager.ticket.iosInAppBody')}</p>
+            {safariUrl && (
+              <a href={safariUrl} className="pager-warning-cta">
+                <ExternalLink size={15} strokeWidth={2.4} aria-hidden="true" />
+                <span>{t('pager.ticket.openInSafari')}</span>
+              </a>
+            )}
+          </div>
+        )}
+
+        {status === 'waiting' && iosTab && !isIosInApp && (
           <div className="pager-warning" role="note">
             <p className="pager-warning-title">
               <Lock size={16} strokeWidth={2.4} aria-hidden="true" />
@@ -478,7 +571,9 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
         {/* Shown when sound is still locked OR browser notification permission hasn't been asked yet. */}
         {showNotifyPanel && (
           <div className="pager-panel">
-            <p className="pager-text">{t('pager.ticket.notifyHint')}</p>
+            <p className="pager-text">
+              {t(isOrder ? 'pager.order.notifyHint' : 'pager.ticket.notifyHint')}
+            </p>
             <button
               type="button"
               className="pager-button"
@@ -501,7 +596,7 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
               }}
             >
               <BellRing size={18} strokeWidth={2.3} aria-hidden="true" />
-              <span>{t('pager.ticket.notify')}</span>
+              <span>{t(isOrder ? 'pager.order.notify' : 'pager.ticket.notify')}</span>
             </button>
           </div>
         )}
@@ -535,14 +630,40 @@ const Ticket = ({ token: givenToken }: { token?: string } = {}): React.JSX.Eleme
           </div>
         )}
 
+        {status === 'waiting' && alarm.unlocked && (
+          <div className="pager-test-alert">
+            <button
+              type="button"
+              className="pager-button pager-button--secondary"
+              onClick={testAlert}
+            >
+              <Volume2 size={17} strokeWidth={2.3} aria-hidden="true" />
+              <span>{t('pager.ticket.testAlert')}</span>
+            </button>
+            {alertTested && (
+              <p className="pager-subtle-note" role="status">
+                {t(iosTab || isIosInApp ? 'pager.ticket.testDoneIphone' : 'pager.ticket.testDone')}
+              </p>
+            )}
+          </div>
+        )}
+
         {!sandbox && isOpenStatus(status) && !acknowledged && notifPerm === 'denied' && (
           <p className="pager-subtle-note" role="note">
             {t('pager.ticket.notificationsBlocked')}
           </p>
         )}
 
+        {keepAlive && status === 'waiting' && (
+          <p className="pager-subtle-note" role="note">
+            {t(keepAliveOn ? 'pager.ticket.keepAliveOn' : 'pager.ticket.keepAliveTap')}
+          </p>
+        )}
+
         {status === 'waiting' && !iosTab && alarm.unlocked && !needsPushPrompt && (
-          <p className="pager-subtle-note">{t('pager.ticket.keepOpen')}</p>
+          <p className="pager-subtle-note">
+            {t(isOrder ? 'pager.order.keepOpen' : 'pager.ticket.keepOpen')}
+          </p>
         )}
 
         {showNewOrderCta && venueSlug && (

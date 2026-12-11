@@ -193,6 +193,29 @@ func (c *Client) ListInstallationRepositories(ctx context.Context, installationI
 	return repos, nil
 }
 
+// CommitContains asks GitHub's compare API whether head contains base: base
+// is an ancestor of head ("ahead") or the same commit ("identical"). head may
+// be a tag. Needs the installation's Contents: Read permission.
+func (c *Client) CommitContains(ctx context.Context, installationID int64, repoFullName, base, head string) (bool, error) {
+	owner, repo, ok := strings.Cut(repoFullName, "/")
+	if !ok || owner == "" || repo == "" || base == "" || head == "" {
+		return false, fmt.Errorf("%w: bad compare request", domain.ErrGitHubUnavailable)
+	}
+	token, err := c.installationToken(ctx, installationID)
+	if err != nil {
+		return false, err
+	}
+	var out struct {
+		Status string `json:"status"`
+	}
+	path := fmt.Sprintf("/repos/%s/%s/compare/%s...%s", url.PathEscape(owner), url.PathEscape(repo),
+		url.PathEscape(base), url.PathEscape(head))
+	if err := c.do(ctx, http.MethodGet, path, token, &out); err != nil {
+		return false, err
+	}
+	return out.Status == "ahead" || out.Status == "identical", nil
+}
+
 // do sends one request. A 404 maps to ErrGitHubInstallationNotFound because
 // every path here is addressed by installation; anything else non-2xx is
 // ErrGitHubUnavailable with the status for the log.

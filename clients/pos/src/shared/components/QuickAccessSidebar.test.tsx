@@ -53,6 +53,8 @@ describe('QuickAccessSidebar', () => {
       'Gift Cards',
       'Receipts',
       'Day',
+      'Cash',
+      'Close',
       'Offline',
       'Settings',
     ]);
@@ -67,6 +69,7 @@ describe('QuickAccessSidebar', () => {
         kitchenDisplay: false,
         customers: false,
         giftCards: false,
+        cashDrawer: false,
       },
     });
 
@@ -79,5 +82,7 @@ describe('QuickAccessSidebar', () => {
     const groups = screen.getAllByRole('group');
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Sales', 'Catalog', 'Shift']);
     expect(screen.getByRole('link', { name: 'Products' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Cash' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Close' })).toBeTruthy();
   });
 });

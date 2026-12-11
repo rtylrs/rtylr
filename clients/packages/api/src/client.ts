@@ -6,6 +6,15 @@ import {
 } from '@voxire/config';
 import { safeFetch } from './result';
 import { markCredential, sentCredential, shouldEndSharedSession, setSessionRefresh } from './session';
+import {
+  BUSINESS_ID_HEADER,
+  capturePinnedBusinessId,
+  isBusinessMismatchResponse,
+  notifyBusinessMismatch,
+  peekPinnedBusinessId,
+  readTokenBusinessId,
+  tokensHaveDifferentBusiness,
+} from './businessContext';
 
 const getBaseUrl = (): string => {
   return resolveApiBase();
@@ -56,7 +65,8 @@ const clearTokenCookie = (): void => {
   document.cookie = 'refresh_token=; Max-Age=0; path=/;';
 };
 
-const getRefreshToken = (): string | null => {
+export const getRefreshToken = (): string | null => {
+  if (typeof document === 'undefined') return null;
   const match = document.cookie.match(/(?:^|;\s*)refresh_token=([^;]+)/);
   if (!match) return null;
   try {
@@ -65,6 +75,42 @@ const getRefreshToken = (): string | null => {
     return match[1];
   }
 };
+
+const readAxiosHeader = (headers: unknown, name: string): string | null => {
+  if (!headers || typeof headers !== 'object') return null;
+  if ('get' in headers && typeof (headers as { get?: unknown }).get === 'function') {
+    const val = (headers as { get: (k: string) => unknown }).get(name);
+    return typeof val === 'string' && val.trim() ? val.trim() : null;
+  }
+  const lower = name.toLowerCase();
+  for (const [key, val] of Object.entries(headers as Record<string, unknown>)) {
+    if (key.toLowerCase() === lower && typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return null;
+};
+
+// Capture the business this tab loaded under immediately so a cookie change in
+// another tab never silently re-scopes requests sent from this stale tab.
+if (typeof document !== 'undefined') {
+  capturePinnedBusinessId(() => safelyGetToken());
+}
+
+export {
+  BUSINESS_ID_HEADER,
+  BUSINESS_MISMATCH_CODE,
+  capturePinnedBusinessId,
+  hasBusinessMismatch,
+  isBusinessMismatchResponse,
+  notifyBusinessMismatch,
+  onBusinessMismatch,
+  peekPinnedBusinessId,
+  readTokenBusinessId,
+  resetBusinessContextForTests,
+  tokensHaveDifferentBusiness,
+} from './businessContext';
+export type { BusinessMismatchDetail } from './businessContext';
 
 const setAccessToken = (token: string): void => {
   const domain = getCookieDomain();
@@ -320,6 +366,13 @@ export function createApiClient(appId: string): AxiosInstance {
       markCredential(config, token);
       if (token) {
         config.headers['Authorization'] = `Bearer ${token}`;
+        const existingHeader = readAxiosHeader(config.headers, BUSINESS_ID_HEADER);
+        if (!existingHeader) {
+          const pinnedBusinessId = capturePinnedBusinessId(token);
+          if (pinnedBusinessId) {
+            config.headers[BUSINESS_ID_HEADER] = pinnedBusinessId;
+          }
+        }
       }
       // Convert request body keys from camelCase to snake_case
       if (config.data && typeof config.data === 'object' && !(config.data instanceof FormData)) {
@@ -344,6 +397,16 @@ export function createApiClient(appId: string): AxiosInstance {
     async (error) => {
       if (error.response?.data && typeof error.response.data === 'object') {
         error.response.data = convertKeys(error.response.data);
+      }
+      if (isBusinessMismatchResponse(error.response?.status, error.response?.data)) {
+        const sentBiz = readAxiosHeader(error.config?.headers, BUSINESS_ID_HEADER);
+        const pinned = peekPinnedBusinessId();
+        if (!sentBiz || pinned === null || sentBiz === pinned) {
+          notifyBusinessMismatch({
+            reason: 'server_conflict',
+            expectedBusinessId: sentBiz,
+          });
+        }
       }
       if (error.response?.status === 401) {
         // An MFA-required 401 is a step-up prompt, not a dead session: signing
@@ -371,7 +434,19 @@ export function createApiClient(appId: string): AxiosInstance {
             () => endSharedSession(appId)
           );
           const refreshedToken = safelyGetToken();
-          if (canRetry && !ended && refreshedToken && refreshedToken !== sentToken) {
+          if (
+            canRetry &&
+            !ended &&
+            refreshedToken &&
+            refreshedToken !== sentToken &&
+            tokensHaveDifferentBusiness(sentToken, refreshedToken)
+          ) {
+            notifyBusinessMismatch({
+              reason: 'token_refresh',
+              expectedBusinessId: readTokenBusinessId(sentToken),
+              actualBusinessId: readTokenBusinessId(refreshedToken),
+            });
+          } else if (canRetry && !ended && refreshedToken && refreshedToken !== sentToken) {
             // Axios creates a new config when replaying; carry the guard on
             // the config so mergeConfig preserves it across that copy.
             config.__voxireSessionRetried = true;
@@ -427,15 +502,36 @@ async function readUnauthorizedBody(response: Response): Promise<unknown> {
 export function createOneKitFetch(appId: string): typeof fetch {
   const send = async (input: RequestInfo | URL, init: RequestInit | undefined, retry = false): Promise<Response> => {
     const headers = new Headers(init?.headers);
+    const explicitBusinessId = headers.get(BUSINESS_ID_HEADER);
     const token = getToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
+      if (!explicitBusinessId) {
+        const pinnedBusinessId = capturePinnedBusinessId(token);
+        if (pinnedBusinessId) {
+          headers.set(BUSINESS_ID_HEADER, pinnedBusinessId);
+        }
+      }
     }
 
     const response = await fetch(input, {
       ...init,
       headers,
     });
+
+    if (response.status === 409) {
+      const conflictBody = await readUnauthorizedBody(response);
+      if (isBusinessMismatchResponse(409, conflictBody)) {
+        const sentBiz = headers.get(BUSINESS_ID_HEADER);
+        const pinned = peekPinnedBusinessId();
+        if (!explicitBusinessId || pinned === null || sentBiz === pinned) {
+          notifyBusinessMismatch({
+            reason: 'server_conflict',
+            expectedBusinessId: sentBiz,
+          });
+        }
+      }
+    }
 
     if (response.status === 401) {
       // An MFA-required 401 is a step-up prompt, not a dead session: sending the
@@ -451,7 +547,20 @@ export function createOneKitFetch(appId: string): typeof fetch {
           () => endSharedSession(appId)
         );
         const refreshedToken = getToken();
-        if (!retry && !ended && token && refreshedToken && refreshedToken !== token) {
+        if (
+          !retry &&
+          !ended &&
+          token &&
+          refreshedToken &&
+          refreshedToken !== token &&
+          tokensHaveDifferentBusiness(token, refreshedToken)
+        ) {
+          notifyBusinessMismatch({
+            reason: 'token_refresh',
+            expectedBusinessId: readTokenBusinessId(token),
+            actualBusinessId: readTokenBusinessId(refreshedToken),
+          });
+        } else if (!retry && !ended && token && refreshedToken && refreshedToken !== token) {
           return send(input, init, true);
         }
       }

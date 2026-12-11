@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BELL_WATCHDOG_MS, RING_GAP_MS } from '../../../../shared/alarm/alarm';
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
@@ -28,6 +29,8 @@ vi.mock('../../shared/lib/pushAlerts', async (importOriginal) => {
     iosTabWithoutPush: actual.iosTabWithoutPush,
     androidWebView: actual.androidWebView,
     openInChromeUrl: actual.openInChromeUrl,
+    iosInAppBrowser: actual.iosInAppBrowser,
+    openInSafariUrl: actual.openInSafariUrl,
     usePushKey: () => push.key,
     notificationPermission: () => push.perm,
     askPushPermission: push.ask,
@@ -37,6 +40,14 @@ vi.mock('../../shared/lib/pushAlerts', async (importOriginal) => {
     closeTicketNotification: push.closeLocal,
   };
 });
+
+const keepAlive = vi.hoisted(() => ({
+  keepAliveWanted: vi.fn(() => false),
+  keepAliveRunning: vi.fn(() => false),
+  startKeepAlive: vi.fn(),
+  stopKeepAlive: vi.fn(),
+}));
+vi.mock('../../../../shared/alarm/keepAlive', () => keepAlive);
 
 // The real alarm, with only the browser's audio, vibration and wake lock
 // faked, so what the screen shows and what the phone would do stay in step.
@@ -102,6 +113,10 @@ beforeEach(async () => {
   push.follow.mockReset().mockResolvedValue(true);
   api.getPublicTicket.mockReset();
   api.acknowledgeTicket.mockReset().mockResolvedValue({});
+  keepAlive.keepAliveWanted.mockReset().mockReturnValue(false);
+  keepAlive.keepAliveRunning.mockReset().mockReturnValue(false);
+  keepAlive.startKeepAlive.mockReset();
+  keepAlive.stopKeepAlive.mockReset();
 });
 
 afterEach(() => {
@@ -165,7 +180,7 @@ describe('pager ticket page', () => {
     await waitFor(() =>
       expect(push.follow).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          text: {
+          text: expect.objectContaining({
             ready: {
               title: 'Sara, your order is ready',
               body: 'Collect it at the counter of Acme Cafe.',
@@ -174,7 +189,7 @@ describe('pager ticket page', () => {
               title: 'Sara, your order is waiting for you',
               body: 'Acme Cafe is calling your number again.',
             },
-          },
+          }),
         })
       )
     );
@@ -343,6 +358,20 @@ describe('pager ticket page', () => {
         remind: {
           title: 'Order 42 is waiting for you',
           body: 'Acme Cafe is calling your number again.',
+        },
+        // Every kind the server can push, so an order's steps read right too.
+        confirmed: { title: 'Order 42 accepted', body: 'Acme Cafe accepted your order.' },
+        preparing: {
+          title: 'Order 42 is being prepared',
+          body: 'Acme Cafe started on your order.',
+        },
+        cancelled: {
+          title: 'Order 42 was cancelled',
+          body: 'Acme Cafe cancelled your order. Open it to see why.',
+        },
+        eta: {
+          title: 'New time for order 42',
+          body: 'Acme Cafe updated when your order will be ready.',
         },
       },
     });
@@ -607,6 +636,88 @@ describe('pager ticket page', () => {
     await waitFor(() => expect(push.closeLocal).toHaveBeenCalledWith('tok-1'));
   });
 
+  it('rings a test alert on request and says what to check when nothing is heard', async () => {
+    push.perm = 'granted';
+    push.showLocal.mockReset().mockResolvedValue(true);
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+    await screen.findByRole('heading', { name: 'Order 42' });
+    act(() => readyAlarm.unlock());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Test my alert' }));
+
+    expect(
+      screen.getByText(/You should have heard the sound and felt a vibration/)
+    ).toBeInTheDocument();
+    expect(push.showLocal).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'tok-1', title: "Test: this is how we'll call you" })
+    );
+  });
+
+  it('sends an iPhone social app browser to Safari instead of the home screen advice', async () => {
+    const userAgent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0.0'
+      );
+    try {
+      api.getPublicTicket.mockResolvedValue(waiting);
+      render(<Ticket />);
+
+      expect(await screen.findByText('Open in Safari so your phone can ring')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open in Safari' }).getAttribute('href')).toMatch(
+        /^x-safari-https?:\/\//
+      );
+      expect(screen.queryByText('On iPhone, keep this page open')).not.toBeInTheDocument();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
+  it('starts the lock-screen test on the first tap after a reload and stops it once collected', async () => {
+    keepAlive.keepAliveWanted.mockReturnValue(true);
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    expect(await screen.findByText(/Tap anywhere on this page to start it/)).toBeInTheDocument();
+    keepAlive.startKeepAlive.mockImplementation(() =>
+      keepAlive.keepAliveRunning.mockReturnValue(true)
+    );
+    // The tap listener attaches in an effect; tap again until it has.
+    await waitFor(() => {
+      fireEvent.pointerDown(document.body);
+      expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Cafe');
+    });
+    expect(await screen.findByText(/Lock-screen test mode is on/)).toBeInTheDocument();
+
+    api.getPublicTicket.mockResolvedValue({ ...waiting, status: 'collected' });
+    await nextPoll();
+    await waitFor(() => expect(keepAlive.stopKeepAlive).toHaveBeenCalled());
+  });
+
+  it('says the test is on without another tap when the scan page started it', async () => {
+    keepAlive.keepAliveWanted.mockReturnValue(true);
+    keepAlive.keepAliveRunning.mockReturnValue(true);
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    expect(await screen.findByText(/Lock-screen test mode is on/)).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
+  });
+
+  it('leaves the page alone when the lock-screen test is off', async () => {
+    push.key = 'vapid';
+    push.perm = 'default';
+    api.getPublicTicket.mockResolvedValue(waiting);
+    render(<Ticket />);
+
+    fireEvent.click(await screen.findByRole('button', { name: "Notify me when it's ready" }));
+    fireEvent.pointerDown(document.body);
+    expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Lock-screen test mode/)).not.toBeInTheDocument();
+  });
+
   it('shows the Open in Chrome helper when opened inside an Android QR WebView', async () => {
     const originalUA = navigator.userAgent;
     Object.defineProperty(navigator, 'userAgent', {
@@ -625,5 +736,110 @@ describe('pager ticket page', () => {
     } finally {
       Object.defineProperty(navigator, 'userAgent', { configurable: true, value: originalUA });
     }
+  });
+});
+
+describe('a counter order ticket', () => {
+  const accepted = {
+    ...waiting,
+    ahead: 0,
+    source: 'counter',
+    orderStatus: 'confirmed',
+    alertAt: '2026-11-19T10:00:00.000Z',
+    expectedReadyAt: '2026-11-19T10:17:00.000Z',
+  };
+  const preparing = {
+    ...accepted,
+    orderStatus: 'preparing',
+    alertAt: '2026-11-19T10:02:00.000Z',
+    serverTime: '2026-11-19T10:02:00.000Z',
+  };
+  const cancelled = {
+    ...accepted,
+    status: 'cancelled',
+    orderStatus: 'cancelled',
+    cancelReason: 'Out of oat milk',
+    alertAt: '2026-11-19T10:03:00.000Z',
+    serverTime: '2026-11-19T10:03:00.000Z',
+  };
+
+  // A step rings once, like a notification, and asks for nothing.
+  const oneRingOver = (): Promise<void> =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(BELL_WATCHDOG_MS + RING_GAP_MS);
+    });
+
+  it('shows the accepted step and its estimate, and rings once without asking for an answer', async () => {
+    push.showLocal.mockReset().mockResolvedValue(true);
+    api.getPublicTicket.mockResolvedValue(accepted);
+    render(<Ticket />);
+
+    expect(await screen.findByText('Acme Cafe accepted your order')).toBeInTheDocument();
+    expect(screen.getByText('Ready in 15–20 min')).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Order progress' });
+    expect(within(steps).getByText('Accepted').closest('li')).toHaveAttribute(
+      'aria-current',
+      'step'
+    );
+    expect(screen.queryByText(/ahead of you|You're next/)).not.toBeInTheDocument();
+    await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
+    await waitFor(() =>
+      expect(push.showLocal).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'tok-1', title: 'Order 42 accepted', persistent: false })
+      )
+    );
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
+  });
+
+  it('rings once more when the kitchen starts on the order', async () => {
+    api.getPublicTicket.mockResolvedValue(accepted);
+    render(<Ticket />);
+    await screen.findByText('Acme Cafe accepted your order');
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+
+    api.getPublicTicket.mockResolvedValue(preparing);
+    await nextPoll();
+
+    expect(await screen.findByText("We're preparing your order")).toBeInTheDocument();
+    expect(readyAlarm.getSnapshot().ringing).toBe(true);
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+  });
+
+  it('says why the order was cancelled, rings once, and stays quiet after a reload', async () => {
+    api.getPublicTicket.mockResolvedValue(cancelled);
+    const { unmount } = render(<Ticket />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Order cancelled');
+    expect(alert).toHaveTextContent('Reason: Out of oat milk');
+    await waitFor(() => expect(readyAlarm.getSnapshot().ringing).toBe(true));
+    await oneRingOver();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    expect(api.acknowledgeTicket).not.toHaveBeenCalled();
+    unmount();
+
+    render(<Ticket />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reason: Out of oat milk');
+    await nextPoll();
+    expect(readyAlarm.getSnapshot().ringing).toBe(false);
+    expect(api.getPublicTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders the reason in Arabic, isolated so an English one keeps its own order', async () => {
+    await initTestI18n('ar');
+    api.getPublicTicket.mockResolvedValue({ ...cancelled, cancelReason: 'Out of oat milk!' });
+    render(<Ticket />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('تم إلغاء الطلب');
+    expect(alert).toHaveTextContent('السبب: Out of oat milk!');
+    expect(within(alert).getByText('Out of oat milk!').tagName).toBe('BDI');
   });
 });

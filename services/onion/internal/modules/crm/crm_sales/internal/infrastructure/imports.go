@@ -218,6 +218,22 @@ func (r *Repository) FinishImport(ctx context.Context, businessID, id int64, now
 	return r.GetImportBatch(ctx, businessID, id)
 }
 
+// ImportLeadsByRep counts the import's leads each rep was given.
+func (r *Repository) ImportLeadsByRep(ctx context.Context, businessID, id int64) ([]domain.RepLeadCount, error) {
+	rows, err := r.queries.CountBatchLeadsByRep(ctx, sqlc.CountBatchLeadsByRepParams{BusinessID: businessID, ImportBatchID: someInt64(id)})
+	if err != nil {
+		return nil, err
+	}
+	counts := make([]domain.RepLeadCount, 0, len(rows))
+	for _, row := range rows {
+		if !row.AssignedTo.Valid || row.Leads <= 0 {
+			continue
+		}
+		counts = append(counts, domain.RepLeadCount{RepID: row.AssignedTo.Int64, Leads: int(row.Leads)})
+	}
+	return counts, nil
+}
+
 // UndoImport removes the import's leads nobody has worked since and keeps the
 // rest.
 func (r *Repository) UndoImport(ctx context.Context, businessID, id int64, now time.Time) (domain.UndoImportResult, error) {

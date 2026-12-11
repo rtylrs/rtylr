@@ -35,13 +35,15 @@ type githubWebhookPayload struct {
 		FullName string `json:"full_name"`
 	} `json:"repository"`
 	PullRequest *struct {
-		Number  int64  `json:"number"`
-		Title   string `json:"title"`
-		State   string `json:"state"`
-		Draft   bool   `json:"draft"`
-		Merged  bool   `json:"merged"`
-		HTMLURL string `json:"html_url"`
-		Head    struct {
+		Number         int64      `json:"number"`
+		Title          string     `json:"title"`
+		State          string     `json:"state"`
+		Draft          bool       `json:"draft"`
+		Merged         bool       `json:"merged"`
+		MergedAt       *time.Time `json:"merged_at"`
+		MergeCommitSHA string     `json:"merge_commit_sha"`
+		HTMLURL        string     `json:"html_url"`
+		Head           struct {
 			SHA string `json:"sha"`
 			Ref string `json:"ref"`
 		} `json:"head"`
@@ -55,6 +57,43 @@ type githubWebhookPayload struct {
 		DetailsURL string `json:"details_url"`
 		HTMLURL    string `json:"html_url"`
 	} `json:"check_run"`
+	Deployment *struct {
+		ID                    int64      `json:"id"`
+		SHA                   string     `json:"sha"`
+		Ref                   string     `json:"ref"`
+		Environment           string     `json:"environment"`
+		ProductionEnvironment bool       `json:"production_environment"`
+		CreatedAt             *time.Time `json:"created_at"`
+	} `json:"deployment"`
+	DeploymentStatus *struct {
+		State          string `json:"state"`
+		EnvironmentURL string `json:"environment_url"`
+		TargetURL      string `json:"target_url"`
+		LogURL         string `json:"log_url"`
+	} `json:"deployment_status"`
+	Release *struct {
+		ID          int64      `json:"id"`
+		TagName     string     `json:"tag_name"`
+		HTMLURL     string     `json:"html_url"`
+		Draft       bool       `json:"draft"`
+		Prerelease  bool       `json:"prerelease"`
+		PublishedAt *time.Time `json:"published_at"`
+	} `json:"release"`
+	Issue *struct {
+		Number      int64 `json:"number"`
+		PullRequest *struct {
+			URL string `json:"url"`
+		} `json:"pull_request"`
+	} `json:"issue"`
+	Comment *struct {
+		ID        int64      `json:"id"`
+		Body      string     `json:"body"`
+		UpdatedAt *time.Time `json:"updated_at"`
+		User      struct {
+			Login string `json:"login"`
+			Type  string `json:"type"`
+		} `json:"user"`
+	} `json:"comment"`
 	// Commit status fields (the "status" event) sit at the top level.
 	SHA       string `json:"sha"`
 	Context   string `json:"context"`
@@ -72,6 +111,10 @@ var githubWebhookHandlers = map[string]githubWebhookHandler{
 	"pull_request":              handleGitHubPullRequestEvent,
 	"check_run":                 handleGitHubCheckRunEvent,
 	"status":                    handleGitHubStatusEvent,
+	"deployment":                handleGitHubDeploymentEvent,
+	"deployment_status":         handleGitHubDeploymentEvent,
+	"issue_comment":             handleGitHubIssueCommentEvent,
+	"release":                   handleGitHubReleaseEvent,
 }
 
 // HandleGitHubWebhook applies one delivery whose signature the caller has
@@ -131,7 +174,8 @@ func (s *Service) applyGitHubWebhook(ctx context.Context, effect domain.GitHubWe
 // changed pull requests to refetch. Actor 0 is GitHub, so nobody's own
 // screen skips the event. A failed lookup only delays the refresh.
 func (s *Service) publishLinkedTaskUpdates(ctx context.Context, effect domain.GitHubWebhookEffect) {
-	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 {
+	if len(effect.PullRequests) == 0 && len(effect.Checks) == 0 && len(effect.Deployments) == 0 &&
+		len(effect.DeletedComments) == 0 && len(effect.Releases) == 0 {
 		return
 	}
 	tasks, err := s.repo.TasksLinkedToGitHubChange(ctx, effect)
@@ -161,7 +205,7 @@ func handleGitHubPullRequestEvent(_ context.Context, _ *Service, p githubWebhook
 		return nil
 	}
 	pr := p.PullRequest
-	effect.PullRequests = append(effect.PullRequests, domain.GitHubPullRequestUpdate{
+	update := domain.GitHubPullRequestUpdate{
 		RepositoryID: p.Repository.ID,
 		RepoFullName: p.Repository.FullName,
 		Number:       pr.Number,
@@ -170,7 +214,11 @@ func handleGitHubPullRequestEvent(_ context.Context, _ *Service, p githubWebhook
 		HeadSHA:      pr.Head.SHA,
 		HeadRef:      truncateRunes(pr.Head.Ref, 255),
 		HTMLURL:      pr.HTMLURL,
-	})
+	}
+	if pr.Merged {
+		update.MergedAt, update.MergeCommitSHA = pr.MergedAt, pr.MergeCommitSHA
+	}
+	effect.PullRequests = append(effect.PullRequests, update)
 	return nil
 }
 
@@ -221,6 +269,143 @@ func handleGitHubStatusEvent(_ context.Context, _ *Service, p githubWebhookPaylo
 		Conclusion:   conclusion,
 		DetailsURL:   p.TargetURL,
 	})
+	return nil
+}
+
+// handleGitHubDeploymentEvent stores a deployment ("deployment" event, which
+// starts it) and its progress ("deployment_status"), keyed by deployment id.
+// Nothing is stored while app.flow.previews is off for the business.
+func handleGitHubDeploymentEvent(ctx context.Context, s *Service, p githubWebhookPayload, inst domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	d := p.Deployment
+	if d == nil || d.ID <= 0 || p.Repository == nil || p.Repository.ID <= 0 {
+		return nil
+	}
+	production := domain.IsProductionEnvironment(d.Environment, d.ProductionEnvironment)
+	// Previews need app.flow.previews; production deploys are kept for
+	// releases while app.flow.releases is on (T-378).
+	releasesOn := production && s.featureOn(ctx, domain.FeatureReleases, inst.BusinessID, 0)
+	if !releasesOn && !s.featureOn(ctx, domain.FeaturePreviews, inst.BusinessID, 0) {
+		return nil
+	}
+	update := domain.GitHubDeploymentUpdate{
+		RepositoryID: p.Repository.ID,
+		ExternalID:   fmt.Sprintf("deployment:%d", d.ID),
+		Source:       domain.DeploymentSourceGitHub,
+		SHA:          d.SHA,
+		Ref:          truncateRunes(d.Ref, 255),
+		Environment:  truncateRunes(d.Environment, 255),
+		Production:   production,
+	}
+	if st := p.DeploymentStatus; st != nil {
+		update.State = domain.GitHubDeploymentState(st.State)
+		if update.State == "" {
+			return nil
+		}
+		update.URL, _ = domain.WebURL(st.EnvironmentURL)
+		update.LogURL, _ = domain.WebURL(st.LogURL)
+		if update.LogURL == "" {
+			update.LogURL, _ = domain.WebURL(st.TargetURL)
+		}
+		if update.URL == "" && update.State == domain.DeploymentReady {
+			update.URL, _ = domain.WebURL(st.TargetURL)
+		}
+	} else if p.Action == "created" {
+		update.State = domain.DeploymentBuilding
+	}
+	effect.Deployments = append(effect.Deployments, update)
+	// A production deployment that succeeded ships the pull requests merged
+	// before it started whose merge commit it contains (T-378).
+	if releasesOn && update.State == domain.DeploymentReady && d.SHA != "" {
+		started := effect.ReceivedAt
+		if d.CreatedAt != nil {
+			started = d.CreatedAt.UTC()
+		}
+		prs, err := s.pullRequestsShippedBy(ctx, inst, p.Repository.ID, p.Repository.FullName, d.SHA, started)
+		if err != nil {
+			return err
+		}
+		effect.Releases = append(effect.Releases, domain.GitHubReleaseUpdate{
+			RepositoryID: update.RepositoryID,
+			ExternalID:   update.ExternalID,
+			Source:       domain.ReleaseSourceDeployment,
+			Version:      truncateRunes(domain.ReleaseVersionFromDeployment(d.Ref, d.SHA, effect.ReceivedAt), domain.MaxReleaseVersionLength),
+			Environment:  update.Environment,
+			URL:          update.URL,
+			ReleasedAt:   effect.ReceivedAt,
+			PRNumbers:    prs,
+		})
+	}
+	return nil
+}
+
+// handleGitHubReleaseEvent: a published GitHub release (not a draft or a
+// pre-release) ships the repository's merged work under its tag (T-378).
+func handleGitHubReleaseEvent(ctx context.Context, s *Service, p githubWebhookPayload, inst domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	r := p.Release
+	if r == nil || r.ID <= 0 || r.Draft || r.Prerelease || r.TagName == "" || p.Repository == nil || p.Repository.ID <= 0 ||
+		(p.Action != "published" && p.Action != "released") || !s.featureOn(ctx, domain.FeatureReleases, inst.BusinessID, 0) {
+		return nil
+	}
+	at := effect.ReceivedAt
+	if r.PublishedAt != nil {
+		at = r.PublishedAt.UTC()
+	}
+	prs, err := s.pullRequestsShippedBy(ctx, inst, p.Repository.ID, p.Repository.FullName, r.TagName, at)
+	if err != nil {
+		return err
+	}
+	link, _ := domain.WebURL(r.HTMLURL)
+	effect.Releases = append(effect.Releases, domain.GitHubReleaseUpdate{
+		RepositoryID: p.Repository.ID,
+		ExternalID:   fmt.Sprintf("release:%d", r.ID),
+		Source:       domain.ReleaseSourceTag,
+		Version:      truncateRunes(r.TagName, domain.MaxReleaseVersionLength),
+		URL:          link,
+		ReleasedAt:   at,
+		PRNumbers:    prs,
+	})
+	return nil
+}
+
+// handleGitHubIssueCommentEvent stores the preview links an allowlisted
+// hosting bot (Vercel, Netlify, Cloudflare Pages, Expo) posts or edits on a
+// pull request, one row per host, and removes them when the comment is
+// deleted. Anyone else's comments are ignored: people and other bots can
+// post any link.
+func handleGitHubIssueCommentEvent(ctx context.Context, s *Service, p githubWebhookPayload, inst domain.GitHubInstallation, effect *domain.GitHubWebhookEffect) error {
+	c := p.Comment
+	if c == nil || c.ID <= 0 || p.Issue == nil || p.Issue.PullRequest == nil || p.Issue.Number <= 0 ||
+		p.Repository == nil || p.Repository.ID <= 0 || c.User.Type != "Bot" || !domain.IsPreviewBot(c.User.Login) ||
+		!s.featureOn(ctx, domain.FeaturePreviews, inst.BusinessID, 0) {
+		return nil
+	}
+	switch p.Action {
+	case "deleted":
+		effect.DeletedComments = append(effect.DeletedComments, domain.GitHubCommentDeletion{
+			RepositoryID: p.Repository.ID, CommentID: c.ID, PRNumber: p.Issue.Number,
+		})
+		return nil
+	case "created", "edited":
+	default:
+		return nil
+	}
+	edited := effect.ReceivedAt
+	if c.UpdatedAt != nil {
+		edited = c.UpdatedAt.UTC().Truncate(time.Second)
+	}
+	for _, link := range domain.ParsePreviewComment(c.User.Login, c.Body) {
+		at := edited
+		effect.Deployments = append(effect.Deployments, domain.GitHubDeploymentUpdate{
+			RepositoryID:    p.Repository.ID,
+			ExternalID:      truncateRunes(fmt.Sprintf("comment:%d:%s", c.ID, link.Host), 191),
+			Source:          domain.DeploymentSourceBot,
+			PRNumber:        p.Issue.Number,
+			Environment:     link.Environment,
+			State:           link.State,
+			URL:             link.URL,
+			SourceUpdatedAt: &at,
+		})
+	}
 	return nil
 }
 

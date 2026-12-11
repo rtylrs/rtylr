@@ -147,4 +147,60 @@ interface ProjectService {
   getProjectLabourCost(
     ...GetProjectLabourCostRequest,
   ): GetProjectLabourCostResponse;
+
+  /**
+   * listProjectReleases returns the project's releases, newest first, with
+   * the tasks each shipped (T-378). Anyone who may open the project may call
+   * it.
+   */
+  @get
+  @route("/projects/{id}/releases")
+  listProjectReleases(
+    ...ListProjectReleasesRequest,
+  ): ListProjectReleasesResponse;
+
+  /**
+   * createProjectRelease is "Mark released": project members record that
+   * tasks shipped in a version. Tasks already in a release are skipped.
+   */
+  @post
+  @route("/projects/releases")
+  createProjectRelease(
+    ...CreateProjectReleaseRequest,
+  ): CreateProjectReleaseResponse;
+
+  /**
+   * deleteProjectRelease undoes a release (T-378): its tasks are unreleased
+   * and can ship in a later one. Project members may call it.
+   */
+  @delete
+  @route("/projects/releases/{id}")
+  deleteProjectRelease(
+    ...DeleteProjectReleaseRequest,
+  ): DeleteProjectReleaseResponse;
+
+  /**
+   * getReleaseChangelog returns a release's saved changelog (T-382). Anyone
+   * who may open the project reads the client version; the internal one is
+   * for project members and above.
+   */
+  @get
+  @route("/projects/releases/{id}/changelog")
+  getReleaseChangelog(
+    ...GetReleaseChangelogRequest,
+  ): GetReleaseChangelogResponse;
+
+  /** saveReleaseChangelog stores a release's edited changelogs (T-382). Project members may call it. */
+  @put
+  @route("/projects/releases/{id}/changelog")
+  saveReleaseChangelog(
+    ...SaveReleaseChangelogRequest,
+  ): SaveReleaseChangelogResponse;
+
+  /** setReleaseTaskInternal marks a released task internal only, leaving it out of the client changelog. */
+  @put
+  @route("/projects/releases/{id}/internal")
+  setReleaseTaskInternal(
+    ...SetReleaseTaskInternalRequest,
+  ): SetReleaseTaskInternalResponse;
 }

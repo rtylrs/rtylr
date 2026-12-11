@@ -40,6 +40,12 @@ vi.mock('../../shared/lib/pushAlerts', () => ({
   usePushKey: () => pushMocks.key,
 }));
 
+const keepAlive = vi.hoisted(() => ({
+  keepAliveWanted: vi.fn(() => false),
+  startKeepAlive: vi.fn(),
+}));
+vi.mock('../../../../shared/alarm/keepAlive', () => keepAlive);
+
 vi.mock('../../../../shared/services/i18next', () => ({ selectLanguage: vi.fn() }));
 
 import Scan from './Scan';
@@ -64,6 +70,8 @@ beforeEach(() => {
   pushMocks.key = 'vapid-public-key';
   pushMocks.ask.mockReset();
   pushMocks.askNow.mockReset();
+  keepAlive.keepAliveWanted.mockReset().mockReturnValue(false);
+  keepAlive.startKeepAlive.mockReset();
   api.getPublicVenue.mockReset().mockResolvedValue({ name: 'Acme Café', enabled: true });
   api.scanTicket.mockReset().mockResolvedValue(scanned);
   api.getPublicTicket.mockReset();
@@ -95,6 +103,25 @@ describe('pager scan page', () => {
     expect(api.scanTicket).toHaveBeenCalledTimes(1);
     expect(api.scanTicket).toHaveBeenCalledWith({ slug: 'acme' });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('tok-1');
+  });
+
+  it('starts the lock-screen test from the same tap on a phone that opted in', async () => {
+    keepAlive.keepAliveWanted.mockReturnValue(true);
+    render(<Scan />);
+    expect(await screen.findByText('Acme Café')).toBeInTheDocument();
+
+    await tapStart();
+
+    expect(keepAlive.startKeepAlive).toHaveBeenCalledWith('Waiting at Acme Café');
+  });
+
+  it('leaves the lock-screen test off on other phones', async () => {
+    render(<Scan />);
+    expect(await screen.findByText('Acme Café')).toBeInTheDocument();
+
+    await tapStart();
+
+    expect(keepAlive.startKeepAlive).not.toHaveBeenCalled();
   });
 
   it('keeps the same ticket and code on a reload or a scan in a new tab', async () => {

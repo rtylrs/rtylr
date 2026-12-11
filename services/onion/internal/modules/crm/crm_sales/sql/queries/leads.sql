@@ -343,3 +343,10 @@ WHERE business_id = ? AND import_batch_id = ? AND status = 'new'
 
 -- name: CountBatchLeads :one
 SELECT COUNT(*) FROM crm_leads WHERE business_id = ? AND import_batch_id = ?;
+
+-- name: ListLeadRefs :many
+-- Who has each lead, read before a bulk change so only real handovers are
+-- announced.
+SELECT id, first_name, last_name, company_name, assigned_to
+FROM crm_leads
+WHERE business_id = sqlc.arg('business_id') AND id IN (sqlc.slice('ids'));

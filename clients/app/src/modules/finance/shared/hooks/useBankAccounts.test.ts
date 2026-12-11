@@ -4,12 +4,13 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getBankFeedsMock } = vi.hoisted(() => ({
+const { getBankFeedsMock, listBankAccountsMock } = vi.hoisted(() => ({
   getBankFeedsMock: vi.fn(),
+  listBankAccountsMock: vi.fn(),
 }));
 
 vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => ({}),
+  createOneKitClient: () => ({ listBankAccounts: listBankAccountsMock }),
   getOneKitErrorMessage: (_error: unknown, fallback: string) => fallback,
   unwrap: async (value: unknown) => value,
 }));
@@ -30,13 +31,102 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn() },
 }));
 
-import { useBankTransactions } from './useBankAccounts';
+import { useBankAccounts, useBankTransactions } from './useBankAccounts';
 
 const createWrapper = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return ({ children }: { children: React.ReactNode }) =>
     React.createElement(QueryClientProvider, { client }, children);
 };
+
+describe('useBankAccounts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('treats a paginated response with omitted accounts as an empty list', async () => {
+    listBankAccountsMock.mockResolvedValue({
+      pagination: { page: 1, limit: 100 },
+    });
+
+    const { result } = renderHook(() => useBankAccounts(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([]);
+  });
+
+  it('normalizes omitted zero-value fields from the Go wire response', async () => {
+    listBankAccountsMock.mockResolvedValue({
+      accounts: [{ id: '4', name: 'Operating Account', currency: 'USD' }],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+
+    const { result } = renderHook(() => useBankAccounts(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([
+      {
+        id: '4',
+        name: 'Operating Account',
+        type: null,
+        balance: 0,
+        currency: 'USD',
+        institution: null,
+        mask: null,
+      },
+    ]);
+  });
+
+  it('maps a populated bank account list response', async () => {
+    listBankAccountsMock.mockResolvedValue({
+      accounts: [
+        {
+          id: '9',
+          name: 'Main Checking',
+          bankName: 'Cedar Bank',
+          accountType: 'checking',
+          lastFour: '4321',
+          balance: 1525.5,
+          currency: 'USD',
+        },
+      ],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+
+    const { result } = renderHook(() => useBankAccounts(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([
+      {
+        id: '9',
+        name: 'Main Checking',
+        type: 'checking',
+        balance: 1525.5,
+        currency: 'USD',
+        institution: 'Cedar Bank',
+        mask: '4321',
+      },
+    ]);
+  });
+
+  it('still rejects empty or malformed objects that are not a paginated list', async () => {
+    listBankAccountsMock.mockResolvedValue({});
+
+    const { result } = renderHook(() => useBankAccounts(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('exposes transport failures as query errors', async () => {
+    listBankAccountsMock.mockRejectedValue(new Error('500 internal error'));
+
+    const { result } = renderHook(() => useBankAccounts(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(result.current.data).toBeUndefined();
+  });
+});
 
 describe('useBankTransactions', () => {
   beforeEach(() => {

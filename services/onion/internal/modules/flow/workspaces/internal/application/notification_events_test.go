@@ -44,6 +44,7 @@ func TestAddCommentEmitsCommentAndMentionNotifications(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 	mentionID, username := createNotificationUser(ctx, t, db)
 	task := seedTask(ctx, t, svc, "notification task", cacheTestUserB)
 
@@ -55,7 +56,7 @@ func TestAddCommentEmitsCommentAndMentionNotifications(t *testing.T) {
 		t.Fatalf("comment timestamps are empty: created_at=%v updated_at=%v", comment.CreatedAt, comment.UpdatedAt)
 	}
 
-	notifications, _, err := svc.ListNotifications(ctx, cacheTestUserB, 100, 0)
+	notifications, _, err := svc.ListNotifications(ctx, cacheTestBusiness, cacheTestUserB, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications for assignee: %v", err)
 	}
@@ -65,7 +66,7 @@ func TestAddCommentEmitsCommentAndMentionNotifications(t *testing.T) {
 		assertNotificationActor(t, notification, cacheTestUserA)
 	}
 
-	mentioned, _, err := svc.ListNotifications(ctx, mentionID, 100, 0)
+	mentioned, _, err := svc.ListNotifications(ctx, cacheTestBusiness, mentionID, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications for mention: %v", err)
 	}
@@ -76,22 +77,14 @@ func TestAddCommentEmitsCommentAndMentionNotifications(t *testing.T) {
 	}
 }
 
-func TestTaskStatusChangeHonorsNotificationSetting(t *testing.T) {
+func TestTaskStatusChangeHonorsTheSharedSetting(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 	task := seedTask(ctx, t, svc, "status notification task", cacheTestUserB)
 
-	if err := svc.UpdateUserSettings(ctx, domain.UserSettings{
-		UserID:        cacheTestUserB,
-		TaskAssigned:  true,
-		TaskComments:  true,
-		Mentions:      true,
-		StatusChanges: true,
-		WeeklyDigest:  true,
-	}); err != nil {
-		t.Fatalf("UpdateUserSettings: %v", err)
-	}
+	setInApp(ctx, t, db, cacheTestUserB, "flow.task.status_changed", true)
 
 	if err := svc.UpdateTaskStatus(ctx, domain.UpdateTaskStatusInput{
 		ID:         task.ID,
@@ -102,7 +95,7 @@ func TestTaskStatusChangeHonorsNotificationSetting(t *testing.T) {
 		t.Fatalf("UpdateTaskStatus: %v", err)
 	}
 
-	notifications, _, err := svc.ListNotifications(ctx, cacheTestUserB, 100, 0)
+	notifications, _, err := svc.ListNotifications(ctx, cacheTestBusiness, cacheTestUserB, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications: %v", err)
 	}
@@ -146,7 +139,7 @@ func createNotificationUser(ctx context.Context, t *testing.T, db *sql.DB) (int6
 		t.Fatalf("notification user id: %v", err)
 	}
 	t.Cleanup(func() {
-		if _, err := db.ExecContext(ctx, "DELETE FROM flow_notifications WHERE user_id = ?", id); err != nil {
+		if _, err := db.ExecContext(ctx, "DELETE FROM hub_notifications WHERE app = 'flow' AND user_id = ?", id); err != nil {
 			t.Errorf("delete notification rows: %v", err)
 		}
 		if _, err := db.ExecContext(ctx, "DELETE FROM flow_user_settings WHERE user_id = ?", id); err != nil {

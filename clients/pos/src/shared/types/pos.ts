@@ -117,6 +117,10 @@ export interface PaymentEntry {
 export interface Receipt {
   id: string;
   orderId: string;
+  /** The POS order number ("ORD-20261201-0042"); absent while an offline sale has none. */
+  orderNumber?: string;
+  /** Server order id of a counter order that offers the Rennili QR; absent otherwise. */
+  counterTicketOrderId?: string;
   total: number;
   customerName?: string;
   emailed?: boolean;
@@ -158,6 +162,14 @@ export interface OfflineTender {
 
 export interface OfflineQueuedOrder {
   id: string;
+  /** Business id captured when the sale was queued so replay announces its origin. */
+  businessId?: string | null;
+  /** Location id captured when the sale was queued. */
+  locationId?: number | null;
+  /** Register session id captured when the sale was queued. */
+  sessionId?: number | null;
+  /** Operator/user id captured when the sale was queued. */
+  userId?: string | null;
   /** Generated Voxie CreateOrderRequest, replayed verbatim on reconnect. */
   order: import('@voxire/voxie/pos/orders/v1/types').CreateOrderRequest;
   queuedAt: string;

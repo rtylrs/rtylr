@@ -75,6 +75,13 @@ type wsClient struct {
 // `user:<userID>`, ready to record.
 func dialUser(ctx context.Context, t *testing.T, userID int64) *wsClient {
 	t.Helper()
+	return dialTopic(ctx, t, userID, fmt.Sprintf("user:%d", userID))
+}
+
+// dialTopic connects a client for userID and leaves it subscribed to topic,
+// ready to record. The hub's rule decides whether the topic is allowed.
+func dialTopic(ctx context.Context, t *testing.T, userID int64, topic string) *wsClient {
+	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wsbus.Default().ServeWS(w, r, userID)
@@ -98,7 +105,7 @@ func dialUser(ctx context.Context, t *testing.T, userID int64) *wsClient {
 		conn:   conn,
 		frames: make(chan wsFrame, 64),
 		userID: userID,
-		topic:  fmt.Sprintf("user:%d", userID),
+		topic:  topic,
 	}
 	go c.pump(ctx)
 	c.subscribe(ctx)
@@ -244,7 +251,7 @@ func countType(events []wsbus.Event, eventType string) int {
 func assignmentNotification(ctx context.Context, t *testing.T, svc *Service, userID, taskID int64) (domain.Notification, bool) {
 	t.Helper()
 
-	notifs, _, err := svc.ListNotifications(ctx, userID, 100, 0)
+	notifs, _, err := svc.ListNotifications(ctx, cacheTestBusiness, userID, 100, 0)
 	if err != nil {
 		t.Fatalf("ListNotifications(%d): %v", userID, err)
 	}
@@ -266,6 +273,7 @@ func TestUpdateTaskReassignmentPublishesToBothUserTopics(t *testing.T) {
 	initCache(t)
 	ctx := startHub(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "reassigned work", cacheTestUserA)
 
@@ -313,6 +321,7 @@ func TestUpdateTaskWithoutReassignmentPublishesToNoUserTopic(t *testing.T) {
 	initCache(t)
 	ctx := startHub(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "before rename", cacheTestUserA)
 
@@ -346,6 +355,7 @@ func TestUpdateTaskReassignmentNotifiesTheNewAssignee(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := initCache(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "needs an owner", cacheTestUserA)
 
@@ -389,6 +399,7 @@ func TestUpdateTaskSelfAssignmentSkipsTheNotification(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := initCache(t)
 	svc := NewService(ctx, testsupport.NewRepository(db))
+	svc.SetNotificationStore(testsupport.NewNotificationStore(db))
 
 	task := seedTask(ctx, t, svc, "self assigned", cacheTestUserB)
 

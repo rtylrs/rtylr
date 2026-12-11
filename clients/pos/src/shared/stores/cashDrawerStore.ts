@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posLocationStorage } from '../services/storage/posTenantStorage';
 
 export interface CashMovement {
   id: string;
@@ -11,6 +12,7 @@ export interface CashMovement {
 }
 
 interface CashDrawerState {
+  sessionId: number | null;
   openingFloat: number;
   movements: CashMovement[];
   opened: boolean;
@@ -19,6 +21,7 @@ interface CashDrawerState {
 interface CashDrawerActions {
   openDrawer: (openingFloat: number) => void;
   closeDrawer: () => void;
+  syncSession: (sessionId: number, openingFloat?: number) => void;
   addMovement: (partial: Omit<CashMovement, 'id' | 'at'>) => CashMovement;
   cashDrop: (amount: number, reason?: string) => void;
   paidOut: (amount: number, reason: string) => void;
@@ -36,12 +39,52 @@ function normalizeCashAmount(amount: number): number {
 export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
   persist(
     (set, get) => ({
+      sessionId: null,
       openingFloat: 0,
       movements: [],
       opened: false,
       openDrawer: (openingFloat) =>
-        set({ openingFloat: normalizeCashAmount(openingFloat), opened: true, movements: [] }),
-      closeDrawer: () => set({ opened: false }),
+        set({
+          sessionId: null,
+          openingFloat: normalizeCashAmount(openingFloat),
+          opened: true,
+          movements: [],
+        }),
+      closeDrawer: () => set({ opened: false, sessionId: null }),
+      syncSession: (sessionId, openingFloat) => {
+        if (!Number.isInteger(sessionId) || sessionId <= 0) return;
+        const normalizedFloat =
+          openingFloat !== undefined ? normalizeCashAmount(openingFloat) : undefined;
+        set((s) => {
+          if (s.sessionId === sessionId) {
+            return {
+              opened: true,
+              openingFloat:
+                normalizedFloat !== undefined && s.movements.length === 0
+                  ? normalizedFloat
+                  : s.openingFloat,
+            };
+          }
+          // Legacy local drawer opened before sessionId tracking: adopt the
+          // active server session without wiping movements already recorded
+          // during this open shift.
+          if (s.sessionId === null && s.opened) {
+            return {
+              sessionId,
+              openingFloat:
+                normalizedFloat !== undefined && s.openingFloat === 0
+                  ? normalizedFloat
+                  : s.openingFloat,
+            };
+          }
+          return {
+            sessionId,
+            openingFloat: normalizedFloat ?? 0,
+            movements: [],
+            opened: true,
+          };
+        });
+      },
       addMovement: (partial) => {
         const movement: CashMovement = {
           ...partial,
@@ -79,6 +122,10 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
         return s.openingFloat + delta;
       },
     }),
-    { name: 'pos-cash-drawer' }
+    {
+      name: 'pos-cash-drawer',
+      storage: posLocationStorage,
+      skipHydration: true,
+    }
   )
 );

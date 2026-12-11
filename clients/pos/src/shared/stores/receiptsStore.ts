@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posLocationStorage } from '../services/storage/posTenantStorage';
 import type { Receipt } from '../types/pos';
 
 interface ReceiptsState {
@@ -81,6 +82,10 @@ export const useReceiptsStore = create<ReceiptsState & ReceiptsActions>()(
       clear: () => set({ receipts: [] }),
       byOrder: (orderId) => get().receipts.find((r) => r.orderId === orderId),
     }),
-    { name: 'pos-receipts' }
+    {
+      name: 'pos-receipts',
+      storage: posLocationStorage,
+      skipHydration: true,
+    }
   )
 );

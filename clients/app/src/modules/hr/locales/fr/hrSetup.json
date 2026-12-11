@@ -139,7 +139,10 @@
     "sunday": "Dimanche",
     "save": "Enregistrer les paramètres",
     "directoryTitle": "Annuaire de l'entreprise",
-    "directoryDescription": "Permet à chacun de voir le nom, le rôle, le département, l'e-mail et le téléphone de ses collègues dans Flow. Le salaire, l'adresse et les contacts d'urgence restent dans RH."
+    "directoryDescription": "Permet à chacun de voir le nom, le rôle, le département, l'e-mail et le téléphone de ses collègues dans Flow. Le salaire, l'adresse et les contacts d'urgence restent dans RH.",
+    "leavePoliciesTitle": "Politiques de congés",
+    "leavePoliciesDescription": "Consultez et créez les types de congés, les droits annuels et les limites de report disponibles pour l'équipe.",
+    "manageLeavePolicies": "Gérer les politiques de congés"
   },
   "progress": "Progression de la configuration",
   "org": {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { createTenantStateStorage } from '@voxire/api';
 import type { CaretChatSummary } from '../types/chat';
 import { normalizeChatTitle } from '../lib/chatTitles';
 
@@ -42,6 +43,9 @@ export const useChatsStore = create<ChatsStore>()(
       removeRecent: (id) => set((s) => ({ recent: s.recent.filter((c) => c.id !== id) })),
       clear: () => set({ activeChatId: null, recent: [] }),
     }),
-    { name: 'caret-chats' }
+    {
+      name: 'caret-chats',
+      storage: createJSONStorage(() => createTenantStateStorage()),
+    }
   )
 );

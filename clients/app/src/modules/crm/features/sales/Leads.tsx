@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Contact, Phone, Plus, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, ConfirmModal, Modal } from '../../shared/components/ui';
@@ -17,7 +17,12 @@ import {
   telHref,
   WORKING_STATUSES,
 } from './data/model';
-import { activeLeadFilterGroups, NO_LEAD_FILTERS, useLeadFilters } from './data/leadFilters';
+import {
+  activeLeadFilterGroups,
+  importFilters,
+  NO_LEAD_FILTERS,
+  useLeadFilters,
+} from './data/leadFilters';
 import { useDeleteLeads, useLeadList, useLeadStats, useReps, useUpdateLeads } from './data/queries';
 import {
   DueDate,
@@ -35,6 +40,7 @@ import LeadFormModal from './components/LeadFormModal';
 import { useVirtualRows } from '../../../../shared/hooks/useVirtualRows';
 import { VirtualSpacerRow } from '../../../../shared/components/VirtualList';
 import { ReasonPicker } from './components/ReasonPicker';
+import { useUserStore } from '../../../../shared/stores/userStore';
 
 type Tab = 'working' | 'all' | LeadStatus;
 const TABS: Tab[] = ['working', ...LEAD_STATUSES, 'all'];
@@ -66,6 +72,15 @@ const Leads: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { filters, setFilters } = useLeadFilters();
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+  const userId = useUserStore((state) => state.user?.id);
+  // A notification about an import opens the reader's leads from it, once.
+  useEffect(() => {
+    const fromImport = importFilters(searchStr, userId);
+    if (!fromImport) return;
+    setFilters(fromImport);
+    void navigate({ to: '/crm/sales/leads', replace: true });
+  }, [searchStr, userId, setFilters, navigate]);
   const leads = useLeadList(filters);
   const stats = useLeadStats(filters);
   const { data: reps = [] } = useReps();

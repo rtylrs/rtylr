@@ -261,7 +261,23 @@
     "branchCopied": "Nom de branche copié",
     "duplicate": "Dupliquer",
     "duplicateHint": "Copier cette tâche avec sa description, ses champs et ses sous-tâches",
-    "duplicateTitle": "{{title}} (copie)"
+    "duplicateTitle": "{{title}} (copie)",
+    "follow": {
+      "follow": "Suivre",
+      "unfollow": "Ne plus suivre",
+      "followed": "Vous serez averti des commentaires et changements de cette tâche",
+      "unfollowed": "Vous ne serez averti que si l’on vous mentionne ou vous assigne cette tâche",
+      "failed": "Impossible de modifier le suivi. Réessayez.",
+      "hint_one": "{{count}} abonné",
+      "hint_many": "{{count}} abonnés",
+      "hint_other": "{{count}} abonnés"
+    },
+    "groupReach_one": "Cela avertira jusqu’à {{count}} personne",
+    "groupReach_many": "Cela avertira jusqu’à {{count}} personnes",
+    "groupReach_other": "Cela avertira jusqu’à {{count}} personnes",
+    "groupPeople_one": "{{count}} personne",
+    "groupPeople_many": "{{count}} personnes",
+    "groupPeople_other": "{{count}} personnes"
   },
   "time": {
     "add": {
@@ -482,33 +498,8 @@
     },
     "sectionNotAvailable": "Cette section n'est pas encore disponible.",
     "notifications": {
-      "subtitle": "Contrôlez ce dont vous êtes informé.",
-      "items": {
-        "taskAssigned": {
-          "label": "Tâche qui vous est assignée",
-          "desc": "Quand quelqu'un vous assigne une tâche"
-        },
-        "taskComments": {
-          "label": "Commentaires sur mes tâches",
-          "desc": "Quand quelqu'un commente vos tâches"
-        },
-        "mentions": {
-          "label": "Mentions",
-          "desc": "Quand quelqu'un vous mentionne avec @"
-        },
-        "statusChanges": {
-          "label": "Changements de statut",
-          "desc": "Quand une tâche que vous suivez change de statut"
-        },
-        "weeklyDigest": {
-          "label": "Résumé hebdomadaire",
-          "desc": "Un résumé hebdomadaire de votre activité"
-        },
-        "emailNotifications": {
-          "label": "Notifications par e-mail",
-          "desc": "Recevoir les notifications par e-mail"
-        }
-      }
+      "shared": "Les notifications de Work se règlent avec celles des autres apps : cet onglet et Paramètres › Notifications affichent les mêmes interrupteurs.",
+      "openAll": "Ouvrir tous les paramètres de notification"
     },
     "life": {
       "quietStart": "Début des heures calmes",
@@ -596,7 +587,10 @@
       "emptyList": "Aucune étiquette pour le moment. Créez-en une ci-dessus.",
       "deleteLabel": "Supprimer l'étiquette",
       "deleteConfirmPrefix": "Supprimer",
-      "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée."
+      "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée.",
+      "editLabel": "Modifier l'étiquette",
+      "editNamed": "Modifier {{name}}",
+      "readOnlyReason": "Seules les personnes qui gèrent l'équipe Work, ou les administrateurs de ce projet, peuvent modifier les étiquettes."
     },
     "chooseColorLabel": "Choisir la couleur {{color}}",
     "deleteLabelLabel": "Supprimer l'étiquette",
@@ -1216,7 +1210,8 @@
       "fields": "Champs",
       "integrations": "Intégrations",
       "danger": "Zone sensible",
-      "templates": "Modèles"
+      "templates": "Modèles",
+      "labels": "Étiquettes"
     },
     "transferConfirmHint": "La propriété sera transférée immédiatement. Cliquez sur Confirmer pour continuer.",
     "transferCta": "Transférer",
@@ -1276,7 +1271,8 @@
       "fibonacci": "Suite de Fibonacci (1, 2, 3, 5, 8, 13)",
       "linear": "Linéaire (1 à 10)",
       "tshirt": "Tailles (XS à XL)"
-    }
+    },
+    "labelsShared": "Les étiquettes sont partagées par tous les projets de votre entreprise : une modification ici s'applique partout."
   },
   "bulkEdit": {
     "clearSelectionLabel": "Effacer la sélection",
@@ -1416,7 +1412,15 @@
   },
   "projectNotFound": "Projet introuvable. Le lien est peut-être ancien, ou il a été supprimé.",
   "labels": {
-    "removeLabel": "Supprimer {{name}}"
+    "removeLabel": "Supprimer {{name}}",
+    "searchOrCreate": "Rechercher ou créer une étiquette",
+    "createNamed": "Créer « {{name}} »",
+    "emptyHint": "Aucune étiquette pour le moment. Tapez un nom pour en créer une.",
+    "noMatches": "Aucune étiquette correspondante",
+    "newLabelColor": "Couleur de la nouvelle étiquette",
+    "search": "Rechercher des étiquettes",
+    "duplicate": "Une étiquette nommée « {{name}} » existe déjà.",
+    "editTaskLabels": "Ajouter ou retirer des étiquettes"
   },
   "previewRoute": {
     "title": "Route de prévisualisation indisponible",
@@ -1750,5 +1754,109 @@
       "failed": "En échec"
     },
     "openLog": "Ouvrir le journal"
+  },
+  "notifyLevel": {
+    "button": "Notifications pour ce projet : {{level}}",
+    "menu": "M’avertir pour",
+    "failed": "Enregistrement impossible. Réessayez.",
+    "saved": {
+      "all": "Vous serez averti de chaque tâche de ce projet",
+      "default": "Retour à vos notifications habituelles pour ce projet",
+      "mentions": "Vous ne serez averti ici que des mentions et assignations",
+      "mute": "Projet en sourdine. Vous serez toujours averti si l’on vous assigne une tâche."
+    },
+    "all": {
+      "title": "Toute l’activité",
+      "description": "Chaque tâche, comme si vous les suiviez toutes"
+    },
+    "default": {
+      "title": "Par défaut",
+      "description": "Vos tâches et celles que vous suivez"
+    },
+    "mentions": {
+      "title": "Mentions uniquement",
+      "description": "Quand on vous @mentionne ou vous assigne"
+    },
+    "mute": {
+      "title": "Sourdine",
+      "description": "Uniquement quand on vous assigne"
+    },
+    "listTitle": "Projets",
+    "listDescription": "Ce que vous entendez de chaque projet. La cloche de chaque projet modifie le même réglage.",
+    "noProjects": "Aucun projet ouvert pour l’instant."
+  },
+  "previews": {
+    "heading": "Aperçus",
+    "open": "Ouvrir l'aperçu",
+    "openLink": "Ouvrir",
+    "openBuild": "Ouvrir le build",
+    "log": "Journal du build",
+    "showQr": "Code QR",
+    "hideQr": "Masquer le code QR",
+    "qrHint": "Scannez pour ouvrir le build sur un téléphone",
+    "state": {
+      "building": "En cours",
+      "ready": "Prêt",
+      "failed": "Échec",
+      "inactive": "Remplacé"
+    }
+  },
+  "releases": {
+    "badgeVersion": "Livré dans {{version}}",
+    "badgeLive": "En ligne le {{date}}",
+    "badgeTitle": "Livré dans la version {{version}}",
+    "tab": "Versions",
+    "pageTitle": "Versions",
+    "mark": "Marquer comme livré",
+    "markTitle": "Marquer des tâches comme livrées",
+    "markDescription": "Nommez la version et cochez les tâches livrées avec elle.",
+    "version": "Nom de la version",
+    "tasksShipped_one": "{{count}} tâche livrée",
+    "tasksShipped_many": "{{count}} tâches livrées",
+    "tasksShipped_other": "{{count}} tâches livrées",
+    "nothingToRelease": "Toutes les tâches sont déjà dans une version.",
+    "done": "Terminée",
+    "markSubmit": "Marquer comme livré",
+    "emptyTitle": "Aucune version pour le moment",
+    "emptyBody": "Un déploiement en production ou une release GitHub publiée des dépôts de ce projet ajoute une version avec le travail fusionné. Vous pouvez aussi marquer des tâches comme livrées à la main.",
+    "source": {
+      "deployment": "Déploiement en production",
+      "release": "Release GitHub",
+      "manual": "Marquée à la main"
+    },
+    "taskCount_one": "{{count}} tâche",
+    "taskCount_many": "{{count}} tâches",
+    "taskCount_other": "{{count}} tâches",
+    "openRelease": "Ouvrir",
+    "showOlder": "Voir les versions plus anciennes",
+    "undo": "Annuler la version",
+    "undoTitle": "Annuler {{version}} ?",
+    "undoBody": "Ses tâches redeviennent non livrées et pourront partir dans une version suivante. Rien ne change sur GitHub.",
+    "tooMany": "Une version peut lister au plus {{count}} tâches."
+  },
+  "changelog": {
+    "title": "Notes de version {{version}}",
+    "description": "Rédigées à partir des tâches de la version. Modifiez-les, puis copiez, téléchargez ou enregistrez-les.",
+    "language": "Langue",
+    "regenerate": "Régénérer",
+    "internalOnlyHeading": "Interne uniquement (exclu de la version client)",
+    "client": "Version client",
+    "internal": "Version interne",
+    "copy": "Copier",
+    "download": "Télécharger le .md",
+    "copied": "Notes de version copiées",
+    "generate": "Générer les notes de version",
+    "open": "Notes de version",
+    "nothing": "Aucun changement à lister.",
+    "count": "{{used}} / {{max}} caractères",
+    "tooLong": "Plus de {{max}} caractères. Raccourcissez-le pour l'enregistrer.",
+    "replaceBody": "Vos modifications seront remplacées par un texte rédigé à partir des tâches.",
+    "replace": "Remplacer",
+    "keepEditing": "Continuer la modification",
+    "section": {
+      "new": "Nouveautés",
+      "improved": "Améliorations",
+      "fixed": "Corrections"
+    }
   }
 }

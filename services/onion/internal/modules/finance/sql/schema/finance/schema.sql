@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS `finance_invoices` (
   `client_tax_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `customer_id` bigint DEFAULT NULL,
   `project_id` bigint DEFAULT NULL,
+  `created_by` bigint DEFAULT NULL,
+  `overdue_notice_stage` tinyint NOT NULL DEFAULT '0',
   `status` enum('draft','sent','viewed','partial','paid','overdue','cancelled','void') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'draft',
   `issue_date` date NOT NULL,
   `due_date` date NOT NULL,

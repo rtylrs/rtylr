@@ -58,15 +58,50 @@ func (a *hrCoreApprovalAdapter) HasRole(ctx context.Context, ownerID, employeeID
 	return a.core.HasRole(ctx, ownerID, employeeID, roleID)
 }
 
+func (a *hrCoreApprovalAdapter) ActiveEmployees(ctx context.Context, ownerID int64) ([]domain.EmployeeRef, error) {
+	employees, err := a.core.ListActiveEmployees(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	refs := make([]domain.EmployeeRef, 0, len(employees))
+	for _, e := range employees {
+		refs = append(refs, domain.EmployeeRef{ID: e.ID, UserID: e.UserID})
+	}
+	return refs, nil
+}
+
+func (a *hrCoreApprovalAdapter) EmployeeUserID(ctx context.Context, ownerID, employeeID int64) (int64, error) {
+	return a.core.GetEmployeeUserID(ctx, ownerID, employeeID)
+}
+
 type Module struct {
 	service *application.Service
 }
 
 func NewModule(ctx context.Context, db *sql.DB, hrCoreModule *hrcore.Module) *Module {
 	adapter := &hrCoreApprovalAdapter{core: hrCoreModule}
-	return &Module{
-		service: application.NewService(ctx, moduleinfra.NewRepository(db), adapter, adapter),
-	}
+	service := application.NewService(ctx, moduleinfra.NewRepository(db), adapter, adapter)
+	service.SetEmployees(adapter)
+	return &Module{service: service}
+}
+
+// LeaveNotice is one thing to tell people about a leave request.
+type LeaveNotice = domain.LeaveNotice
+
+// LeaveNotifier delivers leave notices; an adapter over notifications.
+type LeaveNotifier = domain.LeaveNotifier
+
+// Leave notification events.
+const (
+	LeaveRequested = domain.LeaveRequested
+	LeaveApproved  = domain.LeaveApproved
+	LeaveRejected  = domain.LeaveRejected
+)
+
+// SetNotifier lets requests reach their approvers and decisions reach the
+// person who asked.
+func (m *Module) SetNotifier(notifier LeaveNotifier) {
+	m.service.SetNotifier(notifier)
 }
 
 // ApprovedLeaveEmployeeIDs returns the set of employee ids with an approved

@@ -14,5 +14,9 @@
   "photoUploaded": "Item photo uploaded",
   "photoUploadFailed": "Failed to upload photo",
   "descriptionLabel": "Description (optional)",
-  "descriptionPlaceholder": "Short description shown on your digital menu"
+  "descriptionPlaceholder": "Short description shown on your digital menu",
+  "prepTimeLabel": "Prep time (min)",
+  "prepTimePlaceholder": "Not set",
+  "prepTimeInvalid": "Prep time must be a whole number from 0 to {{max}} minutes",
+  "prepTimeSaveFailed": "Item saved, but the prep time was not saved"
 }
