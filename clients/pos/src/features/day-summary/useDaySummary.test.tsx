@@ -3,8 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 
-const { daySummaryMock } = vi.hoisted(() => ({
+const { daySummaryMock, fetchSessionCashMock } = vi.hoisted(() => ({
   daySummaryMock: vi.fn(),
+  fetchSessionCashMock: vi.fn(),
+}));
+
+vi.mock('../close-session/sessionCash', () => ({
+  fetchSessionCash: fetchSessionCashMock,
 }));
 
 vi.mock('@voxire/api', () => ({
@@ -18,6 +23,8 @@ import { useDaySummary } from './useDaySummary';
 describe('useDaySummary', () => {
   beforeEach(() => {
     daySummaryMock.mockReset();
+    fetchSessionCashMock.mockReset();
+    fetchSessionCashMock.mockRejectedValue(new Error('offline'));
     useCashDrawerStore.setState({
       sessionId: null,
       openingFloat: 50,
@@ -97,6 +104,31 @@ describe('useDaySummary', () => {
     expect(result.current.summary?.closingCash).toBe(52.5);
   });
 
+  it("shows the open session's expected cash from the server", async () => {
+    fetchSessionCashMock.mockResolvedValue({
+      openingFloat: 75,
+      cashSales: 12,
+      cashRefunds: 2,
+      drops: 0,
+      paidIns: 0,
+      paidOuts: 0,
+      expectedCash: 85,
+    });
+    daySummaryMock.mockResolvedValue({
+      totalSales: 40,
+      totalOrders: 3,
+      paymentBreakdown: { cash: 30 },
+    });
+
+    const { result } = renderHook(() => useDaySummary('2026-12-05'));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.summary?.closingCash).toBe(85);
+    expect(result.current.summary?.expectedCashSource).toBe('server');
+    expect(result.current.summary?.cashSalesAllRegisters).toBe(30);
+  });
+
   it('falls back to active server session opening float when local drawer float is zero', async () => {
     useCashDrawerStore.setState({ openingFloat: 0, movements: [] });
     useRegisterSessionStore.setState({
@@ -114,6 +146,9 @@ describe('useDaySummary', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current.summary?.openingFloat).toBe(75);
-    expect(result.current.summary?.closingCash).toBe(85);
+    // Offline: the float only. The day's 10 of cash sales were business-wide
+    // and are not this drawer's.
+    expect(result.current.summary?.closingCash).toBe(75);
+    expect(result.current.summary?.expectedCashSource).toBe('device');
   });
 });

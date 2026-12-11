@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLocalDaySummary, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { buildLocalDaySummary, localDate, normalizeDaySummaryResponse } from './cashDrawerSummary';
 import type { CashMovement } from '../../shared/stores/cashDrawerStore';
 
 const movements: CashMovement[] = [
@@ -61,10 +61,15 @@ describe('cashDrawerSummary', () => {
       cashDrops: 50,
       openingFloat: 100,
       closingCash: 140,
+      expectedCashSource: 'device',
+      cashSalesAllRegisters: 100,
     });
   });
 
-  it('computes expected cash from opening float, server cash sales, and same-day drawer adjustments', () => {
+  // Two registers open at once: the day's business-wide cash sales (60) come
+  // from both, so adding them to this drawer overstated it. The session's own
+  // figure from the server is the expected cash; the 60 is shown on its own.
+  it("shows the open session's own expected cash, not every register's cash sales", () => {
     expect(
       normalizeDaySummaryResponse(
         {
@@ -79,6 +84,15 @@ describe('cashDrawerSummary', () => {
           date: '2026-05-06',
           openingFloat: 100,
           movements,
+          sessionCash: {
+            openingFloat: 100,
+            cashSales: 25,
+            cashRefunds: 5,
+            drops: 20,
+            paidIns: 0,
+            paidOuts: 0,
+            expectedCash: 100,
+          },
         },
       ),
     ).toEqual({
@@ -91,10 +105,31 @@ describe('cashDrawerSummary', () => {
       voids: 0,
       orderCount: 4,
       averageTicket: 25.125,
-      cashDrops: 50,
+      cashDrops: 20,
       openingFloat: 100,
-      closingCash: 110,
+      closingCash: 100,
+      expectedCashSource: 'server',
+      cashSalesAllRegisters: 60,
     });
+  });
+
+  // Offline, expected cash is this device's own drawer (100 + 100 sales - 10
+  // refund - 50 drop), labelled as such, never float plus business-wide cash.
+  it("falls back to this device's own drawer when the session figure is unavailable", () => {
+    const summary = normalizeDaySummaryResponse(
+      { totalSales: 100.5, totalOrders: 4, paymentBreakdown: { cash: 60 } },
+      { date: '2026-05-06', openingFloat: 100, movements, sessionCash: null },
+    );
+    expect(summary.closingCash).toBe(140);
+    expect(summary.expectedCashSource).toBe('device');
+    expect(summary.cashSalesAllRegisters).toBe(60);
+  });
+
+  // The day is the register's calendar day. Built from local parts, so it holds
+  // in any time zone; toISOString() gave the 11th east of UTC.
+  it('names the local calendar day, not the UTC one', () => {
+    expect(localDate(new Date(2026, 11, 12, 0, 30))).toBe('2026-12-12');
+    expect(localDate(new Date(2026, 11, 11, 23, 30))).toBe('2026-12-11');
   });
 
   it('excludes prior-day local drawer sales from expected cash when an earlier session stayed open', () => {
