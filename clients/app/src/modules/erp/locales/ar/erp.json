@@ -154,7 +154,15 @@
     "empty": "No products found.",
     "clearSearch": "مسح البحث",
     "adjustFailed": "تعذر تعديل المخزون",
-    "decreaseUnsupported": "تقليل المخزون غير مدعوم في واجهة برمجة المخزون بعد"
+    "levelsFailed": "تعذّر تحميل المخزون حسب المستودع",
+    "notAssigned": "غير مخصص لأي مستودع",
+    "posBranch": "فرع نقطة البيع",
+    "byLocation": "المخزون حسب الموقع",
+    "quickAdjusted": "تم تعديل المخزون بمقدار {{change}}",
+    "adjustWarehouse": "المستودع الخاص بهذا التعديل",
+    "chooseWarehouse": "اختر مستودعًا",
+    "decreaseStock": "تقليل المخزون",
+    "increaseStock": "زيادة المخزون"
   },
   "suppliers": {
     "title": "Suppliers",
@@ -404,7 +412,9 @@
     "uncountedWarning_two": "عنصران غير معدودين. إكمال على أي حال؟",
     "uncountedWarning_few": "{{count}} عناصر غير معدودة. إكمال على أي حال؟",
     "uncountedWarning_many": "{{count}} عنصرًا غير معدود. إكمال على أي حال؟",
-    "uncountedWarning_other": "{{count}} عنصر غير معدود. إكمال على أي حال؟"
+    "uncountedWarning_other": "{{count}} عنصر غير معدود. إكمال على أي حال؟",
+    "expectedQty": "المتوقع {{quantity}}",
+    "unassignedStock": "يوجد {{quantity}} إضافية غير مخصصة لأي مستودع، لذا لن يطابق الإجمالي هذا العدّ"
   },
   "categories": {
     "empty": {
