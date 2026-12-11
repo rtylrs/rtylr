@@ -1,0 +1,15 @@
+[package]
+name = "rtylr-pager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+rtylr-api.workspace = true
+rtylr-core.workspace = true
+rtylr-ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true

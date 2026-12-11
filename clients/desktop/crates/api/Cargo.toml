@@ -1,0 +1,19 @@
+[package]
+name = "rtylr-api"
+description = "Typed RTYLR API client generated from voxie OpenAPI contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+ureq.workspace = true
+base64.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true

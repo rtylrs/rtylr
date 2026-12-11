@@ -1,0 +1,40 @@
+{
+  "time": {
+    "justNow": "À l’instant",
+    "minutesAgo_one": "il y a {{count}} minute",
+    "minutesAgo_other": "il y a {{count}} minutes",
+    "hoursAgo_one": "il y a {{count}} heure",
+    "hoursAgo_other": "il y a {{count}} heures",
+    "daysAgo_one": "il y a {{count}} jour",
+    "daysAgo_other": "il y a {{count}} jours",
+    "weeksAgo_one": "il y a {{count}} semaine",
+    "weeksAgo_other": "il y a {{count}} semaines",
+    "monthsAgo_one": "il y a {{count}} mois",
+    "monthsAgo_other": "il y a {{count}} mois",
+    "yearsAgo_one": "il y a {{count}} an",
+    "yearsAgo_other": "il y a {{count}} ans",
+    "minutesIn_one": "dans {{count}} minute",
+    "minutesIn_other": "dans {{count}} minutes",
+    "hoursIn_one": "dans {{count}} heure",
+    "hoursIn_other": "dans {{count}} heures",
+    "daysIn_one": "dans {{count}} jour",
+    "daysIn_other": "dans {{count}} jours",
+    "weeksIn_one": "dans {{count}} semaine",
+    "weeksIn_other": "dans {{count}} semaines",
+    "monthsIn_one": "dans {{count}} mois",
+    "monthsIn_other": "dans {{count}} mois",
+    "yearsIn_one": "dans {{count}} an",
+    "yearsIn_other": "dans {{count}} ans"
+  },
+  "dashboard": {},
+  "customers": {},
+  "marketing": {},
+  "retention": {
+    "via": "via {{source}}",
+    "responses_one": "{{count}} réponse",
+    "responses_other": "{{count}} réponses",
+    "ofNps": "{{percent}} % des réponses NPS"
+  },
+  "leads": {},
+  "deals": {}
+}

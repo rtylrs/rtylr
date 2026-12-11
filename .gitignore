@@ -71,3 +71,8 @@ clients/app/e2e/__screenshots__/
 # Machine-readable record of the last suite run, so a flake that appears once
 # leaves evidence behind. See rtylr#988.
 .vitest-report.json
+
+# Rust (desktop app)
+target/
+desktop-downloads/
+desktop-public/

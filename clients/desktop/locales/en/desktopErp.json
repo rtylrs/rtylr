@@ -1,0 +1,163 @@
+{
+  "validation": {
+    "number": "Enter a valid number",
+    "nonNegative": "Must be zero or more"
+  },
+  "brands": {
+    "productCount_one": "{{count}} product",
+    "productCount_other": "{{count}} products"
+  },
+  "transfers": {
+    "warehouseFallback": "Warehouse #{{id}}",
+    "status": {
+      "draft": "Draft",
+      "inTransit": "In Transit",
+      "received": "Received",
+      "cancelled": "Cancelled"
+    }
+  },
+  "stockTakes": {
+    "createdOn": "Created {{date}}",
+    "progress": "Progress: {{counted}} / {{total}}",
+    "varianceItems": "{{count}} items",
+    "noVariance": "None",
+    "countEveryItem": "Enter a count for every item first",
+    "countedFor": "Counted quantity for {{name}}",
+    "status": {
+      "draft": "Draft",
+      "inProgress": "In Progress",
+      "completed": "Completed"
+    }
+  },
+  "products": {
+    "export": "Export CSV",
+    "exported_one": "Exported {{count}} product",
+    "exported_other": "Exported {{count}} products",
+    "exportFailed": "Could not export products.",
+    "sortByName": "Sort by name",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "clearSelection": "Clear selection",
+    "bulkDeleteTitle_one": "Delete {{count}} product?",
+    "bulkDeleteTitle_other": "Delete {{count}} products?",
+    "bulkDeleteBody": "Deleted products cannot be restored."
+  },
+  "productForm": {
+    "editTitle": "Edit product",
+    "imageUrl": "Image URL",
+    "lookupsFailed": "Categories, brands or suppliers could not be loaded. You can still save the product.",
+    "attributesReadOnly": "Custom attributes are shown for reference and cannot be changed here.",
+    "units": {
+      "kg": "Kilograms (kg)",
+      "g": "Grams (g)",
+      "L": "Litres (L)",
+      "mL": "Millilitres (mL)",
+      "pcs": "Pieces (pcs)",
+      "boxes": "Boxes",
+      "bags": "Bags",
+      "cases": "Cases"
+    }
+  },
+  "dashboard": {
+    "valueHint": "active tracked stock at cost",
+    "itemsCount_one": "{{count}} item",
+    "itemsCount_other": "{{count}} items",
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago"
+  },
+  "inventory": {
+    "unit": "Unit: {{unit}}"
+  },
+  "alerts": {
+    "subtitle_one": "{{count}} item below minimum stock levels",
+    "subtitle_other": "{{count}} items below minimum stock levels",
+    "min": "Min: {{value}}"
+  },
+  "expiry": {
+    "subtitle_one": "{{count}} batch with an expiry date",
+    "subtitle_other": "{{count}} batches with expiry dates",
+    "days": "{{count}}d",
+    "overdue": "{{count}}d overdue"
+  },
+  "reorder": {
+    "formula": "Suggestions use: current stock / avg daily sales / supplier lead time",
+    "truncated": "Showing the 100 most urgent suggestions. Refine inventory thresholds to reduce this preview.",
+    "perDay": "{{value}}/day",
+    "leadDays": "{{count}}d",
+    "confidence": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    }
+  },
+  "valuation": {
+    "subtitle": "Total value of inventory on hand",
+    "stockValue": "Stock Value",
+    "costBasis": "Cost Basis",
+    "totalItems": "Total Items",
+    "byCategory": "Value by Category",
+    "uncategorized": "Uncategorized"
+  },
+  "purchasing": {
+    "export": "Export CSV",
+    "saved": "Saved to {{path}}",
+    "saveFailed": "Could not save the file.",
+    "invalidDate": "Enter the expected date as YYYY-MM-DD",
+    "invalidCost": "Unit cost must be a number of zero or more",
+    "printHint": "Saves a printable copy you can open in a browser to print"
+  },
+  "suppliers": {
+    "export": "Export CSV",
+    "edit": "Edit supplier",
+    "active": "Active",
+    "inactive": "Inactive",
+    "location": "Location",
+    "terms": "Payment terms",
+    "noAddress": "No address",
+    "noTerms": "No terms",
+    "confirmDeleteTitle": "Delete supplier?",
+    "confirmDeleteBody": "{{name}} will be removed. Purchase orders that reference it are kept."
+  },
+  "productDetail": {
+    "stockAdjusted": "Stock adjusted by {{delta}}",
+    "categoryFallback": "Category #{{id}}",
+    "brandFallback": "Brand #{{id}}",
+    "decreaseStock": "Decrease stock",
+    "increaseStock": "Increase stock",
+    "stockHistory": "Stock history (12 weeks)",
+    "salesHistory": "Sales history (7 days)",
+    "supplierInfo": "Supplier info",
+    "activity": "Activity",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
+  },
+  "variants": {
+    "excess": "Excess"
+  },
+  "warehouses": {
+    "capacityInvalid": "Capacity must be a whole number of zero or more"
+  },
+  "settings": {
+    "general": "General",
+    "currency": "Currency",
+    "currencyHint": "Default currency for pricing and reports",
+    "taxRate": "Default tax rate",
+    "taxRateHint": "Sales tax percentage applied by default",
+    "defaultWarehouse": "Default warehouse",
+    "defaultWarehouseHint": "Used for new products and transfers",
+    "selectWarehouse": "Select warehouse",
+    "lowStock": "Default low stock threshold",
+    "lowStockHint": "Used when a product does not specify one",
+    "notifications": "Notifications",
+    "lowStockAlerts": "Low stock alerts",
+    "lowStockAlertsHint": "Get notified when products fall below threshold",
+    "expiryAlerts": "Expiry alerts",
+    "expiryAlertsHint": "Get notified when items approach expiry",
+    "save": "Save settings",
+    "saved": "ERP settings saved",
+    "loadFailed": "Unable to load ERP settings",
+    "wholeNumber": "Enter a whole number of zero or more"
+  }
+}
