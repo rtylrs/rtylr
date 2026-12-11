@@ -2,15 +2,21 @@
 -- Date range uses overlap semantics (crm.sales-style doc in voxie#47): a
 -- request is included when it starts on/before to_date and ends on/after
 -- from_date, so multi-day leave crossing the boundary is never missed.
-SELECT id, owner_id, business_id, employee_id, leave_type_id, start_date, end_date, total_days,
-       notes, status, current_approval_level, rejection_reason, created_at, updated_at
-FROM hr_leave_requests
-WHERE business_id = ?
-  AND (sqlc.narg('employee_id') IS NULL OR employee_id = sqlc.narg('employee_id'))
-  AND (sqlc.narg('status') IS NULL OR status = sqlc.narg('status'))
-  AND (sqlc.narg('from_date') IS NULL OR end_date >= sqlc.narg('from_date'))
-  AND (sqlc.narg('to_date') IS NULL OR start_date <= sqlc.narg('to_date'))
-ORDER BY created_at DESC, id DESC
+-- Only the employee's name is joined: nothing else about a colleague leaves this query.
+SELECT lr.id, lr.owner_id, lr.business_id, lr.employee_id, lr.leave_type_id, lr.start_date, lr.end_date,
+       lr.total_days, lr.notes, lr.status, lr.current_approval_level, lr.rejection_reason,
+       lr.created_at, lr.updated_at,
+       CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, '')) AS employee_name
+FROM hr_leave_requests AS lr
+LEFT JOIN hr_employees AS employee
+  ON employee.id = lr.employee_id
+ AND employee.business_id = lr.business_id
+WHERE lr.business_id = ?
+  AND (sqlc.narg('employee_id') IS NULL OR lr.employee_id = sqlc.narg('employee_id'))
+  AND (sqlc.narg('status') IS NULL OR lr.status = sqlc.narg('status'))
+  AND (sqlc.narg('from_date') IS NULL OR lr.end_date >= sqlc.narg('from_date'))
+  AND (sqlc.narg('to_date') IS NULL OR lr.start_date <= sqlc.narg('to_date'))
+ORDER BY lr.created_at DESC, lr.id DESC
 LIMIT ? OFFSET ?;
 
 -- name: CountLeaveRequests :one
@@ -79,7 +85,8 @@ LIMIT 500;
 -- name: ListLeaveCalendar :many
 SELECT lr.id, lr.owner_id, lr.business_id, lr.employee_id, lr.leave_type_id,
        lr.start_date, lr.end_date, lr.total_days, lr.notes, lr.status,
-       lr.current_approval_level, lr.rejection_reason, lr.created_at, lr.updated_at
+       lr.current_approval_level, lr.rejection_reason, lr.created_at, lr.updated_at,
+       CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, '')) AS employee_name
 FROM hr_leave_requests AS lr
 LEFT JOIN hr_employees AS employee
   ON employee.id = lr.employee_id

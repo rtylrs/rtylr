@@ -209,7 +209,7 @@ const LeaveCalendarInner = (): React.JSX.Element => {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        #{entry.employeeId}
+                        {entry.employeeName || t('hrLeave.employee')}
                       </div>
                     ))}
                     {dayEntries.length > 3 && (

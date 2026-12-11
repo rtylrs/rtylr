@@ -8,6 +8,7 @@ import type {
   LeaveTypePayload,
   LeaveBalancePayload,
   CreateLeaveTypeRequest,
+  UpdateLeaveTypeBody,
 } from '@voxire/voxie/hr/leave/v1/types';
 import { hrTransport } from '../../lib/clients';
 import { endOfMonth, startOfMonth } from '../../lib/hrDateUtils';
@@ -47,6 +48,24 @@ export const useCreateLeaveType = () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'leave-types'] });
       queryClient.invalidateQueries({ queryKey: ['hr', 'leave-balances'] });
       toast.success(t('hrLeave.policyCreated'));
+    },
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));
+    },
+  });
+};
+
+export const useUpdateLeaveType = () => {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation('hrCommon');
+
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateLeaveTypeBody }) =>
+      leaveClient.updateLeaveType({ id, body }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hr', 'leave-types'] });
+      queryClient.invalidateQueries({ queryKey: ['hr', 'leave-balances'] });
+      toast.success(t('hrLeave.policies.updated'));
     },
     onError: (error) => {
       toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));

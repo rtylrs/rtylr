@@ -4,13 +4,17 @@
 -- employee/year pair), so a generous hard cap is a safety net rather than a
 -- real limit in practice.
 -- name: ListLeaveBalances :many
-SELECT id, owner_id, business_id, employee_id, leave_type_id, year, entitled_days, used_days,
-       pending_days, last_accrual_month, created_at, updated_at
-FROM hr_leave_balances
-WHERE business_id = ?
-  AND (sqlc.narg(employee_id) IS NULL OR employee_id = sqlc.narg(employee_id))
-  AND year = ?
-ORDER BY leave_type_id ASC
+SELECT lb.id, lb.owner_id, lb.business_id, lb.employee_id, lb.leave_type_id, lb.year, lb.entitled_days,
+       lb.used_days, lb.pending_days, lb.last_accrual_month, lb.created_at, lb.updated_at,
+       CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, '')) AS employee_name
+FROM hr_leave_balances AS lb
+LEFT JOIN hr_employees AS employee
+  ON employee.id = lb.employee_id
+ AND employee.business_id = lb.business_id
+WHERE lb.business_id = ?
+  AND (sqlc.narg(employee_id) IS NULL OR lb.employee_id = sqlc.narg(employee_id))
+  AND lb.year = ?
+ORDER BY lb.leave_type_id ASC
 LIMIT 500;
 
 -- name: CountLeaveBalances :one

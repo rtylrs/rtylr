@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -224,14 +225,17 @@ func (s *Service) CreateLeaveRequest(ctx context.Context, ownerID, callerUserID 
 	req.Status = "pending"
 	req.CurrentApprovalLevel = 0
 
-	for _, allocation := range allocations {
-		if err := s.ensureLeaveBalancesForYear(ctx, ownerID, req.EmployeeID, allocation.Year); err != nil {
-			return nil, err
-		}
+	seeds, err := s.leaveBalanceSeeds(ctx, ownerID, req.EmployeeID, allocations)
+	if err != nil {
+		return nil, err
 	}
 
-	created, err := s.repo.CreateLeaveRequestWithBalance(ctx, ownerID, req, allocations)
+	created, err := s.repo.CreateLeaveRequestWithBalance(ctx, ownerID, req, allocations, seeds)
 	if err != nil {
+		var balanceErr *domain.LeaveBalanceError
+		if errors.As(err, &balanceErr) {
+			balanceErr.LeaveTypeName = lt.Name
+		}
 		return nil, err
 	}
 	s.askApprovers(ctx, ownerID, callerUserID, *created, lt)
@@ -247,7 +251,7 @@ type repository interface {
 	ApproveLeaveRequestWithAllocations(ctx context.Context, ownerID, requestID, employeeID, leaveTypeID int64, allocations []domain.LeaveDayAllocation) (err error)
 	CancelLeaveRequestWithBalance(ctx context.Context, ownerID, requestID, employeeID, leaveTypeID int64, allocations []domain.LeaveDayAllocation) (err error)
 	CountLeaveBalances(ctx context.Context, ownerID, employeeID int64, year int32) (int64, error)
-	CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req domain.LeaveRequestRecord, allocations []domain.LeaveDayAllocation) (created *domain.LeaveRequestRecord, err error)
+	CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req domain.LeaveRequestRecord, allocations []domain.LeaveDayAllocation, seeds []domain.FutureYearSeed) (created *domain.LeaveRequestRecord, err error)
 	CreateLeaveType(ctx context.Context, ownerID int64, lt domain.LeaveTypeRecord) (*domain.LeaveTypeRecord, error)
 	GetLeaveRequest(ctx context.Context, ownerID, requestID int64) (*domain.LeaveRequestRecord, error)
 	GetLeaveType(ctx context.Context, ownerID, leaveTypeID int64) (*domain.LeaveTypeRecord, error)
@@ -262,4 +266,36 @@ type repository interface {
 	RejectLeaveRequestWithBalance(ctx context.Context, ownerID, requestID, employeeID, leaveTypeID int64, allocations []domain.LeaveDayAllocation, reason string) (err error)
 	UpdateLeaveType(ctx context.Context, ownerID int64, lt domain.LeaveTypeRecord) error
 	UpdateLeaveTypePatch(ctx context.Context, ownerID, leaveTypeID int64, patch domain.LeaveTypePatch) error
+}
+
+// leaveBalanceSeeds makes sure the current year's balances exist, and returns
+// the future years the request transaction must seed itself. Seeding a future
+// year inside that transaction means a refused request leaves no balance rows
+// or granted allowance behind.
+func (s *Service) leaveBalanceSeeds(ctx context.Context, ownerID, employeeID int64, allocations []domain.LeaveDayAllocation) ([]domain.FutureYearSeed, error) {
+	currentYear := currentLeaveYear()
+	var seeds []domain.FutureYearSeed
+	var allowances map[int64]float64
+	for _, allocation := range allocations {
+		if allocation.Year <= currentYear {
+			if err := s.ensureLeaveBalancesForYear(ctx, ownerID, employeeID, allocation.Year); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if allowances == nil {
+			leaveTypes, err := s.repo.ListAllActiveLeaveTypesForOwner(ctx, ownerID)
+			if err != nil {
+				return nil, err
+			}
+			allowances = make(map[int64]float64, len(leaveTypes))
+			for _, leaveType := range leaveTypes {
+				if days, accrues := domain.YearlyAllowance(leaveType); accrues {
+					allowances[leaveType.ID] = days
+				}
+			}
+		}
+		seeds = append(seeds, domain.FutureYearSeed{Year: allocation.Year, Allowances: allowances})
+	}
+	return seeds, nil
 }

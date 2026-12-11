@@ -163,6 +163,32 @@ describe('Leave page and unified navigation', () => {
     );
   });
 
+  it('names the employee from the request itself when the employee list is not loaded', async () => {
+    mocks.effectiveAccess = createEffectiveAccess('hr', { permissions: ['hr:time_off:request'] });
+    mocks.useMyEmployeeId.mockReturnValue({ data: 41 });
+    mocks.useListEmployees.mockReturnValue({ data: undefined, isLoading: false });
+    mocks.useListLeaveRequests.mockReturnValue({
+      data: [
+        {
+          id: '102',
+          employeeId: '41',
+          employeeName: 'Fadi Karam',
+          leaveTypeId: '10',
+          startDate: '2026-12-14',
+          endDate: '2026-12-14',
+          totalDays: 1,
+          status: 'pending',
+        },
+      ],
+      isLoading: false,
+    });
+
+    await renderLeave();
+
+    expect(screen.getByText('Fadi Karam')).toBeVisible();
+    expect(screen.queryByText(/#41/)).not.toBeInTheDocument();
+  });
+
   it('lets an HR Admin inspect all employees balances and approve others requests on Team Leave', async () => {
     mocks.effectiveAccess = createEffectiveAccess('hr', {
       permissions: ['hr:time_off:request', 'hr:time_off:approve', 'hr:employees:view'],
