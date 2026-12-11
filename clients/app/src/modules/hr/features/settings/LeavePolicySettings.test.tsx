@@ -214,4 +214,27 @@ describe('LeavePolicySettings', () => {
 
     expect(mocks.updateMutate).not.toHaveBeenCalled();
   });
+
+  it('keeps the yearly total when switching between yearly and monthly granting', async () => {
+    mocks.useListLeaveTypes.mockReturnValue({
+      data: [{ id: '10', name: 'Annual Leave', accrualRule: 'annual', accrualAmount: 21 }],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: mocks.refetch,
+    });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Annual Leave' }));
+    const form = screen.getByRole('form', { name: 'Edit Annual Leave' });
+    fireEvent.change(within(form).getByLabelText('How days are granted'), {
+      target: { value: 'monthly' },
+    });
+    expect(within(form).getByLabelText('Days granted each month')).toHaveValue(1.75);
+
+    fireEvent.change(within(form).getByLabelText('How days are granted'), {
+      target: { value: 'annual' },
+    });
+    expect(within(form).getByLabelText(hrLeave.policies.annualAllowance)).toHaveValue(21);
+  });
 });
