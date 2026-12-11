@@ -80,7 +80,7 @@ func (r *redisCache) Put(ctx context.Context, key string, val []byte, ttl time.D
 // idempotency reservation) use this instead of Put, which cannot report
 // failure.
 func (r *redisCache) PutConfirmed(ctx context.Context, key string, val []byte, ttl time.Duration) bool {
-	ctx, cancel := getTimeoutContext(ctx)
+	ctx, cancel := getInvalidationTimeoutContext(ctx)
 	defer cancel()
 
 	status := r.redisCacheCluster.Set(ctx, key, val, ttl)

@@ -61,9 +61,19 @@ var (
 )
 
 func getTimeoutContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	const defaultRedisTimeout = 3 * time.Second
+	const defaultRedisTimeout = 500 * time.Millisecond
 
 	return context.WithTimeout(ctx, defaultRedisTimeout)
+}
+
+// getInvalidationTimeoutContext is for operations whose failure leaves stale or
+// unsafe state behind: invalidations (a pattern delete scans the whole
+// keyspace) and confirmed or set-if-absent writes. Reads stay on the short
+// deadline; these keep the 3s the client had before.
+func getInvalidationTimeoutContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	const invalidationRedisTimeout = 3 * time.Second
+
+	return context.WithTimeout(ctx, invalidationRedisTimeout)
 }
 
 func init() {

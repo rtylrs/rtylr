@@ -214,6 +214,8 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 								writeUnauthorizedResponse(ctx, w, "MFA enrollment required")
 								return
 							}
+							// Verification is always read live: the provisioning status may come
+							// from cache, and an MFA session that expired since must not pass.
 							if status.MFAEnrolled && !isMFAPath(r, true) {
 								mfaResolver, ok := accessResolver.(authPkg.MFAVerifiedResolver)
 								if !ok {

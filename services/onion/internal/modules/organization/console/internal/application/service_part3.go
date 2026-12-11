@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/platform/cache/cacher"
+	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 )
 
 func (s *Service) BanUser(ctx context.Context, id int64, reason string) error {
@@ -86,7 +87,13 @@ func (s *Service) UpdateBusiness(ctx context.Context, id int64, name string) err
 
 func (s *Service) DeleteBusiness(ctx context.Context, id int64) error {
 	defer invalidateConsoleScope(ctx)
-	return s.repo.DeleteBusiness(ctx, id)
+	if err := s.repo.DeleteBusiness(ctx, id); err != nil {
+		return err
+	}
+	// A deleted business must stop resolving and stop serving its public menu
+	// now, not when the cached owner, member scope and menu bundle expire.
+	cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(id), cacheKeys.BusinessUserPrefix(id), cacheKeys.MenuPrefix(id))
+	return nil
 }
 
 // ── Subscriptions ─────────────────────────────────────────────────────────────

@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hub_menu/internal/domain"
+	"github.com/voxire/onion/internal/platform/cache/cacher"
+	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/eventbus"
 )
 
@@ -187,6 +190,7 @@ func (s *Service) PublishMenuProfile(ctx context.Context, businessID, locationID
 	if err := s.repo.PublishMenuProfile(ctx, businessID, locationID); err != nil {
 		return domain.MenuProfile{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	published, err := s.GetMenuProfile(ctx, businessID, locationID)
 	if err != nil {
 		return domain.MenuProfile{}, err
@@ -219,6 +223,7 @@ func (s *Service) CloneMenuProfile(ctx context.Context, businessID, sourceLocati
 	if err := s.repo.CloneMenuProfile(ctx, businessID, sourceLocationID, targetLocationID, sourceProfile); err != nil {
 		return domain.MenuProfile{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	return s.GetMenuProfile(ctx, businessID, targetLocationID)
 }
 
@@ -301,6 +306,7 @@ func (s *Service) UpsertBranchMenuItem(ctx context.Context, businessID int64, it
 	if err := s.repo.UpsertBranchMenuItem(ctx, item); err != nil {
 		return domain.BranchMenuItem{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	items, err := s.repo.ListBranchMenuItems(ctx, businessID, item.LocationID)
 	if err != nil {
 		return domain.BranchMenuItem{}, err
@@ -342,6 +348,7 @@ func (s *Service) UpsertMenuTranslation(ctx context.Context, businessID int64, t
 	if err := s.repo.UpsertMenuTranslation(ctx, tr); err != nil {
 		return domain.MenuTranslation{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	tr.UpdatedAt = time.Now().UTC()
 	return tr, nil
 }
@@ -522,6 +529,7 @@ func (s *Service) UpsertMenuCurrency(ctx context.Context, businessID int64, cur 
 	if err := s.repo.UpsertMenuCurrency(ctx, cur); err != nil {
 		return nil, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	return s.ListMenuCurrencies(ctx, businessID, cur.LocationID)
 }
 
@@ -536,7 +544,11 @@ func (s *Service) DeleteMenuCurrency(ctx context.Context, businessID, locationID
 	if err := s.validateLocation(ctx, businessID, locationID); err != nil {
 		return err
 	}
-	return s.repo.DeleteMenuCurrency(ctx, businessID, locationID, code)
+	if err := s.repo.DeleteMenuCurrency(ctx, businessID, locationID, code); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 func (s *Service) ListStampCards(ctx context.Context, businessID, locationID int64) ([]domain.StampCard, error) {
@@ -567,12 +579,14 @@ func (s *Service) UpsertStampCard(ctx context.Context, businessID int64, card do
 		if err := s.repo.UpdateStampCard(ctx, card); err != nil {
 			return domain.StampCard{}, err
 		}
+		invalidatePublicMenuCache(ctx, businessID)
 		return s.repo.GetStampCard(ctx, businessID, card.ID)
 	}
 	id, err := s.repo.CreateStampCard(ctx, card)
 	if err != nil {
 		return domain.StampCard{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	return s.repo.GetStampCard(ctx, businessID, id)
 }
 
@@ -580,7 +594,11 @@ func (s *Service) DeleteStampCard(ctx context.Context, businessID, id int64) err
 	if id <= 0 {
 		return domain.ErrStampCardNotFound
 	}
-	return s.repo.DeleteStampCard(ctx, businessID, id)
+	if err := s.repo.DeleteStampCard(ctx, businessID, id); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 func (s *Service) GetPublicCustomerStamps(ctx context.Context, businessID int64, phone string) ([]domain.CustomerStampProgress, error) {
@@ -742,23 +760,33 @@ func (s *Service) GetMenuAnalyticsSummary(ctx context.Context, businessID, locat
 }
 
 func (s *Service) ResolvePublicMenuHost(ctx context.Context, host string) (domain.PublicHostResolution, error) {
-	normalized := strings.ToLower(strings.TrimSpace(host))
-	if idx := strings.Index(normalized, ":"); idx > 0 {
-		normalized = normalized[:idx]
-	}
+	normalized := normalizePublicHost(host)
 	if normalized == "" || s.hostResolver == nil {
 		return domain.PublicHostResolution{Found: false, Domain: normalized}, nil
+	}
+	key := cacheKeys.PublicMenuHost(normalized)
+	cache := cacher.Of[domain.PublicHostResolution]()
+	// Redis only: domain changes clear Redis, which a copy in another pod's
+	// memory would outlive, leaving a removed domain on its old business.
+	if cached, ok := cache.Get(ctx, key, cacher.RemoteOnly()); ok {
+		return cached, nil
 	}
 	businessID, slug, found, err := s.hostResolver(ctx, normalized)
 	if err != nil {
 		return domain.PublicHostResolution{}, err
 	}
-	return domain.PublicHostResolution{
+	res := domain.PublicHostResolution{
 		Found:        found,
 		BusinessID:   businessID,
 		BusinessSlug: slug,
 		Domain:       normalized,
-	}, nil
+	}
+	ttl := publicMenuHostMissCacheTTL
+	if found {
+		ttl = publicMenuHostHitCacheTTL
+	}
+	cache.Put(ctx, key, res, cacher.RemoteOnly(), cacher.WithExpiry(ctx, ttl))
+	return res, nil
 }
 
 func (s *Service) GetPublicMenuBundle(ctx context.Context, businessID, locationID int64, locale string) (domain.PublicMenuBundle, error) {
@@ -768,7 +796,20 @@ func (s *Service) GetPublicMenuBundle(ctx context.Context, businessID, locationI
 	if locationID < 0 {
 		locationID = 0
 	}
+	normLocale := normalizeLocale(locale)
+	cacheKey := cacheKeys.PublicMenuBundle(businessID, locationID, normLocale)
+	return cacher.Of[domain.PublicMenuBundle]().GetOrComputeSingle(
+		ctx,
+		cacheKey,
+		func(ctx context.Context) (domain.PublicMenuBundle, error) {
+			return s.computePublicMenuBundle(ctx, businessID, locationID, normLocale)
+		},
+		cacher.RemoteOnly(),
+		cacher.WithExpiry(ctx, publicMenuBundleCacheTTL),
+	)
+}
 
+func (s *Service) computePublicMenuBundle(ctx context.Context, businessID, locationID int64, normLocale string) (domain.PublicMenuBundle, error) {
 	// Prefer a published branch profile; fall back to the published business
 	// default (location_id = 0) when the branch has no profile or only an
 	// unpublished draft so a draft never wipes the live brand storefront.
@@ -797,78 +838,107 @@ func (s *Service) GetPublicMenuBundle(ctx context.Context, businessID, locationI
 		profile.DraftConfigJSON = ""
 		profile.CustomCSS = ""
 	}
-
-	banners, err := s.repo.ListActivePublicBanners(ctx, businessID)
-	if err != nil {
-		return domain.PublicMenuBundle{}, err
-	}
-	if !s.isPlatformFeatureEnabled(ctx, "app.menu.banners") {
-		banners = nil
-	}
 	if !s.isPlatformFeatureEnabled(ctx, "app.menu.customCss") {
 		profile.PublishedCustomCSS = ""
 	}
-	// Always honor branch-specific item overrides (POS 86'ing and branch pricing)
-	// even when the branch inherits the default brand profile.
-	branchItems, err := s.repo.ListBranchMenuItems(ctx, businessID, locationID)
-	if err != nil {
-		return domain.PublicMenuBundle{}, err
-	}
-	if len(branchItems) == 0 && locationID > 0 {
-		branchItems, err = s.repo.ListBranchMenuItems(ctx, businessID, 0)
-		if err != nil {
-			return domain.PublicMenuBundle{}, err
+
+	var (
+		wg           sync.WaitGroup
+		banners      []domain.Banner
+		branchItems  []domain.BranchMenuItem
+		currencies   []domain.MenuCurrency
+		translations []domain.MenuTranslation
+		activeCards  = []domain.StampCard{}
+		reviews      = []domain.MenuReview{}
+		errs         [6]error
+	)
+
+	wg.Add(6)
+
+	go func() {
+		defer wg.Done()
+		if !s.isPlatformFeatureEnabled(ctx, "app.menu.banners") {
+			return
 		}
-	}
-	currencies, err := s.ListMenuCurrencies(ctx, businessID, locationID)
-	if err != nil {
-		return domain.PublicMenuBundle{}, err
-	}
-	if !s.isPlatformFeatureEnabled(ctx, "app.menu.currencies") && len(currencies) > 1 {
-		// Keep only the default currency when multi-currency switching is globally disabled.
-		defaultOnly := make([]domain.MenuCurrency, 0, 1)
-		for _, cur := range currencies {
-			if cur.IsDefault {
-				defaultOnly = append(defaultOnly, cur)
-				break
+		banners, errs[0] = s.repo.ListActivePublicBanners(ctx, businessID)
+	}()
+
+	go func() {
+		defer wg.Done()
+		items, loadErr := s.repo.ListBranchMenuItems(ctx, businessID, locationID)
+		if loadErr == nil && len(items) == 0 && locationID > 0 {
+			items, loadErr = s.repo.ListBranchMenuItems(ctx, businessID, 0)
+		}
+		branchItems, errs[1] = items, loadErr
+	}()
+
+	go func() {
+		defer wg.Done()
+		list, loadErr := s.ListMenuCurrencies(ctx, businessID, locationID)
+		if loadErr != nil {
+			errs[2] = loadErr
+			return
+		}
+		if !s.isPlatformFeatureEnabled(ctx, "app.menu.currencies") && len(list) > 1 {
+			defaultOnly := make([]domain.MenuCurrency, 0, 1)
+			for _, cur := range list {
+				if cur.IsDefault {
+					defaultOnly = append(defaultOnly, cur)
+					break
+				}
 			}
+			if len(defaultOnly) == 0 {
+				defaultOnly = list[:1]
+			}
+			list = defaultOnly
 		}
-		if len(defaultOnly) == 0 {
-			defaultOnly = currencies[:1]
+		currencies = list
+	}()
+
+	go func() {
+		defer wg.Done()
+		list, loadErr := s.repo.ListMenuTranslations(ctx, businessID, locationID, normLocale)
+		if loadErr == nil && len(list) == 0 && locationID > 0 {
+			list, loadErr = s.repo.ListMenuTranslations(ctx, businessID, 0, normLocale)
 		}
-		currencies = defaultOnly
-	}
-	normLocale := normalizeLocale(locale)
-	translations, err := s.repo.ListMenuTranslations(ctx, businessID, locationID, normLocale)
-	if err != nil {
-		return domain.PublicMenuBundle{}, err
-	}
-	if len(translations) == 0 && locationID > 0 {
-		translations, err = s.repo.ListMenuTranslations(ctx, businessID, 0, normLocale)
-		if err != nil {
-			return domain.PublicMenuBundle{}, err
+		translations, errs[3] = list, loadErr
+	}()
+
+	go func() {
+		defer wg.Done()
+		if !s.isPlatformFeatureEnabled(ctx, "app.menu.loyalty") {
+			return
 		}
-	}
-	activeCards := []domain.StampCard{}
-	if s.isPlatformFeatureEnabled(ctx, "app.menu.loyalty") {
-		stampCards, err := s.repo.ListStampCards(ctx, businessID, locationID)
-		if err != nil {
-			return domain.PublicMenuBundle{}, err
+		stampCards, loadErr := s.repo.ListStampCards(ctx, businessID, locationID)
+		if loadErr != nil {
+			errs[4] = loadErr
+			return
 		}
 		for _, card := range stampCards {
 			if card.IsActive {
 				activeCards = append(activeCards, card)
 			}
 		}
-	}
+	}()
 
-	reviews := []domain.MenuReview{}
-	if found && profile.IsPublished && domain.IsReviewsPageEnabled(profile.PublishedConfigJSON) {
-		approvedReviews, reviewErr := s.repo.ListApprovedPublicMenuReviews(ctx, businessID, locationID)
-		if reviewErr != nil {
-			return domain.PublicMenuBundle{}, reviewErr
+	go func() {
+		defer wg.Done()
+		if !(found && profile.IsPublished && domain.IsReviewsPageEnabled(profile.PublishedConfigJSON)) {
+			return
+		}
+		approvedReviews, loadErr := s.repo.ListApprovedPublicMenuReviews(ctx, businessID, locationID)
+		if loadErr != nil {
+			errs[5] = loadErr
+			return
 		}
 		reviews = approvedReviews
+	}()
+
+	wg.Wait()
+	for _, loadErr := range errs {
+		if loadErr != nil {
+			return domain.PublicMenuBundle{}, loadErr
+		}
 	}
 
 	return domain.PublicMenuBundle{
@@ -966,14 +1036,22 @@ func (s *Service) UpdateMenuReviewStatus(ctx context.Context, businessID, id int
 	if id <= 0 || (status != "pending" && status != "approved" && status != "hidden") {
 		return fmt.Errorf("%w: invalid review status", domain.ErrReviewInvalidInput)
 	}
-	return s.repo.UpdateMenuReviewStatus(ctx, businessID, id, status)
+	if err := s.repo.UpdateMenuReviewStatus(ctx, businessID, id, status); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 func (s *Service) DeleteMenuReview(ctx context.Context, businessID, id int64) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: review id must be positive", domain.ErrReviewInvalidInput)
 	}
-	return s.repo.DeleteMenuReview(ctx, businessID, id)
+	if err := s.repo.DeleteMenuReview(ctx, businessID, id); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 // CapturePublicMenuGuest validates and stores an optional consenting guest from
@@ -1153,6 +1231,17 @@ func defaultMenuProfile(businessID, locationID int64) domain.MenuProfile {
 		EnabledLocales:  []string{"en", "fr", "ar"},
 		DefaultCurrency: "USD",
 	}
+}
+
+// normalizePublicHost gives one spelling per host: lowercase, no port, no
+// trailing dot. Domains are stored that way, and the cache key must match the
+// one a domain change clears, or "example.com." would outlive the clear.
+func normalizePublicHost(host string) string {
+	normalized := strings.ToLower(strings.TrimSpace(host))
+	if idx := strings.Index(normalized, ":"); idx > 0 {
+		normalized = normalized[:idx]
+	}
+	return strings.TrimSuffix(normalized, ".")
 }
 
 func normalizeLocale(locale string) string {

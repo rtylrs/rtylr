@@ -34,9 +34,10 @@ func (r stubMFAValidatorResolver) ResolveTokenValidator(context.Context, authPkg
 
 // stubMFAAccessResolver carries the provisioning state the MFA gate reads.
 type stubMFAAccessResolver struct {
-	status    *authorization.ProvisioningStatus
-	verified  bool
-	verifyErr error
+	status     *authorization.ProvisioningStatus
+	verified   bool
+	verifyErr  error
+	isMFACalls int
 }
 
 func (s *stubMFAAccessResolver) GetEffectiveAccess(context.Context, int64, int64) (*authorization.EffectiveAccess, error) {
@@ -52,6 +53,7 @@ func (s *stubMFAAccessResolver) GetProvisioningStatus(context.Context, int64) (*
 }
 
 func (s *stubMFAAccessResolver) IsMFAVerified(context.Context, int64) (bool, error) {
+	s.isMFACalls++
 	return s.verified, s.verifyErr
 }
 
@@ -180,6 +182,21 @@ func TestMFAGateDeniesWhenMFAStateCannotBeRead(t *testing.T) {
 	}
 	if got := mfaGateRequest(t, http.MethodPatch, "/hub/security/v1/2fa", resolver).Code; got != http.StatusUnauthorized {
 		t.Fatalf("PATCH /hub/security/v1/2fa with unreadable MFA state: status = %d, want %d", got, http.StatusUnauthorized)
+	}
+}
+
+// The provisioning status can come from cache, so its MFAVerified flag may
+// describe an MFA session that has since expired. The gate must ask live.
+func TestMFAGateChecksVerificationLiveEvenWhenStatusSaysVerified(t *testing.T) {
+	status := enrolledMFAStatus()
+	status.MFAVerified = true
+	resolver := &stubMFAAccessResolver{status: status, verified: false}
+
+	if got := mfaGateRequest(t, http.MethodPatch, "/hub/security/v1/2fa", resolver).Code; got != http.StatusUnauthorized {
+		t.Fatalf("PATCH /hub/security/v1/2fa with an expired MFA session: status = %d, want %d", got, http.StatusUnauthorized)
+	}
+	if resolver.isMFACalls != 1 {
+		t.Fatalf("IsMFAVerified called %d times, want 1", resolver.isMFACalls)
 	}
 }
 

@@ -82,3 +82,34 @@ func TestSubscriptionPatternsDelimitBusinessID(t *testing.T) {
 		t.Fatalf("prefix %q leaked into business 42's key", SubscriptionPrefix(4))
 	}
 }
+
+func TestScopeAndProvisioningKeysMatchInvalidationPrefixes(t *testing.T) {
+	provKey := UserProvisioningStatus(42, 7)
+	scopeKey := UserBusinessScope(42, 7)
+	ownerKey := BusinessActiveOwner(7)
+	bundleKey := PublicMenuBundle(7, 3, "ar")
+
+	for _, pair := range []struct {
+		pattern string
+		key     string
+		want    bool
+	}{
+		{UserPrefix(42), provKey, true},
+		{UserPrefix(42), scopeKey, true},
+		{BusinessUserPrefix(7), provKey, true},
+		{BusinessUserPrefix(7), scopeKey, true},
+		{BusinessUserPrefix(7), UserProvisioningStatus(42, 70), false},
+		{BusinessPrefix(7), ownerKey, true},
+		{BusinessPrefix(7), BusinessActiveOwner(70), false},
+		{MenuPrefix(7), bundleKey, true},
+		{MenuPrefix(7), PublicMenuBundle(70, 3, "ar"), false},
+	} {
+		matched, err := path.Match(pair.pattern, pair.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if matched != pair.want {
+			t.Fatalf("path.Match(%q, %q) = %v, want %v", pair.pattern, pair.key, matched, pair.want)
+		}
+	}
+}

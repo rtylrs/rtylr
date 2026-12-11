@@ -118,7 +118,6 @@ export const useNotificationPages = (app?: string, filter: NotificationFilter = 
       );
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-    refetchOnWindowFocus: true,
   });
 };
 

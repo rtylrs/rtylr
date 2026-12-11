@@ -352,6 +352,23 @@ var authRouteLimiters = map[string]func(http.Handler) http.Handler{
 	"/hub/menu/v1/public/stamps":                     PerRouteRateLimit(30, time.Minute),
 }
 
+type patternRateLimiter struct {
+	route   string
+	limiter func(http.Handler) http.Handler
+}
+
+var authRoutePatternLimiters = buildAuthRoutePatternLimiters(authRouteLimiters)
+
+func buildAuthRoutePatternLimiters(routes map[string]func(http.Handler) http.Handler) []patternRateLimiter {
+	patterns := make([]patternRateLimiter, 0, 4)
+	for route, limiter := range routes {
+		if strings.Contains(route, "{") {
+			patterns = append(patterns, patternRateLimiter{route: route, limiter: limiter})
+		}
+	}
+	return patterns
+}
+
 // AuthRouteRateLimit applies the per-route auth budgets by exact request
 // path and passes everything else through untouched. It runs after the global
 // limiter in the middleware stack so authenticated traffic never pays for it.
@@ -361,9 +378,9 @@ func AuthRouteRateLimit(next http.Handler) http.Handler {
 			limiter(next).ServeHTTP(w, r)
 			return
 		}
-		for route, limiter := range authRouteLimiters {
-			if routePatternMatchesPath(route, r.URL.Path) {
-				limiter(next).ServeHTTP(w, r)
+		for _, entry := range authRoutePatternLimiters {
+			if routePatternMatchesPath(entry.route, r.URL.Path) {
+				entry.limiter(next).ServeHTTP(w, r)
 				return
 			}
 		}

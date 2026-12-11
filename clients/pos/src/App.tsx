@@ -172,9 +172,11 @@ const AppShell = (): React.JSX.Element => {
     });
   }, [hydratedBusinessId, setBusiness, userBusinessProfile]);
 
+  const effectiveToken = token ?? getTokenFromCookie();
+
   useEffect(() => {
     if (!hydratedBusinessId) return;
-    if (!token && !getTokenFromCookie()) return;
+    if (!effectiveToken) return;
 
     let active = true;
     setSettingsReady(false);
@@ -192,7 +194,7 @@ const AppShell = (): React.JSX.Element => {
     return () => {
       active = false;
     };
-  }, [hydratedBusinessId, token]);
+  }, [effectiveToken, hydratedBusinessId]);
 
   useEffect(() => {
     if (!hydratedBusinessId || !businessId) return;
