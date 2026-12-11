@@ -62,7 +62,7 @@ const QuickStockAdjust: React.FC<QuickStockAdjustProps> = ({
           value={warehouseId}
           onChange={(event) => setWarehouseId(event.target.value)}
           aria-label={t('erp.inventory.adjustWarehouse')}
-          className="h-11 rounded-lg px-2 text-base outline-none"
+          className="h-11 w-full min-w-0 max-w-full rounded-lg px-2 text-base outline-none"
           style={{
             background: 'var(--hub-input-bg)',
             border: '1px solid var(--hub-border)',
