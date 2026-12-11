@@ -23,7 +23,8 @@ const (
 )
 
 type repository interface {
-	AdjustInventory(ctx context.Context, ownerID, productID int64, change float64, txType domain.InventoryTransactionType, notes string) error
+	AdjustInventory(ctx context.Context, ownerID int64, input domain.InventoryAdjustInput) error
+	ListStockLevels(ctx context.Context, businessID int64, productIDs []int64) ([]domain.StockLevel, error)
 	GetInventoryReportPage(ctx context.Context, ownerID int64, limit, offset int) (domain.InventoryReportPage, error)
 	GetLowStockProductsPage(ctx context.Context, ownerID int64, limit, offset int) (domain.LowStockPage, error)
 	GetValuationPage(ctx context.Context, ownerID int64, limit, offset int) (domain.ValuationPage, error)
@@ -48,7 +49,7 @@ func invalidateInventoryScope(ctx context.Context, ownerID int64) {
 }
 
 func (s *Service) AdjustInventory(ctx context.Context, ownerID int64, input domain.InventoryAdjustInput) error {
-	if err := s.repo.AdjustInventory(ctx, ownerID, input.ProductID, input.Change, input.Type, input.Notes); err != nil {
+	if err := s.repo.AdjustInventory(ctx, ownerID, input); err != nil {
 		return err
 	}
 
@@ -65,6 +66,10 @@ func (s *Service) AdjustInventory(ctx context.Context, ownerID int64, input doma
 	}
 
 	return nil
+}
+
+func (s *Service) ListStockLevels(ctx context.Context, businessID int64, productIDs []int64) ([]domain.StockLevel, error) {
+	return s.repo.ListStockLevels(ctx, businessID, productIDs)
 }
 
 func (s *Service) GetInventoryReport(ctx context.Context, ownerID int64) ([]domain.InventoryReportItem, error) {
