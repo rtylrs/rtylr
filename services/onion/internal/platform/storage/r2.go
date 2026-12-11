@@ -4,6 +4,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -255,13 +256,42 @@ func (c *Client) PresignDownload(ctx context.Context, key string, expiresIn time
 // contentType should match one of AllowedResumeContentTypes; the caller
 // is responsible for validating this before calling Upload.
 func (c *Client) Upload(ctx context.Context, key, contentType string, body io.Reader) error {
-	_, err := c.s3.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(c.bucket),
-		Key:         aws.String(key),
-		ContentType: aws.String(contentType),
-		Body:        body,
+	seekable, size, err := rewindableBody(body)
+	if err != nil {
+		return fmt.Errorf("read upload body: %w", err)
+	}
+	_, err = c.s3.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:        aws.String(c.bucket),
+		Key:           aws.String(key),
+		ContentType:   aws.String(contentType),
+		ContentLength: aws.Int64(size),
+		Body:          seekable,
 	})
 	return err
+}
+
+// rewindableBody returns the body as a seeker plus the bytes left to send.
+// Given a reader it cannot seek or size, the SDK streams the PUT with no
+// Content-Length, which S3-compatible stores refuse. Callers bound their
+// upload sizes, so buffering a non-seekable body in memory is safe.
+func rewindableBody(body io.Reader) (io.ReadSeeker, int64, error) {
+	if seeker, ok := body.(io.ReadSeeker); ok {
+		start, err := seeker.Seek(0, io.SeekCurrent)
+		if err == nil {
+			end, endErr := seeker.Seek(0, io.SeekEnd)
+			if endErr == nil {
+				if _, err := seeker.Seek(start, io.SeekStart); err != nil {
+					return nil, 0, err
+				}
+				return seeker, end - start, nil
+			}
+		}
+	}
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, 0, err
+	}
+	return bytes.NewReader(data), int64(len(data)), nil
 }
 
 // Download streams an object out of S3. The caller owns the returned
