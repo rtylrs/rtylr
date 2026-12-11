@@ -6,6 +6,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/testutil"
 )
 
@@ -106,8 +107,8 @@ func TestCreateCashMovement_InsertsRow(t *testing.T) {
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
 		Type:       "cash_in",
-		Amount:     200.00,
-		Reason:     &reason,
+		Amount:     20000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
+		Reason: &reason,
 	}
 	id, err := repo.Create(ctx, input)
 	if err != nil {
@@ -141,7 +142,7 @@ func TestCreateCashMovement_TypePersisted(t *testing.T) {
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
 		Type:       wantType,
-		Amount:     50.00,
+		Amount:     5000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
 	id, err := repo.Create(ctx, input)
 	if err != nil {
@@ -171,14 +172,14 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	wantAmount := 123.45
+	wantAmount := money.Amount(12345)
 	input := domain.CreateCashMovementInput{
 		BusinessID: fixtureBusinessID,
 		BranchID:   fixtureBranchID,
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
 		Type:       "cash_in",
-		Amount:     wantAmount,
+		Amount:     wantAmount, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
 	id, err := repo.Create(ctx, input)
 	if err != nil {
@@ -195,7 +196,7 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 	for _, m := range movements {
 		if m.ID == id {
 			if m.Amount != wantAmount {
-				t.Errorf("Amount mismatch: got %g, want %g", m.Amount, wantAmount)
+				t.Errorf("Amount mismatch: got %s, want %s", m.Amount, wantAmount)
 			}
 			return
 		}
