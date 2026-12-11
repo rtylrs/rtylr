@@ -32,7 +32,7 @@ func (c *countingScopeResolver) UserBusiness(context.Context, int64, int64) (int
 
 // Invalidation clears Redis and the invalidating pod's memory only. A copy in
 // this pod's memory would survive a revocation made on another pod, so the
-// resolver must keep none, and with no Redis it falls through every time.
+// resolver must keep none, sharing one copy through Redis when there is one.
 func TestCachedScopeResolverKeepsNoPerPodCopy(t *testing.T) {
 	ctx := context.Background()
 	if err := cacher.InitializeLocalCache(ctx); err != nil {
@@ -61,11 +61,18 @@ func TestCachedScopeResolverKeepsNoPerPodCopy(t *testing.T) {
 	if _, ok := memory.Get(ctx, cacheKeys.UserBusinessScope(99, 77), cacher.MemoryOnly()); ok {
 		t.Fatal("member scope was kept in this pod's memory")
 	}
-	if stub.ownerCalls != 2 || stub.memberCalls != 2 {
-		t.Fatalf("calls = (%d, %d), want (2, 2) with no Redis", stub.ownerCalls, stub.memberCalls)
+	// The repeat is served by Redis when there is one, never by this pod.
+	want := 2
+	if cacher.RedisAvailable() {
+		want = 1
+	}
+	if stub.ownerCalls != want || stub.memberCalls != want {
+		t.Fatalf("calls = (%d, %d), want (%d, %d)", stub.ownerCalls, stub.memberCalls, want, want)
 	}
 
-	// A revoked membership is seen on the very next request.
+	// A revoked membership is seen on the very next request after the
+	// revocation clears the scope, as the membership change does.
+	cacher.InvalidateScope(ctx, cacheKeys.BusinessUserPrefix(77))
 	stub.businessID = 0
 	stub.businessErr = sql.ErrNoRows
 	if _, err := cached.UserBusiness(ctx, 77, 99); !errors.Is(err, sql.ErrNoRows) {

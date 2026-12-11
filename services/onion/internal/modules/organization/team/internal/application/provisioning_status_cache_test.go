@@ -36,7 +36,12 @@ func TestProvisioningStatusIsNeverKeptInPodMemory(t *testing.T) {
 	if _, ok := cacher.Of[authorization.ProvisioningStatus]().Get(ctx, key, cacher.MemoryOnly()); ok {
 		t.Fatal("provisioning status was kept in this pod's memory")
 	}
-	if loads != 2 {
-		t.Fatalf("loads = %d, want 2 with no Redis", loads)
+	// The repeat is served by Redis when there is one, never by this pod.
+	want := 2
+	if cacher.RedisAvailable() {
+		want = 1
+	}
+	if loads != want {
+		t.Fatalf("loads = %d, want %d", loads, want)
 	}
 }
