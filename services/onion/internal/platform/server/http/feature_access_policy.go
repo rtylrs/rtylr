@@ -336,6 +336,10 @@ func isHRPolicyExemptPath(method, path string) bool {
 		(path == "/hr/payroll/my-runs" || strings.HasPrefix(path, "/hr/payroll/my-runs/")) {
 		return true
 	}
+	// The handler takes the employee from the session and accepts only a week.
+	if method == http.MethodGet && path == "/hr/shifts/my-schedule" {
+		return true
+	}
 	// Invite acceptance and verification are self-scoped: both handlers take the
 	// account from the auth context, refuse an anonymous caller, and acceptance
 	// additionally requires the caller's account email to equal the address the
