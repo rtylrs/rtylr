@@ -6,6 +6,7 @@ import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import { useCreateLeaveType, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
 import { toLocalIso } from '../../shared/lib/dateUtils';
+import LeavePolicyEditForm from './LeavePolicyEditForm';
 import {
   Button,
   Card,
@@ -33,6 +34,7 @@ const LeavePolicySettings = (): React.JSX.Element => {
   const [minNoticeDays, setMinNoticeDays] = useState(0);
   const [isPaid, setIsPaid] = useState(true);
   const [requiresApproval, setRequiresApproval] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const save = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -109,7 +111,9 @@ const LeavePolicySettings = (): React.JSX.Element => {
                       <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--hr-text)' }}>
                         {lt.name}
                       </span>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <div
+                        style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}
+                      >
                         <Pill
                           color={lt.isPaid ? 'var(--hr-status-approved)' : 'var(--hr-text-muted)'}
                         >
@@ -121,6 +125,16 @@ const LeavePolicySettings = (): React.JSX.Element => {
                           <Pill color="var(--hr-status-submitted)">
                             {t('hrLeave.policy.requiresApproval')}
                           </Pill>
+                        )}
+                        {lt.id && editingId !== lt.id && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setEditingId(lt.id ?? null)}
+                            aria-label={t('hrLeave.policies.editTitle', { name: lt.name ?? '' })}
+                          >
+                            {t('hrLeave.policies.edit')}
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -149,6 +163,9 @@ const LeavePolicySettings = (): React.JSX.Element => {
                         <span>{t('hrLeave.policies.createdOn', { date: createdDate })}</span>
                       )}
                     </div>
+                    {lt.id && editingId === lt.id && (
+                      <LeavePolicyEditForm leaveType={lt} onDone={() => setEditingId(null)} />
+                    )}
                   </Card>
                 );
               })}
