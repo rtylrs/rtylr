@@ -3,7 +3,7 @@
 
 use crate::ui;
 use gpui_kit::component::{
-    button::{Button, ButtonVariants as _},
+    button::Button,
     input::{Input, InputEvent, InputState},
     Icon,
 };

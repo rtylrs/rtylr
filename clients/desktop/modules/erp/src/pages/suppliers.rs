@@ -17,6 +17,9 @@ use rtylr_api::ApiError;
 use rtylr_ui::prelude::*;
 use std::collections::{HashMap, HashSet};
 
+/// Bills per supplier id; `None` when that supplier's bills failed to load.
+type BillsByVendor = Vec<(i64, Option<Vec<Bill>>)>;
+
 pub fn build(_: &RouteMatch, window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| SuppliersPage::new(window, cx)).into()
 }
@@ -181,7 +184,7 @@ impl SuppliersPage {
                     })
                     .collect::<Vec<_>>())
             },
-            |this, r: Result<Vec<(i64, Option<Vec<Bill>>)>, ApiError>, _| {
+            |this, r: Result<BillsByVendor, ApiError>, _| {
                 if let Ok(found) = r {
                     this.bills.extend(found);
                 }

@@ -8,10 +8,10 @@ use gpui_kit::component::{
 };
 use rtylr_ui::prelude::*;
 
-pub const PORTAL_URL: &str = "https://portal.rtylr.com";
+const PORTAL_URL: &str = "https://portal.rtylr.com";
 
 /// The web Portal URL for `path`, for flows that stay in the browser.
-pub fn portal_url(path: &str) -> String {
+fn portal_url(path: &str) -> String {
     format!("{PORTAL_URL}{path}")
 }
 

@@ -33,6 +33,8 @@ pub fn setup(_: &RouteMatch, window: &mut Window, cx: &mut App) -> AnyView {
 
 // The option lists are the web's own `@voxire/config` sources, read at build
 // time so the two apps never drift.
+// The setup wizard's company step (not ported yet) picks a timezone from this.
+#[cfg_attr(not(test), allow(dead_code))]
 const TIMEZONES_TS: &str = include_str!("../../../../../../packages/config/src/timezones.ts");
 const INDUSTRIES_TS: &str = include_str!("../../../../../../packages/config/src/industries.ts");
 
@@ -55,6 +57,7 @@ pub(crate) fn parse_options(src: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn timezones() -> Vec<(String, String)> {
     parse_options(TIMEZONES_TS)
 }

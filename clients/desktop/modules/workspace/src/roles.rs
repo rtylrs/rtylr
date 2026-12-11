@@ -55,7 +55,7 @@ pub fn permission_diff(before: &[String], after: &[String]) -> (Vec<String>, Vec
 #[derive(Clone)]
 enum Editing {
     New,
-    Role(CustomRole),
+    Role(Box<CustomRole>),
 }
 
 pub struct RolesPage {
@@ -506,7 +506,11 @@ impl RolesPage {
                                         .icon(Icon::new(IconName::Pencil))
                                         .tooltip(t("common.edit"))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.open(Editing::Role(edit_role.clone()), window, cx)
+                                            this.open(
+                                                Editing::Role(Box::new(edit_role.clone())),
+                                                window,
+                                                cx,
+                                            )
                                         })),
                                 )
                             })

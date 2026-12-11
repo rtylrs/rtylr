@@ -39,8 +39,8 @@ pub fn module() -> ModuleSpec {
             guard: Guard::SignedIn,
             home: |_| Some("/settings".into()),
         }),
+        routes: with_handoffs(settings_routes(), &settings_sidebar()),
         sidebar: settings_sidebar(),
-        routes: settings_routes(),
         immersive: false,
     }
 }
@@ -58,26 +58,30 @@ pub fn automations_module() -> ModuleSpec {
             guard: Guard::Custom(can_automations_area),
             home: automations_home,
         }),
-        sidebar: vec![NavSection {
-            title: None,
-            items: vec![
-                NavItem::new(
-                    "common.nav.automationWorkflows",
-                    "/automations",
-                    IconName::Workflow,
-                    Guard::Custom(can_automations),
-                ),
-                NavItem::new(
-                    "common.nav.webhooks",
-                    "/automations/webhooks",
-                    IconName::Webhook,
-                    Guard::Custom(can_api_keys),
-                ),
-            ],
-        }],
-        routes: automation_routes(),
+        routes: with_handoffs(automation_routes(), &automations_sidebar()),
+        sidebar: automations_sidebar(),
         immersive: false,
     }
+}
+
+fn automations_sidebar() -> Vec<NavSection> {
+    vec![NavSection {
+        title: None,
+        items: vec![
+            NavItem::new(
+                "common.nav.automationWorkflows",
+                "/automations",
+                IconName::Workflow,
+                Guard::Custom(can_automations),
+            ),
+            NavItem::new(
+                "common.nav.webhooks",
+                "/automations/webhooks",
+                IconName::Webhook,
+                Guard::Custom(can_api_keys),
+            ),
+        ],
+    }]
 }
 
 /// Caret, the AI workspace (bottom of the rail).
@@ -94,9 +98,47 @@ pub fn caret_module() -> ModuleSpec {
             home: |_| Some("/caret".into()),
         }),
         sidebar: vec![],
-        routes: caret_routes(),
+        routes: with_handoffs(caret_routes(), &caret_sidebar()),
         immersive: false,
     }
+}
+
+/// Caret has no sidebar on the web; this only gives its hand-off a title.
+fn caret_sidebar() -> Vec<NavSection> {
+    vec![NavSection {
+        title: None,
+        items: vec![NavItem::new(
+            "common.caret.buddy.title",
+            "/caret",
+            IconName::BotMessageSquare,
+            Guard::SignedIn,
+        )],
+    }]
+}
+
+/// Gives every sidebar path that has no desktop screen yet a page that opens
+/// it in the web Portal, with the nav item's own guard, instead of a dead end.
+/// Module crates register first, so their routes (e.g. `/settings/erp`) win.
+fn with_handoffs(mut routes: Vec<RouteSpec>, sidebar: &[NavSection]) -> Vec<RouteSpec> {
+    for item in sidebar.iter().flat_map(|s| &s.items) {
+        let bare = item.path.split('?').next().unwrap_or(item.path);
+        if !routes.iter().any(|r| r.pattern == bare) {
+            routes.push(RouteSpec::new(bare, item.guard, web_handoff));
+        }
+    }
+    routes
+}
+
+fn web_handoff(m: &RouteMatch, _: &mut Window, cx: &mut App) -> AnyView {
+    let path = m.path.split('?').next().unwrap_or(&m.path).to_string();
+    let title = [settings_sidebar(), automations_sidebar(), caret_sidebar()]
+        .iter()
+        .flatten()
+        .flat_map(|s| &s.items)
+        .find(|i| i.path == path)
+        .map(|i| t(i.label))
+        .unwrap_or_default();
+    ui::WebHandoff::build(title, t("desktop.shell.notOnDesktopBody"), &path, cx)
 }
 
 fn settings_sidebar() -> Vec<NavSection> {

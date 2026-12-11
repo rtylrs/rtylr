@@ -107,6 +107,8 @@ pub fn qty(v: f64) -> String {
 
 // ------------------------------------------------------------ stock status
 
+// Names mirror the web's stock status values.
+#[allow(clippy::enum_variant_names)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StockStatus {
     InStock,
@@ -431,12 +433,6 @@ pub fn debounced<V: 'static>(
     })
 }
 
-/// Case-insensitive match on any of `fields`.
-pub fn matches(query: &str, fields: &[&str]) -> bool {
-    let q = query.trim().to_lowercase();
-    q.is_empty() || fields.iter().any(|f| f.to_lowercase().contains(&q))
-}
-
 // ------------------------------------------------------------ page parts
 
 pub fn primary_button(id: &'static str, label: impl Into<SharedString>, icon: IconName) -> Button {
@@ -512,18 +508,32 @@ pub fn redirect(to: String, cx: &mut App) -> AnyView {
 }
 
 /// Name lookups for ids shown in lists.
-pub fn name_of<'a>(pairs: &'a [(i64, String)], id: i64) -> Option<&'a str> {
+pub fn name_of(pairs: &[(i64, String)], id: i64) -> Option<&str> {
     pairs
         .iter()
         .find(|(i, _)| *i == id)
         .map(|(_, n)| n.as_str())
 }
 
+/// [`widgets::loadable`] with the ready content built beforehand, so the
+/// builder can borrow the view's `Context` mutably.
+pub fn show<T>(
+    state: &Loadable<T>,
+    ready: Option<AnyElement>,
+    on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    widgets::loadable(
+        state,
+        on_retry,
+        move |_| ready.unwrap_or_else(|| div().into_any_element()),
+        cx,
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{
-        fetch_all, matches, num_text, parse_non_negative, parse_num, NumError, StockStatus,
-    };
+    use super::{fetch_all, num_text, parse_non_negative, parse_num, NumError, StockStatus};
 
     #[test]
     fn stock_status_matches_the_web_thresholds() {
@@ -560,44 +570,4 @@ mod tests {
         assert_eq!(all, vec![1, 2, 3]);
         assert_eq!(calls, vec![0, 2]);
     }
-
-    #[test]
-    fn search_is_case_insensitive_across_fields() {
-        assert!(matches("", &["x"]));
-        assert!(matches("abc", &["zzz", "xABCx"]));
-        assert!(!matches("q", &["a", "b"]));
-    }
-}
-
-/// Temporary screen for routes still being ported.
-pub struct Placeholder(&'static str);
-
-impl Render for Placeholder {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        widgets::page(
-            "erp-placeholder",
-            widgets::page_header(self.0, None, vec![], cx),
-            div(),
-        )
-    }
-}
-
-pub fn placeholder(name: &'static str, cx: &mut App) -> AnyView {
-    cx.new(|_| Placeholder(name)).into()
-}
-
-/// [`widgets::loadable`] with the ready content built beforehand, so the
-/// builder can borrow the view's `Context` mutably.
-pub fn show<T>(
-    state: &Loadable<T>,
-    ready: Option<AnyElement>,
-    on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
-) -> AnyElement {
-    widgets::loadable(
-        state,
-        on_retry,
-        move |_| ready.unwrap_or_else(|| div().into_any_element()),
-        cx,
-    )
 }

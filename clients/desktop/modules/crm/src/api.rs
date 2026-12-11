@@ -134,7 +134,7 @@ pub fn currency(cx: &mut App) -> String {
             });
             cx.spawn(async move |cx| {
                 let result = task.await;
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     match result {
                         Ok(code) => cx.global_mut::<Currency>().code = Some(code),
                         Err(e) => log::warn!("business currency unavailable: {e}"),

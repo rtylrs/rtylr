@@ -19,6 +19,8 @@ pub fn init(cx: &mut App) {
         rtylr_pager::module(),
         rtylr_menus::module(),
         rtylr_workspace::module(),
+        rtylr_workspace::automations_module(),
+        rtylr_workspace::caret_module(),
     ];
     cx.set_global(Modules(modules));
 }

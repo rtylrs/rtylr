@@ -11,9 +11,7 @@ use crate::queue::{CashAction, CashPayload, Replayer};
 use rtylr_api::contracts::pos::cash::v1::{
     CashAdjustRequest, CashDropRequest, CashPickupRequest, CashServiceClient,
 };
-use rtylr_api::contracts::pos::orders::v1::{
-    CreateOrderItemInput, CreateOrderRequest, CreateOrderResponse,
-};
+use rtylr_api::contracts::pos::orders::v1::{CreateOrderItemInput, CreateOrderRequest};
 use rtylr_api::contracts::pos::session::v1::SessionServiceClient;
 use rtylr_api::{ApiError, Body, Client, Int64, Method, BUSINESS_ID_HEADER};
 use serde_json::{json, Value};

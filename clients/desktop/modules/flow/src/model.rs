@@ -205,7 +205,7 @@ impl TaskFilter {
         if task.archived || (!self.includes_closed() && is_closed(task)) {
             return false;
         }
-        if !self.statuses.is_empty() && !self.statuses.iter().any(|s| *s == task.status) {
+        if !self.statuses.is_empty() && !self.statuses.contains(&task.status) {
             return false;
         }
         if !self.priorities.is_empty()
@@ -251,11 +251,7 @@ fn is_mine(task: &Task, me: Option<i64>) -> bool {
 }
 
 /// Today's focus: my open tasks that are pinned or due today, pinned first.
-pub fn focus_today<'a>(
-    tasks: &'a [Task],
-    me: Option<i64>,
-    today: Date,
-) -> (Vec<&'a Task>, Vec<&'a Task>) {
+pub fn focus_today(tasks: &[Task], me: Option<i64>, today: Date) -> (Vec<&Task>, Vec<&Task>) {
     let mut list: Vec<&Task> = tasks
         .iter()
         .filter(|t| {

@@ -48,7 +48,7 @@ impl Render for Message {
             .size_full()
             .justify_center()
             .child(widgets::empty_state(
-                self.icon.clone(),
+                self.icon,
                 t(self.title),
                 Some(t(self.body).into()),
                 Some(
@@ -105,7 +105,7 @@ impl Render for Home {
                     rail.order,
                     m.id,
                     t(rail.label).into(),
-                    rail.icon.clone(),
+                    rail.icon,
                     (rail.home)(access.as_ref())?,
                 ))
             })

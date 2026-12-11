@@ -628,7 +628,7 @@ impl StockTakesPage {
         });
         let variance_text = match net {
             None => "—".to_string(),
-            Some(v) if v == 0.0 => t("desktopErp.stockTakes.noVariance"),
+            Some(0.0) => t("desktopErp.stockTakes.noVariance"),
             Some(v) => t_args(
                 "desktopErp.stockTakes.varianceItems",
                 &[("count", &common::qty(v))],
@@ -636,7 +636,7 @@ impl StockTakesPage {
         };
         let variance_color = match net {
             None => theme.muted_foreground,
-            Some(v) if v == 0.0 => theme.success,
+            Some(0.0) => theme.success,
             Some(_) => theme.danger,
         };
         let footer = h_flex()

@@ -43,7 +43,7 @@ pub fn load_projects(c: &rtylr_api::Client) -> Option<Vec<WorkProject>> {
         .filter(|p| !p.is_personal && p.id.get() != 0)
         .map(|p| (p.id.get(), p.name))
         .collect();
-    v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    v.sort_by_key(|a| a.1.to_lowercase());
     Some(v)
 }
 

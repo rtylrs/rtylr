@@ -2,6 +2,9 @@
 //! feedback. Port of `clients/app/src/modules/crm`; routes and guards mirror
 //! its `routes.tsx` and `navigation.ts`.
 
+// API adapters and models land ahead of the screens that use them while this
+// module is being ported; drop this once every screen is wired to a route.
+#![allow(dead_code)]
 mod access;
 mod api;
 mod campaigns;

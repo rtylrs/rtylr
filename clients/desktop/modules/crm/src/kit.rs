@@ -229,13 +229,15 @@ pub fn tag_chip(label: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// A stat tile that opens the list it counts.
+type ClickHandler = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
+
 pub fn link_tile(
     id: &str,
     label: impl Into<SharedString>,
     value: impl Into<SharedString>,
     hint: Option<SharedString>,
     warning: bool,
-    on_click: Option<std::rc::Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_click: Option<ClickHandler>,
     cx: &App,
 ) -> Stateful<Div> {
     let tile = widgets::stat_tile(label, value, hint, cx).id(SharedString::from(id.to_string()));

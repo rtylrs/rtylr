@@ -99,7 +99,7 @@ impl Shell {
                     Some((
                         m.id,
                         t(rail.label).into(),
-                        rail.icon.clone(),
+                        rail.icon,
                         rail.order,
                         rail.bottom,
                         home,
@@ -171,7 +171,7 @@ impl Shell {
                 .when(!active, |this| {
                     this.hover(|s| s.bg(cx.theme().sidebar_accent.opacity(0.5)))
                 })
-                .child(Icon::new(item.icon.clone()).size_4())
+                .child(Icon::new(item.icon).size_4())
                 .child(
                     div()
                         .flex_1()

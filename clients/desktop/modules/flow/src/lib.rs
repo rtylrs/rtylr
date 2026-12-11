@@ -1,5 +1,8 @@
 //! Flow ("Work"): tasks, projects, planning and time.
 
+// API adapters and models land ahead of the screens that use them while this
+// module is being ported; drop this once every screen is wired to a route.
+#![allow(dead_code)]
 mod api;
 mod keys;
 mod model;

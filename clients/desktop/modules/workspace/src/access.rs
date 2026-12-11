@@ -60,10 +60,6 @@ pub fn automations_home(a: Option<&EffectiveAccess>) -> Option<String> {
     }
 }
 
-pub fn can_business_settings(a: Option<&EffectiveAccess>) -> bool {
-    access::can(a, "hub:business:settings:view")
-}
-
 /// `/settings/flow` and `/settings/insights` as the web gates them.
 pub fn can_flow_settings(a: Option<&EffectiveAccess>) -> bool {
     access::has_app(a, "flow")

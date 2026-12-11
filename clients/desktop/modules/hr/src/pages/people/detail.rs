@@ -6,7 +6,7 @@ use crate::api::people::{self as api, Employee, EmployeeDocument};
 use crate::config::gated;
 use crate::logic;
 use crate::ui;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use rtylr_ui::prelude::*;
 
 pub fn employee_detail(m: &RouteMatch, window: &mut Window, cx: &mut App) -> AnyView {

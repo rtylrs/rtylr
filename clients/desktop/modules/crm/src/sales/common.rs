@@ -30,7 +30,7 @@ pub fn reps(cx: &mut App) -> Vec<Rep> {
         let task = cx.background_spawn(async move { Sales(&client).list_reps() });
         cx.spawn(async move |cx| {
             let result = task.await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 match result {
                     Ok(list) => {
                         let list = list
