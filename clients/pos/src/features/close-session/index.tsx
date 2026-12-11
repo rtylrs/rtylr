@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -11,6 +11,8 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { useDaySummary } from '../day-summary/useDaySummary';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { buildCloseSessionPayload, closeSessionWithFallback } from './closeSessionWorkflow';
+import { fetchSessionCash, type SessionCashFigures } from './sessionCash';
+import { localDate } from '../day-summary/cashDrawerSummary';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
@@ -20,11 +22,33 @@ const CloseSessionScreen: React.FC = () => {
   const movements = useCashDrawerStore((s) => s.movements);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
+  const deviceExpectedCash = useMemo(
+    () => expectedCashFn(),
+    [expectedCashFn, movements, openingFloat]
+  );
+  // The server's figure for this session is the one Day Summary shows and the
+  // one the close records. The device's own count is only a fallback offline.
+  const [sessionCash, setSessionCash] = useState<SessionCashFigures | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSessionCash()
+      .then((cash) => {
+        if (!cancelled) setSessionCash(cash);
+      })
+      .catch(() => {
+        if (!cancelled) setSessionCash(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const expectedCash = sessionCash ? sessionCash.expectedCash : deviceExpectedCash;
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const enqueueSessionClose = useSessionCloseQueueStore((s) => s.enqueue);
-  const openedDate = activeSession?.openedAt?.slice(0, 10);
+  const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
+  const openedDate =
+    openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
   const [actualCash, setActualCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
@@ -101,9 +125,25 @@ const CloseSessionScreen: React.FC = () => {
       <div className="p-5 max-w-xl space-y-5">
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           <div className="flex justify-between text-sm">
-            <span className="text-pos-muted">Expected cash in drawer</span>
+            <span className="text-pos-muted">
+              {sessionCash
+                ? 'Expected cash in drawer'
+                : 'Expected cash in drawer (this device, offline)'}
+            </span>
             <span className="text-pos-text font-semibold">{formatCurrency(expectedCash)}</span>
           </div>
+          {sessionCash && (
+            <>
+              <div className="flex justify-between text-sm">
+                <span className="text-pos-muted">Cash sales, this register</span>
+                <span className="text-pos-text">{formatCurrency(sessionCash.cashSales)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-pos-muted">Cash refunds</span>
+                <span className="text-pos-text">{formatCurrency(sessionCash.cashRefunds)}</span>
+              </div>
+            </>
+          )}
           {summary && (
             <>
               <div className="flex justify-between text-sm">
