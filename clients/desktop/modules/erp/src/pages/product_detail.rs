@@ -419,8 +419,9 @@ impl ProductDetailPage {
         ));
     }
 
-    /// Optimistic +1, rolled back when the server refuses (the adjust
-    /// endpoint only accepts increases).
+    /// Optimistic +1, rolled back when the server refuses. No warehouse is
+    /// sent: the server uses the business's only warehouse and refuses when
+    /// there are several, so the change never lands outside a warehouse.
     fn bump_stock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let prev = self.stock;
         self.stock = (self.stock + 1.0).max(0.0);
@@ -429,6 +430,7 @@ impl ProductDetailPage {
             notes: "Quick stock adjustment".into(),
             product_id: self.id.into(),
             r#type: "adjustment".into(),
+            warehouse_id: None,
         };
         self._action = Some(spawn_api_in(
             window,
