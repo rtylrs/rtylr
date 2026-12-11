@@ -30,7 +30,10 @@ func (c *countingScopeResolver) UserBusiness(context.Context, int64, int64) (int
 	return c.businessID, c.businessErr
 }
 
-func TestCachedScopeResolverCachesPositiveResultsAndInvalidatesOnScopeWipe(t *testing.T) {
+// Invalidation clears Redis and the invalidating pod's memory only. A copy in
+// this pod's memory would survive a revocation made on another pod, so the
+// resolver must keep none, and with no Redis it falls through every time.
+func TestCachedScopeResolverKeepsNoPerPodCopy(t *testing.T) {
 	ctx := context.Background()
 	if err := cacher.InitializeLocalCache(ctx); err != nil {
 		t.Fatalf("InitializeLocalCache: %v", err)
@@ -42,50 +45,31 @@ func TestCachedScopeResolverCachesPositiveResultsAndInvalidatesOnScopeWipe(t *te
 		cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(77), cacheKeys.BusinessUserPrefix(77))
 	})
 
-	owner1, err := cached.ActiveBusinessOwner(ctx, 77)
-	if err != nil || owner1 != 11 {
-		t.Fatalf("first ActiveBusinessOwner = (%d, %v), want (11, nil)", owner1, err)
-	}
-	owner2, err := cached.ActiveBusinessOwner(ctx, 77)
-	if err != nil || owner2 != 11 {
-		t.Fatalf("second ActiveBusinessOwner = (%d, %v), want (11, nil)", owner2, err)
-	}
-	if stub.ownerCalls != 1 {
-		t.Fatalf("ownerCalls = %d, want 1", stub.ownerCalls)
+	for i := 0; i < 2; i++ {
+		if owner, err := cached.ActiveBusinessOwner(ctx, 77); err != nil || owner != 11 {
+			t.Fatalf("ActiveBusinessOwner = (%d, %v), want (11, nil)", owner, err)
+		}
+		if biz, err := cached.UserBusiness(ctx, 77, 99); err != nil || biz != 77 {
+			t.Fatalf("UserBusiness = (%d, %v), want (77, nil)", biz, err)
+		}
 	}
 
-	biz1, err := cached.UserBusiness(ctx, 77, 99)
-	if err != nil || biz1 != 77 {
-		t.Fatalf("first UserBusiness = (%d, %v), want (77, nil)", biz1, err)
+	memory := cacher.Of[int64]()
+	if _, ok := memory.Get(ctx, cacheKeys.BusinessActiveOwner(77), cacher.MemoryOnly()); ok {
+		t.Fatal("active owner was kept in this pod's memory")
 	}
-	biz2, err := cached.UserBusiness(ctx, 77, 99)
-	if err != nil || biz2 != 77 {
-		t.Fatalf("second UserBusiness = (%d, %v), want (77, nil)", biz2, err)
+	if _, ok := memory.Get(ctx, cacheKeys.UserBusinessScope(99, 77), cacher.MemoryOnly()); ok {
+		t.Fatal("member scope was kept in this pod's memory")
 	}
-	if stub.memberCalls != 1 {
-		t.Fatalf("memberCalls = %d, want 1", stub.memberCalls)
+	if stub.ownerCalls != 2 || stub.memberCalls != 2 {
+		t.Fatalf("calls = (%d, %d), want (2, 2) with no Redis", stub.ownerCalls, stub.memberCalls)
 	}
 
-	// Revoking the user's cache scope immediately evicts cached membership.
-	cacher.InvalidateScope(ctx, cacheKeys.UserPrefix(99))
+	// A revoked membership is seen on the very next request.
 	stub.businessID = 0
 	stub.businessErr = sql.ErrNoRows
 	if _, err := cached.UserBusiness(ctx, 77, 99); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("revoked UserBusiness err = %v, want sql.ErrNoRows", err)
-	}
-	if stub.memberCalls != 2 {
-		t.Fatalf("memberCalls after user invalidation = %d, want 2", stub.memberCalls)
-	}
-
-	// Deactivating the business immediately evicts cached active-owner lookup.
-	cacher.InvalidateScope(ctx, cacheKeys.BusinessPrefix(77), cacheKeys.BusinessUserPrefix(77))
-	stub.ownerID = 0
-	stub.ownerErr = sql.ErrNoRows
-	if _, err := cached.ActiveBusinessOwner(ctx, 77); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("deactivated ActiveBusinessOwner err = %v, want sql.ErrNoRows", err)
-	}
-	if stub.ownerCalls != 2 {
-		t.Fatalf("ownerCalls after business invalidation = %d, want 2", stub.ownerCalls)
 	}
 }
 
