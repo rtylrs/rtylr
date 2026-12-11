@@ -1,4 +1,4 @@
-package tenant
+package scopes
 
 import (
 	"context"
@@ -6,21 +6,25 @@ import (
 
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
+	"github.com/voxire/onion/internal/platform/tenant"
 )
 
+// cachedScopeResolver is this module's adapter for the tenant.ScopeResolver
+// port. Business lookups and their caching belong to the module that owns the
+// business tables; the platform only sees the port.
 type cachedScopeResolver struct {
-	inner ScopeResolver
+	inner tenant.ScopeResolver
 	ttl   time.Duration
 }
 
-// NewCachedScopeResolver caches positive active-business and member-scope
+// NewCachedReader caches positive active-business and member-scope
 // lookups for ttl so hot API requests do not repeat identical MySQL checks.
 // Negative/error results and default-business (businessID == 0) lookups are
 // never cached so revocations and failures remain fail-closed.
 // Entries live in Redis only. Invalidation clears Redis and the invalidating
 // pod's memory, so a per-pod copy would let a removed member keep resolving
 // on other pods.
-func NewCachedScopeResolver(inner ScopeResolver, ttl time.Duration) ScopeResolver {
+func NewCachedReader(inner tenant.ScopeResolver, ttl time.Duration) tenant.ScopeResolver {
 	if inner == nil || ttl <= 0 {
 		return inner
 	}

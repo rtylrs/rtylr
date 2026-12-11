@@ -168,7 +168,7 @@ import (
 )
 
 func initializeModules(ctx context.Context) *apiModules {
-	tenant.SetScopeResolver(tenant.NewCachedScopeResolver(scopes.NewReader(dbclient.Pool()), 30*time.Second))
+	tenant.SetScopeResolver(scopes.NewCachedReader(scopes.NewReader(dbclient.Pool()), 30*time.Second))
 	flowReferenceReader := flowreferences.NewReader(dbclient.Pool())
 	posReferenceReader := posreferences.NewReader(dbclient.Pool())
 	_ = authorization.SetScopeLookup(func(ctx context.Context, businessID int64, scopeType string, id int64) (bool, error) {
