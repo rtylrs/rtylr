@@ -38,6 +38,16 @@ const LeavePolicyEditForm = ({
   const [maxCarryoverDays, setMaxCarryoverDays] = useState(leaveType.maxCarryoverDays ?? 0);
   const [minNoticeDays, setMinNoticeDays] = useState(leaveType.minNoticeDays ?? 0);
 
+  // Switching how days are granted keeps the yearly total the same, so
+  // 21 days a year becomes 1.75 a month rather than 21 every month.
+  const changeAccrualRule = (next: AccrualRule): void => {
+    if (next === accrualRule) return;
+    setAccrualRule(next);
+    setAllowance(
+      (current) => Math.round((next === 'monthly' ? current / 12 : current * 12) * 100) / 100
+    );
+  };
+
   const save = (event: React.FormEvent): void => {
     event.preventDefault();
     if (
@@ -73,7 +83,7 @@ const LeavePolicyEditForm = ({
           id={`${idPrefix}-rule`}
           value={accrualRule}
           onChange={(event) =>
-            setAccrualRule(event.target.value === 'monthly' ? 'monthly' : 'annual')
+            changeAccrualRule(event.target.value === 'monthly' ? 'monthly' : 'annual')
           }
           style={selectStyle}
         >
