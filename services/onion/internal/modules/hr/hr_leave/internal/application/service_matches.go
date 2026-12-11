@@ -115,6 +115,46 @@ func (s *Service) GetLeaveCalendar(ctx context.Context, businessID int64, params
 	)
 }
 
+// GetLeaveCalendarForCaller is the calendar as one person may see it. Everyone
+// with leave access sees who is away and when, but a colleague's notes and
+// rejection reason stay private unless the caller approves leave.
+func (s *Service) GetLeaveCalendarForCaller(ctx context.Context, businessID, callerUserID int64, params domain.LeaveCalendarParams) ([]domain.LeaveRequestRecord, error) {
+	requests, err := s.GetLeaveCalendar(ctx, businessID, params)
+	if err != nil {
+		return nil, err
+	}
+	return s.redactCalendarForCaller(ctx, businessID, callerUserID, requests), nil
+}
+
+// redactCalendarForCaller copies the cached calendar and clears private
+// fields on other people's requests. It fails closed: when the caller's own
+// employee record cannot be found, every request is cleared.
+func (s *Service) redactCalendarForCaller(ctx context.Context, businessID, callerUserID int64, requests []domain.LeaveRequestRecord) []domain.LeaveRequestRecord {
+	if hasDashLeaveApprovePermission(ctx) {
+		return requests
+	}
+	var ownEmployeeID int64
+	if s.permissions != nil && callerUserID > 0 {
+		employeeID, err := s.permissions.GetEmployeeIDByUserID(ctx, businessID, callerUserID)
+		if err == nil && employeeID > 0 {
+			ownEmployeeID = employeeID
+			canApprove, permissionErr := s.permissions.HasPermission(ctx, businessID, employeeID, permissionApproveTimeOff)
+			if permissionErr == nil && canApprove {
+				return requests
+			}
+		}
+	}
+	redacted := make([]domain.LeaveRequestRecord, len(requests))
+	for i, request := range requests {
+		if ownEmployeeID == 0 || request.EmployeeID != ownEmployeeID {
+			request.Notes = ""
+			request.RejectionReason = ""
+		}
+		redacted[i] = request
+	}
+	return redacted
+}
+
 func leaveCalendarCacheKey(businessID int64, params domain.LeaveCalendarParams) string {
 	return cacheKeys.Scoped(hrLeaveScope, businessID, fmt.Sprintf("calendar|l=%d|f=%s|t=%s", params.LocationID, params.DateFrom, params.DateTo))
 }
@@ -176,16 +216,8 @@ func (s *Service) grantYearlyAllowanceForFutureYear(ctx context.Context, ownerID
 
 	var errs []error
 	for _, lt := range leaveTypes {
-		if lt.AccrualAmount <= 0 {
-			continue
-		}
-		var yearlyAllowance float64
-		switch lt.AccrualRule {
-		case domain.AccrualRuleAnnual:
-			yearlyAllowance = lt.AccrualAmount
-		case domain.AccrualRuleMonthly:
-			yearlyAllowance = 12 * lt.AccrualAmount
-		default:
+		yearlyAllowance, accrues := domain.YearlyAllowance(lt)
+		if !accrues {
 			continue
 		}
 		for _, bal := range balancesByType[lt.ID] {

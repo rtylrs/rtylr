@@ -75,10 +75,11 @@ const TeamLeave = ({
 
   const approveLeave = useApproveLeave();
 
-  const formatEmployeeName = (employeeId?: string): string => {
-    if (!employeeId) return t('hrLeave.employee');
-    return employeeNamesById.get(String(employeeId)) ?? `${t('hrLeave.employee')} #${employeeId}`;
-  };
+  // The server sends each request's employee name; the employee list is only a fallback.
+  const formatEmployeeName = (employeeId?: string, employeeName?: string): string =>
+    employeeName ||
+    (employeeId ? employeeNamesById.get(String(employeeId)) : undefined) ||
+    t('hrLeave.employee');
 
   const mergedEmployeeOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -110,7 +111,10 @@ const TeamLeave = ({
     return Array.from(groups.entries())
       .map(([employeeId, balances]) => ({
         employeeId,
-        name: employeeNamesById.get(employeeId) ?? `${t('hrLeave.employee')} #${employeeId}`,
+        name:
+          balances.find((balance) => balance.employeeName)?.employeeName ||
+          employeeNamesById.get(employeeId) ||
+          t('hrLeave.employee'),
         balances,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -292,7 +296,7 @@ const TeamLeave = ({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--hr-text)' }}>
-                      {formatEmployeeName(req.employeeId)}
+                      {formatEmployeeName(req.employeeId, req.employeeName)}
                     </span>
                     <Pill color={STATUS_COLORS[normalizeHrRequestStatus(req.status)]}>
                       {t(`hrLeave.statuses.${(req.status ?? '').toLowerCase()}`, {

@@ -173,8 +173,9 @@ const Leave = (): React.JSX.Element => {
                         style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
                       >
                         <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--hr-text)' }}>
-                          {employeeNamesById.get(String(req.employeeId)) ??
-                            `${t('hrLeave.employee')} #${req.employeeId}`}
+                          {req.employeeName ||
+                            employeeNamesById.get(String(req.employeeId)) ||
+                            t('hrLeave.employee')}
                         </span>
                         <Pill color={STATUS_COLORS[normalizeHrRequestStatus(req.status)]}>
                           {t(`hrLeave.statuses.${(req.status ?? '').toLowerCase()}`, {

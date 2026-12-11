@@ -209,7 +209,12 @@ func (r *Repository) ListLeaveRequests(ctx context.Context, ownerID int64, param
 
 	requests := make([]domain.LeaveRequestRecord, 0, len(rows))
 	for _, row := range rows {
-		requests = append(requests, leaveRequestFromRow(row))
+		requests = append(requests, leaveRequestWithName(sqlc.HrLeaveRequest{
+			ID: row.ID, OwnerID: row.OwnerID, BusinessID: row.BusinessID, EmployeeID: row.EmployeeID,
+			LeaveTypeID: row.LeaveTypeID, StartDate: row.StartDate, EndDate: row.EndDate, TotalDays: row.TotalDays,
+			Notes: row.Notes, Status: row.Status, CurrentApprovalLevel: row.CurrentApprovalLevel,
+			RejectionReason: row.RejectionReason, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		}, row.EmployeeName))
 	}
 	return requests, total, nil
 }

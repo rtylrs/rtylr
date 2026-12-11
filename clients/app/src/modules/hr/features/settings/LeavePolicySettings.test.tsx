@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import hrLeave from '../../locales/en/hrLeave.json';
 const mocks = vi.hoisted(() => ({
   useListLeaveTypes: vi.fn(),
   createMutate: vi.fn(),
+  updateMutate: vi.fn(),
   refetch: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock('sonner', () => ({
 vi.mock('../../shared/hooks/queries/useLeave', () => ({
   useListLeaveTypes: mocks.useListLeaveTypes,
   useCreateLeaveType: () => ({ mutate: mocks.createMutate, isPending: false }),
+  useUpdateLeaveType: () => ({ mutate: mocks.updateMutate, isPending: false }),
 }));
 
 import LeavePolicySettings from './LeavePolicySettings';
@@ -44,6 +46,7 @@ describe('LeavePolicySettings', () => {
   beforeEach(() => {
     mocks.useListLeaveTypes.mockReset();
     mocks.createMutate.mockReset();
+    mocks.updateMutate.mockReset();
     mocks.refetch.mockReset();
   });
 
@@ -139,5 +142,99 @@ describe('LeavePolicySettings', () => {
       },
       expect.any(Object)
     );
+  });
+
+  it('edits a policy allowance, accrual, carryover and notice', async () => {
+    mocks.useListLeaveTypes.mockReturnValue({
+      data: [
+        {
+          id: '10',
+          name: 'Annual Leave',
+          isPaid: true,
+          requiresApproval: true,
+          accrualRule: 'annual',
+          accrualAmount: 15,
+          maxCarryoverDays: 5,
+          minNoticeDays: 7,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: mocks.refetch,
+    });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Annual Leave' }));
+    const form = screen.getByRole('form', { name: 'Edit Annual Leave' });
+    fireEvent.change(within(form).getByLabelText('How days are granted'), {
+      target: { value: 'monthly' },
+    });
+    fireEvent.change(within(form).getByLabelText('Days granted each month'), {
+      target: { value: '1.5' },
+    });
+    fireEvent.change(within(form).getByLabelText(hrLeave.policies.maxCarryover), {
+      target: { value: '10' },
+    });
+    fireEvent.change(within(form).getByLabelText(hrLeave.policies.minNotice), {
+      target: { value: '3' },
+    });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      {
+        id: '10',
+        body: {
+          accrualRule: 'monthly',
+          accrualAmount: 1.5,
+          maxCarryoverDays: 10,
+          minNoticeDays: 3,
+        },
+      },
+      expect.anything()
+    );
+  });
+
+  it('refuses a negative allowance or a part day of notice without calling the server', async () => {
+    mocks.useListLeaveTypes.mockReturnValue({
+      data: [{ id: '10', name: 'Annual Leave', accrualRule: 'annual', accrualAmount: 15 }],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: mocks.refetch,
+    });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Annual Leave' }));
+    const form = screen.getByRole('form', { name: 'Edit Annual Leave' });
+    fireEvent.change(within(form).getByLabelText(hrLeave.policies.minNotice), {
+      target: { value: '1.5' },
+    });
+    fireEvent.submit(form);
+
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the yearly total when switching between yearly and monthly granting', async () => {
+    mocks.useListLeaveTypes.mockReturnValue({
+      data: [{ id: '10', name: 'Annual Leave', accrualRule: 'annual', accrualAmount: 21 }],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: mocks.refetch,
+    });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Annual Leave' }));
+    const form = screen.getByRole('form', { name: 'Edit Annual Leave' });
+    fireEvent.change(within(form).getByLabelText('How days are granted'), {
+      target: { value: 'monthly' },
+    });
+    expect(within(form).getByLabelText('Days granted each month')).toHaveValue(1.75);
+
+    fireEvent.change(within(form).getByLabelText('How days are granted'), {
+      target: { value: 'annual' },
+    });
+    expect(within(form).getByLabelText(hrLeave.policies.annualAllowance)).toHaveValue(21);
   });
 });

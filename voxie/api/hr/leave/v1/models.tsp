@@ -66,6 +66,9 @@ model LeaveRequestPayload {
   @encode(string)
   employee_id: int64;
 
+  /** The employee's name, so lists never fall back to an id. Empty when the employee record is gone. */
+  employee_name?: string;
+
   /** Leave type being requested. */
   @encode(string)
   leave_type_id: int64;
@@ -113,6 +116,9 @@ model LeaveBalancePayload {
   /** Employee this balance is for. */
   @encode(string)
   employee_id: int64;
+
+  /** The employee's name, so lists never fall back to an id. Empty when the employee record is gone. */
+  employee_name?: string;
 
   /** Leave type this balance tracks. */
   @encode(string)

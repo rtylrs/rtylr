@@ -62,11 +62,12 @@ func (r *Repository) CreateLeaveRequest(ctx context.Context, ownerID int64, req 
 	return &req, nil
 }
 
-// CreateLeaveRequestWithBalance makes overlap validation, balance validation,
-// request creation, and pending-day accounting one transaction. The balance
+// CreateLeaveRequestWithBalance makes future-year balance seeding, overlap
+// validation, balance validation, request creation, and pending-day accounting
+// one transaction, so a refused request leaves nothing behind. The balance
 // rows are locked first, giving concurrent requests for the same employee and
 // leave type a stable serialization point before the overlap query runs.
-func (r *Repository) CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req domain.LeaveRequestRecord, allocations []domain.LeaveDayAllocation) (created *domain.LeaveRequestRecord, err error) {
+func (r *Repository) CreateLeaveRequestWithBalance(ctx context.Context, ownerID int64, req domain.LeaveRequestRecord, allocations []domain.LeaveDayAllocation, seeds []domain.FutureYearSeed) (created *domain.LeaveRequestRecord, err error) {
 	startDate, parseErr := time.Parse("2006-01-02", req.StartDate)
 	if parseErr != nil {
 		return nil, parseErr
@@ -86,19 +87,46 @@ func (r *Repository) CreateLeaveRequestWithBalance(ctx context.Context, ownerID 
 	}()
 
 	qtx := r.queries.WithTx(tx)
+	for _, seed := range seeds {
+		seeded, seedErr := qtx.SeedMissingLeaveBalances(ctx, sqlc.SeedMissingLeaveBalancesParams{
+			Year: seed.Year, BusinessID: ownerID, EmployeeID: nullInt64Value(req.EmployeeID),
+		})
+		if seedErr != nil {
+			return nil, seedErr
+		}
+		if seeded == 0 {
+			continue
+		}
+		for leaveTypeID, days := range seed.Allowances {
+			// The month guard makes the grant idempotent: a row that already
+			// received its yearly allowance is left alone.
+			if _, grantErr := qtx.AddToEntitledDays(ctx, sqlc.AddToEntitledDaysParams{
+				EntitledDays: fmt.Sprintf("%.2f", days), LastAccrualMonth: 12, BusinessID: ownerID,
+				EmployeeID: req.EmployeeID, LeaveTypeID: leaveTypeID, Year: seed.Year, LastAccrualMonth_2: 12,
+			}); grantErr != nil {
+				return nil, grantErr
+			}
+		}
+	}
 	for _, allocation := range allocations {
 		row, balanceErr := qtx.GetLeaveBalanceForUpdate(ctx, sqlc.GetLeaveBalanceForUpdateParams{
 			BusinessID: ownerID, EmployeeID: req.EmployeeID, LeaveTypeID: req.LeaveTypeID, Year: allocation.Year,
 		})
 		if errors.Is(balanceErr, sql.ErrNoRows) {
-			return nil, domain.ErrLeaveBalanceNotFound
+			return nil, &domain.LeaveBalanceError{
+				Cause: domain.ErrLeaveBalanceNotFound, Year: allocation.Year, RequestedDays: allocation.Days,
+			}
 		}
 		if balanceErr != nil {
 			return nil, balanceErr
 		}
 		balance := leaveBalanceFromRow(sqlc.GetLeaveBalanceRow(row))
-		if balance.EntitledDays-balance.UsedDays-balance.PendingDays < allocation.Days {
-			return nil, domain.ErrInsufficientLeaveBalance
+		remaining := balance.EntitledDays - balance.UsedDays - balance.PendingDays
+		if remaining < allocation.Days {
+			return nil, &domain.LeaveBalanceError{
+				Cause: domain.ErrInsufficientLeaveBalance, Year: allocation.Year,
+				EntitledDays: balance.EntitledDays, RemainingDays: remaining, RequestedDays: allocation.Days,
+			}
 		}
 	}
 
