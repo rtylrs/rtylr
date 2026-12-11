@@ -512,7 +512,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Products:  productsModule,
 		Orders:    posOrdersModule,
 	})
-	posDaySummaryModule := daysummary.NewModule(ctx, dbclient.Pool())
+	posDaySummaryModule := daysummary.NewModuleWithTimezone(ctx, dbclient.Pool(), businessModule.ReportingTimezone)
 	invoicesModule := invoices.NewModule(ctx, dbclient.Pool())
 	invoicesModule.SetBillableTimeReader(invoiceadapters.NewBillableTimeReader(hrTimeModule))
 	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
