@@ -760,10 +760,7 @@ func (s *Service) GetMenuAnalyticsSummary(ctx context.Context, businessID, locat
 }
 
 func (s *Service) ResolvePublicMenuHost(ctx context.Context, host string) (domain.PublicHostResolution, error) {
-	normalized := strings.ToLower(strings.TrimSpace(host))
-	if idx := strings.Index(normalized, ":"); idx > 0 {
-		normalized = normalized[:idx]
-	}
+	normalized := normalizePublicHost(host)
 	if normalized == "" || s.hostResolver == nil {
 		return domain.PublicHostResolution{Found: false, Domain: normalized}, nil
 	}
@@ -1234,6 +1231,17 @@ func defaultMenuProfile(businessID, locationID int64) domain.MenuProfile {
 		EnabledLocales:  []string{"en", "fr", "ar"},
 		DefaultCurrency: "USD",
 	}
+}
+
+// normalizePublicHost gives one spelling per host: lowercase, no port, no
+// trailing dot. Domains are stored that way, and the cache key must match the
+// one a domain change clears, or "example.com." would outlive the clear.
+func normalizePublicHost(host string) string {
+	normalized := strings.ToLower(strings.TrimSpace(host))
+	if idx := strings.Index(normalized, ":"); idx > 0 {
+		normalized = normalized[:idx]
+	}
+	return strings.TrimSuffix(normalized, ".")
 }
 
 func normalizeLocale(locale string) string {
