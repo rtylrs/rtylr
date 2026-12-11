@@ -77,7 +77,7 @@ func (r *redisCache) SCard(ctx context.Context, key string) (int64, bool) {
 // "cache:user:42:*") and deletes them in batched UNLINK calls. Use this
 // for bulk invalidation; for known keys use Delete() instead.
 func (r *redisCache) DeleteByPattern(ctx context.Context, pattern string) int {
-	ctx, cancel := getTimeoutContext(ctx)
+	ctx, cancel := getInvalidationTimeoutContext(ctx)
 	defer cancel()
 
 	if pattern == "" {
@@ -129,7 +129,7 @@ func (r *redisCache) DeleteByPattern(ctx context.Context, pattern string) int {
 
 // Delete deletes one or multiple keys from Redis.
 func (r *redisCache) Delete(ctx context.Context, keys []string) {
-	ctx, cancel := getTimeoutContext(ctx)
+	ctx, cancel := getInvalidationTimeoutContext(ctx)
 	defer cancel()
 
 	pipe := r.redisCacheCluster.Pipeline()

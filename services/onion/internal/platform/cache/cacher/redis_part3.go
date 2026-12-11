@@ -32,7 +32,7 @@ func (r *redisCache) HSetNx(ctx context.Context, key, field string, val []byte, 
 // SetNx sets a key-value pair only if the key does not exist.
 // returns false if key already exists.
 func (r *redisCache) SetNx(ctx context.Context, key string, val []byte, ttl time.Duration) bool {
-	ctx, cancel := getTimeoutContext(ctx)
+	ctx, cancel := getInvalidationTimeoutContext(ctx)
 	defer cancel()
 
 	command := r.redisCacheCluster.SetNX(ctx, key, val, ttl)
