@@ -37,7 +37,7 @@ const StockLocationBreakdown: React.FC<StockLocationBreakdownProps> = ({ levels,
               level.locationKind === 'unassigned' ? 'var(--erp-warning)' : 'var(--hub-text-muted)',
           }}
         >
-          <span className="min-w-0 truncate">{label(level)}</span>
+          <span className="min-w-0 break-words">{label(level)}</span>
           <span className="shrink-0 font-medium">{level.onHand ?? 0}</span>
         </li>
       ))}
