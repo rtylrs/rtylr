@@ -769,7 +769,9 @@ func (s *Service) ResolvePublicMenuHost(ctx context.Context, host string) (domai
 	}
 	key := cacheKeys.PublicMenuHost(normalized)
 	cache := cacher.Of[domain.PublicHostResolution]()
-	if cached, ok := cache.Get(ctx, key); ok {
+	// Redis only: domain changes clear Redis, which a copy in another pod's
+	// memory would outlive, leaving a removed domain on its old business.
+	if cached, ok := cache.Get(ctx, key, cacher.RemoteOnly()); ok {
 		return cached, nil
 	}
 	businessID, slug, found, err := s.hostResolver(ctx, normalized)
@@ -786,7 +788,7 @@ func (s *Service) ResolvePublicMenuHost(ctx context.Context, host string) (domai
 	if found {
 		ttl = publicMenuHostHitCacheTTL
 	}
-	cache.Put(ctx, key, res, cacher.WithExpiry(ctx, ttl))
+	cache.Put(ctx, key, res, cacher.RemoteOnly(), cacher.WithExpiry(ctx, ttl))
 	return res, nil
 }
 
@@ -805,6 +807,7 @@ func (s *Service) GetPublicMenuBundle(ctx context.Context, businessID, locationI
 		func(ctx context.Context) (domain.PublicMenuBundle, error) {
 			return s.computePublicMenuBundle(ctx, businessID, locationID, normLocale)
 		},
+		cacher.RemoteOnly(),
 		cacher.WithExpiry(ctx, publicMenuBundleCacheTTL),
 	)
 }
