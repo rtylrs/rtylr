@@ -7,6 +7,7 @@ import EmptyState from '../../shared/components/EmptyState';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useDaySummary } from './useDaySummary';
+import { localDate } from './cashDrawerSummary';
 import { formatCurrency } from '../../shared/utils/format';
 
 const Stat: React.FC<{ label: string; value: string; tone?: 'positive' | 'negative' }> = ({
@@ -37,7 +38,8 @@ const DaySummaryScreen: React.FC = () => {
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
 
-  const openedDate = activeSession?.openedAt?.slice(0, 10);
+  const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
+  const openedDate = openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
   const hasPriorDayOpenSession = Boolean(
     registerStatus === 'open' && openedDate && summary?.date && openedDate < summary.date
   );
@@ -112,7 +114,18 @@ const DaySummaryScreen: React.FC = () => {
             <Stat label="Avg ticket" value={formatCurrency(summary.averageTicket)} />
             <Stat label="Opening float" value={formatCurrency(summary.openingFloat)} />
             <Stat label="Cash drops" value={formatCurrency(summary.cashDrops)} />
-            <Stat label="Expected cash" value={formatCurrency(summary.closingCash)} />
+            <Stat
+              label={
+                summary.expectedCashSource === 'server'
+                  ? 'Expected cash, this register'
+                  : 'Expected cash, this device (offline)'
+              }
+              value={formatCurrency(summary.closingCash)}
+            />
+            <Stat
+              label="Cash sales, all registers"
+              value={formatCurrency(summary.cashSalesAllRegisters)}
+            />
           </div>
         ) : (
           <EmptyState icon={ChartNoAxesCombined} title="No data" />

@@ -129,3 +129,34 @@ model CloseSessionRequest {
 model CloseSessionResponse {
   message: string;
 }
+
+model GetSessionCashRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+/**
+ * SessionCash is the cash one register session handled. Every amount counts
+ * this session only, never other registers or the calendar day.
+ */
+model SessionCash {
+  opening_float: float64;
+
+  /** cash_sales includes cash orders later refunded; their refunds are in cash_refunds. */
+  cash_sales: float64;
+
+  /** cash_refunds covers refunds on cash orders only; card refunds go back to the card. */
+  cash_refunds: float64;
+
+  drops: float64;
+  paid_ins: float64;
+  paid_outs: float64;
+
+  /** expected_cash is opening_float + cash_sales + paid_ins - cash_refunds - drops - paid_outs. */
+  expected_cash: float64;
+}
+
+model GetSessionCashResponse {
+  cash: SessionCash;
+}

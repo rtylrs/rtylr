@@ -10,6 +10,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
@@ -190,18 +191,27 @@ func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) 
 		businessID = input.OwnerID
 	}
 
+	closing, err := money.FromFloat64(input.ClosingFloat)
+	if err != nil {
+		return err
+	}
+	difference := closing - input.ExpectedCash
+
 	var result sql.Result
-	var err error
 	if input.StaffID != 0 {
 		result, err = r.pool.ExecContext(ctx, `
-			UPDATE pos_sessions SET closing_cash = ?, status = 'closed', closed_at = NOW()
+			UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, cash_difference = ?,
+				status = 'closed', closed_at = NOW()
 			WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'`,
-			sqlutil.FloatToDecimal(input.ClosingFloat), input.ID, businessID, input.StaffID)
+			closing.String(), input.ExpectedCash.String(), difference.String(),
+			input.ID, businessID, input.StaffID)
 	} else {
 		result, err = r.queries.CloseSession(ctx, sqlc.CloseSessionParams{
-			ClosingCash: sql.NullString{String: sqlutil.FloatToDecimal(input.ClosingFloat), Valid: true},
-			ID:          input.ID,
-			BusinessID:  businessID,
+			ClosingCash:    sql.NullString{String: closing.String(), Valid: true},
+			ExpectedCash:   sql.NullString{String: input.ExpectedCash.String(), Valid: true},
+			CashDifference: sql.NullString{String: difference.String(), Valid: true},
+			ID:             input.ID,
+			BusinessID:     businessID,
 		})
 	}
 	if err != nil {
@@ -216,4 +226,59 @@ func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) 
 		return domain.ErrSessionNotFound
 	}
 	return nil
+}
+
+// SessionCash totals the cash one session handled. Every query is scoped to
+// the business and the session, so another register's sales never reach this
+// drawer and a session that crossed midnight keeps everything it took.
+func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int64) (domain.SessionCash, error) {
+	var cash domain.SessionCash
+	err := r.pool.QueryRowContext(ctx, `
+		SELECT COALESCE(opening_cash, 0) FROM pos_sessions
+		WHERE id = ? AND business_id = ?`, sessionID, businessID).Scan(&cash.OpeningFloat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.SessionCash{}, domain.ErrSessionNotFound
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read session opening float", logger.Error(err))
+		return domain.SessionCash{}, err
+	}
+
+	// Refunded orders stay in: the cash came in, and its refund is taken off
+	// below. Leaving them out would take a full refund off twice.
+	err = r.pool.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(total), 0) FROM pos_orders
+		WHERE business_id = ? AND session_id = ? AND payment_method = 'cash'
+		  AND payment_status IN ('paid', 'refunded')`, businessID, sessionID).Scan(&cash.CashSales)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to total session cash sales", logger.Error(err))
+		return domain.SessionCash{}, err
+	}
+
+	// Refunds carry no payment method, so the order's method decides: a card
+	// order's refund goes back to the card, not out of the drawer.
+	err = r.pool.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(r.amount), 0)
+		FROM pos_refunds r
+		JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id
+		WHERE r.business_id = ? AND o.session_id = ? AND o.payment_method = 'cash'`,
+		businessID, sessionID).Scan(&cash.CashRefunds)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to total session cash refunds", logger.Error(err))
+		return domain.SessionCash{}, err
+	}
+
+	err = r.pool.QueryRowContext(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN type = 'drop' THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN type IN ('cash_in', 'adjustment') THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN type IN ('pickup', 'cash_out') THEN amount ELSE 0 END), 0)
+		FROM pos_cash_movements
+		WHERE business_id = ? AND session_id = ?`, businessID, sessionID).
+		Scan(&cash.Drops, &cash.PaidIns, &cash.PaidOuts)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to total session cash movements", logger.Error(err))
+		return domain.SessionCash{}, err
+	}
+	return cash, nil
 }
