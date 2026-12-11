@@ -233,9 +233,11 @@ func (s *Service) cachedProvisioningStatus(
 		return status, nil
 	}
 
+	// Redis only: invalidation clears Redis and the invalidating pod's memory,
+	// so a copy in any other pod's memory would outlive a revoked membership.
 	key := cacheKeys.UserProvisioningStatus(userID, businessID)
 	cache := cacher.Of[authorization.ProvisioningStatus]()
-	if cached, ok := cache.Get(ctx, key); ok {
+	if cached, ok := cache.Get(ctx, key, cacher.RemoteOnly()); ok {
 		copyStatus := cached
 		return &copyStatus, nil
 	}
@@ -245,7 +247,7 @@ func (s *Service) cachedProvisioningStatus(
 		return nil, err
 	}
 
-	cache.Put(ctx, key, *status, cacher.WithExpiry(ctx, provisioningStatusCacheTTL))
+	cache.Put(ctx, key, *status, cacher.RemoteOnly(), cacher.WithExpiry(ctx, provisioningStatusCacheTTL))
 	return status, nil
 }
 
