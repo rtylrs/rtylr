@@ -1,0 +1,163 @@
+{
+  "validation": {
+    "number": "Saisissez un nombre valide",
+    "nonNegative": "Doit être supérieur ou égal à zéro"
+  },
+  "brands": {
+    "productCount_one": "{{count}} produit",
+    "productCount_other": "{{count}} produits"
+  },
+  "transfers": {
+    "warehouseFallback": "Entrepôt n° {{id}}",
+    "status": {
+      "draft": "Brouillon",
+      "inTransit": "En transit",
+      "received": "Reçu",
+      "cancelled": "Annulé"
+    }
+  },
+  "stockTakes": {
+    "createdOn": "Créé le {{date}}",
+    "progress": "Progression : {{counted}} / {{total}}",
+    "varianceItems": "{{count}} articles",
+    "noVariance": "Aucun",
+    "countEveryItem": "Saisissez d'abord un comptage pour chaque article",
+    "countedFor": "Quantité comptée pour {{name}}",
+    "status": {
+      "draft": "Brouillon",
+      "inProgress": "En cours",
+      "completed": "Terminé"
+    }
+  },
+  "products": {
+    "export": "Exporter en CSV",
+    "exported_one": "{{count}} produit exporté",
+    "exported_other": "{{count}} produits exportés",
+    "exportFailed": "Impossible d'exporter les produits.",
+    "sortByName": "Trier par nom",
+    "selected_one": "{{count}} sélectionné",
+    "selected_other": "{{count}} sélectionnés",
+    "clearSelection": "Effacer la sélection",
+    "bulkDeleteTitle_one": "Supprimer {{count}} produit ?",
+    "bulkDeleteTitle_other": "Supprimer {{count}} produits ?",
+    "bulkDeleteBody": "Les produits supprimés ne peuvent pas être restaurés."
+  },
+  "productForm": {
+    "editTitle": "Modifier le produit",
+    "imageUrl": "URL de l'image",
+    "lookupsFailed": "Impossible de charger les catégories, marques ou fournisseurs. Vous pouvez quand même enregistrer le produit.",
+    "attributesReadOnly": "Les attributs personnalisés sont affichés à titre indicatif et ne peuvent pas être modifiés ici.",
+    "units": {
+      "kg": "Kilogrammes (kg)",
+      "g": "Grammes (g)",
+      "L": "Litres (L)",
+      "mL": "Millilitres (mL)",
+      "pcs": "Pièces (pcs)",
+      "boxes": "Boîtes",
+      "bags": "Sacs",
+      "cases": "Caisses"
+    }
+  },
+  "dashboard": {
+    "valueHint": "stock suivi actif au coût",
+    "itemsCount_one": "{{count}} article",
+    "itemsCount_other": "{{count}} articles",
+    "justNow": "à l’instant",
+    "minutesAgo": "il y a {{count}} min",
+    "hoursAgo": "il y a {{count}} h",
+    "daysAgo": "il y a {{count}} j"
+  },
+  "inventory": {
+    "unit": "Unité : {{unit}}"
+  },
+  "alerts": {
+    "subtitle_one": "{{count}} article sous le niveau de stock minimum",
+    "subtitle_other": "{{count}} articles sous le niveau de stock minimum",
+    "min": "Min : {{value}}"
+  },
+  "expiry": {
+    "subtitle_one": "{{count}} lot avec date d’expiration",
+    "subtitle_other": "{{count}} lots avec date d’expiration",
+    "days": "{{count}} j",
+    "overdue": "{{count}} j de retard"
+  },
+  "reorder": {
+    "formula": "Les suggestions utilisent : stock actuel / ventes quotidiennes moyennes / délai fournisseur",
+    "truncated": "Affichage des 100 suggestions les plus urgentes. Ajustez les seuils de stock pour réduire cet aperçu.",
+    "perDay": "{{value}}/jour",
+    "leadDays": "{{count}} j",
+    "confidence": {
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible"
+    }
+  },
+  "valuation": {
+    "subtitle": "Valeur totale du stock disponible",
+    "stockValue": "Valeur du stock",
+    "costBasis": "Base de coût",
+    "totalItems": "Total des articles",
+    "byCategory": "Valeur par catégorie",
+    "uncategorized": "Sans catégorie"
+  },
+  "purchasing": {
+    "export": "Exporter en CSV",
+    "saved": "Enregistré dans {{path}}",
+    "saveFailed": "Impossible d'enregistrer le fichier.",
+    "invalidDate": "Saisissez la date prévue au format AAAA-MM-JJ",
+    "invalidCost": "Le coût unitaire doit être un nombre supérieur ou égal à zéro",
+    "printHint": "Enregistre une copie imprimable à ouvrir dans un navigateur pour l’imprimer"
+  },
+  "suppliers": {
+    "export": "Exporter en CSV",
+    "edit": "Modifier le fournisseur",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "location": "Localisation",
+    "terms": "Conditions de paiement",
+    "noAddress": "Aucune adresse",
+    "noTerms": "Aucune condition",
+    "confirmDeleteTitle": "Supprimer le fournisseur ?",
+    "confirmDeleteBody": "{{name}} sera supprimé. Les bons de commande qui le mentionnent sont conservés."
+  },
+  "productDetail": {
+    "stockAdjusted": "Stock ajusté de {{delta}}",
+    "categoryFallback": "Catégorie n°{{id}}",
+    "brandFallback": "Marque n°{{id}}",
+    "decreaseStock": "Diminuer le stock",
+    "increaseStock": "Augmenter le stock",
+    "stockHistory": "Historique du stock (12 semaines)",
+    "salesHistory": "Historique des ventes (7 jours)",
+    "supplierInfo": "Infos fournisseur",
+    "activity": "Activité",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours"
+  },
+  "variants": {
+    "excess": "Excédent"
+  },
+  "warehouses": {
+    "capacityInvalid": "La capacité doit être un nombre entier positif ou nul"
+  },
+  "settings": {
+    "general": "Général",
+    "currency": "Devise",
+    "currencyHint": "Devise par défaut pour les prix et les rapports",
+    "taxRate": "Taux de taxe par défaut",
+    "taxRateHint": "Pourcentage de taxe sur les ventes appliqué par défaut",
+    "defaultWarehouse": "Entrepôt par défaut",
+    "defaultWarehouseHint": "Utilisé pour les nouveaux produits et les transferts",
+    "selectWarehouse": "Choisir un entrepôt",
+    "lowStock": "Seuil de stock bas par défaut",
+    "lowStockHint": "Utilisé lorsqu’un produit n’en précise pas",
+    "notifications": "Notifications",
+    "lowStockAlerts": "Alertes de stock bas",
+    "lowStockAlertsHint": "Être averti quand un produit passe sous le seuil",
+    "expiryAlerts": "Alertes d’expiration",
+    "expiryAlertsHint": "Être averti quand des articles approchent de leur expiration",
+    "save": "Enregistrer les paramètres",
+    "saved": "Paramètres ERP enregistrés",
+    "loadFailed": "Impossible de charger les paramètres ERP",
+    "wholeNumber": "Saisissez un nombre entier positif ou nul"
+  }
+}

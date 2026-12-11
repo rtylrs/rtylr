@@ -1,0 +1,69 @@
+{
+  "appName": "RTYLR",
+  "actions": {
+    "retry": "Réessayer",
+    "back": "Retour",
+    "forward": "Suivant",
+    "signOut": "Se déconnecter",
+    "openInBrowser": "Ouvrir dans le navigateur",
+    "refresh": "Actualiser"
+  },
+  "errors": {
+    "offline": "Impossible de joindre RTYLR. Vérifiez votre connexion et réessayez.",
+    "sessionEnded": "Votre session a expiré. Reconnectez-vous pour continuer.",
+    "mfaRequired": "Terminez la configuration de la validation en deux étapes dans vos paramètres de sécurité pour continuer.",
+    "businessMismatch": "Vous avez changé d'entreprise ailleurs. Rechargez pour continuer dans l'entreprise actuelle.",
+    "forbidden": "Vous n'avez pas l'autorisation d'effectuer cette action.",
+    "notFound": "Cet élément n'existe plus.",
+    "generic": "Une erreur s'est produite. Réessayez."
+  },
+  "login": {
+    "title": "Se connecter à RTYLR",
+    "subtitle": "Utilisez votre e-mail professionnel et votre mot de passe RTYLR.",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "submitting": "Connexion…",
+    "missingFields": "Saisissez votre e-mail et votre mot de passe.",
+    "forgotPassword": "Mot de passe oublié ?",
+    "noGoogle": "Les comptes qui se connectent avec Google doivent d'abord définir un mot de passe depuis le portail web.",
+    "server": "Serveur"
+  },
+  "shell": {
+    "loadingProfile": "Chargement de votre espace…",
+    "notFoundTitle": "Page introuvable",
+    "notFoundBody": "Cet écran n'existe pas dans l'application de bureau.",
+    "noAccessTitle": "Accès refusé",
+    "noAccessBody": "Votre rôle n'inclut pas cet écran. Demandez l'accès à un administrateur.",
+    "account": "Compte",
+    "notOnDesktopTitle": "Disponible sur le web",
+    "notOnDesktopBody": "Cet écran n'est pas encore disponible dans l'application de bureau. Ouvrez-le dans le portail web."
+  },
+  "account": {
+    "title": "Compte",
+    "profile": "Profil",
+    "name": "Nom",
+    "email": "E-mail",
+    "business": "Entreprise",
+    "preferences": "Préférences",
+    "language": "Langue",
+    "theme": "Thème",
+    "themeSystem": "Système",
+    "themeLight": "Clair",
+    "themeDark": "Sombre",
+    "server": "Serveur API",
+    "serverHint": "Ne le modifiez que si votre administrateur vous le demande.",
+    "version": "Version {{version}}"
+  },
+  "home": {
+    "greeting": "Bon retour, {{name}}",
+    "subtitle": "Ouvrez une application pour commencer.",
+    "noApps": "Aucune application n'est encore activée pour votre compte. Demandez l'accès à un administrateur."
+  },
+  "update": {
+    "ready": "RTYLR {{version}} est prêt à être installé",
+    "restart": "Redémarrer et mettre à jour",
+    "later": "Plus tard",
+    "failed": "La mise à jour n'a pas pu être installée : {{reason}}"
+  }
+}

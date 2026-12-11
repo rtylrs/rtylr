@@ -1,0 +1,11 @@
+{
+  "customers": {
+    "windowDays": "{{days}} days"
+  },
+  "operations": {
+    "monthOverMonth": "{{value}} month over month"
+  },
+  "reports": {
+    "saved": "Saved to {{path}}"
+  }
+}

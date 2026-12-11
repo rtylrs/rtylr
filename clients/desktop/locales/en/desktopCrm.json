@@ -1,0 +1,40 @@
+{
+  "time": {
+    "justNow": "Just now",
+    "minutesAgo_one": "{{count}} minute ago",
+    "minutesAgo_other": "{{count}} minutes ago",
+    "hoursAgo_one": "{{count}} hour ago",
+    "hoursAgo_other": "{{count}} hours ago",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "weeksAgo_one": "{{count}} week ago",
+    "weeksAgo_other": "{{count}} weeks ago",
+    "monthsAgo_one": "{{count}} month ago",
+    "monthsAgo_other": "{{count}} months ago",
+    "yearsAgo_one": "{{count}} year ago",
+    "yearsAgo_other": "{{count}} years ago",
+    "minutesIn_one": "in {{count}} minute",
+    "minutesIn_other": "in {{count}} minutes",
+    "hoursIn_one": "in {{count}} hour",
+    "hoursIn_other": "in {{count}} hours",
+    "daysIn_one": "in {{count}} day",
+    "daysIn_other": "in {{count}} days",
+    "weeksIn_one": "in {{count}} week",
+    "weeksIn_other": "in {{count}} weeks",
+    "monthsIn_one": "in {{count}} month",
+    "monthsIn_other": "in {{count}} months",
+    "yearsIn_one": "in {{count}} year",
+    "yearsIn_other": "in {{count}} years"
+  },
+  "dashboard": {},
+  "customers": {},
+  "marketing": {},
+  "retention": {
+    "via": "via {{source}}",
+    "responses_one": "{{count}} response",
+    "responses_other": "{{count}} responses",
+    "ofNps": "{{percent}}% of NPS responses"
+  },
+  "leads": {},
+  "deals": {}
+}

@@ -1,0 +1,11 @@
+{
+  "customers": {
+    "windowDays": "{{days}} يومًا"
+  },
+  "operations": {
+    "monthOverMonth": "{{value}} مقارنة بالشهر السابق"
+  },
+  "reports": {
+    "saved": "تم الحفظ في {{path}}"
+  }
+}
