@@ -10,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   updateStockTake: vi.fn(),
   refetch: vi.fn(),
   effectiveAccess: undefined as unknown,
+  stockLevels: { data: new Map(), isError: false } as {
+    data: Map<string, { locationKind: string; onHand: number }[]>;
+    isError: boolean;
+  },
 }));
 
 // i18next is deliberately not mocked. An identity `t` makes an assertion and
@@ -54,7 +58,10 @@ vi.mock('../warehouses/useWarehouses', () => ({
   useWarehouses: () => ({ data: [{ id: '1', name: 'Main warehouse' }] }),
 }));
 
-vi.mock('../inventory/useInventory', () => ({
+vi.mock('../inventory/useInventory', async (importOriginal) => ({
+  unassignedQuantity: (await importOriginal<typeof import('../inventory/useInventory')>())
+    .unassignedQuantity,
+  useStockLevels: () => mocks.stockLevels,
   useInventoryReport: () => ({
     data: [{ productId: '5201', productName: 'Widget', stockQuantity: 7 }],
     isLoading: false,
@@ -70,6 +77,7 @@ describe('StockTakes physical counts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.effectiveAccess = createEffectiveAccess('erp', { isOwner: true });
+    mocks.stockLevels = { data: new Map(), isError: false };
     mocks.updateStockTake.mockResolvedValue({ message: 'completed' });
     mocks.useStockTakes.mockReturnValue({
       data: {
@@ -89,6 +97,37 @@ describe('StockTakes physical counts', () => {
       isError: false,
       refetch: mocks.refetch,
     });
+  });
+
+  it('warns on a line whose product also has stock outside every warehouse', () => {
+    mocks.stockLevels = {
+      data: new Map([
+        [
+          '5201',
+          [
+            { locationKind: 'warehouse', onHand: 7 },
+            { locationKind: 'unassigned', onHand: 3 },
+          ],
+        ],
+      ]),
+      isError: false,
+    };
+    render(<StockTakes />);
+
+    expect(screen.getByText('Expected 7')).toBeInTheDocument();
+    expect(
+      screen.getByText('3 more not assigned to a warehouse, so the total will not match this count')
+    ).toBeInTheDocument();
+  });
+
+  it('shows no warning when all of a product is in warehouses', () => {
+    mocks.stockLevels = {
+      data: new Map([['5201', [{ locationKind: 'warehouse', onHand: 7 }]]]),
+      isError: false,
+    };
+    render(<StockTakes />);
+
+    expect(screen.queryByText(/not assigned to a warehouse/)).not.toBeInTheDocument();
   });
 
   it('requires an explicit count, including an intentional zero, before completion', async () => {
