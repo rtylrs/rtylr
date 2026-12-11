@@ -16,6 +16,8 @@ import { useListInvoices } from '../../shared/hooks/queries/useInvoices';
 import { cardStyle, ghostBtn, primaryBtn, ACCENT } from '../../shared/lib/tokens';
 import { financeApi } from '../../shared/services/financeApi';
 import { findExactMatches } from './reconcileHelper';
+import { canFinancePermission } from '../../shared/lib/financePermissions';
+import { useUserStore } from '../../../../shared/stores/userStore';
 
 interface Candidate {
   id: string;
@@ -25,6 +27,9 @@ interface Candidate {
 
 const Reconcile: React.FC = () => {
   const { t } = useTranslation('financeCommon');
+  const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
+  // Anyone with view sees the bank lines; only manage may match them.
+  const canMatch = canFinancePermission('finance:reconciliation:manage', effectiveAccess);
   const accountsQuery = useBankAccounts();
   const transactionsQuery = useBankTransactions();
   const transactions = transactionsQuery.data ?? [];
@@ -93,7 +98,7 @@ const Reconcile: React.FC = () => {
             : t('financeReconcile.awaitingCount', { count: unmatched.length })
         }
         actions={
-          unmatched.length > 0 ? (
+          canMatch && unmatched.length > 0 ? (
             <button
               type="button"
               style={primaryBtn}
@@ -144,6 +149,11 @@ const Reconcile: React.FC = () => {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!canMatch && unmatched.length > 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)' }}>
+              {t('financeReconcile.viewOnly')}
+            </p>
+          )}
           {unmatched.map((t) => (
             <div key={t.id} style={{ ...cardStyle, padding: 16 }}>
               <div
@@ -173,22 +183,23 @@ const Reconcile: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {candidates
-                  .filter(
-                    (c) =>
-                      Math.abs(c.amount) === Math.abs(t.amount ?? 0) ||
-                      Math.abs(Math.abs(c.amount) - Math.abs(t.amount ?? 0)) < 500
-                  )
-                  .map((c) => (
-                    <button
-                      type="button"
-                      key={c.id}
-                      style={{ ...ghostBtn, padding: '6px 12px' }}
-                      onClick={() => match(t.id ?? '', c.id)}
-                    >
-                      <Link2 size={12} /> {c.label}
-                    </button>
-                  ))}
+                {canMatch &&
+                  candidates
+                    .filter(
+                      (c) =>
+                        Math.abs(c.amount) === Math.abs(t.amount ?? 0) ||
+                        Math.abs(Math.abs(c.amount) - Math.abs(t.amount ?? 0)) < 500
+                    )
+                    .map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        style={{ ...ghostBtn, padding: '6px 12px' }}
+                        onClick={() => match(t.id ?? '', c.id)}
+                      >
+                        <Link2 size={12} /> {c.label}
+                      </button>
+                    ))}
               </div>
             </div>
           ))}

@@ -13,5 +13,6 @@
   "noAccountsTitle": "Aucun compte bancaire connecté",
   "noAccountsDescription": "Le rapprochement associe les transactions bancaires à vos factures. Connectez d’abord un compte bancaire ; ses transactions apparaîtront ici.",
   "goToBankFeeds": "Aller aux flux bancaires",
-  "noTransactions": "Aucune transaction bancaire à rapprocher pour l’instant."
+  "noTransactions": "Aucune transaction bancaire à rapprocher pour l’instant.",
+  "viewOnly": "Vous pouvez consulter les transactions en attente de rapprochement. Pour les rapprocher, il faut l’autorisation de gérer le rapprochement."
 }

@@ -80,7 +80,7 @@ pub const NAV: &[FinanceNavItem] = &[
         "financeNav.reconcile",
         "/finance/reconcile",
         IconName::Shuffle,
-        "finance:reconciliation:manage",
+        "finance:reconciliation:view",
     ),
     item(
         "financeNav.pl",

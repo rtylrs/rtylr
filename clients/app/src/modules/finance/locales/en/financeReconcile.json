@@ -13,5 +13,6 @@
   "noAccountsTitle": "No bank account connected",
   "noAccountsDescription": "Reconciliation matches bank transactions to your invoices. Connect a bank account first, then its transactions show up here.",
   "goToBankFeeds": "Go to Bank Feeds",
-  "noTransactions": "No bank transactions to reconcile yet."
+  "noTransactions": "No bank transactions to reconcile yet.",
+  "viewOnly": "You can see transactions waiting to be matched. Matching them needs permission to manage reconciliation."
 }

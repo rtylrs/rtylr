@@ -35,6 +35,27 @@ describe('remaining app member routes', () => {
     expect(canAccessPortalPath(user, '/finance/expenses')).toBe(false);
     expect(canAccessPortalPath(user, '/settings/finance')).toBe(false);
   });
+
+  it('opens Reconcile with either reconciliation permission, as the server does', () => {
+    const viewer = {
+      effectiveAccess: createEffectiveAccess('finance', {
+        permissions: ['finance:reconciliation:view'],
+      }),
+    };
+    const manager = {
+      effectiveAccess: createEffectiveAccess('finance', {
+        permissions: ['finance:reconciliation:manage'],
+      }),
+    };
+    const bankOnly = {
+      effectiveAccess: createEffectiveAccess('finance', {
+        permissions: ['finance:bank_feeds:view'],
+      }),
+    };
+    expect(canAccessPortalPath(viewer, '/finance/reconcile')).toBe(true);
+    expect(canAccessPortalPath(manager, '/finance/reconcile')).toBe(true);
+    expect(canAccessPortalPath(bankOnly, '/finance/reconcile')).toBe(false);
+  });
   it('keeps Recruit review separate from job management and branding', () => {
     const user = {
       effectiveAccess: createEffectiveAccess('recruit', {

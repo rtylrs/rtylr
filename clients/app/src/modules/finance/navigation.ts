@@ -16,7 +16,21 @@ import {
   Wallet,
 } from 'lucide-react';
 import { canEffectiveAccess, hasEffectiveAppAccess } from '@voxire/permissions';
+import type { PermissionKey } from '@voxire/types';
 import type { StoredUser } from '../../shared/stores/userStore';
+type FinanceAccess = Parameters<typeof canEffectiveAccess>[0];
+
+// The server lets either reconciliation permission read the Reconcile screen,
+// so the Portal does too: a role holding only manage must still reach the page
+// it is allowed to match on.
+function canFinanceNavPermission(access: FinanceAccess, permission: PermissionKey): boolean {
+  return (
+    canEffectiveAccess(access, permission, 'finance') ||
+    (permission === 'finance:reconciliation:view' &&
+      canEffectiveAccess(access, 'finance:reconciliation:manage', 'finance'))
+  );
+}
+
 export const financeNavItems = [
   { key: 'dashboard', path: '/finance', icon: LayoutDashboard, permission: 'finance:reports:view' },
   {
@@ -60,7 +74,7 @@ export const financeNavItems = [
     key: 'reconcile',
     path: '/finance/reconcile',
     icon: Shuffle,
-    permission: 'finance:reconciliation:manage',
+    permission: 'finance:reconciliation:view',
   },
   { key: 'pl', path: '/finance/pl', icon: TrendingUp, permission: 'finance:reports:view' },
   {
@@ -106,12 +120,11 @@ export function canAccessFinancePath(user: StoredUser | null, path: string): boo
                 item.path !== '/finance' && (path === item.path || path.startsWith(`${item.path}/`))
             )
             .sort((a, b) => b.path.length - a.path.length)[0]?.permission;
-  return !!permission && canEffectiveAccess(access, permission, 'finance');
+  return !!permission && canFinanceNavPermission(access, permission);
 }
 export function getFinanceHomePath(user: StoredUser | null): string {
   return (
-    financeNavItems.find((item) =>
-      canEffectiveAccess(user?.effectiveAccess, item.permission, 'finance')
-    )?.path ?? '/'
+    financeNavItems.find((item) => canFinanceNavPermission(user?.effectiveAccess, item.permission))
+      ?.path ?? '/'
   );
 }
