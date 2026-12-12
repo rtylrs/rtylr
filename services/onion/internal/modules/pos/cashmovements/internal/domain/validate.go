@@ -1,9 +1,17 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// maxClockSkew is how far ahead of the server a device clock may run before an
+// entry's occurred_at is refused.
+const maxClockSkew = 10 * time.Minute
 
 // ValidateCreateCashMovementInput returns an error when the input is malformed.
-func ValidateCreateCashMovementInput(input CreateCashMovementInput) error {
+func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Time) error {
 	if input.BusinessID == 0 {
 		return fmt.Errorf("business id is required")
 	}
@@ -19,8 +27,40 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput) error {
 	if input.Amount <= 0 {
 		return fmt.Errorf("amount must be positive")
 	}
-	if input.Type != "drop" && input.Type != "pickup" && input.Type != "adjustment" && input.Type != "cash_in" && input.Type != "cash_out" {
+	if input.Type != TypeDrop && input.Type != TypeCashIn && input.Type != TypeCashOut {
 		return fmt.Errorf("invalid cash movement type %q", input.Type)
 	}
+	// Card, Whish and OMT leave the drawer alone, and nothing that totals the
+	// drawer filters on the method yet, so only cash is accepted for now.
+	if input.PaymentMethod != PaymentMethodCash {
+		return fmt.Errorf("invalid payment method %q", input.PaymentMethod)
+	}
+	if input.ClientEntryID != nil {
+		id := strings.TrimSpace(*input.ClientEntryID)
+		if len(id) < 8 || len(id) > 64 {
+			return fmt.Errorf("client entry id must be 8 to 64 characters")
+		}
+	}
+	if input.OccurredAt != nil && input.OccurredAt.After(now.Add(maxClockSkew)) {
+		return fmt.Errorf("occurred_at is in the future")
+	}
 	return nil
+}
+
+// NormalizeCurrency returns an ISO-style code in upper case, or an error when
+// the value is not 3 letters.
+func NormalizeCurrency(value string) (string, error) {
+	code := strings.ToUpper(strings.TrimSpace(value))
+	if code == "" {
+		return "", nil
+	}
+	if len(code) != 3 {
+		return "", fmt.Errorf("invalid currency %q", value)
+	}
+	for _, r := range code {
+		if r < 'A' || r > 'Z' {
+			return "", fmt.Errorf("invalid currency %q", value)
+		}
+	}
+	return code, nil
 }

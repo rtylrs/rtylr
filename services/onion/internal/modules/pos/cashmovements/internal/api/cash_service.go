@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
@@ -46,6 +48,62 @@ func (a *CashAPI) ListCashMovements(ctx context.Context, req *poscashv1.ListCash
 	return &poscashv1.ListCashMovementsResponse{Movements: payloads}, nil
 }
 
+// entryTypePermission is the permission each Register entry type needs. It
+// matches the legacy endpoints: a paid in has always needed approval rights.
+var entryTypePermission = map[string]string{
+	domain.TypeDrop:    "pos:cash:drop",
+	domain.TypeCashOut: "pos:cash:pickup",
+	domain.TypeCashIn:  "pos:cash:approve",
+}
+
+func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
+	entryType := strings.TrimSpace(req.GetType())
+	permission, known := entryTypePermission[entryType]
+	if !known {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Unknown register entry type")
+	}
+	user, err := requireCashPermission(ctx, permission)
+	if err != nil {
+		return nil, err
+	}
+	businessID, businessErr := tenant.ResolveBusinessID(ctx, user.BusinessID, user.UserID)
+	if businessErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	amount, amountErr := money.FromFloat64(req.GetAmount())
+	if amountErr != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+	}
+	var occurredAt *time.Time
+	if raw := strings.TrimSpace(req.GetOccurredAt()); raw != "" {
+		parsed, parseErr := time.Parse(time.RFC3339, raw)
+		if parseErr != nil {
+			return nil, onekiterrors.New(http.StatusBadRequest, "occurred_at must be an RFC 3339 time")
+		}
+		occurredAt = &parsed
+	}
+	clientEntryID := strings.TrimSpace(req.GetClientEntryId())
+
+	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason())
+	input.Type = entryType
+	input.ClientEntryID = &clientEntryID
+	input.Currency = req.GetCurrency()
+	input.PaymentMethod = strings.TrimSpace(req.GetPaymentMethod())
+	input.ReferenceNumber = ptrString(req.GetReferenceNumber())
+	input.ReceiptName = ptrString(req.GetReceiptName())
+	input.Description = ptrString(req.GetDescription())
+	input.OccurredAt = occurredAt
+	if entryType == domain.TypeCashIn {
+		input.ApprovedBy = &user.UserID
+	}
+
+	entry, duplicate, createErr := a.Service.CreateEntry(ctx, input)
+	if createErr != nil {
+		return nil, mapCashMovementError(createErr, "Failed to record register entry")
+	}
+	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
+}
+
 func (a *CashAPI) CashDrop(ctx context.Context, req *poscashv1.CashDropRequest) (*poscashv1.CashDropResponse, error) {
 	user, err := requireCashPermission(ctx, "pos:cash:drop")
 	if err != nil {
@@ -56,7 +114,11 @@ func (a *CashAPI) CashDrop(ctx context.Context, req *poscashv1.CashDropRequest) 
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	id, createErr := a.Service.CashDrop(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, req.GetAmount(), req.GetReason()))
+	amount, amountErr := money.FromFloat64(req.GetAmount())
+	if amountErr != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+	}
+	id, createErr := a.Service.CashDrop(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason()))
 	if createErr != nil {
 		return nil, mapCashMovementError(createErr, "Failed to create cash drop")
 	}
@@ -74,7 +136,11 @@ func (a *CashAPI) CashPickup(ctx context.Context, req *poscashv1.CashPickupReque
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	id, createErr := a.Service.CashPickup(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, req.GetAmount(), req.GetReason()))
+	amount, amountErr := money.FromFloat64(req.GetAmount())
+	if amountErr != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+	}
+	id, createErr := a.Service.CashPickup(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason()))
 	if createErr != nil {
 		return nil, mapCashMovementError(createErr, "Failed to create cash pickup")
 	}
@@ -95,7 +161,11 @@ func (a *CashAPI) CashAdjust(ctx context.Context, req *poscashv1.CashAdjustReque
 		return nil, onekiterrors.New(http.StatusBadRequest, "reason is required for adjustments")
 	}
 
-	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, req.GetAmount(), req.GetReason())
+	amount, amountErr := money.FromFloat64(req.GetAmount())
+	if amountErr != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+	}
+	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason())
 	input.ApprovedBy = &user.UserID
 	id, createErr := a.Service.CashAdjust(ctx, input)
 	if createErr != nil {
@@ -107,6 +177,10 @@ func (a *CashAPI) CashAdjust(ctx context.Context, req *poscashv1.CashAdjustReque
 
 func mapCashMovementError(err error, fallback string) error {
 	switch {
+	case errors.Is(err, domain.ErrInvalidEntry):
+		return onekiterrors.New(http.StatusBadRequest, "Invalid register entry")
+	case errors.Is(err, domain.ErrCurrencyNotAccepted):
+		return onekiterrors.New(http.StatusBadRequest, "Currency not accepted at this location")
 	case errors.Is(err, domain.ErrLocationNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Location not found")
 	case errors.Is(err, domain.ErrTerminalNotFound):
@@ -126,32 +200,56 @@ func requireCashPermission(ctx context.Context, permission string) (*authPkg.Aut
 	return device.User, nil
 }
 
-func cashMovementInput(businessID, branchID, terminalID, sessionID, employeeID int64, amount float64, reason string) domain.CreateCashMovementInput {
+func cashMovementInput(businessID, branchID, terminalID, sessionID, employeeID int64, amount money.Amount, reason string) domain.CreateCashMovementInput {
 	return domain.CreateCashMovementInput{
-		BusinessID: businessID,
-		BranchID:   branchID,
-		TerminalID: ptrInt64(terminalID),
-		SessionID:  sessionID,
-		EmployeeID: employeeID,
-		Amount:     amount,
-		Reason:     ptrString(reason),
+		BusinessID:       businessID,
+		BranchID:         branchID,
+		TerminalID:       ptrInt64(terminalID),
+		SessionID:        sessionID,
+		EmployeeID:       employeeID,
+		RecordedByUserID: employeeID,
+		Amount:           amount,
+		Reason:           ptrString(reason),
 	}
 }
 
 func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
-	return &poscashv1.CashMovement{
-		Id:         movement.ID,
-		BusinessId: movement.BusinessID,
-		BranchId:   movement.BranchID,
-		TerminalId: movement.TerminalID,
-		SessionId:  movement.SessionID,
-		EmployeeId: movement.EmployeeID,
-		Type:       movement.Type,
-		Amount:     movement.Amount,
-		Reason:     movement.Reason,
-		ApprovedBy: movement.ApprovedBy,
-		CreatedAt:  movement.CreatedAt.Format("2006-01-02T15:04:05Z"),
+	payload := &poscashv1.CashMovement{
+		Id:               movement.ID,
+		BusinessId:       movement.BusinessID,
+		BranchId:         movement.BranchID,
+		TerminalId:       movement.TerminalID,
+		SessionId:        movement.SessionID,
+		EmployeeId:       movement.EmployeeID,
+		RecordedByUserId: movement.RecordedByUserID,
+		PosUserId:        movement.PosUserID,
+		ClientEntryId:    movement.ClientEntryID,
+		Type:             movement.Type,
+		Amount:           movement.Amount.Float64(),
+		Currency:         movement.Currency,
+		BaseCurrency:     movement.BaseCurrency,
+		PaymentMethod:    movement.PaymentMethod,
+		ReferenceNumber:  movement.ReferenceNumber,
+		ReceiptName:      movement.ReceiptName,
+		Description:      movement.Description,
+		Reason:           movement.Reason,
+		ReviewStatus:     movement.ReviewStatus,
+		ApprovedBy:       movement.ApprovedBy,
+		CreatedAt:        movement.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	if movement.ExchangeRate != "" {
+		rate := movement.ExchangeRate
+		payload.ExchangeRate = &rate
+	}
+	if movement.BaseAmount != nil {
+		base := movement.BaseAmount.Float64()
+		payload.BaseAmount = &base
+	}
+	if movement.OccurredAt != nil {
+		occurred := movement.OccurredAt.UTC().Format(time.RFC3339)
+		payload.OccurredAt = &occurred
+	}
+	return payload
 }
 
 func ptrInt64(value int64) *int64 {
