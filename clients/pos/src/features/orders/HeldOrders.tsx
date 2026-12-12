@@ -26,7 +26,7 @@ import {
 const orderHoldClient = createOneKitClient(OrderHoldServiceClient, "pos");
 
 const HeldOrdersScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orders = useHeldOrdersStore((s) => s.orders);
   const release = useHeldOrdersStore((s) => s.release);
   const remove = useHeldOrdersStore((s) => s.remove);
@@ -184,7 +184,7 @@ const HeldOrdersScreen: React.FC = () => {
                         <div className="text-[11px] text-pos-muted">
                           {o.customerName ?? t("orders.held.guest")} ·{" "}
                           {formatCurrency(o.total ?? 0)} ·{" "}
-                          {formatDate(o.createdAt ?? "")}
+                          {formatDate(o.createdAt ?? "", i18n.language)}
                         </div>
                       </div>
                       <button
@@ -216,7 +216,7 @@ const HeldOrdersScreen: React.FC = () => {
                         </div>
                         <div className="text-[11px] text-pos-muted">
                           {t("orders.held.items", { count: o.items.length })} ·{" "}
-                          {formatDate(o.createdAt)}
+                          {formatDate(o.createdAt, i18n.language)}
                           {o.tableNumber && (
                             <>
                               {" "}
