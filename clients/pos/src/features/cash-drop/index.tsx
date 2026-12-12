@@ -21,7 +21,7 @@ type MovementType = CashDrawerAction | 'sale' | 'refund';
 const ACTIONS: readonly CashDrawerAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
 
 const CashDropScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
@@ -174,7 +174,7 @@ const CashDropScreen: React.FC = () => {
                 >
                   <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
                   <span className="text-pos-text">{formatCurrency(m.amount)}</span>
-                  <span className="text-pos-muted">{formatDate(m.at)}</span>
+                  <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
                 </li>
               ))}
             </ul>
