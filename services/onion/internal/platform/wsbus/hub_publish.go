@@ -129,7 +129,6 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID int64) {
 	// client goes away. The timeout keeps a hub whose loop is not running
 	// from holding the connection and its per-user slot indefinitely.
 	registerTimer := time.NewTimer(h.registerTimeout)
-	defer registerTimer.Stop()
 	select {
 	case h.register <- c:
 	case <-r.Context().Done():
@@ -145,6 +144,8 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID int64) {
 		_ = conn.Close(websocket.StatusTryAgainLater, "realtime hub unavailable")
 		return
 	}
+	// Stop now rather than on return: ServeWS lives as long as the connection.
+	registerTimer.Stop()
 
 	// Two goroutines per connection: writer pumps c.send → socket,
 	// reader handles inbound subscribe/unsubscribe/ping.
