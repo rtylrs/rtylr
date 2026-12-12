@@ -76,6 +76,7 @@ export const KNOWN_PERMISSION_KEYS = [
   "pos:cash:drop",
   "pos:cash:pickup",
   "pos:cash:approve",
+  "pos:register:use",
   "pos:employees:manage",
   "pos:terminals:manage",
   "pos:reports:view",
