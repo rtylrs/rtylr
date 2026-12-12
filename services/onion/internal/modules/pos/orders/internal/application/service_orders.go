@@ -209,6 +209,21 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 	return nil
 }
 
+// refundSession is the register session a refund is paid out of: the
+// refunder's open session, wherever the sale was taken. A refund made with no
+// register open, from the back office, has no drawer of its own and stays with
+// the session that took the sale. Zero means neither exists.
+func (s *Service) refundSession(ctx context.Context, businessID, refundedBy, orderID int64) (int64, error) {
+	open, err := s.repo.GetCurrentOpenSession(ctx, businessID, refundedBy)
+	if err != nil {
+		return 0, err
+	}
+	if open != nil {
+		return open.ID, nil
+	}
+	return s.repo.GetOrderSessionID(ctx, businessID, orderID)
+}
+
 func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, input domain.RefundInput) (int64, error) {
 	if input.OrderID == 0 {
 		return 0, errors.New("order id is required")
@@ -225,15 +240,19 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		return 0, err
 	}
 
-	refundID, err := s.repo.CreateRefund(ctx, ownerID, input.OrderID, refundedBy, input.Amount, input.Reason)
+	sessionID, err := s.refundSession(ctx, ownerID, refundedBy, input.OrderID)
+	if err != nil {
+		return 0, err
+	}
+
+	refundID, err := s.repo.CreateRefund(ctx, ownerID, input.OrderID, refundedBy, sessionID, input.Amount, input.Reason)
 	if err != nil {
 		return 0, err
 	}
 
 	invalidateOrderScope(ctx, ownerID)
 
-	sessionID, err := s.repo.GetOrderSessionID(ctx, ownerID, input.OrderID)
-	if err == nil && sessionID > 0 {
+	if sessionID > 0 {
 		if updateErr := s.repo.UpdateSessionRefundTotals(ctx, ownerID, sessionID, input.Amount); updateErr != nil {
 			logger.Ctx(ctx).Warn("refund recorded but session totals update failed",
 				logger.Any("session_id", sessionID),
