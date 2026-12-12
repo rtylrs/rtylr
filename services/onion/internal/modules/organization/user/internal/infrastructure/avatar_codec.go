@@ -18,8 +18,10 @@ type storedAvatar struct {
 	Emoji string `json:"emoji,omitempty"`
 }
 
+// encodeAvatar stores only the fields that belong to the avatar's kind, so
+// the stored form holds no stray fields whoever calls the repository.
 func encodeAvatar(a domain.Avatar) (string, error) {
-	b, err := json.Marshal(storedAvatar(a))
+	b, err := json.Marshal(storedAvatar(a.Normalized()))
 	return string(b), err
 }
 
