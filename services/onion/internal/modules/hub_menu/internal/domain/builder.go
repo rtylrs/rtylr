@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -181,108 +180,10 @@ func scopeCSSToMenuRoot(css string) (string, error) {
 	return out.String(), nil
 }
 
-// IsLoyaltyStampsEnabled reports whether a published profile config enables digital stamp cards.
-func IsLoyaltyStampsEnabled(configJSON string) bool {
-	if strings.TrimSpace(configJSON) == "" {
-		return true
-	}
-	var parsed struct {
-		Features struct {
-			EnableLoyaltyStamps *bool `json:"enableLoyaltyStamps"`
-		} `json:"features"`
-	}
-	if err := json.Unmarshal([]byte(configJSON), &parsed); err != nil {
-		return true
-	}
-	if parsed.Features.EnableLoyaltyStamps == nil {
-		return true
-	}
-	return *parsed.Features.EnableLoyaltyStamps
-}
-
-// IsCRMCaptureEnabled reports whether a published profile enables optional CRM guest capture.
-func IsCRMCaptureEnabled(configJSON string) bool {
-	if strings.TrimSpace(configJSON) == "" {
-		return true
-	}
-	var parsed struct {
-		Features struct {
-			EnableCrmCapture *bool `json:"enableCrmCapture"`
-		} `json:"features"`
-	}
-	if err := json.Unmarshal([]byte(configJSON), &parsed); err != nil {
-		return true
-	}
-	if parsed.Features.EnableCrmCapture == nil {
-		return true
-	}
-	return *parsed.Features.EnableCrmCapture
-}
-
-// IsOrderingEnabled reports whether a published profile enables customer ordering.
-func IsOrderingEnabled(configJSON string) bool {
-	if strings.TrimSpace(configJSON) == "" {
-		return true
-	}
-	var parsed struct {
-		Features struct {
-			EnableOrdering *bool `json:"enableOrdering"`
-		} `json:"features"`
-	}
-	if err := json.Unmarshal([]byte(configJSON), &parsed); err != nil {
-		return true
-	}
-	if parsed.Features.EnableOrdering == nil {
-		return true
-	}
-	return *parsed.Features.EnableOrdering
-}
-
-// IsReviewsPageEnabled reports whether a published profile explicitly enables the Reviews page.
-func IsReviewsPageEnabled(configJSON string) bool {
-	if strings.TrimSpace(configJSON) == "" {
-		return false
-	}
-	var parsed struct {
-		Pages struct {
-			Reviews *bool `json:"reviews"`
-		} `json:"pages"`
-	}
-	if err := json.Unmarshal([]byte(configJSON), &parsed); err != nil {
-		return false
-	}
-	return parsed.Pages.Reviews != nil && *parsed.Pages.Reviews
-}
-
 // DefaultDraftConfigJSON returns a baseline MenuLayoutConfig JSON payload for
 // branches that have not saved a custom profile yet.
 func DefaultDraftConfigJSON() string {
 	return `{"pages":{"menu":true,"about":false,"gallery":false,"reviews":false,"offers":false},"header":{"coverHeight":"md","showLogo":true,"showDescription":true,"showMeta":true,"sticky":true},"nav":{"style":"underline","size":"md"},"items":{"layout":"grid","columns":2,"imagePosition":"top","imageSize":"md","showDescription":true,"showBadges":true,"cardRadius":"md"},"colors":{"primary":"#111827","secondary":"#374151","accent":"#4583C4","bg":"#f9f9f7","surface":"#ffffff","text":"#1a1a1a"},"typography":{"headingFont":"system","bodyFont":"system","fontSize":"md"},"mode":"light","features":{"enableOrdering":true,"fulfillmentModes":{"dineIn":true,"selfService":true,"pickup":true,"delivery":false},"tableActions":{"callWaiter":true,"requestBill":true,"splitBill":false},"enableLoyaltyStamps":true,"enableCrmCapture":true,"enableAiAssistant":true,"enableBanners":true,"enableUpsells":true,"enableDietaryFilters":true,"enableCurrencySwitcher":true,"enableLanguageSwitcher":true,"enableSearch":true},"payment":{"mode":"pos","redirectUrl":""}}`
-}
-
-// ExtractPaymentRedirectURL parses the optional third-party payment redirect URL
-// from a published profile's config JSON when payment.mode == "redirect".
-func ExtractPaymentRedirectURL(configJSON string) string {
-	if strings.TrimSpace(configJSON) == "" {
-		return ""
-	}
-	var parsed struct {
-		Payment struct {
-			Mode        string `json:"mode"`
-			RedirectURL string `json:"redirectUrl"`
-		} `json:"payment"`
-	}
-	if err := json.Unmarshal([]byte(configJSON), &parsed); err != nil {
-		return ""
-	}
-	if !strings.EqualFold(strings.TrimSpace(parsed.Payment.Mode), "redirect") {
-		return ""
-	}
-	u := strings.TrimSpace(parsed.Payment.RedirectURL)
-	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
-		return ""
-	}
-	return u
 }
 
 type MenuProfile struct {
