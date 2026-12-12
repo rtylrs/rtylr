@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   emptyAttributes: [] as unknown[],
   warehouses: [] as { id: string; name: string; isActive?: boolean }[],
   defaultWarehouseId: undefined as number | undefined,
+  warehousesLoading: false,
 }));
 
 vi.mock('../../features/products/useProducts', () => ({
@@ -29,7 +30,10 @@ vi.mock('../../features/suppliers/useSuppliers', () => ({
 }));
 vi.mock('../../features/brands/useBrands', () => ({ useBrands: () => ({ data: [] }) }));
 vi.mock('../../features/warehouses/useWarehouses', () => ({
-  useWarehouses: () => ({ data: mocks.warehouses }),
+  useWarehouses: () =>
+    mocks.warehousesLoading
+      ? { data: undefined, isLoading: true }
+      : { data: mocks.warehouses, isLoading: false },
 }));
 vi.mock('../hooks/queries/useErpSettings', () => ({
   useErpSettings: () => ({ data: { defaultWarehouseId: mocks.defaultWarehouseId } }),
@@ -162,6 +166,7 @@ describe('QuickAddProductModal opening stock warehouse', () => {
   afterEach(() => {
     mocks.warehouses = [];
     mocks.defaultWarehouseId = undefined;
+    mocks.warehousesLoading = false;
   });
 
   const fillRequired = (stock: string): void => {
@@ -211,6 +216,17 @@ describe('QuickAddProductModal opening stock warehouse', () => {
     const [payload] = mocks.createMutate.mock.calls[0] ?? [];
     expect(payload).toBeDefined();
     expect(payload).not.toHaveProperty('openingWarehouseId', expect.anything());
+  });
+
+  it('waits for the warehouse list before creating with opening stock', () => {
+    mocks.warehousesLoading = true;
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+
+    fillRequired('5');
+
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('qap-submit'));
+    expect(mocks.createMutate).not.toHaveBeenCalled();
   });
 
   it('hides the picker when editing or when the business has no warehouses', () => {
