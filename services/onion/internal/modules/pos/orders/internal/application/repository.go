@@ -30,9 +30,7 @@ type repository interface {
 	GetCurrentOpenSession(ctx context.Context, businessID, staffID int64) (*domain.Session, error)
 	ListSessions(ctx context.Context, businessID, locationID int64, dateFrom, dateTo string) ([]domain.Session, error)
 	OpenSession(ctx context.Context, businessID, staffID, locationID int64, openingCash float64) (int64, error)
-	CloseSessionForStaff(ctx context.Context, businessID, staffID, sessionID int64, closingCash, expectedCash, cashDiff float64, notes string, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error
 	GetSessionTotals(ctx context.Context, businessID, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error)
-	GetSessionCashAdjustments(ctx context.Context, businessID, sessionID int64) (netMovement, refunds float64, err error)
 	UpdateSessionTotals(ctx context.Context, businessID, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error
 	GetSessionByID(ctx context.Context, businessID, sessionID int64) (*domain.Session, error)
 	UpdateSessionRefundTotals(ctx context.Context, businessID, sessionID int64, refundAmount float64) error

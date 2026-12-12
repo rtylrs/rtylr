@@ -38,5 +38,5 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 }
 
 func sessionAPI(ctx context.Context) *SessionAPI {
-	return NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(testutil.DirectAuthorizationDB(ctx))))
+	return NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(testutil.DirectAuthorizationDB(ctx), usdBase)))
 }

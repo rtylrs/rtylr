@@ -155,14 +155,26 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load session cash")
 	}
+	others := make([]*possessionv1.DrawerCurrencyCash, 0, len(cash.OtherCurrencies))
+	for _, other := range cash.OtherCurrencies {
+		others = append(others, &possessionv1.DrawerCurrencyCash{
+			Currency:     other.Currency,
+			CashIn:       other.In.Float64(),
+			CashOut:      other.Out.Float64(),
+			ExpectedCash: other.Expected().Float64(),
+		})
+	}
+	currency := cash.Currency
 	return &possessionv1.GetSessionCashResponse{Cash: &possessionv1.SessionCash{
-		OpeningFloat: cash.OpeningFloat.Float64(),
-		CashSales:    cash.CashSales.Float64(),
-		CashRefunds:  cash.CashRefunds.Float64(),
-		Drops:        cash.Drops.Float64(),
-		PaidIns:      cash.PaidIns.Float64(),
-		PaidOuts:     cash.PaidOuts.Float64(),
-		ExpectedCash: cash.Expected().Float64(),
+		Currency:        &currency,
+		OtherCurrencies: others,
+		OpeningFloat:    cash.OpeningFloat.Float64(),
+		CashSales:       cash.CashSales.Float64(),
+		CashRefunds:     cash.CashRefunds.Float64(),
+		Drops:           cash.Drops.Float64(),
+		PaidIns:         cash.PaidIns.Float64(),
+		PaidOuts:        cash.PaidOuts.Float64(),
+		ExpectedCash:    cash.Expected().Float64(),
 	}}, nil
 }
 

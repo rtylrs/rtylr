@@ -9,7 +9,6 @@ func TestErrorsAreDistinct(t *testing.T) {
 	all := []error{
 		ErrSessionAlreadyOpen,
 		ErrSessionNotFound,
-		ErrSessionNotOpen,
 		ErrOrderNotFound,
 		ErrOrderAlreadyPaid,
 		ErrPaymentInsufficient,

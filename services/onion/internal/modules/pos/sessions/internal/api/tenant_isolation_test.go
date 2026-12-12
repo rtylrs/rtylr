@@ -55,7 +55,7 @@ func TestOpenSession_TwoBusinesses_RejectsForeignLocationID(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, locB) })
 	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE staff_id = ?`, staffA) })
 
-	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db)))
+	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db, usdBase)))
 	ctxA := auth.WithAuthUser(ctx, &auth.AuthUser{
 		UserID:     staffA,
 		BusinessID: businessA,
