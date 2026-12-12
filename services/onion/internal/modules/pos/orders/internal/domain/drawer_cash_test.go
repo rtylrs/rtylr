@@ -23,6 +23,11 @@ func TestDrawerCash(t *testing.T) {
 		{name: "split with no cash keeps none", total: 100, method: PaymentMethodCard, cash: amount(0), want: 0},
 		{name: "tender rounding within half a cent is accepted", total: 33.33, method: PaymentMethodCash, cash: amount(33.334), want: 33.334},
 		{name: "more cash than the total is refused", total: 25, method: PaymentMethodCash, cash: amount(30), wantErr: ErrCashExceedsTotal},
+		{name: "an even split may be recorded as cash", total: 100, method: PaymentMethodCash, cash: amount(50), want: 50},
+		{name: "an even split may be recorded as card", total: 100, method: PaymentMethodCard, cash: amount(50), want: 50},
+		{name: "a cash payment with no cash is refused", total: 100, method: PaymentMethodCash, cash: amount(0), wantErr: ErrCashContradictsMethod},
+		{name: "a three-way split led by cash may hold under half in cash", total: 100, method: PaymentMethodCash, cash: amount(40), want: 40},
+		{name: "a card payment with mostly cash is refused", total: 100, method: PaymentMethodCard, cash: amount(90), wantErr: ErrCashContradictsMethod},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
