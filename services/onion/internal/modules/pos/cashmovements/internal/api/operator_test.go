@@ -91,9 +91,8 @@ func newOperatorFixture(t *testing.T, now time.Time) operatorFixture {
 	roster := fakeRoster{deactivated: map[int64]bool{}}
 	return operatorFixture{
 		api: &CashAPI{
-			Service:  application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)),
-			Operator: signer,
-			Access: fakeEmployeeAccess{
+			Service: application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)),
+			Gate: posoperator.NewGate(signer, fakeEmployeeAccess{
 				locationID: tenant.branchID,
 				permissions: map[int64][]string{
 					cashierUserID: {"pos:register:use", "pos:cash:view"},
@@ -101,8 +100,7 @@ func newOperatorFixture(t *testing.T, now time.Time) operatorFixture {
 				},
 				suspended: map[int64]bool{},
 				elsewhere: map[int64]bool{},
-			},
-			Roster: roster.onRoster,
+			}, roster.onRoster),
 		},
 		signer: signer,
 		tenant: tenant,
@@ -156,7 +154,7 @@ func TestRegisterEntryChecksTheEmployeeNotTheDevice(t *testing.T) {
 	}
 
 	suspended := f.cashier()
-	f.api.Access.(fakeEmployeeAccess).suspended[cashierUserID] = true
+	f.api.Gate.Access.(fakeEmployeeAccess).suspended[cashierUserID] = true
 	token = f.token(t, suspended)
 	req = entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 5)
 	req.OperatorToken = &token
@@ -213,7 +211,7 @@ func TestRegisterEntryOfflineGrace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.api.Operator = signer
+	f.api.Gate.Signer = signer
 
 	madeDuringShift := shift.Add(2 * time.Hour).Format(time.RFC3339)
 	req := entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 7)
@@ -255,7 +253,7 @@ func TestRegisterEntryWithoutATokenNamesTheDevice(t *testing.T) {
 func TestRegisterEntryRefusesATokenWhenTokensAreOff(t *testing.T) {
 	f := newOperatorFixture(t, time.Now())
 	token := f.token(t, f.cashier())
-	f.api.Operator = nil
+	f.api.Gate.Signer = nil
 	req := entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 2)
 	req.OperatorToken = &token
 	if _, err := f.api.CreateRegisterEntry(registerCtx(f.tenant, "pos:register:use"), req); cashStatus(err) != http.StatusUnauthorized {
@@ -267,7 +265,7 @@ func TestRegisterEntryRefusesATokenWhenTokensAreOff(t *testing.T) {
 // for the PIN employee or for a device sending no token.
 func TestRegisterEntryNeedsThePermissionAtThisLocation(t *testing.T) {
 	f := newOperatorFixture(t, time.Now())
-	f.api.Access.(fakeEmployeeAccess).elsewhere[cashierUserID] = true
+	f.api.Gate.Access.(fakeEmployeeAccess).elsewhere[cashierUserID] = true
 	token := f.token(t, f.cashier())
 	req := entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 4)
 	req.OperatorToken = &token
@@ -303,7 +301,7 @@ func TestRegisterEntryRefusesADeactivatedEmployee(t *testing.T) {
 func TestRegisterEntryRefusesATokenWithoutARosterReader(t *testing.T) {
 	f := newOperatorFixture(t, time.Now())
 	token := f.token(t, f.cashier())
-	f.api.Roster = nil
+	f.api.Gate.Roster = nil
 	req := entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 2)
 	req.OperatorToken = &token
 	if _, err := f.api.CreateRegisterEntry(registerCtx(f.tenant, "pos:register:use"), req); cashStatus(err) != http.StatusUnauthorized {
