@@ -251,7 +251,12 @@
       "updateFailed": "Échec de la mise à jour de la réception"
     },
     "decrease": "Diminuer la quantité reçue pour {{name}}",
-    "increase": "Augmenter la quantité reçue pour {{name}}"
+    "increase": "Augmenter la quantité reçue pour {{name}}",
+    "warehouse": {
+      "label": "Recevoir dans",
+      "placeholder": "Choisissez un entrepôt",
+      "required": "Choisissez l’entrepôt qui reçoit cette livraison"
+    }
   },
   "reorder": {
     "empty": {

@@ -20,6 +20,9 @@ import { toast } from 'sonner';
 import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
+import { useWarehouses } from '../warehouses/useWarehouses';
+import { useErpSettings } from '../../shared/hooks/queries/useErpSettings';
+import { initialReceivingWarehouse } from './receivingWarehouse';
 
 const ACCENT = 'var(--erp-accent)';
 
@@ -50,6 +53,23 @@ const Receiving: React.FC = () => {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lines, setLines] = useState<ReceiveLine[]>([]);
+  const { data: warehouseList = [] } = useWarehouses();
+  const { data: erpSettings } = useErpSettings();
+  const warehouses = useMemo(
+    () => warehouseList.filter((w) => w.id && w.isActive !== false),
+    [warehouseList]
+  );
+  // Null until the receiver picks one, so a late settings load still applies
+  // the default without overwriting a choice.
+  const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
+  const warehouseId =
+    chosenWarehouseId ??
+    initialReceivingWarehouse(
+      warehouses.map((w) => w.id ?? ''),
+      erpSettings?.defaultWarehouseId
+    );
+  // A business with no warehouse sends none and keeps the server's default.
+  const needsWarehouse = warehouses.length > 0 && warehouseId === '';
   // The list payload has no line items, so the panel is seeded from the detail
   // fetch. Seed once per order so a background refetch cannot clobber edits.
   const seededOrderId = useRef<string | null>(null);
@@ -123,11 +143,16 @@ const Receiving: React.FC = () => {
     const status = hasReceivedItems ? 'received' : 'approved';
     const variance = lines.reduce((sum, l) => sum + (l.expected - l.received), 0);
     if (selectedId === null) return;
+    if (needsWarehouse) {
+      toast.error(t('erp.receiving.warehouse.required'));
+      return;
+    }
     updateStatus.mutate(
       {
         id: selectedId,
         body: {
           status,
+          warehouseId: warehouseId || undefined,
           items: lines.map((line) => ({
             id: line.id,
             quantityOrdered: line.expected,
@@ -259,10 +284,48 @@ const Receiving: React.FC = () => {
               })
             )}
           </div>
+          {warehouses.length > 0 && (
+            <div className="mb-4 flex flex-col gap-1">
+              <label
+                htmlFor="receiving-warehouse"
+                className="text-xs font-medium"
+                style={{ color: 'var(--hub-text-muted)' }}
+              >
+                {t('erp.receiving.warehouse.label')}
+              </label>
+              <select
+                id="receiving-warehouse"
+                value={warehouseId}
+                onChange={(e) => setChosenWarehouseId(e.target.value)}
+                className="min-h-11 w-full rounded-lg px-3 text-base outline-none"
+                style={{
+                  background: 'var(--hub-input-bg)',
+                  border: '1px solid var(--hub-border)',
+                  color: 'var(--hub-text)',
+                }}
+              >
+                {warehouseId === '' && (
+                  <option value="" disabled>
+                    {t('erp.receiving.warehouse.placeholder')}
+                  </option>
+                )}
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              {needsWarehouse && (
+                <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                  {t('erp.receiving.warehouse.required')}
+                </p>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={completeReceipt}
-            disabled={lines.length === 0 || updateStatus.isPending}
+            disabled={lines.length === 0 || updateStatus.isPending || needsWarehouse}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >

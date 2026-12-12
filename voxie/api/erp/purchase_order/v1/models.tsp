@@ -141,6 +141,14 @@ model UpdatePurchaseOrderStatusBody {
 
   /** Per-line quantities submitted by the receiving operator. */
   items: PurchaseOrderItem[];
+
+  /**
+   * The warehouse received stock goes into. Omit it to use the default
+   * warehouse from ERP Settings.
+   */
+  @minValueExclusive(0)
+  @encode(string)
+  warehouse_id?: int64;
 }
 
 model UpdatePurchaseOrderStatusRequest {
