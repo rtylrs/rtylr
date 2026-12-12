@@ -478,6 +478,10 @@ func posFeaturePermission(method, path string) (string, bool) {
 		return "pos:orders:refund", true
 	case strings.Contains(path, "/discount"):
 		return "pos:orders:discount", true
+	case method == http.MethodPost && path == "/pos/cash/v1/entries":
+		// Recording a Register entry of any type is one permission, so a
+		// cashier who holds only the POS can record a paid in too.
+		return "pos:register:use", true
 	case strings.Contains(path, "/orders"):
 		if method == http.MethodGet {
 			return "pos:orders:view", true
