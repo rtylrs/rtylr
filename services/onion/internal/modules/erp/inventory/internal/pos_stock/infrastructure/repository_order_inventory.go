@@ -27,7 +27,7 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 	case "pos_branch":
 		locationID, err = stock.POSBranchLocationID(ctx, tx, input.BusinessID, input.LocationID)
 	case "default":
-		locationID, err = stock.DefaultLocationID(ctx, tx, input.BusinessID)
+		locationID, err = stock.SettingsDefaultLocationID(ctx, tx, input.BusinessID)
 	default:
 		return fmt.Errorf("unsupported inventory location kind %q", input.LocationKind)
 	}

@@ -55,3 +55,13 @@ INSERT INTO stock_ledger
 -- name: SyncProductStockScalar :exec
 UPDATE erp_products SET stock_quantity = stock_quantity + ?
  WHERE business_id = ? AND id = ?;
+
+-- The default warehouse chosen in ERP Settings, only when it is an active
+-- warehouse of this business. The column defaults to 1 for every business, an
+-- id that belongs to whichever business made warehouse 1, so it is never
+-- trusted on its own.
+-- name: GetSettingsDefaultWarehouseID :one
+SELECT w.id FROM erp_business_settings s
+ JOIN erp_warehouses w ON w.id = s.default_warehouse_id AND w.business_id = s.business_id
+ WHERE s.business_id = ? AND COALESCE(w.is_active, 1) = 1
+ LIMIT 1;

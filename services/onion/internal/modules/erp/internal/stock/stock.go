@@ -110,11 +110,27 @@ func DefaultLocationID(ctx context.Context, tx DBTX, businessID int64) (int64, e
 	return id, nil
 }
 
+// SettingsDefaultLocationID picks where stock lands when its writer names no
+// warehouse: the default warehouse chosen in ERP Settings, when that is an
+// active warehouse of this business. Otherwise it is the native location that
+// stock levels report as "Not assigned to a warehouse", as before.
+func SettingsDefaultLocationID(ctx context.Context, tx DBTX, businessID int64) (int64, error) {
+	warehouseID, err := queries(tx).GetSettingsDefaultWarehouseID(ctx, businessID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DefaultLocationID(ctx, tx, businessID)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("stock_core: read settings default warehouse: %w", err)
+	}
+	return WarehouseLocationID(ctx, tx, businessID, warehouseID)
+}
+
 // POSBranchLocationID maps a branch the caller already confirmed belongs to
-// businessID; it does that read before opening its ERP transaction.
+// businessID; it does that read before opening its ERP transaction. Branch 0
+// means no branch, so that stock goes where SettingsDefaultLocationID puts it.
 func POSBranchLocationID(ctx context.Context, tx DBTX, businessID, posLocationID int64) (int64, error) {
 	if posLocationID == 0 {
-		return DefaultLocationID(ctx, tx, businessID)
+		return SettingsDefaultLocationID(ctx, tx, businessID)
 	}
 	q := queries(tx)
 	id, err := q.GetPOSBranchLocationID(ctx, stocksqlc.GetPOSBranchLocationIDParams{
