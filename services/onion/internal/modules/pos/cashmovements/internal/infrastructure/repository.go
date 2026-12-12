@@ -162,6 +162,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		SessionID:        input.SessionID,
 		EmployeeID:       input.EmployeeID,
 		RecordedByUserID: sqlutil.NullInt64(input.RecordedByUserID),
+		PosUserID:        nullInt64Ptr(input.PosUserID),
 		ClientEntryID:    clientEntryID,
 		Type:             input.Type,
 		Amount:           input.Amount.String(),

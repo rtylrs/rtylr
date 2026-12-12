@@ -74,9 +74,12 @@ type CreateCashMovementInput struct {
 	SessionID        int64
 	EmployeeID       int64
 	RecordedByUserID int64
-	ClientEntryID    *string
-	Type             string
-	Amount           money.Amount
+	// PosUserID is the PIN employee's roster row, set only when a verified PIN
+	// employee token named them. Nil means the entry names the device account.
+	PosUserID     *int64
+	ClientEntryID *string
+	Type          string
+	Amount        money.Amount
 	// Currency is the location's currency when empty.
 	Currency      string
 	PaymentMethod string

@@ -20,12 +20,12 @@ WHERE business_id = ? AND id = ?;
 -- name: CreateCashMovement :execresult
 INSERT INTO pos_cash_movements (
     business_id, branch_id, terminal_id, session_id, employee_id,
-    recorded_by_user_id, client_entry_id, type, amount, currency,
+    recorded_by_user_id, pos_user_id, client_entry_id, type, amount, currency,
     exchange_rate, base_amount, base_currency, payment_method,
     from_place, from_place_id, to_place, to_place_id,
     reference_number, receipt_name, description, reason, review_status,
     approved_by, occurred_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListSafeBalances :many
 -- The cash in one location's safe, per currency: everything moved into it
