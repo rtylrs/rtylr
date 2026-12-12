@@ -320,7 +320,8 @@
     "cancel": "إلغاء",
     "save": "حفظ",
     "close": "إغلاق",
-    "confirm": "تأكيد"
+    "confirm": "تأكيد",
+    "refresh": "تحديث"
   },
   "shared": {
     "legacyQuarantine": {
@@ -903,5 +904,284 @@
     "voided": "مُبطَل",
     "refunded": "مُسترَد",
     "held": "معلّق"
+  },
+  "rennili": {
+    "scanCaption": "امسح الرمز ليرنّ هاتفك عندما يصبح طلبك جاهزًا",
+    "qrLabel": "رمز QR من Rennili"
+  },
+  "settings": {
+    "title": "الإعدادات",
+    "business": {
+      "title": "النشاط التجاري",
+      "name": "اسم النشاط التجاري (يظهر على الإيصال)",
+      "address": "العنوان",
+      "phone": "الهاتف"
+    },
+    "experience": {
+      "title": "تجربة نقطة البيع",
+      "workflow": "نمط العمل",
+      "defaultTheme": "المظهر الافتراضي",
+      "save": "حفظ إعدادات النشاط التجاري",
+      "saved": "تم حفظ إعدادات نقطة البيع",
+      "saveFailed": "تعذّر حفظ إعدادات نقطة البيع"
+    },
+    "profiles": {
+      "retail": "بيع بالتجزئة",
+      "quickService": "خدمة سريعة",
+      "restaurant": "مطعم"
+    },
+    "themes": {
+      "dark": "داكن (الموقع)",
+      "light": "فاتح",
+      "midnight": "منتصف الليل",
+      "slate": "أردوازي",
+      "aurora": "شفق"
+    },
+    "features": {
+      "tables": "الطاولات",
+      "kitchenDisplay": "شاشة المطبخ",
+      "modifiers": "الإضافات",
+      "combos": "الوجبات المجمّعة",
+      "tips": "الإكراميات",
+      "giftCards": "بطاقات الهدايا",
+      "customers": "العملاء",
+      "inventory": "المخزون",
+      "cashDrawer": "الدرج"
+    },
+    "tax": {
+      "title": "الضريبة",
+      "rate": "نسبة الضريبة (٪)"
+    },
+    "tips": {
+      "title": "نسب الإكرامية المحددة مسبقًا"
+    },
+    "receipt": {
+      "title": "الإيصال",
+      "footer": "رسالة التذييل"
+    },
+    "hardware": {
+      "scanning": "جارٍ البحث عن الأجهزة الطرفية…",
+      "printers_zero": "لا طابعات",
+      "printers_one": "طابعة واحدة",
+      "printers_two": "طابعتان",
+      "printers_few": "⁨{{count}}⁩ طابعات",
+      "printers_many": "⁨{{count}}⁩ طابعة",
+      "printers_other": "⁨{{count}}⁩ طابعة",
+      "serialPorts_zero": "لا منافذ تسلسلية",
+      "serialPorts_one": "منفذ تسلسلي واحد",
+      "serialPorts_two": "منفذان تسلسليان",
+      "serialPorts_few": "⁨{{count}}⁩ منافذ تسلسلية",
+      "serialPorts_many": "⁨{{count}}⁩ منفذًا تسلسليًا",
+      "serialPorts_other": "⁨{{count}}⁩ منفذ تسلسلي",
+      "detected": "الأجهزة المرصودة: ⁨{{printers}}⁩، ⁨{{ports}}⁩",
+      "found": "نتيجة البحث: ⁨{{printers}}⁩، ⁨{{ports}}⁩",
+      "noHardware": "لم يُعثر على أي أجهزة طرفية",
+      "discoveryFailed": "تعذّر البحث عن الأجهزة الطرفية",
+      "refresh": "تحديث",
+      "desktopOnly": "الرصد التلقائي للطابعات والدرج متاح في تطبيق سطح المكتب فقط.",
+      "transport": "طريقة الاتصال",
+      "windows": "المخزن المؤقت للطباعة في Windows",
+      "serial": "تسلسلي / USB تسلسلي",
+      "network": "الشبكة (TCP/IP)",
+      "serialPort": "المنفذ التسلسلي",
+      "selectPort": "اختر منفذًا",
+      "baudRate": "معدل البود",
+      "host": "المضيف / IP",
+      "port": "المنفذ",
+      "tcpPort": "منفذ TCP",
+      "example": "مثال: ⁨{{example}}⁩",
+      "exampleEither": "مثال: ⁨{{first}}⁩ أو ⁨{{second}}⁩"
+    },
+    "printer": {
+      "title": "الطابعة والدرج",
+      "windowsName": "اسم طابعة Windows",
+      "option": "⁨{{name}}⁩ (⁨{{connection}}⁩)",
+      "optionDefault": "⁨{{name}}⁩ (افتراضية، ⁨{{connection}}⁩)",
+      "host": "مضيف الطابعة / IP",
+      "copies": "عدد النسخ",
+      "kickDrawer": "فتح الدرج عند الطباعة",
+      "drawerPin": "طرف توصيل الدرج",
+      "pin2": "الطرف 2 (معظم الطابعات)",
+      "pin5": "الطرف 5"
+    },
+    "kds": {
+      "title": "شاشة المطبخ الخارجية",
+      "description": "صِل شاشة مطبخ مخصصة (VFD أو شاشة مطبخ) عبر منفذ تسلسلي أو الشبكة. اختر «لا شيء» لاستخدام شاشة المطبخ في المتصفح فقط.",
+      "none": "لا شيء (شاشة المطبخ البرمجية فقط)"
+    },
+    "status": {
+      "title": "حالة الأجهزة الطرفية"
+    },
+    "health": {
+      "title": "سلامة الأجهزة الطرفية",
+      "checking": "جارٍ الفحص…",
+      "test": "اختبار الاتصالات",
+      "ok": "سليم",
+      "unreachable": "تعذّر الوصول",
+      "notConfigured": "غير مُعدّ",
+      "printer": "الطابعة",
+      "drawer": "الدرج",
+      "kds": "شاشة المطبخ"
+    },
+    "workstation": {
+      "title": "محطة العمل",
+      "assignedTerminal": "الجهاز المخصص",
+      "assignment": "الفرع ⁨{{location}}⁩ / الجهاز ⁨{{terminal}}⁩",
+      "notAssigned": "غير مخصص",
+      "reassign": "إعادة التخصيص",
+      "cleared": "تم إلغاء تخصيص الجهاز",
+      "autoLogout": "تسجيل الخروج التلقائي بعد (بالدقائق)",
+      "speedMode": "الوضع السريع (اضغط مرة واحدة للإضافة)",
+      "barMode": "واجهة وضع البار",
+      "quickAccess": "الشريط الجانبي للوصول السريع"
+    },
+    "reset": {
+      "button": "استعادة الإعدادات الافتراضية",
+      "done": "تمت استعادة الإعدادات الافتراضية"
+    },
+    "about": {
+      "title": "حول",
+      "application": "التطبيق",
+      "version": "الإصدار"
+    }
+  },
+  "inventory": {
+    "title": "المخزون",
+    "branch": "الفرع ⁨{{id}}⁩",
+    "noBranch": "لم يُحدَّد فرع",
+    "assignTerminal": "عيّن جهازًا أولًا.",
+    "loadFailed": "تعذّر تحميل المخزون",
+    "lowBadge": "منخفض",
+    "defaultUnit": "وحدة",
+    "locationFallback": "الفرع ⁨{{id}}⁩",
+    "lowStock_zero": "لا أصناف منخفضة المخزون",
+    "lowStock_one": "صنف واحد منخفض المخزون",
+    "lowStock_two": "صنفان منخفضا المخزون",
+    "lowStock_few": "⁨{{count}}⁩ أصناف منخفضة المخزون",
+    "lowStock_many": "⁨{{count}}⁩ صنفًا منخفض المخزون",
+    "lowStock_other": "⁨{{count}}⁩ صنف منخفض المخزون",
+    "lowStockMore_zero": "ولا أصناف أخرى",
+    "lowStockMore_one": "وصنف آخر",
+    "lowStockMore_two": "وصنفان آخران",
+    "lowStockMore_few": "و⁨{{count}}⁩ أصناف أخرى",
+    "lowStockMore_many": "و⁨{{count}}⁩ صنفًا آخر",
+    "lowStockMore_other": "و⁨{{count}}⁩ صنف آخر",
+    "actions": {
+      "receive": "استلام",
+      "adjust": "تعديل",
+      "waste": "هدر",
+      "transfer": "تحويل"
+    },
+    "recorded": {
+      "receive": "تم تسجيل الاستلام",
+      "adjust": "تم تسجيل التعديل",
+      "waste": "تم تسجيل الهدر",
+      "transfer": "تم تسجيل التحويل"
+    },
+    "modal": {
+      "title": "⁨{{action}}⁩: ⁨{{name}}⁩",
+      "currentStock": "المخزون الحالي: ⁨{{qty}}⁩ ⁨{{unit}}⁩",
+      "destination": "فرع الوجهة",
+      "selectLocation": "اختر الفرع",
+      "quantity": "الكمية (⁨{{unit}}⁩)",
+      "reason": "السبب أو الملاحظة",
+      "reasonPlaceholder": "مثال: توريد أسبوعي"
+    },
+    "errors": {
+      "quantityPositive": "يجب أن تكون الكمية أكبر من صفر.",
+      "invalidItem": "اختر صنفًا صالحًا من المخزون.",
+      "noLocation": "اختر فرع الجهاز قبل تسجيل حركات المخزون.",
+      "noDestination": "اختر فرع الوجهة قبل تحويل المخزون.",
+      "sameDestination": "يجب أن يختلف فرع الوجهة عن الفرع الحالي.",
+      "actionFailed": "تعذّر تنفيذ الإجراء"
+    }
+  },
+  "staff": {
+    "title": "الموظفون",
+    "subtitle": "إدارة رموز PIN والصلاحيات في هذا الفرع",
+    "managerAction": "إدارة الموظفين",
+    "loadFailed": "تعذّر تحميل قائمة الموظفين",
+    "empty": "لم يسجّل أي موظف الدخول في هذا الفرع بعد. عيّن أعضاء الفريق لهذا الفرع من لوحة التحكم، وسيُعدّون رموز PIN عند أول تسجيل دخول.",
+    "inactive": "(غير نشط)",
+    "editorSubtitle": "الدور والصلاحيات في هذا الفرع",
+    "role": "الدور",
+    "roles": {
+      "manager": "مدير",
+      "cashier": "أمين صندوق",
+      "server": "نادل",
+      "bartender": "عامل البار",
+      "kitchen": "طاقم المطبخ"
+    },
+    "capabilities": {
+      "canVoid": "إبطال الطلبات",
+      "canRefund": "إجراء عمليات الاسترداد",
+      "canApplyDiscount": "تطبيق الخصومات",
+      "canOpenDrawer": "فتح الدرج"
+    },
+    "on": "مفعّل",
+    "off": "معطّل",
+    "maxDiscount": "الحد الأقصى للخصم (٪)",
+    "resetPin": "إعادة تعيين رمز PIN (اختياري)",
+    "resetPinPlaceholder": "اتركه فارغًا للإبقاء على الرمز الحالي",
+    "pinHint": "عدد الأرقام: من ⁨{{min}}⁩ إلى ⁨{{max}}⁩",
+    "deactivate": "إلغاء التفعيل",
+    "deactivated": "تم إلغاء تفعيل ⁨{{name}}⁩",
+    "savedPinReset": "تم الحفظ: أُعيد تعيين رمز PIN",
+    "updated": "تم تحديث بيانات الموظف",
+    "errors": {
+      "pinLength": "يجب أن يكون عدد أرقام رمز PIN بين ⁨{{min}}⁩ و⁨{{max}}⁩.",
+      "saveFailed": "تعذّر حفظ التغييرات",
+      "deactivateFailed": "تعذّر إلغاء التفعيل"
+    }
+  },
+  "productQuickEdit": {
+    "title": "تعديل سريع للمنتجات",
+    "loadFailed": "تعذّر التحميل",
+    "empty": "لا توجد منتجات",
+    "columns": {
+      "item": "الصنف",
+      "current": "السعر الحالي",
+      "newPrice": "السعر الجديد",
+      "stock": "المخزون",
+      "available": "متوفر"
+    },
+    "updated": "تم تحديث ⁨{{name}}⁩",
+    "errors": {
+      "invalidProduct": "اختر منتجًا صالحًا قبل الحفظ.",
+      "invalidPrice": "أدخل سعرًا صالحًا قبل الحفظ.",
+      "invalidStock": "أدخل كمية مخزون صالحة قبل الحفظ.",
+      "updateFailed": "تعذّر التحديث"
+    }
+  },
+  "menuItems": {
+    "titleProducts": "المنتجات",
+    "titleMenu": "أصناف القائمة",
+    "itemCount_zero": "لا أصناف",
+    "itemCount_one": "صنف واحد",
+    "itemCount_two": "صنفان",
+    "itemCount_few": "⁨{{count}}⁩ أصناف",
+    "itemCount_many": "⁨{{count}}⁩ صنفًا",
+    "itemCount_other": "⁨{{count}}⁩ صنف",
+    "manage": "توفر الأصناف وأسعار الفرع",
+    "manageDone": "إنهاء (التوفر والأسعار)",
+    "searchMenu": "ابحث في القائمة…",
+    "loadFailedProducts": "تعذّر تحميل المنتجات",
+    "loadFailedMenu": "تعذّر تحميل القائمة",
+    "noMatch": "لا توجد أصناف مطابقة",
+    "noMatchHint": "جرّب بحثًا أو فئة أخرى.",
+    "markedHidden": "أُوقف الصنف (مخفي من القائمة)",
+    "branchUpdated": "تم تحديث قائمة الفرع",
+    "branchUpdateFailed": "تعذّر تحديث قائمة الفرع",
+    "outOfStock": "نفد ⁨{{name}}⁩ من المخزون",
+    "itemFallback": "الصنف",
+    "added": "تمت إضافة ⁨{{name}}⁩",
+    "basePrice": "السعر الأساسي: ⁨{{amount}}⁩",
+    "branchPrice": "سعر الفرع: ⁨{{amount}}⁩",
+    "available": "متوفر",
+    "hidden": "موقوف",
+    "prepTime": "مدة التحضير (بالدقائق)",
+    "prepNotSet": "غير محددة",
+    "branchPricePlaceholder": "سعر الفرع (الافتراضي ⁨{{amount}}⁩)",
+    "prepInvalid": "يجب أن تكون مدة التحضير بالدقائق عددًا صحيحًا من 0 إلى ⁨{{max}}⁩"
   }
 }
