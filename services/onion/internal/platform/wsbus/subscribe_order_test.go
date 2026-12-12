@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -116,5 +117,133 @@ func TestServeWSGivesUpWhenTheHubLoopIsNotRunning(t *testing.T) {
 	h.mu.RUnlock()
 	if open != 0 {
 		t.Fatalf("open connections for user 1 = %d, want the slot released", open)
+	}
+}
+
+// dialHub connects a websocket client for user 1 to h through a test server.
+func dialHub(t *testing.T, ctx context.Context, h *Hub) *websocket.Conn {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeWS(w, r, 1)
+	}))
+	t.Cleanup(srv.Close)
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("websocket.Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	return conn
+}
+
+// readUntilOp reads frames from conn until one has the given op, and returns it.
+func readUntilOp(t *testing.T, ctx context.Context, conn *websocket.Conn, op string) serverMessage {
+	t.Helper()
+	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		_, data, err := conn.Read(readCtx)
+		if err != nil {
+			t.Fatalf("waiting for %q: %v", op, err)
+		}
+		var msg serverMessage
+		if err := json.Unmarshal(data, &msg); err != nil {
+			t.Fatalf("frame %s: %v", data, err)
+		}
+		if msg.Op == op {
+			return msg
+		}
+	}
+}
+
+// stallableHub returns a running hub whose loop can be held up on demand:
+// after stall() the next fan-out to "gate" blocks inside Run's authorization
+// recheck until release is called. stall waits until the loop is held.
+func stallableHub(t *testing.T, ctx context.Context) (h *Hub, stall func(), release func()) {
+	t.Helper()
+	var (
+		mu      sync.Mutex
+		armed   bool
+		entered = make(chan struct{})
+		gate    = make(chan struct{})
+	)
+	h = New(func(_ context.Context, _ int64, topic string) bool {
+		mu.Lock()
+		block := armed && topic == "gate"
+		mu.Unlock()
+		if block {
+			close(entered)
+			<-gate
+		}
+		return true
+	})
+	// Without caching every fan-out reaches the authorizer above.
+	h.authTTL = 0
+	go h.Run(ctx)
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	// A failing test must not leave the loop held.
+	t.Cleanup(release)
+	stall = func() {
+		mu.Lock()
+		armed = true
+		mu.Unlock()
+		h.Publish(Event{Topic: "gate", Type: "stall"})
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the hub loop never reached the stalled authorizer")
+		}
+	}
+	return h, stall, release
+}
+
+// A subscribe followed straight away by an unsubscribe for the same topic
+// must leave the client unsubscribed. Each round holds the hub loop while both
+// requests queue, so a loop that may take them in either order leaves the
+// subscription in place about half the time.
+func TestSubscribeThenUnsubscribeApplyInOrder(t *testing.T) {
+	const (
+		rounds = 32
+		topic  = "business:42"
+	)
+	for round := 0; round < rounds; round++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		h, stall, release := stallableHub(t, ctx)
+		conn := dialHub(t, ctx, h)
+
+		// The fan-out needs a subscriber to reach the authorizer.
+		if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["gate"]}`)); err != nil {
+			t.Fatalf("round %d: subscribe to gate: %v", round, err)
+		}
+		readUntilOp(t, ctx, conn, "subscribed")
+		for !hasSubscriber(h, "gate") {
+			time.Sleep(time.Millisecond)
+		}
+		stall()
+
+		for _, frame := range []string{
+			`{"op":"subscribe","topics":["` + topic + `"]}`,
+			`{"op":"unsubscribe","topics":["` + topic + `"]}`,
+		} {
+			if err := conn.Write(ctx, websocket.MessageText, []byte(frame)); err != nil {
+				t.Fatalf("round %d: write %s: %v", round, frame, err)
+			}
+		}
+		// Let readLoop queue both requests while the loop is held.
+		time.Sleep(20 * time.Millisecond)
+		release()
+
+		readUntilOp(t, ctx, conn, "unsubscribed")
+		// Give a loop that acks before applying the time to apply both.
+		time.Sleep(20 * time.Millisecond)
+		if hasSubscriber(h, topic) {
+			t.Fatalf("round %d: still subscribed to %s after unsubscribing", round, topic)
+		}
+
+		_ = conn.CloseNow()
+		cancel()
 	}
 }
