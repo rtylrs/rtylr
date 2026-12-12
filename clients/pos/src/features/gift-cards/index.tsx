@@ -3,6 +3,7 @@ import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Gift, RefreshCw, Sparkles } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
@@ -18,9 +19,14 @@ import type { GiftCard } from '../../shared/types/pos';
 
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 
+type Mode = 'list' | 'sell' | 'redeem' | 'balance';
+
+const MODES: readonly Mode[] = ['list', 'sell', 'redeem', 'balance'];
+
 const GiftCardsScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { cards, issue, redeem, checkBalance, refresh } = useGiftCards();
-  const [mode, setMode] = useState<'list' | 'sell' | 'redeem' | 'balance'>('list');
+  const [mode, setMode] = useState<Mode>('list');
   const [code, setCode] = useState('');
   const [amount, setAmount] = useState('');
   const [paidOrderId, setPaidOrderId] = useState('');
@@ -97,6 +103,24 @@ const GiftCardsScreen: React.FC = () => {
     [cards, searchTerm]
   );
 
+  // Cashier-fixable errors carry a translation key; a server's message is
+  // shown as sent.
+  const failureText = (result: { error?: string; errorKey?: string }, fallbackKey: string): string =>
+    result.errorKey ? t(result.errorKey) : result.error || t(fallbackKey);
+
+  const modeLabel = (value: Mode): string => {
+    switch (value) {
+      case 'list':
+        return t('giftCards.modes.list');
+      case 'sell':
+        return t('giftCards.modes.sell');
+      case 'redeem':
+        return t('giftCards.modes.redeem');
+      case 'balance':
+        return t('giftCards.modes.balance');
+    }
+  };
+
   const handleSelectPaidOrder = (nextOrderId: string) => {
     setPaidOrderId(nextOrderId);
     const chosen = paidOrders.find((o) => String(o.id) === nextOrderId);
@@ -111,7 +135,7 @@ const GiftCardsScreen: React.FC = () => {
   const handleSell = async () => {
     if (issuing) return;
     if (!paidOrderId) {
-      toast.error('Select a paid POS order before issuing a gift card');
+      toast.error(t('giftCards.errors.selectPaidPosOrder'));
       return;
     }
     setIssuing(true);
@@ -126,11 +150,13 @@ const GiftCardsScreen: React.FC = () => {
         issue,
       });
       if (!result.ok) {
-        toast.error(result.error);
+        toast.error(failureText(result, 'giftCards.errors.issueFailed'));
         return;
       }
       const { card } = result;
-      toast.success(`Gift card ${card.code} issued (${formatCurrency(card.balance)})`);
+      toast.success(
+        t('giftCards.issued', { code: card.code, amount: formatCurrency(card.balance) }),
+      );
       setCode('');
       setAmount('');
       setCustomerName('');
@@ -149,10 +175,12 @@ const GiftCardsScreen: React.FC = () => {
     try {
       const result = await redeem(code, amount, redeemOrderId);
       if (!result.ok) {
-        toast.error(result.error ?? 'Redemption failed');
+        toast.error(failureText(result, 'giftCards.errors.redeemFailed'));
         return;
       }
-      toast.success(`Redeemed. Remaining: ${formatCurrency(result.remaining ?? 0)}`);
+      toast.success(
+        t('giftCards.redeemed', { amount: formatCurrency(result.remaining ?? 0) }),
+      );
       setCode('');
       setAmount('');
       setRedeemPreview(null);
@@ -177,7 +205,7 @@ const GiftCardsScreen: React.FC = () => {
     const card = await checkBalance(code.trim());
     if (!card) {
       setRedeemPreview(null);
-      toast.error('Gift card not found');
+      toast.error(t('payment.giftCard.notFound'));
       return;
     }
     setRedeemPreview(card);
@@ -185,8 +213,8 @@ const GiftCardsScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title="Gift Cards"
-      subtitle="Sell, redeem, and check balance"
+      title={t('giftCards.title')}
+      subtitle={t('giftCards.subtitle')}
       actions={
         <button
           type="button"
@@ -197,13 +225,13 @@ const GiftCardsScreen: React.FC = () => {
           className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold inline-flex items-center gap-1.5"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
+          {t('giftCards.refresh')}
         </button>
       }
     >
       <div className="p-5 space-y-4 max-w-4xl">
         <div className="flex flex-wrap gap-2">
-          {(['list', 'sell', 'redeem', 'balance'] as const).map((m) => (
+          {MODES.map((m) => (
             <button
               key={m}
               type="button"
@@ -212,7 +240,7 @@ const GiftCardsScreen: React.FC = () => {
                 mode === m ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
-              {m}
+              {modeLabel(m)}
             </button>
           ))}
         </div>
@@ -222,11 +250,11 @@ const GiftCardsScreen: React.FC = () => {
             <SearchBar
               value={search}
               onChange={setSearch}
-              placeholder="Filter by code or customer"
+              placeholder={t('giftCards.filterPlaceholder')}
               enableVoice={false}
             />
             {filtered.length === 0 ? (
-              <EmptyState icon={Gift} title="No gift cards yet" />
+              <EmptyState icon={Gift} title={t('giftCards.empty')} />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {filtered.map((c) => (
@@ -238,7 +266,7 @@ const GiftCardsScreen: React.FC = () => {
                           c.active ? 'text-emerald-300' : 'text-destructive'
                         }`}
                       >
-                        {c.active ? 'ACTIVE' : 'INACTIVE'}
+                        {c.active ? t('giftCards.activeTag') : t('giftCards.inactiveTag')}
                       </span>
                     </div>
                     <div className="mt-2 text-2xl font-bold text-pos-text">
@@ -248,7 +276,7 @@ const GiftCardsScreen: React.FC = () => {
                       <div className="text-xs text-pos-muted mt-1 truncate">{c.customerName}</div>
                     )}
                     <div className="text-[10px] text-pos-muted mt-1">
-                      Issued {formatShortDate(c.issuedAt)}
+                      {t('giftCards.issuedOn', { date: formatShortDate(c.issuedAt) })}
                     </div>
                   </div>
                 ))}
@@ -261,7 +289,7 @@ const GiftCardsScreen: React.FC = () => {
           <div className="rounded-xl bg-pos-card border border-pos-border p-5 space-y-3">
             <div className="space-y-1">
               <label htmlFor="gc-paid-order" className="text-xs font-medium text-pos-muted">
-                Paid POS Order (tender reference) *
+                {t('giftCards.paidOrderLabel')}
               </label>
               <select
                 id="gc-paid-order"
@@ -272,10 +300,10 @@ const GiftCardsScreen: React.FC = () => {
               >
                 <option value="">
                   {loadingOrders
-                    ? 'Loading paid orders…'
+                    ? t('giftCards.loadingPaidOrders')
                     : paidOrders.length === 0
-                      ? 'No paid orders found — complete a paid sale first'
-                      : 'Select a paid order'}
+                      ? t('giftCards.noPaidOrders')
+                      : t('giftCards.selectPaidOrder')}
                 </option>
                 {paidOrders.map((o) => (
                   <option key={o.id} value={String(o.id)}>
@@ -289,7 +317,7 @@ const GiftCardsScreen: React.FC = () => {
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="Gift card code"
+                placeholder={t('payment.giftCard.codeLabel')}
                 className="flex-1 h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text font-mono outline-none focus:border-white/25"
               />
               <button
@@ -298,7 +326,7 @@ const GiftCardsScreen: React.FC = () => {
                 className="h-12 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Generate
+                {t('giftCards.generate')}
               </button>
             </div>
             <input
@@ -308,27 +336,27 @@ const GiftCardsScreen: React.FC = () => {
               min="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount"
+              placeholder={t('giftCards.amount')}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Recipient name (optional)"
+                placeholder={t('giftCards.recipientName')}
                 className="h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
               />
               <input
                 type="email"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="Recipient email (optional)"
+                placeholder={t('giftCards.recipientEmail')}
                 className="h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
               />
             </div>
             <div className="space-y-1">
               <label htmlFor="gc-expiry" className="text-xs font-medium text-pos-muted">
-                Expiry date
+                {t('giftCards.expiryDate')}
               </label>
               <input
                 id="gc-expiry"
@@ -344,7 +372,7 @@ const GiftCardsScreen: React.FC = () => {
               disabled={issuing || !paidOrderId || !code.trim() || !amount}
               className="w-full h-12 rounded-lg bg-pos-text text-pos-bg font-bold disabled:opacity-50"
             >
-              {issuing ? 'Issuing…' : 'Issue Card'}
+              {issuing ? t('giftCards.issuing') : t('giftCards.issue')}
             </button>
           </div>
         )}
@@ -353,7 +381,7 @@ const GiftCardsScreen: React.FC = () => {
           <div className="rounded-xl bg-pos-card border border-pos-border p-5 space-y-3">
             <div className="space-y-1">
               <label htmlFor="gc-redeem-order" className="text-xs font-medium text-pos-muted">
-                Order to apply gift card to *
+                {t('giftCards.redeemOrderLabel')}
               </label>
               <select
                 id="gc-redeem-order"
@@ -364,14 +392,15 @@ const GiftCardsScreen: React.FC = () => {
               >
                 <option value="">
                   {loadingOrders
-                    ? 'Loading orders…'
+                    ? t('giftCards.loadingOrders')
                     : redeemableOrders.length === 0
-                      ? 'No active orders found'
-                      : 'Select an order'}
+                      ? t('giftCards.noActiveOrders')
+                      : t('giftCards.selectOrder')}
                 </option>
                 {redeemableOrders.map((o) => (
                   <option key={o.id} value={String(o.id)}>
-                    #{o.orderNumber || o.id} · {formatCurrency(o.total ?? 0)} · {o.status}
+                    #{o.orderNumber || o.id} · {formatCurrency(o.total ?? 0)} ·{' '}
+                    {t(`payment.orderStatus.${o.status}`, { defaultValue: o.status })}
                   </option>
                 ))}
               </select>
@@ -383,7 +412,7 @@ const GiftCardsScreen: React.FC = () => {
                   setCode(e.target.value);
                   setRedeemPreview(null);
                 }}
-                placeholder="Gift card code"
+                placeholder={t('payment.giftCard.codeLabel')}
                 className="flex-1 h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text font-mono outline-none focus:border-white/25"
               />
               <button
@@ -392,14 +421,16 @@ const GiftCardsScreen: React.FC = () => {
                 disabled={!code.trim()}
                 className="h-12 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50 shrink-0"
               >
-                Check
+                {t('giftCards.check')}
               </button>
             </div>
             {redeemPreview && (
               <div className="rounded-lg bg-white/6 border border-pos-border px-3.5 py-2.5 flex items-center justify-between text-xs">
                 <span className="font-mono text-pos-text">{redeemPreview.code}</span>
                 <span className={redeemPreview.active ? 'text-emerald-300 font-semibold' : 'text-destructive font-semibold'}>
-                  {redeemPreview.active ? `Available: ${formatCurrency(redeemPreview.balance)}` : 'INACTIVE'}
+                  {redeemPreview.active
+                    ? t('giftCards.available', { amount: formatCurrency(redeemPreview.balance) })
+                    : t('giftCards.inactiveTag')}
                 </span>
               </div>
             )}
@@ -410,7 +441,7 @@ const GiftCardsScreen: React.FC = () => {
               min="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount"
+              placeholder={t('giftCards.amount')}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
             />
             <button
@@ -419,7 +450,7 @@ const GiftCardsScreen: React.FC = () => {
               disabled={redeeming || !redeemOrderId || !code.trim() || !amount}
               className="w-full h-12 rounded-lg bg-pos-text text-pos-bg font-bold disabled:opacity-50"
             >
-              {redeeming ? 'Redeeming…' : 'Redeem'}
+              {redeeming ? t('giftCards.redeeming') : t('giftCards.redeem')}
             </button>
           </div>
         )}
@@ -432,7 +463,7 @@ const GiftCardsScreen: React.FC = () => {
                 setCode(e.target.value);
                 setBalanceNotFound(false);
               }}
-              placeholder="Gift card code"
+              placeholder={t('payment.giftCard.codeLabel')}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text font-mono outline-none focus:border-white/25"
             />
             <button
@@ -441,10 +472,10 @@ const GiftCardsScreen: React.FC = () => {
               disabled={!code.trim()}
               className="w-full h-12 rounded-lg bg-pos-text text-pos-bg font-bold disabled:opacity-50"
             >
-              Check Balance
+              {t('giftCards.checkBalance')}
             </button>
             {balanceNotFound && (
-              <div className="text-center text-sm text-destructive">Card not found</div>
+              <div className="text-center text-sm text-destructive">{t('giftCards.cardNotFound')}</div>
             )}
             {balanceCard && (
               <div className="rounded-xl bg-white/6 border border-pos-border p-4 flex items-center justify-between gap-3">
@@ -454,7 +485,8 @@ const GiftCardsScreen: React.FC = () => {
                     <div className="text-xs text-pos-muted">{balanceCard.customerName}</div>
                   )}
                   <div className="text-[11px] text-pos-muted mt-0.5">
-                    {balanceCard.active ? 'Active' : 'Inactive'} · Issued {formatShortDate(balanceCard.issuedAt)}
+                    {balanceCard.active ? t('giftCards.active') : t('giftCards.inactive')} ·{' '}
+                    {t('giftCards.issuedOn', { date: formatShortDate(balanceCard.issuedAt) })}
                   </div>
                 </div>
                 <div className="text-2xl font-bold text-pos-text">
