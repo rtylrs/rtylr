@@ -262,11 +262,16 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 
 	// Refunds carry no payment method, so the order's method decides: a card
 	// order's refund goes back to the card, not out of the drawer.
+	//
+	// A refund comes out of the drawer that paid it, which is not always the
+	// one that took the sale: refunding yesterday's sale at another register
+	// today. A refund recorded before pos_refunds.session_id existed has none
+	// and stays with its order's session, as it always did.
 	err = r.pool.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(r.amount), 0)
 		FROM pos_refunds r
 		JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id
-		WHERE r.business_id = ? AND o.session_id = ? AND o.payment_method = 'cash'`,
+		WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ? AND o.payment_method = 'cash'`,
 		businessID, sessionID).Scan(&cash.CashRefunds)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash refunds", logger.Error(err))

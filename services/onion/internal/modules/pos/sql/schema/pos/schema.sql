@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS `pos_refunds` (
   `owner_id` bigint NOT NULL,
   `business_id` bigint NOT NULL DEFAULT '0',
   `order_id` bigint NOT NULL,
+  `session_id` bigint DEFAULT NULL,
   `amount` decimal(10,2) NOT NULL,
   `reason` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `refunded_by` bigint DEFAULT NULL,
@@ -159,7 +160,8 @@ CREATE TABLE IF NOT EXISTS `pos_refunds` (
   PRIMARY KEY (`id`),
   KEY `idx_pos_refunds_owner` (`owner_id`),
   KEY `idx_pos_refunds_order` (`order_id`),
-  KEY `idx_pos_refunds_business_refunded_at` (`business_id`,`refunded_at`)
+  KEY `idx_pos_refunds_business_refunded_at` (`business_id`,`refunded_at`),
+  KEY `idx_pos_refunds_business_session` (`business_id`,`session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_modifiers` (

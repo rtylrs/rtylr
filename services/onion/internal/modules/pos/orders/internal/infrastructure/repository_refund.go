@@ -12,7 +12,7 @@ import (
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
-func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refundedBy int64, amount float64, reason string) (int64, error) {
+func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refundedBy, sessionID int64, amount float64, reason string) (int64, error) {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to begin refund transaction", logger.Error(err))
@@ -108,6 +108,7 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 		OwnerID:    businessID,
 		BusinessID: businessID,
 		OrderID:    orderID,
+		SessionID:  sql.NullInt64{Int64: sessionID, Valid: sessionID > 0},
 		Amount:     refundCents.String(),
 		Reason:     sqlutil.NullString(reason),
 		RefundedBy: sqlutil.NullInt64(refundedBy),

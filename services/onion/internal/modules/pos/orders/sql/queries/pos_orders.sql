@@ -139,9 +139,11 @@ SELECT total, amount_paid, change_due, payment_status FROM pos_orders WHERE busi
 -- name: SumRefundsForOrder :one
 SELECT COALESCE(SUM(amount), 0) AS refunded FROM pos_refunds WHERE business_id = ? AND order_id = ?;
 
+-- session_id is the register session the refund is paid out of, which may
+-- not be the session that took the sale.
 -- name: CreateRefund :execresult
-INSERT INTO pos_refunds (owner_id, business_id, order_id, amount, reason, refunded_by)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO pos_refunds (owner_id, business_id, order_id, session_id, amount, reason, refunded_by)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- Retires the sale: only reached once the cumulative refunds have met the
 -- refundable cap the caller computed from the locked row. A refund below the
