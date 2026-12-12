@@ -32,7 +32,7 @@ func TestUser_AvatarRoundTripAndBusinessList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListBusinessUserAvatars: %v", err)
 	}
-	if got, ok := avatars[testutil.OwnerID]; !ok || got.Emoji != stored.Emoji {
+	if got, ok := avatars[testutil.OwnerID]; !ok || got.Kind != stored.Kind || got.Emoji != stored.Emoji || got.URL != "" || got.Color == nil || *got.Color != *stored.Color {
 		t.Fatalf("business list = %v; want the owner's avatar", avatars)
 	}
 
