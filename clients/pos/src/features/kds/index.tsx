@@ -151,7 +151,7 @@ const KDSScreen: React.FC = () => {
         return;
       }
 
-      const step = navigationStep(e.key);
+      const step = navigationStep(e.key, document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr');
       if (step === 1) {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(i + 1, activeOrders.length - 1));
