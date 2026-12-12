@@ -37,7 +37,7 @@ type SplitMode = 'seat' | 'amount' | 'items';
 const SplitBillScreen: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locale = i18n?.resolvedLanguage || i18n?.language || 'en';
   const items = useCartStore((s) => s.items);
   const total = useCartStore((s) => s.total());
@@ -113,14 +113,14 @@ const SplitBillScreen: React.FC = () => {
     setUnresolvedPriceIds(null);
     toast.success(
       removedNames
-        ? `Removed from cart: ${removedNames}`
-        : 'Removed unavailable items from cart.',
+        ? t('payment.unresolved.removedNames', { names: removedNames })
+        : t('payment.unresolved.removedGeneric'),
     );
   };
 
   const confirm = async (): Promise<void> => {
     if (mode !== 'seat') {
-      toast.error('Only seat-based splits can be confirmed right now.');
+      toast.error(t('payment.split.onlySeat'));
       return;
     }
     setConfirming(true);
@@ -189,9 +189,7 @@ const SplitBillScreen: React.FC = () => {
 
       resetAfterCheckout({ newOrder, clearCart });
       const ticketCount = result.splitOrderIds.length;
-      toast.success(
-        `Split into ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}. Opening ticket 1 of ${ticketCount}.`,
-      );
+      toast.success(t('payment.split.done', { count: ticketCount }));
       navigate(`/payment/${result.splitOrderIds[0]}`, {
         state: {
           splitTickets: result.splitOrderIds,
@@ -205,11 +203,11 @@ const SplitBillScreen: React.FC = () => {
         const names = formatFailingItemNames(failing);
         toast.error(
           names
-            ? `Item price could not be resolved: ${names}`
-            : 'Item price could not be resolved.',
+            ? t('payment.unresolved.toastWithNames', { names })
+            : t('payment.unresolved.toast'),
         );
       } else {
-        toast.error(error instanceof Error ? error.message : 'Failed to split order');
+        toast.error(error instanceof Error ? error.message : t('payment.split.failed'));
       }
     } finally {
       setConfirming(false);
@@ -217,7 +215,14 @@ const SplitBillScreen: React.FC = () => {
   };
 
   return (
-    <ScreenLayout title="Split Payment" subtitle={`Order #${orderId ?? 'current'}`}>
+    <ScreenLayout
+      title={t('payment.splitPayment')}
+      subtitle={
+        orderId && orderId !== 'current'
+          ? t('payment.orderRef', { id: orderId })
+          : t('payment.split.currentOrder')
+      }
+    >
       <div className="p-5 space-y-5 max-w-5xl">
         {unresolvedCartItems.length > 0 && (
           <div
@@ -225,13 +230,14 @@ const SplitBillScreen: React.FC = () => {
             className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2.5"
           >
             <p className="text-sm font-semibold text-amber-200">
-              Item price could not be resolved
+              {t('payment.unresolved.title')}
             </p>
             <p className="text-xs text-pos-muted">
-              The server could not price the following{' '}
-              {unresolvedCartItems.length === 1 ? 'item' : 'items'} for this business:
+              {unresolvedCartItems.length === 1
+                ? t('payment.unresolved.bodyOne')
+                : t('payment.unresolved.bodyMany')}
             </p>
-            <ul className="list-disc pl-5 text-xs text-pos-text space-y-0.5">
+            <ul className="list-disc ps-5 text-xs text-pos-text space-y-0.5">
               {unresolvedCartItems.map((item) => (
                 <li key={item.lineId}>
                   {item.quantity}× {item.name}
@@ -244,8 +250,8 @@ const SplitBillScreen: React.FC = () => {
               className="py-2 px-4 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors"
             >
               {unresolvedCartItems.length === 1
-                ? 'Remove item from cart'
-                : `Remove ${unresolvedCartItems.length} items from cart`}
+                ? t('payment.unresolved.removeOne')
+                : t('payment.unresolved.removeMany', { n: unresolvedCartItems.length })}
             </button>
           </div>
         )}
@@ -260,13 +266,13 @@ const SplitBillScreen: React.FC = () => {
                   : 'bg-white/8 text-pos-text hover:bg-white/14'
               }`}
             >
-              By {m}
+              {t(`payment.split.mode.${m}`)}
             </button>
           ))}
         </div>
         <div className="rounded-xl bg-pos-card border border-pos-border p-4">
           <div className="flex items-center gap-3 mb-4">
-            <label className="text-sm text-pos-muted">Number of splits</label>
+            <label className="text-sm text-pos-muted">{t('payment.split.numberOfSplits')}</label>
             <div className="flex items-center gap-1">
               <button
                 className="w-9 h-9 rounded-lg bg-white/10 text-pos-text"
@@ -282,8 +288,8 @@ const SplitBillScreen: React.FC = () => {
                 +
               </button>
             </div>
-            <span className="text-xs text-pos-muted ml-auto">
-              Even split: {formatCurrency(evenSplit)}
+            <span className="text-xs text-pos-muted ms-auto">
+              {t('payment.split.evenSplit', { amount: formatCurrency(evenSplit) })}
             </span>
           </div>
 
@@ -311,20 +317,22 @@ const SplitBillScreen: React.FC = () => {
                   >
                     {Array.from({ length: seats }).map((_, i) => (
                       <option key={i} value={i}>
-                        Seat {i + 1}
+                        {t('payment.split.seat', { n: i + 1 })}
                       </option>
                     ))}
                   </select>
                 </div>
               ))}
               <div className="grid grid-cols-2 gap-2 mt-4">
-                {seatTotals.map((t, i) => (
+                {seatTotals.map((seatTotal, i) => (
                   <div
                     key={i}
                     className="p-3 rounded-lg bg-white/6 border border-pos-border text-center"
                   >
-                    <div className="text-xs text-pos-muted">Seat {i + 1}</div>
-                    <div className="text-lg font-bold text-pos-text">{formatCurrency(t)}</div>
+                    <div className="text-xs text-pos-muted">
+                      {t('payment.split.seat', { n: i + 1 })}
+                    </div>
+                    <div className="text-lg font-bold text-pos-text">{formatCurrency(seatTotal)}</div>
                   </div>
                 ))}
               </div>
@@ -335,7 +343,9 @@ const SplitBillScreen: React.FC = () => {
             <div className="space-y-2">
               {amountSplits.map((raw, idx) => (
                 <div key={idx} className="flex items-center gap-3">
-                  <span className="text-sm text-pos-muted w-20">Split {idx + 1}</span>
+                  <span className="text-sm text-pos-muted w-20">
+                    {t('payment.split.splitN', { n: idx + 1 })}
+                  </span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -350,26 +360,28 @@ const SplitBillScreen: React.FC = () => {
                   amountMatchesTotal ? 'text-pos-muted' : 'text-amber-300'
                 }`}
               >
-                Sum: {formatCurrency(amountSum)} / {formatCurrency(total)}
-                {amountMatchesTotal ? '' : ' - must match the total'}
+                {t('payment.split.sum', {
+                  sum: formatCurrency(amountSum),
+                  total: formatCurrency(total),
+                })}
+                {amountMatchesTotal ? '' : ` ${t('payment.split.mustMatch')}`}
               </p>
             </div>
           )}
 
           {mode === 'items' && (
             <div className="text-sm text-pos-muted">
-              Tap items in the Terminal to assign to a split; switch to "By seat" for full
-              assignment.
+              {t('payment.split.itemsHint')}
             </div>
           )}
         </div>
         <button
           onClick={() => void confirm()}
           disabled={confirming || mode !== 'seat'}
-          title={mode !== 'seat' ? 'Switch to By seat to confirm the split' : undefined}
+          title={mode !== 'seat' ? t('payment.split.switchToSeat') : undefined}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold text-base hover:opacity-90 transition disabled:opacity-40"
         >
-          {confirming ? 'Splitting…' : 'Confirm Split'}
+          {confirming ? t('payment.split.splitting') : t('payment.split.confirm')}
         </button>
       </div>
     </ScreenLayout>
