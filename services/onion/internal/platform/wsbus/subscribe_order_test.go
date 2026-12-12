@@ -70,8 +70,8 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 			t.Fatalf("round %d: ack = %s, want op subscribed", round, data)
 		}
 
-		// The ack is sent once the subscribe is handed to the loop, so the
-		// loop applies it shortly after. The deadline only bounds a failure.
+		// The loop sends the ack after applying the subscribe, so the poll
+		// below normally succeeds at once. The deadline only bounds a failure.
 		deadline := time.Now().Add(5 * time.Second)
 		for !hasSubscriber(h, topic) {
 			if time.Now().After(deadline) {

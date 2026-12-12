@@ -190,16 +190,13 @@ func (h *Hub) readLoop(c *client) {
 			allowed := make([]string, 0, len(topics))
 			for _, topic := range topics {
 				if h.authorize(c.ctx, c.userID, topic) {
-					h.control <- controlOp{client: c, topic: topic}
 					allowed = append(allowed, topic)
 				}
 			}
-			h.sendOK(c, serverMessage{Op: "subscribed", Topics: allowed})
+			// Run sends the ack once it has applied the subscribe.
+			h.control <- controlOp{client: c, topics: allowed}
 		case "unsubscribe":
-			for _, topic := range msg.Topics {
-				h.control <- controlOp{client: c, topic: topic, unsubscribe: true}
-			}
-			h.sendOK(c, serverMessage{Op: "unsubscribed", Topics: msg.Topics})
+			h.control <- controlOp{client: c, topics: msg.Topics, unsubscribe: true}
 		case "ping":
 			h.sendOK(c, serverMessage{Op: "pong"})
 		default:

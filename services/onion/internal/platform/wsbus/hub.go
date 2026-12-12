@@ -99,6 +99,8 @@ type Hub struct {
 	// control carries both subscribe and unsubscribe requests. One channel,
 	// fed by each client's single readLoop, keeps a client's requests in the
 	// order it sent them; Run picks at random between separate channels.
+	// Run acknowledges each request once it is applied, so the ack reports
+	// what the hub did rather than what the client asked for.
 	control chan controlOp
 	// register is unbuffered on purpose: ServeWS starts reading a client's
 	// frames only after Run has taken its registration. Run picks at random
@@ -108,11 +110,16 @@ type Hub struct {
 	unregister chan *client
 }
 
+// controlOp is one subscribe or unsubscribe frame from a client. Subscribe
+// topics have already passed authorization in readLoop.
 type controlOp struct {
 	client      *client
-	topic       string
+	topics      []string
 	unsubscribe bool
 }
+
+// errTopicLimit is the reason sent with topics refused at maxTopicsPerClient.
+const errTopicLimit = "topic limit reached"
 
 type client struct {
 	userID int64
@@ -270,30 +277,54 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 }
 
+// applySubscribe adds op.client to op.topics up to maxTopicsPerClient, then
+// acks the topics the client now holds and names any it refused.
 func (h *Hub) applySubscribe(op controlOp) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if _, connected := h.clients[op.client]; !connected {
+		h.mu.Unlock()
 		return
 	}
-	if _, alreadySubscribed := op.client.topics[op.topic]; alreadySubscribed || len(op.client.topics) >= maxTopicsPerClient {
-		return
+	accepted := make([]string, 0, len(op.topics))
+	var refused []string
+	for _, topic := range op.topics {
+		if _, alreadySubscribed := op.client.topics[topic]; alreadySubscribed {
+			accepted = append(accepted, topic)
+			continue
+		}
+		if len(op.client.topics) >= maxTopicsPerClient {
+			refused = append(refused, topic)
+			continue
+		}
+		if h.topics[topic] == nil {
+			h.topics[topic] = make(map[*client]struct{})
+		}
+		h.topics[topic][op.client] = struct{}{}
+		op.client.topics[topic] = struct{}{}
+		accepted = append(accepted, topic)
 	}
-	if h.topics[op.topic] == nil {
-		h.topics[op.topic] = make(map[*client]struct{})
+	// Still under the lock: an unregister closes op.client.send while holding it.
+	h.sendOK(op.client, serverMessage{Op: "subscribed", Topics: accepted})
+	if len(refused) > 0 {
+		h.sendOK(op.client, serverMessage{Op: "error", Topics: refused, Error: errTopicLimit})
 	}
-	h.topics[op.topic][op.client] = struct{}{}
-	op.client.topics[op.topic] = struct{}{}
+	h.mu.Unlock()
 }
 
 func (h *Hub) applyUnsubscribe(op controlOp) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if set := h.topics[op.topic]; set != nil {
-		delete(set, op.client)
-		if len(set) == 0 {
-			delete(h.topics, op.topic)
-		}
+	if _, connected := h.clients[op.client]; !connected {
+		return
 	}
-	delete(op.client.topics, op.topic)
+	for _, topic := range op.topics {
+		if set := h.topics[topic]; set != nil {
+			delete(set, op.client)
+			if len(set) == 0 {
+				delete(h.topics, topic)
+			}
+		}
+		delete(op.client.topics, topic)
+	}
+	h.sendOK(op.client, serverMessage{Op: "unsubscribed", Topics: op.topics})
 }
