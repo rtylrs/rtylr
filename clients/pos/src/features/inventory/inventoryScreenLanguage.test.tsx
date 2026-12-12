@@ -93,6 +93,23 @@ describe("inventory screen in Arabic", () => {
     expect(screen.getAllByRole("button", { name: "استلام" })).toHaveLength(2);
   });
 
+  it("joins the low stock names with the Arabic comma", async () => {
+    const names = ["Flour", "Sugar", "Salt", "Yeast", "Oil", "Rice"];
+    stock.listLowStock.mockResolvedValue({
+      items: names.map((name, index) => ({
+        itemId: String(index + 1),
+        name,
+        currentQty: 1,
+      })),
+    });
+    await switchLanguage("ar");
+    render(<InventoryScreen />);
+
+    expect(
+      await screen.findByText("Flour، Sugar، Salt، Yeast، وصنفان آخران"),
+    ).toBeTruthy();
+  });
+
   it("shows a workflow validation error in Arabic", async () => {
     await switchLanguage("ar");
     render(<InventoryScreen />);
