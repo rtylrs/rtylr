@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import { Settings as SettingsIcon, Bell, Database } from 'lucide-react';
 import { useSettings } from '../../shared/lib/settingsStore';
 import type { ErpBusinessSettings } from '../../shared/lib/settingsStore';
@@ -66,6 +67,7 @@ const Toggle: React.FC<{
 );
 
 const GeneralTab: React.FC = () => {
+  const { t } = useTranslation('erp');
   const settings = useSettings();
   const canManageSettings = canErpPermission('erp:settings:manage');
   const { data: serverSettings, isError, isFetching, isLoading, refetch } = useErpSettings();
@@ -174,7 +176,10 @@ const GeneralTab: React.FC = () => {
             }}
           />
         </ConfigField>
-        <ConfigField label="Default Warehouse" description="Used for new products and transfers">
+        <ConfigField
+          label={t('erp.settings.defaultWarehouse.label')}
+          description={t('erp.settings.defaultWarehouse.description')}
+        >
           <select
             value={form.defaultWarehouseId}
             disabled={!canManageSettings}

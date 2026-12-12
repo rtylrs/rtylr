@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/voxire/onion/internal/modules/erp/internal/stock"
 	"github.com/voxire/onion/internal/modules/erp/products/internal/application"
 	"github.com/voxire/onion/internal/modules/erp/products/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -66,36 +67,37 @@ func (a *ProductAPI) CreateProduct(ctx context.Context, req *erpproductv1.Create
 	}
 
 	id, createErr := a.Service.CreateProduct(ctx, ownerID, domain.ProductInput{
-		CategoryID:        req.GetCategoryId(),
-		SupplierID:        req.GetSupplierId(),
-		Name:              req.GetName(),
-		SKU:               req.GetSku(),
-		Barcode:           req.GetBarcode(),
-		Description:       req.GetDescription(),
-		Unit:              req.GetUnit(),
-		CostPrice:         req.GetCostPrice(),
-		SalePrice:         req.GetSalePrice(),
-		StockQuantity:     req.GetStockQuantity(),
-		StockQuantitySet:  true,
-		LowStockThreshold: req.GetLowStockThreshold(),
-		ReorderQuantity:   req.GetReorderQuantity(),
-		IsActive:          req.GetIsActive(),
-		TrackInventory:    req.GetTrackInventory(),
-		BrandID:           req.GetBrandId(),
-		CompareAtPrice:    req.GetCompareAtPrice(),
-		TaxRate:           req.GetTaxRate(),
-		Currency:          req.GetCurrency(),
-		Weight:            req.GetWeight(),
-		WeightUnit:        req.GetWeightUnit(),
-		Length:            req.GetLength(),
-		Width:             req.GetWidth(),
-		Height:            req.GetHeight(),
-		DimensionUnit:     req.GetDimensionUnit(),
-		CountryOfOrigin:   req.GetCountryOfOrigin(),
-		HSCode:            req.GetHsCode(),
-		AllowBackorder:    req.GetAllowBackorder(),
-		LeadTimeDays:      int(req.GetLeadTimeDays()),
-		ImageURL:          req.GetImageUrl(),
+		CategoryID:         req.GetCategoryId(),
+		SupplierID:         req.GetSupplierId(),
+		Name:               req.GetName(),
+		SKU:                req.GetSku(),
+		Barcode:            req.GetBarcode(),
+		Description:        req.GetDescription(),
+		Unit:               req.GetUnit(),
+		CostPrice:          req.GetCostPrice(),
+		SalePrice:          req.GetSalePrice(),
+		StockQuantity:      req.GetStockQuantity(),
+		StockQuantitySet:   true,
+		OpeningWarehouseID: req.GetOpeningWarehouseId(),
+		LowStockThreshold:  req.GetLowStockThreshold(),
+		ReorderQuantity:    req.GetReorderQuantity(),
+		IsActive:           req.GetIsActive(),
+		TrackInventory:     req.GetTrackInventory(),
+		BrandID:            req.GetBrandId(),
+		CompareAtPrice:     req.GetCompareAtPrice(),
+		TaxRate:            req.GetTaxRate(),
+		Currency:           req.GetCurrency(),
+		Weight:             req.GetWeight(),
+		WeightUnit:         req.GetWeightUnit(),
+		Length:             req.GetLength(),
+		Width:              req.GetWidth(),
+		Height:             req.GetHeight(),
+		DimensionUnit:      req.GetDimensionUnit(),
+		CountryOfOrigin:    req.GetCountryOfOrigin(),
+		HSCode:             req.GetHsCode(),
+		AllowBackorder:     req.GetAllowBackorder(),
+		LeadTimeDays:       int(req.GetLeadTimeDays()),
+		ImageURL:           req.GetImageUrl(),
 	})
 	if createErr != nil {
 		return nil, productMutationError(createErr)
@@ -333,6 +335,9 @@ func productMutationError(err error) error {
 	}
 	if errors.Is(err, domain.ErrProductReferenceNotFound) {
 		return onekiterrors.New(http.StatusNotFound, err.Error())
+	}
+	if errors.Is(err, stock.ErrWarehouseNotFound) {
+		return onekiterrors.New(http.StatusNotFound, "Warehouse not found")
 	}
 	return onekiterrors.New(http.StatusInternalServerError, "Failed to update product")
 }

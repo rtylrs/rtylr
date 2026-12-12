@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useWarehouses } from '../warehouses/useWarehouses';
 import { useErpSettings } from '../../shared/hooks/queries/useErpSettings';
-import { initialReceivingWarehouse } from './receivingWarehouse';
+import { initialWarehouseChoice } from '../../shared/lib/initialWarehouse';
 
 const ACCENT = 'var(--erp-accent)';
 
@@ -53,7 +53,7 @@ const Receiving: React.FC = () => {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lines, setLines] = useState<ReceiveLine[]>([]);
-  const { data: warehouseList = [] } = useWarehouses();
+  const { data: warehouseList = [], isLoading: warehousesLoading } = useWarehouses();
   const { data: erpSettings } = useErpSettings();
   const warehouses = useMemo(
     () => warehouseList.filter((w) => w.id && w.isActive !== false),
@@ -64,12 +64,14 @@ const Receiving: React.FC = () => {
   const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
   const warehouseId =
     chosenWarehouseId ??
-    initialReceivingWarehouse(
+    initialWarehouseChoice(
       warehouses.map((w) => w.id ?? ''),
       erpSettings?.defaultWarehouseId
     );
   // A business with no warehouse sends none and keeps the server's default.
-  const needsWarehouse = warehouses.length > 0 && warehouseId === '';
+  // Until the list arrives the picker cannot show, so receiving waits for it.
+  // A failed load (no warehouse permission) still falls back to the default.
+  const needsWarehouse = warehousesLoading || (warehouses.length > 0 && warehouseId === '');
   // The list payload has no line items, so the panel is seeded from the detail
   // fetch. Seed once per order so a background refetch cannot clobber edits.
   const seededOrderId = useRef<string | null>(null);

@@ -141,7 +141,12 @@
     "unitsCount_one": "{{count}} unit",
     "unitsCount_other": "{{count}} units",
     "loadFailed": "Unable to load products.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "openingWarehouse": {
+      "label": "Opening stock goes into",
+      "placeholder": "Choose a warehouse",
+      "required": "Choose the warehouse for the opening stock"
+    }
   },
   "inventory": {
     "title": "Inventory",
@@ -429,6 +434,10 @@
       "managementTitle": "Team access",
       "managementDescription": "Manage members, groups, app licenses, and permissions together in Dash.",
       "managementAction": "Open team management"
+    },
+    "defaultWarehouse": {
+      "label": "Default warehouse",
+      "description": "Where stock goes when a receipt, a new product or a sale names no warehouse"
     }
   },
   "barcodes": {
