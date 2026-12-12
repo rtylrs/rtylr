@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
@@ -90,6 +91,11 @@ func (a *SessionAPI) OpenSession(ctx context.Context, req *possessionv1.OpenSess
 
 	locationID := req.GetLocationId()
 	device := authPkg.DeviceCtx(ctx)
+	// A cashier opens a drawer only at a branch on their assignment. One with
+	// no branch is business wide; owner and admin hold every branch.
+	if !authPkg.HasScopedAppPermission(device.User, authorization.AppPOS, "pos:orders:create", "pos_location", strconv.FormatInt(locationID, 10)) {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	// The drawer belongs to the authenticated operator; never trust a client
 	// supplied staff_id to open a session as another cashier.
 	staffID := device.User.UserID
