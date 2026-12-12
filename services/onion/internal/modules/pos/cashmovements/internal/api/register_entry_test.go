@@ -84,6 +84,18 @@ func registerCtx(tenant registerTenant, permissions ...string) context.Context {
 	})
 }
 
+// alsoScopedTo widens every permission in ctx to one more location, so a test
+// reaches the repository's own location guard instead of stopping at the
+// handler's scope check.
+func alsoScopedTo(ctx context.Context, locationID int64) context.Context {
+	user, _ := auth.GetAuthUser(ctx)
+	app := &user.EffectiveAccess.Apps[0]
+	for permission, scopes := range app.PermissionScopes {
+		app.PermissionScopes[permission] = append(scopes, authorization.Scope{Type: "pos_location", ID: fmt.Sprintf("%d", locationID)})
+	}
+	return ctx
+}
+
 func entryRequest(tenant registerTenant, clientEntryID, entryType string, amount float64) *poscashv1.CreateRegisterEntryRequest {
 	branch, session := tenant.branchID, tenant.sessionID
 	return &poscashv1.CreateRegisterEntryRequest{
@@ -158,9 +170,11 @@ func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testin
 	if _, err := cashAPI.CreateRegisterEntry(ctxA, foreignSession); cashStatus(err) != http.StatusNotFound {
 		t.Fatalf("foreign session: got %v", err)
 	}
+	// Even with its permission scoped to that id, the repository refuses a
+	// location of another business.
 	foreignBranch := entryRequest(a, clientEntryID+"-l", "drop", 1)
 	foreignBranch.BranchId = &b.branchID
-	if _, err := cashAPI.CreateRegisterEntry(ctxA, foreignBranch); cashStatus(err) != http.StatusNotFound {
+	if _, err := cashAPI.CreateRegisterEntry(alsoScopedTo(ctxA, b.branchID), foreignBranch); cashStatus(err) != http.StatusNotFound {
 		t.Fatalf("foreign location: got %v", err)
 	}
 }

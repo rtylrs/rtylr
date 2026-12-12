@@ -131,6 +131,10 @@ model CreateRegisterEntryRequest {
 
   /** occurred_at is when the entry was made on the device (RFC 3339); it defaults to now. */
   occurred_at?: string;
+
+  /** operator_token is the token verify-pin returned to the employee who made the entry. With it, the entry is recorded under that employee and their own permission is checked. Sensitive: do not log this field. */
+  @maxLength(4096)
+  operator_token?: string;
 }
 
 model CreateRegisterEntryResponse {

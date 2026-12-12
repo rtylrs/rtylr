@@ -479,9 +479,11 @@ func posFeaturePermission(method, path string) (string, bool) {
 	case strings.Contains(path, "/discount"):
 		return "pos:orders:discount", true
 	case method == http.MethodPost && path == "/pos/cash/v1/entries":
-		// Recording a Register entry of any type is one permission, so a
-		// cashier who holds only the POS can record a paid in too.
-		return "pos:register:use", true
+		// The device only has to be a till of this business here: orders
+		// view is what PIN sign-in itself requires. The entry handler checks
+		// Use the Register against the employee who signed in with their
+		// PIN, or against the device account when no PIN token is sent.
+		return "pos:orders:view", true
 	case strings.Contains(path, "/orders"):
 		if method == http.MethodGet {
 			return "pos:orders:view", true

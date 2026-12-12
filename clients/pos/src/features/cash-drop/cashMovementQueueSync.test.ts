@@ -89,4 +89,17 @@ describe('cashMovementQueueSync', () => {
     expect(buildRegisterEntryRequest('paid_in', payload).type).toBe('cash_in');
     expect(buildRegisterEntryRequest('drop', payload).type).toBe('drop');
   });
+
+  it('sends the PIN employee token the entry was made with', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0002',
+      operator_token: 'signed.employee.token',
+    };
+    expect(buildRegisterEntryRequest('drop', payload).operatorToken).toBe('signed.employee.token');
+    expect(buildRegisterEntryRequest('drop', { ...payload, operator_token: null }).operatorToken).toBeUndefined();
+  });
 });

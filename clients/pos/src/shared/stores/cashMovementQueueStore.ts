@@ -35,6 +35,12 @@ export interface CashMovementPayload {
   client_entry_id?: string | null;
   /** When the cashier made the entry, kept for entries sent later from the queue. */
   occurred_at?: string | null;
+  /**
+   * The PIN employee token in force when the entry was made. Kept with the
+   * entry so one synced later still names the employee who made it, even if
+   * someone else has signed in since.
+   */
+  operator_token?: string | null;
 }
 
 export interface QueuedCashMovement {

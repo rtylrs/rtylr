@@ -415,6 +415,20 @@ func roleForAccess(access *domain.LocationAccess) domain.POSUserRole {
 	return domain.RoleCashier
 }
 
+// OperatorOnRoster reports whether posUserID is still the employee's active
+// roster row at the location, so a PIN token stops working as soon as the
+// employee is deactivated there.
+func (s *Service) OperatorOnRoster(ctx context.Context, businessID, locationID, userID, posUserID int64) (bool, error) {
+	user, err := s.repo.FindByUserAndLocation(ctx, businessID, userID, locationID)
+	if errors.Is(err, domain.ErrUserNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return user.ID == posUserID && user.IsActive, nil
+}
+
 // VerifyPIN checks one operator PIN and, on success, returns the capability set
 // that authorises voids, refunds and discounts. That makes it the endpoint worth
 // brute-forcing, so the guard is deliberately blunt: a per-operator durable

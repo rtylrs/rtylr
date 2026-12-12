@@ -103,7 +103,9 @@ func TestDropRefusesAnotherLocationOfTheSameBusiness(t *testing.T) {
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	other := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
-	ctx := registerCtx(a, "pos:register:use")
+	// Scoped to both locations, so the session's own location guard is what
+	// refuses the entry.
+	ctx := alsoScopedTo(registerCtx(a, "pos:register:use"), other.branchID)
 
 	req := entryRequest(a, fmt.Sprintf("x-%d", time.Now().UnixNano()), "drop", 5)
 	req.BranchId = &other.branchID

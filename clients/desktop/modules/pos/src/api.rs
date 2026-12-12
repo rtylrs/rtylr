@@ -397,6 +397,9 @@ pub fn register_entry_request(
         currency: None,
         description: None,
         occurred_at: p.occurred_at.clone(),
+        // The native POS has no PIN sign-in wired yet, so its entries are
+        // recorded under the device account until it sends a PIN token.
+        operator_token: None,
         payment_method: None,
         reason: (!p.reason.trim().is_empty()).then(|| p.reason.clone()),
         receipt_name: None,
