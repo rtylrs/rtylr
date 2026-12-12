@@ -24,8 +24,10 @@ const (
 	// Grace is how long after expiry an entry made while the token was valid
 	// may still sync, so a till that was offline does not lose its entries.
 	Grace = 7 * 24 * time.Hour
-	// clockSkew tolerates a device clock slightly behind or ahead of ours.
-	clockSkew = 5 * time.Minute
+	// ClockSkew tolerates a device clock behind or ahead of ours. It matches
+	// how far ahead a Register entry's occurred_at may be, so a fast till is
+	// never accepted by one check and refused by the other.
+	ClockSkew = 10 * time.Minute
 
 	issuer   = "rtylr-pos-operator"
 	audience = "pos-operator"
@@ -141,7 +143,7 @@ func (s *Signer) Verify(raw string, occurredAt time.Time) (Identity, error) {
 	if when.IsZero() {
 		when = now
 	}
-	if when.Before(issuedAt.Add(-clockSkew)) || when.After(expiresAt) || when.After(now.Add(clockSkew)) {
+	if when.Before(issuedAt.Add(-ClockSkew)) || when.After(expiresAt) || when.After(now.Add(ClockSkew)) {
 		return Identity{}, ErrExpired
 	}
 	return Identity{
