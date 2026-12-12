@@ -223,6 +223,29 @@ func (r *Repository) ListCategories(ctx context.Context, businessID int64) ([]do
 	return cats, nil
 }
 
+// ListCategoryPicks returns a page of the business's categories by name, and
+// whether more follow.
+func (r *Repository) ListCategoryPicks(ctx context.Context, businessID int64, limit, offset int) ([]domain.CategoryPick, bool, error) {
+	rows, err := r.queries.ListExpenseCategoriesPage(ctx, sqlc.ListExpenseCategoriesPageParams{
+		BusinessID: businessID,
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps limit well inside int32.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps offset well inside int32.
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to list expense categories for the register", logger.Error(err))
+		return nil, false, err
+	}
+	picks := make([]domain.CategoryPick, 0, len(rows))
+	for _, row := range rows {
+		picks = append(picks, domain.CategoryPick{ID: row.ID, Name: row.Name, Color: row.Color.String})
+	}
+	hasMore := len(picks) > limit
+	if hasMore {
+		picks = picks[:limit]
+	}
+	return picks, hasMore, nil
+}
+
 // GetCategoryByID returns the business's category with the given id, or
 // domain.ErrCategoryNotFound.
 func (r *Repository) GetCategoryByID(ctx context.Context, businessID, id int64) (domain.ExpenseCategory, error) {

@@ -34,6 +34,14 @@ FROM finance_expense_categories
 WHERE business_id = ?
 ORDER BY name, id;
 
+-- name: ListExpenseCategoriesPage :many
+-- A page of the business's categories, for the POS Register's picker.
+SELECT id, name, color
+FROM finance_expense_categories
+WHERE business_id = ?
+ORDER BY name, id
+LIMIT ? OFFSET ?;
+
 -- name: GetExpenseCategoryByID :one
 SELECT id, owner_id, business_id, name, color, created_at
 FROM finance_expense_categories

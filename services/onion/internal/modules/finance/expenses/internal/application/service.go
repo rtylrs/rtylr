@@ -29,6 +29,7 @@ type repository interface {
 	UpdateStatus(ctx context.Context, businessID, id int64, status string) error
 	Delete(ctx context.Context, businessID, id int64) error
 	ListCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error)
+	ListCategoryPicks(ctx context.Context, businessID int64, limit, offset int) ([]domain.CategoryPick, bool, error)
 	GetCategoryByID(ctx context.Context, businessID, id int64) (domain.ExpenseCategory, error)
 	FindCategoryByName(ctx context.Context, businessID int64, name string) (domain.ExpenseCategory, error)
 	CreateCategory(ctx context.Context, input domain.ExpenseCategoryInput) (int64, error)
@@ -146,6 +147,21 @@ func (s *Service) Delete(ctx context.Context, businessID, id int64) error {
 // cleared that scope, so a new category stayed invisible for ten minutes.
 func (s *Service) ListCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error) {
 	return s.repo.ListCategories(ctx, businessID)
+}
+
+// registerCategoryPageSize caps one page of the Register's category picker.
+const registerCategoryPageSize = 200
+
+// ListCategoriesForRegister returns a page of the business's categories for
+// the POS Register: name and colour only.
+func (s *Service) ListCategoriesForRegister(ctx context.Context, businessID, page, pageSize int64) ([]domain.CategoryPick, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > registerCategoryPageSize {
+		pageSize = registerCategoryPageSize
+	}
+	return s.repo.ListCategoryPicks(ctx, businessID, int(pageSize), int((page-1)*pageSize))
 }
 
 // CreateExpenseCategory stores a new category, or returns the existing one when the
