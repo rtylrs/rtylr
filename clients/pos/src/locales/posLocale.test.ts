@@ -33,31 +33,14 @@ type Flat = Record<string, string>;
  * longer has any English fails the run, so the list can only shrink.
  */
 const PENDING: readonly string[] = [
-  "features/cash-drop/index.tsx",
-  "features/combos/index.tsx",
-  "features/customer-lookup/index.tsx",
-  "features/day-summary/index.tsx",
-  "features/discount/index.tsx",
-  "features/gift-cards/index.tsx",
   "features/inventory/index.tsx",
-  "features/kds/index.tsx",
   "features/menu-items/index.tsx",
-  "features/modifiers/index.tsx",
-  "features/offline-queue/index.tsx",
-  "features/orders/HeldOrders.tsx",
-  "features/orders/OrderViewSwitch.tsx",
-  "features/orders/index.tsx",
-  "features/override/index.tsx",
   "features/product-quick-edit/index.tsx",
-  "features/receipts/Receipt.tsx",
-  "features/receipts/ReceiptList.tsx",
-  "features/refund/index.tsx",
   "features/rennili/CounterTicketQr.tsx",
   "features/rennili/RenniliQrCode.tsx",
   "features/settings/HardwareHealthCheck.tsx",
   "features/settings/index.tsx",
   "features/staff/index.tsx",
-  "features/tables/index.tsx",
 ];
 
 /**
@@ -73,8 +56,9 @@ const ENGLISH_ON_PURPOSE: readonly string[] = [
 ];
 
 /** A regex that silently stops matching must not pass by finding nothing. */
-// 300 literal keys after part 1 (selling flow); parts 2 and 3 only add.
-const MINIMUM_KEYS = 250;
+// 300 literal keys after part 1 (selling flow), 600 after part 2 (orders and
+// after-sale); part 3 only adds.
+const MINIMUM_KEYS = 550;
 
 /** Words that are names, not copy, and stay as written in every language. */
 const NOT_COPY = new Set(["rtylr", "Rennili", "USD", "PIN", "GC", "XXXX"]);
@@ -168,14 +152,33 @@ function isTCall(node: ts.Node): node is ts.CallExpression {
 
 function literalKeys(source: ts.SourceFile): string[] {
   const keys: string[] = [];
+  const isLiteral = (
+    node: ts.Node | undefined,
+  ): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
+    !!node &&
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
   walk(source, (node) => {
-    if (!isTCall(node)) return;
-    const [first] = node.arguments;
+    // t("key") and i18n.t("key")
+    if (isTCall(node) && isLiteral(node.arguments[0])) {
+      keys.push(node.arguments[0].text);
+    }
+    // Keys carried to the screen instead of passed to t() directly:
+    // new TranslatableError("English", "key") and { errorKey: "key" }.
     if (
-      first &&
-      (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "TranslatableError" &&
+      isLiteral(node.arguments?.[1])
     ) {
-      keys.push(first.text);
+      keys.push(node.arguments[1].text);
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "errorKey" &&
+      isLiteral(node.initializer)
+    ) {
+      keys.push(node.initializer.text);
     }
   });
   return keys;
@@ -282,8 +285,9 @@ describe("POS translations", () => {
     // the source is the only place this can be checked.
     const physical =
       /\b(ml|mr|pl|pr|rounded-l|rounded-r|border-l|border-r|space-x|inset-x)-[0-9a-z]|\btext-(left|right)\b|\b(left|right)-[0-9]/;
-    const unmirroredArrow =
-      /←|→|&larr;|&rarr;|Chevron(Left|Right)|Arrow(Left|Right)/;
+    // Icon components and text arrows only: a keyboard key name such as
+    // 'ArrowRight' is not drawn on screen.
+    const unmirroredArrow = /←|→|&larr;|&rarr;|<(Chevron|Arrow)(Left|Right)\b/;
     const offenders: string[] = [];
     for (const file of files) {
       if (!file.endsWith(".tsx") || PENDING.includes(relative(file))) continue;
