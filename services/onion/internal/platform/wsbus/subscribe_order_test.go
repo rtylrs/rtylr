@@ -84,3 +84,37 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 		cancel()
 	}
 }
+
+// A hub whose loop is not running must refuse a connection rather than hold
+// it. After the websocket upgrade net/http no longer cancels the request
+// context when the client goes away, so without a bound ServeWS would wait on
+// the registration forever and keep the user's connection slot.
+func TestServeWSGivesUpWhenTheHubLoopIsNotRunning(t *testing.T) {
+	h := New(nil)
+	h.registerTimeout = 20 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeWS(w, r, 1)
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("websocket.Dial: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+
+	if _, _, err := conn.Read(ctx); websocket.CloseStatus(err) != websocket.StatusTryAgainLater {
+		t.Fatalf("read = %v, want the server to close with StatusTryAgainLater", err)
+	}
+	h.mu.RLock()
+	open := h.userCap[1]
+	h.mu.RUnlock()
+	if open != 0 {
+		t.Fatalf("open connections for user 1 = %d, want the slot released", open)
+	}
+}
