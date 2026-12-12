@@ -134,6 +134,10 @@ function isTCall(node: ts.Node): node is ts.CallExpression {
   );
 }
 
+// Property names that hold a translation key. Listed rather than matched by
+// suffix, so an unrelated literal such as `cacheKey` is not read as one.
+const KEY_PROPERTIES = new Set(["errorKey", "labelKey"]);
+
 function literalKeys(source: ts.SourceFile): string[] {
   const keys: string[] = [];
   const isLiteral = (
@@ -160,7 +164,7 @@ function literalKeys(source: ts.SourceFile): string[] {
     if (
       ts.isPropertyAssignment(node) &&
       ts.isIdentifier(node.name) &&
-      /^[a-z]+Key$/.test(node.name.text) &&
+      KEY_PROPERTIES.has(node.name.text) &&
       isLiteral(node.initializer)
     ) {
       keys.push(node.initializer.text);
