@@ -1046,7 +1046,8 @@
       "noDestination": "Sélectionnez un établissement de destination avant de transférer du stock.",
       "sameDestination": "L’établissement de destination doit être différent de l’établissement actuel.",
       "actionFailed": "Échec de l’opération"
-    }
+    },
+    "listSeparator": ", "
   },
   "staff": {
     "title": "Personnel",
