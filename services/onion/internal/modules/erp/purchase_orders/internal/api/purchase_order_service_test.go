@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -20,6 +21,7 @@ func TestPurchaseOrderMutationErrorMapsDomainFailures(t *testing.T) {
 		{name: "missing purchase order", err: domain.ErrPurchaseOrderNotFound, want: http.StatusNotFound},
 		{name: "missing reference", err: domain.ErrPurchaseOrderReferenceNotFound, want: http.StatusNotFound},
 		{name: "insufficient stock", err: stock.ErrInsufficientStock, want: http.StatusConflict},
+		{name: "warehouse not owned by the business", err: fmt.Errorf("%w: 9", stock.ErrWarehouseNotFound), want: http.StatusNotFound},
 	}
 
 	for _, tt := range tests {
