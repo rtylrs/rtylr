@@ -1030,7 +1030,8 @@
       "noDestination": "Select a destination location before transferring stock.",
       "sameDestination": "Destination location must be different from the current location.",
       "actionFailed": "Action failed"
-    }
+    },
+    "listSeparator": ", "
   },
   "staff": {
     "title": "Staff",
