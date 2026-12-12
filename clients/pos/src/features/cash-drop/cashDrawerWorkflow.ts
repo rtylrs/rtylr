@@ -159,17 +159,24 @@ export async function processCashDrawerAction({
   let resolvedSessionId: number | null = positiveSessionId(
     context.activeSessionId,
   );
+  // One id and timestamp per entry: the online attempt and any queued retry
+  // carry the same ones, so a request that landed before timing out is not
+  // recorded a second time when the queue replays it.
+  const clientEntryId = crypto.randomUUID();
+  const occurredAt = new Date().toISOString();
+  const buildPayload = (sessionId: number): CashMovementPayload => ({
+    branch_id: branchId,
+    terminal_id: context.terminalId ?? null,
+    session_id: sessionId,
+    employee_id: employeeId,
+    amount: prepared.amount,
+    reason: prepared.reason || null,
+    client_entry_id: clientEntryId,
+    occurred_at: occurredAt,
+  });
   try {
     resolvedSessionId = await context.resolveSessionId();
-    const payload: CashMovementPayload = {
-      branch_id: branchId,
-      terminal_id: context.terminalId ?? null,
-      session_id: resolvedSessionId,
-      employee_id: employeeId,
-      amount: prepared.amount,
-      reason: prepared.reason || null,
-    };
-    await syncMovement(action, payload);
+    await syncMovement(action, buildPayload(resolvedSessionId));
   } catch (error) {
     // A missing session is a permanent local condition, not an offline signal.
     if (
@@ -183,15 +190,7 @@ export async function processCashDrawerAction({
     if (resolvedSessionId === null) {
       throw new NoOpenRegisterSessionError();
     }
-    const payload: CashMovementPayload = {
-      branch_id: branchId,
-      terminal_id: context.terminalId ?? null,
-      session_id: resolvedSessionId,
-      employee_id: employeeId,
-      amount: prepared.amount,
-      reason: prepared.reason || null,
-    };
-    enqueueMovement({ action, payload });
+    enqueueMovement({ action, payload: buildPayload(resolvedSessionId) });
     queued = true;
   }
 

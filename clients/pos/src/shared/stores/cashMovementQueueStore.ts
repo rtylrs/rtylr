@@ -31,6 +31,10 @@ export interface CashMovementPayload {
   employee_id: number;
   amount: number;
   reason?: string | null;
+  /** Generated once per entry, so a retry of the same entry is never recorded twice. */
+  client_entry_id?: string | null;
+  /** When the cashier made the entry, kept for entries sent later from the queue. */
+  occurred_at?: string | null;
 }
 
 export interface QueuedCashMovement {
