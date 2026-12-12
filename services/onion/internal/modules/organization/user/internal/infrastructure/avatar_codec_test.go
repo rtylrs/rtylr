@@ -35,6 +35,18 @@ func TestEncodeAvatarKeepsTheStoredForm(t *testing.T) {
 	}
 }
 
+// Storage never holds fields that do not belong to the avatar's kind, even
+// when the repository is called directly with a stray one.
+func TestEncodeAvatarStoresOnlyTheKindsFields(t *testing.T) {
+	got, err := encodeAvatar(domain.Avatar{Kind: "initials", Color: avatarColor(4), URL: "https://x", Emoji: "😀"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != `{"kind":"initials","color":4}` {
+		t.Fatalf("stored %s", got)
+	}
+}
+
 func TestDecodeAvatarReadsNothingFromAnEmptyOrCorruptValue(t *testing.T) {
 	if decodeAvatar("") != nil {
 		t.Fatal("empty decoded to an avatar")
