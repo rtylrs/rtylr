@@ -67,6 +67,13 @@ pub struct CashPayload {
     pub employee_id: i64,
     pub amount: f64,
     pub reason: String,
+    /// Generated once per entry so a replay is never recorded twice. Entries
+    /// queued before it existed have none and use the legacy endpoints.
+    #[serde(default)]
+    pub client_entry_id: Option<String>,
+    /// RFC 3339 time the cashier made the entry.
+    #[serde(default)]
+    pub occurred_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
