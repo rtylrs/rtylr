@@ -64,7 +64,10 @@ func newEmailHarness(t *testing.T) *emailHarness {
 		return map[int64]string{prefStranger: "Rana Haddad"}, nil
 	})
 	h.svc.SetMail(h.mail, func(_ context.Context, businessID, userID int64) (application.Recipient, bool, error) {
-		if !h.known {
+		// SendDueEmails reads due rows for every business. Only this test's
+		// business has a recipient, so rows other tests left due are never
+		// mailed and counted here.
+		if !h.known || businessID != h.biz {
 			return application.Recipient{}, false, nil
 		}
 		return application.Recipient{Email: h.addr, Business: "Cedar Bakery"}, true, nil

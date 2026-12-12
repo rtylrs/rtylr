@@ -27,12 +27,15 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			response, err := NewProjectAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).CreateProject(ctx, nil)
 			return response, err
 		}},
+		// Project 7301 and tasks 7302 and 7303 are the Flow rows in
+		// 70_direct_authorization.sql. An id with no row is refused, so a
+		// missing fixture looks exactly like a denied permission.
 		{Name: "flow projects edit", App: authorization.AppFlow, Permission: "flow:projects:edit", Call: func(ctx context.Context) (any, error) {
-			response, err := NewProjectAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).UpdateProject(ctx, &flowprojectv1.UpdateProjectRequest{Id: 1})
+			response, err := NewProjectAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).UpdateProject(ctx, &flowprojectv1.UpdateProjectRequest{Id: 7301})
 			return response, err
 		}},
 		{Name: "flow projects assign", App: authorization.AppFlow, Permission: "flow:projects:assign", Call: func(ctx context.Context) (any, error) {
-			response, err := NewProjectAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).AddProjectMember(ctx, &flowprojectv1.AddProjectMemberRequest{ProjectId: testutil.Int64Ptr(1), UserId: testutil.Int64Ptr(assignedUserID)})
+			response, err := NewProjectAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).AddProjectMember(ctx, &flowprojectv1.AddProjectMemberRequest{ProjectId: testutil.Int64Ptr(7301), UserId: testutil.Int64Ptr(assignedUserID)})
 			return response, err
 		}},
 		{Name: "flow tasks view", App: authorization.AppFlow, Permission: "flow:tasks:view", Call: func(ctx context.Context) (any, error) {
@@ -44,11 +47,11 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			return response, err
 		}},
 		{Name: "flow tasks edit", App: authorization.AppFlow, Permission: "flow:tasks:edit", Call: func(ctx context.Context) (any, error) {
-			response, err := NewTaskAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).UpdateTask(ctx, &flowtaskv1.UpdateTaskRequest{Id: 1, Body: &flowtaskv1.UpdateTaskBody{Title: "Direct Authorization Task"}})
+			response, err := NewTaskAPI(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).UpdateTask(ctx, &flowtaskv1.UpdateTaskRequest{Id: 7302, Body: &flowtaskv1.UpdateTaskBody{Title: "Direct Authorization Task"}})
 			return response, err
 		}},
 		{Name: "flow tasks edit field values", App: authorization.AppFlow, Permission: "flow:tasks:edit", Call: func(ctx context.Context) (any, error) {
-			response, err := NewTaskAPIV2(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).SetTaskFieldValues(ctx, &flowtaskv2.SetTaskFieldValuesRequest{TaskId: testutil.Int64Ptr(1), Values: []*flowtaskv2.TaskFieldValueInput{}})
+			response, err := NewTaskAPIV2(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).SetTaskFieldValues(ctx, &flowtaskv2.SetTaskFieldValuesRequest{TaskId: testutil.Int64Ptr(7302), Values: []*flowtaskv2.TaskFieldValueInput{}})
 			return response, err
 		}},
 		{Name: "flow tasks assign", App: authorization.AppFlow, Permission: "flow:tasks:assign", Extra: []string{"flow:tasks:create"}, Call: func(ctx context.Context) (any, error) {
@@ -70,7 +73,7 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			return response, err
 		}},
 		{Name: "flow tasks set parent", App: authorization.AppFlow, Permission: "flow:tasks:edit", Call: func(ctx context.Context) (any, error) {
-			response, err := NewTaskAPIV2(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).SetTaskParent(ctx, &flowtaskv2.SetTaskParentRequest{Id: 1, Body: &flowtaskv2.SetTaskParentBody{}})
+			response, err := NewTaskAPIV2(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).SetTaskParent(ctx, &flowtaskv2.SetTaskParentRequest{Id: 7302, Body: &flowtaskv2.SetTaskParentBody{}})
 			return response, err
 		}},
 		{Name: "flow epic rollups view", App: authorization.AppFlow, Permission: "flow:tasks:view", Call: func(ctx context.Context) (any, error) {
@@ -78,7 +81,7 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			return response, err
 		}},
 		{Name: "flow cycle task move", App: authorization.AppFlow, Permission: "flow:tasks:edit", Call: func(ctx context.Context) (any, error) {
-			taskID := int64(1)
+			taskID := int64(7302)
 			response, err := NewCycleAPIV2(application.NewService(ctx, testsupport.NewRepository(testutil.DirectAuthorizationDB(ctx)))).MoveCycleTask(ctx, &flowcyclev2.MoveCycleTaskRequest{TaskId: &taskID})
 			return response, err
 		}},
