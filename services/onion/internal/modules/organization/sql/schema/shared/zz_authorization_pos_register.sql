@@ -5,8 +5,9 @@
 --
 -- Granted to every seeded POS role that sells at the till, and backfilled onto
 -- custom POS roles that could already record a cash movement, so no one who
--- can record cash today loses that on deploy. Every statement is idempotent:
--- migrate.sh runs this file on every deploy.
+-- can record cash today loses that on deploy. migrate.sh records the file and
+-- runs it once per database; every statement is still idempotent, so a rerun
+-- by hand changes nothing.
 INSERT INTO authorization_permission_catalog
     (permission_key, app_id, action, is_sensitive, is_high_risk)
 VALUES
