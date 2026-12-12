@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -17,8 +18,10 @@ func TestAssistantMemoriesScopesFactsAndLoadsPreferences(t *testing.T) {
 	if host := os.Getenv("DB_HOST"); host != "" && host != "localhost" && host != "127.0.0.1" {
 		t.Fatal("memory fixtures require a local test database")
 	}
-	if name := os.Getenv("DB_NAME"); name != "" && name != "onion_test" {
-		t.Fatal("memory fixtures require onion_test")
+	// Each session or worktree runs its own onion_test_* database; any of them
+	// is a test database, anything else is not.
+	if name := os.Getenv("DB_NAME"); name != "" && !strings.HasPrefix(name, "onion_test") {
+		t.Fatal("memory fixtures require an onion_test database")
 	}
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
