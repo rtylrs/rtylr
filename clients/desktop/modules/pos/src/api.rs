@@ -10,6 +10,7 @@ use crate::model::Cart;
 use crate::queue::{CashAction, CashPayload, Replayer};
 use rtylr_api::contracts::pos::cash::v1::{
     CashAdjustRequest, CashDropRequest, CashPickupRequest, CashServiceClient,
+    CreateRegisterEntryRequest,
 };
 use rtylr_api::contracts::pos::orders::v1::{CreateOrderItemInput, CreateOrderRequest};
 use rtylr_api::contracts::pos::session::v1::SessionServiceClient;
@@ -375,8 +376,44 @@ impl Replayer for LiveReplayer {
     }
 }
 
+/// The Register entry type each cash action is stored as.
+pub fn register_entry_type(action: CashAction) -> &'static str {
+    match action {
+        CashAction::Drop => "drop",
+        CashAction::PaidOut => "cash_out",
+        CashAction::PaidIn => "cash_in",
+    }
+}
+
+pub fn register_entry_request(
+    action: CashAction,
+    p: &CashPayload,
+    client_entry_id: &str,
+) -> CreateRegisterEntryRequest {
+    CreateRegisterEntryRequest {
+        amount: p.amount,
+        branch_id: Int64(p.branch_id),
+        client_entry_id: client_entry_id.to_string(),
+        currency: None,
+        description: None,
+        occurred_at: p.occurred_at.clone(),
+        payment_method: None,
+        reason: (!p.reason.trim().is_empty()).then(|| p.reason.clone()),
+        receipt_name: None,
+        reference_number: None,
+        session_id: Int64(p.session_id),
+        terminal_id: (p.terminal_id > 0).then_some(Int64(p.terminal_id)),
+        r#type: register_entry_type(action).to_string(),
+    }
+}
+
 pub fn cash(client: &Client, action: CashAction, p: &CashPayload) -> Result<(), ApiError> {
     let c = CashServiceClient(client);
+    if let Some(id) = p.client_entry_id.as_deref() {
+        return c
+            .create_register_entry(&register_entry_request(action, p, id))
+            .map(|_| ());
+    }
     let (branch_id, terminal_id, session_id, employee_id) = (
         Int64(p.branch_id),
         Int64(p.terminal_id),
@@ -499,5 +536,45 @@ mod tests {
         assert_eq!(body["items"][0]["modifier_ids"][0], 3);
         assert_eq!(body["items"][0]["menu_item_id"], 5);
         assert_eq!(body["order_id"], 77);
+    }
+
+    fn sample_cash(client_entry_id: Option<&str>) -> crate::queue::CashPayload {
+        crate::queue::CashPayload {
+            branch_id: 4,
+            terminal_id: 0,
+            session_id: 10,
+            employee_id: 1,
+            amount: 7.5,
+            reason: "Ice".into(),
+            client_entry_id: client_entry_id.map(str::to_string),
+            occurred_at: Some("2026-12-12T08:00:00Z".into()),
+        }
+    }
+
+    #[test]
+    fn paid_out_and_paid_in_become_cash_out_and_cash_in() {
+        use crate::queue::CashAction;
+        assert_eq!(super::register_entry_type(CashAction::PaidOut), "cash_out");
+        assert_eq!(super::register_entry_type(CashAction::PaidIn), "cash_in");
+        assert_eq!(super::register_entry_type(CashAction::Drop), "drop");
+    }
+
+    #[test]
+    fn register_entry_request_keeps_the_entry_id_and_time() {
+        let p = sample_cash(Some("entry-0001"));
+        let req =
+            super::register_entry_request(crate::queue::CashAction::PaidOut, &p, "entry-0001");
+        assert_eq!(req.client_entry_id, "entry-0001");
+        assert_eq!(req.r#type, "cash_out");
+        assert_eq!(req.occurred_at.as_deref(), Some("2026-12-12T08:00:00Z"));
+        assert!(req.terminal_id.is_none(), "terminal 0 means none");
+        assert_eq!(req.reason.as_deref(), Some("Ice"));
+    }
+
+    #[test]
+    fn queue_files_written_before_entry_ids_still_load() {
+        let old = r#"{"branch_id":4,"terminal_id":2,"session_id":10,"employee_id":1,"amount":5.0,"reason":"Milk"}"#;
+        let p: crate::queue::CashPayload = serde_json::from_str(old).expect("old payload loads");
+        assert!(p.client_entry_id.is_none());
     }
 }

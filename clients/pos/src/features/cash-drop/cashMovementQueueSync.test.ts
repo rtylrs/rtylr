@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
-import { retryCashMovement, syncAllCashMovements, syncPendingCashMovements } from './cashMovementQueueSync';
+import {
+  buildRegisterEntryRequest,
+  retryCashMovement,
+  syncAllCashMovements,
+  syncPendingCashMovements,
+} from './cashMovementQueueSync';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
 const { getState, setState } = useCashMovementQueueStore;
@@ -59,5 +64,29 @@ describe('cashMovementQueueSync', () => {
 
     expect(synced).toBe(true);
     expect(getState().queue).toEqual([]);
+  });
+
+  it('stores paid out as cash_out and paid in as cash_in', () => {
+    const payload = {
+      branch_id: 4,
+      terminal_id: null,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      reason: 'Milk',
+      client_entry_id: 'entry-0001',
+      occurred_at: '2026-12-12T08:00:00.000Z',
+    };
+    expect(buildRegisterEntryRequest('paid_out', payload)).toEqual({
+      clientEntryId: 'entry-0001',
+      type: 'cash_out',
+      branchId: '4',
+      sessionId: '10',
+      amount: 5,
+      reason: 'Milk',
+      occurredAt: '2026-12-12T08:00:00.000Z',
+    });
+    expect(buildRegisterEntryRequest('paid_in', payload).type).toBe('cash_in');
+    expect(buildRegisterEntryRequest('drop', payload).type).toBe('drop');
   });
 });
