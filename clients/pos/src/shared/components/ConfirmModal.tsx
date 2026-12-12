@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -18,14 +19,15 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   open,
   title,
   message,
-  confirmText = 'Confirm',
-  cancelText = 'Cancel',
+  confirmText,
+  cancelText,
   danger,
   pending = false,
   onConfirm,
   onCancel,
   children,
 }) => {
+  const { t } = useTranslation();
   if (!open) return null;
   return (
     <div
@@ -45,7 +47,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={onCancel}
             disabled={pending}
           >
-            {cancelText}
+            {cancelText ?? t('common.cancel')}
           </button>
           <button
             className={`h-12 rounded-lg font-semibold transition disabled:opacity-50 ${
@@ -57,7 +59,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
             disabled={pending}
             aria-busy={pending || undefined}
           >
-            {confirmText}
+            {confirmText ?? t('common.confirm')}
           </button>
         </div>
       </div>
