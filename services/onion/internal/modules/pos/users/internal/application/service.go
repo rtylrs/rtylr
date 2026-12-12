@@ -50,6 +50,7 @@ type Service struct {
 type repository interface {
 	ListByOwner(context.Context, int64) ([]domain.POSUser, error)
 	ListByLocation(context.Context, int64, int64) ([]domain.POSUser, error)
+	ListStaffPicks(ctx context.Context, businessID, locationID int64, limit, offset int) ([]domain.StaffPick, bool, error)
 	Create(context.Context, int64, int64, domain.CreatePOSUserInput, string) (int64, error)
 	Update(context.Context, int64, int64, domain.UpdatePOSUserInput) error
 	UpdatePINHash(context.Context, int64, int64, string) error
@@ -534,4 +535,19 @@ func (s *Service) VerifyPIN(ctx context.Context, businessID, locationID, userID 
 			MaxDiscountPct:   user.MaxDiscountPct,
 		},
 	}, nil
+}
+
+// registerStaffPageSize caps one page of the Register's staff picker.
+const registerStaffPageSize = 200
+
+// ListStaffForRegister returns a page of the active staff at a location for
+// the POS Register: names and ids only.
+func (s *Service) ListStaffForRegister(ctx context.Context, businessID, locationID, page, pageSize int64) ([]domain.StaffPick, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > registerStaffPageSize {
+		pageSize = registerStaffPageSize
+	}
+	return s.repo.ListStaffPicks(ctx, businessID, locationID, int(pageSize), int((page-1)*pageSize))
 }
