@@ -32,6 +32,8 @@ interface CashMovementContext {
   branchId: number | null;
   terminalId?: number | null;
   employeeId: number | null;
+  /** The signed-in employee's PIN token, when the server issued one. */
+  operatorToken?: string | null;
   /** Already-known active register session id so offline queues keep the exact session. */
   activeSessionId?: number | null;
   resolveSessionId: () => Promise<number>;
@@ -173,6 +175,7 @@ export async function processCashDrawerAction({
     reason: prepared.reason || null,
     client_entry_id: clientEntryId,
     occurred_at: occurredAt,
+    operator_token: context.operatorToken ?? null,
   });
   try {
     resolvedSessionId = await context.resolveSessionId();
