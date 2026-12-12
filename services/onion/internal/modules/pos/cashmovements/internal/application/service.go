@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,10 +18,11 @@ const (
 
 type Service struct {
 	repo repository
+	now  func() time.Time
 }
 
 func NewService(_ context.Context, repo repository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, now: time.Now}
 }
 
 func invalidatePosCashMovementsScope(ctx context.Context, businessID int64) {
@@ -28,7 +30,7 @@ func invalidatePosCashMovementsScope(ctx context.Context, businessID int64) {
 }
 
 func (s *Service) ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error) {
-	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v2", sessionID))
+	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v3", sessionID))
 	return cacher.Of[[]domain.CashMovement]().GetOrComputeSingle(ctx, key,
 		func(ctx context.Context) ([]domain.CashMovement, error) {
 			return s.repo.ListBySession(ctx, businessID, sessionID)
@@ -37,32 +39,76 @@ func (s *Service) ListBySession(ctx context.Context, businessID, sessionID int64
 	)
 }
 
+// CreateEntry records a Register entry. When the client entry id was already
+// recorded for this business, the existing entry is returned with duplicate
+// set and nothing new is written.
+func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMovementInput) (domain.CashMovement, bool, error) {
+	if input.PaymentMethod == "" {
+		input.PaymentMethod = domain.PaymentMethodCash
+	}
+	if input.ReviewStatus == "" {
+		input.ReviewStatus = domain.ReviewPending
+	}
+	currency, err := domain.NormalizeCurrency(input.Currency)
+	if err != nil {
+		return domain.CashMovement{}, false, fmt.Errorf("%w: %v", domain.ErrInvalidEntry, err)
+	}
+	input.Currency = currency
+	if err := domain.ValidateCreateCashMovementInput(input, s.now()); err != nil {
+		return domain.CashMovement{}, false, fmt.Errorf("%w: %v", domain.ErrInvalidEntry, err)
+	}
+
+	id, err := s.repo.Create(ctx, input)
+	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
+	if err != nil && !duplicate {
+		return domain.CashMovement{}, false, err
+	}
+	if duplicate {
+		entry, findErr := s.repo.GetByClientEntryID(ctx, input.BusinessID, *input.ClientEntryID)
+		if findErr != nil {
+			return domain.CashMovement{}, false, findErr
+		}
+		return entry, true, nil
+	}
+	invalidatePosCashMovementsScope(ctx, input.BusinessID)
+	entry, err := s.repo.Get(ctx, input.BusinessID, id)
+	if err != nil {
+		return domain.CashMovement{}, false, err
+	}
+	return entry, false, nil
+}
+
+// create backs the legacy drop, pickup and adjust endpoints, which carry no
+// client entry id and predate review.
 func (s *Service) create(ctx context.Context, input domain.CreateCashMovementInput, kind string) (int64, error) {
 	input.Type = kind
-	if err := domain.ValidateCreateCashMovementInput(input); err != nil {
-		return 0, err
-	}
-	id, err := s.repo.Create(ctx, input)
+	input.ClientEntryID = nil
+	input.ReviewStatus = domain.ReviewNone
+	entry, _, err := s.CreateEntry(ctx, input)
 	if err != nil {
 		return 0, err
 	}
-	invalidatePosCashMovementsScope(ctx, input.BusinessID)
-	return id, nil
+	return entry.ID, nil
 }
 
 func (s *Service) CashDrop(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	return s.create(ctx, input, "drop")
+	return s.create(ctx, input, domain.TypeDrop)
 }
 
+// CashPickup records a paid out. Every client that ever called it did so from
+// the paid-out button, so it is stored as cash_out.
 func (s *Service) CashPickup(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	return s.create(ctx, input, "pickup")
+	return s.create(ctx, input, domain.TypeCashOut)
 }
 
+// CashAdjust records a paid in, stored as cash_in for the same reason.
 func (s *Service) CashAdjust(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	return s.create(ctx, input, "adjustment")
+	return s.create(ctx, input, domain.TypeCashIn)
 }
 
 type repository interface {
 	Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error)
+	Get(ctx context.Context, businessID, id int64) (domain.CashMovement, error)
+	GetByClientEntryID(ctx context.Context, businessID int64, clientEntryID string) (domain.CashMovement, error)
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)
 }

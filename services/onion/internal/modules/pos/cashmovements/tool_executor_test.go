@@ -104,7 +104,7 @@ func TestCashMovementToolPayload(t *testing.T) {
 		SessionID:  33,
 		EmployeeID: 7,
 		Type:       "drop",
-		Amount:     120.5,
+		Amount:     12050,
 		Reason:     &reason,
 		ApprovedBy: &approvedBy,
 		CreatedAt:  createdAt,

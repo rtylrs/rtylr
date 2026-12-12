@@ -13,6 +13,11 @@ interface CashService {
   @route("/movements")
   listCashMovements(...ListCashMovementsRequest): ListCashMovementsResponse;
 
+  /** Records a Register entry. Retrying with the same client_entry_id never records it twice. */
+  @post
+  @route("/entries")
+  createRegisterEntry(...CreateRegisterEntryRequest): CreateRegisterEntryResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")
