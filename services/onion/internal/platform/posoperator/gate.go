@@ -11,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/tenant"
 )
 
 // RegisterPermission is "Use the Register": recording any Register entry and
@@ -135,4 +136,24 @@ func (g *Gate) employeeAuthUser(ctx context.Context, businessID, userID int64) (
 // location: a permission scoped to another location does not count here.
 func CanUseRegisterAt(user *authPkg.AuthUser, locationID int64) bool {
 	return authPkg.HasScopedAppPermission(user, authorization.AppPOS, RegisterPermission, "pos_location", strconv.FormatInt(locationID, 10))
+}
+
+// AuthorizeRead checks a Register read: the caller's business, then Use the
+// Register at locationID for the PIN employee whose token the request sent in
+// Header, or for the device account when it sent none. It returns the
+// business every query of the read must be scoped to.
+func (g *Gate) AuthorizeRead(ctx context.Context, locationID int64) (int64, Actor, error) {
+	device := authPkg.DeviceCtx(ctx).User
+	if device == nil || locationID <= 0 {
+		return 0, Actor{}, onekiterrors.PermissionDenied()
+	}
+	businessID, err := tenant.ResolveBusinessID(ctx, device.BusinessID, device.UserID)
+	if err != nil {
+		return 0, Actor{}, onekiterrors.PermissionDenied()
+	}
+	actor, err := g.Authorize(ctx, device, businessID, locationID, TokenFrom(ctx), time.Time{})
+	if err != nil {
+		return 0, Actor{}, err
+	}
+	return businessID, actor, nil
 }
