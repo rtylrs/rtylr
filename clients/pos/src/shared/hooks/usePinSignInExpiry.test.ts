@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({ verifyPOSUserPIN: vi.fn() }),
 }));
 
 import { useEmployeeSessionStore, type Employee } from '../stores/employeeSessionStore';
+import { useTerminalContextStore } from '../stores/terminalContextStore';
 import { usePinSignInExpiry } from './usePinSignInExpiry';
 
 const signedIn = (operatorTokenExpiresAt: string | null): Employee => ({
@@ -20,6 +21,7 @@ const signedIn = (operatorTokenExpiresAt: string | null): Employee => ({
 });
 
 beforeEach(() => {
+  useTerminalContextStore.setState({ locationId: 3 });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-12T08:00:00Z'));
 });
@@ -54,5 +56,18 @@ describe('usePinSignInExpiry', () => {
 
     vi.advanceTimersByTime(48 * 60 * 60 * 1000);
     expect(useEmployeeSessionStore.getState().isActive).toBe(true);
+  });
+
+  it('signs out when the till is moved to another location', () => {
+    useEmployeeSessionStore.setState({ employee: signedIn('2026-12-12T20:00:00Z'), isActive: true });
+    renderHook(() => usePinSignInExpiry());
+    expect(useEmployeeSessionStore.getState().isActive).toBe(true);
+
+    act(() => useTerminalContextStore.setState({ locationId: null }));
+    expect(useEmployeeSessionStore.getState().isActive).toBe(true);
+
+    act(() => useTerminalContextStore.setState({ locationId: 9 }));
+    expect(useEmployeeSessionStore.getState().isActive).toBe(false);
+    expect(useEmployeeSessionStore.getState().employee).toBeNull();
   });
 });
