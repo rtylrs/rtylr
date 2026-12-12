@@ -19,6 +19,7 @@ import (
 const notificationsTTL = 30 * time.Second
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	Create(ctx context.Context, notification domain.Notification) error
 	List(ctx context.Context, businessID, userID int64) ([]domain.Notification, error)
 	MarkRead(ctx context.Context, businessID, userID, notificationID int64) error

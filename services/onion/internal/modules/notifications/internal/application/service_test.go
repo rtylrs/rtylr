@@ -27,6 +27,8 @@ func (m *mockRepo) Create(_ context.Context, notification domain.Notification) e
 	return m.createErr
 }
 
+func (m *mockRepo) EraseUserData(context.Context, int64) error { return nil }
+
 func (m *mockRepo) List(_ context.Context, _, _ int64) ([]domain.Notification, error) {
 	return m.list, nil
 }
