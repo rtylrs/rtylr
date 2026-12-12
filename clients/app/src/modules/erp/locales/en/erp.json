@@ -249,7 +249,12 @@
       "updateFailed": "Failed to update receipt status"
     },
     "decrease": "Decrease received quantity for {{name}}",
-    "increase": "Increase received quantity for {{name}}"
+    "increase": "Increase received quantity for {{name}}",
+    "warehouse": {
+      "label": "Receive into",
+      "placeholder": "Choose a warehouse",
+      "required": "Choose the warehouse this delivery goes into"
+    }
   },
   "reorder": {
     "empty": {
