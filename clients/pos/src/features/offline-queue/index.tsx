@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -6,8 +7,12 @@ import EmptyState from '../../shared/components/EmptyState';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
+import type { QueuedCashMovementAction } from '../../shared/stores/cashMovementQueueStore';
+
+type QueueStatus = 'pending' | 'syncing' | 'failed';
 
 const OfflineQueueScreen: React.FC = () => {
+  const { t } = useTranslation();
   const {
     queue,
     sessionCloseQueue,
@@ -21,6 +26,28 @@ const OfflineQueueScreen: React.FC = () => {
     clear,
   } = useOfflineQueue();
 
+  const statusLabel = (status: QueueStatus): string => {
+    switch (status) {
+      case 'pending':
+        return t('offlineQueue.status.pending');
+      case 'syncing':
+        return t('offlineQueue.status.syncing');
+      case 'failed':
+        return t('offlineQueue.status.failed');
+    }
+  };
+
+  const cashActionLabel = (action: QueuedCashMovementAction): string => {
+    switch (action) {
+      case 'drop':
+        return t('offlineQueue.cashAction.drop');
+      case 'paid_out':
+        return t('offlineQueue.cashAction.paidOut');
+      case 'paid_in':
+        return t('offlineQueue.cashAction.paidIn');
+    }
+  };
+
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [flushing, setFlushing] = useState(false);
 
@@ -31,13 +58,15 @@ const OfflineQueueScreen: React.FC = () => {
       const result = await flush();
       const failed = result.failed;
       if (failed > 0) {
-        toast.warning(`Sync attempted: ${result.synced} sent, ${failed} failed. Check the entries below.`);
+        toast.warning(t('offlineQueue.syncPartial', { synced: result.synced, failed }));
       } else {
-        toast.success('Queue synced');
+        toast.success(t('offlineQueue.synced'));
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? `Sync failed: ${error.message}` : 'Sync failed. Try again.',
+        error instanceof Error
+          ? t('offlineQueue.syncFailedWith', { message: error.message })
+          : t('offlineQueue.syncFailed'),
       );
     } finally {
       setFlushing(false);
@@ -47,19 +76,19 @@ const OfflineQueueScreen: React.FC = () => {
   const retryWithFeedback = async (id: string, retryFn: (id: string) => Promise<boolean>) => {
     try {
       if (await retryFn(id)) {
-        toast.success('Entry synced');
+        toast.success(t('offlineQueue.entrySynced'));
       } else {
-        toast.error('Retry failed — the entry stays queued');
+        toast.error(t('offlineQueue.retryFailed'));
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Retry failed — the entry stays queued');
+      toast.error(error instanceof Error ? error.message : t('offlineQueue.retryFailed'));
     }
   };
 
   return (
     <ScreenLayout
-      title="Offline Queue"
-      subtitle={online ? 'Online' : 'Offline'}
+      title={t('offlineQueue.title')}
+      subtitle={online ? t('offlineQueue.online') : t('shared.offlineBadge.offline')}
       actions={
         <div className="flex gap-2">
           <button
@@ -67,14 +96,14 @@ const OfflineQueueScreen: React.FC = () => {
             disabled={!online || totalQueued === 0}
             className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-50"
           >
-            Sync All
+            {t('offlineQueue.syncAll')}
           </button>
           <button
             onClick={() => setConfirmingClear(true)}
             disabled={totalQueued === 0}
             className="h-10 px-4 rounded-lg bg-destructive text-white font-semibold text-sm disabled:opacity-50"
           >
-            Clear
+            {t('offlineQueue.clear')}
           </button>
         </div>
       }
@@ -83,8 +112,8 @@ const OfflineQueueScreen: React.FC = () => {
         {totalQueued === 0 ? (
           <EmptyState
             icon={WifiOff}
-            title="Nothing queued"
-            message="Offline orders, session closes, and cash movements will appear here."
+            title={t('offlineQueue.emptyTitle')}
+            message={t('offlineQueue.emptyMessage')}
           />
         ) : (
           <ul className="space-y-2">
@@ -95,11 +124,14 @@ const OfflineQueueScreen: React.FC = () => {
               >
                 <div>
                   <div className="text-sm font-semibold text-pos-text">
-                    Order · {(q.order.items ?? []).length} item
-                    {(q.order.items ?? []).length === 1 ? '' : 's'}
+                    {t('offlineQueue.orderEntry', { count: (q.order.items ?? []).length })}
                   </div>
                   <div className="text-xs text-pos-muted">
-                    Queued {formatDate(q.queuedAt)} · Retries {q.retries} · {q.status}
+                    {t('offlineQueue.entryMeta', {
+                      date: formatDate(q.queuedAt),
+                      retries: q.retries,
+                      status: statusLabel(q.status),
+                    })}
                   </div>
                   {q.lastError && (
                     <div className="text-xs text-destructive mt-1">{q.lastError}</div>
@@ -119,7 +151,7 @@ const OfflineQueueScreen: React.FC = () => {
                     disabled={!online}
                     className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                   >
-                    Retry
+                    {t('offlineQueue.retry')}
                   </button>
                 </div>
               </li>
@@ -130,9 +162,13 @@ const OfflineQueueScreen: React.FC = () => {
                 className="p-4 rounded-xl bg-pos-card border border-pos-border flex items-center justify-between"
               >
                 <div>
-                  <div className="text-sm font-semibold text-pos-text">Session close</div>
+                  <div className="text-sm font-semibold text-pos-text">{t('offlineQueue.sessionCloseEntry')}</div>
                   <div className="text-xs text-pos-muted">
-                    Queued {formatDate(q.queuedAt)} · Retries {q.retries} · {q.status}
+                    {t('offlineQueue.entryMeta', {
+                      date: formatDate(q.queuedAt),
+                      retries: q.retries,
+                      status: statusLabel(q.status),
+                    })}
                   </div>
                   {q.lastError && (
                     <div className="text-xs text-destructive mt-1">{q.lastError}</div>
@@ -140,14 +176,16 @@ const OfflineQueueScreen: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-sm font-bold text-pos-text">
-                    Variance {formatCurrency(Number(q.payload.variance ?? 0))}
+                    {t('offlineQueue.variance', {
+                      amount: formatCurrency(Number(q.payload.variance ?? 0)),
+                    })}
                   </div>
                   <button
                     onClick={() => void retryWithFeedback(q.id, retrySessionClose)}
                     disabled={!online}
                     className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                   >
-                    Retry
+                    {t('offlineQueue.retry')}
                   </button>
                 </div>
               </li>
@@ -159,10 +197,14 @@ const OfflineQueueScreen: React.FC = () => {
               >
                 <div>
                   <div className="text-sm font-semibold text-pos-text">
-                    Cash movement · {q.action.replace('_', ' ')}
+                    {t('offlineQueue.cashMovementEntry', { action: cashActionLabel(q.action) })}
                   </div>
                   <div className="text-xs text-pos-muted">
-                    Queued {formatDate(q.queuedAt)} · Retries {q.retries} · {q.status}
+                    {t('offlineQueue.entryMeta', {
+                      date: formatDate(q.queuedAt),
+                      retries: q.retries,
+                      status: statusLabel(q.status),
+                    })}
                   </div>
                   {q.payload.reason && (
                     <div className="text-xs text-pos-muted mt-1">{q.payload.reason}</div>
@@ -180,7 +222,7 @@ const OfflineQueueScreen: React.FC = () => {
                     disabled={!online}
                     className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                   >
-                    Retry
+                    {t('offlineQueue.retry')}
                   </button>
                 </div>
               </li>
@@ -191,10 +233,10 @@ const OfflineQueueScreen: React.FC = () => {
 
       <ConfirmModal
         open={confirmingClear}
-        title="Clear the offline queue?"
-        message="Unsynced orders, session closes, and cash movements will be permanently discarded."
+        title={t('offlineQueue.confirmTitle')}
+        message={t('offlineQueue.confirmMessage')}
         danger
-        confirmText="Discard"
+        confirmText={t('offlineQueue.discard')}
         onConfirm={() => {
           clear();
           setConfirmingClear(false);
