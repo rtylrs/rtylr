@@ -128,7 +128,7 @@ func (r *Repository) Update(ctx context.Context, businessID, id int64, input dom
 	}
 	defer tx.Rollback()
 
-	locationID, err := stock.DefaultLocationID(ctx, tx, businessID)
+	locationID, err := stock.SettingsDefaultLocationID(ctx, tx, businessID)
 	if err != nil {
 		return err
 	}
