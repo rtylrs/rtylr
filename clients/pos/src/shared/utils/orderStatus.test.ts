@@ -7,30 +7,41 @@ import {
   isVoidable,
   orderStatusColor,
 } from './orderStatus';
+import type { OrderStatus } from '../types/pos';
+import i18n, { switchLanguage } from '../../test/i18n';
+
+const STATUSES: readonly OrderStatus[] = [
+  'pending', 'confirmed', 'preparing', 'open', 'sent', 'ready',
+  'served', 'paid', 'cancelled', 'voided', 'refunded', 'held',
+];
+const t = (key: string): string => i18n.t(key);
 
 describe('orderStatusLabel', () => {
-  it('returns "Open" for open status', () => {
-    expect(orderStatusLabel('open')).toBe('Open');
+  it('labels statuses in English', () => {
+    expect(orderStatusLabel('open', t)).toBe('Open');
+    expect(orderStatusLabel('sent', t)).toBe('Submitted');
+    expect(orderStatusLabel('ready', t)).toBe('Ready');
+    expect(orderStatusLabel('paid', t)).toBe('Paid');
+    expect(orderStatusLabel('voided', t)).toBe('Voided');
+    expect(orderStatusLabel('refunded', t)).toBe('Refunded');
   });
 
-  it('returns "Submitted" for sent status', () => {
-    expect(orderStatusLabel('sent')).toBe('Submitted');
+  it("labels statuses in the cashier's language", async () => {
+    await switchLanguage('ar');
+    expect(orderStatusLabel('paid', t)).toBe('مدفوع');
+    await switchLanguage('fr');
+    expect(orderStatusLabel('held', t)).toBe('En attente');
   });
 
-  it('returns "Ready" for ready status', () => {
-    expect(orderStatusLabel('ready')).toBe('Ready');
-  });
-
-  it('returns "Paid" for paid status', () => {
-    expect(orderStatusLabel('paid')).toBe('Paid');
-  });
-
-  it('returns "Voided" for voided status', () => {
-    expect(orderStatusLabel('voided')).toBe('Voided');
-  });
-
-  it('returns "Refunded" for refunded status', () => {
-    expect(orderStatusLabel('refunded')).toBe('Refunded');
+  it('has a translated label for every status in every language', async () => {
+    for (const lang of ['en', 'fr', 'ar'] as const) {
+      await switchLanguage(lang);
+      for (const status of STATUSES) {
+        const label = orderStatusLabel(status, t);
+        expect(label, `${lang} ${status}`).not.toMatch(/^orderStatus\./);
+        expect(label, `${lang} ${status}`).not.toBe(status);
+      }
+    }
   });
 });
 
