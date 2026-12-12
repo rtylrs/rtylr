@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/users/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/domain"
@@ -13,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/tenant"
 	posuserv1 "github.com/voxire/voxie/gen/go/pos/user/v1"
 )
@@ -38,6 +40,9 @@ type posUserService interface {
 
 type UserAPI struct {
 	Service posUserService
+	// Operator signs the PIN employee token verify-pin returns. Without it
+	// verify-pin still works and Register entries name the device account.
+	Operator *posoperator.Signer
 }
 
 func NewUserAPI(service posUserService) *UserAPI {
@@ -245,7 +250,7 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 	if !hasPOSOrderAccess(ctx) {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	businessID, err := authenticatedPOSUserBusinessID(ctx)
+	device, businessID, err := authenticatedPOSUserDevice(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +268,7 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to verify PIN")
 	}
 
-	return &posuserv1.VerifyPOSUserPINResponse{
+	response := &posuserv1.VerifyPOSUserPINResponse{
 		UserId:               result.UserID,
 		PosUserId:            result.POSUserID,
 		LocationId:           result.LocationID,
@@ -276,7 +281,36 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 		MaxDiscountPct:       result.MaxDiscountPct,
 		AuthorizationVersion: result.AuthorizationVersion,
 		RoleManagement:       roleManagementManagedInDash(),
-	}, nil
+	}
+	a.attachOperatorToken(ctx, response, businessID, device.User.UserID, result)
+	return response, nil
+}
+
+// attachOperatorToken adds the signed PIN employee token. Failing to sign is
+// logged, not fatal: the employee can still sell, and their Register entries
+// fall back to the device account until the next PIN sign-in.
+func (a *UserAPI) attachOperatorToken(ctx context.Context, response *posuserv1.VerifyPOSUserPINResponse, businessID, deviceUserID int64, result *domain.VerifiedPOSUser) {
+	if a.Operator == nil {
+		return
+	}
+	token, expiresAt, signErr := a.Operator.Issue(posoperator.Identity{
+		BusinessID:   businessID,
+		LocationID:   result.LocationID,
+		UserID:       result.UserID,
+		POSUserID:    result.POSUserID,
+		DeviceUserID: deviceUserID,
+	})
+	if signErr != nil {
+		logger.Ctx(ctx).Warn("pos_users verify-pin could not sign the operator token",
+			logger.Any("business_id", businessID),
+			logger.Any("pos_user_target", result.POSUserID),
+			logger.Error(signErr),
+		)
+		return
+	}
+	expires := expiresAt.Format(time.RFC3339)
+	response.OperatorToken = &token
+	response.OperatorTokenExpiresAt = &expires
 }
 
 // verifyPINRefusal maps every credential-shaped failure onto one response.
