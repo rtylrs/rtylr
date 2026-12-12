@@ -94,7 +94,8 @@ func TestPOSTerminalsSeparateReadAndManagePermissions(t *testing.T) {
 }
 
 // Recording a Register entry needs Use the Register whatever its type; reading
-// entries and the legacy cash routes keep their own permissions.
+// entries and the legacy cash routes keep their own permissions (the legacy
+// paid in, /adjust, is checked for pos:cash:approve in its handler).
 func TestPOSRegisterEntriesNeedUseTheRegister(t *testing.T) {
 	for _, request := range []struct {
 		method, path, permission string
@@ -103,7 +104,7 @@ func TestPOSRegisterEntriesNeedUseTheRegister(t *testing.T) {
 		{http.MethodGet, "/pos/cash/v1/entries", "pos:cash:view"},
 		{http.MethodPost, "/pos/cash/v1/drop", "pos:cash:drop"},
 		{http.MethodPost, "/pos/cash/v1/pickup", "pos:cash:pickup"},
-		{http.MethodPost, "/pos/cash/v1/approve", "pos:cash:approve"},
+		{http.MethodPost, "/pos/cash/v1/adjust", "pos:cash:view"},
 	} {
 		t.Run(request.method+" "+request.path, func(t *testing.T) {
 			app, permission, ok := featurePermissionForRequest(request.method, request.path)
