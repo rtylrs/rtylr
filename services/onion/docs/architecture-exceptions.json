@@ -14,5 +14,71 @@
     "Containment": "Only JSON tags are permitted by this exception. Database tags, SQLC types, database dependencies and transport handlers remain prohibited. Facts contain values and identifiers, never consumer cache instructions.",
     "ExitPlan": "Review these wire contracts before introducing the next event version; migrate persisted event payloads or keep an explicit version decoder before removing JSON field names.",
     "ReviewBy": "2026-12-31"
+  },
+  {
+    "ID": "console-user-delete-erasure",
+    "Rule": "foreign-table-access",
+    "Details": [
+      "organization writing caret_reply_feedback owned by caret",
+      "organization writing chat_sessions owned by caret",
+      "organization writing conversation_messages owned by caret",
+      "organization writing conversation_summaries owned by caret",
+      "organization writing user_memory owned by caret",
+      "organization writing flow_notifications owned by flow",
+      "organization writing flow_project_members owned by flow",
+      "organization writing flow_task_focus_pins owned by flow",
+      "organization writing flow_user_settings owned by flow",
+      "organization writing flow_workspace_members owned by flow",
+      "organization writing hr_employees owned by hr",
+      "organization writing hr_staff owned by hr",
+      "organization writing hub_notifications owned by notifications",
+      "organization writing pos_member_locations owned by pos",
+      "organization writing pos_users owned by pos"
+    ],
+    "Axiom": "Explicit module ownership; a module writes only the tables it owns",
+    "Owner": "Organization console maintainers",
+    "Files": [
+      "internal"
+    ],
+    "Reason": "Deleting a user from the console erases that user's rows in Caret, Flow, HR, Notifications and POS in one place (organization/console/internal/infrastructure/repository_user_delete.go, added in #1582), so no module keeps orphaned data for a removed person.",
+    "Alternatives": "Each owning module exposes an erase-user operation behind a contract and organization calls them in turn. Frozen here on 2026-12-12 so the Go suite can run in CI; that refactor is backlog item B14.",
+    "Containment": "Only the deletes in repository_user_delete.go for the fifteen tables listed. Any new cross-module read or write, including a new table in that file, fails this test.",
+    "ExitPlan": "Move each module's erasure behind its own contract (B14), then delete this exception; the test reports it as unused once the writes are gone.",
+    "ReviewBy": "2027-03-31"
+  },
+  {
+    "ID": "pos-register-business-currency",
+    "Rule": "foreign-table-access",
+    "Details": [
+      "pos reading businesses owned by organization"
+    ],
+    "Axiom": "Explicit module ownership; a module reads another module's data through its contract",
+    "Owner": "POS maintainers",
+    "Files": [
+      "internal"
+    ],
+    "Reason": "POS Register entries (#1809) fall back to the business's default currency when a location has none: GetLocationCurrency in pos/cashmovements and the zz_pos_register_entries.sql backfill join businesses directly.",
+    "Alternatives": "Read the reporting currency through the organization business module, the way daysummary already reads the reporting timezone. Frozen here on 2026-12-12 so the Go suite can run in CI; the change is backlog item B14.",
+    "Containment": "Only the currency column of businesses, read by POS for Register entries. Any other POS access to organization tables fails this test.",
+    "ExitPlan": "Pass the business currency into POS through the organization module (B14), then delete this exception.",
+    "ReviewBy": "2027-03-31"
+  },
+  {
+    "ID": "domain-json-shapes",
+    "Rule": "transport-tag",
+    "Details": [
+      "json"
+    ],
+    "Axiom": "Explicit complete contracts; protected domain and contract representations",
+    "Owner": "Hub menu and organization user maintainers",
+    "Files": [
+      "internal/modules/hub_menu/internal/domain/builder.go",
+      "internal/modules/organization/user/internal/domain/avatar.go"
+    ],
+    "Reason": "Both domain types are stored as JSON: the menu builder's features block (#1767) and the user's avatar (#1649). The tags keep the stored field names stable.",
+    "Alternatives": "Decode the stored JSON into infrastructure structs and map them to tag-free domain types. Frozen here on 2026-12-12 so the Go suite can run in CI; the change is backlog item B14.",
+    "Containment": "Only JSON tags in these two files. Database tags, SQLC types and transport handlers stay prohibited in domain packages.",
+    "ExitPlan": "Move the JSON shapes into each module's infrastructure layer (B14), then delete this exception.",
+    "ReviewBy": "2027-03-31"
   }
 ]
