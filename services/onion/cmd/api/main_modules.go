@@ -741,6 +741,11 @@ func crmCampaignSender(settings *config.Module, businesses *business.Module) fun
 
 // crmUnsubscribeKey derives the key that signs unsubscribe links from the
 // JWT secret, so links need no new secret yet cannot be used as tokens.
+func crmUnsubscribeKey(jwtSecret string) []byte {
+	key := sha256.Sum256([]byte("crm-unsubscribe:" + jwtSecret))
+	return key[:]
+}
+
 // posOperatorSigner signs the PIN employee token. With no secret it returns
 // nil: verify-pin then issues no token and Register entries name the device.
 func posOperatorSigner(jwtSecret string) *posoperator.Signer {
@@ -749,11 +754,6 @@ func posOperatorSigner(jwtSecret string) *posoperator.Signer {
 		return nil
 	}
 	return signer
-}
-
-func crmUnsubscribeKey(jwtSecret string) []byte {
-	key := sha256.Sum256([]byte("crm-unsubscribe:" + jwtSecret))
-	return key[:]
 }
 
 // publicLocationSlug builds a URL-safe slug for POS locations surfaced on /<slug>/menu.
