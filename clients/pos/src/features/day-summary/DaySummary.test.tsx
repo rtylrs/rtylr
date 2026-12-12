@@ -39,6 +39,7 @@ vi.mock('./useDaySummary', () => ({
 }));
 
 import DaySummaryScreen from './index';
+import { switchLanguage } from '../../test/i18n';
 
 describe('DaySummaryScreen', () => {
   beforeEach(() => {
@@ -105,5 +106,17 @@ describe('DaySummaryScreen', () => {
     expect(screen.queryByRole('button', { name: 'Close register' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open register' }));
     expect(navigateMock).toHaveBeenCalledWith('/');
+  });
+
+  it('renders the summary in Arabic', async () => {
+    await switchLanguage('ar');
+
+    render(<DaySummaryScreen />);
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('ملخص اليوم');
+    expect(screen.getByRole('button', { name: 'إغلاق الصندوق' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'سحب نقدي' })).toBeTruthy();
+    expect(screen.getByText('إجمالي المبيعات')).toBeTruthy();
+    expect(screen.queryByText('Gross sales')).toBeNull();
   });
 });
