@@ -108,14 +108,17 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 			return 0, domain.ErrTerminalNotFound
 		}
 	}
-	// The session must be open, the caller's, and at this location: the
-	// location decides which safe a drop goes to.
+	// The session must be open, opened by the account sending the entry, and
+	// at this location: the location decides which safe a drop goes to. The
+	// device account opens the session and every employee who signs in with
+	// their PIN records into the same drawer, so it is the sender, not the
+	// employee, that has to match.
 	var sessionOK int
 	if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM pos_sessions
 		WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'
 		  AND (location_id IS NULL OR location_id = ?))`,
-		input.SessionID, input.BusinessID, input.EmployeeID, input.BranchID).Scan(&sessionOK); err != nil {
+		input.SessionID, input.BusinessID, input.RecordedByUserID, input.BranchID).Scan(&sessionOK); err != nil {
 		return 0, err
 	}
 	if sessionOK != 1 {
