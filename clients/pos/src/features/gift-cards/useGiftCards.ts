@@ -22,6 +22,8 @@ export interface RedeemResult {
   ok: boolean;
   remaining?: number;
   error?: string;
+  /** Translation key of a cashier-fixable error; absent for a server message. */
+  errorKey?: string;
 }
 
 export function useGiftCards() {
@@ -70,12 +72,22 @@ export function useGiftCards() {
       const normalizedCode = code.trim();
       const amount = Number(amountInput);
       const numericOrderId = Number((orderIdInput ?? '').trim());
-      if (!normalizedCode) return { ok: false, error: 'Enter a gift card code' };
+      if (!normalizedCode) {
+        return { ok: false, error: 'Enter a gift card code', errorKey: 'giftCards.errors.codeRequired' };
+      }
       if (!Number.isFinite(amount) || amount <= 0) {
-        return { ok: false, error: 'Redeem amount must be greater than zero' };
+        return {
+          ok: false,
+          error: 'Redeem amount must be greater than zero',
+          errorKey: 'giftCards.errors.redeemAmountInvalid',
+        };
       }
       if (!Number.isInteger(numericOrderId) || numericOrderId <= 0) {
-        return { ok: false, error: 'Select an order before redeeming a gift card' };
+        return {
+          ok: false,
+          error: 'Select an order before redeeming a gift card',
+          errorKey: 'giftCards.errors.selectOrder',
+        };
       }
 
       try {
@@ -93,20 +105,22 @@ export function useGiftCards() {
           );
           return { ok: true, remaining: redeemed.balance };
         }
-        return { ok: false, error: res.message ?? 'Redemption failed' };
+        return res.message
+          ? { ok: false, error: res.message }
+          : { ok: false, error: 'Redemption failed', errorKey: 'giftCards.errors.redeemFailed' };
       } catch (error) {
         const apiMessage =
           error && typeof error === 'object'
             ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
             : undefined;
-        return {
-          ok: false,
-          error:
-            apiMessage ??
-            (error instanceof Error && error.message
-              ? error.message
-              : 'Redemption failed. Check your connection and try again.'),
-        };
+        const message = apiMessage ?? (error instanceof Error ? error.message : '');
+        return message
+          ? { ok: false, error: message }
+          : {
+              ok: false,
+              error: 'Redemption failed. Check your connection and try again.',
+              errorKey: 'giftCards.errors.redeemFailedConnection',
+            };
       }
     },
     []

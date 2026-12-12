@@ -9,12 +9,14 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/users/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/application"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/users/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	posuserv1 "github.com/voxire/voxie/gen/go/pos/user/v1"
 )
 
 type Module struct {
 	service    *application.Service
 	repository *moduleinfra.Repository
+	operator   *posoperator.Signer
 }
 
 func NewModule(_ context.Context, db *sql.DB) *Module {
@@ -24,7 +26,7 @@ func NewModule(_ context.Context, db *sql.DB) *Module {
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := posuserv1.RegisterUserServiceServer(
-		api.NewUserAPI(m.service),
+		&api.UserAPI{Service: m.service, Operator: m.operator},
 		posuserv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register POS user service: %w", err))
@@ -41,4 +43,16 @@ func (m *Module) WithAuthorizationVersionReader(reader func(context.Context, int
 func (m *Module) WithBusinessMemberReader(reader func(context.Context, int64, int64) (bool, error)) *Module {
 	m.repository.WithBusinessMemberReader(reader)
 	return m
+}
+
+// WithOperatorSigner lets verify-pin return the signed PIN employee token.
+func (m *Module) WithOperatorSigner(signer *posoperator.Signer) *Module {
+	m.operator = signer
+	return m
+}
+
+// OperatorOnRoster reports whether a PIN token's POS roster row is still the
+// employee's active row at the location. Register entries check it.
+func (m *Module) OperatorOnRoster(ctx context.Context, businessID, locationID, userID, posUserID int64) (bool, error) {
+	return m.service.OperatorOnRoster(ctx, businessID, locationID, userID, posUserID)
 }

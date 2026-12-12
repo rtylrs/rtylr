@@ -170,6 +170,10 @@ describe('mapInventoryItems', () => {
     });
   });
 
+  it('leaves a missing unit blank for the screen to label', () => {
+    expect(mapInventoryItems([{ id: '7', name: 'Iso 100 Dymatize', quantity: 8 }])[0].unit).toBe('');
+  });
+
   it('falls back to id when itemId and productId are absent', () => {
     const result = mapInventoryItems([{ id: '7', name: 'Iso 100 Dymatize', quantity: 8 }]);
     expect(result[0].itemId).toBe(7);
@@ -204,9 +208,9 @@ describe('mapInventoryLocations', () => {
     ]);
   });
 
-  it('filters invalid locations and falls back to generated names', () => {
+  it('filters invalid locations and leaves an unnamed one blank for the screen to label', () => {
     expect(mapInventoryLocations([{ id: '0', name: 'Bad' }, { locationId: '3' }])).toEqual([
-      { id: 3, name: 'Location 3' },
+      { id: 3, name: '' },
     ]);
   });
 });

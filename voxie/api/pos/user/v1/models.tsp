@@ -177,6 +177,12 @@ model VerifyPOSUserPINResponse {
 
   @Onkt.required
   role_management: RoleManagementManagedInDash;
+
+  /** operator_token proves to the server which employee signed in with their PIN at this location on this device. The POS sends it with every Register entry the employee records. Sensitive: do not log this field. */
+  operator_token?: string;
+
+  /** operator_token_expires_at is when operator_token stops being accepted for new entries (RFC 3339). The POS asks for the PIN again after it. */
+  operator_token_expires_at?: string;
 }
 
 model SetPINRequest {

@@ -168,12 +168,21 @@ func (r *Repository) applyProductStockTotal(
 	tx *sql.Tx,
 	ownerID int64,
 	productID int64,
+	warehouseID int64,
 	currentTotal float64,
 	targetTotal float64,
 	entryType stock.EntryType,
 	note string,
 ) error {
-	locationID, err := stock.SettingsDefaultLocationID(ctx, tx, ownerID)
+	// The warehouse named on the form, else the ERP Settings default.
+	// Another business's warehouse is refused as not found.
+	var locationID int64
+	var err error
+	if warehouseID > 0 {
+		locationID, err = stock.WarehouseLocationID(ctx, tx, ownerID, warehouseID)
+	} else {
+		locationID, err = stock.SettingsDefaultLocationID(ctx, tx, ownerID)
+	}
 	if err != nil {
 		return err
 	}

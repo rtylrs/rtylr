@@ -106,4 +106,16 @@ describe('ERP settings permissions', () => {
     expect(screen.queryByRole('button', { name: 'Team' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'dark' })).not.toBeInTheDocument();
   });
+
+  it('describes the default warehouse by what actually uses it', () => {
+    mocks.isAdmin = true;
+    render(<Settings />);
+    expect(screen.getByText('Default warehouse')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Where stock goes when a receipt, a new product or a sale names no warehouse'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Used for new products and transfers')).not.toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { CirclePause } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { createOneKitClient } from "@voxire/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ import {
 const orderHoldClient = createOneKitClient(OrderHoldServiceClient, "pos");
 
 const HeldOrdersScreen: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const orders = useHeldOrdersStore((s) => s.orders);
   const release = useHeldOrdersStore((s) => s.release);
   const remove = useHeldOrdersStore((s) => s.remove);
@@ -58,9 +60,7 @@ const HeldOrdersScreen: React.FC = () => {
 
   const restore = (id: string) => {
     if (useCartStore.getState().items.length > 0) {
-      toast.error(
-        "Hold or clear the current order before restoring another one",
-      );
+      toast.error(t("orders.held.restoreBlocked"));
       return;
     }
     const existingOrder = orders.find((order) => order.id === id);
@@ -71,7 +71,9 @@ const HeldOrdersScreen: React.FC = () => {
       products = buildHeldOrderCartProducts(existingOrder);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to release held order",
+        error instanceof Error
+          ? error.message
+          : t("orders.held.releaseFailed"),
       );
       return;
     }
@@ -87,16 +89,14 @@ const HeldOrdersScreen: React.FC = () => {
     setNotes(order.note ?? "");
     setKitchenNotes("");
     setServerOrderId(null);
-    toast.success(`Released ${order.label}`);
+    toast.success(t("orders.held.released", { label: order.label }));
     navigate("/");
   };
 
   const resumeServerOrder = async (o: ServerHeldOrder): Promise<void> => {
     if (resuming !== null) return;
     if (useCartStore.getState().items.length > 0) {
-      toast.error(
-        "Hold or clear the current order before resuming another one",
-      );
+      toast.error(t("orders.held.resumeBlocked"));
       return;
     }
     let resume: ReturnType<typeof buildServerHeldOrderResume>;
@@ -104,7 +104,9 @@ const HeldOrdersScreen: React.FC = () => {
       resume = buildServerHeldOrderResume(o);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to resume held order",
+        error instanceof Error
+          ? error.message
+          : t("orders.held.resumeFailed"),
       );
       return;
     }
@@ -140,13 +142,15 @@ const HeldOrdersScreen: React.FC = () => {
       setKitchenNotes(resume.kitchenNotes ?? "");
       setOrderType(resume.orderType ?? "takeaway");
       await queryClient.invalidateQueries({ queryKey: ["pos", "held-orders"] });
-      toast.success(`Resumed order #${o.orderNumber}`);
+      toast.success(
+        t("orders.held.resumed", { number: o.orderNumber ?? "" }),
+      );
       navigate("/");
     } catch (error) {
       toast.error(
         error instanceof Error && error.message
           ? error.message
-          : "Failed to resume held order",
+          : t("orders.held.resumeFailed"),
       );
     } finally {
       setResuming(null);
@@ -156,16 +160,16 @@ const HeldOrdersScreen: React.FC = () => {
   const isEmpty = orders.length === 0 && serverOrders.length === 0;
 
   return (
-    <ScreenLayout title="Held Orders">
+    <ScreenLayout title={t("orders.held.title")}>
       <div className="p-5 max-w-3xl space-y-4">
         {isEmpty ? (
-          <EmptyState icon={CirclePause} title="No held orders" />
+          <EmptyState icon={CirclePause} title={t("orders.held.empty")} />
         ) : (
           <>
             {serverOrders.length > 0 && (
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-pos-muted mb-2">
-                  Server
+                  {t("orders.held.server")}
                 </p>
                 <ul className="space-y-2">
                   {serverOrders.map((o) => (
@@ -178,9 +182,9 @@ const HeldOrdersScreen: React.FC = () => {
                           #{o.orderNumber}
                         </div>
                         <div className="text-[11px] text-pos-muted">
-                          {o.customerName ?? "Guest"} ·{" "}
+                          {o.customerName ?? t("orders.held.guest")} ·{" "}
                           {formatCurrency(o.total ?? 0)} ·{" "}
-                          {formatDate(o.createdAt ?? "")}
+                          {formatDate(o.createdAt ?? "", i18n.language)}
                         </div>
                       </div>
                       <button
@@ -188,7 +192,7 @@ const HeldOrdersScreen: React.FC = () => {
                         disabled={resuming !== null}
                         className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-40"
                       >
-                        Resume
+                        {t("orders.held.resume")}
                       </button>
                     </li>
                   ))}
@@ -198,7 +202,7 @@ const HeldOrdersScreen: React.FC = () => {
             {orders.length > 0 && (
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-pos-muted mb-2">
-                  Local
+                  {t("orders.held.local")}
                 </p>
                 <ul className="space-y-2">
                   {orders.map((o) => (
@@ -211,8 +215,17 @@ const HeldOrdersScreen: React.FC = () => {
                           {o.label}
                         </div>
                         <div className="text-[11px] text-pos-muted">
-                          {o.items.length} items · {formatDate(o.createdAt)}
-                          {o.tableNumber && <> · Table {o.tableNumber}</>}
+                          {t("orders.held.items", { count: o.items.length })} ·{" "}
+                          {formatDate(o.createdAt, i18n.language)}
+                          {o.tableNumber && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              {t("pos.order.tableLabel", {
+                                number: o.tableNumber,
+                              })}
+                            </>
+                          )}
                         </div>
                         {o.note && (
                           <div className="text-xs text-pos-muted italic mt-1">
@@ -225,13 +238,13 @@ const HeldOrdersScreen: React.FC = () => {
                           onClick={() => restore(o.id)}
                           className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm"
                         >
-                          Release
+                          {t("orders.held.release")}
                         </button>
                         <button
                           onClick={() => setDiscarding(o.id)}
                           className="h-10 px-4 rounded-lg bg-destructive text-white font-semibold text-sm"
                         >
-                          Discard
+                          {t("orders.held.discard")}
                         </button>
                       </div>
                     </li>
@@ -244,9 +257,9 @@ const HeldOrdersScreen: React.FC = () => {
       </div>
       <ConfirmModal
         open={discarding !== null}
-        title="Discard held order?"
-        message="The held items will be permanently removed from this terminal."
-        confirmText="Discard"
+        title={t("orders.held.discardTitle")}
+        message={t("orders.held.discardMessage")}
+        confirmText={t("orders.held.discard")}
         danger
         onCancel={() => setDiscarding(null)}
         onConfirm={() => {

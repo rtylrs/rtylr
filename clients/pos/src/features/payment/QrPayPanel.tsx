@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 
 interface QrPayPanelProps {
   orderId: string;
@@ -27,6 +28,7 @@ const QrPayPanel: React.FC<QrPayPanelProps> = ({
   onAttested,
   onReset,
 }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState('');
   const [copied, setCopied] = useState(false);
@@ -71,11 +73,12 @@ const QrPayPanel: React.FC<QrPayPanelProps> = ({
         <canvas ref={canvasRef} className="block" />
       </div>
       <p className="text-xs text-pos-muted text-center max-w-[220px]">
-        Customer scans this code to pay{' '}
-        <span className="font-semibold text-pos-text">
-          ${amount.toFixed(2)}
-        </span>
-        . Nothing on this page confirms the payment back to the register.
+        <Trans
+          i18nKey="payment.qr.scanToPay"
+          t={t}
+          values={{ amount: `$${amount.toFixed(2)}` }}
+          components={{ amount: <span className="font-semibold text-pos-text" /> }}
+        />
       </p>
       <div className="flex gap-2">
         <button
@@ -84,7 +87,7 @@ const QrPayPanel: React.FC<QrPayPanelProps> = ({
           className="inline-flex h-9 items-center justify-center gap-1.5 px-3 rounded-lg border border-pos-border text-pos-muted text-xs hover:border-white/20 transition-colors"
         >
           {copied && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy link'}
+          {copied ? t('payment.qr.copied') : t('payment.qr.copyLink')}
         </button>
         {onAttested && (
           <button
@@ -103,7 +106,7 @@ const QrPayPanel: React.FC<QrPayPanelProps> = ({
                 : 'border border-pos-border text-pos-muted hover:border-white/20'
             }`}
           >
-            {attested ? 'Attested paid' : 'I checked this payment elsewhere'}
+            {attested ? t('payment.qr.attestedPaid') : t('payment.qr.checkedElsewhere')}
           </button>
         )}
       </div>

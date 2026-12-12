@@ -13,5 +13,5 @@ type repository interface {
 	GetPurchaseOrderStatus(ctx context.Context, businessID, id int64) (string, error)
 	ApprovePurchaseOrder(ctx context.Context, businessID, id int64) error
 	UpdatePurchaseOrderStatus(ctx context.Context, businessID, id int64, status string) error
-	ReceivePurchaseOrder(ctx context.Context, businessID, poID, createdBy int64, submitted []domain.PurchaseOrderItem) error
+	ReceivePurchaseOrder(ctx context.Context, businessID, poID, createdBy, warehouseID int64, submitted []domain.PurchaseOrderItem) error
 }

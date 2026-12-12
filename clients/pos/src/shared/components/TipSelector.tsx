@@ -11,7 +11,7 @@ interface TipSelectorProps {
 
 const TipSelector: React.FC<TipSelectorProps> = ({ subtotal, onTipChange }) => {
   const presets = useSettingsStore((s) => s.tipPresets);
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locale = i18n?.resolvedLanguage || i18n?.language || 'en';
   const [selected, setSelected] = useState<number | null>(null);
   const [custom, setCustom] = useState<string>('');
@@ -34,7 +34,9 @@ const TipSelector: React.FC<TipSelectorProps> = ({ subtotal, onTipChange }) => {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-pos-muted uppercase tracking-wider">Tip</p>
+      <p className="text-xs font-semibold text-pos-muted uppercase tracking-wider">
+        {t('shared.tip.title')}
+      </p>
       <div className="grid grid-cols-4 gap-2">
         {presets.map((pct) => (
           <button
@@ -53,7 +55,7 @@ const TipSelector: React.FC<TipSelectorProps> = ({ subtotal, onTipChange }) => {
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <label className="text-xs text-pos-muted">Custom</label>
+        <label className="text-xs text-pos-muted">{t('shared.tip.custom')}</label>
         <input
           type="number"
           inputMode="decimal"

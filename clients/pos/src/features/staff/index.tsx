@@ -2,12 +2,14 @@ import { createOneKitClient } from '@voxire/api';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { Loader2, ShieldCheck, UserX, KeyRound } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import ManagerRequired from '../../shared/components/ManagerRequired';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { digitsOnly } from '../../shared/utils/digits';
+import { errorText } from '../../shared/utils/translatableError';
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../login/pinPolicy';
 import {
   mapPOSUsers,
@@ -21,12 +23,23 @@ const userClient = createOneKitClient(UserServiceClient, 'pos');
 
 const ROLE_OPTIONS: StaffRole[] = ['manager', 'cashier', 'server', 'bartender', 'kitchen'];
 
-const CAP_FIELDS: { key: keyof StaffEdits; label: string }[] = [
-  { key: 'canVoid', label: 'Void orders' },
-  { key: 'canRefund', label: 'Issue refunds' },
-  { key: 'canApplyDiscount', label: 'Apply discounts' },
-  { key: 'canOpenDrawer', label: 'Open drawer' },
+const CAP_FIELDS: { key: keyof StaffEdits; labelKey: string }[] = [
+  { key: 'canVoid', labelKey: 'staff.capabilities.canVoid' },
+  { key: 'canRefund', labelKey: 'staff.capabilities.canRefund' },
+  { key: 'canApplyDiscount', labelKey: 'staff.capabilities.canApplyDiscount' },
+  { key: 'canOpenDrawer', labelKey: 'staff.capabilities.canOpenDrawer' },
 ];
+
+/** Display labels only: the role id itself is what the API stores. */
+const ROLE_LABEL_KEYS: Record<StaffRole, string> = {
+  manager: 'staff.roles.manager',
+  cashier: 'staff.roles.cashier',
+  server: 'staff.roles.server',
+  bartender: 'staff.roles.bartender',
+  kitchen: 'staff.roles.kitchen',
+};
+
+const PIN_RANGE = { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH };
 
 const editsFromUser = (u: StaffUser): StaffEdits => ({
   role: u.role,
@@ -40,6 +53,7 @@ const editsFromUser = (u: StaffUser): StaffEdits => ({
 });
 
 const StaffScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { locationId } = useTerminalContextStore();
   const { role } = useCapabilities();
   const isManager = role === 'manager';
@@ -57,11 +71,11 @@ const StaffScreen: React.FC = () => {
       const data = await userClient.listPOSUsers({ locationId: String(locationId) });
       setUsers(mapPOSUsers(data.users ?? []));
     } catch {
-      toast.error('Failed to load staff');
+      toast.error(t('staff.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [locationId]);
+  }, [locationId, t]);
 
   useEffect(() => {
     if (isManager) void load();
@@ -83,11 +97,13 @@ const StaffScreen: React.FC = () => {
     setSaving(true);
     try {
       await userClient.updatePOSUser(buildStaffUpdate(selected, edits));
-      toast.success(edits.newPin ? 'Saved — PIN reset' : 'Staff member updated');
+      toast.success(edits.newPin ? t('staff.savedPinReset') : t('staff.updated'));
       closeEditor();
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save changes');
+      toast.error(
+        errorText(error, (key) => t(key, PIN_RANGE), 'staff.errors.saveFailed')
+      );
     } finally {
       setSaving(false);
     }
@@ -96,24 +112,24 @@ const StaffScreen: React.FC = () => {
   const deactivate = async (u: StaffUser): Promise<void> => {
     try {
       await userClient.deactivatePOSUser({ id: String(u.id) });
-      toast.success(`${u.name} deactivated`);
+      toast.success(t('staff.deactivated', { name: u.name }));
       closeEditor();
       await load();
     } catch {
-      toast.error('Could not deactivate');
+      toast.error(t('staff.errors.deactivateFailed'));
     }
   };
 
   if (!isManager) {
     return (
-      <ScreenLayout title="Staff">
-        <ManagerRequired action="manage staff" />
+      <ScreenLayout title={t('staff.title')}>
+        <ManagerRequired action={t('staff.managerAction')} />
       </ScreenLayout>
     );
   }
 
   return (
-    <ScreenLayout title="Staff" subtitle="Manage PINs and permissions for this location">
+    <ScreenLayout title={t('staff.title')} subtitle={t('staff.subtitle')}>
       <div className="p-5 max-w-2xl">
         {loading ? (
           <div className="flex justify-center py-12">
@@ -121,8 +137,7 @@ const StaffScreen: React.FC = () => {
           </div>
         ) : users.length === 0 ? (
           <p className="text-sm text-pos-muted py-8 text-center">
-            No staff have signed in at this location yet. Assign team members to this location in the
-            dashboard; they set their PIN on first sign-in.
+            {t('staff.empty')}
           </p>
         ) : (
           <div className="grid gap-2">
@@ -130,7 +145,7 @@ const StaffScreen: React.FC = () => {
               <button
                 key={u.id}
                 onClick={() => openEditor(u)}
-                className="flex items-center justify-between p-4 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-left"
+                className="flex items-center justify-between p-4 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-start"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center font-bold text-blue-400">
@@ -140,9 +155,9 @@ const StaffScreen: React.FC = () => {
                     <p className="text-sm font-semibold text-pos-text flex items-center gap-1.5">
                       {u.name}
                       {u.role === 'manager' && <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />}
-                      {!u.isActive && <span className="text-[10px] text-pos-muted">(inactive)</span>}
+                      {!u.isActive && <span className="text-[10px] text-pos-muted">{t('staff.inactive')}</span>}
                     </p>
-                    <p className="text-[11px] text-pos-muted capitalize">{u.role}</p>
+                    <p className="text-[11px] text-pos-muted">{t(ROLE_LABEL_KEYS[u.role])}</p>
                   </div>
                 </div>
               </button>
@@ -163,19 +178,19 @@ const StaffScreen: React.FC = () => {
           >
             <div>
               <h2 className="text-base font-bold text-pos-text">{selected.name}</h2>
-              <p className="text-[11px] text-pos-muted">Role and permissions at this location</p>
+              <p className="text-[11px] text-pos-muted">{t('staff.editorSubtitle')}</p>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs text-pos-muted">Role</label>
+              <label className="text-xs text-pos-muted">{t('staff.role')}</label>
               <select
                 value={edits.role}
                 onChange={(e) => setEdits({ ...edits, role: e.target.value as StaffRole })}
-                className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm capitalize outline-none"
+                className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm outline-none"
               >
                 {ROLE_OPTIONS.map((r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {t(ROLE_LABEL_KEYS[r])}
                   </option>
                 ))}
               </select>
@@ -188,23 +203,23 @@ const StaffScreen: React.FC = () => {
                   <button
                     key={c.key}
                     onClick={() => setEdits({ ...edits, [c.key]: !on })}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-xs"
+                    className="flex items-center justify-between px-3 py-2.5 rounded-lg text-start text-xs"
                     style={{
                       background: on ? 'rgba(16,185,129,0.08)' : 'var(--pos-input, rgba(255,255,255,0.04))',
                       border: `1px solid ${on ? 'rgba(16,185,129,0.4)' : 'transparent'}`,
                     }}
                   >
                     <span className={on ? 'text-emerald-400 font-medium' : 'text-pos-muted'}>
-                      {c.label}
+                      {t(c.labelKey)}
                     </span>
-                    <span className={on ? 'text-emerald-400' : 'text-pos-muted'}>{on ? 'On' : 'Off'}</span>
+                    <span className={on ? 'text-emerald-400' : 'text-pos-muted'}>{on ? t('staff.on') : t('staff.off')}</span>
                   </button>
                 );
               })}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs text-pos-muted">Max discount %</label>
+              <label className="text-xs text-pos-muted">{t('staff.maxDiscount')}</label>
               <input
                 type="number"
                 inputMode="decimal"
@@ -216,7 +231,7 @@ const StaffScreen: React.FC = () => {
 
             <div className="space-y-1.5">
               <label className="text-xs text-pos-muted flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5" /> Reset PIN (optional)
+                <KeyRound className="w-3.5 h-3.5" /> {t('staff.resetPin')}
               </label>
               <input
                 type="password"
@@ -229,11 +244,11 @@ const StaffScreen: React.FC = () => {
                 onChange={(e) =>
                   setEdits({ ...edits, newPin: digitsOnly(e.target.value, PIN_MAX_LENGTH) })
                 }
-                placeholder="Leave blank to keep current"
+                placeholder={t('staff.resetPinPlaceholder')}
                 className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm outline-none"
               />
               <p className="text-[11px] text-pos-muted">
-                {PIN_MIN_LENGTH}-{PIN_MAX_LENGTH} digits
+                {t('staff.pinHint', PIN_RANGE)}
               </p>
             </div>
 
@@ -242,21 +257,21 @@ const StaffScreen: React.FC = () => {
                 onClick={() => void deactivate(selected)}
                 className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-xs font-medium text-destructive hover:bg-destructive/10"
               >
-                <UserX className="w-4 h-4" /> Deactivate
+                <UserX className="w-4 h-4" /> {t('staff.deactivate')}
               </button>
               <div className="flex items-center gap-2">
                 <button
                   onClick={closeEditor}
                   className="h-10 px-4 rounded-lg text-sm text-pos-muted hover:text-pos-text"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   onClick={() => void save()}
                   disabled={saving}
                   className="h-10 px-5 rounded-lg text-sm font-semibold bg-pos-text text-pos-bg disabled:opacity-50"
                 >
-                  {saving ? 'Saving…' : 'Save'}
+                  {saving ? t('pos.order.saving') : t('common.save')}
                 </button>
               </div>
             </div>

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/snips"
 
 	"github.com/voxire/onion/internal/modules/activity"
@@ -452,14 +453,17 @@ func initializeModules(ctx context.Context) *apiModules {
 	})
 	inventoryModule.WithPOSBranchReader(posLocationsModule.StockBranchExists)
 	posTerminalsModule := terminals.NewModule(ctx, dbclient.Pool())
+	posOperator := posOperatorSigner(platformConfig.GlobalConfig.JWTSecret)
 	posUsersModule := users.NewModule(ctx, dbclient.Pool()).
 		WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion).
-		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser)
+		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).
+		WithOperatorSigner(posOperator)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
-	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
+	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
+		WithOperator(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool())
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool())
@@ -740,6 +744,16 @@ func crmCampaignSender(settings *config.Module, businesses *business.Module) fun
 func crmUnsubscribeKey(jwtSecret string) []byte {
 	key := sha256.Sum256([]byte("crm-unsubscribe:" + jwtSecret))
 	return key[:]
+}
+
+// posOperatorSigner signs the PIN employee token. With no secret it returns
+// nil: verify-pin then issues no token and Register entries name the device.
+func posOperatorSigner(jwtSecret string) *posoperator.Signer {
+	signer, err := posoperator.NewSigner(jwtSecret)
+	if err != nil {
+		return nil
+	}
+	return signer
 }
 
 // publicLocationSlug builds a URL-safe slug for POS locations surfaced on /<slug>/menu.

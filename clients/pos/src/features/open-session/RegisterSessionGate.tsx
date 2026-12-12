@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -19,6 +20,7 @@ function checkRegisterSession(): Promise<void> {
 }
 
 const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useTranslation();
   const status = useRegisterSessionStore((s) => s.status);
   const userId = useUserStore((s) => s.userId);
   const { pathname } = useLocation();
@@ -43,7 +45,7 @@ const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children
     return (
       <div role="status" className="min-h-screen flex items-center justify-center bg-pos-bg">
         <Loader2 className="h-7 w-7 animate-spin text-pos-muted" />
-        <span className="sr-only">Checking register session</span>
+        <span className="sr-only">{t('openSession.checking')}</span>
       </div>
     );
   }

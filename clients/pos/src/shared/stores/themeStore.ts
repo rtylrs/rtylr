@@ -3,12 +3,13 @@ import { persist } from 'zustand/middleware';
 
 export type POSTheme = 'dark' | 'light' | 'midnight' | 'slate' | 'aurora';
 
-export const POS_THEME_OPTIONS: Array<{ value: POSTheme; label: string }> = [
-  { value: 'dark', label: 'Landing dark' },
-  { value: 'light', label: 'Light' },
-  { value: 'midnight', label: 'Midnight' },
-  { value: 'slate', label: 'Slate' },
-  { value: 'aurora', label: 'Aurora' },
+/** Theme ids in picker order. Their names live in the locale files under `settings.themes`. */
+export const POS_THEME_OPTIONS: Array<{ value: POSTheme }> = [
+  { value: 'dark' },
+  { value: 'light' },
+  { value: 'midnight' },
+  { value: 'slate' },
+  { value: 'aurora' },
 ];
 
 interface ThemeState {

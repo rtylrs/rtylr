@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { CheckCircle2, ReceiptText, User, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { createOneKitClient } from "@voxire/api";
@@ -56,6 +57,7 @@ const OrderLineItem = React.memo<OrderLineItemProps>(function OrderLineItem({
   onAddNote,
   disabled = false,
 }) {
+  const { t } = useTranslation();
   return (
     <motion.div
       className="flex flex-col gap-1 p-2.5 rounded-lg bg-white/5"
@@ -91,7 +93,7 @@ const OrderLineItem = React.memo<OrderLineItemProps>(function OrderLineItem({
           </button>
           <button
             disabled={disabled}
-            className="w-6 h-6 flex items-center justify-center rounded text-pos-muted hover:text-destructive transition-colors text-xs ml-1 disabled:opacity-40"
+            className="w-6 h-6 flex items-center justify-center rounded text-pos-muted hover:text-destructive transition-colors text-xs ms-1 disabled:opacity-40"
             onClick={() => onRemove(id)}
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -104,7 +106,9 @@ const OrderLineItem = React.memo<OrderLineItemProps>(function OrderLineItem({
           onClick={() => onAddNote(id)}
           className="text-[10px] text-pos-muted hover:text-pos-text disabled:opacity-40"
         >
-          {notes ? `Note: ${notes}` : "+ Add note"}
+          {notes
+            ? t("pos.order.noteWithText", { note: notes })
+            : t("pos.order.addNote")}
         </button>
       </div>
     </motion.div>
@@ -113,6 +117,7 @@ const OrderLineItem = React.memo<OrderLineItemProps>(function OrderLineItem({
 
 const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   // Slice selectors: the panel must not re-render on unrelated cart writes
   // (branchId/kitchenNotes/persist hydration).
   const items = useCartStore((s) => s.items);
@@ -176,13 +181,13 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const onHold = () => {
     if (items.length === 0 || submittingOrder) return;
     if (serverOrderId) {
-      toast.error("Resumed orders cannot be held from the order panel");
+      toast.error(t("pos.order.resumedCannotHold"));
       return;
     }
     hold({
       label: activeTableNumber
-        ? `Table ${activeTableNumber}`
-        : `Cart ${new Date().toLocaleTimeString()}`,
+        ? t("pos.order.tableLabel", { number: activeTableNumber })
+        : t("pos.order.cartLabel", { time: new Date().toLocaleTimeString() }),
       note: notes,
       orderDiscount,
       tipAmount,
@@ -205,7 +210,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
       tableNumber: activeTableNumber,
     });
     clearCart();
-    toast.success("Order held");
+    toast.success(t("pos.order.held"));
   };
 
   const notingItem = notingItemId
@@ -287,17 +292,17 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
         current.tableId !== submittedTableId ||
         current.orderType !== submittedOrderType;
       if (cartChanged) {
-        toast.success("Order saved; newer cart changes were kept");
+        toast.success(t("pos.order.savedKeptChanges"));
       } else {
         clearCart();
-        toast.success("Order saved to Orders");
+        toast.success(t("pos.order.savedToOrders"));
       }
       navigate("/orders");
     } catch (error) {
       toast.error(
         error instanceof Error && error.message
           ? error.message
-          : "Failed to complete order",
+          : t("pos.order.completeFailed"),
       );
     } finally {
       setSubmittingOrder(false);
@@ -308,10 +313,12 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
     <div className="w-80 shrink-0 flex flex-col bg-pos-card border-l border-pos-border h-full">
       <div className="flex items-start justify-between px-4 py-3.5 border-b border-pos-border shrink-0 gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-pos-text">Current Order</h2>
+          <h2 className="text-sm font-semibold text-pos-text">
+            {t("pos.order.title")}
+          </h2>
           {activeTableNumber && (
             <span className="text-xs text-pos-muted">
-              Table {activeTableNumber}
+              {t("pos.order.tableLabel", { number: activeTableNumber })}
             </span>
           )}
           <div className="mt-1">
@@ -324,7 +331,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
             className="text-xs text-pos-muted hover:text-pos-text transition-colors disabled:opacity-40"
             onClick={() => setConfirmClear(true)}
           >
-            Clear
+            {t("pos.order.clear")}
           </button>
         )}
       </div>
@@ -336,14 +343,14 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
               <button
                 type="button"
                 onClick={() => navigate("/customer-lookup")}
-                className="flex items-center gap-1.5 min-w-0 text-left text-xs font-semibold text-emerald-300 hover:underline"
+                className="flex items-center gap-1.5 min-w-0 text-start text-xs font-semibold text-emerald-300 hover:underline"
               >
                 <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{customerName}</span>
               </button>
               <button
                 type="button"
-                aria-label="Detach customer"
+                aria-label={t("pos.order.detachCustomer")}
                 onClick={() => setCustomer(null, null)}
                 className="w-6 h-6 rounded flex items-center justify-center text-pos-muted hover:text-pos-text hover:bg-white/10 shrink-0"
               >
@@ -357,7 +364,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
               className="flex items-center gap-1.5 text-xs font-medium text-pos-muted hover:text-pos-text transition-colors"
             >
               <User className="h-3.5 w-3.5" aria-hidden="true" />
-              + Attach Customer
+              {t("pos.order.attachCustomer")}
             </button>
           )}
         </div>
@@ -376,8 +383,10 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
                 aria-hidden="true"
                 strokeWidth={1.8}
               />
-              <p className="text-sm font-medium">No items added yet</p>
-              <span className="text-xs">Tap a product to add it</span>
+              <p className="text-sm font-medium">
+                {t("pos.order.emptyTitle")}
+              </p>
+              <span className="text-xs">{t("pos.order.emptyHint")}</span>
             </motion.div>
           ) : (
             items.map((item) => (
@@ -402,15 +411,15 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
         <div className="border-t border-pos-border p-4 space-y-3 shrink-0">
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-pos-muted">
-              <span>Subtotal</span>
+              <span>{t("pos.order.subtotal")}</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between text-pos-muted">
-              <span>Tax</span>
+              <span>{t("pos.order.tax")}</span>
               <span>{formatCurrency(tax)}</span>
             </div>
             <div className="flex justify-between font-bold text-pos-text pt-1 border-t border-pos-border">
-              <span>Total</span>
+              <span>{t("pos.order.total")}</span>
               <span>{formatCurrency(grandTotal)}</span>
             </div>
           </div>
@@ -420,14 +429,14 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
               className="h-12 rounded-xl bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 transition disabled:opacity-40"
               onClick={onHold}
             >
-              Hold
+              {t("pos.order.hold")}
             </button>
             <button
               disabled={submittingOrder}
               className="h-12 rounded-xl bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 transition disabled:opacity-40"
               onClick={() => navigate("/split-bill/current")}
             >
-              Split Pay
+              {t("pos.order.splitPay")}
             </button>
           </div>
           <button
@@ -435,30 +444,30 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
             onClick={handleCompleteOrder}
             disabled={submittingOrder}
             title={
-              serverOrderId ? "Save changes to this resumed order" : undefined
+              serverOrderId ? t("pos.order.saveResumedHint") : undefined
             }
           >
             {!submittingOrder && (
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             )}
-            {submittingOrder ? "Saving…" : "Complete Order"}
+            {submittingOrder ? t("pos.order.saving") : t("pos.order.complete")}
           </button>
           <button
             disabled={submittingOrder}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 transition-opacity active:scale-[0.98] disabled:opacity-40"
             onClick={() => navigate("/payment")}
           >
-            Charge {formatCurrency(grandTotal)}
+            {t("pos.order.charge", { amount: formatCurrency(grandTotal) })}
           </button>
         </div>
       )}
 
       <ConfirmModal
         open={confirmClear}
-        title="Clear order?"
-        message="All items will be removed from the current order."
+        title={t("pos.order.clearConfirmTitle")}
+        message={t("pos.order.clearConfirmMessage")}
         danger
-        confirmText="Clear"
+        confirmText={t("pos.order.clear")}
         onConfirm={() => {
           if (!submittingOrder) clearCart();
           setConfirmClear(false);
@@ -469,7 +478,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
       <QuickNoteModal
         open={!!notingItem}
         initialValue={notingItem?.notes ?? ""}
-        title={`Note for ${notingItem?.name ?? ""}`}
+        title={t("pos.order.noteFor", { name: notingItem?.name ?? "" })}
         onCancel={() => setNotingItemId(null)}
         onSave={(val) => {
           if (notingItemId && !submittingOrder)

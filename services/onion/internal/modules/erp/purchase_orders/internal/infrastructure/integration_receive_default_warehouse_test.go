@@ -32,7 +32,7 @@ func TestReceivePurchaseOrder_LandsInTheDefaultWarehouse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPurchaseOrderItems: %v", err)
 	}
-	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, []domain.PurchaseOrderItem{{
+	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, 0, []domain.PurchaseOrderItem{{
 		ID: items[0].ID, PurchaseOrderID: poID, ProductID: productID, QuantityOrdered: 6, QuantityReceived: 6,
 	}}); err != nil {
 		t.Fatalf("ReceivePurchaseOrder: %v", err)

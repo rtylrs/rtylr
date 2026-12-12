@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
@@ -13,12 +12,12 @@ import (
 // Avatar is the avatar a user chose. A user without one shows the default,
 // initials on a colour derived from their id, which needs nothing stored.
 type Avatar struct {
-	Kind  string `json:"kind"`
-	URL   string `json:"url,omitempty"`
-	Style string `json:"style,omitempty"`
-	Seed  string `json:"seed,omitempty"`
-	Color *int32 `json:"color,omitempty"`
-	Emoji string `json:"emoji,omitempty"`
+	Kind  string
+	URL   string
+	Style string
+	Seed  string
+	Color *int32
+	Emoji string
 }
 
 const (
@@ -105,27 +104,14 @@ func (a Avatar) Normalized() Avatar {
 	}
 }
 
-// EncodeAvatar is the stored form.
-func EncodeAvatar(a Avatar) (string, error) {
-	b, err := json.Marshal(a.Normalized())
-	return string(b), err
-}
-
-// DecodeAvatar reads a stored avatar. A value that no longer validates (a
-// style that was retired, say) reads as no avatar, so the user falls back to
-// the default instead of an empty circle.
-func DecodeAvatar(stored, photoBase string) *Avatar {
-	if strings.TrimSpace(stored) == "" {
+// ReadableAvatar returns a stored avatar as it should be shown. A value that
+// no longer validates (a style that was retired, say) reads as no avatar, so
+// the user falls back to the default instead of an empty circle.
+func ReadableAvatar(stored *Avatar, photoBase string) *Avatar {
+	if stored == nil || stored.Validate(photoBase) != nil {
 		return nil
 	}
-	var a Avatar
-	if err := json.Unmarshal([]byte(stored), &a); err != nil {
-		return nil
-	}
-	if a.Validate(photoBase) != nil {
-		return nil
-	}
-	n := a.Normalized()
+	n := stored.Normalized()
 	return &n
 }
 

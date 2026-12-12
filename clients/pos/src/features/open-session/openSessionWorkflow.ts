@@ -1,8 +1,12 @@
 import type { OpenSessionRequest } from '@voxire/voxie/pos/session/v1/types';
 import { positiveInteger } from '../close-session/closeSessionWorkflow';
 
+// The message stays English for logs; `key` is what the screen shows.
 export class OpenRegisterInputError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly key: string
+  ) {
     super(message);
     this.name = 'OpenRegisterInputError';
   }
@@ -27,7 +31,10 @@ export function parseOpeningFloat(input: string): number {
   if (!trimmed) return 0;
   const amount = Number(trimmed);
   if (!Number.isFinite(amount) || amount < 0) {
-    throw new OpenRegisterInputError('Enter a valid opening float.');
+    throw new OpenRegisterInputError(
+      'Enter a valid opening float.',
+      'openSession.errors.invalidFloat'
+    );
   }
   return amount;
 }
@@ -44,7 +51,10 @@ export async function openRegisterSession({
   const location = positiveInteger(locationId);
   const staff = positiveInteger(staffId);
   if (location == null || staff == null) {
-    throw new OpenRegisterInputError('Select a location and sign in before opening the register.');
+    throw new OpenRegisterInputError(
+      'Select a location and sign in before opening the register.',
+      'openSession.errors.notSignedIn'
+    );
   }
 
   try {
@@ -68,14 +78,15 @@ export async function openRegisterSession({
   return { status: 'opened', openingFloat };
 }
 
-export function openRegisterErrorMessage(error: unknown): string {
-  if (error instanceof OpenRegisterInputError) return error.message;
+/** The translation key for why the register did not open. */
+export function openRegisterErrorKey(error: unknown): string {
+  if (error instanceof OpenRegisterInputError) return error.key;
   const status =
     error && typeof error === 'object' && 'statusCode' in error
       ? (error as { statusCode?: unknown }).statusCode
       : undefined;
   if (status === 403) {
-    return 'You do not have permission to open a register. Ask a manager.';
+    return 'openSession.errors.noPermission';
   }
-  return 'Could not open the register. Check your connection and try again.';
+  return 'openSession.errors.openFailed';
 }

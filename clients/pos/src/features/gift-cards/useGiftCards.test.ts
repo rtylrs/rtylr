@@ -123,6 +123,7 @@ describe('useGiftCards', () => {
     expect(missingOrder).toEqual({
       ok: false,
       error: 'Select an order before redeeming a gift card',
+      errorKey: 'giftCards.errors.selectOrder',
     });
     expect(mockPosService.redeemGiftCard).not.toHaveBeenCalled();
 

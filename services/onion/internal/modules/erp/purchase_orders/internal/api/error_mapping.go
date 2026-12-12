@@ -16,6 +16,8 @@ func purchaseOrderMutationError(err error, fallback string) error {
 		return purchaseOrderStatusError(http.StatusNotFound, "Purchase order reference not found")
 	case errors.Is(err, domain.ErrPurchaseOrderAlreadyReceived):
 		return purchaseOrderStatusError(http.StatusConflict, "Received purchase orders cannot be reopened")
+	case errors.Is(err, stock.ErrWarehouseNotFound):
+		return purchaseOrderStatusError(http.StatusNotFound, "Warehouse not found")
 	case errors.Is(err, stock.ErrInsufficientStock):
 		return purchaseOrderStatusError(http.StatusConflict, "Insufficient stock")
 	case errors.Is(err, domain.ErrPurchaseOrderInvalidTransition):

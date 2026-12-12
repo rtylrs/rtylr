@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createOneKitClient } from '@voxire/api';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Loader2, ChevronLeft, ShieldCheck, MapPin, UserPlus } from 'lucide-react';
 import { AccessServiceClient } from '@voxire/voxie/pos/access/v1/client';
@@ -32,6 +33,7 @@ const KEYS = [
 type Step = 'roster' | 'enter' | 'setup';
 
 const PinLogin: React.FC = () => {
+  const { t } = useTranslation();
   const locationId = useTerminalContextStore((s) => s.locationId);
   const clearTerminalContext = useTerminalContextStore((s) => s.clearTerminalContext);
   const effectiveAccess = useUserStore((s) => s.effectiveAccess);
@@ -43,7 +45,7 @@ const PinLogin: React.FC = () => {
 
   const [roster, setRoster] = useState<RosterMember[]>([]);
   const [rosterLoading, setRosterLoading] = useState(true);
-  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [rosterError, setRosterError] = useState(false);
   const [assigningSelf, setAssigningSelf] = useState(false);
   const [step, setStep] = useState<Step>('roster');
   const [member, setMember] = useState<RosterMember | null>(null);
@@ -86,7 +88,7 @@ const PinLogin: React.FC = () => {
   const loadRoster = useCallback(async () => {
     if (!locationId) return;
     setRosterLoading(true);
-    setRosterError(null);
+    setRosterError(false);
     try {
       const data = await accessClient.getLocationRoster({ locationId: String(locationId) });
       setRoster(
@@ -113,7 +115,7 @@ const PinLogin: React.FC = () => {
         clearTerminalContext?.();
         return;
       }
-      setRosterError('Unable to load the staff list. Check your connection and try again.');
+      setRosterError(true);
     } finally {
       setRosterLoading(false);
     }
@@ -134,12 +136,12 @@ const PinLogin: React.FC = () => {
       });
       await loadRoster();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not assign yourself to this location';
+      const msg = err instanceof Error ? err.message : t('login.roster.assignSelfError');
       toast.error(msg);
     } finally {
       if (mountedRef.current) setAssigningSelf(false);
     }
-  }, [assigningSelf, loadRoster, locationId, numericUserId]);
+  }, [assigningSelf, loadRoster, locationId, numericUserId, t]);
 
   useEffect(() => {
     void loadRoster();
@@ -186,7 +188,7 @@ const PinLogin: React.FC = () => {
         userId: String(member.userId),
         locationId: String(locationId),
       });
-      toast.success(`${member.name}'s PIN was reset. They will choose a new PIN at next sign-in.`);
+      toast.success(t('login.pin.resetSuccess', { name: member.name }));
       if (mountedRef.current) {
         setConfirmReset(false);
         setStep('roster');
@@ -197,12 +199,12 @@ const PinLogin: React.FC = () => {
       }
       await loadRoster();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not reset PIN';
+      const msg = err instanceof Error ? err.message : t('login.pin.resetError');
       toast.error(msg);
     } finally {
       if (mountedRef.current) setResettingPin(false);
     }
-  }, [canResetPin, clearError, loadRoster, locationId, member, resettingPin]);
+  }, [canResetPin, clearError, loadRoster, locationId, member, resettingPin, t]);
 
   const submitEnter = useCallback(
     async (value: string) => {
@@ -228,7 +230,7 @@ const PinLogin: React.FC = () => {
     if (pin !== confirmPin) {
       flashShake();
       setConfirmPin('');
-      toast.error('PINs do not match');
+      toast.error(t('login.pin.mismatch'));
       return;
     }
     submittingRef.current = true;
@@ -243,7 +245,7 @@ const PinLogin: React.FC = () => {
       // Immediately sign in with the PIN just set.
       await authenticatePin(locationId, member.userId, pin);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not set PIN';
+      const msg = err instanceof Error ? err.message : t('login.pin.setError');
       toast.error(msg);
       if (mountedRef.current) {
         setPin('');
@@ -254,7 +256,7 @@ const PinLogin: React.FC = () => {
       submittingRef.current = false;
       if (mountedRef.current) setSettingPin(false);
     }
-  }, [authenticatePin, confirmPin, flashShake, locationId, member, pin]);
+  }, [authenticatePin, confirmPin, flashShake, locationId, member, pin, t]);
 
   // A PIN is 4-12 digits now, so no single "field is full" length exists to
   // submit on: submitting at 4 would truncate a 6-12 digit PIN and submitting at
@@ -337,8 +339,8 @@ const PinLogin: React.FC = () => {
         <div className="w-full max-w-md">
           <div className="flex flex-col items-center gap-1 text-center mb-8">
             <RtylrWordmark className="text-2xl" />
-            <h1 className="text-lg font-bold text-pos-text mt-2">Who's working?</h1>
-            <p className="text-xs text-pos-muted">Tap your name to sign in</p>
+            <h1 className="text-lg font-bold text-pos-text mt-2">{t('login.roster.title')}</h1>
+            <p className="text-xs text-pos-muted">{t('login.roster.subtitle')}</p>
           </div>
 
           {rosterLoading ? (
@@ -347,20 +349,20 @@ const PinLogin: React.FC = () => {
             </div>
           ) : rosterError ? (
             <div className="text-center py-10">
-              <p className="text-sm text-destructive mb-3">{rosterError}</p>
+              <p className="text-sm text-destructive mb-3">{t('login.roster.loadError')}</p>
               <button
                 onClick={() => void loadRoster()}
                 className="text-xs text-pos-muted hover:text-pos-text underline"
               >
-                Retry
+                {t('login.roster.retry')}
               </button>
             </div>
           ) : roster.length === 0 ? (
             <div className="text-center py-10 space-y-4">
               <div>
-                <p className="text-sm text-pos-muted">No staff assigned to this location yet.</p>
+                <p className="text-sm text-pos-muted">{t('login.roster.empty')}</p>
                 <p className="text-xs text-pos-muted mt-1">
-                  Ask your manager to assign you to this location in the dashboard.
+                  {t('login.roster.emptyHint')}
                 </p>
               </div>
               {canSelfAssign && (
@@ -375,7 +377,7 @@ const PinLogin: React.FC = () => {
                   ) : (
                     <UserPlus className="w-3.5 h-3.5" />
                   )}
-                  Add myself to this location
+                  {t('login.roster.addSelf')}
                 </button>
               )}
             </div>
@@ -402,7 +404,7 @@ const PinLogin: React.FC = () => {
                     </span>
                     <span className="text-[10px] text-pos-muted capitalize flex items-center gap-1">
                       {m.isManager && <ShieldCheck className="w-3 h-3 text-emerald-500" />}
-                      {m.hasPin ? m.posRole || 'staff' : 'Set up PIN'}
+                      {m.hasPin ? m.posRole || t('login.roster.defaultRole') : t('login.roster.setUpPin')}
                     </span>
                   </button>
                 ))}
@@ -420,7 +422,7 @@ const PinLogin: React.FC = () => {
                     ) : (
                       <UserPlus className="w-3.5 h-3.5" />
                     )}
-                    Add myself to this location
+                    {t('login.roster.addSelf')}
                   </button>
                 </div>
               )}
@@ -435,7 +437,7 @@ const PinLogin: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-xs text-pos-muted hover:text-pos-text transition-colors"
               >
                 <MapPin className="w-3.5 h-3.5" />
-                Switch location
+                {t('login.roster.switchLocation')}
               </button>
             </div>
           )}
@@ -448,24 +450,24 @@ const PinLogin: React.FC = () => {
   const confirming = isSetup && isNewPin(pin);
   const title = isSetup
     ? confirming
-      ? 'Confirm your PIN'
-      : 'Create your PIN'
-    : `Hi ${member?.name?.split(' ')[0] ?? ''}`;
+      ? t('login.pin.confirmTitle')
+      : t('login.pin.createTitle')
+    : t('login.pin.greeting', { name: member?.name?.split(' ')[0] ?? '' });
   const subtitle = isSetup
     ? confirming
-      ? 'Re-enter to confirm'
-      : `Pick a ${PIN_MIN_LENGTH}-${PIN_MAX_LENGTH} digit PIN for this location`
-    : 'Enter your PIN';
+      ? t('login.pin.confirmSubtitle')
+      : t('login.pin.createSubtitle', { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH })
+    : t('login.pin.enterSubtitle');
   const busyTitle = resettingPin
-    ? 'Resetting PIN'
+    ? t('login.pin.busy.resettingTitle')
     : settingPin
-      ? 'Setting up PIN'
-      : 'Verifying PIN';
+      ? t('login.pin.busy.settingTitle')
+      : t('login.pin.busy.verifyingTitle');
   const busySubtitle = resettingPin
-    ? 'Clearing PIN for next sign-in'
+    ? t('login.pin.busy.resettingSubtitle')
     : settingPin
-      ? 'Saving this PIN and signing you in'
-      : 'Checking your PIN';
+      ? t('login.pin.busy.settingSubtitle')
+      : t('login.pin.busy.verifyingSubtitle');
   const displayTitle = busy ? busyTitle : title;
   const displaySubtitle = busy ? busySubtitle : subtitle;
 
@@ -477,7 +479,7 @@ const PinLogin: React.FC = () => {
           disabled={busy}
           className="self-start flex items-center gap-1 text-xs text-pos-muted hover:text-pos-text transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <ChevronLeft className="w-3.5 h-3.5" /> Back
+          <ChevronLeft className="pos-directional-icon w-3.5 h-3.5" aria-hidden="true" /> {t('login.pin.back')}
         </button>
 
         <div className="flex flex-col items-center gap-1 text-center">
@@ -532,7 +534,7 @@ const PinLogin: React.FC = () => {
                       }`}
                       onClick={() => handleKey(key)}
                       disabled={key === ''}
-                      aria-label={key === '⌫' ? 'Delete' : key}
+                      aria-label={key === '⌫' ? t('login.pin.delete') : key}
                     >
                       {key}
                     </button>
@@ -546,7 +548,7 @@ const PinLogin: React.FC = () => {
               disabled={!canSubmit}
               className="w-full h-11 rounded-xl text-sm font-semibold bg-pos-text text-pos-bg disabled:opacity-40"
             >
-              {isSetup ? 'Set PIN' : 'Sign in'}
+              {isSetup ? t('login.pin.setPin') : t('login.pin.signIn')}
             </button>
 
             {!isSetup && canResetPin && member && (
@@ -554,7 +556,7 @@ const PinLogin: React.FC = () => {
                 {confirmReset ? (
                   <>
                     <p className="text-xs text-pos-muted text-center">
-                      Clear {member.name}&apos;s PIN? They will choose a new PIN on next sign-in.
+                      {t('login.pin.resetConfirm', { name: member.name })}
                     </p>
                     <div className="flex w-full gap-2">
                       <button
@@ -562,14 +564,14 @@ const PinLogin: React.FC = () => {
                         onClick={() => setConfirmReset(false)}
                         className="flex-1 h-9 rounded-xl border border-pos-border text-xs font-medium text-pos-muted hover:text-pos-text transition-colors"
                       >
-                        Cancel
+                        {t('login.pin.cancel')}
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleResetPin()}
                         className="flex-1 h-9 rounded-xl bg-destructive text-xs font-semibold text-white hover:opacity-90 transition-opacity"
                       >
-                        Confirm reset
+                        {t('login.pin.confirmReset')}
                       </button>
                     </div>
                   </>
@@ -579,7 +581,7 @@ const PinLogin: React.FC = () => {
                     onClick={() => setConfirmReset(true)}
                     className="text-xs text-pos-muted hover:text-pos-text underline transition-colors"
                   >
-                    Reset PIN
+                    {t('login.pin.resetPin')}
                   </button>
                 )}
               </div>

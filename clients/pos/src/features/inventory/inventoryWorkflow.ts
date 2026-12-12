@@ -1,6 +1,7 @@
 import type { AdjustStockRequest, BranchInventory, ReceiveStockRequest, TransferStockRequest, WasteStockRequest } from '@voxire/voxie/pos/stock/v1/types';
 import type { MyLocation } from '@voxire/voxie/pos/access/v1/types';
 import type { Location } from '@voxire/voxie/pos/location/v1/types';
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 export type StockAction = 'receive' | 'adjust' | 'waste' | 'transfer';
 
@@ -75,7 +76,10 @@ export function submitStockAction(
 function parsePositiveQuantity(input: string): number {
   const qty = Number(input);
   if (!Number.isFinite(qty) || qty <= 0) {
-    throw new Error('Quantity must be greater than zero.');
+    throw new TranslatableError(
+      'Quantity must be greater than zero.',
+      'inventory.errors.quantityPositive',
+    );
   }
   return qty;
 }
@@ -91,10 +95,16 @@ export function buildStockAction({
   note,
 }: StockActionParams): BuiltStockAction {
   if (!itemId || itemId <= 0) {
-    throw new Error('Select a valid inventory item.');
+    throw new TranslatableError(
+      'Select a valid inventory item.',
+      'inventory.errors.invalidItem',
+    );
   }
   if (!branchId || branchId <= 0) {
-    throw new Error('Select a terminal location before recording stock movements.');
+    throw new TranslatableError(
+      'Select a terminal location before recording stock movements.',
+      'inventory.errors.noLocation',
+    );
   }
 
   const quantity = parsePositiveQuantity(quantityInput);
@@ -102,10 +112,16 @@ export function buildStockAction({
 
   if (action === 'transfer') {
     if (!toBranchId || toBranchId <= 0) {
-      throw new Error('Select a destination location before transferring stock.');
+      throw new TranslatableError(
+        'Select a destination location before transferring stock.',
+        'inventory.errors.noDestination',
+      );
     }
     if (toBranchId === branchId) {
-      throw new Error('Destination location must be different from the current location.');
+      throw new TranslatableError(
+        'Destination location must be different from the current location.',
+        'inventory.errors.sameDestination',
+      );
     }
 
     return {
@@ -166,7 +182,8 @@ export function mapInventoryItems(items: BranchInventory[]): InventoryItem[] {
       name: item.name ?? '',
       sku: item.sku || undefined,
       currentQty: item.currentQty || item.quantity || 0,
-      unit: item.unit || 'units',
+      // Empty when the catalogue has no unit; the screen shows its own label.
+      unit: item.unit || '',
       lowStockThreshold: item.lowStockThreshold || item.reorderPoint || 0,
     }))
     .filter((item) => item.itemId > 0);
@@ -208,6 +225,7 @@ export function mapInventoryLocations(items: Array<MyLocation | Location>): Inve
     .filter((location) => Number.isFinite(location.id) && location.id > 0)
     .map((location) => ({
       id: Math.floor(location.id),
-      name: location.name.trim() || `Location ${Math.floor(location.id)}`,
+      // Empty when unnamed; the screen labels it by id in the cashier's language.
+      name: location.name.trim(),
     }));
 }
