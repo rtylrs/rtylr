@@ -1,10 +1,14 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, UserCog } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useEmployeeSessionStore } from '../stores/employeeSessionStore';
 
 interface Props {
-  /** Short verb phrase, e.g. "apply discounts", "issue refunds". */
+  /**
+   * Short verb phrase, already translated, that completes "You don't have
+   * permission to ...": e.g. "apply discounts" (fr infinitive, ar masdar).
+   */
   action: string;
 }
 
@@ -15,6 +19,7 @@ interface Props {
  */
 const ManagerRequired: React.FC<Props> = ({ action }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const endSession = useEmployeeSessionStore((s) => s.endSession);
 
   const switchOperator = (): void => {
@@ -28,9 +33,11 @@ const ManagerRequired: React.FC<Props> = ({ action }) => {
         <Lock className="w-6 h-6 text-amber-500" />
       </div>
       <div>
-        <p className="text-sm font-semibold text-pos-text">Manager approval needed</p>
+        <p className="text-sm font-semibold text-pos-text">
+          {t('shared.managerRequired.title')}
+        </p>
         <p className="text-xs text-pos-muted mt-1">
-          You don't have permission to {action}. A manager or store manager must sign in.
+          {t('shared.managerRequired.message', { action })}
         </p>
       </div>
       <button
@@ -38,7 +45,7 @@ const ManagerRequired: React.FC<Props> = ({ action }) => {
         className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-pos-text text-pos-bg font-semibold text-sm"
       >
         <UserCog className="w-4 h-4" />
-        Switch operator
+        {t('shared.managerRequired.switchOperator')}
       </button>
     </div>
   );
