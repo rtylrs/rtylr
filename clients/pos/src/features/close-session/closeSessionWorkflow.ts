@@ -49,7 +49,7 @@ export function buildCloseSessionPayload({
 }: BuildCloseSessionPayloadParams): SessionClosePayload {
   const actual = Number(actualInput);
   if (!Number.isFinite(actual) || actual < 0) {
-    throw new Error("Enter a valid counted cash amount.");
+    throw new InvalidCountedCashError();
   }
 
   const normalizedExpected = nonNegativeNumber(expected);
@@ -58,6 +58,13 @@ export function buildCloseSessionPayload({
     expected: normalizedExpected,
     variance: actual - normalizedExpected,
   };
+}
+
+export class InvalidCountedCashError extends Error {
+  constructor() {
+    super("Enter a valid counted cash amount.");
+    this.name = "InvalidCountedCashError";
+  }
 }
 
 export class NoOpenRegisterSessionError extends Error {
