@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import POSLayout from './POSLayout';
 import QuickAccessSidebar from '../shared/components/QuickAccessSidebar';
 import OfflineBadge from '../shared/components/OfflineBadge';
@@ -20,6 +21,7 @@ const ScreenLayout: React.FC<ScreenLayoutProps> = ({
   showBack = true,
 }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   return (
     <POSLayout>
       <div className="flex h-full overflow-hidden">
@@ -31,9 +33,9 @@ const ScreenLayout: React.FC<ScreenLayoutProps> = ({
                 <button
                   onClick={() => navigate(-1)}
                   className="w-10 h-10 rounded-lg bg-white/8 hover:bg-white/14 text-pos-text transition"
-                  aria-label="Go back"
+                  aria-label={t('layout.goBack')}
                 >
-                  ←
+                  <span aria-hidden="true" className="pos-directional-icon inline-block">←</span>
                 </button>
               )}
               <div className="min-w-0">
