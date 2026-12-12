@@ -90,7 +90,7 @@ function orderItemsPreview(
 }
 
 const OrdersScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // Reopening PAID orders is a manager capability, not a URL toggle: without
@@ -569,7 +569,7 @@ const OrdersScreen: React.FC = () => {
                         </div>
                       </div>
                       <div className="mt-1 space-y-1">
-                        <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '')}</div>
+                        <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '', i18n.language)}</div>
                         {preview && <div className="text-xs text-pos-muted truncate">{preview}</div>}
                       </div>
                     </li>
