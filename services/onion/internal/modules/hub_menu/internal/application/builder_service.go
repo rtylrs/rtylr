@@ -619,7 +619,7 @@ func (s *Service) GetPublicCustomerStamps(ctx context.Context, businessID int64,
 	if err != nil {
 		return nil, err
 	}
-	if found && profile.IsPublished && !domain.IsLoyaltyStampsEnabled(profile.PublishedConfigJSON) {
+	if found && profile.IsPublished && !isLoyaltyStampsEnabled(profile.PublishedConfigJSON) {
 		return []domain.CustomerStampProgress{}, nil
 	}
 	return s.repo.GetCustomerStampProgress(ctx, businessID, phone)
@@ -923,7 +923,7 @@ func (s *Service) computePublicMenuBundle(ctx context.Context, businessID, locat
 
 	go func() {
 		defer wg.Done()
-		if !(found && profile.IsPublished && domain.IsReviewsPageEnabled(profile.PublishedConfigJSON)) {
+		if !found || !profile.IsPublished || !isReviewsPageEnabled(profile.PublishedConfigJSON) {
 			return
 		}
 		approvedReviews, loadErr := s.repo.ListApprovedPublicMenuReviews(ctx, businessID, locationID)
@@ -994,7 +994,7 @@ func (s *Service) CreatePublicMenuReview(ctx context.Context, businessID int64, 
 			found = true
 		}
 	}
-	if !found || !profile.IsPublished || !domain.IsReviewsPageEnabled(profile.PublishedConfigJSON) {
+	if !found || !profile.IsPublished || !isReviewsPageEnabled(profile.PublishedConfigJSON) {
 		return domain.MenuReview{}, fmt.Errorf("%w: reviews are not enabled for this menu", domain.ErrFeatureDisabled)
 	}
 
@@ -1103,7 +1103,7 @@ func (s *Service) CapturePublicMenuGuest(ctx context.Context, businessID, locati
 			return err
 		}
 	}
-	if found && profile.IsPublished && !domain.IsCRMCaptureEnabled(profile.PublishedConfigJSON) {
+	if found && profile.IsPublished && !isCRMCaptureEnabled(profile.PublishedConfigJSON) {
 		return fmt.Errorf("%w: guest CRM capture is turned off for this menu", domain.ErrFeatureDisabled)
 	}
 
@@ -1133,7 +1133,7 @@ func (s *Service) IsPublishedOrderingEnabled(ctx context.Context, businessID int
 		// Default menu profile allows ordering when the business enables Digital Menu.
 		return true
 	}
-	return domain.IsOrderingEnabled(profile.PublishedConfigJSON)
+	return isOrderingEnabled(profile.PublishedConfigJSON)
 }
 
 // ResolvePaymentRedirectURL returns the configured third-party payment redirect URL
@@ -1150,7 +1150,7 @@ func (s *Service) ResolvePaymentRedirectURL(ctx context.Context, businessID, loc
 			return ""
 		}
 	}
-	return domain.ExtractPaymentRedirectURL(profile.PublishedConfigJSON)
+	return extractPaymentRedirectURL(profile.PublishedConfigJSON)
 }
 
 // ResolveBranchItemOverride returns visibility and optional branch price override for POS checkout.
