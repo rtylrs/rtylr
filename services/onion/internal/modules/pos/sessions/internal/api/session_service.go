@@ -142,11 +142,6 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 		return nil, err
 	}
 	device := authPkg.DeviceCtx(ctx)
-	// Drawer figures need a location, as cash movements do; owner and admin
-	// hold every location.
-	if !authPkg.HasAnyAppScope(device.User, authorization.AppPOS) {
-		return nil, onekiterrors.PermissionDenied()
-	}
 	cash, cashErr := a.Service.Cash(ctx, businessID, device.User.UserID, req.GetId())
 	if cashErr != nil {
 		if errors.Is(cashErr, domain.ErrSessionNotFound) {
@@ -165,9 +160,14 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 	}}, nil
 }
 
+// requireSessionPermission guards every session endpoint. A register session
+// is drawer data, so like cash movements it also needs a POS location; owner
+// and admin hold every location.
 func requireSessionPermission(ctx context.Context, permission string) (int64, error) {
 	device := authPkg.DeviceCtx(ctx)
-	if device.User == nil || !authPkg.HasAppPermission(device.User, authorization.AppPOS, permission) {
+	if device.User == nil ||
+		!authPkg.HasAppPermission(device.User, authorization.AppPOS, permission) ||
+		!authPkg.HasAnyAppScope(device.User, authorization.AppPOS) {
 		return 0, onekiterrors.PermissionDenied()
 	}
 	businessID, bizErr := tenant.ResolveBusinessID(ctx, device.User.BusinessID, device.User.UserID)
