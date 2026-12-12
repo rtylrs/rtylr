@@ -336,49 +336,6 @@ func releaseNamedLock(ctx context.Context, tx *sql.Tx, name string) error {
 	return nil
 }
 
-// CloseSessionForStaff closes the session and writes its aggregate totals in
-// one UPDATE. The totals are computed before the call from the session's
-// orders (GetSessionTotals), so folding them in keeps the close atomic: a
-// failure leaves the session open and retryable instead of reporting an error
-// for a session that is already closed but carries stale totals.
-func (r *Repository) CloseSessionForStaff(ctx context.Context, businessID, staffID, sessionID int64, closingCash, expectedCash, cashDiff float64, notes string, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {
-	result, err := r.pool.ExecContext(ctx, `
-		UPDATE pos_sessions
-		SET status = 'closed', closing_cash = ?, expected_cash = ?, cash_difference = ?, closed_at = NOW(), notes = ?,
-		    total_sales = ?, total_cash_sales = ?, total_card_sales = ?, total_online_sales = ?, total_orders = ?
-		WHERE business_id = ? AND id = ? AND staff_id = ? AND status = 'open'`,
-		sqlutil.FloatToDecimal(closingCash), sqlutil.FloatToDecimal(expectedCash), sqlutil.FloatToDecimal(cashDiff), notes,
-		sqlutil.FloatToDecimal(totalSales), sqlutil.FloatToDecimal(cashSales), sqlutil.FloatToDecimal(cardSales),
-		sqlutil.FloatToDecimal(onlineSales), totalOrders, businessID, sessionID, staffID)
-	if err != nil {
-		return err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return domain.ErrSessionNotFound
-	}
-	return nil
-}
-
-func (r *Repository) CloseSession(ctx context.Context, businessID, sessionID int64, closingCash, expectedCash, cashDiff float64, notes string) error {
-	err := r.queries.CloseSession(ctx, sqlc.CloseSessionParams{
-		ClosingCash:    sql.NullString{String: sqlutil.FloatToDecimal(closingCash), Valid: true},
-		ExpectedCash:   sql.NullString{String: sqlutil.FloatToDecimal(expectedCash), Valid: true},
-		CashDifference: sql.NullString{String: sqlutil.FloatToDecimal(cashDiff), Valid: true},
-		Notes:          sqlutil.NullString(notes),
-		BusinessID:     businessID,
-		ID:             sessionID,
-	})
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to close pos session", logger.Error(err))
-		return err
-	}
-	return nil
-}
-
 func (r *Repository) GetSessionTotals(ctx context.Context, businessID, sessionID int64) (totalSales, cashSales, cardSales, onlineSales float64, totalOrders int, err error) {
 	row, err := r.queries.GetSessionTotals(ctx, sqlc.GetSessionTotalsParams{
 		BusinessID: businessID,
@@ -394,36 +351,6 @@ func (r *Repository) GetSessionTotals(ctx context.Context, businessID, sessionID
 	onlineSales = interfaceToFloat(row.OnlineSales)
 	totalOrders = int(row.TotalOrders)
 	return totalSales, cashSales, cardSales, onlineSales, totalOrders, err
-}
-
-// GetSessionCashAdjustments returns the net drawer movement and refunds for a
-// session. Drops, pickups, and cash-outs leave the drawer; cash-ins and
-// adjustments add to it. Refunds reduce the cash that should remain.
-func (r *Repository) GetSessionCashAdjustments(ctx context.Context, businessID, sessionID int64) (netMovement, refunds float64, err error) {
-	err = r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(CASE
-			WHEN type IN ('drop', 'pickup', 'cash_out') THEN -amount
-			WHEN type IN ('cash_in', 'adjustment') THEN amount
-			ELSE 0
-		END), 0)
-		FROM pos_cash_movements
-		WHERE business_id = ? AND session_id = ?`, businessID, sessionID).Scan(&netMovement)
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to get session cash movements", logger.Error(err))
-		return 0, 0, err
-	}
-
-	err = r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(r.amount), 0)
-		FROM pos_refunds r
-		JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id
-		WHERE r.business_id = ? AND o.session_id = ?`, businessID, sessionID).Scan(&refunds)
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to get session refunds", logger.Error(err))
-		return 0, 0, err
-	}
-
-	return netMovement, refunds, nil
 }
 
 func (r *Repository) UpdateSessionTotals(ctx context.Context, businessID, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error {

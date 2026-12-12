@@ -48,12 +48,6 @@ LIMIT 1;
 INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, status, opening_cash)
 VALUES (?, ?, ?, ?, 'open', ?);
 
--- name: CloseSession :exec
-UPDATE pos_sessions
-SET status = 'closed', closing_cash = ?, expected_cash = ?, cash_difference = ?,
-    closed_at = NOW(), notes = ?
-WHERE business_id = ? AND id = ? AND status = 'open';
-
 -- name: GetSessionTotals :one
 SELECT
     COALESCE(SUM(total), 0) AS total_sales,

@@ -8,7 +8,6 @@ import (
 var (
 	ErrSessionAlreadyOpen       = errors.New("staff already has an open session")
 	ErrSessionNotFound          = errors.New("session not found")
-	ErrSessionNotOpen           = errors.New("session is not open")
 	ErrOrderNotFound            = errors.New("order not found")
 	ErrOrderAlreadyPaid         = errors.New("order is already paid")
 	ErrOrderCannotBeDiscounted  = errors.New("order cannot be discounted after payment")
@@ -138,12 +137,6 @@ type Session struct {
 type OpenSessionInput struct {
 	LocationID  int64
 	OpeningCash float64
-}
-
-type CloseSessionInput struct {
-	SessionID   int64
-	ClosingCash float64
-	Notes       string
 }
 
 // ─── Order ───────────────────────────────────────────────────────────────────
