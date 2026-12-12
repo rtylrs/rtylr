@@ -24,7 +24,7 @@ type Mode = 'list' | 'sell' | 'redeem' | 'balance';
 const MODES: readonly Mode[] = ['list', 'sell', 'redeem', 'balance'];
 
 const GiftCardsScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { cards, issue, redeem, checkBalance, refresh } = useGiftCards();
   const [mode, setMode] = useState<Mode>('list');
   const [code, setCode] = useState('');
@@ -276,7 +276,7 @@ const GiftCardsScreen: React.FC = () => {
                       <div className="text-xs text-pos-muted mt-1 truncate">{c.customerName}</div>
                     )}
                     <div className="text-[10px] text-pos-muted mt-1">
-                      {t('giftCards.issuedOn', { date: formatShortDate(c.issuedAt) })}
+                      {t('giftCards.issuedOn', { date: formatShortDate(c.issuedAt, i18n.language) })}
                     </div>
                   </div>
                 ))}
@@ -486,7 +486,7 @@ const GiftCardsScreen: React.FC = () => {
                   )}
                   <div className="text-[11px] text-pos-muted mt-0.5">
                     {balanceCard.active ? t('giftCards.active') : t('giftCards.inactive')} ·{' '}
-                    {t('giftCards.issuedOn', { date: formatShortDate(balanceCard.issuedAt) })}
+                    {t('giftCards.issuedOn', { date: formatShortDate(balanceCard.issuedAt, i18n.language) })}
                   </div>
                 </div>
                 <div className="text-2xl font-bold text-pos-text">
