@@ -26,6 +26,10 @@ func CompatibilityServiceRoutes() []string {
 		"GET /hr/shifts/availability",
 		"POST /hr/shifts",
 		"POST /hr/shifts/availability",
+		"GET /hr/shifts/breaks",
+		"POST /hr/shifts/breaks",
+		"POST /hr/shifts/breaks/{id}/end",
+		"GET /hr/shifts/my-schedule",
 		"PUT /hr/shifts",
 		"GET /hr/shifts/roster",
 		"POST /hr/shifts/roster/assignments",
@@ -160,6 +164,38 @@ func (s CompatibilityService) UpsertShift(ctx context.Context, req *hrcompatv1.B
 
 func (s CompatibilityService) SetAvailability(ctx context.Context, req *hrcompatv1.BodyRequest) (*hrcompatv1.JsonResponse, error) {
 	data, err := s.serve(ctx, http.MethodPost, "/hr/shifts/availability", req.GetBody())
+	if err != nil {
+		return nil, err
+	}
+	return &hrcompatv1.JsonResponse{Data: data}, nil
+}
+
+func (s CompatibilityService) GetBreaks(ctx context.Context, req *hrcompatv1.QueryRequest) (*hrcompatv1.JsonResponse, error) {
+	data, err := s.serve(ctx, http.MethodGet, "/hr/shifts/breaks", nil)
+	if err != nil {
+		return nil, err
+	}
+	return &hrcompatv1.JsonResponse{Data: data}, nil
+}
+
+func (s CompatibilityService) StartBreak(ctx context.Context, req *hrcompatv1.BodyRequest) (*hrcompatv1.JsonResponse, error) {
+	data, err := s.serve(ctx, http.MethodPost, "/hr/shifts/breaks", req.GetBody())
+	if err != nil {
+		return nil, err
+	}
+	return &hrcompatv1.JsonResponse{Data: data}, nil
+}
+
+func (s CompatibilityService) EndBreak(ctx context.Context, req *hrcompatv1.PathBodyRequest) (*hrcompatv1.JsonResponse, error) {
+	data, err := s.serve(ctx, http.MethodPost, "/hr/shifts/breaks/{id}/end", req.GetBody())
+	if err != nil {
+		return nil, err
+	}
+	return &hrcompatv1.JsonResponse{Data: data}, nil
+}
+
+func (s CompatibilityService) GetMySchedule(ctx context.Context, req *hrcompatv1.QueryRequest) (*hrcompatv1.JsonResponse, error) {
+	data, err := s.serve(ctx, http.MethodGet, "/hr/shifts/my-schedule", nil)
 	if err != nil {
 		return nil, err
 	}
