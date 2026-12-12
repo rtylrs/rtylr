@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
+import { switchLanguage } from '../../test/i18n';
 
 const listOrdersMock = vi.hoisted(() => vi.fn());
 const getOrderDetailMock = vi.hoisted(() => vi.fn());
@@ -200,6 +201,26 @@ describe('POS OrdersScreen', () => {
     fireEvent.keyDown(pastTab, { key: 'Home' });
     expect(activeTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(activeTab.id);
+  });
+
+  it('renders in Arabic and still moves between views with the arrow keys', async () => {
+    await switchLanguage('ar');
+    stubOrders([order('1', 'pending', '2026-12-02T08:00:00Z')]);
+
+    renderOrders();
+
+    const activeTab = await screen.findByRole('tab', { name: 'النشطة 1' });
+    expect(screen.getByRole('heading', { name: 'الطلبات' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'تأكيد وإرسال إلى المطبخ' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'كل الطلبات' })).toBeTruthy();
+
+    // With two tabs both arrows reach the other one, so this pins that the
+    // keys still work in Arabic, not which way they point.
+    activeTab.focus();
+    fireEvent.keyDown(activeTab, { key: 'ArrowLeft' });
+    const pastTab = screen.getByRole('tab', { name: /^السابقة/ });
+    expect(pastTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(pastTab);
   });
 
   it('titles a card with the short number and keeps the full number beside it', async () => {
