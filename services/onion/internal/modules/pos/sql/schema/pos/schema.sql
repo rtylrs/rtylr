@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS `pos_orders` (
   `payment_status` enum('unpaid','partial','paid','refunded') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'unpaid',
   `amount_paid` decimal(10,2) DEFAULT '0.00',
   `change_due` decimal(10,2) DEFAULT '0.00',
+  `cash_amount` decimal(10,2) DEFAULT NULL,
   `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `kitchen_notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
