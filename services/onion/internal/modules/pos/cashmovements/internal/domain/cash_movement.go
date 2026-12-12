@@ -55,6 +55,8 @@ type CashMovement struct {
 	BaseAmount      *money.Amount
 	BaseCurrency    string
 	PaymentMethod   string
+	From            Place
+	To              Place
 	ReferenceNumber *string
 	ReceiptName     *string
 	Description     *string
@@ -76,8 +78,11 @@ type CreateCashMovementInput struct {
 	Type             string
 	Amount           money.Amount
 	// Currency is the location's currency when empty.
-	Currency        string
-	PaymentMethod   string
+	Currency      string
+	PaymentMethod string
+	// Source is where cash in comes from: empty or PlaceOutside, or PlaceSafe.
+	// The drawer and the safe themselves come from the session and location.
+	Source          string
 	ReferenceNumber *string
 	ReceiptName     *string
 	Description     *string
