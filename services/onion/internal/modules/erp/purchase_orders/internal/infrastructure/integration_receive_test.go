@@ -45,7 +45,7 @@ func TestReceivePurchaseOrder_RejectsQuantityAboveStoredOrdered(t *testing.T) {
 
 	// The submitted quantity_ordered matches quantity_received so the old
 	// request-level bound accepted it; the stored line is only 5.
-	err = repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, []domain.PurchaseOrderItem{{
+	err = repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, 0, []domain.PurchaseOrderItem{{
 		ID:               items[0].ID,
 		PurchaseOrderID:  poID,
 		ProductID:        productID,
@@ -120,7 +120,7 @@ func TestReceivePurchaseOrder_AcceptsPartialQuantityWithinStoredBound(t *testing
 
 	onHandBefore := stockOnHand(t, db, productID)
 
-	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, []domain.PurchaseOrderItem{{
+	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, 0, []domain.PurchaseOrderItem{{
 		ID:               items[0].ID,
 		PurchaseOrderID:  poID,
 		ProductID:        productID,
@@ -193,7 +193,7 @@ func TestReceivePurchaseOrder_SecondPartialDeliveryAddsStock(t *testing.T) {
 
 	receive := func(quantity float64) {
 		t.Helper()
-		if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, []domain.PurchaseOrderItem{{
+		if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, 0, []domain.PurchaseOrderItem{{
 			ID:               items[0].ID,
 			PurchaseOrderID:  poID,
 			ProductID:        productID,
@@ -258,7 +258,7 @@ func TestReceivePurchaseOrder_RepeatedProductLinesAllArrive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePurchaseOrder: %v", err)
 	}
-	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, nil); err != nil {
+	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, poID, testutil.OwnerID, 0, nil); err != nil {
 		t.Fatalf("ReceivePurchaseOrder: %v", err)
 	}
 

@@ -151,7 +151,7 @@ func (r *Repository) UpdatePurchaseOrderStatus(ctx context.Context, businessID, 
 // and flips the PO to 'received'. The whole thing is one transaction, so a
 // failure on any item rolls back every stock change — and the
 // already-received guard makes a repeated call a safe no-op (no double-add).
-func (r *Repository) ReceivePurchaseOrder(ctx context.Context, businessID, poID, createdBy int64, submitted []domain.PurchaseOrderItem) error {
+func (r *Repository) ReceivePurchaseOrder(ctx context.Context, businessID, poID, createdBy, warehouseID int64, submitted []domain.PurchaseOrderItem) error {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to begin receive transaction", logger.Error(err))
@@ -204,8 +204,15 @@ func (r *Repository) ReceivePurchaseOrder(ctx context.Context, businessID, poID,
 	// concurrent multi-item stock operations.
 	sort.Slice(items, func(i, j int) bool { return items[i].ProductID < items[j].ProductID })
 
-	// PO receiving lands stock in the default warehouse chosen in ERP Settings.
-	locID, err := stock.SettingsDefaultLocationID(ctx, tx, businessID)
+	// Received stock goes into the warehouse chosen while receiving, else the
+	// default warehouse from ERP Settings. Another business's warehouse is
+	// refused as not found, before anything is written.
+	var locID int64
+	if warehouseID > 0 {
+		locID, err = stock.WarehouseLocationID(ctx, tx, businessID, warehouseID)
+	} else {
+		locID, err = stock.SettingsDefaultLocationID(ctx, tx, businessID)
+	}
 	if err != nil {
 		return err
 	}
