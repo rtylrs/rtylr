@@ -43,6 +43,19 @@ export function formatTime(iso: string): string {
   }
 }
 
+/**
+ * Hours and minutes in the cashier's language, with the Latin digits POS uses
+ * for every amount. An unknown language falls back to English.
+ */
+export function formatClockTime(date: Date, language: string): string {
+  const options: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+  try {
+    return date.toLocaleTimeString(`${language}-u-nu-latn`, options);
+  } catch {
+    return date.toLocaleTimeString('en-US', options);
+  }
+}
+
 export function formatShortDate(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString();
