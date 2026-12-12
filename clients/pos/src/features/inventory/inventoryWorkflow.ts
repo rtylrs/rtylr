@@ -113,15 +113,15 @@ export function buildStockAction({
   if (action === 'transfer') {
     if (!toBranchId || toBranchId <= 0) {
       throw new TranslatableError(
-      'Select a destination location before transferring stock.',
-      'inventory.errors.noDestination',
-    );
+        'Select a destination location before transferring stock.',
+        'inventory.errors.noDestination',
+      );
     }
     if (toBranchId === branchId) {
       throw new TranslatableError(
-      'Destination location must be different from the current location.',
-      'inventory.errors.sameDestination',
-    );
+        'Destination location must be different from the current location.',
+        'inventory.errors.sameDestination',
+      );
     }
 
     return {
