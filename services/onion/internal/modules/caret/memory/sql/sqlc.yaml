@@ -35,6 +35,7 @@ sql:
       - "../../../organization/sql/schema/shared/zz_remove_self_host_and_social_login.sql"
       - "../../../organization/sql/schema/shared/zz_subscriptions_paddle_events.sql"
       - "../../sql/schema/rtylr/caret_projects.sql"
+      - "../../sql/schema/rtylr/caret_reply_feedback.sql"
       - "../../sql/schema/rtylr/chat_sessions.sql"
       - "../../sql/schema/rtylr/conversation_messages.sql"
       - "../../sql/schema/rtylr/conversation_summaries.sql"
