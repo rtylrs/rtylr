@@ -93,6 +93,28 @@ func TestPOSTerminalsSeparateReadAndManagePermissions(t *testing.T) {
 	}
 }
 
+// Recording a Register entry needs Use the Register whatever its type; reading
+// entries and the legacy cash routes keep their own permissions (the legacy
+// paid in, /adjust, is checked for pos:cash:approve in its handler).
+func TestPOSRegisterEntriesNeedUseTheRegister(t *testing.T) {
+	for _, request := range []struct {
+		method, path, permission string
+	}{
+		{http.MethodPost, "/pos/cash/v1/entries", "pos:register:use"},
+		{http.MethodGet, "/pos/cash/v1/entries", "pos:cash:view"},
+		{http.MethodPost, "/pos/cash/v1/drop", "pos:cash:drop"},
+		{http.MethodPost, "/pos/cash/v1/pickup", "pos:cash:pickup"},
+		{http.MethodPost, "/pos/cash/v1/adjust", "pos:cash:view"},
+	} {
+		t.Run(request.method+" "+request.path, func(t *testing.T) {
+			app, permission, ok := featurePermissionForRequest(request.method, request.path)
+			if !ok || app != authorization.AppPOS || permission != request.permission {
+				t.Fatalf("mapping = %s:%s,%t, want pos:%s,true", app, permission, ok, request.permission)
+			}
+		})
+	}
+}
+
 // A session's expected cash is drawer data: reading it needs cash view, which
 // every cashier holds, on top of the session handler's own check.
 func TestPOSSessionCashNeedsCashView(t *testing.T) {
@@ -234,7 +256,6 @@ func TestAISurfaceRoutesUseTheHubDashboardPermission(t *testing.T) {
 // permission check. Falling through to the unmapped catch-all is what let any
 // authenticated tenant member invoke the tool-decision write path.
 func TestUnmappedAISurfaceSubPathsStillRequireAuthorization(t *testing.T) {
-
 	member := &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
@@ -271,7 +292,6 @@ func TestUnmappedAISurfaceSubPathsStillRequireAuthorization(t *testing.T) {
 }
 
 func TestAISurfaceRoutesAllowAMemberWithTheHubDashboardPermission(t *testing.T) {
-
 	member := &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
