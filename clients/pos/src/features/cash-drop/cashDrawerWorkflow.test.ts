@@ -109,6 +109,8 @@ describe("processCashDrawerAction", () => {
       employee_id: 3,
       amount: 15,
       reason: "Petty cash",
+      client_entry_id: expect.any(String),
+      occurred_at: expect.any(String),
     };
     expect(syncMovement).toHaveBeenCalledWith("paid_out", expectedPayload);
     expect(enqueueMovement).not.toHaveBeenCalled();
@@ -145,6 +147,48 @@ describe("processCashDrawerAction", () => {
         session_id: 10,
       }),
     });
+  });
+
+  it("queues the same entry id the failed online attempt sent", async () => {
+    const syncMovement = vi.fn(async (_action: string, _payload: CashMovementPayload) => {
+      throw new Error("offline");
+    });
+    const enqueueMovement = vi.fn();
+
+    await processCashDrawerAction({
+      action: "paid_out",
+      amountInput: "7.50",
+      reason: "Ice",
+      drawer: actions(),
+      context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId: vi.fn(async () => 10) },
+      syncMovement,
+      enqueueMovement,
+    });
+
+    const sent = syncMovement.mock.calls[0][1];
+    const queued = enqueueMovement.mock.calls[0][0].payload as CashMovementPayload;
+    expect(sent.client_entry_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(queued.client_entry_id).toBe(sent.client_entry_id);
+    expect(queued.occurred_at).toBe(sent.occurred_at);
+  });
+
+  it("gives every new entry its own id", async () => {
+    const syncMovement = vi.fn(async (_action: string, _payload: CashMovementPayload) => undefined);
+    const run = () =>
+      processCashDrawerAction({
+        action: "drop",
+        amountInput: "5",
+        reason: "Safe",
+        drawer: actions(),
+        context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId: vi.fn(async () => 10) },
+        syncMovement,
+        enqueueMovement: vi.fn(),
+      });
+    await run();
+    await run();
+    expect(syncMovement.mock.calls[0][1].client_entry_id).not.toBe(
+      syncMovement.mock.calls[1][1].client_entry_id,
+    );
   });
 
   it("does not mutate or enqueue when no register session is open", async () => {
