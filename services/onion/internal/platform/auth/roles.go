@@ -107,6 +107,37 @@ func HasAnyAppScope(user *AuthUser, appID authorization.AppID) bool {
 	return false
 }
 
+// HasScopedAppPermission reports whether the user holds permission for one
+// resource. An assignment with no scope is business wide and stored as an
+// empty list, so an empty list allows every resource; a non-empty list allows
+// only the resources it names. Owners and admins hold every resource.
+func HasScopedAppPermission(user *AuthUser, appID authorization.AppID, permission, scopeType, scopeID string) bool {
+	if !HasAppPermission(user, appID, permission) {
+		return false
+	}
+	if user.EffectiveAccess.IsOwner || user.EffectiveAccess.IsAdmin {
+		return true
+	}
+	for _, app := range user.EffectiveAccess.Apps {
+		if app.AppID != appID || !app.Licensed || !app.HasAccess {
+			continue
+		}
+		scopes, ok := app.PermissionScopes[permission]
+		if !ok {
+			continue
+		}
+		if len(scopes) == 0 {
+			return true
+		}
+		for _, scope := range scopes {
+			if scope.Type == scopeType && scope.ID == scopeID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasActiveProvisioning(user *AuthUser) bool {
 	if user == nil || user.ProvisioningStatus == nil {
 		return user != nil

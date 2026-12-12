@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
@@ -90,6 +91,11 @@ func (a *SessionAPI) OpenSession(ctx context.Context, req *possessionv1.OpenSess
 
 	locationID := req.GetLocationId()
 	device := authPkg.DeviceCtx(ctx)
+	// A cashier opens a drawer only at a branch on their assignment. One with
+	// no branch is business wide; owner and admin hold every branch.
+	if !authPkg.HasScopedAppPermission(device.User, authorization.AppPOS, "pos:orders:create", "pos_location", strconv.FormatInt(locationID, 10)) {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	// The drawer belongs to the authenticated operator; never trust a client
 	// supplied staff_id to open a session as another cashier.
 	staffID := device.User.UserID
@@ -142,11 +148,6 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 		return nil, err
 	}
 	device := authPkg.DeviceCtx(ctx)
-	// Drawer figures need a location, as cash movements do; owner and admin
-	// hold every location.
-	if !authPkg.HasAnyAppScope(device.User, authorization.AppPOS) {
-		return nil, onekiterrors.PermissionDenied()
-	}
 	cash, cashErr := a.Service.Cash(ctx, businessID, device.User.UserID, req.GetId())
 	if cashErr != nil {
 		if errors.Is(cashErr, domain.ErrSessionNotFound) {
@@ -165,9 +166,14 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 	}}, nil
 }
 
+// requireSessionPermission guards every session endpoint. A register session
+// is drawer data, so like cash movements it also needs a POS location; owner
+// and admin hold every location.
 func requireSessionPermission(ctx context.Context, permission string) (int64, error) {
 	device := authPkg.DeviceCtx(ctx)
-	if device.User == nil || !authPkg.HasAppPermission(device.User, authorization.AppPOS, permission) {
+	if device.User == nil ||
+		!authPkg.HasAppPermission(device.User, authorization.AppPOS, permission) ||
+		!authPkg.HasAnyAppScope(device.User, authorization.AppPOS) {
 		return 0, onekiterrors.PermissionDenied()
 	}
 	businessID, bizErr := tenant.ResolveBusinessID(ctx, device.User.BusinessID, device.User.UserID)
