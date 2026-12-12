@@ -142,7 +142,12 @@
     "unitsCount_many": "{{count}} d'unités",
     "unitsCount_other": "{{count}} unités",
     "loadFailed": "Impossible de charger les produits.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "openingWarehouse": {
+      "label": "Stock initial dans",
+      "placeholder": "Choisissez un entrepôt",
+      "required": "Choisissez l’entrepôt du stock initial"
+    }
   },
   "inventory": {
     "title": "Inventory",
@@ -433,6 +438,10 @@
       "managementTitle": "Accès de l’équipe",
       "managementDescription": "Gérez les membres, les groupes, les licences des applications et les autorisations dans Dash.",
       "managementAction": "Ouvrir la gestion de l’équipe"
+    },
+    "defaultWarehouse": {
+      "label": "Entrepôt par défaut",
+      "description": "Où va le stock quand une réception, un nouveau produit ou une vente n’indique aucun entrepôt"
     }
   },
   "barcodes": {
