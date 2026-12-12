@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { checkHardwareHealth } from '../../shared/services/hardware/hardwareHealth';
 import type { HardwareHealthReport, DeviceStatus } from '../../shared/services/hardware/hardwareHealth';
 import type { PrinterSettings, KdsHardwareSettings } from '../../shared/stores/settingsStore';
@@ -13,24 +14,25 @@ interface Props {
 type CheckState = 'idle' | 'checking' | 'done' | 'error';
 
 function StatusBadge({ status }: { status: DeviceStatus['status'] }) {
+  const { t } = useTranslation();
   if (status === 'ok')
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-semibold text-green-400">
         <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-        OK
+        {t('settings.health.ok')}
       </span>
     );
   if (status === 'unreachable')
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-semibold text-red-400">
         <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
-        Unreachable
+        {t('settings.health.unreachable')}
       </span>
     );
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-zinc-700 px-2 py-0.5 text-xs font-semibold text-zinc-400">
       <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
-      Not configured
+      {t('settings.health.notConfigured')}
     </span>
   );
 }
@@ -53,6 +55,7 @@ export function HardwareHealthCheck({
   showCashDrawer = true,
   showKds = true,
 }: Props) {
+  const { t } = useTranslation();
   const [state, setState] = useState<CheckState>('idle');
   const [report, setReport] = useState<HardwareHealthReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,21 +77,21 @@ export function HardwareHealthCheck({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-zinc-200">Hardware health</span>
+        <span className="text-sm font-medium text-zinc-200">{t('settings.health.title')}</span>
         <button
           onClick={run}
           disabled={state === 'checking'}
           className="rounded-md bg-zinc-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-zinc-600 disabled:cursor-wait disabled:opacity-50"
         >
-          {state === 'checking' ? 'Checking…' : 'Test connections'}
+          {state === 'checking' ? t('settings.health.checking') : t('settings.health.test')}
         </button>
       </div>
 
       {state === 'done' && report && (
         <div className="space-y-2">
-          <DeviceRow label="Printer" device={report.printer} />
-          {showCashDrawer && <DeviceRow label="Cash drawer" device={report.drawer} />}
-          {showKds && <DeviceRow label="KDS display" device={report.kds} />}
+          <DeviceRow label={t('settings.health.printer')} device={report.printer} />
+          {showCashDrawer && <DeviceRow label={t('settings.health.drawer')} device={report.drawer} />}
+          {showKds && <DeviceRow label={t('settings.health.kds')} device={report.kds} />}
         </div>
       )}
 
