@@ -68,7 +68,9 @@ const PENDING: readonly string[] = [
  * receipt builder prints English. Translating only the preview would show the
  * cashier a receipt the customer never gets.
  */
-const ENGLISH_ON_PURPOSE: readonly string[] = ["shared/components/ReceiptPreview.tsx"];
+const ENGLISH_ON_PURPOSE: readonly string[] = [
+  "shared/components/ReceiptPreview.tsx",
+];
 
 /** A regex that silently stops matching must not pass by finding nothing. */
 // 300 literal keys after part 1 (selling flow); parts 2 and 3 only add.
@@ -181,7 +183,8 @@ function literalKeys(source: ts.SourceFile): string[] {
 
 function isCopy(text: string): boolean {
   // `&larr;` and friends are glyphs, not words.
-  const words = text.replace(/&[a-z]+;/gi, "").match(/[A-Za-z][A-Za-z']+/g) ?? [];
+  const words =
+    text.replace(/&[a-z]+;/gi, "").match(/[A-Za-z][A-Za-z']+/g) ?? [];
   return words.some((word) => !NOT_COPY.has(word));
 }
 
@@ -247,6 +250,15 @@ describe("POS translations", () => {
     expect(notArabic, "ar values with no Arabic").toEqual([]);
   });
 
+  it("isolates every placeholder in Arabic so values keep their own direction", () => {
+    // Without U+2068 and U+2069 around it, "$5.00" inside an Arabic sentence
+    // renders as "5.00$". English and French need no isolation.
+    const bare = Object.entries(byLang.ar).filter(([, value]) =>
+      value.replace(/⁨\{\{[^}]+\}\}⁩/g, "").includes("{{"),
+    );
+    expect(bare, "ar placeholders without isolation").toEqual([]);
+  });
+
   it("resolves every literal t() key in every language", () => {
     const keys = new Set(files.flatMap((file) => literalKeys(parse(file))));
     expect(keys.size).toBeGreaterThanOrEqual(MINIMUM_KEYS);
@@ -270,7 +282,8 @@ describe("POS translations", () => {
     // the source is the only place this can be checked.
     const physical =
       /\b(ml|mr|pl|pr|rounded-l|rounded-r|border-l|border-r|space-x|inset-x)-[0-9a-z]|\btext-(left|right)\b|\b(left|right)-[0-9]/;
-    const unmirroredArrow = /←|→|&larr;|&rarr;|Chevron(Left|Right)|Arrow(Left|Right)/;
+    const unmirroredArrow =
+      /←|→|&larr;|&rarr;|Chevron(Left|Right)|Arrow(Left|Right)/;
     const offenders: string[] = [];
     for (const file of files) {
       if (!file.endsWith(".tsx") || PENDING.includes(relative(file))) continue;
@@ -278,8 +291,11 @@ describe("POS translations", () => {
         .split("\n")
         .forEach((line, index) => {
           if (/^\s*(\/\/|\*)/.test(line) || /^import /.test(line)) return;
-          const arrow = unmirroredArrow.test(line) && !line.includes("pos-directional-icon");
-          if (physical.test(line) || arrow) offenders.push(`${relative(file)}:${index + 1}`);
+          const arrow =
+            unmirroredArrow.test(line) &&
+            !line.includes("pos-directional-icon");
+          if (physical.test(line) || arrow)
+            offenders.push(`${relative(file)}:${index + 1}`);
         });
     }
     expect(offenders).toEqual([]);
