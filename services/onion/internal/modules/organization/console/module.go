@@ -56,9 +56,9 @@ func (m *Module) SetUserDataErasers(erasers ...NamedUserDataEraser) {
 	m.service.WithUserDataErasers(erasers...)
 }
 
-// UserDataEraserNames lists the wired erasers in the order they run.
-func (m *Module) UserDataEraserNames() []string {
-	return m.service.UserDataEraserNames()
+// UserDataErasers returns the wired erasers in the order they run.
+func (m *Module) UserDataErasers() []NamedUserDataEraser {
+	return m.service.UserDataErasers()
 }
 
 func (m *Module) RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, _ ...interface{}) {
