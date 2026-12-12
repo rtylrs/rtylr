@@ -28,24 +28,8 @@ type Lang = (typeof LANGS)[number];
 type Flat = Record<string, string>;
 
 /**
- * Files not yet converted. The work lands in three PRs; each one removes its
- * files from this list, and the last one deletes it. A listed file that no
- * longer has any English fails the run, so the list can only shrink.
- */
-const PENDING: readonly string[] = [
-  "features/inventory/index.tsx",
-  "features/menu-items/index.tsx",
-  "features/product-quick-edit/index.tsx",
-  "features/rennili/CounterTicketQr.tsx",
-  "features/rennili/RenniliQrCode.tsx",
-  "features/settings/HardwareHealthCheck.tsx",
-  "features/settings/index.tsx",
-  "features/staff/index.tsx",
-];
-
-/**
- * Files that stay English on purpose, each with its reason. Unlike PENDING
- * this list is not expected to shrink on its own.
+ * Files that stay English on purpose, each with its reason. Every other
+ * component is translated; there is no list of files still to convert.
  *
  * ReceiptPreview mirrors the receipt the desktop printer prints, and the Rust
  * receipt builder prints English. Translating only the preview would show the
@@ -57,8 +41,8 @@ const ENGLISH_ON_PURPOSE: readonly string[] = [
 
 /** A regex that silently stops matching must not pass by finding nothing. */
 // 300 literal keys after part 1 (selling flow), 600 after part 2 (orders and
-// after-sale); part 3 only adds.
-const MINIMUM_KEYS = 550;
+// after-sale), 776 after part 3 (back office), when every screen was done.
+const MINIMUM_KEYS = 725;
 
 /** Words that are names, not copy, and stay as written in every language. */
 const NOT_COPY = new Set(["rtylr", "Rennili", "USD", "PIN", "GC", "XXXX"]);
@@ -150,6 +134,10 @@ function isTCall(node: ts.Node): node is ts.CallExpression {
   );
 }
 
+// Property names that hold a translation key. Listed rather than matched by
+// suffix, so an unrelated literal such as `cacheKey` is not read as one.
+const KEY_PROPERTIES = new Set(["errorKey", "labelKey"]);
+
 function literalKeys(source: ts.SourceFile): string[] {
   const keys: string[] = [];
   const isLiteral = (
@@ -163,7 +151,8 @@ function literalKeys(source: ts.SourceFile): string[] {
       keys.push(node.arguments[0].text);
     }
     // Keys carried to the screen instead of passed to t() directly:
-    // new TranslatableError("English", "key") and { errorKey: "key" }.
+    // new TranslatableError("English", "key"), { errorKey: "key" },
+    // { labelKey: "key" }, and every value of a const LABEL_KEYS = {...} map.
     if (
       ts.isNewExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -175,10 +164,23 @@ function literalKeys(source: ts.SourceFile): string[] {
     if (
       ts.isPropertyAssignment(node) &&
       ts.isIdentifier(node.name) &&
-      node.name.text === "errorKey" &&
+      KEY_PROPERTIES.has(node.name.text) &&
       isLiteral(node.initializer)
     ) {
       keys.push(node.initializer.text);
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text.endsWith("_KEYS") &&
+      node.initializer &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      for (const property of node.initializer.properties) {
+        if (ts.isPropertyAssignment(property) && isLiteral(property.initializer)) {
+          keys.push(property.initializer.text);
+        }
+      }
     }
   });
   return keys;
@@ -271,16 +273,15 @@ describe("POS translations", () => {
     }
   });
 
-  it("writes no user-facing English straight into a converted file", () => {
+  it("writes no user-facing English straight into a component", () => {
     const offenders = files
-      .filter((file) => !PENDING.includes(relative(file)))
       .filter((file) => !ENGLISH_ON_PURPOSE.includes(relative(file)))
       .map((file) => [relative(file), hardcodedEnglish(parse(file))] as const)
       .filter(([, found]) => found.length > 0);
     expect(Object.fromEntries(offenders)).toEqual({});
   });
 
-  it("lays out converted files by reading direction, not by left and right", () => {
+  it("lays out components by reading direction, not by left and right", () => {
     // happy-dom applies no Tailwind, so a render cannot see a physical class;
     // the source is the only place this can be checked.
     const physical =
@@ -290,7 +291,7 @@ describe("POS translations", () => {
     const unmirroredArrow = /←|→|&larr;|&rarr;|<(Chevron|Arrow)(Left|Right)\b/;
     const offenders: string[] = [];
     for (const file of files) {
-      if (!file.endsWith(".tsx") || PENDING.includes(relative(file))) continue;
+      if (!file.endsWith(".tsx")) continue;
       fs.readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, index) => {
@@ -303,13 +304,5 @@ describe("POS translations", () => {
         });
     }
     expect(offenders).toEqual([]);
-  });
-
-  it("lists only files that still have English to convert", () => {
-    const done = PENDING.filter((name) => {
-      const file = path.join(SRC, name);
-      return !fs.existsSync(file) || hardcodedEnglish(parse(file)).length === 0;
-    });
-    expect(done, "remove these from PENDING").toEqual([]);
   });
 });

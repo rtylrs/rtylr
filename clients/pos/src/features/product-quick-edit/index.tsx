@@ -2,6 +2,7 @@ import { createOneKitClient } from '@voxire/api';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Package } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { MenuItemServiceClient } from '@voxire/voxie/pos/menu_item/v1/client';
 import type { MenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -10,10 +11,12 @@ import Skeleton from '../../shared/components/Skeleton';
 import EmptyState from '../../shared/components/EmptyState';
 import { useMenuItems } from '../menu-items/useMenuItems';
 import { formatCurrency } from '../../shared/utils/format';
+import { TranslatableError, errorText } from '../../shared/utils/translatableError';
 
 const menuItemClient = createOneKitClient(MenuItemServiceClient, 'pos');
 
 const ProductQuickEditScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { items, loading, error, reload } = useMenuItems();
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<
@@ -50,15 +53,24 @@ const ProductQuickEditScreen: React.FC = () => {
     const draft = drafts[item.id ?? ''];
     try {
       if (!draft) {
-        throw new Error('Select a valid product before saving.');
+        throw new TranslatableError(
+          'Select a valid product before saving.',
+          'productQuickEdit.errors.invalidProduct'
+        );
       }
       // Reject invalid input instead of silently publishing a free/untracked
       // product (Number('') === 0).
       if (!Number.isFinite(draft.price) || draft.price < 0) {
-        throw new Error('Enter a valid price before saving.');
+        throw new TranslatableError(
+          'Enter a valid price before saving.',
+          'productQuickEdit.errors.invalidPrice'
+        );
       }
       if (!Number.isFinite(draft.stock) || draft.stock == null || draft.stock < 0) {
-        throw new Error('Enter a valid stock count before saving.');
+        throw new TranslatableError(
+          'Enter a valid stock count before saving.',
+          'productQuickEdit.errors.invalidStock'
+        );
       }
       await menuItemClient.updateMenuItem({
         id: item.id ?? '',
@@ -69,32 +81,36 @@ const ProductQuickEditScreen: React.FC = () => {
           isActive: draft.available,
         },
       });
-      toast.success(`Updated ${item.name}`);
+      toast.success(t('productQuickEdit.updated', { name: item.name }));
       reload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Update failed');
+      toast.error(errorText(error, t, 'productQuickEdit.errors.updateFailed'));
     }
   };
 
   return (
-    <ScreenLayout title="Product Quick Edit">
+    <ScreenLayout title={t('productQuickEdit.title')}>
       <div className="p-5 space-y-4 max-w-5xl">
-        <SearchBar value={search} onChange={setSearch} placeholder="Search products..." />
+        <SearchBar value={search} onChange={setSearch} placeholder={t('pos.products.searchProducts')} />
         {loading ? (
           <Skeleton rows={8} />
         ) : error ? (
-          <EmptyState icon={AlertTriangle} title="Failed to load" message={error} />
+          <EmptyState
+            icon={AlertTriangle}
+            title={t('productQuickEdit.loadFailed')}
+            message={error}
+          />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={Package} title="No products" />
+          <EmptyState icon={Package} title={t('productQuickEdit.empty')} />
         ) : (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-pos-muted uppercase border-b border-pos-border">
-                <th className="py-2">Item</th>
-                <th className="py-2">Current</th>
-                <th className="py-2">New price</th>
-                <th className="py-2">Stock</th>
-                <th className="py-2">Available</th>
+              <tr className="text-start text-xs text-pos-muted uppercase border-b border-pos-border">
+                <th className="py-2">{t('productQuickEdit.columns.item')}</th>
+                <th className="py-2">{t('productQuickEdit.columns.current')}</th>
+                <th className="py-2">{t('productQuickEdit.columns.newPrice')}</th>
+                <th className="py-2">{t('productQuickEdit.columns.stock')}</th>
+                <th className="py-2">{t('productQuickEdit.columns.available')}</th>
                 <th className="py-2"></th>
               </tr>
             </thead>
@@ -141,7 +157,7 @@ const ProductQuickEditScreen: React.FC = () => {
                         onClick={() => save(it)}
                         className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-xs"
                       >
-                        Save
+                        {t('common.save')}
                       </button>
                     </td>
                   </tr>

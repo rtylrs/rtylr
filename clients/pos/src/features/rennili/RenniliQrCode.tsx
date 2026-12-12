@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
+import { useTranslation } from 'react-i18next';
 
 interface RenniliQrCodeProps {
   url: string;
@@ -9,6 +10,7 @@ interface RenniliQrCodeProps {
 
 /** A Rennili ticket QR, black on white with error correction M like the printed one. */
 const RenniliQrCode: React.FC<RenniliQrCodeProps> = ({ url, size }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,7 +23,7 @@ const RenniliQrCode: React.FC<RenniliQrCodeProps> = ({ url, size }) => {
     }).catch(console.error);
   }, [url, size]);
 
-  return <canvas ref={canvasRef} role="img" aria-label="Rennili QR code" className="block" />;
+  return <canvas ref={canvasRef} role="img" aria-label={t('rennili.qrLabel')} className="block" />;
 };
 
 export default RenniliQrCode;

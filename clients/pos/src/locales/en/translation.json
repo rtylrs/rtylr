@@ -308,7 +308,8 @@
     "cancel": "Cancel",
     "save": "Save",
     "close": "Close",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "refresh": "Refresh"
   },
   "shared": {
     "legacyQuarantine": {
@@ -855,5 +856,265 @@
     "voided": "Voided",
     "refunded": "Refunded",
     "held": "Held"
+  },
+  "rennili": {
+    "scanCaption": "Scan to get a ring when your order is ready",
+    "qrLabel": "Rennili QR code"
+  },
+  "settings": {
+    "title": "Settings",
+    "business": {
+      "title": "Business",
+      "name": "Business name (appears on receipt)",
+      "address": "Address",
+      "phone": "Phone"
+    },
+    "experience": {
+      "title": "POS Experience",
+      "workflow": "Workflow",
+      "defaultTheme": "Default theme",
+      "save": "Save Business Settings",
+      "saved": "POS settings saved",
+      "saveFailed": "Failed to save POS settings"
+    },
+    "profiles": {
+      "retail": "Retail",
+      "quickService": "Quick service",
+      "restaurant": "Restaurant"
+    },
+    "themes": {
+      "dark": "Landing dark",
+      "light": "Light",
+      "midnight": "Midnight",
+      "slate": "Slate",
+      "aurora": "Aurora"
+    },
+    "features": {
+      "tables": "Tables",
+      "kitchenDisplay": "Kitchen display",
+      "modifiers": "Modifiers",
+      "combos": "Combos",
+      "tips": "Tips",
+      "giftCards": "Gift cards",
+      "customers": "Customers",
+      "inventory": "Inventory",
+      "cashDrawer": "Cash drawer"
+    },
+    "tax": {
+      "title": "Tax",
+      "rate": "Tax rate (%)"
+    },
+    "tips": {
+      "title": "Tip Presets"
+    },
+    "receipt": {
+      "title": "Receipt",
+      "footer": "Footer message"
+    },
+    "hardware": {
+      "scanning": "Scanning hardware…",
+      "printers_one": "{{count}} printer",
+      "printers_other": "{{count}} printers",
+      "serialPorts_one": "{{count}} serial port",
+      "serialPorts_other": "{{count}} serial ports",
+      "detected": "{{printers}} · {{ports}} detected",
+      "found": "Found {{printers}}, {{ports}}",
+      "noHardware": "No hardware detected",
+      "discoveryFailed": "Hardware discovery failed",
+      "refresh": "Refresh",
+      "desktopOnly": "Native printer and cash drawer discovery is available in the desktop app only.",
+      "transport": "Transport",
+      "windows": "Windows Spooler",
+      "serial": "Serial / USB-Serial",
+      "network": "Network (TCP/IP)",
+      "serialPort": "Serial port",
+      "selectPort": "Select a port",
+      "baudRate": "Baud rate",
+      "host": "Host / IP",
+      "port": "Port",
+      "tcpPort": "TCP port",
+      "example": "e.g. {{example}}",
+      "exampleEither": "e.g. {{first}} or {{second}}"
+    },
+    "printer": {
+      "title": "Printer & Cash Drawer",
+      "windowsName": "Windows printer name",
+      "option": "{{name}} ({{connection}})",
+      "optionDefault": "{{name}} (default, {{connection}})",
+      "host": "Printer host / IP",
+      "copies": "Copies",
+      "kickDrawer": "Kick cash drawer on print",
+      "drawerPin": "Drawer pin",
+      "pin2": "Pin 2 (most printers)",
+      "pin5": "Pin 5"
+    },
+    "kds": {
+      "title": "KDS Hardware Display",
+      "description": "Connect a dedicated hardware KDS display (VFD, kitchen screen) via serial or network. Set to None to use the browser-based KDS only.",
+      "none": "None (software KDS only)"
+    },
+    "status": {
+      "title": "Hardware Status"
+    },
+    "health": {
+      "title": "Hardware health",
+      "checking": "Checking…",
+      "test": "Test connections",
+      "ok": "OK",
+      "unreachable": "Unreachable",
+      "notConfigured": "Not configured",
+      "printer": "Printer",
+      "drawer": "Cash drawer",
+      "kds": "KDS display"
+    },
+    "workstation": {
+      "title": "Workstation",
+      "assignedTerminal": "Assigned terminal",
+      "assignment": "Location {{location}} / Terminal {{terminal}}",
+      "notAssigned": "Not assigned",
+      "reassign": "Reassign",
+      "cleared": "Terminal assignment cleared",
+      "autoLogout": "Auto logout after (minutes)",
+      "speedMode": "Speed mode (one tap to add)",
+      "barMode": "Bar mode UI",
+      "quickAccess": "Quick access sidebar"
+    },
+    "reset": {
+      "button": "Reset to defaults",
+      "done": "Settings reset to defaults"
+    },
+    "about": {
+      "title": "About",
+      "application": "Application",
+      "version": "Version"
+    }
+  },
+  "inventory": {
+    "title": "Inventory",
+    "branch": "Branch {{id}}",
+    "noBranch": "No branch selected",
+    "assignTerminal": "Assign a terminal first.",
+    "loadFailed": "Failed to load inventory",
+    "lowBadge": "LOW",
+    "defaultUnit": "units",
+    "locationFallback": "Location {{id}}",
+    "lowStock_one": "{{count}} item low on stock",
+    "lowStock_other": "{{count}} items low on stock",
+    "lowStockMore_one": "+{{count}} more",
+    "lowStockMore_other": "+{{count}} more",
+    "actions": {
+      "receive": "Receive",
+      "adjust": "Adjust",
+      "waste": "Waste",
+      "transfer": "Transfer"
+    },
+    "recorded": {
+      "receive": "Receive recorded",
+      "adjust": "Adjust recorded",
+      "waste": "Waste recorded",
+      "transfer": "Transfer recorded"
+    },
+    "modal": {
+      "title": "{{action}}: {{name}}",
+      "currentStock": "Current stock: {{qty}} {{unit}}",
+      "destination": "Destination location",
+      "selectLocation": "Select location",
+      "quantity": "Quantity ({{unit}})",
+      "reason": "Reason / note",
+      "reasonPlaceholder": "e.g. Weekly delivery"
+    },
+    "errors": {
+      "quantityPositive": "Quantity must be greater than zero.",
+      "invalidItem": "Select a valid inventory item.",
+      "noLocation": "Select a terminal location before recording stock movements.",
+      "noDestination": "Select a destination location before transferring stock.",
+      "sameDestination": "Destination location must be different from the current location.",
+      "actionFailed": "Action failed"
+    },
+    "listSeparator": ", "
+  },
+  "staff": {
+    "title": "Staff",
+    "subtitle": "Manage PINs and permissions for this location",
+    "managerAction": "manage staff",
+    "loadFailed": "Failed to load staff",
+    "empty": "No staff have signed in at this location yet. Assign team members to this location in the dashboard; they set their PIN on first sign-in.",
+    "inactive": "(inactive)",
+    "editorSubtitle": "Role and permissions at this location",
+    "role": "Role",
+    "roles": {
+      "manager": "Manager",
+      "cashier": "Cashier",
+      "server": "Server",
+      "bartender": "Bartender",
+      "kitchen": "Kitchen"
+    },
+    "capabilities": {
+      "canVoid": "Void orders",
+      "canRefund": "Issue refunds",
+      "canApplyDiscount": "Apply discounts",
+      "canOpenDrawer": "Open drawer"
+    },
+    "on": "On",
+    "off": "Off",
+    "maxDiscount": "Max discount %",
+    "resetPin": "Reset PIN (optional)",
+    "resetPinPlaceholder": "Leave blank to keep current",
+    "pinHint": "{{min}} to {{max}} digits",
+    "deactivate": "Deactivate",
+    "deactivated": "{{name}} deactivated",
+    "savedPinReset": "Saved: PIN reset",
+    "updated": "Staff member updated",
+    "errors": {
+      "pinLength": "PIN must be between {{min}} and {{max}} digits.",
+      "saveFailed": "Could not save changes",
+      "deactivateFailed": "Could not deactivate"
+    }
+  },
+  "productQuickEdit": {
+    "title": "Product Quick Edit",
+    "loadFailed": "Failed to load",
+    "empty": "No products",
+    "columns": {
+      "item": "Item",
+      "current": "Current",
+      "newPrice": "New price",
+      "stock": "Stock",
+      "available": "Available"
+    },
+    "updated": "Updated {{name}}",
+    "errors": {
+      "invalidProduct": "Select a valid product before saving.",
+      "invalidPrice": "Enter a valid price before saving.",
+      "invalidStock": "Enter a valid stock count before saving.",
+      "updateFailed": "Update failed"
+    }
+  },
+  "menuItems": {
+    "titleProducts": "Products",
+    "titleMenu": "Menu Items",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "manage": "Branch 86 & Prices",
+    "manageDone": "Done (86 & Prices)",
+    "searchMenu": "Search menu...",
+    "loadFailedProducts": "Failed to load products",
+    "loadFailedMenu": "Failed to load menu",
+    "noMatch": "No items match",
+    "noMatchHint": "Try a different search or category.",
+    "markedHidden": "Item marked 86’d (hidden on menu)",
+    "branchUpdated": "Branch menu updated",
+    "branchUpdateFailed": "Failed to update branch menu override",
+    "outOfStock": "{{name}} is out of stock",
+    "itemFallback": "Item",
+    "added": "Added {{name}}",
+    "basePrice": "Base price: {{amount}}",
+    "branchPrice": "Branch: {{amount}}",
+    "available": "Available",
+    "hidden": "86’d",
+    "prepTime": "Prep time (min)",
+    "prepNotSet": "Not set",
+    "branchPricePlaceholder": "Branch price (default {{amount}})",
+    "prepInvalid": "Prep time must be a whole number from 0 to {{max}} minutes"
   }
 }
