@@ -1,5 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach } from 'vitest';
+import i18n, { initTestI18n } from './i18n';
+
+await initTestI18n();
 
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
@@ -68,7 +71,8 @@ beforeEach(() => {
   clearCookies();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  if (i18n.language !== 'en') await i18n.changeLanguage('en');
   window.localStorage.clear();
   window.sessionStorage.clear();
   clearCookies();
