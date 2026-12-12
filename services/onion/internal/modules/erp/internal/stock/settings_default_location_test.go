@@ -2,6 +2,7 @@ package stock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -81,4 +82,26 @@ func TestSettingsDefaultLocationID(t *testing.T) {
 			t.Errorf("location source = %s, want native", table)
 		}
 	})
+}
+
+// Another business's warehouse reads as not found, so no caller can tell it
+// exists or attribute stock to it.
+func TestWarehouseLocationIDRefusesAnotherBusinessesWarehouseAsNotFound(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	other := testutil.BusinessID + 900000
+	res, err := db.ExecContext(ctx,
+		`INSERT INTO erp_warehouses (owner_id, business_id, name, is_active) VALUES (?, ?, 'Foreign warehouse', TRUE)`, other, other)
+	if err != nil {
+		t.Fatalf("insert warehouse: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("warehouse id: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM erp_warehouses WHERE id = ?`, id) })
+
+	if _, err := WarehouseLocationID(ctx, db, testutil.BusinessID, id); !errors.Is(err, ErrWarehouseNotFound) {
+		t.Fatalf("WarehouseLocationID error = %v, want ErrWarehouseNotFound", err)
+	}
 }
