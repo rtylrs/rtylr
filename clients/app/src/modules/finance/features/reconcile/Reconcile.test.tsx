@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const { matchReconcileMock, toastMock, permissions } = vi.hoisted(() => ({
@@ -173,5 +173,48 @@ describe('Reconcile permissions', () => {
 
     await waitFor(() => expect(matchReconcileMock).toHaveBeenCalledWith('tx-1', 'inv-1'));
     expect(screen.getByRole('button', { name: /Auto-match all/ })).toBeInTheDocument();
+  });
+});
+
+// Every Reconcile message is translated, not just the page: French users saw
+// English toasts when a match landed or failed.
+describe('Reconcile messages in French', () => {
+  beforeAll(async () => {
+    await initTestI18n('fr');
+  });
+
+  afterAll(async () => {
+    await initTestI18n('en');
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    permissions.granted = new Set(['finance:reconciliation:view', 'finance:reconciliation:manage']);
+  });
+
+  it('confirms a match with the invoice the user picked', async () => {
+    matchReconcileMock.mockResolvedValue(undefined);
+    render(<Reconcile />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /INV-1 - Acme/ })[0]);
+
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('Transaction rapprochée avec INV-1 - Acme')
+    );
+  });
+
+  it('reports a failed match and a failed auto-match in French', async () => {
+    matchReconcileMock.mockRejectedValue(new Error('500'));
+    render(<Reconcile />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /INV-1 - Acme/ })[0]);
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Échec du rapprochement de la transaction')
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Tout rapprocher/ }));
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Échec du rapprochement automatique')
+    );
   });
 });
