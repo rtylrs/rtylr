@@ -463,7 +463,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
-		WithOperator(posOperator, teamModule.Service())
+		WithOperator(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool())
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool())
