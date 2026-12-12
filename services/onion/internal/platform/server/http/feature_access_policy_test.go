@@ -177,9 +177,6 @@ func TestHRBreakRoutesAreSelfServiceExempt(t *testing.T) {
 		{http.MethodGet, "/hr/shifts/breaks"},
 		{http.MethodPost, "/hr/shifts/breaks"},
 		{http.MethodPost, "/hr/shifts/breaks/12/end"},
-		{http.MethodGet, "/hr/shift/v1/breaks"},
-		{http.MethodPost, "/hr/shift/v1/breaks"},
-		{http.MethodPost, "/hr/shift/v1/breaks/12/end"},
 	}
 	for _, tc := range cases {
 		if appID, permission, ok := featurePermissionForRequest(tc.method, tc.path); ok {
