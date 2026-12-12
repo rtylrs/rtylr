@@ -16,19 +16,40 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+    env:
+      OPENCODE_VERSION: 1.19.6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
-      - uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # latest
+      # These steps replace the anomalyco/opencode/github action, which upstream
+      # has removed. Its first step asked the GitHub API for the latest release
+      # without a token, so a rate limited runner failed the job before any
+      # review ran. A pinned version needs no lookup, and the installer then
+      # downloads the release asset directly instead of querying the API.
+      - name: Cache opencode
+        id: opencode-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.opencode/bin
+          key: opencode-${{ runner.os }}-${{ runner.arch }}-${{ env.OPENCODE_VERSION }}
+
+      - name: Install opencode
+        if: steps.opencode-cache.outputs.cache-hit != 'true'
+        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION"
+
+      - name: Add opencode to PATH
+        run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Run opencode
+        run: opencode github run
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.OC_REVIEWER_TOKEN }}
-        with:
-          model: google/gemini-3.5-flash-lite
-          use_github_token: true
-          prompt: |
+          MODEL: google/gemini-3.5-flash-lite
+          USE_GITHUB_TOKEN: "true"
+          PROMPT: |
             Review this pull request:
             - Check for code quality issues, potential bugs, and security concerns
             - Suggest concrete improvements with file:line references
