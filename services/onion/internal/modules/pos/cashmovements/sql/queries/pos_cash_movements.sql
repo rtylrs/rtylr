@@ -13,10 +13,9 @@ SELECT * FROM pos_cash_movements
 WHERE business_id = ? AND client_entry_id = ?;
 
 -- name: GetLocationCurrency :one
-SELECT COALESCE(l.currency, '') AS location_currency, COALESCE(b.currency, '') AS business_currency
-FROM pos_locations l
-LEFT JOIN businesses b ON b.id = l.business_id
-WHERE l.business_id = ? AND l.id = ?;
+SELECT COALESCE(currency, '') AS location_currency
+FROM pos_locations
+WHERE business_id = ? AND id = ?;
 
 -- name: CreateCashMovement :execresult
 INSERT INTO pos_cash_movements (

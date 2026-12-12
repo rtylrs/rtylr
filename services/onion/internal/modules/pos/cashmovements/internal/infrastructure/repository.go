@@ -19,18 +19,24 @@ import (
 
 const mysqlErrDuplicateEntry = 1062
 
+// BaseCurrencyReader returns a business's base currency. Organization owns
+// it; an unknown or inactive business returns sql.ErrNoRows.
+type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
+
 type Repository struct {
-	queries *sqlc.Queries
-	pool    *sql.DB
-	refs    *references.Reader
+	queries      *sqlc.Queries
+	pool         *sql.DB
+	refs         *references.Reader
+	baseCurrency BaseCurrencyReader
 }
 
-func NewRepository(db *sql.DB) *Repository {
+func NewRepository(db *sql.DB, baseCurrency BaseCurrencyReader) *Repository {
 	pool := db
 	return &Repository{
-		queries: sqlc.New(pool),
-		pool:    pool,
-		refs:    references.NewReader(pool),
+		queries:      sqlc.New(pool),
+		pool:         pool,
+		refs:         references.NewReader(pool),
+		baseCurrency: baseCurrency,
 	}
 }
 
@@ -76,7 +82,17 @@ func (r *Repository) GetByClientEntryID(ctx context.Context, businessID int64, c
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	currencies, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: input.BusinessID, ID: input.BranchID})
+	locationCurrency, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: input.BusinessID, ID: input.BranchID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, domain.ErrLocationNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if r.baseCurrency == nil {
+		return 0, errors.New("cash movements: base currency reader not configured")
+	}
+	baseCurrency, err := r.baseCurrency(ctx, input.BusinessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, domain.ErrLocationNotFound
 	}
@@ -106,8 +122,8 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		return 0, domain.ErrSessionNotFound
 	}
 
-	locationCurrency := strings.ToUpper(strings.TrimSpace(currencies.LocationCurrency))
-	baseCurrency := strings.ToUpper(strings.TrimSpace(currencies.BusinessCurrency))
+	locationCurrency = strings.ToUpper(strings.TrimSpace(locationCurrency))
+	baseCurrency = strings.ToUpper(strings.TrimSpace(baseCurrency))
 	if baseCurrency == "" {
 		baseCurrency = "USD"
 	}

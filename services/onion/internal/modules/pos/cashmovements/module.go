@@ -17,8 +17,10 @@ type Module struct {
 	service *application.Service
 }
 
-func NewModule(ctx context.Context, db *sql.DB) *Module {
-	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db))}
+// NewModule takes Organization's read of a business's base currency, which
+// every entry records next to its own currency.
+func NewModule(ctx context.Context, db *sql.DB, baseCurrency func(context.Context, int64) (string, error)) *Module {
+	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db, baseCurrency))}
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
