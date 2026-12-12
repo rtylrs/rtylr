@@ -205,6 +205,9 @@ impl ReceivingPage {
         let body = UpdatePurchaseOrderStatusBody {
             status: receipt.status.into(),
             items: receipt.items,
+            // The desktop app has no picker yet: the server uses the ERP
+            // Settings default warehouse.
+            warehouse_id: None,
         };
         self.saving = true;
         self._save = Some(spawn_api_in(

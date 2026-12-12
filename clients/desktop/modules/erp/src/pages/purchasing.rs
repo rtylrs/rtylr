@@ -735,6 +735,7 @@ impl PurchasingPage {
         let body = UpdatePurchaseOrderStatusBody {
             status: "sent".into(),
             items: vec![],
+            warehouse_id: None,
         };
         self._save = Some(spawn_api_in(
             window,
