@@ -82,7 +82,7 @@ func TestOpenSession_FollowsTheCashiersBranches(t *testing.T) {
 	branchA := branch("BranchA")
 	branchB := branch("BranchB")
 	onlyA := []authorization.Scope{{Type: "pos_location", ID: fmt.Sprintf("%d", branchA)}}
-	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db)))
+	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db, usdBase)))
 
 	open := func(callCtx context.Context, location int64) int {
 		res, err := sessionAPI.OpenSession(callCtx, &possessionv1.OpenSessionRequest{
