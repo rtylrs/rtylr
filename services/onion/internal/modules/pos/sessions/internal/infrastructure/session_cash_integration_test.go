@@ -195,7 +195,9 @@ func TestSessionCash_MovementsMoveTheDrawerTheRightWay(t *testing.T) {
 }
 
 // An entry in another currency never mixes into the session's expected cash.
-// Before this, 900,000 LBP paid in at a USD register added 900,000 dollars.
+// The cash service accepts only the location's currency today, so these rows
+// reach a drawer when a location's currency changes mid-session, and in
+// numbers once locations take several currencies (phase 2).
 func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
 	f := newCashFixture(t)
 	repo := infrastructure.NewRepository(f.db, usdBase)
