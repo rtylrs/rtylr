@@ -26,16 +26,22 @@ func TestConsoleUserDeletionErasesEveryModule(t *testing.T) {
 	t.Cleanup(func() { platformConfig.GlobalConfig = previous })
 
 	modules := initializeModules(context.Background())
+	// Each name is pinned to its module's type, so wiring one module under
+	// another's name fails here too.
 	want := []string{
-		"pos member locations",
-		"pos users",
-		"flow",
-		"hr employees",
-		"hr staff",
-		"notifications",
-		"caret",
+		"pos member locations: *memberlocations.Module",
+		"pos users: *users.Module",
+		"flow: *workspaces.Module",
+		"hr employees: *hr_core.Module",
+		"hr staff: *staff.Module",
+		"notifications: *notifications.Module",
+		"caret: *memory.Module",
 	}
-	if got := modules.Console.UserDataEraserNames(); !reflect.DeepEqual(got, want) {
-		t.Errorf("console user erasers = %v, want %v", got, want)
+	var got []string
+	for _, eraser := range modules.Console.UserDataErasers() {
+		got = append(got, eraser.Name+": "+reflect.TypeOf(eraser.Eraser).String())
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("console user erasers = %q, want %q", got, want)
 	}
 }
