@@ -155,7 +155,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const { data: brands = [] } = useBrands();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
-  const { data: warehouseList = [] } = useWarehouses();
+  const { data: warehouseList = [], isLoading: warehousesLoading } = useWarehouses();
   const { data: erpSettings } = useErpSettings();
   const warehouses = useMemo(
     () => warehouseList.filter((w) => w.id && w.isActive !== false),
@@ -207,7 +207,13 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       erpSettings?.defaultWarehouseId
     );
   const hasOpeningStock = Number(stock) > 0;
-  const needsWarehouse = showWarehouse && hasOpeningStock && warehouseId === '';
+  // Until the list arrives the picker cannot show, so a submit would silently
+  // fall back to the default. A failed load (no warehouse permission) still
+  // falls back, as it did before the picker existed.
+  const needsWarehouse =
+    !isEdit &&
+    hasOpeningStock &&
+    (warehousesLoading || (warehouses.length > 0 && warehouseId === ''));
   const cost = parseFloat(costPrice);
   const sale = parseFloat(salePrice);
   const margin =
