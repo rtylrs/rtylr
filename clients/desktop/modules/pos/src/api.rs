@@ -402,6 +402,7 @@ pub fn register_entry_request(
         receipt_name: None,
         reference_number: None,
         session_id: Int64(p.session_id),
+        source: None,
         terminal_id: (p.terminal_id > 0).then_some(Int64(p.terminal_id)),
         r#type: register_entry_type(action).to_string(),
     }

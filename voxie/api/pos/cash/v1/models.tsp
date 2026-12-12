@@ -46,6 +46,21 @@ model CashMovement {
 
   base_currency: string;
   payment_method: string;
+
+  /** from_place is where the cash came from: drawer, safe or outside. Empty for an entry recorded before places. */
+  from_place?: string;
+
+  /** from_place_id is the session id for a drawer and the location id for a safe; absent for outside. */
+  @encode(string)
+  from_place_id?: int64;
+
+  /** to_place is where the cash went: drawer, safe or outside. Empty for an entry recorded before places. */
+  to_place?: string;
+
+  /** to_place_id is the session id for a drawer and the location id for a safe; absent for outside. */
+  @encode(string)
+  to_place_id?: int64;
+
   reference_number?: string;
   receipt_name?: string;
   description?: string;
@@ -97,6 +112,10 @@ model CreateRegisterEntryRequest {
   /** payment_method defaults to cash. */
   @maxLength(16)
   payment_method?: string;
+
+  /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
+  @maxLength(16)
+  source?: string;
 
   @maxLength(100)
   reference_number?: string;
@@ -227,6 +246,24 @@ model CashPickupResponse {
   movement_id: int64;
 
   message: string;
+}
+
+model ListSafeBalancesRequest {
+  @Onkt.required
+  @minValueExclusive(0)
+  @query("location_id")
+  @encode(string)
+  location_id?: int64;
+}
+
+/** The cash in one location's safe in one currency. */
+model SafeBalance {
+  currency: string;
+  amount: float64;
+}
+
+model ListSafeBalancesResponse {
+  balances: SafeBalance[];
 }
 
 model ListCashMovementsRequest {

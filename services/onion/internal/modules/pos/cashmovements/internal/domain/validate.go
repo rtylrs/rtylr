@@ -30,6 +30,9 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 	if input.Type != TypeDrop && input.Type != TypeCashIn && input.Type != TypeCashOut {
 		return fmt.Errorf("invalid cash movement type %q", input.Type)
 	}
+	if _, _, err := ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID); err != nil {
+		return err
+	}
 	// Card, Whish and OMT leave the drawer alone, and nothing that totals the
 	// drawer filters on the method yet, so only cash is accepted for now.
 	if input.PaymentMethod != PaymentMethodCash {
