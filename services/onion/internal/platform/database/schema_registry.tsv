@@ -27,6 +27,7 @@ shared/zz_authorization_finance_custom_reconcile.sql	internal/modules/organizati
 shared/zz_authorization_hr_manager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_manager.sql
 shared/zz_authorization_hr_employee_leave.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_leave.sql
 shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/schema/shared/zz_authorization_insights_settings.sql
+shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_register.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
 shared/zz_business_mfa_policy.sql	internal/modules/organization/sql/schema/shared/zz_business_mfa_policy.sql
