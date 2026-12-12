@@ -95,9 +95,11 @@ type Hub struct {
 	clients map[*client]struct{}
 	userCap map[int64]int
 
-	publish     chan Event
-	subscribe   chan subscription
-	unsubscribe chan subscription
+	publish chan Event
+	// control carries both subscribe and unsubscribe requests. One channel,
+	// fed by each client's single readLoop, keeps a client's requests in the
+	// order it sent them; Run picks at random between separate channels.
+	control chan controlOp
 	// register is unbuffered on purpose: ServeWS starts reading a client's
 	// frames only after Run has taken its registration. Run picks at random
 	// among ready channels, so a buffered register could leave a client's
@@ -106,9 +108,10 @@ type Hub struct {
 	unregister chan *client
 }
 
-type subscription struct {
-	client *client
-	topic  string
+type controlOp struct {
+	client      *client
+	topic       string
+	unsubscribe bool
 }
 
 type client struct {
@@ -134,8 +137,7 @@ func New(auth AuthorizeFn) *Hub {
 		clients:         make(map[*client]struct{}),
 		userCap:         make(map[int64]int),
 		publish:         make(chan Event, 256),
-		subscribe:       make(chan subscription, 64),
-		unsubscribe:     make(chan subscription, 64),
+		control:         make(chan controlOp, 128),
 		register:        make(chan *client),
 		unregister:      make(chan *client, 16),
 	}
@@ -255,36 +257,43 @@ func (h *Hub) Run(ctx context.Context) {
 			}
 			h.mu.Unlock()
 
-		case s := <-h.subscribe:
-			h.mu.Lock()
-			if _, connected := h.clients[s.client]; !connected {
-				h.mu.Unlock()
-				continue
+		case op := <-h.control:
+			if op.unsubscribe {
+				h.applyUnsubscribe(op)
+			} else {
+				h.applySubscribe(op)
 			}
-			if _, alreadySubscribed := s.client.topics[s.topic]; alreadySubscribed || len(s.client.topics) >= maxTopicsPerClient {
-				h.mu.Unlock()
-				continue
-			}
-			if h.topics[s.topic] == nil {
-				h.topics[s.topic] = make(map[*client]struct{})
-			}
-			h.topics[s.topic][s.client] = struct{}{}
-			s.client.topics[s.topic] = struct{}{}
-			h.mu.Unlock()
-
-		case s := <-h.unsubscribe:
-			h.mu.Lock()
-			if set := h.topics[s.topic]; set != nil {
-				delete(set, s.client)
-				if len(set) == 0 {
-					delete(h.topics, s.topic)
-				}
-			}
-			delete(s.client.topics, s.topic)
-			h.mu.Unlock()
 
 		case e := <-h.publish:
 			h.fanout(ctx, e)
 		}
 	}
+}
+
+func (h *Hub) applySubscribe(op controlOp) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, connected := h.clients[op.client]; !connected {
+		return
+	}
+	if _, alreadySubscribed := op.client.topics[op.topic]; alreadySubscribed || len(op.client.topics) >= maxTopicsPerClient {
+		return
+	}
+	if h.topics[op.topic] == nil {
+		h.topics[op.topic] = make(map[*client]struct{})
+	}
+	h.topics[op.topic][op.client] = struct{}{}
+	op.client.topics[op.topic] = struct{}{}
+}
+
+func (h *Hub) applyUnsubscribe(op controlOp) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if set := h.topics[op.topic]; set != nil {
+		delete(set, op.client)
+		if len(set) == 0 {
+			delete(h.topics, op.topic)
+		}
+	}
+	delete(op.client.topics, op.topic)
 }

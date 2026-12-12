@@ -53,7 +53,7 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 		// before the hub loop exists. A hub that registers clients before
 		// reading their frames never queues it, so this only waits briefly.
 		settle := time.Now().Add(20 * time.Millisecond)
-		for len(h.subscribe) == 0 && time.Now().Before(settle) {
+		for len(h.control) == 0 && time.Now().Before(settle) {
 			time.Sleep(time.Millisecond)
 		}
 		go h.Run(ctx)

@@ -190,14 +190,14 @@ func (h *Hub) readLoop(c *client) {
 			allowed := make([]string, 0, len(topics))
 			for _, topic := range topics {
 				if h.authorize(c.ctx, c.userID, topic) {
-					h.subscribe <- subscription{client: c, topic: topic}
+					h.control <- controlOp{client: c, topic: topic}
 					allowed = append(allowed, topic)
 				}
 			}
 			h.sendOK(c, serverMessage{Op: "subscribed", Topics: allowed})
 		case "unsubscribe":
 			for _, topic := range msg.Topics {
-				h.unsubscribe <- subscription{client: c, topic: topic}
+				h.control <- controlOp{client: c, topic: topic, unsubscribe: true}
 			}
 			h.sendOK(c, serverMessage{Op: "unsubscribed", Topics: msg.Topics})
 		case "ping":
