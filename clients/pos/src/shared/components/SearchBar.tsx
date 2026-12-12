@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Search } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 interface SearchBarProps {
   value: string;
@@ -13,11 +14,12 @@ interface SearchBarProps {
 const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChange,
-  placeholder = 'Search...',
+  placeholder,
   enableVoice = true,
   autoFocus = false,
   onSubmit,
 }) => {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [listening, setListening] = useState(false);
 
@@ -56,27 +58,27 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
   return (
     <div className="relative flex items-center w-full">
-      <Search className="absolute left-3 h-4 w-4 text-pos-muted" aria-hidden="true" />
+      <Search className="absolute start-3 h-4 w-4 text-pos-muted" aria-hidden="true" />
       <input
         ref={inputRef}
         type="search"
         value={value}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('shared.searchBar.placeholder')}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && onSubmit?.(value)}
-        className="w-full h-11 pl-9 pr-11 rounded-lg bg-white/6 border border-pos-border text-sm text-pos-text placeholder:text-pos-muted outline-none focus:border-white/25 transition-colors"
+        className="w-full h-11 ps-9 pe-11 rounded-lg bg-white/6 border border-pos-border text-sm text-pos-text placeholder:text-pos-muted outline-none focus:border-white/25 transition-colors"
       />
       {enableVoice && (
         <button
           type="button"
           onClick={startVoice}
-          className={`absolute right-2 w-8 h-8 flex items-center justify-center rounded-lg transition ${
+          className={`absolute end-2 w-8 h-8 flex items-center justify-center rounded-lg transition ${
             listening
               ? 'bg-destructive text-white animate-pulse'
               : 'text-pos-muted hover:bg-white/10'
           }`}
-          aria-label="Voice search"
-          title="Voice search"
+          aria-label={t('shared.searchBar.voiceSearch')}
+          title={t('shared.searchBar.voiceSearch')}
         >
           <Mic className="h-4 w-4" aria-hidden="true" />
         </button>

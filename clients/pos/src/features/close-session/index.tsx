@@ -1,6 +1,7 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -10,13 +11,19 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useDaySummary } from '../day-summary/useDaySummary';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
-import { buildCloseSessionPayload, closeSessionWithFallback } from './closeSessionWorkflow';
+import {
+  buildCloseSessionPayload,
+  closeSessionWithFallback,
+  InvalidCountedCashError,
+  NoOpenRegisterSessionError,
+} from './closeSessionWorkflow';
 import { fetchSessionCash, type SessionCashFigures } from './sessionCash';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
 const CloseSessionScreen: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { summary } = useDaySummary();
   const movements = useCashDrawerStore((s) => s.movements);
@@ -84,15 +91,22 @@ const CloseSessionScreen: React.FC = () => {
       closeDrawer();
       setConfirmZero(false);
       if (result.status === 'queued') {
-        toast.warning('Session close saved locally and will sync later');
+        toast.warning(t('closeSession.queuedToast'));
       } else {
         // Leaving the summary now asks for a new opening float.
         useRegisterSessionStore.getState().setStatus('none');
-        toast.success('Session closed');
+        toast.success(t('closeSession.closedToast'));
       }
       navigate('/day-summary');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to close session.');
+      // Our own errors are translated; a server's message is shown as sent.
+      if (error instanceof InvalidCountedCashError) {
+        toast.error(t('closeSession.invalidAmount'));
+      } else if (error instanceof NoOpenRegisterSessionError) {
+        toast.error(t('closeSession.noOpenSession'));
+      } else {
+        toast.error(error instanceof Error ? error.message : t('closeSession.closeError'));
+      }
     } finally {
       // Released on failure too, so the cashier can retry from a still-open
       // dialog rather than being stuck on a permanently disabled till.
@@ -110,7 +124,7 @@ const CloseSessionScreen: React.FC = () => {
     }
     const parsed = Number(actualCash);
     if (!Number.isFinite(parsed) || parsed < 0) {
-      toast.error('Enter a valid counted cash amount.');
+      toast.error(t('closeSession.invalidAmount'));
       return;
     }
     if (parsed === 0) {
@@ -121,25 +135,28 @@ const CloseSessionScreen: React.FC = () => {
   };
 
   return (
-    <ScreenLayout title="Close Session" subtitle={openedDate ? `Opened ${openedDate}` : undefined}>
+    <ScreenLayout
+      title={t('closeSession.title')}
+      subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
+    >
       <div className="p-5 max-w-xl space-y-5">
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           <div className="flex justify-between text-sm">
             <span className="text-pos-muted">
               {sessionCash
-                ? 'Expected cash in drawer'
-                : 'Expected cash in drawer (this device, offline)'}
+                ? t('closeSession.expectedCash')
+                : t('closeSession.expectedCashOffline')}
             </span>
             <span className="text-pos-text font-semibold">{formatCurrency(expectedCash)}</span>
           </div>
           {sessionCash && (
             <>
               <div className="flex justify-between text-sm">
-                <span className="text-pos-muted">Cash sales, this register</span>
+                <span className="text-pos-muted">{t('closeSession.cashSales')}</span>
                 <span className="text-pos-text">{formatCurrency(sessionCash.cashSales)}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-pos-muted">Cash refunds</span>
+                <span className="text-pos-muted">{t('closeSession.cashRefunds')}</span>
                 <span className="text-pos-text">{formatCurrency(sessionCash.cashRefunds)}</span>
               </div>
             </>
@@ -147,18 +164,18 @@ const CloseSessionScreen: React.FC = () => {
           {summary && (
             <>
               <div className="flex justify-between text-sm">
-                <span className="text-pos-muted">Gross sales</span>
+                <span className="text-pos-muted">{t('closeSession.grossSales')}</span>
                 <span className="text-pos-text">{formatCurrency(summary.grossSales)}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-pos-muted">Tips</span>
+                <span className="text-pos-muted">{t('closeSession.tips')}</span>
                 <span className="text-pos-text">{formatCurrency(summary.tips)}</span>
               </div>
             </>
           )}
         </div>
         <div>
-          <label className="text-xs text-pos-muted">Actual counted cash</label>
+          <label className="text-xs text-pos-muted">{t('closeSession.actualCash')}</label>
           <input
             type="number"
             inputMode="decimal"
@@ -177,21 +194,24 @@ const CloseSessionScreen: React.FC = () => {
                 : 'bg-red-500/15 text-red-300'
           }`}
         >
-          Variance: {formatCurrency(variance)}
+          {t('closeSession.variance', { amount: formatCurrency(variance) })}
         </div>
         <button
           onClick={requestClose}
           disabled={busy}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
-          {busy ? 'Closing…' : 'Close Session'}
+          {busy ? t('closeSession.closing') : t('closeSession.submit')}
         </button>
       </div>
       <ConfirmModal
         open={confirmZero}
-        title="Close with $0.00 counted cash?"
-        message={`No counted cash was entered. This records a closing float of ${formatCurrency(0)} against an expected ${formatCurrency(expectedCash)}.`}
-        confirmText={busy ? 'Closing…' : 'Close anyway'}
+        title={t('closeSession.zeroTitle', { amount: formatCurrency(0) })}
+        message={t('closeSession.zeroMessage', {
+          zero: formatCurrency(0),
+          expected: formatCurrency(expectedCash),
+        })}
+        confirmText={busy ? t('closeSession.closing') : t('closeSession.closeAnyway')}
         pending={busy}
         danger
         onCancel={() => {

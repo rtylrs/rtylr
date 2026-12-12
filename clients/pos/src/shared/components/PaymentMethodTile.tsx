@@ -1,6 +1,7 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Banknote, CreditCard, Ellipsis, Gift } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { PaymentMethod } from '../types/pos';
 
 interface PaymentMethodTileProps {
@@ -17,11 +18,11 @@ const ICON: Record<PaymentMethod, LucideIcon> = {
   other: Ellipsis,
 };
 
-const LABEL: Record<PaymentMethod, string> = {
-  cash: 'Cash',
-  card: 'Card',
-  gift_card: 'Gift Card',
-  other: 'Other',
+const LABEL_KEY: Record<PaymentMethod, string> = {
+  cash: 'shared.paymentMethod.cash',
+  card: 'shared.paymentMethod.card',
+  gift_card: 'shared.paymentMethod.giftCard',
+  other: 'shared.paymentMethod.other',
 };
 
 const PaymentMethodTile: React.FC<PaymentMethodTileProps> = ({
@@ -30,6 +31,7 @@ const PaymentMethodTile: React.FC<PaymentMethodTileProps> = ({
   onClick,
   label,
 }) => {
+  const { t } = useTranslation();
   const Icon = ICON[method];
   return (
     <button
@@ -42,7 +44,7 @@ const PaymentMethodTile: React.FC<PaymentMethodTileProps> = ({
       }`}
     >
       <Icon className="h-7 w-7" aria-hidden="true" strokeWidth={2} />
-      <span className="text-sm font-semibold">{label ?? LABEL[method]}</span>
+      <span className="text-sm font-semibold">{label ?? t(LABEL_KEY[method])}</span>
     </button>
   );
 };

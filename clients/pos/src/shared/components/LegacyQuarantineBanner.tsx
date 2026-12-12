@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import ConfirmModal from './ConfirmModal';
 import { useCapabilities } from '../hooks/useCapabilities';
 import { useUserStore } from '../stores/userStore';
@@ -26,6 +27,7 @@ function downloadJson(filename: string, content: string): void {
 }
 
 export const LegacyQuarantineBanner: React.FC = () => {
+  const { t } = useTranslation();
   const { role } = useCapabilities();
   const effectiveAccess = useUserStore((s) => s.effectiveAccess);
   const [record, setRecord] = useState<LegacyQuarantineRecord | null>(() => readLegacyQuarantine());
@@ -51,58 +53,71 @@ export const LegacyQuarantineBanner: React.FC = () => {
   const parts: string[] = [];
   if (summary.ordersCount > 0) {
     parts.push(
-      `${summary.ordersCount} queued order${summary.ordersCount === 1 ? '' : 's'} (${formatCurrency(summary.ordersTotal)})`
+      t('shared.legacyQuarantine.orders', {
+        count: summary.ordersCount,
+        amount: formatCurrency(summary.ordersTotal),
+      })
     );
   }
   if (summary.cashMovementsCount > 0) {
     parts.push(
-      `${summary.cashMovementsCount} cash movement${summary.cashMovementsCount === 1 ? '' : 's'} (${formatCurrency(summary.cashMovementsTotal)})`
+      t('shared.legacyQuarantine.cashMovements', {
+        count: summary.cashMovementsCount,
+        amount: formatCurrency(summary.cashMovementsTotal),
+      })
     );
   }
   if (summary.sessionClosesCount > 0) {
-    parts.push(
-      `${summary.sessionClosesCount} session close${summary.sessionClosesCount === 1 ? '' : 's'}`
-    );
+    parts.push(t('shared.legacyQuarantine.sessionCloses', { count: summary.sessionClosesCount }));
   }
   if (summary.heldOrdersCount > 0) {
     parts.push(
-      `${summary.heldOrdersCount} held order${summary.heldOrdersCount === 1 ? '' : 's'} (${formatCurrency(summary.heldOrdersTotal)})`
+      t('shared.legacyQuarantine.heldOrders', {
+        count: summary.heldOrdersCount,
+        amount: formatCurrency(summary.heldOrdersTotal),
+      })
     );
   }
   if (summary.cartItemsCount > 0) {
     parts.push(
-      `${summary.cartItemsCount} cart item${summary.cartItemsCount === 1 ? '' : 's'} (${formatCurrency(summary.cartTotal)})`
+      t('shared.legacyQuarantine.cartItems', {
+        count: summary.cartItemsCount,
+        amount: formatCurrency(summary.cartTotal),
+      })
+    );
+  }
+  if (summary.totalAmount > 0) {
+    parts.push(
+      t('shared.legacyQuarantine.total', { amount: formatCurrency(summary.totalAmount) })
     );
   }
 
   const handleExport = (): void => {
     downloadJson('pos-unsent-items-quarantine.json', buildLegacyQuarantineExportJson(record));
-    toast.success('Quarantined items exported');
+    toast.success(t('shared.legacyQuarantine.exported'));
   };
 
   const handleDiscard = (): void => {
     discardLegacyQuarantine();
     setConfirmingDiscard(false);
-    toast.success('Quarantined pre-update items discarded');
+    toast.success(t('shared.legacyQuarantine.discarded'));
   };
 
   return (
     <>
       <div
         role="region"
-        aria-label="Quarantined pre-update POS items"
+        aria-label={t('shared.legacyQuarantine.regionLabel')}
         className="px-4 py-3 bg-amber-500/15 border-b border-amber-500/30 text-pos-text flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-start gap-2.5 min-w-0">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
             <div className="font-semibold">
-              Unsent items from before this update were quarantined and not sent
+              {t('shared.legacyQuarantine.title')}
             </div>
             <div className="text-pos-muted">
-              {parts.join(' · ')}
-              {summary.totalAmount > 0 ? ` — Total ${formatCurrency(summary.totalAmount)}` : ''}.
-              Export them for manual review or discard once reconciled.
+              {t('shared.legacyQuarantine.details', { summary: parts.join(' · ') })}
             </div>
           </div>
         </div>
@@ -113,7 +128,7 @@ export const LegacyQuarantineBanner: React.FC = () => {
             className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
-            Export JSON
+            {t('shared.legacyQuarantine.exportJson')}
           </button>
           <button
             type="button"
@@ -121,15 +136,15 @@ export const LegacyQuarantineBanner: React.FC = () => {
             className="h-8 px-3 rounded-lg bg-destructive/90 hover:bg-destructive text-white text-xs font-semibold flex items-center gap-1.5"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Discard
+            {t('shared.legacyQuarantine.discard')}
           </button>
         </div>
       </div>
       <ConfirmModal
         open={confirmingDiscard}
-        title="Discard quarantined items?"
-        message="This permanently removes the pre-update unsent items from this terminal. Export them first if you still need a copy."
-        confirmText="Discard"
+        title={t('shared.legacyQuarantine.confirmTitle')}
+        message={t('shared.legacyQuarantine.confirmMessage')}
+        confirmText={t('shared.legacyQuarantine.discard')}
         danger
         onCancel={() => setConfirmingDiscard(false)}
         onConfirm={handleDiscard}

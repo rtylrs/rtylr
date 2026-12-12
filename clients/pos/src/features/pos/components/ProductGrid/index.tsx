@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { cdnImageUrl } from "@voxire/config";
 import { motion } from "motion/react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useCartStore } from "../../../../shared/stores/cartStore";
 import { useSettingsStore } from "../../../../shared/stores/settingsStore";
@@ -45,6 +46,7 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
   currency,
   onAdd,
 }) {
+  const { t } = useTranslation();
   const outOfStock = isOutOfStockProduct(product);
   const unavailable = product.isActive === false || outOfStock;
   const stock = product.stock;
@@ -52,7 +54,7 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
     inventoryEnabled && product.trackInventory !== false && hasFiniteStock(stock);
   return (
     <motion.button
-      className={`flex min-h-[13rem] flex-col overflow-hidden rounded-xl bg-pos-card border border-pos-border text-left transition-colors hover:border-white/15 ${
+      className={`flex min-h-[13rem] flex-col overflow-hidden rounded-xl bg-pos-card border border-pos-border text-start transition-colors hover:border-white/15 ${
         unavailable ? "opacity-50 cursor-not-allowed" : ""
       }`}
       onClick={() => onAdd(product)}
@@ -86,13 +88,15 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
           </span>
           {showStock && (
             <span className="rounded-full bg-white/6 px-2 py-1 text-[10px] font-semibold text-pos-muted">
-              {formatStock(stock)} in stock
+              {t("pos.products.inStock", { stock: formatStock(stock) })}
             </span>
           )}
         </div>
         {unavailable && (
           <span className="text-[10px] text-destructive font-semibold">
-            {outOfStock ? "Out of stock" : "Unavailable"}
+            {outOfStock
+              ? t("pos.products.outOfStock")
+              : t("pos.products.unavailable")}
           </span>
         )}
       </div>
@@ -100,22 +104,26 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
   );
 });
 
+// Sentinel for the "every category" tab; only its label is translated.
+const ALL_CATEGORIES = "All";
+
 const ProductGrid: React.FC<ProductGridProps> = ({ products, categories }) => {
-  const [activeCategory, setActiveCategory] = useState("All");
+  const { t } = useTranslation();
+  const [activeCategory, setActiveCategory] = useState(ALL_CATEGORIES);
   const [search, setSearch] = useState("");
   const addItem = useCartStore((s) => s.addItem);
   const businessProfile = useSettingsStore((s) => s.businessProfile);
   const inventoryEnabled = useSettingsStore((s) => s.features.inventory);
   const currency = useSettingsStore((s) => s.currency);
 
-  const allCategories = ["All", ...categories];
-  const itemNoun = businessProfile === "retail" ? "products" : "items";
+  const allCategories = [ALL_CATEGORIES, ...categories];
+  const isRetail = businessProfile === "retail";
 
   const searchTerm = search.trim().toLowerCase();
   const filtered = useMemo(
     () =>
       products.filter((p) => {
-        const matchCat = activeCategory === "All" || p.category === activeCategory;
+        const matchCat = activeCategory === ALL_CATEGORIES || p.category === activeCategory;
         const matchSearch =
           !searchTerm ||
           [p.name, p.sku, p.barcode, p.category]
@@ -136,11 +144,15 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, categories }) => {
         toast.error(
           error instanceof Error
             ? error.message
-            : `Failed to add ${itemNoun.slice(0, -1)}`,
+            : t(
+                isRetail
+                  ? "pos.products.addProductFailed"
+                  : "pos.products.addItemFailed",
+              ),
         );
       }
     },
-    [addItem, itemNoun]
+    [addItem, isRetail, t]
   );
 
   return (
@@ -150,7 +162,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, categories }) => {
         <input
           className="w-full rounded-lg bg-white/6 border border-pos-border px-3.5 py-2 text-sm text-pos-text placeholder:text-pos-muted outline-none focus:border-white/20 transition-colors"
           type="search"
-          placeholder={`Search ${itemNoun}...`}
+          placeholder={t(
+            isRetail ? "pos.products.searchProducts" : "pos.products.searchItems",
+          )}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -165,7 +179,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, categories }) => {
               }`}
               onClick={() => setActiveCategory(cat)}
             >
-              {cat}
+              {cat === ALL_CATEGORIES ? t("pos.products.all") : cat}
             </button>
           ))}
         </div>
@@ -175,7 +189,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, categories }) => {
       <div className="flex-1 overflow-y-auto p-3">
         {filtered.length === 0 ? (
           <div className="flex items-center justify-center h-40 text-pos-muted text-sm">
-            No {itemNoun} found
+            {t(isRetail ? "pos.products.noProducts" : "pos.products.noItems")}
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-2.5">
