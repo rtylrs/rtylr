@@ -49,38 +49,41 @@ type Product struct {
 }
 
 type ProductInput struct {
-	CategoryID        int64
-	SupplierID        int64
-	Name              string
-	SKU               string
-	Barcode           string
-	Description       string
-	Unit              string
-	CostPrice         float64
-	SalePrice         float64
-	StockQuantity     float64
-	StockQuantitySet  bool
-	ImageURLSet       bool
-	PresentFields     map[string]bool
-	LowStockThreshold float64
-	ReorderQuantity   float64
-	IsActive          bool
-	TrackInventory    bool
-	BrandID           int64
-	CompareAtPrice    float64
-	TaxRate           float64
-	Currency          string
-	Weight            float64
-	WeightUnit        string
-	Length            float64
-	Width             float64
-	Height            float64
-	DimensionUnit     string
-	CountryOfOrigin   string
-	HSCode            string
-	AllowBackorder    bool
-	LeadTimeDays      int
-	ImageURL          string
+	CategoryID       int64
+	SupplierID       int64
+	Name             string
+	SKU              string
+	Barcode          string
+	Description      string
+	Unit             string
+	CostPrice        float64
+	SalePrice        float64
+	StockQuantity    float64
+	StockQuantitySet bool
+	// OpeningWarehouseID is read on create only: the warehouse opening stock
+	// goes into. 0 means the ERP Settings default warehouse.
+	OpeningWarehouseID int64
+	ImageURLSet        bool
+	PresentFields      map[string]bool
+	LowStockThreshold  float64
+	ReorderQuantity    float64
+	IsActive           bool
+	TrackInventory     bool
+	BrandID            int64
+	CompareAtPrice     float64
+	TaxRate            float64
+	Currency           string
+	Weight             float64
+	WeightUnit         string
+	Length             float64
+	Width              float64
+	Height             float64
+	DimensionUnit      string
+	CountryOfOrigin    string
+	HSCode             string
+	AllowBackorder     bool
+	LeadTimeDays       int
+	ImageURL           string
 }
 
 // ProductAttribute is a per-business custom key/value field on a product.
