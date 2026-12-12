@@ -96,8 +96,10 @@ func (s *Service) ApprovePurchaseOrder(ctx context.Context, businessID, poID, ac
 	return nil
 }
 
-func (s *Service) ReceivePurchaseOrder(ctx context.Context, businessID, poID, receivedBy int64, submitted []domain.PurchaseOrderItem) error {
-	if err := s.repo.ReceivePurchaseOrder(ctx, businessID, poID, receivedBy, submitted); err != nil {
+// ReceivePurchaseOrder books the received lines into warehouseID, or into the
+// ERP Settings default warehouse when warehouseID is 0.
+func (s *Service) ReceivePurchaseOrder(ctx context.Context, businessID, poID, receivedBy, warehouseID int64, submitted []domain.PurchaseOrderItem) error {
+	if err := s.repo.ReceivePurchaseOrder(ctx, businessID, poID, receivedBy, warehouseID, submitted); err != nil {
 		return err
 	}
 	s.invalidateCache(ctx, businessID)
@@ -109,7 +111,7 @@ func (s *Service) UpdatePurchaseOrderStatus(ctx context.Context, businessID, id 
 	// line item, and ledger the movement — all atomically and idempotently.
 	// ReceivePurchaseOrder owns that whole transaction.
 	if status == string(domain.POStatusReceived) {
-		return s.ReceivePurchaseOrder(ctx, businessID, id, businessID, nil)
+		return s.ReceivePurchaseOrder(ctx, businessID, id, businessID, 0, nil)
 	}
 
 	if err := s.repo.UpdatePurchaseOrderStatus(ctx, businessID, id, status); err != nil {
