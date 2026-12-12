@@ -107,3 +107,36 @@ func TestHasAnyAppScopeRequiresActiveAppAccess(t *testing.T) {
 		t.Fatal("inactive app access must be denied")
 	}
 }
+
+// A permission scoped to branches allows only those branches. A business-wide
+// assignment (an empty list) and owners and admins allow every branch.
+func TestHasScopedAppPermissionChecksTheResource(t *testing.T) {
+	cashier := func(scopes []authorization.Scope) *AuthUser {
+		return &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID: authorization.AppPOS, Licensed: true, HasAccess: true,
+			Permissions:      []string{"pos:orders:create"},
+			PermissionScopes: map[string][]authorization.Scope{"pos:orders:create": scopes},
+		}}}}
+	}
+	branchA := cashier([]authorization.Scope{{Type: "pos_location", ID: "1"}})
+	if !HasScopedAppPermission(branchA, authorization.AppPOS, "pos:orders:create", "pos_location", "1") {
+		t.Fatal("a cashier scoped to branch 1 must open at branch 1")
+	}
+	if HasScopedAppPermission(branchA, authorization.AppPOS, "pos:orders:create", "pos_location", "2") {
+		t.Fatal("a cashier scoped to branch 1 must not open at branch 2")
+	}
+	if HasScopedAppPermission(branchA, authorization.AppPOS, "pos:orders:create", "flow_project", "1") {
+		t.Fatal("a scope of another type must not match")
+	}
+	if !HasScopedAppPermission(cashier([]authorization.Scope{}), authorization.AppPOS, "pos:orders:create", "pos_location", "2") {
+		t.Fatal("a business-wide cashier must open at any branch")
+	}
+	if HasScopedAppPermission(branchA, authorization.AppPOS, "pos:orders:void", "pos_location", "1") {
+		t.Fatal("a permission the user lacks must not pass")
+	}
+	owner := cashier([]authorization.Scope{{Type: "pos_location", ID: "1"}})
+	owner.EffectiveAccess.IsOwner = true
+	if !HasScopedAppPermission(owner, authorization.AppPOS, "pos:orders:create", "pos_location", "2") {
+		t.Fatal("an owner holds every branch")
+	}
+}
