@@ -133,6 +133,7 @@ func (s *Service) ListManagedUserIDs(ctx context.Context, businessID, managerUse
 }
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	ClockIn(ctx context.Context, businessID, staffID int64) error
 	ClockOut(ctx context.Context, businessID, staffID int64) error
 	CountActiveStaff(ctx context.Context, businessID int64) (int, error)
