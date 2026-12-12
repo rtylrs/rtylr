@@ -145,7 +145,12 @@
     "unitsCount_many": "{{count}} وحدة",
     "unitsCount_other": "{{count}} وحدة",
     "loadFailed": "تعذر تحميل المنتجات.",
-    "retry": "حاول مجدداً"
+    "retry": "حاول مجدداً",
+    "openingWarehouse": {
+      "label": "يدخل المخزون الافتتاحي إلى",
+      "placeholder": "اختر مستودعًا",
+      "required": "اختر المستودع للمخزون الافتتاحي"
+    }
   },
   "inventory": {
     "title": "Inventory",
@@ -445,6 +450,10 @@
       "managementTitle": "صلاحيات الفريق",
       "managementDescription": "أدِر الأعضاء والمجموعات وتراخيص التطبيقات والصلاحيات معًا في Dash.",
       "managementAction": "فتح إدارة الفريق"
+    },
+    "defaultWarehouse": {
+      "label": "المستودع الافتراضي",
+      "description": "المكان الذي يذهب إليه المخزون عندما لا يحدد الاستلام أو المنتج الجديد أو البيع أي مستودع"
     }
   },
   "barcodes": {
