@@ -289,13 +289,15 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, id int64) (*DeletedUs
 	// and a retry runs every eraser again; they are idempotent.
 	for _, eraser := range s.userDataErasers {
 		if err := eraser.Eraser.EraseUserData(ctx, id); err != nil {
-			return nil, fmt.Errorf("%s: %w", eraser.Name, err)
+			return nil, fmt.Errorf("%s: %w: %w", eraser.Name, ErrUserDataPartlyErased, err)
 		}
 	}
 
+	// DeleteUser re-checks the guards under lock, and they can refuse now if a
+	// member joined or a plan became billable since the check above.
 	deleted, err := s.repo.DeleteUser(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrUserDataPartlyErased, err)
 	}
 
 	invalidateConsoleScope(ctx)

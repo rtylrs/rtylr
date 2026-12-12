@@ -26,6 +26,10 @@ var (
 	ErrDeleteSelf                = errors.New("console admins cannot delete their own account")
 	ErrDeleteConsoleAdmin        = errors.New("remove console admin access before deleting this user")
 	ErrUserHasBilledPlan         = errors.New("user has a Paddle subscription that can still bill")
+	// ErrUserDataPartlyErased marks a delete that failed after module erasers
+	// started: the user still exists but some of their data is gone. Deleting
+	// again finishes the job, as every eraser is idempotent.
+	ErrUserDataPartlyErased = errors.New("some of this user's data was already erased")
 )
 
 // Console is a global admin surface — caches are keyed on the admin namespace
@@ -107,13 +111,9 @@ func (s *Service) WithUserDataErasers(erasers ...NamedUserDataEraser) *Service {
 	return s
 }
 
-// UserDataEraserNames lists the wired erasers in the order they run.
-func (s *Service) UserDataEraserNames() []string {
-	names := make([]string, 0, len(s.userDataErasers))
-	for _, eraser := range s.userDataErasers {
-		names = append(names, eraser.Name)
-	}
-	return names
+// UserDataErasers returns a copy of the wired erasers in the order they run.
+func (s *Service) UserDataErasers() []NamedUserDataEraser {
+	return append([]NamedUserDataEraser(nil), s.userDataErasers...)
 }
 
 // ── Generic Resources ────────────────────────────────────────────────────────
