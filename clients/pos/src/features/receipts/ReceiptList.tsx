@@ -19,7 +19,7 @@ import type { Receipt } from '../../shared/types/pos';
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 
 const ReceiptsScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { receipts, loading, email } = useReceipts();
   const businessName = useSettingsStore((s) => s.business.name.trim()) || undefined;
   const [search, setSearch] = useState('');
@@ -95,7 +95,7 @@ const ReceiptsScreen: React.FC = () => {
                     </span>
                     <span className="text-sm text-pos-text">{formatCurrency(r.total)}</span>
                   </div>
-                  <div className="text-[10px] text-pos-muted">{formatDate(r.printedAt)}</div>
+                  <div className="text-[10px] text-pos-muted">{formatDate(r.printedAt, i18n.language)}</div>
                 </li>
               ))}
             </ul>
