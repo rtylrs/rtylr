@@ -115,9 +115,6 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.ReceiptName = ptrString(req.GetReceiptName())
 	input.Description = ptrString(req.GetDescription())
 	input.OccurredAt = occurredAt
-	if entryType == domain.TypeCashIn {
-		input.ApprovedBy = &user.UserID
-	}
 
 	entry, duplicate, createErr := a.Service.CreateEntry(ctx, input)
 	if createErr != nil {
