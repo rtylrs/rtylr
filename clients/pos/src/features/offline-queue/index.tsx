@@ -12,7 +12,7 @@ import type { QueuedCashMovementAction } from '../../shared/stores/cashMovementQ
 type QueueStatus = 'pending' | 'syncing' | 'failed';
 
 const OfflineQueueScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     queue,
     sessionCloseQueue,
@@ -128,7 +128,7 @@ const OfflineQueueScreen: React.FC = () => {
                   </div>
                   <div className="text-xs text-pos-muted">
                     {t('offlineQueue.entryMeta', {
-                      date: formatDate(q.queuedAt),
+                      date: formatDate(q.queuedAt, i18n.language),
                       retries: q.retries,
                       status: statusLabel(q.status),
                     })}
@@ -165,7 +165,7 @@ const OfflineQueueScreen: React.FC = () => {
                   <div className="text-sm font-semibold text-pos-text">{t('offlineQueue.sessionCloseEntry')}</div>
                   <div className="text-xs text-pos-muted">
                     {t('offlineQueue.entryMeta', {
-                      date: formatDate(q.queuedAt),
+                      date: formatDate(q.queuedAt, i18n.language),
                       retries: q.retries,
                       status: statusLabel(q.status),
                     })}
@@ -201,7 +201,7 @@ const OfflineQueueScreen: React.FC = () => {
                   </div>
                   <div className="text-xs text-pos-muted">
                     {t('offlineQueue.entryMeta', {
-                      date: formatDate(q.queuedAt),
+                      date: formatDate(q.queuedAt, i18n.language),
                       retries: q.retries,
                       status: statusLabel(q.status),
                     })}
