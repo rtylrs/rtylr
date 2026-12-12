@@ -295,10 +295,12 @@ func TestCreateOneOnOne_ManagerIDStored(t *testing.T) {
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	const want = int64(4201)
+	// Both must be staff in the fixture business (30_hr.sql seeds 4101 and
+	// 4102). The pair is the reverse of InsertsRow's, so swapped columns fail.
+	const want = int64(4102)
 	id, err := repo.Create(ctx, testutil.OwnerID, domain.OneOnOneInput{
 		ManagerID:   want,
-		StaffID:     4202,
+		StaffID:     4101,
 		ScheduledAt: "2026-07-03T09:00:00Z",
 		Status:      "scheduled",
 	})
@@ -327,9 +329,10 @@ func TestCreateOneOnOne_StaffIDStored(t *testing.T) {
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	const want = int64(4302)
+	// Fixture staff, as in ManagerIDStored: a swap of the two columns fails.
+	const want = int64(4101)
 	id, err := repo.Create(ctx, testutil.OwnerID, domain.OneOnOneInput{
-		ManagerID:   4301,
+		ManagerID:   4102,
 		StaffID:     want,
 		ScheduledAt: "2026-07-04T09:00:00Z",
 		Status:      "scheduled",
