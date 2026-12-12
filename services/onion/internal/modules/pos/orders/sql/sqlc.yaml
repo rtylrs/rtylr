@@ -41,6 +41,7 @@ sql:
       - "../../sql/schema/pos/zz_pos_register_places.sql"
       - "migration_20261004_order_sequences.sql"
       - "migration_20261212_order_cash_amount.sql"
+      - "migration_20261212_refund_session.sql"
     gen:
       go:
         package: "sqlc"
