@@ -17,6 +17,7 @@ describe('collapsePayments', () => {
       orderId: '1',
       paymentMethod: 'card',
       amountPaid: 20,
+      cashAmount: 0,
     });
   });
 
@@ -29,6 +30,20 @@ describe('collapsePayments', () => {
       orderId: '1',
       paymentMethod: 'cash',
       amountPaid: 55,
+      cashAmount: 30,
+    });
+  });
+
+  it('tells the server how much of a split went into the drawer as cash', () => {
+    const split: PaymentEntry[] = [
+      { id: 'p1', method: 'card', amount: 60, createdAt: '2026-05-06T00:00:00.000Z' },
+      { id: 'p2', method: 'cash', amount: 40, createdAt: '2026-05-06T00:00:00.000Z' },
+    ];
+    expect(collapsePayments('1', split)).toEqual({
+      orderId: '1',
+      paymentMethod: 'card',
+      amountPaid: 100,
+      cashAmount: 40,
     });
   });
 
@@ -72,6 +87,7 @@ describe('finalizeMultiPayment', () => {
       orderId: '42',
       paymentMethod: 'card',
       amountPaid: 20,
+      cashAmount: 0,
       // Required on this route; the server answers 428 without it.
       idempotencyKey: expect.any(String),
     });
