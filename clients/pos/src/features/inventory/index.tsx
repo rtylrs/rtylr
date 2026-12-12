@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package, Store } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { AccessServiceClient } from '@voxire/voxie/pos/access/v1/client';
 import { LocationServiceClient } from '@voxire/voxie/pos/location/v1/client';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -10,6 +11,7 @@ import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { errorText } from '../../shared/utils/translatableError';
 import {
   buildStockAction,
   mapInventoryItems,
@@ -22,11 +24,18 @@ import type { InventoryItem, InventoryLocation, StockAction } from './inventoryW
 const accessClient = createOneKitClient(AccessServiceClient, 'pos');
 const locationClient = createOneKitClient(LocationServiceClient, 'pos');
 
-const ACTION_LABELS: Record<StockAction, string> = {
-  receive: 'Receive',
-  adjust: 'Adjust',
-  waste: 'Waste',
-  transfer: 'Transfer',
+const ACTION_LABEL_KEYS: Record<StockAction, string> = {
+  receive: 'inventory.actions.receive',
+  adjust: 'inventory.actions.adjust',
+  waste: 'inventory.actions.waste',
+  transfer: 'inventory.actions.transfer',
+};
+
+const ACTION_RECORDED_KEYS: Record<StockAction, string> = {
+  receive: 'inventory.recorded.receive',
+  adjust: 'inventory.recorded.adjust',
+  waste: 'inventory.recorded.waste',
+  transfer: 'inventory.recorded.transfer',
 };
 
 const ACTION_COLORS: Record<StockAction, string> = {
@@ -59,6 +68,8 @@ function ActionModal({
   onClose,
   onSubmit,
 }: ActionModalProps) {
+  const { t } = useTranslation();
+  const unit = item.unit || t('inventory.defaultUnit');
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
   const [toBranchId, setToBranchId] = useState('');
@@ -83,30 +94,30 @@ function ActionModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div className="w-full max-w-sm rounded-2xl bg-pos-card border border-pos-border p-5 space-y-4">
         <h2 className="text-base font-bold text-pos-text">
-          {ACTION_LABELS[action]}: {item.name}
+          {t('inventory.modal.title', { action: t(ACTION_LABEL_KEYS[action]), name: item.name })}
         </h2>
         <p className="text-xs text-pos-muted">
-          Current stock: {item.currentQty} {item.unit}
+          {t('inventory.modal.currentStock', { qty: item.currentQty, unit })}
         </p>
         {needsDestination && (
           <div className="space-y-1">
-            <label className="text-xs text-pos-muted">Destination location</label>
+            <label className="text-xs text-pos-muted">{t('inventory.modal.destination')}</label>
             <select
               value={toBranchId}
               onChange={(e) => setToBranchId(e.target.value)}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
             >
-              <option value="">Select location</option>
+              <option value="">{t('inventory.modal.selectLocation')}</option>
               {destinationLocations.map((location) => (
                 <option key={location.id} value={location.id}>
-                  {location.name}
+                  {location.name || t('inventory.locationFallback', { id: location.id })}
                 </option>
               ))}
             </select>
           </div>
         )}
         <div className="space-y-1">
-          <label className="text-xs text-pos-muted">Quantity ({item.unit})</label>
+          <label className="text-xs text-pos-muted">{t('inventory.modal.quantity', { unit })}</label>
           <input
             autoFocus
             type="number"
@@ -118,11 +129,11 @@ function ActionModal({
           />
         </div>
         <div className="space-y-1">
-          <label className="text-xs text-pos-muted">Reason / note</label>
+          <label className="text-xs text-pos-muted">{t('inventory.modal.reason')}</label>
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Weekly delivery"
+            placeholder={t('inventory.modal.reasonPlaceholder')}
             className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
           />
         </div>
@@ -131,14 +142,14 @@ function ActionModal({
             onClick={onClose}
             className="flex-1 h-11 rounded-lg bg-white/8 text-pos-text text-sm font-semibold"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={submit}
             disabled={busy || !qty || !reason.trim() || (needsDestination && !toBranchId)}
             className={`flex-1 h-11 rounded-lg text-white text-sm font-semibold transition disabled:opacity-50 ${ACTION_COLORS[action]}`}
           >
-            {busy ? 'Saving…' : ACTION_LABELS[action]}
+            {busy ? t('pos.order.saving') : t(ACTION_LABEL_KEYS[action])}
           </button>
         </div>
       </div>
@@ -147,6 +158,7 @@ function ActionModal({
 }
 
 const InventoryScreen: React.FC = () => {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const locationId = useTerminalContextStore((s) => s.locationId);
   const employee = useEmployeeSessionStore((s) => s.employee);
@@ -170,11 +182,11 @@ const InventoryScreen: React.FC = () => {
       setItems(mapInventoryItems(inv.inventory ?? []));
       setLowStock(mapInventoryItems(low.items ?? []));
     } catch {
-      toast.error('Failed to load inventory');
+      toast.error(t('inventory.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [branchId]);
+  }, [branchId, t]);
 
   useEffect(() => {
     void load();
@@ -213,13 +225,13 @@ const InventoryScreen: React.FC = () => {
         employeeId: Number(employee?.id) || null,
       });
       await recordStockAction(built);
-      toast.success(`${ACTION_LABELS[action]} recorded`);
+      toast.success(t(ACTION_RECORDED_KEYS[action]));
       void queryClient.invalidateQueries({ queryKey: ['pos-menu-items'] });
       void load();
     } catch (err) {
       // Toast the failure and rethrow so the modal stays open (its submit
       // swallows the rejection) instead of silently discarding the input.
-      toast.error(err instanceof Error ? err.message : 'Action failed');
+      toast.error(errorText(err, t, 'inventory.errors.actionFailed'));
       throw err;
     }
   };
@@ -242,14 +254,14 @@ const InventoryScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title="Inventory"
-      subtitle={branchId ? `Branch ${branchId}` : 'No branch selected'}
+      title={t('inventory.title')}
+      subtitle={branchId ? t('inventory.branch', { id: branchId }) : t('inventory.noBranch')}
       actions={
         <button
           onClick={() => void load()}
           className="h-9 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold"
         >
-          Refresh
+          {t('common.refresh')}
         </button>
       }
     >
@@ -257,12 +269,13 @@ const InventoryScreen: React.FC = () => {
         {lowStock.length > 0 && (
           <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-4 py-3">
             <p className="text-xs font-semibold text-amber-300">
-              {lowStockSummary.count} item{lowStockSummary.count !== 1 ? 's' : ''} low on stock
+              {t('inventory.lowStock', { count: lowStockSummary.count })}
             </p>
             {lowStockSummary.names.length > 0 && (
               <p className="mt-1 truncate text-xs text-amber-100/80">
                 {lowStockSummary.names.join(', ')}
-                {lowStockSummary.hiddenCount > 0 && `, +${lowStockSummary.hiddenCount} more`}
+                {lowStockSummary.hiddenCount > 0 &&
+                  `, ${t('inventory.lowStockMore', { count: lowStockSummary.hiddenCount })}`}
               </p>
             )}
           </div>
@@ -271,16 +284,20 @@ const InventoryScreen: React.FC = () => {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search items…"
+          placeholder={t('pos.products.searchItems')}
           className="w-full h-11 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
         />
 
         {loading ? (
           <Skeleton rows={8} />
         ) : !branchId ? (
-          <EmptyState icon={Store} title="No branch selected" message="Assign a terminal first." />
+          <EmptyState
+            icon={Store}
+            title={t('inventory.noBranch')}
+            message={t('inventory.assignTerminal')}
+          />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={Package} title="No items found" />
+          <EmptyState icon={Package} title={t('pos.products.noItems')} />
         ) : (
           <div className="space-y-2">
             {filtered.map((item) => (
@@ -295,7 +312,7 @@ const InventoryScreen: React.FC = () => {
                     </span>
                     {lowStockIds.has(item.itemId) && (
                       <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
-                        LOW
+                        {t('inventory.lowBadge')}
                       </span>
                     )}
                   </div>
@@ -303,7 +320,7 @@ const InventoryScreen: React.FC = () => {
                     <p className="text-[10px] text-pos-muted font-mono">{item.sku}</p>
                   )}
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-end">
                   <span
                     className={`text-base font-bold tabular-nums ${
                       lowStockIds.has(item.itemId) ? 'text-amber-400' : 'text-pos-text'
@@ -311,7 +328,9 @@ const InventoryScreen: React.FC = () => {
                   >
                     {item.currentQty}
                   </span>
-                  <span className="ml-1 text-xs text-pos-muted">{item.unit}</span>
+                  <span className="ms-1 text-xs text-pos-muted">
+                    {item.unit || t('inventory.defaultUnit')}
+                  </span>
                 </div>
                 <div className="shrink-0 flex flex-wrap justify-end gap-1">
                   {(['receive', 'adjust', 'waste', 'transfer'] as StockAction[]).map((action) => {
@@ -323,7 +342,7 @@ const InventoryScreen: React.FC = () => {
                         disabled={transferDisabled}
                         className={`h-8 px-2 rounded-lg text-white text-xs font-medium transition disabled:opacity-40 ${ACTION_COLORS[action]}`}
                       >
-                        {ACTION_LABELS[action]}
+                        {t(ACTION_LABEL_KEYS[action])}
                       </button>
                     );
                   })}
