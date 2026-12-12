@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, PackagePlus, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { uploadAsset } from '@voxire/api';
@@ -17,6 +17,9 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useCategories } from '../../features/categories/useCategories';
 import { useSuppliers } from '../../features/suppliers/useSuppliers';
 import { useBrands } from '../../features/brands/useBrands';
+import { useWarehouses } from '../../features/warehouses/useWarehouses';
+import { useErpSettings } from '../hooks/queries/useErpSettings';
+import { initialWarehouseChoice } from '../lib/initialWarehouse';
 
 interface QuickAddProductModalProps {
   open: boolean;
@@ -152,6 +155,15 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const { data: brands = [] } = useBrands();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
+  const { data: warehouseList = [] } = useWarehouses();
+  const { data: erpSettings } = useErpSettings();
+  const warehouses = useMemo(
+    () => warehouseList.filter((w) => w.id && w.isActive !== false),
+    [warehouseList]
+  );
+  // Null until the user picks one, so a late settings load still applies the
+  // default without overwriting a choice.
+  const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
   const titleId = useId();
   const dialogRef = useDialogFocus<HTMLDivElement>({ open, onClose });
 
@@ -186,6 +198,16 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   if (!open) return null;
 
   const pending = createProduct.isPending || updateProduct.isPending || uploadingImage;
+  // Opening stock is only booked on create; edits adjust stock elsewhere.
+  const showWarehouse = !isEdit && warehouses.length > 0;
+  const warehouseId =
+    chosenWarehouseId ??
+    initialWarehouseChoice(
+      warehouses.map((w) => w.id ?? ''),
+      erpSettings?.defaultWarehouseId
+    );
+  const hasOpeningStock = Number(stock) > 0;
+  const needsWarehouse = showWarehouse && hasOpeningStock && warehouseId === '';
   const cost = parseFloat(costPrice);
   const sale = parseFloat(salePrice);
   const margin =
@@ -221,6 +243,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       setLeadTimeDays('');
       setAllowBackorder(false);
       setAttributes([]);
+      setChosenWarehouseId(null);
     }
     onClose();
   };
@@ -260,6 +283,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       toast.error(t('erp.products.validation.negativePrice'));
       return;
     }
+    if (needsWarehouse) {
+      toast.error(t('erp.products.openingWarehouse.required'));
+      return;
+    }
 
     const payload: CreateProductInput = {
       name: trimmedName,
@@ -291,6 +318,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       allowBackorder,
       leadTimeDays: leadTimeDays ? Number(leadTimeDays) : 0,
       imageUrl,
+      // Omitted rather than "0": the contract rejects 0, and no warehouse
+      // means the ERP Settings default.
+      openingWarehouseId: !isEdit && hasOpeningStock && warehouseId ? warehouseId : undefined,
     };
 
     const onSuccess = (): void => {
@@ -533,6 +563,40 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
             />
             <UnitSelector value={unit} onChange={setUnit} />
           </div>
+          {showWarehouse && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="product-opening-warehouse"
+                className="text-xs font-medium"
+                style={{ color: 'var(--hub-text-muted)' }}
+              >
+                {t('erp.products.openingWarehouse.label')}
+              </label>
+              <select
+                id="product-opening-warehouse"
+                value={warehouseId}
+                onChange={(e) => setChosenWarehouseId(e.target.value)}
+                className="min-h-11 w-full rounded-lg px-3 text-base outline-none"
+                style={inputStyle}
+              >
+                {warehouseId === '' && (
+                  <option value="" disabled>
+                    {t('erp.products.openingWarehouse.placeholder')}
+                  </option>
+                )}
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              {needsWarehouse && (
+                <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                  {t('erp.products.openingWarehouse.required')}
+                </p>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <input
               aria-label={t('erp.products.fields.lowStock')}
@@ -716,7 +780,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
             type="button"
             data-testid="qap-submit"
             onClick={handleSubmit}
-            disabled={pending}
+            disabled={pending || needsWarehouse}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold"
             style={{
               background: 'var(--erp-accent)',
