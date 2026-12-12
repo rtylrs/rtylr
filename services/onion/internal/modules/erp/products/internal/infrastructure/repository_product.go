@@ -46,7 +46,7 @@ func (r *Repository) UpdateProduct(ctx context.Context, ownerID, id int64, input
 	}
 
 	if input.StockQuantitySet {
-		locationID, err := stock.DefaultLocationID(ctx, tx, ownerID)
+		locationID, err := stock.SettingsDefaultLocationID(ctx, tx, ownerID)
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (r *Repository) applyProductStockTotal(
 	entryType stock.EntryType,
 	note string,
 ) error {
-	locationID, err := stock.DefaultLocationID(ctx, tx, ownerID)
+	locationID, err := stock.SettingsDefaultLocationID(ctx, tx, ownerID)
 	if err != nil {
 		return err
 	}

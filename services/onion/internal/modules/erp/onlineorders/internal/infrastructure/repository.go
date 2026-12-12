@@ -315,7 +315,7 @@ func (r *Repository) Update(ctx context.Context, businessID, id int64, input dom
 
 	entryType, moveStock := stockMovementForTransition(currentStatus, nextStatus)
 	if moveStock {
-		locationID, locationErr := stock.DefaultLocationID(ctx, tx, businessID)
+		locationID, locationErr := stock.SettingsDefaultLocationID(ctx, tx, businessID)
 		if locationErr != nil {
 			return locationErr
 		}

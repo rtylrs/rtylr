@@ -204,9 +204,8 @@ func (r *Repository) ReceivePurchaseOrder(ctx context.Context, businessID, poID,
 	// concurrent multi-item stock operations.
 	sort.Slice(items, func(i, j int) bool { return items[i].ProductID < items[j].ProductID })
 
-	// PO receiving lands stock in the tenant's default warehouse location
-	// (per-warehouse routing via destination_location_id is a later slice).
-	locID, err := stock.DefaultLocationID(ctx, tx, businessID)
+	// PO receiving lands stock in the default warehouse chosen in ERP Settings.
+	locID, err := stock.SettingsDefaultLocationID(ctx, tx, businessID)
 	if err != nil {
 		return err
 	}
