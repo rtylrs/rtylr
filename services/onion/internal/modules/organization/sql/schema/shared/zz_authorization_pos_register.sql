@@ -5,7 +5,10 @@
 --
 -- Granted to every seeded POS role that sells at the till, and backfilled onto
 -- custom POS roles that could already record a cash movement, so no one who
--- can record cash today loses that on deploy. migrate.sh records the file and
+-- can record cash today loses that on deploy. This widens such a role on
+-- purpose: one that could record only drops, say, can now record paid ins and
+-- paid outs too, because the Register is one permission (decision 24) and
+-- every entry waits for a manager's review. migrate.sh records the file and
 -- runs it once per database; every statement is still idempotent, so a rerun
 -- by hand changes nothing.
 INSERT INTO authorization_permission_catalog
