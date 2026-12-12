@@ -524,6 +524,7 @@ func mustJSON(v interface{}) string {
 }
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	AcceptInvite(ctx context.Context, businessID, employeeID, userID int64, token string) error
 	AssignDefaultEmployeeRole(ctx context.Context, businessID, employeeID int64) error
 	AssignDefaultOwnerRole(ctx context.Context, businessID, userID int64) error
