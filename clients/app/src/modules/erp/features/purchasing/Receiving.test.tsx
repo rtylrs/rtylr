@@ -7,6 +7,7 @@ import { initTestI18n } from '../../shared/testing/i18n';
 const mocks = vi.hoisted(() => ({
   products: [] as Array<{ id: string; name: string; sku?: string }>,
   warehouses: [] as Array<{ id: string; name: string; isActive?: boolean }>,
+  warehousesLoading: false,
   settings: undefined as { defaultWarehouseId: number } | undefined,
   usePurchaseOrders: vi.fn(),
   usePurchaseOrder: vi.fn(),
@@ -49,7 +50,10 @@ vi.mock('../products/useProducts', () => ({
 }));
 
 vi.mock('../warehouses/useWarehouses', () => ({
-  useWarehouses: () => ({ data: mocks.warehouses }),
+  useWarehouses: () =>
+    mocks.warehousesLoading
+      ? { data: undefined, isLoading: true }
+      : { data: mocks.warehouses, isLoading: false },
 }));
 
 vi.mock('../../shared/hooks/queries/useErpSettings', () => ({
@@ -282,6 +286,7 @@ describe('Receiving into a warehouse', () => {
   afterEach(() => {
     mocks.warehouses = [];
     mocks.settings = undefined;
+    mocks.warehousesLoading = false;
   });
 
   const openReceipt = (): void => {
@@ -334,6 +339,16 @@ describe('Receiving into a warehouse', () => {
     expect(markReceived).toBeEnabled();
     fireEvent.click(markReceived);
     expect(sentWarehouse()).toBe('2');
+  });
+
+  it('waits for the warehouse list before receiving', () => {
+    mocks.warehousesLoading = true;
+    openReceipt();
+
+    const markReceived = screen.getByRole('button', { name: 'Mark Received' });
+    expect(markReceived).toBeDisabled();
+    fireEvent.click(markReceived);
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
   });
 
   it('shows no picker and sends no warehouse for a business without warehouses', () => {

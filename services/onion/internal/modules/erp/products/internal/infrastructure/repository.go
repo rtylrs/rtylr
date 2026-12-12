@@ -253,7 +253,7 @@ func (r *Repository) CreateProduct(ctx context.Context, ownerID int64, input dom
 	}
 
 	if input.StockQuantity != 0 {
-		if err := r.applyProductStockTotal(ctx, tx, ownerID, id, 0, input.StockQuantity, stock.EntryOpening, "product opening stock"); err != nil {
+		if err := r.applyProductStockTotal(ctx, tx, ownerID, id, input.OpeningWarehouseID, 0, input.StockQuantity, stock.EntryOpening, "product opening stock"); err != nil {
 			return 0, err
 		}
 	}
