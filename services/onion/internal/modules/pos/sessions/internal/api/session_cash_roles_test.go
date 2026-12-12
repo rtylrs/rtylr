@@ -98,7 +98,7 @@ func TestGetSessionCash_Roles(t *testing.T) {
 	admin := newMember("admin")
 	cashier := newMember("cashier")
 	noRole := newMember("norole")
-	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db)))
+	sessionAPI := NewSessionAPI(application.NewService(ctx, infrastructure.NewRepository(db, usdBase)))
 
 	read := func(callCtx context.Context, sessionID int64) (*possessionv1.GetSessionCashResponse, int) {
 		res, err := sessionAPI.GetSessionCash(callCtx, &possessionv1.GetSessionCashRequest{Id: sessionID})

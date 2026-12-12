@@ -59,32 +59,6 @@ func TestUpdateSessionTotals_NoError(t *testing.T) {
 	}
 }
 
-func TestCloseSession_ChangesStatus(t *testing.T) {
-	db := testutil.OpenDB(t)
-	repo := configuredOrderRepository(db)
-	ctx := context.Background()
-
-	id, err := repo.OpenSession(ctx, testutil.OwnerID, 4197, 3001, 75.00)
-	if err != nil {
-		t.Fatalf("OpenSession: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, id)
-	})
-
-	if err := repo.CloseSession(ctx, testutil.OwnerID, id, 75.00, 75.00, 0.00, "test close"); err != nil {
-		t.Fatalf("CloseSession: %v", err)
-	}
-
-	sess, err := repo.GetSessionByID(ctx, testutil.OwnerID, id)
-	if err != nil {
-		t.Fatalf("GetSessionByID after close: %v", err)
-	}
-	if sess.Status != domain.SessionStatusClosed {
-		t.Errorf("expected status='closed', got %q", sess.Status)
-	}
-}
-
 func TestUpdateSessionRefundTotals_NoError(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := configuredOrderRepository(db)

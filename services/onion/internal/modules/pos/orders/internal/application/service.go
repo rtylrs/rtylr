@@ -238,40 +238,6 @@ func (s *Service) OpenSession(ctx context.Context, ownerID, staffID int64, input
 	return s.repo.OpenSession(ctx, ownerID, staffID, input.LocationID, input.OpeningCash)
 }
 
-func (s *Service) CloseSession(ctx context.Context, ownerID, staffID int64, input domain.CloseSessionInput) error {
-	sess, err := s.repo.GetSessionByID(ctx, ownerID, input.SessionID)
-	if err != nil {
-		return err
-	}
-
-	if sess.Status != domain.SessionStatusOpen {
-		return domain.ErrSessionNotOpen
-	}
-	if sess.StaffID != staffID {
-		return domain.ErrSessionNotFound
-	}
-
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := s.repo.GetSessionTotals(ctx, ownerID, input.SessionID)
-	if err != nil {
-		return err
-	}
-
-	cashMovements, refunds, err := s.repo.GetSessionCashAdjustments(ctx, ownerID, input.SessionID)
-	if err != nil {
-		return err
-	}
-
-	expectedCash := sess.OpeningCash + cashSales + cashMovements - refunds
-	cashDiff := input.ClosingCash - expectedCash
-
-	// Close and totals travel in one UPDATE so a failed close leaves the
-	// session open and retryable; a separate total write after the close
-	// committed could fail and strand a closed session with stale counters.
-	return s.repo.CloseSessionForStaff(ctx, ownerID, staffID, input.SessionID,
-		input.ClosingCash, expectedCash, cashDiff, input.Notes,
-		totalSales, cashSales, cardSales, onlineSales, totalOrders)
-}
-
 // ─── Orders ──────────────────────────────────────────────────────────────────
 
 func (s *Service) ListOrders(ctx context.Context, ownerID, sessionID int64, status, dateFrom, dateTo string) ([]domain.Order, error) {

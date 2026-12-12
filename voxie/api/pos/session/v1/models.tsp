@@ -141,6 +141,9 @@ model GetSessionCashRequest {
  * this session only, never other registers or the calendar day.
  */
 model SessionCash {
+  /** currency is the session's own: the location's currency, otherwise the business base currency. Every amount below is in it. */
+  currency?: string;
+
   opening_float: float64;
 
   /** cash_sales includes cash orders later refunded; their refunds are in cash_refunds. */
@@ -154,6 +157,19 @@ model SessionCash {
   paid_outs: float64;
 
   /** expected_cash is opening_float + cash_sales + paid_ins - cash_refunds - drops - paid_outs. */
+  expected_cash: float64;
+
+  /** other_currencies is the drawer's cash in any other currency, from Register entries only: sales are always in the session's currency. */
+  other_currencies?: DrawerCurrencyCash[];
+}
+
+/** DrawerCurrencyCash is what one extra currency moved into and out of the drawer. */
+model DrawerCurrencyCash {
+  currency: string;
+  cash_in: float64;
+  cash_out: float64;
+
+  /** expected_cash is cash_in - cash_out. */
   expected_cash: float64;
 }
 

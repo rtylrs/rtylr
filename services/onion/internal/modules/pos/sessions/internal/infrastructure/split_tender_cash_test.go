@@ -22,7 +22,7 @@ func (f cashFixture) splitOrder(sessionID int64, method, total, cash string) {
 // their one method.
 func TestSessionCash_SplitTenderCountsOnlyItsCash(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-11 08:00:00")
 	f.splitOrder(s, "card", "100.00", "40.00")
