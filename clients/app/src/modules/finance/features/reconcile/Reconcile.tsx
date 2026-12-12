@@ -48,13 +48,14 @@ const Reconcile: React.FC = () => {
 
   const [autoMatching, setAutoMatching] = useState(false);
 
-  const match = async (txId: string, candidateId: string): Promise<void> => {
+  const match = async (txId: string, candidate: Candidate): Promise<void> => {
     try {
-      await unwrap(financeApi.matchReconcile(txId, candidateId));
-      setMatches((prev) => ({ ...prev, [txId]: candidateId }));
-      toast.success(`Matched transaction to ${candidateId}`);
+      await unwrap(financeApi.matchReconcile(txId, candidate.id));
+      setMatches((prev) => ({ ...prev, [txId]: candidate.id }));
+      // Name the invoice as the button showed it, not its internal id.
+      toast.success(t('financeReconcile.matched', { label: candidate.label }));
     } catch (error) {
-      toast.error(getOneKitErrorMessage(error, 'Failed to match transaction'));
+      toast.error(getOneKitErrorMessage(error, t('financeReconcile.matchFailed')));
     }
   };
 
@@ -77,7 +78,7 @@ const Reconcile: React.FC = () => {
       }
       toast.success(t('financeReconcile.autoMatched'));
     } catch (error) {
-      toast.error(getOneKitErrorMessage(error, 'Auto-match failed'));
+      toast.error(getOneKitErrorMessage(error, t('financeReconcile.autoMatchFailed')));
     } finally {
       setAutoMatching(false);
     }
@@ -195,7 +196,7 @@ const Reconcile: React.FC = () => {
                         type="button"
                         key={c.id}
                         style={{ ...ghostBtn, padding: '6px 12px' }}
-                        onClick={() => match(t.id ?? '', c.id)}
+                        onClick={() => match(t.id ?? '', c)}
                       >
                         <Link2 size={12} /> {c.label}
                       </button>
