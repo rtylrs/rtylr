@@ -50,3 +50,9 @@ func (m *Module) WithOperatorSigner(signer *posoperator.Signer) *Module {
 	m.operator = signer
 	return m
 }
+
+// OperatorOnRoster reports whether a PIN token's POS roster row is still the
+// employee's active row at the location. Register entries check it.
+func (m *Module) OperatorOnRoster(ctx context.Context, businessID, locationID, userID, posUserID int64) (bool, error) {
+	return m.service.OperatorOnRoster(ctx, businessID, locationID, userID, posUserID)
+}
