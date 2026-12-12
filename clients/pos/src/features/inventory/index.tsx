@@ -273,9 +273,12 @@ const InventoryScreen: React.FC = () => {
             </p>
             {lowStockSummary.names.length > 0 && (
               <p className="mt-1 truncate text-xs text-amber-100/80">
-                {lowStockSummary.names.join(', ')}
-                {lowStockSummary.hiddenCount > 0 &&
-                  `, ${t('inventory.lowStockMore', { count: lowStockSummary.hiddenCount })}`}
+                {[
+                  ...lowStockSummary.names,
+                  ...(lowStockSummary.hiddenCount > 0
+                    ? [t('inventory.lowStockMore', { count: lowStockSummary.hiddenCount })]
+                    : []),
+                ].join(t('inventory.listSeparator'))}
               </p>
             )}
           </div>
