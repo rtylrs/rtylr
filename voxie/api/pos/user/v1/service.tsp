@@ -42,4 +42,9 @@ interface UserService {
   @post
   @route("/users/reset-pin")
   resetPIN(...ResetPINRequest): ResetPINResponse;
+
+  /** Lists the active staff at a location for a Register step (tips, advances): names only, under Use the Register. */
+  @get
+  @route("/register-staff")
+  listRegisterStaff(...ListRegisterStaffRequest): ListRegisterStaffResponse;
 }
