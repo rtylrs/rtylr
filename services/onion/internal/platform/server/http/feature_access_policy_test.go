@@ -256,6 +256,7 @@ func TestAISurfaceRoutesUseTheHubDashboardPermission(t *testing.T) {
 // permission check. Falling through to the unmapped catch-all is what let any
 // authenticated tenant member invoke the tool-decision write path.
 func TestUnmappedAISurfaceSubPathsStillRequireAuthorization(t *testing.T) {
+
 	member := &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
@@ -292,6 +293,7 @@ func TestUnmappedAISurfaceSubPathsStillRequireAuthorization(t *testing.T) {
 }
 
 func TestAISurfaceRoutesAllowAMemberWithTheHubDashboardPermission(t *testing.T) {
+
 	member := &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
