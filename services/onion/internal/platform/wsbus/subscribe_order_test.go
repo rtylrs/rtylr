@@ -51,13 +51,8 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 			t.Fatalf("round %d: subscribe: %v", round, err)
 		}
 
-		// Give the subscribe the chance to queue behind the registration
-		// before the hub loop exists. A hub that registers clients before
-		// reading their frames never queues it, so this only waits briefly.
-		settle := time.Now().Add(20 * time.Millisecond)
-		for len(h.control) == 0 && time.Now().Before(settle) {
-			time.Sleep(time.Millisecond)
-		}
+		// ServeWS reads no frame until Run has taken the registration, so the
+		// subscribe cannot reach the loop ahead of it however late Run starts.
 		go h.Run(ctx)
 
 		readCtx, readCancel := context.WithTimeout(ctx, 5*time.Second)
@@ -71,14 +66,11 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 			t.Fatalf("round %d: ack = %s, want op subscribed", round, data)
 		}
 
-		// The loop sends the ack after applying the subscribe, so the poll
-		// below normally succeeds at once. The deadline only bounds a failure.
-		deadline := time.Now().Add(5 * time.Second)
-		for !hasSubscriber(h, topic) {
-			if time.Now().After(deadline) {
-				t.Fatalf("round %d: the hub dropped the subscription to %s", round, topic)
-			}
-			time.Sleep(time.Millisecond)
+		// The loop applies the subscribe and queues the ack under the same
+		// lock, so once the ack is read the subscription must already be
+		// there. A hub that acks before applying fails here.
+		if !hasSubscriber(h, topic) {
+			t.Fatalf("round %d: acked the subscription to %s before applying it", round, topic)
 		}
 
 		_ = conn.CloseNow()
@@ -122,7 +114,7 @@ func TestServeWSGivesUpWhenTheHubLoopIsNotRunning(t *testing.T) {
 }
 
 // dialHub connects a websocket client for user 1 to h through a test server.
-func dialHub(t *testing.T, ctx context.Context, h *Hub) *websocket.Conn {
+func dialHub(ctx context.Context, t *testing.T, h *Hub) *websocket.Conn {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeWS(w, r, 1)
@@ -140,7 +132,7 @@ func dialHub(t *testing.T, ctx context.Context, h *Hub) *websocket.Conn {
 }
 
 // readUntilOp reads frames from conn until one has the given op, and returns it.
-func readUntilOp(t *testing.T, ctx context.Context, conn *websocket.Conn, op string) serverMessage {
+func readUntilOp(ctx context.Context, t *testing.T, conn *websocket.Conn, op string) serverMessage {
 	t.Helper()
 	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -162,26 +154,31 @@ func readUntilOp(t *testing.T, ctx context.Context, conn *websocket.Conn, op str
 // stallableHub returns a running hub whose loop can be held up on demand:
 // after stall() the next fan-out to "gate" blocks inside Run's authorization
 // recheck until release is called. stall waits until the loop is held.
-func stallableHub(t *testing.T, ctx context.Context) (h *Hub, stall func(), release func()) {
+// configure runs before the loop starts.
+func stallableHub(ctx context.Context, t *testing.T, configure ...func(*Hub)) (h *Hub, stall, release func()) {
 	t.Helper()
 	var (
-		mu      sync.Mutex
-		armed   bool
-		entered = make(chan struct{})
-		gate    = make(chan struct{})
+		mu          sync.Mutex
+		armed       bool
+		entered     = make(chan struct{})
+		enteredOnce sync.Once
+		gate        = make(chan struct{})
 	)
 	h = New(func(_ context.Context, _ int64, topic string) bool {
 		mu.Lock()
 		block := armed && topic == "gate"
 		mu.Unlock()
 		if block {
-			close(entered)
+			enteredOnce.Do(func() { close(entered) })
 			<-gate
 		}
 		return true
 	})
 	// Without caching every fan-out reaches the authorizer above.
 	h.authTTL = 0
+	for _, fn := range configure {
+		fn(h)
+	}
 	go h.Run(ctx)
 	var once sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
@@ -212,14 +209,14 @@ func TestSubscribeThenUnsubscribeApplyInOrder(t *testing.T) {
 	)
 	for round := 0; round < rounds; round++ {
 		ctx, cancel := context.WithCancel(context.Background())
-		h, stall, release := stallableHub(t, ctx)
-		conn := dialHub(t, ctx, h)
+		h, stall, release := stallableHub(ctx, t)
+		conn := dialHub(ctx, t, h)
 
 		// The fan-out needs a subscriber to reach the authorizer.
 		if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["gate"]}`)); err != nil {
 			t.Fatalf("round %d: subscribe to gate: %v", round, err)
 		}
-		readUntilOp(t, ctx, conn, "subscribed")
+		readUntilOp(ctx, t, conn, "subscribed")
 		for !hasSubscriber(h, "gate") {
 			time.Sleep(time.Millisecond)
 		}
@@ -233,13 +230,19 @@ func TestSubscribeThenUnsubscribeApplyInOrder(t *testing.T) {
 				t.Fatalf("round %d: write %s: %v", round, frame, err)
 			}
 		}
-		// Let readLoop queue both requests while the loop is held.
-		time.Sleep(20 * time.Millisecond)
+		// Hold the loop until readLoop has queued both requests, so the loop
+		// must choose their order.
+		deadline := time.Now().Add(5 * time.Second)
+		for len(h.control) < 2 {
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: the two requests never queued", round)
+			}
+			time.Sleep(time.Millisecond)
+		}
 		release()
 
-		readUntilOp(t, ctx, conn, "unsubscribed")
-		// Give a loop that acks before applying the time to apply both.
-		time.Sleep(20 * time.Millisecond)
+		// The ack is queued only after the unsubscribe is applied.
+		readUntilOp(ctx, t, conn, "unsubscribed")
 		if hasSubscriber(h, topic) {
 			t.Fatalf("round %d: still subscribed to %s after unsubscribing", round, topic)
 		}
@@ -256,7 +259,7 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 	defer cancel()
 	h := New(nil)
 	go h.Run(ctx)
-	conn := dialHub(t, ctx, h)
+	conn := dialHub(ctx, t, h)
 
 	subscribe := func(topics []string) {
 		t.Helper()
@@ -275,21 +278,79 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 			topics = append(topics, "task:"+strconv.Itoa(batch*maxTopicsPerSubscribeOp+i))
 		}
 		subscribe(topics)
-		if ack := readUntilOp(t, ctx, conn, "subscribed"); len(ack.Topics) != maxTopicsPerSubscribeOp {
+		if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != maxTopicsPerSubscribeOp {
 			t.Fatalf("batch %d acked %d topics, want %d", batch, len(ack.Topics), maxTopicsPerSubscribeOp)
 		}
 	}
 
 	const over = "task:over-the-limit"
 	subscribe([]string{over})
-	if ack := readUntilOp(t, ctx, conn, "subscribed"); len(ack.Topics) != 0 {
+	if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != 0 {
 		t.Fatalf("ack = %v, want %s left out", ack.Topics, over)
 	}
-	refused := readUntilOp(t, ctx, conn, "error")
+	refused := readUntilOp(ctx, t, conn, "error")
 	if len(refused.Topics) != 1 || refused.Topics[0] != over || refused.Error == "" {
 		t.Fatalf("error frame = %+v, want a reason and topics [%s]", refused, over)
 	}
 	if hasSubscriber(h, over) {
 		t.Fatalf("the hub subscribed the client to %s beyond the limit", over)
+	}
+}
+
+// A client whose request is waiting on a held hub loop must still end when
+// its connection is cancelled. Otherwise readLoop never returns, ServeWS never
+// reaches its unregister and close, and the connection's goroutine leaks.
+func TestReadLoopEndsWhileWaitingOnAHeldHubLoop(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// Unbuffered, so the request below waits on the held loop at once.
+	h, stall, _ := stallableHub(ctx, t, func(h *Hub) { h.control = make(chan controlOp) })
+
+	served := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeWS(w, r, 1)
+		close(served)
+	}))
+	defer srv.Close()
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("websocket.Dial: %v", err)
+	}
+	defer func() { _ = conn.CloseNow() }()
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["gate"]}`)); err != nil {
+		t.Fatalf("subscribe to gate: %v", err)
+	}
+	readUntilOp(ctx, t, conn, "subscribed")
+	stall()
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["business:42"]}`)); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	// Keep reading, as a real client does, so the server's close handshake
+	// is answered once ServeWS gets that far.
+	go func() {
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	// readLoop is now waiting to hand the request to the held loop. Cancel
+	// the client the way a failed write or a server shutdown does.
+	time.Sleep(50 * time.Millisecond)
+	h.mu.RLock()
+	for c := range h.clients {
+		c.cancel()
+	}
+	h.mu.RUnlock()
+
+	select {
+	case <-served:
+	case <-time.After(3 * time.Second):
+		t.Fatal("ServeWS did not return: readLoop is stuck sending to the held hub loop")
 	}
 }
