@@ -238,6 +238,14 @@ model CreateProductRequest {
   @minValue(0)
   stock_quantity: float64;
 
+  /**
+   * The warehouse the opening stock goes into. Omit it to use the default
+   * warehouse from ERP Settings.
+   */
+  @minValueExclusive(0)
+  @encode(string)
+  opening_warehouse_id?: int64;
+
   /** Links the product to a brand when present. */
   @encode(string)
   brand_id: int64;
