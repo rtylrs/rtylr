@@ -72,6 +72,8 @@ func TestVerifyTimeWindow(t *testing.T) {
 		{"made before the employee signed in", shiftStart.Add(time.Hour), shiftStart.Add(-time.Hour), ErrExpired},
 		{"device clock a little behind", shiftStart.Add(time.Minute), shiftStart.Add(-2 * time.Minute), nil},
 		{"entry claims to be in the future", shiftStart.Add(time.Hour), shiftStart.Add(2 * time.Hour), ErrExpired},
+		{"till clock seven minutes fast", shiftStart.Add(time.Hour), shiftStart.Add(time.Hour + 7*time.Minute), nil},
+		{"till clock eleven minutes fast", shiftStart.Add(time.Hour), shiftStart.Add(time.Hour + 11*time.Minute), ErrExpired},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
