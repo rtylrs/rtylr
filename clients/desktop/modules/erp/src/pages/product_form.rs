@@ -128,6 +128,9 @@ pub(crate) fn validate(raw: &RawProduct) -> Result<CreateProductRequest, FieldEr
         cost_price: cost,
         sale_price: sale,
         stock_quantity,
+        // The desktop form has no picker yet: the server uses the ERP
+        // Settings default warehouse.
+        opening_warehouse_id: None,
         low_stock_threshold,
         reorder_quantity,
         is_active: raw.active,
