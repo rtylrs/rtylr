@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `pos_audit_log` (
 
 -- Each row is one Register entry: any money or goods event at the till. Columns
 -- added after the table first shipped are brought to existing databases by
--- zz_pos_register_entries.sql.
+-- zz_pos_register_entries.sql and zz_pos_register_places.sql.
 CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `business_id` bigint NOT NULL,
@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `base_amount` decimal(18,2) DEFAULT NULL,
   `base_currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `payment_method` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'cash',
+  `from_place` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `from_place_id` bigint DEFAULT NULL,
+  `to_place` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `to_place_id` bigint DEFAULT NULL,
   `category_id` bigint DEFAULT NULL,
   `supplier_id` bigint DEFAULT NULL,
   `customer_id` bigint DEFAULT NULL,
@@ -101,7 +105,9 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
   KEY `idx_cash_session` (`session_id`),
   KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
-  KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`)
+  KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`),
+  KEY `idx_pos_cash_movements_business_from_place` (`business_id`,`from_place`,`from_place_id`),
+  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Records a Register entry created elsewhere (a Finance expense, a journal entry,
