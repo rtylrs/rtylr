@@ -48,6 +48,27 @@ func (a *CashAPI) ListCashMovements(ctx context.Context, req *poscashv1.ListCash
 	return &poscashv1.ListCashMovementsResponse{Movements: payloads}, nil
 }
 
+// ListSafeBalances returns the cash in one location's safe per currency.
+func (a *CashAPI) ListSafeBalances(ctx context.Context, req *poscashv1.ListSafeBalancesRequest) (*poscashv1.ListSafeBalancesResponse, error) {
+	user, err := requireCashPermission(ctx, "pos:cash:view")
+	if err != nil {
+		return nil, err
+	}
+	businessID, businessErr := tenant.ResolveBusinessID(ctx, user.BusinessID, user.UserID)
+	if businessErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	balances, listErr := a.Service.SafeBalances(ctx, businessID, req.GetLocationId())
+	if listErr != nil {
+		return nil, mapCashMovementError(listErr, "Failed to list safe balances")
+	}
+	payloads := make([]*poscashv1.SafeBalance, 0, len(balances))
+	for _, balance := range balances {
+		payloads = append(payloads, &poscashv1.SafeBalance{Currency: balance.Currency, Amount: balance.Amount.Float64()})
+	}
+	return &poscashv1.ListSafeBalancesResponse{Balances: payloads}, nil
+}
+
 // entryTypePermission is the permission each Register entry type needs. It
 // matches the legacy endpoints: a paid in has always needed approval rights.
 var entryTypePermission = map[string]string{
@@ -89,6 +110,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.ClientEntryID = &clientEntryID
 	input.Currency = req.GetCurrency()
 	input.PaymentMethod = strings.TrimSpace(req.GetPaymentMethod())
+	input.Source = strings.TrimSpace(req.GetSource())
 	input.ReferenceNumber = ptrString(req.GetReferenceNumber())
 	input.ReceiptName = ptrString(req.GetReceiptName())
 	input.Description = ptrString(req.GetDescription())
@@ -229,6 +251,10 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		Currency:         movement.Currency,
 		BaseCurrency:     movement.BaseCurrency,
 		PaymentMethod:    movement.PaymentMethod,
+		FromPlace:        ptrString(movement.From.Kind),
+		FromPlaceId:      movement.From.ID,
+		ToPlace:          ptrString(movement.To.Kind),
+		ToPlaceId:        movement.To.ID,
 		ReferenceNumber:  movement.ReferenceNumber,
 		ReceiptName:      movement.ReceiptName,
 		Description:      movement.Description,
