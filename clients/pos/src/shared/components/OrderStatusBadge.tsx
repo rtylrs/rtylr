@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import type { OrderStatus } from '../types/pos';
 import { orderStatusLabel } from '../utils/orderStatus';
 
@@ -21,12 +22,15 @@ interface OrderStatusBadgeProps {
   status: OrderStatus;
 }
 
-const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ status }) => (
-  <span
-    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${STYLES[status]}`}
-  >
-    {orderStatusLabel(status)}
-  </span>
-);
+const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ status }) => {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${STYLES[status]}`}
+    >
+      {orderStatusLabel(status, t)}
+    </span>
+  );
+};
 
 export default OrderStatusBadge;
