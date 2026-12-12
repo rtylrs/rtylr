@@ -124,6 +124,11 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID int64) {
 		cancel: cancel,
 	}
 
+	// The request context alone cannot end this wait: once the connection is
+	// hijacked for the websocket, net/http no longer cancels it when the
+	// client goes away. The timeout keeps a hub whose loop is not running
+	// from holding the connection and its per-user slot indefinitely.
+	registerTimer := time.NewTimer(h.registerTimeout)
 	select {
 	case h.register <- c:
 	case <-r.Context().Done():
@@ -131,7 +136,16 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID int64) {
 		cancel()
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return
+	case <-registerTimer.C:
+		logger.Ctx(r.Context()).Warn("wsbus hub did not take the connection, closing it",
+			logger.Any("user_id", userID))
+		h.releaseConnection(userID)
+		cancel()
+		_ = conn.Close(websocket.StatusTryAgainLater, "realtime hub unavailable")
+		return
 	}
+	// Stop now rather than on return: ServeWS lives as long as the connection.
+	registerTimer.Stop()
 
 	// Two goroutines per connection: writer pumps c.send → socket,
 	// reader handles inbound subscribe/unsubscribe/ping.
