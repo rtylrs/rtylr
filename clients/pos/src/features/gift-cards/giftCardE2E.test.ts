@@ -80,7 +80,11 @@ describe('gift card issue → redeem', () => {
     const store = makeStore();
 
     const result = await issueGiftCard({ codeInput: 'GC-BAD', amountInput: '-10', issue: store.issue });
-    expect(result).toEqual({ ok: false, error: 'Gift card amount must be greater than zero' });
+    expect(result).toEqual({
+      ok: false,
+      error: 'Gift card amount must be greater than zero',
+      errorKey: 'giftCards.errors.issueAmountInvalid',
+    });
   });
 
   it('fails redemption when balance is insufficient', async () => {

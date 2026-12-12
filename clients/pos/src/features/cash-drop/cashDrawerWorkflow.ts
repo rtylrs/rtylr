@@ -6,6 +6,7 @@ import type {
   QueuedCashMovementAction,
 } from "../../shared/stores/cashMovementQueueStore";
 import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflow";
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "float";
 
@@ -49,8 +50,9 @@ function requireMovementContext(context: CashMovementContext): {
   employeeId: number;
 } {
   if (!context.branchId || !context.employeeId) {
-    throw new Error(
+    throw new TranslatableError(
       "Select a terminal and sign in before recording cash movements.",
+      "cashDrop.errors.notSignedIn",
     );
   }
   return { branchId: context.branchId, employeeId: context.employeeId };
@@ -82,12 +84,12 @@ function prepareCashDrawerAction({
 }: Omit<RecordCashDrawerActionParams, "drawer">): PreparedCashDrawerAction {
   const amount = Number(amountInput);
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Enter a valid amount greater than zero.");
+    throw new TranslatableError("Enter a valid amount greater than zero.", "cashDrop.errors.invalidAmount");
   }
 
   const trimmedReason = reason.trim();
   if (action !== "float" && !trimmedReason) {
-    throw new Error("Enter a reason for this cash movement.");
+    throw new TranslatableError("Enter a reason for this cash movement.", "cashDrop.errors.reasonRequired");
   }
 
   let message: string;

@@ -6,6 +6,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { switchLanguage } from '../../test/i18n';
 import RefundScreen from './index';
 
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -146,5 +147,24 @@ describe('RefundScreen confirm dialog', () => {
 
     await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
     expect(navigate).toHaveBeenCalledWith('/receipts');
+  });
+
+  it('shows Arabic labels but records the reason the server knows', async () => {
+    await switchLanguage('ar');
+    render(<RefundScreen />);
+
+    const reason = (await screen.findByRole('combobox')) as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: 'صنف خاطئ' })).toBeTruthy();
+    fireEvent.change(reason, { target: { value: 'Wrong item' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'إجراء استرداد كامل' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استرداد' }));
+
+    await waitFor(() =>
+      expect(refundClient.processRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'Wrong item' })
+      )
+    );
+    expect(toastMock.success).toHaveBeenCalledWith('تم الاسترداد');
   });
 });
