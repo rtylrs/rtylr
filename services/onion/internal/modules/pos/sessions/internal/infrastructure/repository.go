@@ -14,18 +14,24 @@ import (
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
+// BaseCurrencyReader returns a business's base currency. Organization owns it,
+// so POS takes it injected instead of reading the businesses table.
+type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
+
 type Repository struct {
-	queries *sqlc.Queries
-	pool    *sql.DB
-	refs    *references.Reader
+	queries      *sqlc.Queries
+	pool         *sql.DB
+	refs         *references.Reader
+	baseCurrency BaseCurrencyReader
 }
 
-func NewRepository(db *sql.DB) *Repository {
+func NewRepository(db *sql.DB, baseCurrency BaseCurrencyReader) *Repository {
 	pool := db
 	return &Repository{
-		queries: sqlc.New(pool),
-		pool:    pool,
-		refs:    references.NewReader(pool),
+		queries:      sqlc.New(pool),
+		pool:         pool,
+		refs:         references.NewReader(pool),
+		baseCurrency: baseCurrency,
 	}
 }
 
@@ -233,14 +239,21 @@ func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) 
 // drawer and a session that crossed midnight keeps everything it took.
 func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int64) (domain.SessionCash, error) {
 	var cash domain.SessionCash
+	var locationCurrency string
 	err := r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(opening_cash, 0) FROM pos_sessions
-		WHERE id = ? AND business_id = ?`, sessionID, businessID).Scan(&cash.OpeningFloat)
+		SELECT COALESCE(s.opening_cash, 0), UPPER(TRIM(COALESCE(l.currency, '')))
+		FROM pos_sessions s
+		LEFT JOIN pos_locations l ON l.id = s.location_id AND l.business_id = s.business_id
+		WHERE s.id = ? AND s.business_id = ?`, sessionID, businessID).Scan(&cash.OpeningFloat, &locationCurrency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.SessionCash{}, domain.ErrSessionNotFound
 	}
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to read session opening float", logger.Error(err))
+		return domain.SessionCash{}, err
+	}
+	cash.Currency, err = r.sessionCurrency(ctx, businessID, locationCurrency)
+	if err != nil {
 		return domain.SessionCash{}, err
 	}
 
@@ -268,17 +281,66 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 		return domain.SessionCash{}, err
 	}
 
-	err = r.pool.QueryRowContext(ctx, `
-		SELECT
-			COALESCE(SUM(CASE WHEN type = 'drop' THEN amount ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN type IN ('cash_in', 'adjustment') THEN amount ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN type IN ('pickup', 'cash_out') THEN amount ELSE 0 END), 0)
-		FROM pos_cash_movements
-		WHERE business_id = ? AND session_id = ?`, businessID, sessionID).
-		Scan(&cash.Drops, &cash.PaidIns, &cash.PaidOuts)
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to total session cash movements", logger.Error(err))
+	if err := r.addDrawerMovements(ctx, businessID, sessionID, &cash); err != nil {
 		return domain.SessionCash{}, err
 	}
 	return cash, nil
+}
+
+// sessionCurrency is the location's currency, otherwise the business base
+// currency: the same rule Register entries use, so they always agree.
+func (r *Repository) sessionCurrency(ctx context.Context, businessID int64, locationCurrency string) (string, error) {
+	if locationCurrency != "" {
+		return locationCurrency, nil
+	}
+	if r.baseCurrency == nil {
+		return "", errors.New("pos sessions: base currency reader is not configured")
+	}
+	currency, err := r.baseCurrency(ctx, businessID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", domain.ErrSessionNotFound
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read business base currency", logger.Error(err))
+		return "", err
+	}
+	return currency, nil
+}
+
+// addDrawerMovements totals the Register entries that moved cash into or out
+// of this session's drawer, per currency, by place rather than by type.
+func (r *Repository) addDrawerMovements(ctx context.Context, businessID, sessionID int64, cash *domain.SessionCash) error {
+	rows, err := r.pool.QueryContext(ctx, `
+		SELECT UPPER(TRIM(currency)),
+			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place = 'safe' THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place <> 'safe' THEN amount ELSE 0 END), 0)
+		FROM pos_cash_movements
+		WHERE business_id = ? AND session_id = ?
+		GROUP BY UPPER(TRIM(currency))
+		ORDER BY UPPER(TRIM(currency))
+		LIMIT 50`, sessionID, sessionID, sessionID, businessID, sessionID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to total session cash movements", logger.Error(err))
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var currency string
+		var drops, ins, outs money.Amount
+		if err := rows.Scan(&currency, &drops, &ins, &outs); err != nil {
+			logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
+			return err
+		}
+		if currency == cash.Currency {
+			cash.Drops, cash.PaidIns, cash.PaidOuts = drops, ins, outs
+			continue
+		}
+		cash.OtherCurrencies = append(cash.OtherCurrencies, domain.CurrencyCash{Currency: currency, In: ins, Out: drops + outs})
+	}
+	if err := rows.Err(); err != nil {
+		logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
+		return err
+	}
+	return nil
 }
