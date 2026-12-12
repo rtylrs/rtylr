@@ -37,7 +37,11 @@ describe('issueGiftCard', () => {
         amountInput: '-10',
         issue: vi.fn(),
       })
-    ).resolves.toEqual({ ok: false, error: 'Gift card amount must be greater than zero' });
+    ).resolves.toEqual({
+      ok: false,
+      error: 'Gift card amount must be greater than zero',
+      errorKey: 'giftCards.errors.issueAmountInvalid',
+    });
   });
 
   it('returns a validation error for empty code', async () => {
@@ -47,7 +51,11 @@ describe('issueGiftCard', () => {
         amountInput: '25',
         issue: vi.fn(),
       })
-    ).resolves.toEqual({ ok: false, error: 'Code and amount required' });
+    ).resolves.toEqual({
+      ok: false,
+      error: 'Code and amount required',
+      errorKey: 'giftCards.errors.codeAndAmountRequired',
+    });
   });
 
   it('captures store issuance errors and returns ok: false', async () => {
