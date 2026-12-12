@@ -8,8 +8,15 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/voxire/onion/internal/modules/caret/memory"
+	"github.com/voxire/onion/internal/modules/flow/workspaces"
+	"github.com/voxire/onion/internal/modules/hr/hr_core"
+	"github.com/voxire/onion/internal/modules/hr/staff"
+	"github.com/voxire/onion/internal/modules/notifications"
 	"github.com/voxire/onion/internal/modules/organization/console/internal/application"
 	"github.com/voxire/onion/internal/modules/organization/console/internal/infrastructure"
+	"github.com/voxire/onion/internal/modules/pos/memberlocations"
+	posusers "github.com/voxire/onion/internal/modules/pos/users"
 	"github.com/voxire/onion/internal/testutil"
 )
 
@@ -30,6 +37,20 @@ type seatRecorder struct{ businesses []int64 }
 func (r *seatRecorder) RecordSeatChange(_ context.Context, businessID int64) error {
 	r.businesses = append(r.businesses, businessID)
 	return nil
+}
+
+// moduleErasers builds the owning modules' erasers the way cmd/api wires
+// them; TestConsoleUserDeletionErasesEveryModule pins that production list.
+func moduleErasers(ctx context.Context, db *sql.DB) []application.NamedUserDataEraser {
+	return []application.NamedUserDataEraser{
+		{Name: "pos member locations", Eraser: memberlocations.NewModule(ctx, db)},
+		{Name: "pos users", Eraser: posusers.NewModule(ctx, db)},
+		{Name: "flow", Eraser: workspaces.NewModule(ctx, db)},
+		{Name: "hr employees", Eraser: hr_core.NewModule(ctx, db)},
+		{Name: "hr staff", Eraser: staff.NewModule(ctx, db, nil)},
+		{Name: "notifications", Eraser: notifications.NewModule(ctx, db)},
+		{Name: "caret", Eraser: memory.NewModule(ctx, db)},
+	}
 }
 
 func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
@@ -59,9 +80,16 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 	mustExec(t, db, `INSERT INTO hub_notification_unsubscribe_tokens (token_hash, business_id, user_id, event_type) VALUES (SHA2('delete-test', 256), ?, ?, 'flow.task.assigned')`, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email) VALUES (?, ?, ?, 'Ada', 'Lovelace', 'member@delete.test')`, deleteTestBusinessID, deleteTestBusinessID, deleteTestMemberID)
 	mustExec(t, db, `INSERT INTO pos_users (owner_id, business_id, user_id, location_id, name) VALUES (?, ?, ?, 1, 'Ada')`, deleteTestOwnerID, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO pos_member_locations (business_id, user_id, location_id) VALUES (?, ?, 1)`, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO hr_staff (owner_id, business_id, user_id, first_name, last_name, email, role, start_date) VALUES (?, ?, ?, 'Ada', 'Lovelace', 'member@delete.test', 'staff', '2026-01-01')`, deleteTestBusinessID, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO flow_workspace_members (workspace_id, user_id) VALUES (?, ?)`, deleteTestBusinessID, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO flow_user_settings (user_id) VALUES (?)`, deleteTestMemberID)
+	mustExec(t, db, `INSERT INTO conversation_summaries (user_id, session_id, summary) VALUES (?, 'delete-test-chat', 'greeting')`, deleteTestMemberID)
 
 	recorder := &seatRecorder{}
-	svc := application.NewService(ctx, infrastructure.NewRepository(db)).WithSeatChangeRecorder(recorder)
+	svc := application.NewService(ctx, infrastructure.NewRepository(db)).
+		WithSeatChangeRecorder(recorder).
+		WithUserDataErasers(moduleErasers(ctx, db)...)
 	deleted, err := svc.DeleteUser(ctx, 0, deleteTestMemberID)
 	if err != nil {
 		t.Fatalf("DeleteUser: %v", err)
@@ -85,6 +113,12 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 		{"login_history", "user_id = ?"},
 		{"chat_sessions", "user_id = ?"},
 		{"conversation_messages", "user_id = ?"},
+		{"conversation_summaries", "user_id = ?"},
+		{"pos_member_locations", "user_id = ?"},
+		{"flow_workspace_members", "user_id = ?"},
+		{"flow_user_settings", "user_id = ?"},
+		{"hr_employees", "user_id = ?"},
+		{"hr_staff", "user_id = ?"},
 		{"user_memory", "user_id = ?"},
 		{"hub_notifications", "user_id = ?"},
 		{"hub_notification_preferences", "user_id = ?"},
@@ -103,6 +137,9 @@ func TestDeleteUser_ErasesMemberAccessAndPersonalData(t *testing.T) {
 	}
 	if n := countRows(t, db, "hr_employees", "business_id = ? AND user_id IS NULL", deleteTestBusinessID); n != 1 {
 		t.Errorf("hr_employees unlinked rows = %d, want the record kept without its user", n)
+	}
+	if n := countRows(t, db, "hr_staff", "business_id = ? AND user_id IS NULL", deleteTestBusinessID); n != 1 {
+		t.Errorf("hr_staff unlinked rows = %d, want the record kept without its user", n)
 	}
 	if n := countRows(t, db, "pos_users", "business_id = ? AND is_active = FALSE", deleteTestBusinessID); n != 1 {
 		t.Errorf("deactivated pos_users rows = %d, want 1", n)
@@ -230,7 +267,10 @@ func purgeDeleteUserFixtures(t *testing.T, db *sql.DB) {
 			`DELETE FROM authorization_license_assignments WHERE business_id IN (?, ?, ?)`,
 			`DELETE FROM authorization_business_members WHERE business_id IN (?, ?, ?)`,
 			`DELETE FROM hr_employees WHERE business_id IN (?, ?, ?)`,
+			`DELETE FROM hr_staff WHERE business_id IN (?, ?, ?)`,
 			`DELETE FROM pos_users WHERE business_id IN (?, ?, ?)`,
+			`DELETE FROM pos_member_locations WHERE business_id IN (?, ?, ?)`,
+			`DELETE FROM flow_workspace_members WHERE workspace_id IN (?, ?, ?)`,
 			`DELETE FROM subscriptions WHERE business_id IN (?, ?, ?)`,
 			`DELETE FROM manual_access_grants WHERE business_id IN (?, ?, ?)`,
 			`DELETE FROM businesses WHERE id IN (?, ?, ?)`,
@@ -241,6 +281,8 @@ func purgeDeleteUserFixtures(t *testing.T, db *sql.DB) {
 			`DELETE FROM user_sessions WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM login_history WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM conversation_messages WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM conversation_summaries WHERE user_id IN (?, ?, ?, ?, ?)`,
+			`DELETE FROM flow_user_settings WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM chat_sessions WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM user_memory WHERE user_id IN (?, ?, ?, ?, ?)`,
 			`DELETE FROM hub_notifications WHERE user_id IN (?, ?, ?, ?, ?)`,
