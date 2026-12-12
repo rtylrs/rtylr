@@ -23,7 +23,7 @@ func TestRegisterEntryRecordsTheBaseCurrencyOrganizationGives(t *testing.T) {
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, lira)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 
-	res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:cash:drop"), entryRequest(a, fmt.Sprintf("base-%d", time.Now().UnixNano()), "drop", 12))
+	res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, fmt.Sprintf("base-%d", time.Now().UnixNano()), "drop", 12))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
