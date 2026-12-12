@@ -25,6 +25,8 @@ type CashAPI struct {
 	// token is refused and one without names the device account.
 	Operator *posoperator.Signer
 	Access   EmployeeAccess
+	// Roster confirms the token's POS roster row is still active.
+	Roster RosterReader
 }
 
 func NewCashAPI(service *application.Service) *CashAPI {
