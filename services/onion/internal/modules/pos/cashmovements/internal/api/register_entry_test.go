@@ -74,9 +74,9 @@ func registerCtx(tenant registerTenant, permissions ...string) context.Context {
 		BusinessID: tenant.businessID,
 		EffectiveAccess: &authorization.EffectiveAccess{
 			Apps: []authorization.EffectiveAppAccess{{
-				AppID:       authorization.AppPOS,
-				Licensed:    true,
-				HasAccess:   true,
+				AppID:            authorization.AppPOS,
+				Licensed:         true,
+				HasAccess:        true,
 				Permissions:      permissions,
 				PermissionScopes: scopes,
 			}},
