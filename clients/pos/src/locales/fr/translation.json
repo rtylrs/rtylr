@@ -459,5 +459,413 @@
     "printButton": {
       "label": "Imprimer le reçu"
     }
+  },
+  "orders": {
+    "title": "Commandes",
+    "orderNumber": "Commande n° {{number}}",
+    "scopes": {
+      "all": "Toutes les commandes",
+      "online": "Menu en ligne",
+      "shift": "Ce service"
+    },
+    "views": {
+      "active": "En cours",
+      "past": "Historique"
+    },
+    "filters": {
+      "all": "Toutes"
+    },
+    "kitchen": {
+      "confirm": "Confirmer et envoyer en cuisine",
+      "startPreparing": "Commencer la préparation",
+      "markReady": "Marquer comme prête",
+      "markServed": "Marquer comme servie"
+    },
+    "toast": {
+      "confirmed": "Commande {{order}} confirmée et envoyée en cuisine",
+      "preparing": "Commande {{order}} marquée en préparation",
+      "ready": "Commande {{order}} marquée comme prête",
+      "served": "Commande {{order}} marquée comme servie",
+      "updateFailed": "Impossible de mettre à jour le statut de la commande",
+      "reopened": "Commande {{order}} rouverte",
+      "reopenFailed": "Impossible de rouvrir la commande",
+      "voided": "Commande {{order}} invalidée",
+      "voidFailed": "Impossible d’invalider la commande"
+    },
+    "voidConfirm": "Invalider la commande {{order}} ({{number}}) ? Cette action est irréversible.",
+    "loadFailed": "Impossible de charger les commandes",
+    "loadFailedTitle": "Échec du chargement",
+    "reopenBanner": "Dérogation du responsable approuvée : sélectionnez ci-dessous une commande payée pour la rouvrir.",
+    "searchPlaceholder": "Rechercher par numéro de commande (#4 ou ORD-…), client ou téléphone",
+    "refresh": "Actualiser",
+    "noSession": {
+      "title": "Aucune session active",
+      "message": "Ouvrez la caisse pour voir les commandes."
+    },
+    "emptyActive": {
+      "title": "Aucune commande en cours",
+      "message": "Les nouvelles commandes et celles en cours s’affichent ici."
+    },
+    "emptyPast": "Aucune commande dans l’historique",
+    "truncated": "Affichage des {{limit}} commandes les plus récentes par statut. Lancez une recherche pour trouver les plus anciennes.",
+    "settledHint": "Cette commande est déjà réglée et ne peut pas être encaissée à nouveau",
+    "receipt": "Reçu",
+    "reopen": "Rouvrir",
+    "void": "Invalider",
+    "listSeparator": ", ",
+    "pagination": {
+      "page": "Page {{page}}",
+      "range": "Page {{page}} · {{start}} à {{end}} sur {{total}}",
+      "prev": "Précédent",
+      "next": "Suivant"
+    },
+    "receiptDialog": {
+      "label": "Reçu de la commande n° {{number}}",
+      "title": "Reçu · n° {{number}}",
+      "close": "Fermer le reçu",
+      "loading": "Chargement des articles…"
+    },
+    "held": {
+      "title": "Commandes en attente",
+      "empty": "Aucune commande en attente",
+      "server": "Sur le serveur",
+      "local": "Sur ce terminal",
+      "guest": "Client de passage",
+      "resume": "Reprendre",
+      "release": "Reprendre",
+      "discard": "Supprimer",
+      "discardTitle": "Supprimer la commande en attente ?",
+      "discardMessage": "Les articles en attente seront définitivement supprimés de ce terminal.",
+      "restoreBlocked": "Mettez en attente ou videz la commande en cours avant d’en restaurer une autre",
+      "resumeBlocked": "Mettez en attente ou videz la commande en cours avant d’en reprendre une autre",
+      "releaseFailed": "Impossible de reprendre la commande en attente",
+      "resumeFailed": "Impossible de reprendre la commande en attente",
+      "released": "Commande reprise : {{label}}",
+      "resumed": "Commande n° {{number}} reprise",
+      "items_one": "{{count}} article",
+      "items_many": "{{count}} d’articles",
+      "items_other": "{{count}} articles"
+    },
+    "itemsMore_one": "{{preview}}, +{{count}} autre",
+    "itemsMore_many": "{{preview}}, +{{count}} autres",
+    "itemsMore_other": "{{preview}}, +{{count}} autres"
+  },
+  "refund": {
+    "title": "Remboursement",
+    "managerAction": "effectuer des remboursements",
+    "full": "Remboursement total",
+    "partial": "Remboursement partiel",
+    "amount": "Montant",
+    "reason": "Motif",
+    "reasons": {
+      "customerComplaint": "Réclamation client",
+      "wrongItem": "Mauvais article",
+      "qualityIssue": "Problème de qualité",
+      "serviceDelay": "Retard de service",
+      "managerDecision": "Décision du responsable",
+      "other": "Autre"
+    },
+    "method": "Mode de remboursement",
+    "cardOther": "Carte / Autre",
+    "nonCashHint": "Les remboursements hors espèces ne modifient pas le tiroir-caisse.",
+    "issueFull": "Effectuer le remboursement total",
+    "issueAmount": "Rembourser {{amount}}",
+    "confirmTitle": "Confirmer le remboursement",
+    "confirmMessage": "Cette action est irréversible.",
+    "refunding": "Remboursement…",
+    "confirm": "Rembourser",
+    "processed": "Remboursement effectué",
+    "failed": "Échec du remboursement",
+    "errors": {
+      "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
+      "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
+      "amountRequired": "Saisissez un montant de remboursement supérieur à zéro."
+    }
+  },
+  "receipts": {
+    "title": "Historique des reçus",
+    "searchPlaceholder": "Rechercher des reçus…",
+    "empty": "Aucun reçu",
+    "selectReceipt": "Sélectionnez un reçu",
+    "emailPlaceholder": "adresse@exemple.fr",
+    "email": "Envoyer par e-mail",
+    "sending": "Envoi…",
+    "emailed": "Reçu envoyé par e-mail",
+    "emailFailed": "Impossible d’envoyer le reçu par e-mail",
+    "orderPlaced": "Commande passée",
+    "print": "Imprimer",
+    "newOrder": "Nouvelle commande",
+    "printed": "Reçu imprimé",
+    "printFailed": "Échec de l’impression : {{error}}"
+  },
+  "override": {
+    "title": "Actions du responsable",
+    "intro": "Actions disponibles pour <role>{{role}}</role>. Les actions verrouillées exigent la connexion d’un responsable.",
+    "thisOperator": "cet opérateur",
+    "actions": {
+      "void": "Invalider une commande",
+      "refund": "Effectuer un remboursement",
+      "discount": "Appliquer une remise",
+      "reopen": "Rouvrir une commande payée"
+    }
+  },
+  "discount": {
+    "title": "Appliquer une remise",
+    "managerAction": "appliquer des remises",
+    "limit": "Votre remise maximale est de {{limit}} %",
+    "applied": "Remise appliquée",
+    "failed": "Impossible d’appliquer la remise",
+    "percent": "Pourcentage",
+    "flat": "Montant fixe",
+    "percentLabel": "Remise (%)",
+    "amount": "Montant",
+    "reason": "Motif",
+    "reasonPlaceholder": "ex. accord du responsable, article offert",
+    "applyValue": "Appliquer {{value}}",
+    "applyingValue": "Application de {{value}}…",
+    "errors": {
+      "amountRequired": "Saisissez une remise supérieure à zéro.",
+      "percentTooHigh": "Une remise en pourcentage ne peut pas dépasser 100 %.",
+      "selectOrder": "Sélectionnez une commande enregistrée avant d’appliquer une remise."
+    }
+  },
+  "customerLookup": {
+    "attached": "Client {{name}} associé à la commande",
+    "invalidCustomer": "Sélectionnez un client valide avant de l’associer à la commande.",
+    "attachFailed": "Impossible d’associer le client",
+    "created": "Client {{name}} créé",
+    "createFailed": "Impossible de créer le client",
+    "closeForm": "Fermer le formulaire",
+    "newCustomer": "Nouveau client",
+    "attachedToOrder": "Associé à la commande en cours",
+    "detached": "Client dissocié de la commande",
+    "form": {
+      "title": "Créer et associer un client",
+      "firstName": "Prénom",
+      "firstNamePlaceholder": "Prénom *",
+      "firstNameRequired": "Le prénom est obligatoire",
+      "lastName": "Nom",
+      "phone": "Numéro de téléphone",
+      "email": "Adresse e-mail",
+      "creating": "Création…",
+      "submit": "Créer et associer"
+    },
+    "searchPlaceholder": "Rechercher par nom, téléphone ou e-mail…",
+    "searchFailed": "Échec de la recherche",
+    "startTyping": "Commencez à saisir pour rechercher",
+    "noMatches": "Aucun résultat",
+    "noMatchesHint": "Aucun client ne correspond à votre recherche. Vous pouvez créer un nouveau client ci-dessus.",
+    "loyaltyPoints_one": "{{count}} point de fidélité",
+    "loyaltyPoints_many": "{{count}} points de fidélité",
+    "loyaltyPoints_other": "{{count}} points de fidélité",
+    "attach": "Associer",
+    "attachedState": "Associé"
+  },
+  "tables": {
+    "actions": {
+      "callWaiter": "Appel du personnel",
+      "requestBill": "Demande d’addition",
+      "splitBill": "Partage de l’addition"
+    },
+    "loadFailed": "Impossible de charger les tables",
+    "loadFailedTitle": "Échec du chargement",
+    "requestResolved": "Demande de table traitée",
+    "requestAcknowledged": "Demande de table prise en compte",
+    "requestUpdateFailed": "Impossible de mettre à jour la demande de table",
+    "refreshRequests": "Actualiser les demandes",
+    "queueLabel": "Demandes de service en salle",
+    "queueTitle": "File de service en salle ({{total}})",
+    "onTheWay": "En route",
+    "acknowledge": "Vu",
+    "resolve": "Terminé",
+    "empty": "Aucune table configurée"
+  },
+  "kds": {
+    "startCooking": "Lancer la préparation",
+    "markReady": "Marquer comme prêt",
+    "markServed": "Marquer comme servi",
+    "allStations": "Tous les postes",
+    "station": "Poste : {{station}}",
+    "loadFailed": "Impossible de charger les bons",
+    "empty": "Aucun bon en cours",
+    "shortcutsHint": "Touches 1 à 9 : avancer un bon · Flèches : naviguer · Entrée : avancer le bon sélectionné"
+  },
+  "modifiers": {
+    "title": "Options",
+    "subtitle": "Options d’ingrédients avec variation de prix",
+    "loadFailed": "Échec du chargement",
+    "empty": "Aucun groupe d’options",
+    "emptyHint": "Créez des groupes dans votre back-office pour les voir ici.",
+    "range": "min {{min}} · max {{max}}"
+  },
+  "combos": {
+    "title": "Formules",
+    "subtitle": "Création de formules",
+    "invalidCombo": "Sélectionnez une formule valide avant de l’ajouter.",
+    "addFailed": "Impossible d’ajouter la formule",
+    "added": "Formule ajoutée : {{name}}",
+    "loadFailed": "Échec du chargement",
+    "empty": "Aucune formule pour le moment",
+    "emptyHint": "Créez des formules pour regrouper des articles.",
+    "addToOrder": "Ajouter à la commande"
+  },
+  "daySummary": {
+    "title": "Résumé de la journée",
+    "openRegister": "Ouvrir la caisse",
+    "closeRegister": "Clôturer la caisse",
+    "cashDrop": "Prélèvement",
+    "priorDayOpen": "La caisse ouverte le {{date}} n’a pas été clôturée. Clôturez-la et comptez les espèces pour commencer un nouveau service.",
+    "closeAndCount": "Clôturer et compter",
+    "loadError": "Chargement impossible",
+    "noData": "Aucune donnée",
+    "stats": {
+      "grossSales": "Ventes brutes",
+      "netSales": "Ventes nettes",
+      "tax": "Taxes",
+      "tips": "Pourboires",
+      "refunds": "Remboursements",
+      "voids": "Invalidations",
+      "orders": "Commandes",
+      "averageTicket": "Panier moyen",
+      "openingFloat": "Fonds de caisse",
+      "cashDrops": "Prélèvements",
+      "expectedCashServer": "Espèces attendues, cette caisse",
+      "expectedCashOffline": "Espèces attendues, cet appareil (hors ligne)",
+      "cashSalesAllRegisters": "Ventes en espèces, toutes les caisses"
+    }
+  },
+  "cashDrop": {
+    "title": "Prélèvements et sorties de caisse",
+    "openingFloat": "Fonds de caisse",
+    "expectedCash": "Espèces attendues",
+    "amount": "Montant",
+    "reason": "Motif",
+    "record": "Enregistrer",
+    "recording": "Enregistrement…",
+    "recentMovements": "Mouvements récents",
+    "noMovements": "Aucun mouvement pour l’instant",
+    "types": {
+      "float": "Fonds de caisse",
+      "drop": "Prélèvement",
+      "paidOut": "Sortie de caisse",
+      "paidIn": "Entrée de caisse",
+      "sale": "Vente",
+      "refund": "Remboursement"
+    },
+    "recorded": {
+      "float": "Fonds de caisse fixé à {{amount}}",
+      "drop": "Prélèvement enregistré",
+      "paidOut": "Sortie de caisse enregistrée",
+      "paidIn": "Entrée de caisse enregistrée"
+    },
+    "queued": "{{message}}. Mouvement conservé hors ligne, synchronisé au retour de la connexion.",
+    "errors": {
+      "notSignedIn": "Choisissez un terminal et connectez-vous avant d’enregistrer des mouvements d’espèces.",
+      "invalidAmount": "Saisissez un montant valide supérieur à zéro.",
+      "reasonRequired": "Saisissez un motif pour ce mouvement d’espèces.",
+      "recordFailed": "Impossible d’enregistrer le mouvement d’espèces."
+    }
+  },
+  "offlineQueue": {
+    "title": "File hors ligne",
+    "online": "En ligne",
+    "syncAll": "Tout synchroniser",
+    "clear": "Vider",
+    "retry": "Réessayer",
+    "synced": "File synchronisée",
+    "syncPartial": "Synchronisation tentée : {{synced}} envoyé(s), {{failed}} en échec. Vérifiez les éléments ci-dessous.",
+    "syncFailed": "Échec de la synchronisation. Réessayez.",
+    "syncFailedWith": "Échec de la synchronisation : {{message}}",
+    "entrySynced": "Élément synchronisé",
+    "retryFailed": "Échec de la nouvelle tentative : l’élément reste dans la file",
+    "emptyTitle": "Rien en attente",
+    "emptyMessage": "Les commandes, clôtures de caisse et mouvements d’espèces hors ligne apparaîtront ici.",
+    "orderEntry_one": "Commande · {{count}} article",
+    "orderEntry_many": "Commande · {{count}} articles",
+    "orderEntry_other": "Commande · {{count}} articles",
+    "sessionCloseEntry": "Clôture de caisse",
+    "cashMovementEntry": "Mouvement d’espèces · {{action}}",
+    "entryMeta": "Mis en file le {{date}} · Tentatives {{retries}} · {{status}}",
+    "variance": "Écart {{amount}}",
+    "status": {
+      "pending": "en attente",
+      "syncing": "synchronisation en cours",
+      "failed": "en échec"
+    },
+    "cashAction": {
+      "drop": "prélèvement",
+      "paidOut": "sortie de caisse",
+      "paidIn": "entrée de caisse"
+    },
+    "confirmTitle": "Vider la file hors ligne ?",
+    "confirmMessage": "Les commandes, clôtures de caisse et mouvements d’espèces non synchronisés seront définitivement supprimés.",
+    "discard": "Supprimer"
+  },
+  "giftCards": {
+    "title": "Cartes cadeaux",
+    "subtitle": "Vendre, utiliser et consulter le solde",
+    "refresh": "Actualiser",
+    "modes": {
+      "list": "Liste",
+      "sell": "Vendre",
+      "redeem": "Utiliser",
+      "balance": "Solde"
+    },
+    "filterPlaceholder": "Filtrer par code ou client",
+    "empty": "Aucune carte cadeau pour l’instant",
+    "activeTag": "ACTIVE",
+    "inactiveTag": "INACTIVE",
+    "active": "Active",
+    "inactive": "Inactive",
+    "issuedOn": "Émise le {{date}}",
+    "paidOrderLabel": "Commande payée (référence de paiement) *",
+    "loadingPaidOrders": "Chargement des commandes payées…",
+    "noPaidOrders": "Aucune commande payée : finalisez d’abord une vente payée",
+    "selectPaidOrder": "Choisir une commande payée",
+    "generate": "Générer",
+    "amount": "Montant",
+    "recipientName": "Nom du bénéficiaire (facultatif)",
+    "recipientEmail": "E-mail du bénéficiaire (facultatif)",
+    "expiryDate": "Date d’expiration",
+    "issue": "Émettre la carte",
+    "issuing": "Émission…",
+    "issued": "Carte cadeau {{code}} émise ({{amount}})",
+    "redeemOrderLabel": "Commande sur laquelle utiliser la carte *",
+    "loadingOrders": "Chargement des commandes…",
+    "noActiveOrders": "Aucune commande en cours",
+    "selectOrder": "Choisir une commande",
+    "check": "Vérifier",
+    "available": "Disponible : {{amount}}",
+    "redeem": "Utiliser",
+    "redeeming": "Utilisation…",
+    "redeemed": "Carte utilisée. Solde restant : {{amount}}",
+    "checkBalance": "Consulter le solde",
+    "cardNotFound": "Carte introuvable",
+    "errors": {
+      "selectPaidPosOrder": "Choisissez une commande payée avant d’émettre une carte cadeau",
+      "codeAndAmountRequired": "Code et montant obligatoires",
+      "issueAmountInvalid": "Le montant de la carte cadeau doit être supérieur à zéro",
+      "selectPaidOrder": "Choisissez une commande payée avant d’émettre une carte cadeau",
+      "issueFailed": "Échec de l’émission de la carte cadeau",
+      "codeRequired": "Saisissez un code de carte cadeau",
+      "redeemAmountInvalid": "Le montant à utiliser doit être supérieur à zéro",
+      "selectOrder": "Choisissez une commande avant d’utiliser une carte cadeau",
+      "redeemFailed": "Échec de l’utilisation de la carte",
+      "redeemFailedConnection": "Échec de l’utilisation de la carte. Vérifiez votre connexion et réessayez."
+    }
+  },
+  "orderStatus": {
+    "pending": "À confirmer",
+    "confirmed": "Confirmée",
+    "preparing": "En préparation",
+    "open": "Ouverte",
+    "sent": "Envoyée",
+    "ready": "Prête",
+    "served": "Servie",
+    "paid": "Payée",
+    "cancelled": "Annulée",
+    "voided": "Invalidée",
+    "refunded": "Remboursée",
+    "held": "En attente"
   }
 }

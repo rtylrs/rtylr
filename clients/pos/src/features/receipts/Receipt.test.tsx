@@ -2,6 +2,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Receipt as ReceiptRecord } from '../../shared/types/pos';
+import { switchLanguage } from '../../test/i18n';
 
 const openOrderTicket = vi.hoisted(() => vi.fn());
 const printReceipt = vi.hoisted(() => vi.fn());
@@ -114,5 +115,17 @@ describe('order placed screen', () => {
     await waitFor(() => expect(openOrderTicket).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(screen.queryByTestId('counter-ticket-qr')).toBeNull();
+  });
+
+  it('translates the screen around the receipt but keeps the receipt itself English', async () => {
+    await switchLanguage('ar');
+    store.receipts = [receipt()];
+    render(<Receipt />);
+
+    expect(screen.getByRole('heading', { name: 'تم تسجيل الطلب' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'طباعة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'طلب جديد' })).toBeTruthy();
+    // ReceiptPreview mirrors the printer, which prints English.
+    expect(screen.getByText('Total')).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
@@ -7,20 +8,21 @@ import { useModifiers } from './useModifiers';
 import { formatCurrency } from '../../shared/utils/format';
 
 const ModifiersScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { groups, loading, error } = useModifiers();
 
   return (
-    <ScreenLayout title="Modifiers" subtitle="Ingredient modifiers with price deltas">
+    <ScreenLayout title={t('modifiers.title')} subtitle={t('modifiers.subtitle')}>
       <div className="p-5 space-y-5">
         {loading ? (
           <Skeleton rows={6} />
         ) : error ? (
-          <EmptyState icon={AlertTriangle} title="Failed to load" message={error} />
+          <EmptyState icon={AlertTriangle} title={t('modifiers.loadFailed')} message={error} />
         ) : groups.length === 0 ? (
           <EmptyState
             icon={SlidersHorizontal}
-            title="No modifier groups"
-            message="Create groups in your back office to see them here."
+            title={t('modifiers.empty')}
+            message={t('modifiers.emptyHint')}
           />
         ) : (
           groups.map((g) => (
@@ -31,7 +33,7 @@ const ModifiersScreen: React.FC = () => {
               <div className="flex items-baseline justify-between">
                 <h2 className="text-base font-bold text-pos-text">{g.name}</h2>
                 <span className="text-xs text-pos-muted">
-                  min {g.min} · max {g.max}
+                  {t('modifiers.range', { min: g.min, max: g.max })}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
