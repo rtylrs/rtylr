@@ -268,7 +268,8 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, fullName, email stri
 }
 
 // DeleteUser erases a user for a console admin. actorID is the admin, or 0 for
-// the Partials key without an actor.
+// the Partials key without an actor. It checks the user can be deleted, runs
+// every module's eraser, then deletes the organization data and the user.
 func (s *Service) DeleteUser(ctx context.Context, actorID, id int64) (*DeletedUser, error) {
 	if actorID > 0 && actorID == id {
 		return nil, ErrDeleteSelf
@@ -279,6 +280,17 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, id int64) (*DeletedUs
 	}
 	if user.IsConsoleAdmin {
 		return nil, ErrDeleteConsoleAdmin
+	}
+
+	if err := s.repo.CheckUserDeletable(ctx, id); err != nil {
+		return nil, err
+	}
+	// Other modules erase their data first. If one fails the user row stays,
+	// and a retry runs every eraser again; they are idempotent.
+	for _, eraser := range s.userDataErasers {
+		if err := eraser.Eraser.EraseUserData(ctx, id); err != nil {
+			return nil, fmt.Errorf("%s: %w", eraser.Name, err)
+		}
 	}
 
 	deleted, err := s.repo.DeleteUser(ctx, id)

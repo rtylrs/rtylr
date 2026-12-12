@@ -58,6 +58,7 @@ type Service struct {
 	repo                repository
 	employeeProvisioner EmployeeProvisioner
 	seatChangeRecorder  SeatChangeRecorder
+	userDataErasers     []NamedUserDataEraser
 }
 
 type EmployeeProvisioner interface {
@@ -69,6 +70,20 @@ type EmployeeProvisioner interface {
 // changes. The team module owns seat billing.
 type SeatChangeRecorder interface {
 	RecordSeatChange(ctx context.Context, businessID int64) error
+}
+
+// UserDataEraser erases what one module holds for a deleted account, across
+// every business. It must be idempotent: a failed deletion is retried from
+// the start, so an eraser can run again after it already succeeded.
+type UserDataEraser interface {
+	EraseUserData(ctx context.Context, userID int64) error
+}
+
+// NamedUserDataEraser labels an eraser with its module, which prefixes the
+// error when it fails.
+type NamedUserDataEraser struct {
+	Name   string
+	Eraser UserDataEraser
 }
 
 func NewService(_ context.Context, repo repository) *Service {
@@ -83,6 +98,22 @@ func (s *Service) WithEmployeeProvisioner(provisioner EmployeeProvisioner) *Serv
 func (s *Service) WithSeatChangeRecorder(recorder SeatChangeRecorder) *Service {
 	s.seatChangeRecorder = recorder
 	return s
+}
+
+// WithUserDataErasers sets the modules DeleteUser erases, in order, before it
+// deletes the user.
+func (s *Service) WithUserDataErasers(erasers ...NamedUserDataEraser) *Service {
+	s.userDataErasers = erasers
+	return s
+}
+
+// UserDataEraserNames lists the wired erasers in the order they run.
+func (s *Service) UserDataEraserNames() []string {
+	names := make([]string, 0, len(s.userDataErasers))
+	for _, eraser := range s.userDataErasers {
+		names = append(names, eraser.Name)
+	}
+	return names
 }
 
 // ── Generic Resources ────────────────────────────────────────────────────────
