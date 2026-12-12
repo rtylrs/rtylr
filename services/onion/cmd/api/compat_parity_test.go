@@ -70,6 +70,10 @@ func TestCompatContractsAnswerExactlyLikeTheLegacyRoutes(t *testing.T) {
 	http.RegisterGET[parityListRequest, parityListResponse](ctx, routes, []string{"/crm/customers"}, parityList{})
 	http.RegisterPUTWithValidation[parityUpdateRequest, parityUpdateResponse](ctx, routes, []string{"/crm/automations/{id}"}, parityUpdate{})
 	http.RegisterDELETE[parityDeleteRequest, parityDeleteResponse](ctx, routes, []string{"/crm/customers"}, parityDelete{})
+	// The HR break and my-schedule routes joined the hr compat contract
+	// after the clock-in widget and desktop app already called them.
+	http.RegisterGET[parityListRequest, parityListResponse](ctx, routes, []string{"/hr/shifts/breaks", "/hr/shifts/my-schedule"}, parityList{})
+	http.RegisterPOSTWithValidation[parityUpdateRequest, parityUpdateResponse](ctx, routes, []string{"/hr/shifts/breaks", "/hr/shifts/breaks/{id}/end"}, parityUpdate{})
 
 	legacy := stdhttp.NewServeMux()
 	routes.Mount(legacy, nil)
@@ -93,6 +97,11 @@ func TestCompatContractsAnswerExactlyLikeTheLegacyRoutes(t *testing.T) {
 		{stdhttp.MethodPut, "/crm/automations/42", `{"name":"a"}{"name":"b"}`, false, true},
 		{stdhttp.MethodDelete, "/crm/customers", `{"id":7}`, false, false},
 		{stdhttp.MethodDelete, "/crm/customers?id=9", "", false, false},
+		{stdhttp.MethodGet, "/hr/shifts/breaks?limit=20", "", false, false},
+		{stdhttp.MethodGet, "/hr/shifts/my-schedule?search=2026-12-07", "", false, false},
+		{stdhttp.MethodPost, "/hr/shifts/breaks", `{"name":"lunch"}`, false, false},
+		{stdhttp.MethodPost, "/hr/shifts/breaks/12/end", `{"name":"done"}`, false, false},
+		{stdhttp.MethodPost, "/hr/shifts/breaks/12/end", `{}`, false, false},
 	}
 	for _, tc := range cases {
 		do := func(mux *stdhttp.ServeMux) *httptest.ResponseRecorder {
