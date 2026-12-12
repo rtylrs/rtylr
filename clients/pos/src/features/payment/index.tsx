@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Banknote, CreditCard, Gift, Smartphone } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -68,6 +69,7 @@ const fmt = (n: number): string =>
   );
 
 const Payment: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // Slice selectors keep the checkout screen from re-rendering on unrelated
   // cart writes (branchId, kitchen notes, persisted-hydration).
@@ -174,22 +176,25 @@ const Payment: React.FC = () => {
       const card = res.giftCard;
       if (!card) {
         setVerifiedGiftCard(null);
-        setGiftCardError("Gift card not found.");
+        setGiftCardError(t("payment.giftCard.notFoundSentence"));
         return;
       }
       const balance = card.currentBalance ?? 0;
       const active = Boolean(card.isActive);
       setVerifiedGiftCard({ code: card.code ?? code, balance, active });
       if (!active) {
-        setGiftCardError("This gift card is inactive.");
+        setGiftCardError(t("payment.giftCard.inactiveSentence"));
       } else if (balance + 0.001 < grandTotal) {
         setGiftCardError(
-          `Insufficient balance (${fmt(balance)} available for ${fmt(grandTotal)}). Use Split Pay or Multi-pay to combine methods.`,
+          t("payment.giftCard.insufficient", {
+            balance: fmt(balance),
+            total: fmt(grandTotal),
+          }),
         );
       }
     } catch {
       setVerifiedGiftCard(null);
-      setGiftCardError("Gift card not found or could not be verified.");
+      setGiftCardError(t("payment.giftCard.verifyFailed"));
     } finally {
       setVerifyingGiftCard(false);
     }
@@ -202,10 +207,10 @@ const Payment: React.FC = () => {
     if (!tenderSatisfied) {
       toast.error(
         method === "cash"
-          ? "Enter the cash received before charging."
+          ? t("payment.checkout.cashRequired")
           : method === "gift_card"
-            ? "Verify a gift card with sufficient balance before charging."
-            : "Confirm the payment before charging.",
+            ? t("payment.checkout.giftCardRequired")
+            : t("payment.checkout.confirmRequired"),
       );
       return;
     }
@@ -301,7 +306,7 @@ const Payment: React.FC = () => {
         },
         enqueueOffline: (offlinePayload) => {
           if (requiresCompatOrder(items)) {
-            throw new Error("Combo orders require an online connection.");
+            throw new Error(t("payment.checkout.comboOffline"));
           }
           // Tender and key go in with the entry, in one write, so the drain
           // can never find a queued sale it cannot charge or cannot key.
@@ -338,9 +343,7 @@ const Payment: React.FC = () => {
       });
       resetAfterCheckout({ newOrder, clearCart });
       if (result.status === "queued") {
-        toast.warning(
-          "Cash order saved offline. It will sync when connection returns.",
-        );
+        toast.warning(t("payment.checkout.savedOffline"));
       }
 
       // Earn loyalty points for attached customer (fire-and-forget, non-blocking)
@@ -352,7 +355,9 @@ const Payment: React.FC = () => {
         })
           .then((earn) => {
             if (earn && earn.earned > 0) {
-              toast.success(`+${earn.earned} loyalty points earned`);
+              toast.success(
+                t("payment.checkout.loyaltyEarned", { count: earn.earned }),
+              );
             }
           })
           .catch(() => {
@@ -384,16 +389,22 @@ const Payment: React.FC = () => {
       });
 
       if (hwResult.kind === "print_failed") {
-        toast.warning(`Receipt not printed: ${hwResult.error}`);
+        toast.warning(
+          t("payment.checkout.receiptNotPrinted", { error: hwResult.error }),
+        );
         // Still open drawer if printing failed but drawer was requested
         if (isCash && cashDrawerEnabled && printer.cashDrawerKick) {
           const dr = await openDrawer(printer);
           if (dr.kind === "drawer_failed") {
-            toast.warning(`Cash drawer did not open: ${dr.error}`);
+            toast.warning(
+              t("payment.checkout.drawerFailed", { error: dr.error }),
+            );
           }
         }
       } else if (hwResult.kind === "drawer_failed") {
-        toast.warning(`Cash drawer did not open: ${hwResult.error}`);
+        toast.warning(
+          t("payment.checkout.drawerFailed", { error: hwResult.error }),
+        );
       }
 
       navigate("/receipt");
@@ -404,14 +415,14 @@ const Payment: React.FC = () => {
         const names = formatFailingItemNames(failing);
         toast.error(
           names
-            ? `Item price could not be resolved: ${names}`
-            : "Item price could not be resolved.",
+            ? t("payment.unresolved.toastWithNames", { names })
+            : t("payment.unresolved.toast"),
         );
       } else {
         toast.error(
           error instanceof Error
             ? error.message
-            : "Payment failed. Please try again.",
+            : t("payment.paymentFailed"),
         );
       }
     } finally {
@@ -429,8 +440,8 @@ const Payment: React.FC = () => {
     setUnresolvedPriceIds(null);
     toast.success(
       removedNames
-        ? `Removed from cart: ${removedNames}`
-        : "Removed unavailable items from cart.",
+        ? t("payment.unresolved.removedNames", { names: removedNames })
+        : t("payment.unresolved.removedGeneric"),
     );
   };
 
@@ -447,10 +458,12 @@ const Payment: React.FC = () => {
     label: string;
     icon: LucideIcon;
   }[] = [
-    { id: "card", label: "Card", icon: CreditCard },
-    { id: "cash", label: "Cash", icon: Banknote },
-    { id: "qr", label: "QR Pay", icon: Smartphone },
-    ...(giftCardsEnabled ? [{ id: "gift_card" as const, label: "Gift Card", icon: Gift }] : []),
+    { id: "card", label: t("payment.method.card"), icon: CreditCard },
+    { id: "cash", label: t("payment.method.cash"), icon: Banknote },
+    { id: "qr", label: t("payment.method.qr"), icon: Smartphone },
+    ...(giftCardsEnabled
+      ? [{ id: "gift_card" as const, label: t("payment.method.giftCard"), icon: Gift }]
+      : []),
   ];
 
   return (
@@ -461,10 +474,12 @@ const Payment: React.FC = () => {
             className="text-sm text-pos-muted hover:text-pos-text transition-colors"
             onClick={() => navigate("/")}
           >
-            ← Back to POS
+            <span aria-hidden="true" className="pos-directional-icon inline-block">←</span> {t("payment.checkout.backToPos")}
           </button>
           <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold text-pos-text">Payment</h1>
+            <h1 className="text-xl font-bold text-pos-text">
+              {t("payment.title")}
+            </h1>
             <div className="flex gap-2">
               <button
                 className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
@@ -476,14 +491,14 @@ const Payment: React.FC = () => {
                   )
                 }
               >
-                Split Payment
+                {t("payment.splitPayment")}
               </button>
               {serverOrderId && (
                 <button
                   className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
                   onClick={() => navigate(`/payment/${serverOrderId}`)}
                 >
-                  Multi-pay
+                  {t("payment.checkout.multiPay")}
                 </button>
               )}
             </div>
@@ -496,14 +511,14 @@ const Payment: React.FC = () => {
               className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5"
             >
               <p className="text-sm font-semibold text-amber-200">
-                Item price could not be resolved
+                {t("payment.unresolved.title")}
               </p>
               <p className="text-xs text-pos-muted">
-                The server could not price the following{" "}
-                {unresolvedCartItems.length === 1 ? "item" : "items"} for this
-                business:
+                {unresolvedCartItems.length === 1
+                  ? t("payment.unresolved.bodyOne")
+                  : t("payment.unresolved.bodyMany")}
               </p>
-              <ul className="list-disc pl-5 text-xs text-pos-text space-y-0.5">
+              <ul className="list-disc ps-5 text-xs text-pos-text space-y-0.5">
                 {unresolvedCartItems.map((item) => (
                   <li key={item.lineId}>
                     {item.quantity}× {item.name}
@@ -516,8 +531,10 @@ const Payment: React.FC = () => {
                 className="w-full py-2 px-3 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors"
               >
                 {unresolvedCartItems.length === 1
-                  ? "Remove item from cart"
-                  : `Remove ${unresolvedCartItems.length} items from cart`}
+                  ? t("payment.unresolved.removeOne")
+                  : t("payment.unresolved.removeMany", {
+                      n: unresolvedCartItems.length,
+                    })}
               </button>
             </div>
           )}
@@ -535,27 +552,27 @@ const Payment: React.FC = () => {
             ))}
             <div className="h-px bg-pos-border my-2" />
             <div className="flex justify-between text-pos-muted">
-              <span>Subtotal</span>
+              <span>{t("payment.summary.subtotal")}</span>
               <span>{fmt(subtotal)}</span>
             </div>
             {discount > 0 && (
               <div className="flex justify-between text-pos-muted">
-                <span>Discount</span>
+                <span>{t("payment.summary.discount")}</span>
                 <span>-{fmt(discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-pos-muted">
-              <span>Tax</span>
+              <span>{t("payment.summary.tax")}</span>
               <span>{fmt(tax)}</span>
             </div>
             {appliedTip > 0 && (
               <div className="flex justify-between text-pos-muted">
-                <span>Tip</span>
+                <span>{t("payment.summary.tip")}</span>
                 <span>{fmt(appliedTip)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-pos-text text-base pt-1">
-              <span>Total</span>
+              <span>{t("payment.summary.total")}</span>
               <span>{fmt(grandTotal)}</span>
             </div>
           </div>
@@ -584,26 +601,24 @@ const Payment: React.FC = () => {
           {method === "card" && (
             <div className="space-y-2">
               <p className="text-sm text-pos-muted text-center">
-                No card terminal or payment provider is connected to this app.
-                It does not read the card and cannot verify an authorisation.
+                {t("payment.checkout.cardNoTerminal")}
               </p>
               <button
                 type="button"
                 onClick={() => setCardAttested((v) => !v)}
                 aria-pressed={cardAttested}
-                className={`w-full rounded-xl border px-4 py-3 text-left text-sm font-medium transition-colors ${
+                className={`w-full rounded-xl border px-4 py-3 text-start text-sm font-medium transition-colors ${
                   cardAttested
                     ? "border-pos-text bg-pos-text text-pos-bg"
                     : "border-pos-border text-pos-muted hover:border-white/20"
                 }`}
               >
                 {cardAttested
-                  ? `Attested: I took ${fmt(grandTotal)} on the register's own device`
-                  : "Tap to attest that you took this card payment yourself"}
+                  ? t("payment.checkout.cardAttested", { amount: fmt(grandTotal) })
+                  : t("payment.checkout.cardTapToAttest")}
               </button>
               <p className="text-xs text-pos-muted text-center">
-                This records an operator-attested sale. Nothing confirms it with
-                a provider, and the order will show as paid.
+                {t("payment.checkout.cardRecordsAttested")}
               </p>
             </div>
           )}
@@ -611,7 +626,7 @@ const Payment: React.FC = () => {
           {method === "cash" && (
             <div className="space-y-2">
               <label className="text-xs font-semibold uppercase tracking-wide text-pos-muted">
-                Amount received
+                {t("payment.checkout.amountReceived")}
               </label>
               <input
                 className="w-full bg-pos-input border border-pos-border rounded-xl px-4 py-3 text-pos-text text-sm outline-none focus:border-white/20 transition-colors"
@@ -628,7 +643,9 @@ const Payment: React.FC = () => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                 >
-                  Change: {fmt(cashTender.change)}
+                  {t("payment.checkout.change", {
+                    amount: fmt(cashTender.change),
+                  })}
                 </motion.div>
               )}
             </div>
@@ -649,7 +666,7 @@ const Payment: React.FC = () => {
                 htmlFor="checkout-gift-card-code"
                 className="text-xs font-semibold uppercase tracking-wide text-pos-muted"
               >
-                Gift card code
+                {t("payment.giftCard.codeLabel")}
               </label>
               <div className="flex gap-2">
                 <input
@@ -669,13 +686,18 @@ const Payment: React.FC = () => {
                   disabled={verifyingGiftCard || !giftCardCode.trim()}
                   className="px-4 rounded-xl bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
-                  {verifyingGiftCard ? "Checking…" : "Verify"}
+                  {verifyingGiftCard
+                    ? t("payment.giftCard.checking")
+                    : t("payment.giftCard.verify")}
                 </button>
               </div>
               {verifiedGiftCard && verifiedGiftCard.active && verifiedGiftCard.balance + 0.001 >= grandTotal && (
                 <p className="text-xs font-semibold text-emerald-300">
-                  Verified {verifiedGiftCard.code} · Balance {fmt(verifiedGiftCard.balance)} (remaining after sale:{" "}
-                  {fmt(Math.max(0, verifiedGiftCard.balance - grandTotal))})
+                  {t("payment.giftCard.verified", {
+                    code: verifiedGiftCard.code,
+                    balance: fmt(verifiedGiftCard.balance),
+                    after: fmt(Math.max(0, verifiedGiftCard.balance - grandTotal)),
+                  })}
                 </p>
               )}
               {giftCardError && <p className="text-xs text-destructive">{giftCardError}</p>}
@@ -690,16 +712,15 @@ const Payment: React.FC = () => {
             {processing ? (
               <span className="inline-flex items-center gap-2">
                 <span className="w-4 h-4 border-2 border-pos-bg border-t-transparent rounded-full animate-spin-slow" />
-                Processing…
+                {t("payment.processing")}
               </span>
             ) : (
-              `Confirm Payment · ${fmt(grandTotal)}`
+              t("payment.checkout.confirmPayment", { amount: fmt(grandTotal) })
             )}
           </button>
           {method !== "cash" && method !== "gift_card" && (
             <p className="text-xs text-pos-muted text-center">
-              Operator-attested. No terminal or provider confirms this payment;
-              the order is recorded as paid on the attestation above.
+              {t("payment.checkout.operatorAttested")}
             </p>
           )}
         </div>

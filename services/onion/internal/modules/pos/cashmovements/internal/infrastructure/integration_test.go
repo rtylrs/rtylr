@@ -106,8 +106,10 @@ func TestCreateCashMovement_InsertsRow(t *testing.T) {
 		BranchID:   fixtureBranchID,
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
-		Type:       "cash_in",
-		Amount:     20000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
+		// The fixture session was opened by the same account that sends.
+		RecordedByUserID: fixtureEmployeeID,
+		Type:             "cash_in",
+		Amount:           20000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 		Reason: &reason,
 	}
 	id, err := repo.Create(ctx, input)
@@ -141,8 +143,10 @@ func TestCreateCashMovement_TypePersisted(t *testing.T) {
 		BranchID:   fixtureBranchID,
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
-		Type:       wantType,
-		Amount:     5000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
+		// The fixture session was opened by the same account that sends.
+		RecordedByUserID: fixtureEmployeeID,
+		Type:             wantType,
+		Amount:           5000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
 	id, err := repo.Create(ctx, input)
 	if err != nil {
@@ -178,8 +182,10 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 		BranchID:   fixtureBranchID,
 		SessionID:  fixtureSessionID,
 		EmployeeID: fixtureEmployeeID,
-		Type:       "cash_in",
-		Amount:     wantAmount, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
+		// The fixture session was opened by the same account that sends.
+		RecordedByUserID: fixtureEmployeeID,
+		Type:             "cash_in",
+		Amount:           wantAmount, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
 	id, err := repo.Create(ctx, input)
 	if err != nil {

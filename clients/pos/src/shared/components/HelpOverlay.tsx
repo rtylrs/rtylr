@@ -1,16 +1,18 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useShortcutStore } from '../stores/shortcutStore';
 
-const SHORTCUTS: { keys: string; label: string }[] = [
-  { keys: 'Cmd/Ctrl + K', label: 'Open command palette' },
-  { keys: 'Enter', label: 'Charge current order' },
-  { keys: 'Esc', label: 'Close modal / cancel' },
-  { keys: 'F1', label: 'Show this help' },
-  { keys: 'F2', label: 'Apply discount' },
-  { keys: 'F3', label: 'Refund order' },
+const SHORTCUTS: { keys: string; labelKey: string }[] = [
+  { keys: 'Cmd/Ctrl + K', labelKey: 'shared.help.commandPalette' },
+  { keys: 'Enter', labelKey: 'shared.help.charge' },
+  { keys: 'Esc', labelKey: 'shared.help.closeModal' },
+  { keys: 'F1', labelKey: 'shared.help.showHelp' },
+  { keys: 'F2', labelKey: 'shared.help.applyDiscount' },
+  { keys: 'F3', labelKey: 'shared.help.refundOrder' },
 ];
 
 const HelpOverlay: React.FC = () => {
+  const { t } = useTranslation();
   const open = useShortcutStore((s) => s.helpOpen);
   const setHelp = useShortcutStore((s) => s.setHelp);
   if (!open) return null;
@@ -26,8 +28,8 @@ const HelpOverlay: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div>
-          <h2 className="text-lg font-bold text-pos-text">Keyboard shortcuts</h2>
-          <p className="text-xs text-pos-muted mt-1">Work faster with the keyboard.</p>
+          <h2 className="text-lg font-bold text-pos-text">{t('shared.help.title')}</h2>
+          <p className="text-xs text-pos-muted mt-1">{t('shared.help.subtitle')}</p>
         </div>
         <ul className="space-y-1.5">
           {SHORTCUTS.map((s) => (
@@ -35,7 +37,7 @@ const HelpOverlay: React.FC = () => {
               key={s.keys}
               className="flex justify-between items-center p-2.5 rounded-lg bg-white/5"
             >
-              <span className="text-sm text-pos-text">{s.label}</span>
+              <span className="text-sm text-pos-text">{t(s.labelKey)}</span>
               <kbd className="text-xs font-mono px-2 py-1 rounded bg-white/10 text-pos-muted border border-pos-border">
                 {s.keys}
               </kbd>
@@ -46,7 +48,7 @@ const HelpOverlay: React.FC = () => {
           onClick={() => setHelp(false)}
           className="w-full h-11 rounded-lg bg-pos-text text-pos-bg font-bold"
         >
-          Close
+          {t('common.close')}
         </button>
       </div>
     </div>

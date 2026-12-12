@@ -33,6 +33,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 
 import CustomerLookupScreen from './index';
 import { useCartStore } from '../../shared/stores/cartStore';
+import { switchLanguage } from '../../test/i18n';
 
 describe('CustomerLookupScreen', () => {
   beforeEach(() => {
@@ -102,5 +103,31 @@ describe('CustomerLookupScreen', () => {
 
     expect(useCartStore.getState().customerId).toBe(25);
     expect(useCartStore.getState().customerName).toBe('Tariq Mansour');
+  });
+
+  it('renders the lookup in Arabic, loyalty points counted in Arabic grammar', async () => {
+    await switchLanguage('ar');
+    searchCustomersMock.mockResolvedValue({
+      customers: [{ id: '14', firstName: 'Nadia', lastName: 'Khoury', loyaltyPoints: 2 }],
+    });
+
+    render(
+      <MemoryRouter>
+        <CustomerLookupScreen />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'البحث عن عميل' })).toBeTruthy();
+    expect(screen.getByText('ابدأ الكتابة للبحث')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('ابحث بالاسم أو الهاتف أو البريد الإلكتروني…'), {
+      target: { value: 'Nadia' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('نقطتا ولاء')).toBeTruthy();
+    });
+    expect(screen.getByRole('button', { name: 'ربط' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'عميل جديد' }));
+    expect(screen.getByLabelText('الاسم الأول')).toBeTruthy();
   });
 });

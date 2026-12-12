@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import QuickAddProductModal from './QuickAddProductModal';
 import { initTestI18n } from '../testing/i18n';
@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   useProductFull: vi.fn(),
   createMutate: vi.fn(),
   emptyAttributes: [] as unknown[],
+  warehouses: [] as { id: string; name: string; isActive?: boolean }[],
+  defaultWarehouseId: undefined as number | undefined,
+  warehousesLoading: false,
 }));
 
 vi.mock('../../features/products/useProducts', () => ({
@@ -26,6 +29,15 @@ vi.mock('../../features/suppliers/useSuppliers', () => ({
   useSuppliers: () => ({ data: { suppliers: [] } }),
 }));
 vi.mock('../../features/brands/useBrands', () => ({ useBrands: () => ({ data: [] }) }));
+vi.mock('../../features/warehouses/useWarehouses', () => ({
+  useWarehouses: () =>
+    mocks.warehousesLoading
+      ? { data: undefined, isLoading: true }
+      : { data: mocks.warehouses, isLoading: false },
+}));
+vi.mock('../hooks/queries/useErpSettings', () => ({
+  useErpSettings: () => ({ data: { defaultWarehouseId: mocks.defaultWarehouseId } }),
+}));
 vi.mock('@voxire/api', () => ({ uploadAsset: vi.fn() }));
 vi.mock('@voxire/config', () => ({ cdnImageUrl: (url: string) => url }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -138,5 +150,92 @@ describe('QuickAddProductModal edit seeding', () => {
 
     expect(toast.error).toHaveBeenCalledWith('Please fill required fields');
     expect(mocks.createMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('QuickAddProductModal opening stock warehouse', () => {
+  const twoWarehouses = [
+    { id: '1', name: 'Main warehouse' },
+    { id: '2', name: 'Back store' },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.useProductFull.mockReturnValue({ data: undefined });
+  });
+  afterEach(() => {
+    mocks.warehouses = [];
+    mocks.defaultWarehouseId = undefined;
+    mocks.warehousesLoading = false;
+  });
+
+  const fillRequired = (stock: string): void => {
+    fireEvent.change(screen.getByTestId('qap-name'), { target: { value: 'Oat Milk' } });
+    fireEvent.change(screen.getByTestId('qap-sku'), { target: { value: 'OAT-001' } });
+    fireEvent.change(screen.getByLabelText('Stock'), { target: { value: stock } });
+  };
+
+  it('starts on the settings default and sends the chosen warehouse', () => {
+    mocks.warehouses = twoWarehouses;
+    mocks.defaultWarehouseId = 2;
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+
+    const select = screen.getByLabelText('Opening stock goes into');
+    expect(select).toHaveValue('2');
+    fillRequired('5');
+    fireEvent.change(select, { target: { value: '1' } });
+    fireEvent.click(screen.getByTestId('qap-submit'));
+
+    expect(mocks.createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ stockQuantity: 5, openingWarehouseId: '1' }),
+      expect.any(Object)
+    );
+  });
+
+  it('asks for a warehouse when there is opening stock and no usable default', () => {
+    mocks.warehouses = twoWarehouses;
+    mocks.defaultWarehouseId = 99;
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+
+    fillRequired('5');
+
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
+    expect(screen.getByText('Choose the warehouse for the opening stock')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('qap-submit'));
+    expect(mocks.createMutate).not.toHaveBeenCalled();
+  });
+
+  it('sends no warehouse when there is no opening stock', () => {
+    mocks.warehouses = twoWarehouses;
+    mocks.defaultWarehouseId = 2;
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+
+    fillRequired('0');
+    fireEvent.click(screen.getByTestId('qap-submit'));
+
+    const [payload] = mocks.createMutate.mock.calls[0] ?? [];
+    expect(payload).toBeDefined();
+    expect(payload).not.toHaveProperty('openingWarehouseId', expect.anything());
+  });
+
+  it('waits for the warehouse list before creating with opening stock', () => {
+    mocks.warehousesLoading = true;
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+
+    fillRequired('5');
+
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('qap-submit'));
+    expect(mocks.createMutate).not.toHaveBeenCalled();
+  });
+
+  it('hides the picker when editing or when the business has no warehouses', () => {
+    const { unmount } = render(<QuickAddProductModal open onClose={vi.fn()} />);
+    expect(screen.queryByLabelText('Opening stock goes into')).not.toBeInTheDocument();
+    unmount();
+
+    mocks.warehouses = twoWarehouses;
+    render(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
+    expect(screen.queryByLabelText('Opening stock goes into')).not.toBeInTheDocument();
   });
 });

@@ -13,14 +13,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-let currentLanguage = 'en';
-
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    i18n: { resolvedLanguage: currentLanguage, language: currentLanguage },
-  }),
-}));
+import i18n, { switchLanguage } from '../../test/i18n';
 
 vi.mock('../utils/format', () => ({ formatCurrency: (n: number) => `$${n.toFixed(2)}` }));
 
@@ -55,8 +48,23 @@ const CASES: [locale: string, typed: string, expectedTip: number][] = [
   ['en', '-12.50', 0],
 ];
 
-function typeTip(locale: string, typed: string): { tips: number[]; shown: string } {
-  currentLanguage = locale;
+/**
+ * Switches the real i18next instance. The POS ships en, fr and ar, so de, es
+ * and it resolve to the English fallback and their rows read as English does.
+ */
+async function setLocale(locale: string): Promise<void> {
+  if (locale === 'en' || locale === 'fr' || locale === 'ar') {
+    await switchLanguage(locale);
+  } else {
+    await i18n.changeLanguage(locale);
+  }
+}
+
+async function typeTip(
+  locale: string,
+  typed: string
+): Promise<{ tips: number[]; shown: string }> {
+  await setLocale(locale);
   const tips: number[] = [];
   render(<TipSelector subtotal={100} onTipChange={(tip) => tips.push(tip)} />);
   const input = screen.getByPlaceholderText('0.00') as HTMLInputElement;
@@ -72,25 +80,25 @@ function effectiveTip(tips: number[]): number {
 describe('TipSelector custom tip', () => {
   afterEach(cleanup);
 
-  it.each(CASES)('reads %s "%s" as a tip of %d', (locale, typed, expectedTip) => {
-    expect(effectiveTip(typeTip(locale, typed).tips)).toBe(expectedTip);
+  it.each(CASES)('reads %s "%s" as a tip of %d', async (locale, typed, expectedTip) => {
+    expect(effectiveTip((await typeTip(locale, typed)).tips)).toBe(expectedTip);
   });
 
-  it('does not under-charge a French tip by a factor of a hundred', () => {
+  it('does not under-charge a French tip by a factor of a hundred', async () => {
     // parseFloat('12,50') is 12, and that is what reached the order before.
     expect(Number.parseFloat('12,50')).toBe(12);
-    const tip = effectiveTip(typeTip('fr', '12,50').tips);
+    const tip = effectiveTip((await typeTip('fr', '12,50')).tips);
     expect(tip).toBe(12.5);
     expect(tip).not.toBe(12);
   });
 
-  it('does not over-charge by stripping the separator out instead', () => {
+  it('does not over-charge by stripping the separator out instead', async () => {
     // digitsOnly('12,50') is '1250': the mirror image of the same mistake.
     expect('12,50'.replace(/\D/g, '')).toBe('1250');
-    expect(effectiveTip(typeTip('fr', '12,50').tips)).not.toBe(1250);
+    expect(effectiveTip((await typeTip('fr', '12,50')).tips)).not.toBe(1250);
   });
 
-  it('never turns text that is not an amount into money', () => {
+  it('never turns text that is not an amount into money', async () => {
     // Rejected outright by the number sanitiser, so the field empties and no
     // tip is emitted; either way the tip is zero and never a wrong amount.
     for (const [locale, typed] of [
@@ -99,16 +107,16 @@ describe('TipSelector custom tip', () => {
       ['fr', 'free'],
     ] as [string, string][]) {
       cleanup();
-      expect(effectiveTip(typeTip(locale, typed).tips)).toBe(0);
+      expect(effectiveTip((await typeTip(locale, typed)).tips)).toBe(0);
     }
   });
 
-  it('leaves the operator looking at what they typed', () => {
-    expect(typeTip('fr', '12,50').shown).toBe('12,50');
+  it('leaves the operator looking at what they typed', async () => {
+    expect((await typeTip('fr', '12,50')).shown).toBe('12,50');
   });
 
-  it('keeps a decimal separator usable while it is being typed', () => {
-    currentLanguage = 'fr';
+  it('keeps a decimal separator usable while it is being typed', async () => {
+    await switchLanguage('fr');
     const tips: number[] = [];
     render(<TipSelector subtotal={100} onTipChange={(tip) => tips.push(tip)} />);
     const input = screen.getByPlaceholderText('0.00') as HTMLInputElement;
@@ -124,7 +132,6 @@ describe('TipSelector custom tip', () => {
   });
 
   it('still applies a preset percentage of the subtotal', () => {
-    currentLanguage = 'en';
     const tips: number[] = [];
     render(<TipSelector subtotal={100} onTipChange={(tip) => tips.push(tip)} />);
 

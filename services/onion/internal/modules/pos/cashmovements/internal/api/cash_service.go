@@ -13,12 +13,20 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/tenant"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
 )
 
 type CashAPI struct {
 	Service *application.Service
+	// Operator checks the PIN employee token a Register entry carries, and
+	// Access loads that employee's permissions. Without them an entry with a
+	// token is refused and one without names the device account.
+	Operator *posoperator.Signer
+	Access   EmployeeAccess
+	// Roster confirms the token's POS roster row is still active.
+	Roster RosterReader
 }
 
 func NewCashAPI(service *application.Service) *CashAPI {
@@ -69,25 +77,29 @@ func (a *CashAPI) ListSafeBalances(ctx context.Context, req *poscashv1.ListSafeB
 	return &poscashv1.ListSafeBalancesResponse{Balances: payloads}, nil
 }
 
-// entryTypePermission is the permission each Register entry type needs. It
-// matches the legacy endpoints: a paid in has always needed approval rights.
-var entryTypePermission = map[string]string{
-	domain.TypeDrop:    "pos:cash:drop",
-	domain.TypeCashOut: "pos:cash:pickup",
-	domain.TypeCashIn:  "pos:cash:approve",
+// registerEntryTypes are the entry types the Register records.
+var registerEntryTypes = map[string]bool{
+	domain.TypeDrop:    true,
+	domain.TypeCashOut: true,
+	domain.TypeCashIn:  true,
 }
+
+// registerPermission lets its holder record any Register entry type. Any
+// cashier records and a manager reviews afterwards, so a paid in no longer
+// needs approval rights at the till. The legacy drop, pickup and approve
+// endpoints keep their own permissions until the Register replaces them.
+const registerPermission = "pos:register:use"
 
 func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
 	entryType := strings.TrimSpace(req.GetType())
-	permission, known := entryTypePermission[entryType]
-	if !known {
+	if !registerEntryTypes[entryType] {
 		return nil, onekiterrors.New(http.StatusBadRequest, "Unknown register entry type")
 	}
-	user, err := requireCashPermission(ctx, permission)
-	if err != nil {
-		return nil, err
+	device := authPkg.DeviceCtx(ctx).User
+	if device == nil {
+		return nil, onekiterrors.PermissionDenied()
 	}
-	businessID, businessErr := tenant.ResolveBusinessID(ctx, user.BusinessID, user.UserID)
+	businessID, businessErr := tenant.ResolveBusinessID(ctx, device.BusinessID, device.UserID)
 	if businessErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
@@ -103,9 +115,15 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		}
 		occurredAt = &parsed
 	}
+	actor, actorErr := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), occurredAt)
+	if actorErr != nil {
+		return nil, actorErr
+	}
 	clientEntryID := strings.TrimSpace(req.GetClientEntryId())
 
-	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason())
+	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), actor.EmployeeID, amount, req.GetReason())
+	input.RecordedByUserID = actor.RecorderID
+	input.PosUserID = actor.PosUserID
 	input.Type = entryType
 	input.ClientEntryID = &clientEntryID
 	input.Currency = req.GetCurrency()

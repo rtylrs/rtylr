@@ -27,7 +27,9 @@ interface IssueGiftCardParams {
   issue: (partial: Omit<GiftCard, 'id' | 'issuedAt' | 'active'>) => GiftCard;
 }
 
-type IssueGiftCardResult = { ok: true; card: GiftCard } | { ok: false; error: string };
+type IssueGiftCardResult =
+  | { ok: true; card: GiftCard }
+  | { ok: false; error: string; errorKey?: string };
 
 function normalizeExpiryDate(input?: string): string {
   const trimmed = (input ?? '').trim();
@@ -57,15 +59,29 @@ export async function issueGiftCard({
 }: IssueGiftCardParams): Promise<IssueGiftCardResult> {
   try {
     const code = codeInput.trim();
-    if (!code) return { ok: false, error: 'Code and amount required' };
+    if (!code) {
+      return {
+        ok: false,
+        error: 'Code and amount required',
+        errorKey: 'giftCards.errors.codeAndAmountRequired',
+      };
+    }
     const amount = Number(amountInput);
     if (!Number.isFinite(amount) || amount <= 0) {
-      return { ok: false, error: 'Gift card amount must be greater than zero' };
+      return {
+        ok: false,
+        error: 'Gift card amount must be greater than zero',
+        errorKey: 'giftCards.errors.issueAmountInvalid',
+      };
     }
     const resolvedOrderId = (paidOrderId ?? '1').trim();
     const numericOrderId = Number(resolvedOrderId);
     if (!Number.isInteger(numericOrderId) || numericOrderId <= 0) {
-      return { ok: false, error: 'Select a paid order before issuing a gift card' };
+      return {
+        ok: false,
+        error: 'Select a paid order before issuing a gift card',
+        errorKey: 'giftCards.errors.selectPaidOrder',
+      };
     }
 
     const resolvedName = (customerName ?? '').trim() || 'Walk-in';
@@ -87,9 +103,9 @@ export async function issueGiftCard({
     });
     return { ok: true, card };
   } catch (error) {
-    return {
-      ok: false,
-      error: extractApiError(error, 'Gift card issuance failed'),
-    };
+    const message = extractApiError(error, '');
+    return message
+      ? { ok: false, error: message }
+      : { ok: false, error: 'Gift card issuance failed', errorKey: 'giftCards.errors.issueFailed' };
   }
 }

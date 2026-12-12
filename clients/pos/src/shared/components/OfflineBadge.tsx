@@ -1,11 +1,13 @@
 import React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslation } from 'react-i18next';
 import { db } from '../services/db';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../stores/sessionCloseQueueStore';
 import { useCashMovementQueueStore } from '../stores/cashMovementQueueStore';
 
 const OfflineBadge: React.FC = () => {
+  const { t } = useTranslation();
   const online = useOfflineQueueStore((s) => s.online);
   const orderQueueSize = useOfflineQueueStore((s) => s.queue.length);
   const sessionCloseQueueSize = useSessionCloseQueueStore((s) => s.queue.length);
@@ -28,7 +30,9 @@ const OfflineBadge: React.FC = () => {
       }`}
     >
       <span className={`w-2 h-2 rounded-full ${online ? 'bg-amber-400' : 'bg-red-400'}`} />
-      {online ? `${queueSize} pending sync` : 'Offline'}
+      {online
+        ? t('shared.offlineBadge.pendingSync', { total: queueSize })
+        : t('shared.offlineBadge.offline')}
     </div>
   );
 };

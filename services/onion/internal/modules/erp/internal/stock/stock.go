@@ -182,7 +182,9 @@ func WarehouseLocationID(ctx context.Context, tx DBTX, businessID, warehouseID i
 		return 0, fmt.Errorf("stock_core: read warehouse business: %w", err)
 	}
 	if whBusiness != businessID {
-		return 0, fmt.Errorf("stock_core: warehouse %d belongs to business %d, not %d (refusing to attribute stock)", warehouseID, whBusiness, businessID)
+		// Another business's warehouse reads as not found, so a caller can
+		// answer 404 without revealing that the id exists elsewhere.
+		return 0, fmt.Errorf("%w: %d belongs to another business", ErrWarehouseNotFound, warehouseID)
 	}
 
 	id, err := q.GetWarehouseLocationID(ctx, stocksqlc.GetWarehouseLocationIDParams{

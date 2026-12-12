@@ -23,7 +23,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
     <div className="bg-white text-black w-[320px] mx-auto p-4 font-mono text-xs shadow-lg print:shadow-none">
       <div className="text-center mb-2">
         <div className="font-bold text-sm">{businessName ?? 'Receipt'}</div>
-        <div className="text-[10px]">{formatDate(receipt.printedAt)}</div>
+        <div className="text-[10px]">{formatDate(receipt.printedAt, 'en')}</div>
         <div className="mt-1 text-2xl font-bold leading-tight">Order #{numbers.short}</div>
         {numbers.full !== numbers.short && <div className="text-[10px]">{numbers.full}</div>}
       </div>

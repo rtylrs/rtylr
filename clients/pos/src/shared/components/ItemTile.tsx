@@ -1,5 +1,6 @@
 import React from "react";
 import { cdnImageUrl } from "@voxire/config";
+import { useTranslation } from "react-i18next";
 import type { MenuItem } from "@voxire/voxie/pos/menu_item/v1/types";
 import { formatCurrency } from "../utils/format";
 
@@ -18,6 +19,7 @@ const ItemTile = React.memo<ItemTileProps>(function ItemTile({
   size = "md",
   disabled,
 }) {
+  const { t } = useTranslation();
   const stock = item.stock;
   const isOutOfStock =
     item.trackInventory === true &&
@@ -44,7 +46,7 @@ const ItemTile = React.memo<ItemTileProps>(function ItemTile({
     <button
       onClick={() => !unavailable && onClick(item)}
       disabled={unavailable}
-      className={`text-left ${padding} rounded-xl bg-pos-card border border-pos-border hover:border-white/25 transition active:scale-[0.97] flex flex-col justify-between ${
+      className={`text-start ${padding} rounded-xl bg-pos-card border border-pos-border hover:border-white/25 transition active:scale-[0.97] flex flex-col justify-between ${
         unavailable ? "opacity-50 cursor-not-allowed" : ""
       }`}
     >
@@ -74,13 +76,13 @@ const ItemTile = React.memo<ItemTileProps>(function ItemTile({
         </p>
         {showStock && (
           <p className="mt-1 text-[10px] font-semibold text-pos-muted">
-            {stockLabel} in stock
+            {t("shared.itemTile.inStock", { stock: stockLabel })}
           </p>
         )}
       </div>
       {unavailable && (
         <span className="text-[10px] text-destructive font-semibold mt-1">
-          Out of stock
+          {t("shared.itemTile.outOfStock")}
         </span>
       )}
     </button>

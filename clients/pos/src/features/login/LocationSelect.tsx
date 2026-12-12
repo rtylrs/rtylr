@@ -4,6 +4,7 @@ import { createOneKitClient } from '@voxire/api';
 import { AccessServiceClient } from '@voxire/voxie/pos/access/v1/client';
 import { LocationServiceClient } from '@voxire/voxie/pos/location/v1/client';
 import { TerminalServiceClient } from '@voxire/voxie/pos/terminal/v1/client';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useUserStore } from '../../shared/stores/userStore';
 import { RtylrWordmark } from '../../shared/components/RtylrWordmark';
@@ -29,6 +30,7 @@ interface Props {
 type Step = 'location' | 'create' | 'terminal';
 
 const LocationSelect: React.FC<Props> = ({ onComplete }) => {
+  const { t } = useTranslation();
   // Location creation is available to business owners and admins. The server
   // remains authoritative for the corresponding permission.
   const effectiveAccess = useUserStore((s) => s.effectiveAccess);
@@ -44,8 +46,8 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
   const [newLocationName, setNewLocationName] = useState('');
   const [newLocationAddress, setNewLocationAddress] = useState('');
   const [newLocationPhone, setNewLocationPhone] = useState('');
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [terminalError, setTerminalError] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState(false);
+  const [terminalError, setTerminalError] = useState(false);
 
   // Load both assigned (staff) and owned (business owner) locations.
   // Owners typically have no member-location assignments, so the assigned
@@ -66,14 +68,14 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
 
       if (lists.length === 0) {
         setLocations([]);
-        setLocationError('Unable to load locations. Check your connection and try again.');
+        setLocationError(true);
         setLoading(false);
         return;
       }
 
       const merged = mergeLocationOptions(...lists);
       setLocations(merged);
-      setLocationError(null);
+      setLocationError(false);
 
       if (merged.length === 1) {
         await handleLocationSelect(merged[0]);
@@ -90,17 +92,17 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
     setSelectedLocation(loc);
     setStep('terminal');
     setLoading(true);
-    setTerminalError(null);
+    setTerminalError(false);
     try {
       const data = await terminalClient.listTerminals({});
       const filtered = filterTerminalsForLocation(data.terminals ?? [], loc.locationId);
       setTerminals(filtered);
       if (filtered.length === 0) {
-        setNewTerminalName((prev) => prev || 'Register 1');
+        setNewTerminalName((prev) => prev || t('login.location.defaultTerminalName'));
       }
     } catch {
       setTerminals([]);
-      setTerminalError('Unable to load terminals. You can retry or register a new terminal.');
+      setTerminalError(true);
     }
     setLoading(false);
   };
@@ -125,7 +127,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
       setLocations((prev) => mergeLocationOptions(prev, [loc]));
       await handleLocationSelect(loc);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to create location');
+      toast.error(error instanceof Error ? error.message : t('login.location.createLocationError'));
     } finally {
       setCreatingLocation(false);
     }
@@ -147,7 +149,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
       });
       onComplete(selectedLocation.locationId, createdTerminalId(data.terminalId ?? ''));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to register terminal');
+      toast.error(error instanceof Error ? error.message : t('login.location.createTerminalError'));
     } finally {
       setCreatingTerminal(false);
     }
@@ -157,12 +159,12 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
 
   const subtitle =
     step === 'location'
-      ? 'Select your location'
+      ? t('login.location.selectLocation')
       : step === 'create'
         ? isFirstLocation
-          ? "Welcome! Let's set up your first location"
-          : 'Add a new location'
-        : `Select terminal at ${selectedLocation?.name}`;
+          ? t('login.location.welcomeFirst')
+          : t('login.location.addNewLocation')
+        : t('login.location.selectTerminal', { name: selectedLocation?.name ?? '' });
 
   if (loading) {
     return (
@@ -186,15 +188,15 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
             {locationError && (
               <div className="text-center py-12">
                 <MapPin className="w-10 h-10 mx-auto text-pos-muted mb-3" />
-                <p className="text-sm text-destructive">{locationError}</p>
+                <p className="text-sm text-destructive">{t('login.location.loadLocationsError')}</p>
               </div>
             )}
             {!locationError && locations.length === 0 && !canCreateLocation && (
               <div className="text-center py-12">
                 <MapPin className="w-10 h-10 mx-auto text-pos-muted mb-3" />
-                <p className="text-sm text-pos-text font-medium">No locations assigned yet</p>
+                <p className="text-sm text-pos-text font-medium">{t('login.location.noLocations')}</p>
                 <p className="text-xs text-pos-muted mt-1">
-                  Ask your business owner to assign you to a location.
+                  {t('login.location.noLocationsHint')}
                 </p>
               </div>
             )}
@@ -202,7 +204,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
               <button
                 key={loc.locationId}
                 onClick={() => handleLocationSelect(loc)}
-                className="w-full flex items-center gap-4 p-5 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-left"
+                className="w-full flex items-center gap-4 p-5 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-start"
               >
                 <div className="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center shrink-0">
                   <MapPin className="w-5 h-5 text-blue-500" />
@@ -221,7 +223,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 className="w-full flex items-center justify-center gap-2 p-4 rounded-xl border border-dashed border-pos-border text-pos-muted hover:text-pos-text hover:border-blue-500/50 transition-colors text-sm"
               >
                 <Plus className="w-4 h-4" />
-                Add location
+                {t('login.location.addLocation')}
               </button>
             )}
           </div>
@@ -234,36 +236,35 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 onClick={() => setStep('location')}
                 className="text-xs text-pos-muted hover:text-pos-text transition-colors"
               >
-                &larr; Back to locations
+                <span aria-hidden="true" className="pos-directional-icon inline-block">←</span> {t('login.location.backToLocations')}
               </button>
             )}
 
             <div className="p-5 rounded-xl bg-pos-card border border-pos-border space-y-3">
               {isFirstLocation && (
                 <p className="text-xs text-pos-muted">
-                  Create the location this register runs at. You can add terminals, menu items
-                  and staff right after.
+                  {t('login.location.firstLocationHint')}
                 </p>
               )}
               <input
                 type="text"
                 value={newLocationName}
                 onChange={(e) => setNewLocationName(e.target.value)}
-                placeholder="Location name (e.g. Downtown Cafe)"
+                placeholder={t('login.location.namePlaceholder')}
                 className="w-full h-11 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
               />
               <input
                 type="text"
                 value={newLocationAddress}
                 onChange={(e) => setNewLocationAddress(e.target.value)}
-                placeholder="Address (optional)"
+                placeholder={t('login.location.addressPlaceholder')}
                 className="w-full h-11 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
               />
               <input
                 type="text"
                 value={newLocationPhone}
                 onChange={(e) => setNewLocationPhone(e.target.value)}
-                placeholder="Phone (optional)"
+                placeholder={t('login.location.phonePlaceholder')}
                 className="w-full h-11 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
               />
               <button
@@ -274,14 +275,14 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 {creatingLocation ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  'Create location'
+                  t('login.location.createLocation')
                 )}
               </button>
             </div>
 
             {isFirstLocation && (
               <p className="text-center text-xs text-pos-muted">
-                Staff member? Ask your business owner to assign you to a location instead.
+                {t('login.location.staffHint')}
               </p>
             )}
           </div>
@@ -298,28 +299,30 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 }}
                 className="text-xs text-pos-muted hover:text-pos-text transition-colors"
               >
-                &larr; Back to locations
+                <span aria-hidden="true" className="pos-directional-icon inline-block">←</span> {t('login.location.backToLocations')}
               </button>
             )}
 
             <div className="grid gap-3">
               {terminalError && (
                 <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  {terminalError}
+                  {t('login.location.loadTerminalsError')}
                 </div>
               )}
-              {terminals.map((t) => (
+              {terminals.map((terminal) => (
                 <button
-                  key={t.id}
-                  onClick={() => handleTerminalSelect(t)}
-                  className="w-full flex items-center gap-4 p-5 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-left"
+                  key={terminal.id}
+                  onClick={() => handleTerminalSelect(terminal)}
+                  className="w-full flex items-center gap-4 p-5 rounded-xl bg-pos-card border border-pos-border hover:border-blue-500/50 transition-colors text-start"
                 >
                   <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
                     <Monitor className="w-5 h-5 text-emerald-500" />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-pos-text">{t.name}</p>
-                    <p className="text-xs text-pos-muted capitalize">{t.type} terminal</p>
+                    <p className="text-sm font-semibold text-pos-text">{terminal.name}</p>
+                    <p className="text-xs text-pos-muted capitalize">
+                      {terminal.type === 'pos' ? t('login.location.posTerminal') : terminal.type}
+                    </p>
                   </div>
                 </button>
               ))}
@@ -329,7 +332,9 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 <div className="flex items-center gap-3 mb-3">
                   <Plus className="w-4 h-4 text-pos-muted" />
                   <p className="text-sm font-medium text-pos-text">
-                    {terminals.length === 0 ? 'Register this terminal' : 'Register new terminal'}
+                    {terminals.length === 0
+                      ? t('login.location.registerThisTerminal')
+                      : t('login.location.registerNewTerminal')}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -337,7 +342,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                     type="text"
                     value={newTerminalName}
                     onChange={(e) => setNewTerminalName(e.target.value)}
-                    placeholder="Terminal name (e.g. Register 1)"
+                    placeholder={t('login.location.terminalNamePlaceholder')}
                     className="flex-1 h-10 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
                   />
                   <button
@@ -345,7 +350,7 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                     disabled={!newTerminalName.trim() || creatingTerminal}
                     className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-500 text-white disabled:opacity-50"
                   >
-                    {creatingTerminal ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add'}
+                    {creatingTerminal ? <Loader2 className="w-4 h-4 animate-spin" /> : t('login.location.add')}
                   </button>
                 </div>
               </div>

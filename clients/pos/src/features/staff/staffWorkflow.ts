@@ -1,5 +1,6 @@
 import type { POSUser, UpdatePOSUserRequest } from '@voxire/voxie/pos/user/v1/types';
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, isNewPin } from '../login/pinPolicy';
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 // Pure helpers for the staff-management screen.
 
@@ -75,7 +76,11 @@ export function buildStaffUpdate(
   // rather than after a round trip. A 4-digit PIN cannot be set any more, but
   // one that already exists still verifies: this only ever rejects a new PIN.
   if (pin && !isNewPin(pin)) {
-    throw new Error(`PIN must be between ${PIN_MIN_LENGTH} and ${PIN_MAX_LENGTH} digits.`);
+    // The key's copy takes {{min}} and {{max}}; the screen passes them.
+    throw new TranslatableError(
+      `PIN must be between ${PIN_MIN_LENGTH} and ${PIN_MAX_LENGTH} digits.`,
+      'staff.errors.pinLength'
+    );
   }
   return {
     id: String(user.id),

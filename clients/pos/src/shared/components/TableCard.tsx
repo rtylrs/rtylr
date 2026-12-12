@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '../utils/format';
 
 export type TableStatus = 'available' | 'seated' | 'ordered' | 'paying' | 'dirty';
@@ -31,20 +32,23 @@ const TableCard = React.memo<TableCardProps>(function TableCard({
   server,
   onClick,
 }) {
+  const { t } = useTranslation();
   return (
     <button
       onClick={onClick}
-      className={`text-left p-4 rounded-xl border-2 ${STATUS_COLORS[status]} hover:scale-[1.02] transition active:scale-[0.98] min-h-[7rem]`}
+      className={`text-start p-4 rounded-xl border-2 ${STATUS_COLORS[status]} hover:scale-[1.02] transition active:scale-[0.98] min-h-[7rem]`}
     >
       <div className="flex items-start justify-between">
         <span className="text-xl font-bold text-pos-text">#{number}</span>
-        <span className="text-[10px] uppercase tracking-wider font-semibold">{status}</span>
+        <span className="text-[10px] uppercase tracking-wider font-semibold">
+          {t(`shared.tableCard.status.${status}`)}
+        </span>
       </div>
       <div className="mt-2 text-xs text-pos-muted space-y-0.5">
         <div>
-          {guests ?? 0}/{seats} guests
+          {t('shared.tableCard.guests', { guests: guests ?? 0, seats })}
         </div>
-        {server && <div>Server: {server}</div>}
+        {server && <div>{t('shared.tableCard.server', { name: server })}</div>}
         {total != null && total > 0 && (
           <div className="text-pos-text font-semibold">{formatCurrency(total)}</div>
         )}

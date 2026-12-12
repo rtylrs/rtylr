@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, ShoppingBag } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import ScreenLayout from "../../layouts/ScreenLayout";
 import EmptyState from "../../shared/components/EmptyState";
@@ -7,9 +8,13 @@ import Skeleton from "../../shared/components/Skeleton";
 import { useCombos } from "./useCombos";
 import { useCartStore } from "../../shared/stores/cartStore";
 import { formatCurrency } from "../../shared/utils/format";
-import { buildComboCartProduct } from "../../shared/utils/cart/cartProduct";
+import {
+  buildComboCartProduct,
+  COMBO_CART_ERROR,
+} from "../../shared/utils/cart/cartProduct";
 
 const CombosScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { combos, loading, error } = useCombos();
   const addItem = useCartStore((s) => s.addItem);
 
@@ -20,30 +25,34 @@ const CombosScreen: React.FC = () => {
       // variant slot to keep a combo distinct from a menu item with the same ID.
       addItem({ ...product, variantName: "combo" });
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to add combo",
-      );
+      if (error instanceof Error && error.message === COMBO_CART_ERROR) {
+        toast.error(t("combos.invalidCombo"));
+      } else {
+        toast.error(
+          error instanceof Error ? error.message : t("combos.addFailed"),
+        );
+      }
       return;
     }
-    toast.success(`Added combo: ${combo.name}`);
+    toast.success(t("combos.added", { name: combo.name }));
   };
 
   return (
-    <ScreenLayout title="Combos" subtitle="Bundle builder">
+    <ScreenLayout title={t("combos.title")} subtitle={t("combos.subtitle")}>
       <div className="p-5">
         {loading ? (
           <Skeleton rows={6} />
         ) : error ? (
           <EmptyState
             icon={AlertTriangle}
-            title="Failed to load"
+            title={t("combos.loadFailed")}
             message={error}
           />
         ) : combos.length === 0 ? (
           <EmptyState
             icon={ShoppingBag}
-            title="No combos yet"
-            message="Create combos to bundle items."
+            title={t("combos.empty")}
+            message={t("combos.emptyHint")}
           />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -76,7 +85,7 @@ const CombosScreen: React.FC = () => {
                   onClick={() => addCombo(c)}
                   className="mt-auto h-11 rounded-lg bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 transition"
                 >
-                  Add to Order
+                  {t("combos.addToOrder")}
                 </button>
               </div>
             ))}

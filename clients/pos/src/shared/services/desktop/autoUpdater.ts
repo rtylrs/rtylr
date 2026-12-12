@@ -2,6 +2,7 @@ import { check, type DownloadEvent } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { toast } from 'sonner';
 import { isTauri } from '../../utils/platform';
+import i18n from '../api/i18next';
 
 const INITIAL_CHECK_DELAY_MS = 2_500;
 // Terminals stay open for weeks - a single per-process check would never
@@ -34,7 +35,7 @@ const installAvailableUpdate = async (): Promise<void> => {
     let downloaded = 0;
     let contentLength: number | undefined;
 
-    toastId = toast.loading(`Installing rtylr POS ${update.version}...`);
+    toastId = toast.loading(i18n.t('updater.installing', { version: update.version }));
 
     await update.downloadAndInstall((event: DownloadEvent) => {
       if (event.event === 'Started') {
@@ -50,19 +51,22 @@ const installAvailableUpdate = async (): Promise<void> => {
       const pct = Math.min(99, Math.round((downloaded / contentLength) * 100));
       if (pct - lastReportedPct < PROGRESS_TOAST_STEP_PCT) return;
       lastReportedPct = pct;
-      toast.loading(`Installing rtylr POS ${update.version}... ${pct}%`, { id: toastId });
+      toast.loading(
+        i18n.t('updater.installingProgress', { version: update.version, percent: pct }),
+        { id: toastId }
+      );
     });
 
-    toast.success('Update installed. Restarting POS...', { id: toastId });
+    toast.success(i18n.t('updater.installed'), { id: toastId });
     await relaunch();
   } catch (error) {
     console.warn('[desktop-updater] update check failed', error);
     if (toastId) {
-      toast.error('Unable to install POS update', { id: toastId });
+      toast.error(i18n.t('updater.installFailed'), { id: toastId });
     } else {
       // A failed check previously vanished silently; surface it so a
       // terminal stuck on an old version is diagnosable.
-      toast.error('Update check failed - will retry in 4 hours');
+      toast.error(i18n.t('updater.checkFailed'));
     }
   }
 };

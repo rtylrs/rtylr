@@ -54,30 +54,17 @@ func TestPhotoNeedsAConfiguredCDN(t *testing.T) {
 	}
 }
 
-func TestEncodeStoresOnlyTheKindsFields(t *testing.T) {
-	stored, err := EncodeAvatar(Avatar{Kind: "initials", Color: color(4), URL: "https://x", Emoji: "😀"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stored != `{"kind":"initials","color":4}` {
-		t.Fatalf("stored %s", stored)
-	}
-}
-
-func TestDecodeFallsBackToTheDefault(t *testing.T) {
-	if DecodeAvatar("", cdn) != nil {
-		t.Fatal("empty decoded to an avatar")
-	}
-	if DecodeAvatar("{not json", cdn) != nil {
-		t.Fatal("corrupt JSON decoded to an avatar")
+func TestReadableAvatarFallsBackToTheDefault(t *testing.T) {
+	if ReadableAvatar(nil, cdn) != nil {
+		t.Fatal("nothing stored read as an avatar")
 	}
 	// A style that was retired since it was saved reads as the default rather
 	// than an avatar the client cannot draw.
-	if DecodeAvatar(`{"kind":"illustrated","style":"retired","seed":"a"}`, cdn) != nil {
-		t.Fatal("a retired style decoded to an avatar")
+	if ReadableAvatar(&Avatar{Kind: "illustrated", Style: "retired", Seed: "a"}, cdn) != nil {
+		t.Fatal("a retired style read as an avatar")
 	}
-	got := DecodeAvatar(`{"kind":"emoji","emoji":"🗿","color":2}`, cdn)
-	if got == nil || got.Emoji != "🗿" || got.Color == nil || *got.Color != 2 {
-		t.Fatalf("decoded %+v", got)
+	got := ReadableAvatar(&Avatar{Kind: "emoji", Emoji: "🗿", Color: color(2), URL: "https://x"}, cdn)
+	if got == nil || got.Emoji != "🗿" || got.Color == nil || *got.Color != 2 || got.URL != "" {
+		t.Fatalf("read %+v; want the emoji avatar with only its own fields", got)
 	}
 }

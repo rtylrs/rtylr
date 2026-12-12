@@ -84,6 +84,18 @@ func registerCtx(tenant registerTenant, permissions ...string) context.Context {
 	})
 }
 
+// alsoScopedTo widens every permission in ctx to one more location, so a test
+// reaches the repository's own location guard instead of stopping at the
+// handler's scope check.
+func alsoScopedTo(ctx context.Context, locationID int64) context.Context {
+	user, _ := auth.GetAuthUser(ctx)
+	app := &user.EffectiveAccess.Apps[0]
+	for permission, scopes := range app.PermissionScopes {
+		app.PermissionScopes[permission] = append(scopes, authorization.Scope{Type: "pos_location", ID: fmt.Sprintf("%d", locationID)})
+	}
+	return ctx
+}
+
 func entryRequest(tenant registerTenant, clientEntryID, entryType string, amount float64) *poscashv1.CreateRegisterEntryRequest {
 	branch, session := tenant.branchID, tenant.sessionID
 	return &poscashv1.CreateRegisterEntryRequest{
@@ -109,8 +121,8 @@ func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testin
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	b := seedRegisterTenant(t, db, 991212, "USD")
-	ctxA := registerCtx(a, "pos:cash:drop")
-	ctxB := registerCtx(b, "pos:cash:drop")
+	ctxA := registerCtx(a, "pos:register:use")
+	ctxB := registerCtx(b, "pos:register:use")
 	clientEntryID := fmt.Sprintf("entry-%d", time.Now().UnixNano())
 
 	first, err := cashAPI.CreateRegisterEntry(ctxA, entryRequest(a, clientEntryID, "drop", 40.25))
@@ -158,32 +170,41 @@ func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testin
 	if _, err := cashAPI.CreateRegisterEntry(ctxA, foreignSession); cashStatus(err) != http.StatusNotFound {
 		t.Fatalf("foreign session: got %v", err)
 	}
+	// Even with its permission scoped to that id, the repository refuses a
+	// location of another business.
 	foreignBranch := entryRequest(a, clientEntryID+"-l", "drop", 1)
 	foreignBranch.BranchId = &b.branchID
-	if _, err := cashAPI.CreateRegisterEntry(ctxA, foreignBranch); cashStatus(err) != http.StatusNotFound {
+	if _, err := cashAPI.CreateRegisterEntry(alsoScopedTo(ctxA, b.branchID), foreignBranch); cashStatus(err) != http.StatusNotFound {
 		t.Fatalf("foreign location: got %v", err)
 	}
 }
 
-func TestCreateRegisterEntry_PermissionPerType(t *testing.T) {
+// Use the Register records every entry type: a cashier holding only the POS
+// can record a paid in with no approval rights, and the manager reviews later.
+// The old per-type permissions on their own no longer open the Register.
+func TestCreateRegisterEntry_UseTheRegisterRecordsEveryType(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	stamp := time.Now().UnixNano()
 
-	cashier := registerCtx(a, "pos:cash:drop", "pos:cash:pickup")
-	if _, err := cashAPI.CreateRegisterEntry(cashier, entryRequest(a, fmt.Sprintf("out-%d", stamp), "cash_out", 5)); err != nil {
-		t.Fatalf("cash_out with pos:cash:pickup: %v", err)
+	cashier := registerCtx(a, "pos:register:use")
+	for _, entryType := range []string{"drop", "cash_out", "cash_in"} {
+		if _, err := cashAPI.CreateRegisterEntry(cashier, entryRequest(a, fmt.Sprintf("%s-%d", entryType, stamp), entryType, 5)); err != nil {
+			t.Fatalf("%s with Use the Register: %v", entryType, err)
+		}
 	}
-	if _, err := cashAPI.CreateRegisterEntry(cashier, entryRequest(a, fmt.Sprintf("in-%d", stamp), "cash_in", 5)); cashStatus(err) != http.StatusForbidden {
-		t.Fatalf("cash_in without pos:cash:approve: got %v", err)
+
+	legacy := registerCtx(a, "pos:cash:view", "pos:cash:drop", "pos:cash:pickup", "pos:cash:approve")
+	if _, err := cashAPI.CreateRegisterEntry(legacy, entryRequest(a, fmt.Sprintf("legacy-%d", stamp), "drop", 5)); cashStatus(err) != http.StatusForbidden {
+		t.Fatalf("drop with only the legacy cash permissions: got %v", err)
 	}
-	if _, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:cash:view"), entryRequest(a, fmt.Sprintf("drop-%d", stamp), "drop", 5)); cashStatus(err) != http.StatusForbidden {
+	if _, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:cash:view"), entryRequest(a, fmt.Sprintf("view-%d", stamp), "drop", 5)); cashStatus(err) != http.StatusForbidden {
 		t.Fatalf("drop with view only: got %v", err)
 	}
-	for _, legacy := range []string{"pickup", "adjustment", "transfer"} {
-		if _, err := cashAPI.CreateRegisterEntry(cashier, entryRequest(a, fmt.Sprintf("%s-%d", legacy, stamp), legacy, 5)); cashStatus(err) != http.StatusBadRequest {
-			t.Fatalf("type %q: got %v", legacy, err)
+	for _, retired := range []string{"pickup", "adjustment", "transfer"} {
+		if _, err := cashAPI.CreateRegisterEntry(cashier, entryRequest(a, fmt.Sprintf("%s-%d", retired, stamp), retired, 5)); cashStatus(err) != http.StatusBadRequest {
+			t.Fatalf("type %q: got %v", retired, err)
 		}
 	}
 }
@@ -192,7 +213,7 @@ func TestCreateRegisterEntry_RefusesOtherCurrencyAndThirdDecimal(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
-	ctxA := registerCtx(a, "pos:cash:drop")
+	ctxA := registerCtx(a, "pos:register:use")
 	stamp := time.Now().UnixNano()
 
 	euro := entryRequest(a, fmt.Sprintf("eur-%d", stamp), "drop", 5)
@@ -210,7 +231,7 @@ func TestCreateRegisterEntry_LocationInOtherCurrencyKeepsRateUnknown(t *testing.
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, 991213, "LBP")
-	resp, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:cash:drop"), entryRequest(a, fmt.Sprintf("lbp-%d", time.Now().UnixNano()), "drop", 500000))
+	resp, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, fmt.Sprintf("lbp-%d", time.Now().UnixNano()), "drop", 500000))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

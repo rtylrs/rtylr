@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Printer } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
@@ -10,18 +11,18 @@ import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
 import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
+import { formatClockTime } from '../../shared/utils/format';
 import CounterTicketQr from '../rennili/CounterTicketQr';
 import { useCounterTicket } from '../rennili/useCounterTicket';
 
 const Receipt: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const receipt = useReceiptsStore((s) => s.receipts[0]);
   const printer = useSettingsStore((s) => s.printer);
   const business = useSettingsStore((s) => s.business);
   const receiptFooter = useSettingsStore((s) => s.receiptFooter);
-  const [placedAt] = useState(() =>
-    new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-  );
+  const [placedAt] = useState(() => new Date());
   const [printing, setPrinting] = useState(false);
   const renniliUrl = useCounterTicket(receipt?.counterTicketOrderId);
 
@@ -65,9 +66,9 @@ const Receipt: React.FC = () => {
       });
 
       if (result.status === 'failed') {
-        toast.error(`Print failed: ${result.error}`);
+        toast.error(t('receipts.printFailed', { error: result.error }));
       } else {
-        toast.success('Receipt printed');
+        toast.success(t('receipts.printed'));
       }
     } finally {
       setPrinting(false);
@@ -109,11 +110,11 @@ const Receipt: React.FC = () => {
             </div>
 
             <div className="text-center">
-              <h1 className="text-xl font-bold text-pos-text">Order Placed</h1>
+              <h1 className="text-xl font-bold text-pos-text">{t('receipts.orderPlaced')}</h1>
               <p className="mt-2 text-4xl font-bold tabular-nums text-pos-text">#{numbers.short}</p>
               <p className="text-xs text-pos-muted mt-1">
                 {numbers.full !== numbers.short ? `${numbers.full} · ` : ''}
-                {placedAt}
+                {formatClockTime(placedAt, i18n.language)}
               </p>
             </div>
 
@@ -134,7 +135,7 @@ const Receipt: React.FC = () => {
                 ) : (
                   <span className="inline-flex items-center justify-center gap-2">
                     <Printer className="h-4 w-4" aria-hidden="true" />
-                    Print
+                    {t('receipts.print')}
                   </span>
                 )}
               </button>
@@ -144,7 +145,7 @@ const Receipt: React.FC = () => {
                   navigate('/');
                 }}
               >
-                New Order
+                {t('receipts.newOrder')}
               </button>
             </div>
           </div>
