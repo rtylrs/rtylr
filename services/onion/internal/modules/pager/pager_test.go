@@ -525,7 +525,7 @@ func TestPublicRepliesNeverCarryTheTicketID(t *testing.T) {
 		h.want(h.label(h.a.member, id, "42"), http.StatusOK, "")
 
 		followed := h.want(h.publicTicket(token), http.StatusOK, "")
-		allowed("ticket", followed, "label", "label_kind", "code", "status", "venue_name", "venue_logo_url", "ahead", "ready_at", "reminded_at", "acknowledged_at", "expected_ready_at", "review_url", "ringtone", "server_time")
+		allowed("ticket", followed, "label", "label_kind", "code", "status", "venue_name", "venue_logo_url", "ahead", "ready_at", "reminded_at", "acknowledged_at", "expected_ready_at", "review_url", "ringtone", "server_time", "source")
 		if followed.text("venue_name") != "Cedar Café" || followed.text("server_time") != "2026-11-19T12:00:00.000Z" {
 			h.Fatalf("ticket = %v", followed.body)
 		}

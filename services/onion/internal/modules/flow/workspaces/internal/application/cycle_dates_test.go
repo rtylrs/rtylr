@@ -46,17 +46,20 @@ func TestNormalizeCycleDates_RejectsUnparseable(t *testing.T) {
 // An omitted start is defaulted, not rejected, matching v1: a caller supplying
 // only an end date gets today.
 func TestNormalizeCycleDates_DefaultsOmittedStartToToday(t *testing.T) {
-	start, end, err := application.NormalizeCycleDates("", "2026-12-01")
+	// The end must stay after today: a fixed date turned this test red on
+	// the day it passed.
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	wantEnd := today.AddDate(0, 0, 30)
+	start, end, err := application.NormalizeCycleDates("", wantEnd.Format("2006-01-02"))
 	if err != nil {
 		t.Fatalf("omitted start should default, got %v", err)
 	}
 
-	today := time.Now().UTC().Truncate(24 * time.Hour)
 	if !start.Equal(today) {
 		t.Fatalf("start: got %v want %v", start, today)
 	}
-	if end.Year() != 2026 || end.Month() != time.December {
-		t.Fatalf("end should be the supplied date, got %v", end)
+	if !end.Equal(wantEnd) {
+		t.Fatalf("end should be the supplied date, got %v want %v", end, wantEnd)
 	}
 }
 
