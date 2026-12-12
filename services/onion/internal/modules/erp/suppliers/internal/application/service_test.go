@@ -14,6 +14,12 @@ type mockRepo struct {
 	createErr error
 	updateErr error
 	deleteErr error
+
+	existing    *domain.SupplierPick
+	created     []domain.SupplierInput
+	searchQuery string
+	searchLimit int
+	searchSkip  int
 }
 
 func (m *mockRepo) ListSuppliers(_ context.Context, _ int64, _, _ int) ([]domain.Supplier, bool, error) {
@@ -24,7 +30,20 @@ func (m *mockRepo) GetSupplierByID(_ context.Context, _, _ int64) (domain.Suppli
 	return domain.Supplier{}, nil
 }
 
-func (m *mockRepo) CreateSupplier(_ context.Context, _ int64, _ domain.SupplierInput, _ ...audit.Event) (int64, error) {
+func (m *mockRepo) SearchActiveByName(_ context.Context, _ int64, query string, limit, offset int) ([]domain.SupplierPick, bool, error) {
+	m.searchQuery, m.searchLimit, m.searchSkip = query, limit, offset
+	return nil, false, nil
+}
+
+func (m *mockRepo) FindActiveByName(_ context.Context, _ int64, _ string) (domain.SupplierPick, error) {
+	if m.existing != nil {
+		return *m.existing, nil
+	}
+	return domain.SupplierPick{}, domain.ErrSupplierNotFound
+}
+
+func (m *mockRepo) CreateSupplier(_ context.Context, _ int64, input domain.SupplierInput, _ ...audit.Event) (int64, error) {
+	m.created = append(m.created, input)
 	return m.createID, m.createErr
 }
 
