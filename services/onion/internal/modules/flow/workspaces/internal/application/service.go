@@ -326,6 +326,7 @@ func (s *Service) ResolveWorkspaceID(ctx context.Context, userID, businessID int
 }
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	githubStore
 	customFieldStore
 	AddProjectMember(ctx context.Context, input domain.AddProjectMemberInput) error

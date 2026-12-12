@@ -541,6 +541,15 @@ func initializeModules(ctx context.Context) *apiModules {
 	consoleModule := console.NewModule(ctx, dbclient.Pool())
 	consoleModule.SetEmployeeProvisioner(hrCoreModule)
 	consoleModule.SetSeatChangeRecorder(teamModule.Service())
+	consoleModule.SetUserDataErasers(
+		console.NamedUserDataEraser{Name: "pos member locations", Eraser: posMemberLocationsModule},
+		console.NamedUserDataEraser{Name: "pos users", Eraser: posUsersModule},
+		console.NamedUserDataEraser{Name: "flow", Eraser: workspacesModule},
+		console.NamedUserDataEraser{Name: "hr employees", Eraser: hrCoreModule},
+		console.NamedUserDataEraser{Name: "hr staff", Eraser: hrStaffModule},
+		console.NamedUserDataEraser{Name: "notifications", Eraser: notificationsModule},
+		console.NamedUserDataEraser{Name: "caret", Eraser: memoryModule},
+	)
 
 	s1FormsExecutor, s1FormsErr := echo.NewFormMappingToolExecutor(platformConfig.GlobalConfig.FormMappingCheckpointPath)
 	if s1FormsErr != nil {

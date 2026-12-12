@@ -118,11 +118,20 @@ LEGACY_OTHER_MODULE_READS_ALLOWLIST = {
     ("internal/modules/support/tickets/sql/queries/support_tickets.sql", "GetTicketBusiness"),
 }
 
+# Console user deletion erases a deleted account from every business it ever
+# belonged to, including ones it has left, so these writes are scoped by
+# user_id alone on purpose. Only the console's DeleteUser reaches them.
+ACCOUNT_ERASURE_ALLOWLIST = {
+    ("internal/modules/pos/memberlocations/sql/queries/user_erasure.sql", "DeleteMemberLocationsForErasedUser"),
+    ("internal/modules/pos/users/sql/queries/user_erasure.sql", "DeactivatePOSUsersForErasedUser"),
+}
+
 ALL_ALLOWLISTED = (
     POS_NON_TENANT_CONTEXT_ALLOWLIST
     | WORKER_AND_PLATFORM_ALLOWLIST
     | FLOW_MEMBERSHIP_GUARDED_WRITES_ALLOWLIST
     | LEGACY_OTHER_MODULE_READS_ALLOWLIST
+    | ACCOUNT_ERASURE_ALLOWLIST
 )
 
 NAMED_QUERY_RE = re.compile(
