@@ -30,7 +30,7 @@ func TestRegisterEntriesMoveCashBetweenDrawerAndSafe(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
-	ctx := registerCtx(a, "pos:cash:view", "pos:cash:drop", "pos:cash:pickup", "pos:cash:approve")
+	ctx := registerCtx(a, "pos:cash:view", "pos:register:use")
 	id := func(kind string) string { return fmt.Sprintf("%s-%d", kind, time.Now().UnixNano()) }
 
 	drop, err := cashAPI.CreateRegisterEntry(ctx, entryRequest(a, id("drop"), "drop", 60))
@@ -71,8 +71,8 @@ func TestSafeBalancesNeverCrossBusinesses(t *testing.T) {
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	b := seedRegisterTenant(t, db, 991212, "USD")
-	ctxA := registerCtx(a, "pos:cash:view", "pos:cash:drop")
-	ctxB := registerCtx(b, "pos:cash:view", "pos:cash:drop")
+	ctxA := registerCtx(a, "pos:cash:view", "pos:register:use")
+	ctxB := registerCtx(b, "pos:cash:view", "pos:register:use")
 
 	if _, err := cashAPI.CreateRegisterEntry(ctxA, entryRequest(a, fmt.Sprintf("a-%d", time.Now().UnixNano()), "drop", 25)); err != nil {
 		t.Fatalf("drop in A: %v", err)
@@ -103,7 +103,7 @@ func TestDropRefusesAnotherLocationOfTheSameBusiness(t *testing.T) {
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	other := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
-	ctx := registerCtx(a, "pos:cash:drop")
+	ctx := registerCtx(a, "pos:register:use")
 
 	req := entryRequest(a, fmt.Sprintf("x-%d", time.Now().UnixNano()), "drop", 5)
 	req.BranchId = &other.branchID

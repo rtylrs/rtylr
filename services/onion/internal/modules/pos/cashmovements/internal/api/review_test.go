@@ -17,7 +17,7 @@ func TestRegisterEntriesWaitForReviewWithoutAnApprover(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
-	ctx := registerCtx(a, "pos:cash:drop", "pos:cash:pickup", "pos:cash:approve")
+	ctx := registerCtx(a, "pos:register:use")
 
 	for _, entryType := range []string{"drop", "cash_out", "cash_in"} {
 		clientID := fmt.Sprintf("review-%s-%d", entryType, time.Now().UnixNano())
