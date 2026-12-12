@@ -47,6 +47,7 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		OrderID:       orderID,
 		PaymentMethod: domain.PaymentMethod(req.GetPaymentMethod()),
 		AmountPaid:    req.GetAmountPaid(),
+		CashAmount:    req.CashAmount,
 	}); err != nil {
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
@@ -56,6 +57,9 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		}
 		if errors.Is(err, domain.ErrPaymentInsufficient) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Amount paid is less than order total")
+		}
+		if errors.Is(err, domain.ErrCashExceedsTotal) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part is more than the order total")
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to process payment")
 	}
