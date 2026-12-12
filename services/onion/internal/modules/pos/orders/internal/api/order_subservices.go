@@ -61,6 +61,9 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		if errors.Is(err, domain.ErrCashExceedsTotal) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part is more than the order total")
 		}
+		if errors.Is(err, domain.ErrCashContradictsMethod) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part does not match the payment method")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to process payment")
 	}
 
