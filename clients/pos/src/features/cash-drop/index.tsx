@@ -44,6 +44,7 @@ const CashDropScreen: React.FC = () => {
           branchId,
           terminalId,
           employeeId: Number(employee?.id) || null,
+          operatorToken: employee?.operatorToken ?? null,
           activeSessionId: activeSessionId ?? drawerSessionId,
           resolveSessionId: resolveOpenSessionId,
         },

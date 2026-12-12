@@ -21,6 +21,7 @@ import HelpOverlay from './shared/components/HelpOverlay';
 import {
   useKeyboardShortcuts,
   useAutoLogout,
+  usePinSignInExpiry,
   useOnlineStatus,
   useStockAlerts,
 } from './shared/hooks';
@@ -52,6 +53,7 @@ const getTokenFromCookie = (): string | null => getCookie('token');
 const AppInner = (): React.JSX.Element => {
   useKeyboardShortcuts();
   useAutoLogout();
+  usePinSignInExpiry();
   useOnlineStatus();
   useOfflineQueueAutoSync();
   useTerminalHeartbeat(true);
