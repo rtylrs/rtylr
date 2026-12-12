@@ -4,6 +4,7 @@ import type { MenuTableAction } from '@voxire/voxie/hub/menu/v1/types';
 import { TableServiceClient } from '@voxire/voxie/pos/table/v1/client';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Armchair, Bell, Check, CheckCheck, RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -16,16 +17,18 @@ import { mapRemoteTables, type TableRow } from './tablesWorkflow';
 const tableClient = createOneKitClient(TableServiceClient, 'pos');
 const menuClient = createOneKitClient(MenuServiceClient, 'pos');
 
-const ACTION_LABELS: Record<string, string> = {
-  call_waiter: 'Call Staff',
-  request_bill: 'Request Bill',
-  split_bill: 'Split Bill',
+const ACTION_LABEL_KEYS: Record<string, string> = {
+  call_waiter: 'tables.actions.callWaiter',
+  request_bill: 'tables.actions.requestBill',
+  split_bill: 'tables.actions.splitBill',
 };
 
 const TablesScreen: React.FC = () => {
+  const { t } = useTranslation();
   const [tables, setTables] = useState<TableRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // The API message when there is one; the translated fallback is picked at render.
+  const [error, setError] = useState<{ message?: string } | null>(null);
   const [tableActions, setTableActions] = useState<MenuTableAction[]>([]);
   const [updatingActionId, setUpdatingActionId] = useState<string | null>(null);
   const locationId = useTerminalContextStore((s) => s.locationId);
@@ -50,7 +53,7 @@ const TablesScreen: React.FC = () => {
         setTables(mapRemoteTables(res.tables ?? []));
       } catch (e) {
         const err = e as { response?: { data?: { message?: string } }; message?: string };
-        setError(err?.response?.data?.message ?? 'Failed to load tables');
+        setError({ message: err?.response?.data?.message });
       } finally {
         setLoading(false);
       }
@@ -75,14 +78,16 @@ const TablesScreen: React.FC = () => {
             ? prev.filter((a) => a.id !== id)
             : prev.map((a) => (a.id === id ? { ...a, status } : a))
         );
-        toast.success(status === 'resolved' ? 'Table request resolved' : 'Table request acknowledged');
+        toast.success(
+          t(status === 'resolved' ? 'tables.requestResolved' : 'tables.requestAcknowledged'),
+        );
       } catch {
-        toast.error('Failed to update table request');
+        toast.error(t('tables.requestUpdateFailed'));
       } finally {
         setUpdatingActionId(null);
       }
     },
-    []
+    [t]
   );
 
   const openTable = useCallback(
@@ -92,7 +97,7 @@ const TablesScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title="Tables"
+      title={t('shared.quickAccess.links.tables')}
       actions={
         <button
           type="button"
@@ -100,7 +105,7 @@ const TablesScreen: React.FC = () => {
           className="h-9 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold hover:bg-white/20 inline-flex items-center gap-1.5"
         >
           <RefreshCw size={14} />
-          Refresh Requests
+          {t('tables.refreshRequests')}
         </button>
       }
     >
@@ -108,13 +113,13 @@ const TablesScreen: React.FC = () => {
         {/* Live Table Service Queue (Call Staff / Request Bill / Split Bill) */}
         {tableActions.length > 0 && (
           <section
-            aria-label="Table service requests"
+            aria-label={t('tables.queueLabel')}
             className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
                 <Bell size={16} />
-                <span>Table Service Queue ({tableActions.length})</span>
+                <span>{t('tables.queueTitle', { total: tableActions.length })}</span>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -128,11 +133,13 @@ const TablesScreen: React.FC = () => {
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-pos-text truncate">
-                        {act.tableLabel || `Table ${act.tableId ?? ''}`}
+                        {act.tableLabel || t('pos.order.tableLabel', { number: act.tableId ?? '' })}
                       </p>
                       <p className="text-xs text-amber-200/90">
-                        {ACTION_LABELS[act.actionType ?? ''] ?? act.actionType}
-                        {act.status === 'acknowledged' ? ' · On the way' : ''}
+                        {ACTION_LABEL_KEYS[act.actionType ?? '']
+                          ? t(ACTION_LABEL_KEYS[act.actionType ?? ''])
+                          : act.actionType}
+                        {act.status === 'acknowledged' ? ` · ${t('tables.onTheWay')}` : ''}
                       </p>
                       {act.note && (
                         <p className="text-xs text-white/60 truncate mt-0.5">{act.note}</p>
@@ -147,7 +154,7 @@ const TablesScreen: React.FC = () => {
                           className="h-8 px-2.5 rounded-md bg-white/15 hover:bg-white/25 text-xs font-medium text-pos-text inline-flex items-center gap-1 disabled:opacity-50"
                         >
                           <Check size={13} />
-                          Ack
+                          {t('tables.acknowledge')}
                         </button>
                       )}
                       {actionId && (
@@ -158,7 +165,7 @@ const TablesScreen: React.FC = () => {
                           className="h-8 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white inline-flex items-center gap-1 disabled:opacity-50"
                         >
                           <CheckCheck size={13} />
-                          Done
+                          {t('tables.resolve')}
                         </button>
                       )}
                     </div>
@@ -172,9 +179,13 @@ const TablesScreen: React.FC = () => {
         {loading ? (
           <Skeleton rows={6} />
         ) : error ? (
-          <EmptyState icon={AlertTriangle} title="Failed to load" message={error} />
+          <EmptyState
+            icon={AlertTriangle}
+            title={t('tables.loadFailedTitle')}
+            message={error.message ?? t('tables.loadFailed')}
+          />
         ) : tables.length === 0 ? (
-          <EmptyState icon={Armchair} title="No tables configured" />
+          <EmptyState icon={Armchair} title={t('tables.empty')} />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
             {tables.map((t) => (
