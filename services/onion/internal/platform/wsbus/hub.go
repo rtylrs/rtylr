@@ -94,8 +94,12 @@ type Hub struct {
 	publish     chan Event
 	subscribe   chan subscription
 	unsubscribe chan subscription
-	register    chan *client
-	unregister  chan *client
+	// register is unbuffered on purpose: ServeWS starts reading a client's
+	// frames only after Run has taken its registration. Run picks at random
+	// among ready channels, so a buffered register could leave a client's
+	// first subscribe to be handled before the client is known, and dropped.
+	register   chan *client
+	unregister chan *client
 }
 
 type subscription struct {
@@ -127,7 +131,7 @@ func New(auth AuthorizeFn) *Hub {
 		publish:     make(chan Event, 256),
 		subscribe:   make(chan subscription, 64),
 		unsubscribe: make(chan subscription, 64),
-		register:    make(chan *client, 16),
+		register:    make(chan *client),
 		unregister:  make(chan *client, 16),
 	}
 }
