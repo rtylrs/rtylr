@@ -126,10 +126,11 @@ func SettingsDefaultLocationID(ctx context.Context, tx DBTX, businessID int64) (
 }
 
 // POSBranchLocationID maps a branch the caller already confirmed belongs to
-// businessID; it does that read before opening its ERP transaction.
+// businessID; it does that read before opening its ERP transaction. Branch 0
+// means no branch, so that stock goes where SettingsDefaultLocationID puts it.
 func POSBranchLocationID(ctx context.Context, tx DBTX, businessID, posLocationID int64) (int64, error) {
 	if posLocationID == 0 {
-		return DefaultLocationID(ctx, tx, businessID)
+		return SettingsDefaultLocationID(ctx, tx, businessID)
 	}
 	q := queries(tx)
 	id, err := q.GetPOSBranchLocationID(ctx, stocksqlc.GetPOSBranchLocationIDParams{
