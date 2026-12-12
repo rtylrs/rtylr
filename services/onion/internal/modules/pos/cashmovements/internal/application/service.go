@@ -30,7 +30,7 @@ func invalidatePosCashMovementsScope(ctx context.Context, businessID int64) {
 }
 
 func (s *Service) ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error) {
-	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v3", sessionID))
+	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v4", sessionID))
 	return cacher.Of[[]domain.CashMovement]().GetOrComputeSingle(ctx, key,
 		func(ctx context.Context) ([]domain.CashMovement, error) {
 			return s.repo.ListBySession(ctx, businessID, sessionID)
@@ -83,6 +83,7 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 func (s *Service) create(ctx context.Context, input domain.CreateCashMovementInput, kind string) (int64, error) {
 	input.Type = kind
 	input.ClientEntryID = nil
+	input.Source = ""
 	input.ReviewStatus = domain.ReviewNone
 	entry, _, err := s.CreateEntry(ctx, input)
 	if err != nil {
@@ -106,9 +107,15 @@ func (s *Service) CashAdjust(ctx context.Context, input domain.CreateCashMovemen
 	return s.create(ctx, input, domain.TypeCashIn)
 }
 
+// SafeBalances returns the cash in a location's safe per currency.
+func (s *Service) SafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error) {
+	return s.repo.ListSafeBalances(ctx, businessID, locationID)
+}
+
 type repository interface {
 	Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error)
 	Get(ctx context.Context, businessID, id int64) (domain.CashMovement, error)
 	GetByClientEntryID(ctx context.Context, businessID int64, clientEntryID string) (domain.CashMovement, error)
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)
+	ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error)
 }
