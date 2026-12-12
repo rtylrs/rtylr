@@ -1,11 +1,13 @@
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
 import Receiving from './Receiving';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
   products: [] as Array<{ id: string; name: string; sku?: string }>,
+  warehouses: [] as Array<{ id: string; name: string; isActive?: boolean }>,
+  settings: undefined as { defaultWarehouseId: number } | undefined,
   usePurchaseOrders: vi.fn(),
   usePurchaseOrder: vi.fn(),
   updateStatus: vi.fn(),
@@ -44,6 +46,14 @@ vi.mock('../suppliers/useSuppliers', () => ({
 
 vi.mock('../products/useProducts', () => ({
   useAllProducts: () => ({ data: mocks.products }),
+}));
+
+vi.mock('../warehouses/useWarehouses', () => ({
+  useWarehouses: () => ({ data: mocks.warehouses }),
+}));
+
+vi.mock('../../shared/hooks/queries/useErpSettings', () => ({
+  useErpSettings: () => ({ data: mocks.settings }),
 }));
 
 vi.mock('sonner', () => ({
@@ -254,5 +264,84 @@ describe('Receiving a later delivery', () => {
       handlers.onError({ body: JSON.stringify({ message: 'invalid received quantity: item 1' }) })
     );
     expect(mocks.toastError).toHaveBeenCalledWith('invalid received quantity: item 1');
+  });
+});
+
+describe('Receiving into a warehouse', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.products = [];
+    showOpenOrder();
+    mocks.usePurchaseOrder.mockReturnValue({
+      data: { id: 'po1', items: [{ id: 'i1', productId: 'p1', quantityOrdered: 2 }] },
+      isLoading: false,
+      isError: false,
+    });
+  });
+
+  afterEach(() => {
+    mocks.warehouses = [];
+    mocks.settings = undefined;
+  });
+
+  const openReceipt = (): void => {
+    render(<Receiving />);
+    fireEvent.click(screen.getByRole('button', { name: /PO-po1/ }));
+  };
+  const sentWarehouse = (): unknown => mocks.updateStatus.mock.calls[0]?.[0]?.body?.warehouseId;
+
+  it('starts on the ERP Settings default warehouse and sends it', () => {
+    mocks.warehouses = [
+      { id: '1', name: 'Main' },
+      { id: '2', name: 'Back store' },
+    ];
+    mocks.settings = { defaultWarehouseId: 2 };
+    openReceipt();
+
+    expect(screen.getByLabelText('Receive into')).toHaveValue('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    expect(sentWarehouse()).toBe('2');
+  });
+
+  it('sends the warehouse the receiver picks instead of the default', () => {
+    mocks.warehouses = [
+      { id: '1', name: 'Main' },
+      { id: '2', name: 'Back store' },
+    ];
+    mocks.settings = { defaultWarehouseId: 2 };
+    openReceipt();
+
+    fireEvent.change(screen.getByLabelText('Receive into'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    expect(sentWarehouse()).toBe('1');
+  });
+
+  it('makes the receiver choose when several warehouses have no usable default', () => {
+    mocks.warehouses = [
+      { id: '1', name: 'Main' },
+      { id: '2', name: 'Back store' },
+      { id: '3', name: 'Closed', isActive: false },
+    ];
+    mocks.settings = { defaultWarehouseId: 3 };
+    openReceipt();
+
+    expect(screen.queryByRole('option', { name: 'Closed' })).not.toBeInTheDocument();
+    expect(screen.getByText('Choose the warehouse this delivery goes into')).toBeInTheDocument();
+    const markReceived = screen.getByRole('button', { name: 'Mark Received' });
+    expect(markReceived).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Receive into'), { target: { value: '2' } });
+    expect(markReceived).toBeEnabled();
+    fireEvent.click(markReceived);
+    expect(sentWarehouse()).toBe('2');
+  });
+
+  it('shows no picker and sends no warehouse for a business without warehouses', () => {
+    openReceipt();
+
+    expect(screen.queryByLabelText('Receive into')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    expect(mocks.updateStatus).toHaveBeenCalledTimes(1);
+    expect(sentWarehouse()).toBeUndefined();
   });
 });
