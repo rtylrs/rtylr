@@ -147,7 +147,8 @@ function literalKeys(source: ts.SourceFile): string[] {
       keys.push(node.arguments[0].text);
     }
     // Keys carried to the screen instead of passed to t() directly:
-    // new TranslatableError("English", "key") and { errorKey: "key" }.
+    // new TranslatableError("English", "key"), { errorKey: "key" },
+    // { labelKey: "key" }, and every value of a const LABEL_KEYS = {...} map.
     if (
       ts.isNewExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -159,10 +160,23 @@ function literalKeys(source: ts.SourceFile): string[] {
     if (
       ts.isPropertyAssignment(node) &&
       ts.isIdentifier(node.name) &&
-      node.name.text === "errorKey" &&
+      /^[a-z]+Key$/.test(node.name.text) &&
       isLiteral(node.initializer)
     ) {
       keys.push(node.initializer.text);
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text.endsWith("_KEYS") &&
+      node.initializer &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      for (const property of node.initializer.properties) {
+        if (ts.isPropertyAssignment(property) && isLiteral(property.initializer)) {
+          keys.push(property.initializer.text);
+        }
+      }
     }
   });
   return keys;
