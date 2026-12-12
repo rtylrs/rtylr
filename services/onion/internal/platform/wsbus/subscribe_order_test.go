@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -245,5 +246,50 @@ func TestSubscribeThenUnsubscribeApplyInOrder(t *testing.T) {
 
 		_ = conn.CloseNow()
 		cancel()
+	}
+}
+
+// A subscribe beyond maxTopicsPerClient must be refused, and the client must
+// be told: the ack leaves the topic out and an error frame names it.
+func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h := New(nil)
+	go h.Run(ctx)
+	conn := dialHub(t, ctx, h)
+
+	subscribe := func(topics []string) {
+		t.Helper()
+		frame, err := json.Marshal(clientMessage{Op: "subscribe", Topics: topics})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
+			t.Fatalf("subscribe: %v", err)
+		}
+	}
+
+	for batch := 0; batch < maxTopicsPerClient/maxTopicsPerSubscribeOp; batch++ {
+		topics := make([]string, 0, maxTopicsPerSubscribeOp)
+		for i := 0; i < maxTopicsPerSubscribeOp; i++ {
+			topics = append(topics, "task:"+strconv.Itoa(batch*maxTopicsPerSubscribeOp+i))
+		}
+		subscribe(topics)
+		if ack := readUntilOp(t, ctx, conn, "subscribed"); len(ack.Topics) != maxTopicsPerSubscribeOp {
+			t.Fatalf("batch %d acked %d topics, want %d", batch, len(ack.Topics), maxTopicsPerSubscribeOp)
+		}
+	}
+
+	const over = "task:over-the-limit"
+	subscribe([]string{over})
+	if ack := readUntilOp(t, ctx, conn, "subscribed"); len(ack.Topics) != 0 {
+		t.Fatalf("ack = %v, want %s left out", ack.Topics, over)
+	}
+	refused := readUntilOp(t, ctx, conn, "error")
+	if len(refused.Topics) != 1 || refused.Topics[0] != over || refused.Error == "" {
+		t.Fatalf("error frame = %+v, want a reason and topics [%s]", refused, over)
+	}
+	if hasSubscriber(h, over) {
+		t.Fatalf("the hub subscribed the client to %s beyond the limit", over)
 	}
 }
