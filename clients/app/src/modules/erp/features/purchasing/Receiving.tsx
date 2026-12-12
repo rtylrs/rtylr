@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useWarehouses } from '../warehouses/useWarehouses';
 import { useErpSettings } from '../../shared/hooks/queries/useErpSettings';
-import { initialReceivingWarehouse } from './receivingWarehouse';
+import { initialWarehouseChoice } from '../../shared/lib/initialWarehouse';
 
 const ACCENT = 'var(--erp-accent)';
 
@@ -64,7 +64,7 @@ const Receiving: React.FC = () => {
   const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
   const warehouseId =
     chosenWarehouseId ??
-    initialReceivingWarehouse(
+    initialWarehouseChoice(
       warehouses.map((w) => w.id ?? ''),
       erpSettings?.defaultWarehouseId
     );
