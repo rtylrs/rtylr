@@ -67,6 +67,7 @@ type serverMessage struct {
 // event (#765). Revocation therefore takes effect within defaultAuthTTL.
 const (
 	defaultAuthTTL          = 45 * time.Second
+	defaultRegisterTimeout  = 5 * time.Second
 	maxTopicsPerSubscribeOp = 64
 	maxTopicsPerClient      = 256
 	maxConnectionsPerUser   = 8
@@ -82,6 +83,9 @@ type authCacheEntry struct {
 type Hub struct {
 	auth    AuthorizeFn
 	authTTL time.Duration
+	// registerTimeout bounds how long ServeWS waits for Run to take a new
+	// client before refusing the connection.
+	registerTimeout time.Duration
 
 	authMu    sync.RWMutex
 	authCache map[string]authCacheEntry
@@ -94,8 +98,12 @@ type Hub struct {
 	publish     chan Event
 	subscribe   chan subscription
 	unsubscribe chan subscription
-	register    chan *client
-	unregister  chan *client
+	// register is unbuffered on purpose: ServeWS starts reading a client's
+	// frames only after Run has taken its registration. Run picks at random
+	// among ready channels, so a buffered register could leave a client's
+	// first subscribe to be handled before the client is known, and dropped.
+	register   chan *client
+	unregister chan *client
 }
 
 type subscription struct {
@@ -118,17 +126,18 @@ type client struct {
 // New returns a hub with the given per-topic authorizer.
 func New(auth AuthorizeFn) *Hub {
 	return &Hub{
-		auth:        auth,
-		authTTL:     defaultAuthTTL,
-		authCache:   make(map[string]authCacheEntry),
-		topics:      make(map[string]map[*client]struct{}),
-		clients:     make(map[*client]struct{}),
-		userCap:     make(map[int64]int),
-		publish:     make(chan Event, 256),
-		subscribe:   make(chan subscription, 64),
-		unsubscribe: make(chan subscription, 64),
-		register:    make(chan *client, 16),
-		unregister:  make(chan *client, 16),
+		auth:            auth,
+		authTTL:         defaultAuthTTL,
+		registerTimeout: defaultRegisterTimeout,
+		authCache:       make(map[string]authCacheEntry),
+		topics:          make(map[string]map[*client]struct{}),
+		clients:         make(map[*client]struct{}),
+		userCap:         make(map[int64]int),
+		publish:         make(chan Event, 256),
+		subscribe:       make(chan subscription, 64),
+		unsubscribe:     make(chan subscription, 64),
+		register:        make(chan *client),
+		unregister:      make(chan *client, 16),
 	}
 }
 
