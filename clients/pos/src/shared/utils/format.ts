@@ -27,17 +27,33 @@ export function formatPercent(pct: number, digits = 0): string {
   return `${(pct * 100).toFixed(digits)}%`;
 }
 
-export function formatDate(iso: string): string {
+/**
+ * A locale for `language` that keeps the Latin digits POS uses for every
+ * amount, or plain English when Intl does not know the language.
+ */
+function dateLocale(language: string): string {
+  const locale = `${language}-u-nu-latn`;
   try {
-    return new Date(iso).toLocaleString();
+    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : 'en-US';
+  } catch {
+    return 'en-US';
+  }
+}
+
+export function formatDate(iso: string, language: string): string {
+  try {
+    return new Date(iso).toLocaleString(dateLocale(language));
   } catch {
     return iso;
   }
 }
 
-export function formatTime(iso: string): string {
+export function formatTime(iso: string, language: string): string {
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleTimeString(dateLocale(language), {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return iso;
   }
@@ -48,17 +64,12 @@ export function formatTime(iso: string): string {
  * for every amount. An unknown language falls back to English.
  */
 export function formatClockTime(date: Date, language: string): string {
-  const options: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
-  try {
-    return date.toLocaleTimeString(`${language}-u-nu-latn`, options);
-  } catch {
-    return date.toLocaleTimeString('en-US', options);
-  }
+  return date.toLocaleTimeString(dateLocale(language), { hour: '2-digit', minute: '2-digit' });
 }
 
-export function formatShortDate(iso: string): string {
+export function formatShortDate(iso: string, language: string): string {
   try {
-    return new Date(iso).toLocaleDateString();
+    return new Date(iso).toLocaleDateString(dateLocale(language));
   } catch {
     return iso;
   }
