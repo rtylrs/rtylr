@@ -101,7 +101,7 @@ func TestPOSRegisterEntriesLeaveUseTheRegisterToTheHandler(t *testing.T) {
 	for _, request := range []struct {
 		method, path, permission string
 	}{
-		{http.MethodPost, "/pos/cash/v1/entries", "pos:cash:view"},
+		{http.MethodPost, "/pos/cash/v1/entries", "pos:orders:view"},
 		{http.MethodGet, "/pos/cash/v1/entries", "pos:cash:view"},
 		{http.MethodPost, "/pos/cash/v1/drop", "pos:cash:drop"},
 		{http.MethodPost, "/pos/cash/v1/pickup", "pos:cash:pickup"},
