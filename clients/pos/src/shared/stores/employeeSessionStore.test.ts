@@ -8,7 +8,7 @@ vi.mock('@voxire/api', () => ({
   createOneKitClient: () => userClient,
 }));
 
-import { useEmployeeSessionStore } from './employeeSessionStore';
+import { pinSignInRemainingMs, useEmployeeSessionStore } from './employeeSessionStore';
 
 const { getState, setState } = useEmployeeSessionStore;
 
@@ -61,7 +61,62 @@ describe('employeeSessionStore', () => {
         canApplyDiscount: true,
         maxDiscountPct: 100,
       },
+      operatorToken: null,
+      operatorTokenExpiresAt: null,
     });
+  });
+
+  it('keeps the PIN employee token the server signed', async () => {
+    vi.mocked(userClient.verifyPOSUserPIN).mockResolvedValueOnce(
+      verifyResponse({
+        operatorToken: 'signed.employee.token',
+        operatorTokenExpiresAt: '2026-12-12T20:00:00Z',
+      }) as never
+    );
+
+    await getState().authenticatePin(3, 42, '1234');
+
+    expect(getState().employee?.operatorToken).toBe('signed.employee.token');
+    expect(getState().employee?.operatorTokenExpiresAt).toBe('2026-12-12T20:00:00Z');
+  });
+
+  it('drops the token when the employee signs out', async () => {
+    vi.mocked(userClient.verifyPOSUserPIN).mockResolvedValueOnce(
+      verifyResponse({ operatorToken: 'signed.employee.token' }) as never
+    );
+    await getState().authenticatePin(3, 42, '1234');
+
+    getState().endSession();
+
+    expect(getState().employee).toBeNull();
+  });
+});
+
+describe('pinSignInRemainingMs', () => {
+  const now = Date.parse('2026-12-12T08:00:00Z');
+  const employee = (operatorTokenExpiresAt?: string | null) => ({
+    id: '42',
+    posUserId: '7',
+    locationId: 3,
+    name: 'Alice',
+    role: 'cashier',
+    capabilities: { canVoid: false, canRefund: false, canOpenDrawer: false, canApplyDiscount: false, maxDiscountPct: 0 },
+    operatorTokenExpiresAt,
+  });
+
+  it('counts down to the expiry the server gave', () => {
+    expect(pinSignInRemainingMs(employee('2026-12-12T20:00:00Z'), now)).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it('is zero once expired, or when the expiry cannot be read', () => {
+    expect(pinSignInRemainingMs(employee('2026-12-12T07:00:00Z'), now)).toBe(0);
+    expect(pinSignInRemainingMs(employee('not a date'), now)).toBe(0);
+  });
+
+  it('never expires a sign-in that carries no token', () => {
+    expect(pinSignInRemainingMs(employee(null), now)).toBeNull();
+    expect(pinSignInRemainingMs(employee(undefined), now)).toBeNull();
+    expect(pinSignInRemainingMs(null, now)).toBeNull();
   });
 
   it('defaults missing capability flags to false/0', async () => {
