@@ -72,11 +72,13 @@ describe('split-tender checkout: $33 cash + $22 card', () => {
       chargeOrder,
     });
 
-    // cash ($33) dominates card ($22); tenders already cover the tip-inclusive total
+    // cash ($33) dominates card ($22); tenders already cover the tip-inclusive
+    // total. Only the $33 cash goes into the drawer, not the whole $55.
     expect(chargeOrder).toHaveBeenCalledWith({
       orderId: '99',
       paymentMethod: 'cash',
       amountPaid: 55,
+      cashAmount: 33,
       idempotencyKey: expect.any(String),
     });
   });

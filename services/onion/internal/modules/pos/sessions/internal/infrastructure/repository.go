@@ -246,9 +246,14 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 
 	// Refunded orders stay in: the cash came in, and its refund is taken off
 	// below. Leaving them out would take a full refund off twice.
+	//
+	// cash_amount is the cash part of the payment, so a split tender adds only
+	// its cash share. An order paid before that column existed has none, and
+	// falls back to its one payment method: all of its total if cash, else none.
 	err = r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(total), 0) FROM pos_orders
-		WHERE business_id = ? AND session_id = ? AND payment_method = 'cash'
+		SELECT COALESCE(SUM(COALESCE(cash_amount, CASE WHEN payment_method = 'cash' THEN total ELSE 0 END)), 0)
+		FROM pos_orders
+		WHERE business_id = ? AND session_id = ?
 		  AND payment_status IN ('paid', 'refunded')`, businessID, sessionID).Scan(&cash.CashSales)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash sales", logger.Error(err))

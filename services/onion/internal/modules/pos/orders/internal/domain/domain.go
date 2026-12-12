@@ -336,6 +336,8 @@ type PaymentInput struct {
 	OrderID       int64
 	PaymentMethod PaymentMethod
 	AmountPaid    float64
+	// CashAmount is the cash share of a split tender; nil for one method.
+	CashAmount *float64
 }
 
 // ─── Refund ──────────────────────────────────────────────────────────────────

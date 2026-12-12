@@ -239,6 +239,10 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 		return err
 	}
 	changeDue := change.Change
+	drawerCash, err := domain.DrawerCash(total, input.PaymentMethod, input.CashAmount)
+	if err != nil {
+		return err
+	}
 
 	now := time.Now().UTC()
 
@@ -246,6 +250,7 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 		PaymentMethod: nullPaymentMethod(input.PaymentMethod),
 		AmountPaid:    sql.NullString{String: sqlutil.FloatToDecimal(input.AmountPaid), Valid: true},
 		ChangeDue:     sql.NullString{String: sqlutil.FloatToDecimal(changeDue), Valid: true},
+		CashAmount:    sql.NullString{String: sqlutil.FloatToDecimal(drawerCash), Valid: true},
 		PaidAt:        sql.NullTime{Time: now, Valid: true},
 		BusinessID:    businessID,
 		ID:            orderID,
