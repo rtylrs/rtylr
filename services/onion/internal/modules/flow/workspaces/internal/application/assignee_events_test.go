@@ -139,10 +139,9 @@ func (c *wsClient) pump(ctx context.Context) {
 // subscribe joins the client's own topic and blocks until the subscription is
 // provably live.
 //
-// The ack is not enough on its own: the hub writes it straight to the client's
-// send buffer while the registration is still queued on its run loop, so an
-// event published right after an ack can race ahead of the subscription. A
-// sentinel that comes back proves the registration landed.
+// The hub acks a subscribe only once it has applied it, but the ack is best
+// effort: it is dropped if the client's send buffer is full. A sentinel that
+// comes back proves the subscription is live without relying on the ack.
 func (c *wsClient) subscribe(ctx context.Context) {
 	c.t.Helper()
 
