@@ -19,18 +19,24 @@ import (
 
 const mysqlErrDuplicateEntry = 1062
 
+// BaseCurrencyReader returns a business's base currency. Organization owns
+// it; an unknown or inactive business returns sql.ErrNoRows.
+type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
+
 type Repository struct {
-	queries *sqlc.Queries
-	pool    *sql.DB
-	refs    *references.Reader
+	queries      *sqlc.Queries
+	pool         *sql.DB
+	refs         *references.Reader
+	baseCurrency BaseCurrencyReader
 }
 
-func NewRepository(db *sql.DB) *Repository {
+func NewRepository(db *sql.DB, baseCurrency BaseCurrencyReader) *Repository {
 	pool := db
 	return &Repository{
-		queries: sqlc.New(pool),
-		pool:    pool,
-		refs:    references.NewReader(pool),
+		queries:      sqlc.New(pool),
+		pool:         pool,
+		refs:         references.NewReader(pool),
+		baseCurrency: baseCurrency,
 	}
 }
 
@@ -76,7 +82,17 @@ func (r *Repository) GetByClientEntryID(ctx context.Context, businessID int64, c
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	currencies, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: input.BusinessID, ID: input.BranchID})
+	locationCurrency, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: input.BusinessID, ID: input.BranchID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, domain.ErrLocationNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if r.baseCurrency == nil {
+		return 0, errors.New("cash movements: base currency reader not configured")
+	}
+	baseCurrency, err := r.baseCurrency(ctx, input.BusinessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, domain.ErrLocationNotFound
 	}
@@ -92,18 +108,22 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 			return 0, domain.ErrTerminalNotFound
 		}
 	}
+	// The session must be open, the caller's, and at this location: the
+	// location decides which safe a drop goes to.
 	var sessionOK int
 	if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM pos_sessions
-		WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open')`, input.SessionID, input.BusinessID, input.EmployeeID).Scan(&sessionOK); err != nil {
+		WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'
+		  AND (location_id IS NULL OR location_id = ?))`,
+		input.SessionID, input.BusinessID, input.EmployeeID, input.BranchID).Scan(&sessionOK); err != nil {
 		return 0, err
 	}
 	if sessionOK != 1 {
 		return 0, domain.ErrSessionNotFound
 	}
 
-	locationCurrency := strings.ToUpper(strings.TrimSpace(currencies.LocationCurrency))
-	baseCurrency := strings.ToUpper(strings.TrimSpace(currencies.BusinessCurrency))
+	locationCurrency = strings.ToUpper(strings.TrimSpace(locationCurrency))
+	baseCurrency = strings.ToUpper(strings.TrimSpace(baseCurrency))
 	if baseCurrency == "" {
 		baseCurrency = "USD"
 	}
@@ -119,6 +139,11 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 	if locationCurrency == baseCurrency {
 		rate = sql.NullString{String: "1", Valid: true}
 		baseAmount = sql.NullString{String: input.Amount.String(), Valid: true}
+	}
+
+	from, to, err := domain.ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", domain.ErrInvalidEntry, err)
 	}
 
 	var clientEntryID sql.NullString
@@ -145,6 +170,10 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		BaseAmount:       baseAmount,
 		BaseCurrency:     baseCurrency,
 		PaymentMethod:    input.PaymentMethod,
+		FromPlace:        from.Kind,
+		FromPlaceID:      nullInt64Ptr(from.ID),
+		ToPlace:          to.Kind,
+		ToPlaceID:        nullInt64Ptr(to.ID),
 		ReferenceNumber:  nullStringPtr(input.ReferenceNumber),
 		ReceiptName:      nullStringPtr(input.ReceiptName),
 		Description:      nullStringPtr(input.Description),
@@ -162,6 +191,32 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		return 0, err
 	}
 	return result.LastInsertId()
+}
+
+// ListSafeBalances returns the cash in one location's safe per currency. A
+// location outside the business reads as not found.
+func (r *Repository) ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error) {
+	ok, err := r.refs.LocationExists(ctx, businessID, locationID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, domain.ErrLocationNotFound
+	}
+	rows, err := r.queries.ListSafeBalances(ctx, sqlc.ListSafeBalancesParams{BusinessID: businessID, LocationID: sql.NullInt64{Int64: locationID, Valid: true}})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to list safe balances", logger.Error(err))
+		return nil, err
+	}
+	balances := make([]domain.PlaceBalance, 0, len(rows))
+	for _, row := range rows {
+		amount, err := money.FromString(row.Balance)
+		if err != nil {
+			return nil, fmt.Errorf("safe balance %s: %w", row.Currency, err)
+		}
+		balances = append(balances, domain.PlaceBalance{Currency: row.Currency, Amount: amount})
+	}
+	return balances, nil
 }
 
 func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
@@ -184,6 +239,8 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		Currency:         row.Currency,
 		BaseCurrency:     row.BaseCurrency,
 		PaymentMethod:    row.PaymentMethod,
+		From:             domain.Place{Kind: row.FromPlace, ID: int64Ptr(row.FromPlaceID)},
+		To:               domain.Place{Kind: row.ToPlace, ID: int64Ptr(row.ToPlaceID)},
 		ReferenceNumber:  stringPtr(row.ReferenceNumber),
 		ReceiptName:      stringPtr(row.ReceiptName),
 		Description:      stringPtr(row.Description),

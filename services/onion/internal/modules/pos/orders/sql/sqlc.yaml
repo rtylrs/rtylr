@@ -38,6 +38,7 @@ sql:
       - "../../sql/schema/pos/v3_paddle_schema.sql"
       - "../../sql/schema/pos/zz_pos_manager_pins_hash.sql"
       - "../../sql/schema/pos/zz_pos_register_entries.sql"
+      - "../../sql/schema/pos/zz_pos_register_places.sql"
       - "migration_20261004_order_sequences.sql"
     gen:
       go:

@@ -47,23 +47,6 @@
     "ReviewBy": "2027-03-31"
   },
   {
-    "ID": "pos-register-business-currency",
-    "Rule": "foreign-table-access",
-    "Details": [
-      "pos reading businesses owned by organization"
-    ],
-    "Axiom": "Explicit module ownership; a module reads another module's data through its contract",
-    "Owner": "POS maintainers",
-    "Files": [
-      "internal"
-    ],
-    "Reason": "POS Register entries (#1809) fall back to the business's default currency when a location has none: GetLocationCurrency in pos/cashmovements and the zz_pos_register_entries.sql backfill join businesses directly.",
-    "Alternatives": "Read the reporting currency through the organization business module, the way daysummary already reads the reporting timezone. Frozen here on 2026-12-12 so the Go suite can run in CI; the change is backlog item B14.",
-    "Containment": "Only the currency column of businesses, read by POS for Register entries. Any other POS access to organization tables fails this test.",
-    "ExitPlan": "Pass the business currency into POS through the organization module (B14), then delete this exception.",
-    "ReviewBy": "2027-03-31"
-  },
-  {
     "ID": "domain-json-shapes",
     "Rule": "transport-tag",
     "Details": [

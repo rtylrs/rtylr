@@ -13,6 +13,11 @@ interface CashService {
   @route("/movements")
   listCashMovements(...ListCashMovementsRequest): ListCashMovementsResponse;
 
+  /** Lists the cash in a location's safe per currency. */
+  @get
+  @route("/safe-balances")
+  listSafeBalances(...ListSafeBalancesRequest): ListSafeBalancesResponse;
+
   /** Records a Register entry. Retrying with the same client_entry_id never records it twice. */
   @post
   @route("/entries")

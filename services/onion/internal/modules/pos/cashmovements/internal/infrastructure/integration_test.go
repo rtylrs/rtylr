@@ -19,7 +19,7 @@ const (
 
 func TestListCashMovementsBySession_NoError(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	_, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -30,7 +30,7 @@ func TestListCashMovementsBySession_NoError(t *testing.T) {
 
 func TestListCashMovementsBySession_UnknownSessionReturnsEmpty(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, 0)
@@ -44,7 +44,7 @@ func TestListCashMovementsBySession_UnknownSessionReturnsEmpty(t *testing.T) {
 
 func TestListCashMovementsBySession_EachHasNonZeroID(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -60,7 +60,7 @@ func TestListCashMovementsBySession_EachHasNonZeroID(t *testing.T) {
 
 func TestListCashMovementsBySession_EachSessionIDMatches(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -76,7 +76,7 @@ func TestListCashMovementsBySession_EachSessionIDMatches(t *testing.T) {
 
 func TestListCashMovementsBySession_EachBusinessIDMatches(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -92,7 +92,7 @@ func TestListCashMovementsBySession_EachBusinessIDMatches(t *testing.T) {
 
 func TestCreateCashMovement_InsertsRow(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	before, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -132,7 +132,7 @@ func TestCreateCashMovement_InsertsRow(t *testing.T) {
 
 func TestCreateCashMovement_TypePersisted(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	wantType := "cash_out"
@@ -169,7 +169,7 @@ func TestCreateCashMovement_TypePersisted(t *testing.T) {
 
 func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	wantAmount := money.Amount(12345)
@@ -206,7 +206,7 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 
 func TestListCashMovementsBySession_TwiceReturnsSameCount(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	first, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -224,7 +224,7 @@ func TestListCashMovementsBySession_TwiceReturnsSameCount(t *testing.T) {
 
 func TestListCashMovementsBySession_EachHasNonZeroEmployeeID(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -240,7 +240,7 @@ func TestListCashMovementsBySession_EachHasNonZeroEmployeeID(t *testing.T) {
 
 func TestListCashMovementsBySession_UnknownBusinessReturnsEmpty(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, 0, fixtureSessionID)
