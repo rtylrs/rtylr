@@ -311,7 +311,8 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "close": "Fermer",
-    "confirm": "Confirmer"
+    "confirm": "Confirmer",
+    "refresh": "Actualiser"
   },
   "shared": {
     "legacyQuarantine": {
@@ -867,5 +868,269 @@
     "voided": "Invalidée",
     "refunded": "Remboursée",
     "held": "En attente"
+  },
+  "rennili": {
+    "scanCaption": "Scannez pour être prévenu quand votre commande est prête",
+    "qrLabel": "Code QR Rennili"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "business": {
+      "title": "Entreprise",
+      "name": "Nom de l’entreprise (figure sur le reçu)",
+      "address": "Adresse",
+      "phone": "Téléphone"
+    },
+    "experience": {
+      "title": "Préférences de la caisse",
+      "workflow": "Mode de fonctionnement",
+      "defaultTheme": "Thème par défaut",
+      "save": "Enregistrer les paramètres",
+      "saved": "Paramètres de caisse enregistrés",
+      "saveFailed": "Échec de l’enregistrement des paramètres de caisse"
+    },
+    "profiles": {
+      "retail": "Commerce de détail",
+      "quickService": "Restauration rapide",
+      "restaurant": "Restaurant"
+    },
+    "themes": {
+      "dark": "Sombre (site)",
+      "light": "Clair",
+      "midnight": "Minuit",
+      "slate": "Ardoise",
+      "aurora": "Aurore"
+    },
+    "features": {
+      "tables": "Tables",
+      "kitchenDisplay": "Écran cuisine",
+      "modifiers": "Options",
+      "combos": "Formules",
+      "tips": "Pourboires",
+      "giftCards": "Cartes cadeaux",
+      "customers": "Clients",
+      "inventory": "Stock",
+      "cashDrawer": "Tiroir-caisse"
+    },
+    "tax": {
+      "title": "Taxes",
+      "rate": "Taux de taxe (%)"
+    },
+    "tips": {
+      "title": "Pourboires prédéfinis"
+    },
+    "receipt": {
+      "title": "Reçu",
+      "footer": "Message de pied de page"
+    },
+    "hardware": {
+      "scanning": "Recherche du matériel…",
+      "printers_one": "{{count}} imprimante",
+      "printers_many": "{{count}} imprimantes",
+      "printers_other": "{{count}} imprimantes",
+      "serialPorts_one": "{{count}} port série",
+      "serialPorts_many": "{{count}} ports série",
+      "serialPorts_other": "{{count}} ports série",
+      "detected": "{{printers}} · {{ports}} détectés",
+      "found": "Matériel détecté : {{printers}}, {{ports}}",
+      "noHardware": "Aucun matériel détecté",
+      "discoveryFailed": "Échec de la détection du matériel",
+      "refresh": "Actualiser",
+      "desktopOnly": "La détection native de l’imprimante et du tiroir-caisse n’est disponible que dans l’application de bureau.",
+      "transport": "Connexion",
+      "windows": "Spouleur Windows",
+      "serial": "Série / USB-série",
+      "network": "Réseau (TCP/IP)",
+      "serialPort": "Port série",
+      "selectPort": "Choisir un port",
+      "baudRate": "Débit (bauds)",
+      "host": "Hôte / IP",
+      "port": "Port",
+      "tcpPort": "Port TCP",
+      "example": "ex. : {{example}}",
+      "exampleEither": "ex. : {{first}} ou {{second}}"
+    },
+    "printer": {
+      "title": "Imprimante et tiroir-caisse",
+      "windowsName": "Nom de l’imprimante Windows",
+      "option": "{{name}} ({{connection}})",
+      "optionDefault": "{{name}} (par défaut, {{connection}})",
+      "host": "Hôte / IP de l’imprimante",
+      "copies": "Exemplaires",
+      "kickDrawer": "Ouvrir le tiroir-caisse à l’impression",
+      "drawerPin": "Broche du tiroir",
+      "pin2": "Broche 2 (la plupart des imprimantes)",
+      "pin5": "Broche 5"
+    },
+    "kds": {
+      "title": "Écran cuisine physique",
+      "description": "Connectez un écran cuisine physique dédié (afficheur VFD, moniteur de cuisine) en série ou en réseau. Choisissez « Aucun » pour n’utiliser que l’écran cuisine du navigateur.",
+      "none": "Aucun (écran logiciel uniquement)"
+    },
+    "status": {
+      "title": "État du matériel"
+    },
+    "health": {
+      "title": "Diagnostic du matériel",
+      "checking": "Vérification…",
+      "test": "Tester les connexions",
+      "ok": "OK",
+      "unreachable": "Inaccessible",
+      "notConfigured": "Non configuré",
+      "printer": "Imprimante",
+      "drawer": "Tiroir-caisse",
+      "kds": "Écran cuisine"
+    },
+    "workstation": {
+      "title": "Poste de travail",
+      "assignedTerminal": "Terminal attribué",
+      "assignment": "Établissement {{location}} / Terminal {{terminal}}",
+      "notAssigned": "Non attribué",
+      "reassign": "Réattribuer",
+      "cleared": "Attribution du terminal supprimée",
+      "autoLogout": "Déconnexion automatique après (minutes)",
+      "speedMode": "Mode rapide (un appui pour ajouter)",
+      "barMode": "Interface mode bar",
+      "quickAccess": "Barre latérale d’accès rapide"
+    },
+    "reset": {
+      "button": "Rétablir les valeurs par défaut",
+      "done": "Paramètres par défaut rétablis"
+    },
+    "about": {
+      "title": "À propos",
+      "application": "Application",
+      "version": "Version"
+    }
+  },
+  "inventory": {
+    "title": "Stock",
+    "branch": "Établissement {{id}}",
+    "noBranch": "Aucun établissement sélectionné",
+    "assignTerminal": "Attribuez d’abord un terminal.",
+    "loadFailed": "Impossible de charger le stock",
+    "lowBadge": "FAIBLE",
+    "defaultUnit": "unités",
+    "locationFallback": "Établissement {{id}}",
+    "lowStock_one": "{{count}} article en stock faible",
+    "lowStock_many": "{{count}} articles en stock bas",
+    "lowStock_other": "{{count}} articles en stock faible",
+    "lowStockMore_one": "+{{count}} autre",
+    "lowStockMore_many": "+{{count}} autres",
+    "lowStockMore_other": "+{{count}} autres",
+    "actions": {
+      "receive": "Réceptionner",
+      "adjust": "Ajuster",
+      "waste": "Déclarer une perte",
+      "transfer": "Transférer"
+    },
+    "recorded": {
+      "receive": "Réception enregistrée",
+      "adjust": "Ajustement enregistré",
+      "waste": "Perte enregistrée",
+      "transfer": "Transfert enregistré"
+    },
+    "modal": {
+      "title": "{{action}} : {{name}}",
+      "currentStock": "Stock actuel : {{qty}} {{unit}}",
+      "destination": "Établissement de destination",
+      "selectLocation": "Choisir un établissement",
+      "quantity": "Quantité ({{unit}})",
+      "reason": "Motif ou note",
+      "reasonPlaceholder": "ex. : livraison hebdomadaire"
+    },
+    "errors": {
+      "quantityPositive": "La quantité doit être supérieure à zéro.",
+      "invalidItem": "Sélectionnez un article de stock valide.",
+      "noLocation": "Sélectionnez l’établissement du terminal avant d’enregistrer des mouvements de stock.",
+      "noDestination": "Sélectionnez un établissement de destination avant de transférer du stock.",
+      "sameDestination": "L’établissement de destination doit être différent de l’établissement actuel.",
+      "actionFailed": "Échec de l’opération"
+    }
+  },
+  "staff": {
+    "title": "Personnel",
+    "subtitle": "Gérez les codes PIN et les autorisations de cet établissement",
+    "managerAction": "gérer le personnel",
+    "loadFailed": "Impossible de charger le personnel",
+    "empty": "Aucun membre du personnel ne s’est encore connecté dans cet établissement. Affectez des membres de l’équipe à cet établissement depuis le tableau de bord ; ils définiront leur code PIN à la première connexion.",
+    "inactive": "(inactif)",
+    "editorSubtitle": "Rôle et autorisations dans cet établissement",
+    "role": "Rôle",
+    "roles": {
+      "manager": "Responsable",
+      "cashier": "Caissier",
+      "server": "Serveur",
+      "bartender": "Barman",
+      "kitchen": "Cuisine"
+    },
+    "capabilities": {
+      "canVoid": "Invalider des commandes",
+      "canRefund": "Effectuer des remboursements",
+      "canApplyDiscount": "Appliquer des remises",
+      "canOpenDrawer": "Ouvrir le tiroir-caisse"
+    },
+    "on": "Activé",
+    "off": "Désactivé",
+    "maxDiscount": "Remise maximale (%)",
+    "resetPin": "Réinitialiser le code PIN (facultatif)",
+    "resetPinPlaceholder": "Laissez vide pour conserver le code actuel",
+    "pinHint": "De {{min}} à {{max}} chiffres",
+    "deactivate": "Désactiver",
+    "deactivated": "Compte de {{name}} désactivé",
+    "savedPinReset": "Enregistré : code PIN réinitialisé",
+    "updated": "Membre du personnel mis à jour",
+    "errors": {
+      "pinLength": "Le code PIN doit comporter entre {{min}} et {{max}} chiffres.",
+      "saveFailed": "Impossible d’enregistrer les modifications",
+      "deactivateFailed": "Impossible de désactiver le compte"
+    }
+  },
+  "productQuickEdit": {
+    "title": "Modification rapide des produits",
+    "loadFailed": "Échec du chargement",
+    "empty": "Aucun produit",
+    "columns": {
+      "item": "Article",
+      "current": "Prix actuel",
+      "newPrice": "Nouveau prix",
+      "stock": "Stock",
+      "available": "Disponible"
+    },
+    "updated": "{{name}} mis à jour",
+    "errors": {
+      "invalidProduct": "Sélectionnez un produit valide avant d’enregistrer.",
+      "invalidPrice": "Saisissez un prix valide avant d’enregistrer.",
+      "invalidStock": "Saisissez une quantité en stock valide avant d’enregistrer.",
+      "updateFailed": "Échec de la mise à jour"
+    }
+  },
+  "menuItems": {
+    "titleProducts": "Produits",
+    "titleMenu": "Articles du menu",
+    "itemCount_one": "{{count}} article",
+    "itemCount_many": "{{count}} articles",
+    "itemCount_other": "{{count}} articles",
+    "manage": "Disponibilité et prix",
+    "manageDone": "Terminer",
+    "searchMenu": "Rechercher dans le menu…",
+    "loadFailedProducts": "Impossible de charger les produits",
+    "loadFailedMenu": "Impossible de charger le menu",
+    "noMatch": "Aucun article ne correspond",
+    "noMatchHint": "Essayez une autre recherche ou catégorie.",
+    "markedHidden": "Article indisponible (masqué du menu)",
+    "branchUpdated": "Menu de l’établissement mis à jour",
+    "branchUpdateFailed": "Impossible de mettre à jour le menu de l’établissement",
+    "outOfStock": "{{name}} est en rupture de stock",
+    "itemFallback": "Article",
+    "added": "{{name}} ajouté",
+    "basePrice": "Prix de base : {{amount}}",
+    "branchPrice": "Prix établissement : {{amount}}",
+    "available": "Disponible",
+    "hidden": "Indisponible",
+    "prepTime": "Temps de préparation (min)",
+    "prepNotSet": "Non défini",
+    "branchPricePlaceholder": "Prix de l’établissement (par défaut {{amount}})",
+    "prepInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes"
   }
 }
