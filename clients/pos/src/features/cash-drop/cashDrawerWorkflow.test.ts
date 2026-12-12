@@ -111,6 +111,7 @@ describe("processCashDrawerAction", () => {
       reason: "Petty cash",
       client_entry_id: expect.any(String),
       occurred_at: expect.any(String),
+      operator_token: null,
     };
     expect(syncMovement).toHaveBeenCalledWith("paid_out", expectedPayload);
     expect(enqueueMovement).not.toHaveBeenCalled();
@@ -170,6 +171,31 @@ describe("processCashDrawerAction", () => {
     expect(sent.client_entry_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(queued.client_entry_id).toBe(sent.client_entry_id);
     expect(queued.occurred_at).toBe(sent.occurred_at);
+  });
+
+  it("queues the PIN employee token with the entry", async () => {
+    const enqueueMovement = vi.fn();
+
+    await processCashDrawerAction({
+      action: "drop",
+      amountInput: "3",
+      reason: "Safe",
+      drawer: actions(),
+      context: {
+        branchId: 1,
+        terminalId: 2,
+        employeeId: 3,
+        operatorToken: "signed.employee.token",
+        resolveSessionId: vi.fn(async () => 10),
+      },
+      syncMovement: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+      enqueueMovement,
+    });
+
+    const queued = enqueueMovement.mock.calls[0][0].payload as CashMovementPayload;
+    expect(queued.operator_token).toBe("signed.employee.token");
   });
 
   it("gives every new entry its own id", async () => {
