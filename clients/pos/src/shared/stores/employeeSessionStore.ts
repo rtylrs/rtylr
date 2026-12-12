@@ -22,6 +22,15 @@ export interface Employee {
   name: string;
   role: string;
   capabilities: EmployeeCapabilities;
+  /**
+   * Signed by the server at PIN sign-in. Register entries carry it so they are
+   * recorded under this employee and not the account the device is logged in
+   * with. Null or absent when the server issued none, and on an employee
+   * persisted by an older version of the POS.
+   */
+  operatorToken?: string | null;
+  /** When operatorToken stops being accepted for new entries (ISO 8601). */
+  operatorTokenExpiresAt?: string | null;
 }
 
 interface EmployeeSessionState {
@@ -62,8 +71,10 @@ function asNumber(value: unknown): number {
 }
 
 // Backend VerifyPINResponse (camelCased by @voxire/api): user_id, pos_user_id,
-// location_id, role, display_name + capability flags. The PIN is never echoed,
-// so nothing sensitive lands in this persisted store.
+// location_id, role, display_name, capability flags and the operator token.
+// The PIN is never echoed. The operator token is persisted so a reload keeps
+// the employee signed in; it only works from this device's account, at this
+// location, and for one shift.
 function normalizeVerifyResponse(raw: unknown): Employee {
   if (!raw || typeof raw !== 'object') {
     throw new Error(INVALID_EMPLOYEE_ERROR);
@@ -88,7 +99,21 @@ function normalizeVerifyResponse(raw: unknown): Employee {
       canApplyDiscount: asBool(r.canApplyDiscount ?? r.can_apply_discount),
       maxDiscountPct: asNumber(r.maxDiscountPct ?? r.max_discount_pct),
     },
+    operatorToken: trimmedText(r.operatorToken ?? r.operator_token),
+    operatorTokenExpiresAt: trimmedText(r.operatorTokenExpiresAt ?? r.operator_token_expires_at),
   };
+}
+
+/**
+ * Milliseconds until the employee's PIN sign-in stops being accepted, or null
+ * when it never expires on its own (no token was issued).
+ */
+export function pinSignInRemainingMs(employee: Employee | null, now: number): number | null {
+  const expiresAt = employee?.operatorTokenExpiresAt;
+  if (!expiresAt) return null;
+  const at = Date.parse(expiresAt);
+  if (!Number.isFinite(at)) return 0;
+  return Math.max(0, at - now);
 }
 
 export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSessionActions>()(
