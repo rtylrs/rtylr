@@ -34,6 +34,7 @@ func (f cashFixture) clean() {
 		`DELETE FROM pos_cash_movements WHERE business_id = ?`,
 		`DELETE FROM pos_orders WHERE business_id = ?`,
 		`DELETE FROM pos_sessions WHERE business_id = ?`,
+		`DELETE FROM pos_locations WHERE business_id = ?`,
 	} {
 		if _, err := f.db.Exec(q, cashBusinessID); err != nil {
 			f.t.Fatalf("clean: %v", err)
@@ -68,9 +69,39 @@ func (f cashFixture) refund(orderID int64, amount string) {
 		cashBusinessID, cashBusinessID, orderID, amount)
 }
 
+// movement records a USD Register entry the way the cash service writes one:
+// with its currency and the places its cash moved between.
 func (f cashFixture) movement(sessionID int64, kind, amount string) {
-	f.exec(`INSERT INTO pos_cash_movements (business_id, branch_id, session_id, employee_id, type, amount)
-		VALUES (?, 1, ?, 1, ?, ?)`, cashBusinessID, sessionID, kind, amount)
+	f.entry(cashBusinessID, sessionID, kind, "outside", "USD", amount)
+}
+
+// entry records a Register entry with an explicit source and currency. A drop
+// goes from the drawer to the safe, a cash out from the drawer to outside, and
+// a cash in into the drawer from source (outside or safe).
+func (f cashFixture) entry(businessID, sessionID int64, kind, source, currency, amount string) {
+	from, fromID, to, toID := "drawer", any(sessionID), "safe", any(int64(1))
+	switch kind {
+	case "cash_out":
+		to, toID = "outside", nil
+	case "cash_in":
+		from, fromID, to, toID = source, nil, "drawer", sessionID
+		if source == "safe" {
+			fromID = int64(1)
+		}
+	}
+	f.exec(`INSERT INTO pos_cash_movements (business_id, branch_id, session_id, employee_id, type, amount,
+		currency, from_place, from_place_id, to_place, to_place_id)
+		VALUES (?, 1, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+		businessID, sessionID, kind, amount, currency, from, fromID, to, toID)
+}
+
+// sessionAt opens a session at a new location of the test business whose
+// currency is currency.
+func (f cashFixture) sessionAt(currency, opening string) int64 {
+	location := f.exec(`INSERT INTO pos_locations (owner_id, business_id, name, currency, is_active)
+		VALUES (?, ?, 'Cash test branch', ?, TRUE)`, cashBusinessID, cashBusinessID, currency)
+	return f.exec(`INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, status, opening_cash, opened_at)
+		VALUES (?, ?, ?, 1, 'open', ?, '2026-12-11 08:00:00')`, cashBusinessID, cashBusinessID, location, opening)
 }
 
 func expectedOf(t *testing.T, repo *infrastructure.Repository, sessionID int64) domain.SessionCash {
@@ -86,7 +117,7 @@ func expectedOf(t *testing.T, repo *infrastructure.Repository, sessionID int64) 
 // Day Summary added the whole business's cash sales to every register.
 func TestSessionCash_TwoRegistersOpenAtOnceKeepTheirOwnCash(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	a := f.session(1, "100.00", "2026-12-11 08:00:00")
 	b := f.session(2, "50.00", "2026-12-11 08:05:00")
@@ -106,7 +137,7 @@ func TestSessionCash_TwoRegistersOpenAtOnceKeepTheirOwnCash(t *testing.T) {
 // the date change.
 func TestSessionCash_SessionStartedTheDayBeforeCountsBothSidesOfMidnight(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-10 22:00:00")
 	f.order(s, "cash", "paid", "20.00", "2026-12-10 23:30:00")
@@ -122,7 +153,7 @@ func TestSessionCash_SessionStartedTheDayBeforeCountsBothSidesOfMidnight(t *test
 // cash order refunded in full is taken off once, not twice.
 func TestSessionCash_OnlyCashRefundsLeaveTheDrawer(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-11 08:00:00")
 	card := f.order(s, "card", "paid", "40.00", "2026-12-11 09:00:00")
@@ -145,14 +176,13 @@ func TestSessionCash_OnlyCashRefundsLeaveTheDrawer(t *testing.T) {
 // Every movement type lands on the right side of the drawer.
 func TestSessionCash_MovementsMoveTheDrawerTheRightWay(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-11 08:00:00")
 	f.movement(s, "drop", "10.00")
-	f.movement(s, "pickup", "5.00")
-	f.movement(s, "cash_out", "2.00")
+	f.movement(s, "cash_out", "7.00")
 	f.movement(s, "cash_in", "4.00")
-	f.movement(s, "adjustment", "1.00")
+	f.entry(cashBusinessID, s, "cash_in", "safe", "USD", "1.00")
 
 	cash := expectedOf(t, repo, s)
 	if cash.Drops.String() != "10.00" || cash.PaidOuts.String() != "7.00" || cash.PaidIns.String() != "5.00" {
@@ -164,11 +194,81 @@ func TestSessionCash_MovementsMoveTheDrawerTheRightWay(t *testing.T) {
 	}
 }
 
+// An entry in another currency never mixes into the session's expected cash.
+// Before this, 900,000 LBP paid in at a USD register added 900,000 dollars.
+func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
+	f := newCashFixture(t)
+	repo := infrastructure.NewRepository(f.db, usdBase)
+
+	s := f.session(1, "100.00", "2026-12-11 08:00:00")
+	f.movement(s, "drop", "10.00")
+	f.entry(cashBusinessID, s, "cash_in", "outside", "LBP", "900000.00")
+	f.entry(cashBusinessID, s, "drop", "", "LBP", "100000.00")
+	f.entry(cashBusinessID, s, "cash_in", "outside", "EUR", "20.00")
+
+	cash := expectedOf(t, repo, s)
+	if cash.Currency != "USD" {
+		t.Fatalf("currency = %q, want USD from the business base", cash.Currency)
+	}
+	if got := cash.Expected().String(); got != "90.00" {
+		t.Errorf("USD expected = %s, want 90.00 (100 - 10)", got)
+	}
+	if len(cash.OtherCurrencies) != 2 {
+		t.Fatalf("other currencies = %+v, want EUR and LBP", cash.OtherCurrencies)
+	}
+	eur, lbp := cash.OtherCurrencies[0], cash.OtherCurrencies[1]
+	if eur.Currency != "EUR" || eur.Expected().String() != "20.00" {
+		t.Errorf("EUR = %s %s, want EUR 20.00", eur.Currency, eur.Expected().String())
+	}
+	if lbp.Currency != "LBP" || lbp.In.String() != "900000.00" || lbp.Out.String() != "100000.00" || lbp.Expected().String() != "800000.00" {
+		t.Errorf("LBP = %s in %s out %s expected %s, want in 900000.00 out 100000.00 expected 800000.00",
+			lbp.Currency, lbp.In.String(), lbp.Out.String(), lbp.Expected().String())
+	}
+}
+
+// The location's currency decides the session's, ahead of the business base.
+func TestSessionCash_LocationCurrencyDecidesTheSessionCurrency(t *testing.T) {
+	f := newCashFixture(t)
+	repo := infrastructure.NewRepository(f.db, usdBase)
+
+	s := f.sessionAt("lbp", "1000000.00")
+	f.entry(cashBusinessID, s, "drop", "", "LBP", "400000.00")
+	f.movement(s, "cash_in", "5.00")
+
+	cash := expectedOf(t, repo, s)
+	if cash.Currency != "LBP" {
+		t.Fatalf("currency = %q, want LBP from the location", cash.Currency)
+	}
+	if got := cash.Expected().String(); got != "600000.00" {
+		t.Errorf("LBP expected = %s, want 600000.00", got)
+	}
+	if len(cash.OtherCurrencies) != 1 || cash.OtherCurrencies[0].Currency != "USD" || cash.OtherCurrencies[0].Expected().String() != "5.00" {
+		t.Errorf("other currencies = %+v, want USD 5.00", cash.OtherCurrencies)
+	}
+}
+
+// Another business's entry that names this session id is never counted.
+func TestSessionCash_AnotherBusinessEntryNeverReachesTheDrawer(t *testing.T) {
+	f := newCashFixture(t)
+	repo := infrastructure.NewRepository(f.db, usdBase)
+	other := cashBusinessID + 1
+	t.Cleanup(func() { f.exec(`DELETE FROM pos_cash_movements WHERE business_id = ?`, other) })
+
+	s := f.session(1, "100.00", "2026-12-11 08:00:00")
+	f.entry(other, s, "cash_in", "outside", "USD", "50.00")
+	f.entry(other, s, "cash_in", "outside", "LBP", "50.00")
+
+	cash := expectedOf(t, repo, s)
+	if got := cash.Expected().String(); got != "100.00" || len(cash.OtherCurrencies) != 0 {
+		t.Errorf("expected = %s, other currencies = %+v, want 100.00 and none", got, cash.OtherCurrencies)
+	}
+}
+
 // Closing stores the same expected figure the read returns, and the variance
 // against it. Before this, close stored neither.
 func TestSessionCash_CloseStoresTheSameExpectedCash(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-11 08:00:00")
 	f.order(s, "cash", "paid", "25.00", "2026-12-11 09:00:00")
@@ -194,7 +294,7 @@ func TestSessionCash_CloseStoresTheSameExpectedCash(t *testing.T) {
 // Another business's session is not found, never summed.
 func TestSessionCash_OtherBusinessSessionIsNotFound(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	s := f.session(1, "100.00", "2026-12-11 08:00:00")
 	if _, err := repo.SessionCash(context.Background(), cashBusinessID+1, s); err != domain.ErrSessionNotFound {
