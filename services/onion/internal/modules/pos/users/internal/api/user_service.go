@@ -36,6 +36,7 @@ type posUserService interface {
 	SetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, input domain.SetPINInput) error
 	ResetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, userID, locationID int64) error
 	VerifyPIN(ctx context.Context, businessID, locationID, userID int64, pin string) (*domain.VerifiedPOSUser, error)
+	ListStaffForRegister(ctx context.Context, businessID, locationID, page, pageSize int64) ([]domain.StaffPick, bool, error)
 }
 
 type UserAPI struct {
@@ -43,6 +44,9 @@ type UserAPI struct {
 	// Operator signs the PIN employee token verify-pin returns. Without it
 	// verify-pin still works and Register entries name the device account.
 	Operator *posoperator.Signer
+	// Gate checks Use the Register for the Register's staff list. Without it
+	// that list refuses every PIN token.
+	Gate *posoperator.Gate
 }
 
 func NewUserAPI(service posUserService) *UserAPI {
@@ -395,4 +399,24 @@ func toProtoPOSUser(u domain.POSUser) *posuserv1.POSUser {
 		CanApplyDiscount: u.CanApplyDiscount,
 		RoleManagement:   roleManagementManagedInDash(),
 	}
+}
+
+// ListRegisterStaff lists the active staff at the till's location for a
+// Register step such as tips or an advance, under Use the Register: names and
+// ids only, unlike ListPOSUsers, which needs staff management.
+func (a *UserAPI) ListRegisterStaff(ctx context.Context, req *posuserv1.ListRegisterStaffRequest) (*posuserv1.ListRegisterStaffResponse, error) {
+	businessID, _, err := a.Gate.AuthorizeRead(ctx, req.GetLocationId())
+	if err != nil {
+		return nil, err
+	}
+	picks, hasMore, err := a.Service.ListStaffForRegister(ctx, businessID, req.GetLocationId(), int64(req.GetPage()), int64(req.GetPageSize()))
+	if err != nil {
+		logger.Ctx(ctx).Error("pos register could not list staff", logger.Any("business_id", businessID), logger.Error(err))
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to list staff")
+	}
+	out := make([]*posuserv1.RegisterStaffMember, 0, len(picks))
+	for _, p := range picks {
+		out = append(out, &posuserv1.RegisterStaffMember{PosUserId: p.POSUserID, UserId: p.UserID, Name: p.Name})
+	}
+	return &posuserv1.ListRegisterStaffResponse{Staff: out, HasMore: hasMore}, nil
 }
