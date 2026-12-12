@@ -301,9 +301,13 @@ func TestPOSOrderSessionIsolation_TwoBusinesses(t *testing.T) {
 		t.Fatalf("business A refund own order: %v", err)
 	}
 
+	// A refund is paid out of the refunder's open session. staffA paid out both
+	// A refunds from session A: the 3.00 here and the 5.00 on the legacy order
+	// in step 4, whose session_id points at Business B. That 5.00 never reaches
+	// Business B, which is what the checks above and below prove.
 	salesA, cashA, refundsA, ordersA := readSessionTotalsRow(ctx, t, db, sessionA)
-	if salesA != 15.00 || cashA != 15.00 || refundsA != 3.00 || ordersA != 1 {
-		t.Fatalf("business A totals = (%.2f, %.2f, %.2f, %d), want (15, 15, 3, 1)", salesA, cashA, refundsA, ordersA)
+	if salesA != 15.00 || cashA != 15.00 || refundsA != 8.00 || ordersA != 1 {
+		t.Fatalf("business A totals = (%.2f, %.2f, %.2f, %d), want (15, 15, 8, 1)", salesA, cashA, refundsA, ordersA)
 	}
 	salesB, cashB, refundsB, ordersB = readSessionTotalsRow(ctx, t, db, sessionB)
 	if salesB != 25.00 || cashB != 25.00 || refundsB != 0.00 || ordersB != 1 {

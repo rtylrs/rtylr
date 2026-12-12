@@ -17,6 +17,12 @@ model ProcessPaymentRequest {
   @Onkt.required
   @minValueExclusive(0)
   amount_paid?: float64;
+
+  // The cash part of the payment, the money that stays in the drawer. A
+  // split tender sends it so the drawer counts only its cash; omitted, an
+  // order paid by cash counts its whole total and any other method none.
+  @minValue(0)
+  cash_amount?: float64;
 }
 
 model ProcessPaymentResponse {

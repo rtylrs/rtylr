@@ -259,9 +259,14 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 
 	// Refunded orders stay in: the cash came in, and its refund is taken off
 	// below. Leaving them out would take a full refund off twice.
+	//
+	// cash_amount is the cash part of the payment, so a split tender adds only
+	// its cash share. An order paid before that column existed has none, and
+	// falls back to its one payment method: all of its total if cash, else none.
 	err = r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(total), 0) FROM pos_orders
-		WHERE business_id = ? AND session_id = ? AND payment_method = 'cash'
+		SELECT COALESCE(SUM(COALESCE(cash_amount, CASE WHEN payment_method = 'cash' THEN total ELSE 0 END)), 0)
+		FROM pos_orders
+		WHERE business_id = ? AND session_id = ?
 		  AND payment_status IN ('paid', 'refunded')`, businessID, sessionID).Scan(&cash.CashSales)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash sales", logger.Error(err))
@@ -270,11 +275,16 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 
 	// Refunds carry no payment method, so the order's method decides: a card
 	// order's refund goes back to the card, not out of the drawer.
+	//
+	// A refund comes out of the drawer that paid it, which is not always the
+	// one that took the sale: refunding yesterday's sale at another register
+	// today. A refund recorded before pos_refunds.session_id existed has none
+	// and stays with its order's session, as it always did.
 	err = r.pool.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(r.amount), 0)
 		FROM pos_refunds r
 		JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id
-		WHERE r.business_id = ? AND o.session_id = ? AND o.payment_method = 'cash'`,
+		WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ? AND o.payment_method = 'cash'`,
 		businessID, sessionID).Scan(&cash.CashRefunds)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash refunds", logger.Error(err))

@@ -34,7 +34,7 @@ type repository interface {
 	UpdateSessionTotals(ctx context.Context, businessID, sessionID int64, totalSales, cashSales, cardSales, onlineSales float64, totalOrders int) error
 	GetSessionByID(ctx context.Context, businessID, sessionID int64) (*domain.Session, error)
 	UpdateSessionRefundTotals(ctx context.Context, businessID, sessionID int64, refundAmount float64) error
-	CreateRefund(ctx context.Context, businessID, orderID, refundedBy int64, amount float64, reason string) (int64, error)
+	CreateRefund(ctx context.Context, businessID, orderID, refundedBy, sessionID int64, amount float64, reason string) (int64, error)
 	VoidOrderItem(ctx context.Context, businessID, orderID, itemID int64) error
 	TransferTable(ctx context.Context, businessID, orderID, oldTableID, newTableID int64) error
 	SplitOrder(ctx context.Context, businessID, orderID int64, splits [][]int64) ([]int64, error)

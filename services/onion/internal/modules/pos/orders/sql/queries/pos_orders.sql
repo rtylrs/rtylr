@@ -51,7 +51,7 @@ VALUES (?, ?, ?, ?, 'open', ?);
 -- name: GetSessionTotals :one
 SELECT
     COALESCE(SUM(total), 0) AS total_sales,
-    COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN total ELSE 0 END), 0) AS cash_sales,
+    COALESCE(SUM(COALESCE(cash_amount, CASE WHEN payment_method = 'cash' THEN total ELSE 0 END)), 0) AS cash_sales,
     COALESCE(SUM(CASE WHEN payment_method = 'card' THEN total ELSE 0 END), 0) AS card_sales,
     COALESCE(SUM(CASE WHEN payment_method = 'online' THEN total ELSE 0 END), 0) AS online_sales,
     COUNT(*) AS total_orders
@@ -111,10 +111,12 @@ SELECT id, order_id, menu_item_id, name, sku,
 FROM pos_order_items
 WHERE order_id = ?;
 
+-- cash_amount is the part of the payment that stays in the drawer: the whole
+-- total for a cash sale, none for a card sale, the cash share of a split.
 -- name: MarkOrderPaid :execresult
 UPDATE pos_orders
 SET status = 'paid', payment_status = 'paid', payment_method = ?,
-    amount_paid = ?, change_due = ?, paid_at = ?
+    amount_paid = ?, change_due = ?, cash_amount = ?, paid_at = ?
 WHERE business_id = ? AND id = ? AND payment_status <> 'paid';
 
 -- name: GetOrderForPayment :one
@@ -131,9 +133,11 @@ SELECT total, amount_paid, change_due, payment_status FROM pos_orders WHERE busi
 -- name: SumRefundsForOrder :one
 SELECT COALESCE(SUM(amount), 0) AS refunded FROM pos_refunds WHERE business_id = ? AND order_id = ?;
 
+-- session_id is the register session the refund is paid out of, which may
+-- not be the session that took the sale.
 -- name: CreateRefund :execresult
-INSERT INTO pos_refunds (owner_id, business_id, order_id, amount, reason, refunded_by)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO pos_refunds (owner_id, business_id, order_id, session_id, amount, reason, refunded_by)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- Retires the sale: only reached once the cumulative refunds have met the
 -- refundable cap the caller computed from the locked row. A refund below the
