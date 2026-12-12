@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  formatClockTime,
   formatCurrency,
   formatPercent,
   formatDate,
@@ -77,6 +78,23 @@ describe('formatTime', () => {
   it('returns a non-empty string for any valid ISO string', () => {
     const result = formatTime('2024-06-01T09:05:00Z');
     expect(result.length).toBeGreaterThan(0);
+  });
+});
+
+describe('formatClockTime', () => {
+  const at = new Date(2026, 0, 5, 15, 45);
+
+  it("uses the cashier's language with the Latin digits POS shows everywhere", () => {
+    expect(formatClockTime(at, 'fr')).toBe('15:45');
+    expect(formatClockTime(at, 'en')).toMatch(/^03:45\sPM$/);
+    const arabic = formatClockTime(at, 'ar');
+    expect(arabic).toMatch(/3:45/);
+    expect(arabic).toMatch(/م/);
+    expect(arabic).not.toMatch(/[٠-٩]/);
+  });
+
+  it('falls back to English for a language Intl does not know', () => {
+    expect(formatClockTime(at, 'not a locale')).toMatch(/^03:45\sPM$/);
   });
 });
 
