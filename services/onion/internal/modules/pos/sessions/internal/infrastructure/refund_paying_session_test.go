@@ -18,7 +18,7 @@ func (f cashFixture) refundFrom(orderID, sessionID int64, amount string) {
 // A's was short by it at close.
 func TestSessionCash_RefundComesOutOfThePayingRegister(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	a := f.session(1, "100.00", "2026-12-11 08:00:00")
 	b := f.session(2, "100.00", "2026-12-11 08:05:00")
@@ -37,7 +37,7 @@ func TestSessionCash_RefundComesOutOfThePayingRegister(t *testing.T) {
 // session, as it always did.
 func TestSessionCash_RefundWithoutASessionStaysWithItsOrder(t *testing.T) {
 	f := newCashFixture(t)
-	repo := infrastructure.NewRepository(f.db)
+	repo := infrastructure.NewRepository(f.db, usdBase)
 
 	a := f.session(1, "100.00", "2026-12-11 08:00:00")
 	sale := f.order(a, "cash", "paid", "25.00", "2026-12-11 09:00:00")
