@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { hasBusinessMismatch, onBusinessMismatch } from '@voxire/api';
+import { useTranslation } from 'react-i18next';
 
 interface BusinessMismatchPromptProps {
   onReload?: () => void;
 }
 
 export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(() => hasBusinessMismatch());
 
   useEffect(() => {
@@ -56,14 +58,13 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
           id="pos-business-mismatch-title"
           style={{ margin: '0 0 0.75rem', fontSize: '1.125rem', fontWeight: 600 }}
         >
-          Active business changed
+          {t('shared.businessMismatch.title')}
         </h2>
         <p
           id="pos-business-mismatch-description"
           style={{ margin: '0 0 1.25rem', fontSize: '0.9375rem', lineHeight: 1.5 }}
         >
-          Your account switched to a different business in another tab or session. Reload POS before
-          continuing so sales and drawer actions go to the right business.
+          {t('shared.businessMismatch.message')}
         </p>
         <button
           type="button"
@@ -81,7 +82,7 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
             cursor: 'pointer',
           }}
         >
-          Reload POS
+          {t('shared.businessMismatch.reload')}
         </button>
       </div>
     </div>
