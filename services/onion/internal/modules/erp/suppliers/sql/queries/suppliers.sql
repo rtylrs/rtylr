@@ -41,3 +41,20 @@ WHERE business_id = ? AND id = ?;
 
 -- name: DeleteSupplier :exec
 DELETE FROM erp_suppliers WHERE business_id = ? AND id = ?;
+
+-- name: SearchActiveSuppliersByName :many
+-- The POS Register's supplier picker: active suppliers whose name contains the
+-- typed text. The caller escapes LIKE wildcards in the pattern.
+SELECT id, name, phone
+FROM erp_suppliers
+WHERE business_id = ? AND is_active = TRUE AND name LIKE ?
+ORDER BY name ASC, id ASC
+LIMIT ? OFFSET ?;
+
+-- name: FindActiveSupplierByName :one
+-- The column's collation ignores case, so "Dairy Co" finds "dairy co".
+SELECT id, name, phone
+FROM erp_suppliers
+WHERE business_id = ? AND is_active = TRUE AND name = ?
+ORDER BY id ASC
+LIMIT 1;
