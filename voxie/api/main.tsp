@@ -301,6 +301,8 @@ import "./pos/floor/v1/models.tsp";
 import "./pos/floor/v1/service.tsp";
 import "./pos/gift_card/v1/models.tsp";
 import "./pos/gift_card/v1/service.tsp";
+import "./pos/invoice/v1/models.tsp";
+import "./pos/invoice/v1/service.tsp";
 import "./pos/kds/v1/models.tsp";
 import "./pos/kds/v1/service.tsp";
 import "./pos/location/v1/models.tsp";
