@@ -39,7 +39,9 @@ type ReceiptLinks interface {
 // business's file.
 func (a *CashAPI) checkReceiptLink(ctx context.Context, businessID int64, link string) error {
 	if a.ReceiptLinks == nil {
-		return onekiterrors.New(http.StatusBadRequest, "Receipt photos cannot be attached")
+		// A server set up without the check: the till should keep the
+		// photo and retry, not drop it as rejected.
+		return onekiterrors.New(http.StatusServiceUnavailable, "Receipt photos cannot be attached right now")
 	}
 	owned, err := a.ReceiptLinks.BelongsTo(ctx, businessID, link)
 	if err != nil {
@@ -160,6 +162,18 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	entry, duplicate, createErr := a.Service.CreateEntry(ctx, input)
 	if createErr != nil {
 		return nil, mapCashMovementError(createErr, "Failed to record register entry")
+	}
+	// A retried create can carry a photo the first attempt did not, such as
+	// one uploaded while the first attempt was still on its way: it fills
+	// the stored entry's empty slot. A photo already there is kept.
+	if duplicate && attachmentURL != "" && entry.AttachmentURL == nil {
+		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
+		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
+			return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
+		}
+		if attachErr == nil {
+			entry = attached
+		}
 	}
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
 }
