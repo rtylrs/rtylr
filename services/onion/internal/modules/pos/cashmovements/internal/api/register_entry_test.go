@@ -119,6 +119,7 @@ func countEntries(t *testing.T, db *sql.DB, businessID int64, clientEntryID stri
 func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	b := seedRegisterTenant(t, db, 991212, "USD")
 	ctxA := registerCtx(a, "pos:register:use")
@@ -185,6 +186,7 @@ func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testin
 func TestCreateRegisterEntry_UseTheRegisterRecordsEveryType(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	stamp := time.Now().UnixNano()
 
@@ -212,6 +214,7 @@ func TestCreateRegisterEntry_UseTheRegisterRecordsEveryType(t *testing.T) {
 func TestCreateRegisterEntry_RefusesOtherCurrencyAndThirdDecimal(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctxA := registerCtx(a, "pos:register:use")
 	stamp := time.Now().UnixNano()
@@ -230,6 +233,7 @@ func TestCreateRegisterEntry_RefusesOtherCurrencyAndThirdDecimal(t *testing.T) {
 func TestCreateRegisterEntry_LocationInOtherCurrencyKeepsRateUnknown(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, 991213, "LBP")
 	resp, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, fmt.Sprintf("lbp-%d", time.Now().UnixNano()), "drop", 500000))
 	if err != nil {
@@ -244,6 +248,7 @@ func TestCreateRegisterEntry_LocationInOtherCurrencyKeepsRateUnknown(t *testing.
 func TestLegacyPaidOutAndPaidInStoreCashOutAndCashIn(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctxA := registerCtx(a, "pos:cash:pickup", "pos:cash:approve")
 	amount := 12.5

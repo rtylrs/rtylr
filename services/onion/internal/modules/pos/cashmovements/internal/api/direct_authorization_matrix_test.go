@@ -31,7 +31,9 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			return response, err
 		}},
 		{Name: "pos register use", App: authorization.AppPOS, Permission: "pos:register:use", Call: func(ctx context.Context) (any, error) {
-			response, err := NewCashAPI(application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx), usdBase))).CreateRegisterEntry(ctx, &poscashv1.CreateRegisterEntryRequest{ClientEntryId: ptrString("authorization-probe"), Type: ptrString("cash_in"), BranchId: testutil.Int64Ptr(3001), SessionId: testutil.Int64Ptr(7210), Amount: testutil.Float64Ptr(1)})
+			registerAPI := NewCashAPI(application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx), usdBase)))
+			registerAPI.History = &memoryHistory{}
+			response, err := registerAPI.CreateRegisterEntry(ctx, &poscashv1.CreateRegisterEntryRequest{ClientEntryId: ptrString("authorization-probe"), Type: ptrString("cash_in"), BranchId: testutil.Int64Ptr(3001), SessionId: testutil.Int64Ptr(7210), Amount: testutil.Float64Ptr(1)})
 			return response, err
 		}},
 	}
