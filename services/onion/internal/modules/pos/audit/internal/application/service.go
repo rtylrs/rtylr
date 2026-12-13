@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -22,6 +23,7 @@ const (
 type repository interface {
 	List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 	Create(ctx context.Context, input domain.AuditLogInput) (int64, error)
+	HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error)
 }
 
 type Service struct {
@@ -72,6 +74,12 @@ func (s *Service) ListPage(ctx context.Context, filter domain.AuditLogFilter) (d
 		},
 		cacher.WithExpiry(ctx, posAuditTTL),
 	)
+}
+
+// After returns the after state of the business's History line with this
+// key, and whether the line exists.
+func (s *Service) After(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error) {
+	return s.repo.HistoryAfter(ctx, businessID, key)
 }
 
 // Record appends one line to the POS History. A retry of the same event

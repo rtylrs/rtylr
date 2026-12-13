@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
@@ -106,6 +107,22 @@ func (r *Repository) Create(ctx context.Context, input domain.AuditLogInput) (in
 		return 0, err
 	}
 	return result.LastInsertId()
+}
+
+// HistoryAfter returns the after state of the business's line with this key,
+// and whether the line exists.
+func (r *Repository) HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error) {
+	after, err := r.queries.GetHistoryLineAfter(ctx, sqlc.GetHistoryLineAfterParams{
+		BusinessID: businessID,
+		HistoryKey: sql.NullString{String: key, Valid: true},
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return after, true, nil
 }
 
 func nullStringPtr(v *string) sql.NullString {
