@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -111,6 +112,33 @@ func receiptEvent(entry domain.CashMovement, actor posoperator.Actor) poshistory
 	event.Before = historyState(before)
 	event.After = historyState(entry)
 	return event
+}
+
+// photoLineOwed reports whether an entry holding a photo still owes the line
+// for adding it: the entry's own line shows it stored without one, and no
+// photo line exists yet. A photo that came with the entry owes nothing.
+func (a *CashAPI) photoLineOwed(ctx context.Context, entry domain.CashMovement) (bool, error) {
+	photoKey := historyEvent(entry, poshistory.ActionRegisterReceiptAdded).Key
+	if _, found, err := a.History.After(ctx, entry.BusinessID, photoKey); err != nil || found {
+		return false, historyReadError(ctx, err)
+	}
+	after, found, err := a.History.After(ctx, entry.BusinessID, historyEvent(entry, poshistory.ActionRegisterEntryRecorded).Key)
+	if err != nil || !found {
+		return false, historyReadError(ctx, err)
+	}
+	var stored entryState
+	if err := json.Unmarshal(after, &stored); err != nil {
+		return false, historyReadError(ctx, err)
+	}
+	return stored.AttachmentURL == nil, nil
+}
+
+func historyReadError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	logger.Ctx(ctx).Error("Failed to read POS History", logger.Error(err))
+	return onekiterrors.New(http.StatusInternalServerError, "Failed to record the entry in History")
 }
 
 // requireHistory refuses a Register write when the server cannot record it

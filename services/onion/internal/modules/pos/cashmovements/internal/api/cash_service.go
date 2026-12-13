@@ -170,27 +170,39 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	if createErr != nil {
 		return nil, mapCashMovementError(createErr, "Failed to record register entry")
 	}
-	// A retried create can carry a photo the first attempt did not, such as
-	// one uploaded while the first attempt was still on its way: it fills
-	// the stored entry's empty slot. A photo already there is kept.
-	photoAdded := false
-	if duplicate && attachmentURL != "" && entry.AttachmentURL == nil {
-		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
-		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
-			return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
-		}
-		if attachErr == nil {
-			entry = attached
-			photoAdded = true
-		}
-	}
-	// A retried create records the line again; it lands once.
+	// The entry's line describes it as first stored, so it is written
+	// before a retry can fill the photo slot. A retried create records it
+	// again; it lands once.
 	if err := a.record(ctx, recordedEvent(entry)); err != nil {
 		return nil, err
 	}
-	if photoAdded {
-		if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
-			return nil, err
+	// A retried create can carry a photo the first attempt did not, such as
+	// one uploaded while the first attempt was still on its way: it fills
+	// the stored entry's empty slot. A photo already there is kept.
+	if duplicate && attachmentURL != "" {
+		photoOwed := false
+		if entry.AttachmentURL == nil {
+			attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
+			if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
+				return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
+			}
+			if attachErr == nil {
+				entry = attached
+				photoOwed = true
+			}
+		} else if *entry.AttachmentURL == attachmentURL {
+			// An earlier retry may have filled the slot and then failed to
+			// write the photo's line.
+			owed, err := a.photoLineOwed(ctx, entry)
+			if err != nil {
+				return nil, err
+			}
+			photoOwed = owed
+		}
+		if photoOwed {
+			if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
