@@ -37,6 +37,7 @@ type productInputSnapshot struct {
 	HSCode             string          `json:"hs_code"`
 	AllowBackorder     bool            `json:"allow_backorder"`
 	LeadTimeDays       int             `json:"lead_time_days"`
+	IsSupply           bool            `json:"is_supply"`
 	ImageURL           string          `json:"image_url"`
 }
 
@@ -72,6 +73,7 @@ type productSnapshot struct {
 	HSCode            string    `json:"hs_code"`
 	AllowBackorder    bool      `json:"allow_backorder"`
 	LeadTimeDays      int       `json:"lead_time_days"`
+	IsSupply          bool      `json:"is_supply"`
 	ImageURL          string    `json:"image_url"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`

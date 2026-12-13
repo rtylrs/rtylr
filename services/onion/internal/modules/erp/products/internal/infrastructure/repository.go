@@ -41,7 +41,7 @@ func (r *Repository) ListProducts(ctx context.Context, ownerID int64, search str
 		"p.id", "p.owner_id", "p.business_id", "p.category_id", "p.supplier_id", "p.name", "p.sku",
 		"p.barcode", "p.description", "p.unit", "p.cost_price", "p.sale_price",
 		"p.stock_quantity", "p.low_stock_threshold", "p.reorder_quantity", "p.is_active",
-		"p.track_inventory", "COALESCE(img.url, '') AS image_url", "p.created_at", "p.updated_at",
+		"p.track_inventory", "p.is_supply", "COALESCE(img.url, '') AS image_url", "p.created_at", "p.updated_at",
 	).
 		From("erp_products p").
 		LeftJoin(`(
@@ -231,6 +231,7 @@ func (r *Repository) CreateProduct(ctx context.Context, ownerID int64, input dom
 		CountryOfOrigin:   nullString(input.CountryOfOrigin),
 		HsCode:            nullString(input.HSCode),
 		AllowBackorder:    input.AllowBackorder,
+		IsSupply:          input.IsSupply,
 		LeadTimeDays:      int32(input.LeadTimeDays), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		LowStockThreshold: nullStringFromFloat(input.LowStockThreshold),
 		ReorderQuantity:   nullStringFromFloat(input.ReorderQuantity),

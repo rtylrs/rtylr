@@ -10,13 +10,16 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/products/internal/application"
 	"github.com/voxire/onion/internal/modules/erp/products/internal/catalog"
 	moduleinfra "github.com/voxire/onion/internal/modules/erp/products/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	erpproductv1 "github.com/voxire/voxie/gen/go/erp/product/v1"
+	posproductv1 "github.com/voxire/voxie/gen/go/pos/product/v1"
 )
 
 type Module struct {
 	service    *application.Service
 	catalog    *catalog.Module
 	repository *moduleinfra.Repository
+	gate       *posoperator.Gate
 }
 
 func (m *Module) SetCatalogOnlineOrdering(onlineOrdering func(context.Context, int64) (bool, error)) {
@@ -45,7 +48,20 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	}
 	mux.Handle("PUT /erp/product/v1/products/{id}", http.HandlerFunc(productAPI.UpdateProductHTTP))
 	mux.Handle("/erp/product/v1/", generatedMux)
+	if err := posproductv1.RegisterProductServiceServer(
+		&api.POSProductAPI{Service: m.service, Gate: m.gate},
+		posproductv1.WithMux(mux),
+	); err != nil {
+		panic(fmt.Errorf("register POS product service: %w", err))
+	}
 	m.catalog.RegisterAPI(mux)
+}
+
+// WithRegisterGate lets the POS Register list products under Use the
+// Register, checked against the PIN employee when the till sends their token.
+func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
+	m.gate = gate
+	return m
 }
 
 func (m *Module) GetAnonymousRoutes() []string {

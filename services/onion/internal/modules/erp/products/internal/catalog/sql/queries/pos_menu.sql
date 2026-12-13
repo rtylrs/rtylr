@@ -47,6 +47,8 @@ LEFT JOIN (
  AND img.product_id = p.id
 WHERE p.business_id = ?
   AND p.is_active = TRUE
+  -- A supply is used by the business, not sold, so it stays off the menu.
+  AND p.is_supply = FALSE
 ORDER BY c.name, p.name, p.id;
 
 -- name: QuickCreateMenuItem :execresult

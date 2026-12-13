@@ -238,6 +238,11 @@ func (r *Repository) priceOrderInput(ctx context.Context, qtx *sqlc.Queries, bus
 		if err != nil {
 			return domain.StoreOrderInput{}, err
 		}
+		// A supply is not for sale. Only new lines are priced here, so an
+		// existing order for a product marked a supply later still fulfils.
+		if product.IsSupply {
+			return domain.StoreOrderInput{}, fmt.Errorf("store order product %d is unavailable", requested.ProductID)
+		}
 		unitCents, err := decimalCents(product.SalePrice)
 		if err != nil || unitCents < 0 {
 			return domain.StoreOrderInput{}, fmt.Errorf("invalid catalog price for product %d", requested.ProductID)

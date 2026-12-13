@@ -59,6 +59,7 @@ pub(crate) struct RawProduct {
     pub hs_code: String,
     pub lead_time: String,
     pub allow_backorder: bool,
+    pub is_supply: bool,
 }
 
 /// Field key → message for the first problem in each field.
@@ -147,6 +148,7 @@ pub(crate) fn validate(raw: &RawProduct) -> Result<CreateProductRequest, FieldEr
         country_of_origin: raw.country.trim().to_uppercase().chars().take(2).collect(),
         hs_code: raw.hs_code.trim().to_string(),
         allow_backorder: raw.allow_backorder,
+        is_supply: Some(raw.is_supply),
         lead_time_days: lead_time.round().clamp(0.0, i32::MAX as f64) as i32,
         image_url: raw.image_url.trim().to_string(),
     })
@@ -155,6 +157,7 @@ pub(crate) fn validate(raw: &RawProduct) -> Result<CreateProductRequest, FieldEr
 pub(crate) fn to_update(p: CreateProductRequest) -> UpdateProductBody {
     UpdateProductBody {
         allow_backorder: p.allow_backorder,
+        is_supply: p.is_supply,
         barcode: p.barcode,
         brand_id: p.brand_id,
         category_id: p.category_id,
@@ -232,6 +235,7 @@ pub struct ProductForm {
     track_inventory: bool,
     active: bool,
     allow_backorder: bool,
+    is_supply: bool,
     attributes: Vec<ProductAttribute>,
     lookups_failed: bool,
     errors: FieldErrors,
@@ -339,6 +343,7 @@ impl ProductForm {
             track_inventory: true,
             active: true,
             allow_backorder: false,
+            is_supply: false,
             attributes: vec![],
             lookups_failed: false,
             errors: vec![],
@@ -527,6 +532,7 @@ impl ProductForm {
         self.track_inventory = p.track_inventory;
         self.active = p.is_active;
         self.allow_backorder = p.allow_backorder;
+        self.is_supply = p.is_supply;
     }
 
     fn raw(&self, cx: &App) -> RawProduct {
@@ -561,6 +567,7 @@ impl ProductForm {
             hs_code: v(&i.hs_code),
             lead_time: v(&i.lead_time),
             allow_backorder: self.allow_backorder,
+            is_supply: self.is_supply,
         }
     }
 
@@ -834,6 +841,27 @@ impl ProductForm {
                             })),
                     )
                     .into_any_element(),
+                // A supply is bought for the business, not sold: it stays off
+                // the POS menu and the Register lists it first for purchases.
+                v_flex()
+                    .gap_1()
+                    .child(
+                        Checkbox::new("is-supply")
+                            .label(t("erp.products.fields.isSupply"))
+                            .checked(self.is_supply)
+                            .on_click(cx.listener(|v, on: &bool, _, cx| {
+                                v.is_supply = *on;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .text_start(cx)
+                            .child(t("erp.products.fields.isSupplyHint")),
+                    )
+                    .into_any_element(),
             ],
             cx,
         );
@@ -1039,6 +1067,18 @@ mod tests {
         let u = to_update(p);
         assert_eq!(u.sku, "T-1");
         assert!(u.is_active);
+    }
+
+    #[test]
+    fn sends_the_supply_flag_both_ways() {
+        let mut r = raw();
+        r.is_supply = true;
+        let p = validate(&r).unwrap();
+        assert_eq!(p.is_supply, Some(true));
+        assert_eq!(to_update(p).is_supply, Some(true));
+        // Unticked is sent as false, so an edit can clear it.
+        let p = validate(&raw()).unwrap();
+        assert_eq!(to_update(p).is_supply, Some(false));
     }
 
     #[test]
