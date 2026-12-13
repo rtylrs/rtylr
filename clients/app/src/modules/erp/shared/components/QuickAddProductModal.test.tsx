@@ -9,6 +9,7 @@ import type { FullProduct, Product } from '../../features/products/useProducts';
 const mocks = vi.hoisted(() => ({
   useProductFull: vi.fn(),
   createMutate: vi.fn(),
+  updateMutate: vi.fn(),
   emptyAttributes: [] as unknown[],
   warehouses: [] as { id: string; name: string; isActive?: boolean }[],
   defaultWarehouseId: undefined as number | undefined,
@@ -19,7 +20,7 @@ vi.mock('../../features/products/useProducts', () => ({
   useProductFull: mocks.useProductFull,
   useProductAttributes: () => ({ data: mocks.emptyAttributes }),
   useCreateProduct: () => ({ mutate: mocks.createMutate, isPending: false }),
-  useUpdateProduct: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateProduct: () => ({ mutate: mocks.updateMutate, isPending: false }),
 }));
 
 vi.mock('../../features/categories/useCategories', () => ({
@@ -237,5 +238,45 @@ describe('QuickAddProductModal opening stock warehouse', () => {
     mocks.warehouses = twoWarehouses;
     render(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
     expect(screen.queryByLabelText('Opening stock goes into')).not.toBeInTheDocument();
+  });
+});
+
+describe('QuickAddProductModal supply flag', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.useProductFull.mockReset();
+  });
+
+  it('creates a product as a supply when the box is ticked', () => {
+    mocks.useProductFull.mockReturnValue({ data: undefined });
+    render(<QuickAddProductModal open onClose={vi.fn()} />);
+    const box = screen.getByRole('checkbox', { name: /Supply, not for sale/ });
+    expect(box).not.toBeChecked();
+
+    fireEvent.change(screen.getByTestId('qap-name'), { target: { value: 'Paper cups' } });
+    fireEvent.change(screen.getByTestId('qap-sku'), { target: { value: 'CUP-12' } });
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId('qap-submit'));
+
+    expect(mocks.createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Paper cups', isSupply: true }),
+      expect.any(Object)
+    );
+  });
+
+  it('loads a supply ticked and sends false when it is unticked', () => {
+    mocks.useProductFull.mockReturnValue({ data: { ...fullProduct, isSupply: true } });
+    render(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
+    const box = screen.getByRole('checkbox', { name: /Supply, not for sale/ });
+    expect(box).toBeChecked();
+    expect(box).toHaveAccessibleDescription(/stays off the POS menu/);
+
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId('qap-submit'));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '1', body: expect.objectContaining({ isSupply: false }) }),
+      expect.any(Object)
+    );
   });
 });
