@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/voxire/onion/internal/modules/erp/internal/outbox"
 
@@ -266,4 +267,46 @@ func supplierFromRow(row sqlc.ErpSupplier) domain.Supplier {
 	}
 
 	return s
+}
+
+// SearchActiveByName lists active suppliers whose name contains query, for
+// the POS Register. An empty query lists every active supplier.
+func (r *Repository) SearchActiveByName(ctx context.Context, businessID int64, query string, limit, offset int) ([]domain.SupplierPick, bool, error) {
+	rows, err := r.queries.SearchActiveSuppliersByName(ctx, sqlc.SearchActiveSuppliersByNameParams{
+		BusinessID: businessID,
+		Name:       "%" + escapeLike(query) + "%",
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to search suppliers", logger.Error(err))
+		return nil, false, err
+	}
+	picks := make([]domain.SupplierPick, 0, len(rows))
+	for _, row := range rows {
+		picks = append(picks, domain.SupplierPick{ID: row.ID, Name: row.Name, Phone: row.Phone.String})
+	}
+	hasMore := len(picks) > limit
+	if hasMore {
+		picks = picks[:limit]
+	}
+	return picks, hasMore, nil
+}
+
+// FindActiveByName returns the business's active supplier with this name,
+// ignoring case, or ErrSupplierNotFound.
+func (r *Repository) FindActiveByName(ctx context.Context, businessID int64, name string) (domain.SupplierPick, error) {
+	row, err := r.queries.FindActiveSupplierByName(ctx, sqlc.FindActiveSupplierByNameParams{BusinessID: businessID, Name: name})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.SupplierPick{}, domain.ErrSupplierNotFound
+	}
+	if err != nil {
+		return domain.SupplierPick{}, err
+	}
+	return domain.SupplierPick{ID: row.ID, Name: row.Name, Phone: row.Phone.String}, nil
+}
+
+// escapeLike makes the typed text match literally inside a LIKE pattern.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

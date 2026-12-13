@@ -18,6 +18,7 @@ import (
 	platformConfig "github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/database/dbclient"
 	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/server/http"
 	"github.com/voxire/onion/internal/platform/storage"
 	"github.com/voxire/onion/internal/platform/utils/jwtutils"
@@ -171,6 +172,8 @@ func setupRoutes(ctx context.Context, mux *stdhttp.ServeMux) []http.MiddlewareFu
 		http.SubscriptionEnforcementMiddleware(scopes.NewReader(dbclient.Pool()).SubscriptionAccess, accessPolicy),
 		// After auth so idempotency keys are scoped per authenticated user.
 		http.IdempotencyMiddleware,
+		// Register reads send the PIN employee token as a header.
+		posoperator.HeaderMiddleware,
 	}
 
 	http.RegisterCacheRoutes(ctx, mux)

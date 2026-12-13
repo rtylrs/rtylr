@@ -20,13 +20,9 @@ import (
 
 type CashAPI struct {
 	Service *application.Service
-	// Operator checks the PIN employee token a Register entry carries, and
-	// Access loads that employee's permissions. Without them an entry with a
-	// token is refused and one without names the device account.
-	Operator *posoperator.Signer
-	Access   EmployeeAccess
-	// Roster confirms the token's POS roster row is still active.
-	Roster RosterReader
+	// Gate checks Use the Register, against the PIN employee when the entry
+	// carries their token. A nil Gate refuses every token.
+	Gate *posoperator.Gate
 }
 
 func NewCashAPI(service *application.Service) *CashAPI {
@@ -84,11 +80,6 @@ var registerEntryTypes = map[string]bool{
 	domain.TypeCashIn:  true,
 }
 
-// registerPermission lets its holder record any Register entry type. Any
-// cashier records and a manager reviews afterwards, so a paid in no longer
-// needs approval rights at the till. The legacy drop, pickup and approve
-// endpoints keep their own permissions until the Register replaces them.
-const registerPermission = "pos:register:use"
 
 func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
 	entryType := strings.TrimSpace(req.GetType())

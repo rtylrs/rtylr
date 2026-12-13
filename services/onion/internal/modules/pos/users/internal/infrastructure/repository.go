@@ -54,6 +54,29 @@ func (r *Repository) ListByLocation(ctx context.Context, businessID, locationID 
 	return out, nil
 }
 
+// ListStaffPicks returns a page of the active staff at a location, names only,
+// and whether more follow.
+func (r *Repository) ListStaffPicks(ctx context.Context, businessID, locationID int64, limit, offset int) ([]domain.StaffPick, bool, error) {
+	rows, err := sqlc.New(r.pool).ListRegisterStaffByLocation(ctx, sqlc.ListRegisterStaffByLocationParams{
+		BusinessID: businessID,
+		LocationID: locationID,
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	picks := make([]domain.StaffPick, 0, len(rows))
+	for _, row := range rows {
+		picks = append(picks, domain.StaffPick{POSUserID: row.ID, UserID: row.UserID, Name: row.Name})
+	}
+	hasMore := len(picks) > limit
+	if hasMore {
+		picks = picks[:limit]
+	}
+	return picks, hasMore, nil
+}
+
 // Create inserts a new pos_user. The hashedPIN argument is a bcrypt hash;
 // the service layer is responsible for producing it so this layer never
 // handles plaintext PINs.

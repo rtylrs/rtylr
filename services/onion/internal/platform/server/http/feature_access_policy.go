@@ -478,6 +478,13 @@ func posFeaturePermission(method, path string) (string, bool) {
 		return "pos:orders:refund", true
 	case strings.Contains(path, "/discount"):
 		return "pos:orders:discount", true
+	case path == "/pos/supplier/v1/suppliers",
+		method == http.MethodGet && path == "/pos/expense-category/v1/categories",
+		method == http.MethodGet && path == "/pos/user/v1/register-staff":
+		// The lists a Register step reads. Like an entry, the device only has
+		// to be a till of this business here; the handler checks Use the
+		// Register at the till's location against the PIN employee.
+		return "pos:orders:view", true
 	case method == http.MethodPost && path == "/pos/cash/v1/entries":
 		// The device only has to be a till of this business here: orders
 		// view is what PIN sign-in itself requires. The entry handler checks
