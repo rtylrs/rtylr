@@ -52,7 +52,14 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 		}
 
 		// ServeWS reads no frame until Run has taken the registration, so the
-		// subscribe cannot reach the loop ahead of it however late Run starts.
+		// subscribe cannot reach the loop ahead of it however late Run starts,
+		// and with the hub as it is this wait always runs out its 20 ms. It
+		// stays because a hub that let readLoop start early would queue the
+		// subscribe here, and that is the timing this test exists to catch.
+		settle := time.Now().Add(20 * time.Millisecond)
+		for len(h.control) == 0 && time.Now().Before(settle) {
+			time.Sleep(time.Millisecond)
+		}
 		go h.Run(ctx)
 
 		readCtx, readCancel := context.WithTimeout(ctx, 5*time.Second)
