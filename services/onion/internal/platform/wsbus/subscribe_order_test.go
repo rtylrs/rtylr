@@ -405,11 +405,12 @@ func TestReadLoopEndsWhileWaitingOnAHeldHubLoop(t *testing.T) {
 	}
 }
 
-// An ack must mean the hub has applied the request. The loop is held while
-// the client subscribes, so an ack sent before the loop applies the subscribe
-// reaches the client while the subscription does not exist yet. Checking the
-// hub straight after an ack with the loop running does not show this: the
-// loop applies the subscribe before the client has read the ack.
+// An ack must mean the hub has applied the request. The loop is held from
+// before the client subscribes until after the request is queued, so a hub
+// that acks before applying has already sent the ack while the subscription
+// cannot exist yet. Checking the hub straight after an ack with the loop
+// running does not show this: the loop applies the subscribe before the client
+// has read the ack.
 func TestSubscribeAckArrivesOnlyOnceApplied(t *testing.T) {
 	const topic = "business:42"
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -426,13 +427,48 @@ func TestSubscribeAckArrivesOnlyOnceApplied(t *testing.T) {
 	}
 	stall()
 
+	// A read whose context ends closes the connection, so frames are read in
+	// the background and the test waits on them with a timer instead.
+	acks := make(chan serverMessage, 1)
+	go func() {
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var msg serverMessage
+			if json.Unmarshal(data, &msg) == nil && msg.Op == "subscribed" {
+				acks <- msg
+				return
+			}
+		}
+	}()
+
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["`+topic+`"]}`)); err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}
-	time.AfterFunc(50*time.Millisecond, release)
+	deadline := time.Now().Add(5 * time.Second)
+	for len(h.control) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the subscribe never queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
 
-	ack := readUntilOp(ctx, t, conn, "subscribed")
+	// The loop is still held, so no ack may arrive.
+	select {
+	case ack := <-acks:
+		t.Fatalf("ack %v arrived while the hub loop was held, before it applied the subscribe", ack.Topics)
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+
+	select {
+	case <-acks:
+	case <-ctx.Done():
+		t.Fatal("no ack after the hub loop was released")
+	}
 	if !hasSubscriber(h, topic) {
-		t.Fatalf("ack %v arrived before the hub applied the subscribe", ack.Topics)
+		t.Fatalf("acked the subscription to %s before applying it", topic)
 	}
 }
