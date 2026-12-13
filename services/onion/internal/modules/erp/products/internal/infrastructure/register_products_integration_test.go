@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,7 +153,8 @@ func TestPOSMenuLeavesSuppliesOut(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
-	input := domain.ProductInput{Name: fmt.Sprintf("Menu supply %d", time.Now().UnixNano()), SalePrice: 2, IsActive: true}
+	stamp := time.Now().UnixNano()
+	input := domain.ProductInput{Name: fmt.Sprintf("Menu supply %d", stamp), SKU: fmt.Sprintf("MENU-%d", stamp), SalePrice: 2, IsActive: true}
 	id := seedRegisterProduct(t, repo, testutil.BusinessID, input)
 
 	mux := http.NewServeMux()
@@ -187,11 +189,36 @@ func TestPOSMenuLeavesSuppliesOut(t *testing.T) {
 	if !onMenu() {
 		t.Fatal("a product that is not a supply is missing from the menu")
 	}
-	mark := domain.ProductInput{IsSupply: true, PresentFields: map[string]bool{domain.ProductFieldIsSupply: true}}
-	if err := repo.UpdateProduct(ctx, testutil.BusinessID, id, mark); err != nil {
-		t.Fatal(err)
+	// Mark and unmark through Operations' own update endpoint, so the
+	// service (and its cache clearing) runs, not just the repository.
+	owner := &auth.AuthUser{
+		UserID: testutil.BusinessID, BusinessID: testutil.BusinessID,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			BusinessID: testutil.BusinessID, IsOwner: true, AuthorizationVersion: 1,
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID: authorization.AppERP, Licensed: true, HasAccess: true,
+				Permissions: []string{"erp:products:edit", "erp:products:view"},
+			}},
+		},
 	}
+	setSupply := func(on bool) {
+		t.Helper()
+		body := fmt.Sprintf(`{"name":%q,"sku":%q,"is_supply":%t}`, input.Name, input.SKU, on)
+		request := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/erp/product/v1/products/%d", id), strings.NewReader(body)).
+			WithContext(auth.WithAuthUser(ctx, owner))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("update status %d: %s", response.Code, response.Body.String())
+		}
+	}
+	setSupply(true)
 	if onMenu() {
 		t.Fatal("a supply is still on the POS selling menu")
+	}
+	setSupply(false)
+	if !onMenu() {
+		t.Fatal("an unmarked supply did not come back on the POS selling menu")
 	}
 }
