@@ -1070,6 +1070,18 @@ mod tests {
     }
 
     #[test]
+    fn sends_the_supply_flag_both_ways() {
+        let mut r = raw();
+        r.is_supply = true;
+        let p = validate(&r).unwrap();
+        assert_eq!(p.is_supply, Some(true));
+        assert_eq!(to_update(p).is_supply, Some(true));
+        // Unticked is sent as false, so an edit can clear it.
+        let p = validate(&raw()).unwrap();
+        assert_eq!(to_update(p).is_supply, Some(false));
+    }
+
+    #[test]
     fn margin_needs_a_positive_sale_price() {
         assert_eq!(margin("6", "10"), Some(40));
         assert_eq!(margin("6", "0"), None);
