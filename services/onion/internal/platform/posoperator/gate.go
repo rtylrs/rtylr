@@ -143,6 +143,12 @@ func CanUseRegisterAt(user *authPkg.AuthUser, locationID int64) bool {
 // Header, or for the device account when it sent none. It returns the
 // business every query of the read must be scoped to.
 func (g *Gate) AuthorizeRead(ctx context.Context, locationID int64) (int64, Actor, error) {
+	return g.AuthorizeRequest(ctx, locationID, TokenFrom(ctx))
+}
+
+// AuthorizeRequest is AuthorizeRead with the token given explicitly, for a
+// Register request that carries it in its body.
+func (g *Gate) AuthorizeRequest(ctx context.Context, locationID int64, rawToken string) (int64, Actor, error) {
 	device := authPkg.DeviceCtx(ctx).User
 	if device == nil || locationID <= 0 {
 		return 0, Actor{}, onekiterrors.PermissionDenied()
@@ -151,7 +157,7 @@ func (g *Gate) AuthorizeRead(ctx context.Context, locationID int64) (int64, Acto
 	if err != nil {
 		return 0, Actor{}, onekiterrors.PermissionDenied()
 	}
-	actor, err := g.Authorize(ctx, device, businessID, locationID, TokenFrom(ctx), time.Time{})
+	actor, err := g.Authorize(ctx, device, businessID, locationID, rawToken, time.Time{})
 	if err != nil {
 		return 0, Actor{}, err
 	}
