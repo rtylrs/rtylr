@@ -464,6 +464,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	registerGate := posoperator.NewGate(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
 	posUsersModule.WithRegisterGate(registerGate)
 	expensesModule.WithRegisterGate(registerGate)
+	productsModule.WithRegisterGate(registerGate)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
