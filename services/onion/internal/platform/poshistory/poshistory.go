@@ -58,6 +58,10 @@ type Event struct {
 // Recorder adds lines to the History.
 type Recorder interface {
 	Record(ctx context.Context, event Event) error
+	// After returns the after state of the business's line with this key,
+	// and whether that line exists. A caller retrying a write uses it to
+	// tell which lines it still owes.
+	After(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error)
 }
 
 // ErrInvalidEvent is returned for an event missing a required field.
