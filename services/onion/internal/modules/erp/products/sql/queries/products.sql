@@ -82,9 +82,11 @@ DELETE FROM erp_product_attributes WHERE business_id = ? AND product_id = ?;
 INSERT INTO erp_product_attributes (owner_id, business_id, product_id, name, value, position)
 VALUES (?, ?, ?, ?, ?, ?);
 
+-- Prices a new line for public online ordering and the store checkout. A
+-- supply is not for sale, so it reads as missing here.
 -- name: GetSalesProduct :one
 SELECT name, COALESCE(sku, '') AS sku, sale_price, COALESCE(tax_rate, 0) AS tax_rate
-FROM erp_products WHERE business_id = ? AND id = ? AND is_active = TRUE;
+FROM erp_products WHERE business_id = ? AND id = ? AND is_active = TRUE AND is_supply = FALSE;
 
 -- name: GetProductStockAvailability :one
 SELECT
