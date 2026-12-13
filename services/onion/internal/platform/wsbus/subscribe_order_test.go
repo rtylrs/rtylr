@@ -361,3 +361,35 @@ func TestReadLoopEndsWhileWaitingOnAHeldHubLoop(t *testing.T) {
 		t.Fatal("ServeWS did not return: readLoop is stuck sending to the held hub loop")
 	}
 }
+
+// An ack must mean the hub has applied the request. The loop is held while
+// the client subscribes, so an ack sent before the loop applies the subscribe
+// reaches the client while the subscription does not exist yet. Checking the
+// hub straight after an ack with the loop running does not show this: the
+// loop applies the subscribe before the client has read the ack.
+func TestSubscribeAckArrivesOnlyOnceApplied(t *testing.T) {
+	const topic = "business:42"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h, stall, release := stallableHub(ctx, t)
+	conn := dialHub(ctx, t, h)
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["gate"]}`)); err != nil {
+		t.Fatalf("subscribe to gate: %v", err)
+	}
+	readUntilOp(ctx, t, conn, "subscribed")
+	for !hasSubscriber(h, "gate") {
+		time.Sleep(time.Millisecond)
+	}
+	stall()
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["`+topic+`"]}`)); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	time.AfterFunc(50*time.Millisecond, release)
+
+	ack := readUntilOp(ctx, t, conn, "subscribed")
+	if !hasSubscriber(h, topic) {
+		t.Fatalf("ack %v arrived before the hub applied the subscribe", ack.Topics)
+	}
+}
