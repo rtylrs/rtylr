@@ -17,6 +17,7 @@ type Module struct {
 	service    *application.Service
 	repository *moduleinfra.Repository
 	operator   *posoperator.Signer
+	gate       *posoperator.Gate
 }
 
 func NewModule(_ context.Context, db *sql.DB) *Module {
@@ -26,7 +27,7 @@ func NewModule(_ context.Context, db *sql.DB) *Module {
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := posuserv1.RegisterUserServiceServer(
-		&api.UserAPI{Service: m.service, Operator: m.operator},
+		&api.UserAPI{Service: m.service, Operator: m.operator, Gate: m.gate},
 		posuserv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register POS user service: %w", err))
@@ -48,6 +49,14 @@ func (m *Module) WithBusinessMemberReader(reader func(context.Context, int64, in
 // WithOperatorSigner lets verify-pin return the signed PIN employee token.
 func (m *Module) WithOperatorSigner(signer *posoperator.Signer) *Module {
 	m.operator = signer
+	return m
+}
+
+// WithRegisterGate lets the POS Register list the staff at its location under
+// Use the Register, checked against the PIN employee when the till sends their
+// token.
+func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
+	m.gate = gate
 	return m
 }
 

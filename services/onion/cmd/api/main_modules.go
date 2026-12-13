@@ -458,18 +458,25 @@ func initializeModules(ctx context.Context) *apiModules {
 		WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion).
 		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).
 		WithOperatorSigner(posOperator)
+	// One Register gate for every Register route: entries and the lists a
+	// Register step reads. It checks Use the Register against the PIN employee
+	// whose token the till sends.
+	registerGate := posoperator.NewGate(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
+	posUsersModule.WithRegisterGate(registerGate)
+	expensesModule.WithRegisterGate(registerGate)
+	productsModule.WithRegisterGate(registerGate)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
-		WithOperator(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
-	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool())
+		WithOperator(registerGate)
+	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
-	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool())
+	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	stockTransfersModule := stocktransfers.NewModule(ctx, dbclient.Pool())
 	bankAccountsModule := bankaccounts.NewModule(ctx, dbclient.Pool()).WithReportingCurrency(businessModule.ReportingCurrency)
-	billsModule := bills.NewModule(ctx, dbclient.Pool()).WithPurchaseOrderReader(purchaseOrdersModule.Exists)
+	billsModule := bills.NewModule(ctx, dbclient.Pool()).WithPurchaseOrderReader(purchaseOrdersModule.Exists).WithRegisterGate(registerGate)
 	quotesModule := quotes.NewModule(ctx, dbclient.Pool())
 	bookingDashboardModule := booking_dashboard.NewModule(ctx, dbclient.Pool())
 	bookingAppointmentsModule := booking_appointments.NewModule(ctx, dbclient.Pool())
@@ -517,7 +524,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Orders:    posOrdersModule,
 	})
 	posDaySummaryModule := daysummary.NewModuleWithTimezone(ctx, dbclient.Pool(), businessModule.ReportingTimezone)
-	invoicesModule := invoices.NewModule(ctx, dbclient.Pool())
+	invoicesModule := invoices.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	invoicesModule.SetBillableTimeReader(invoiceadapters.NewBillableTimeReader(hrTimeModule))
 	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
 	hrTimeModule.SetInvoiceExistenceProvider(invoicesModule)

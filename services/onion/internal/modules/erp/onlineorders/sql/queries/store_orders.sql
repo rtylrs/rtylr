@@ -40,7 +40,7 @@ WHERE business_id = ? AND id = ?;
 
 -- cross-schema read from erp_products — all order pricing is server-derived
 -- name: GetStoreProductPricing :one
-SELECT name, sale_price, tax_rate, track_inventory
+SELECT name, sale_price, tax_rate, track_inventory, is_supply
 FROM erp_products
 WHERE business_id = ? AND id = ? AND is_active = TRUE;
 

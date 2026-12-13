@@ -4,16 +4,18 @@ SELECT id, owner_id, business_id, first_name, last_name, email, phone, date_of_b
        loyalty_tier, tags, notes, COALESCE(consent, JSON_OBJECT()) AS consent, is_active, created_at, updated_at
 FROM crm_customers WHERE id = ? AND business_id = ?;
 
+-- An empty consent is stored as NULL: with interpolateParams the driver
+-- writes it as '', which the JSON column refuses.
 -- name: CreateCustomer :execresult
 INSERT INTO crm_customers
   (owner_id, business_id, first_name, last_name, email, phone, date_of_birth, gender,
 	   address, city, country, tags, notes, consent, loyalty_tier, is_active)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'bronze', TRUE);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(sqlc.arg(consent), ''), 'bronze', TRUE);
 
 -- name: UpdateCustomer :execresult
 UPDATE crm_customers
 SET first_name = ?, last_name = ?, email = ?, phone = ?, date_of_birth = ?,
-	    gender = ?, address = ?, city = ?, country = ?, tags = ?, notes = ?, consent = ?, is_active = ?
+	    gender = ?, address = ?, city = ?, country = ?, tags = ?, notes = ?, consent = NULLIF(sqlc.arg(consent), ''), is_active = ?
 WHERE id = ? AND business_id = ?;
 
 -- name: DeleteCustomer :execresult

@@ -56,6 +56,13 @@ type ExpenseCategory struct {
 	CreatedAt  time.Time
 }
 
+// CategoryPick is what the POS Register shows of an expense category.
+type CategoryPick struct {
+	ID    int64
+	Name  string
+	Color string
+}
+
 // ExpenseCategoryInput carries the writable fields of a category.
 type ExpenseCategoryInput struct {
 	OwnerID    int64

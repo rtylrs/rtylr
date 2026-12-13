@@ -18,6 +18,8 @@ type mockRepo struct {
 	updErr     error
 	delErr     error
 	catErr     error
+
+	pickLimit, pickOffset int
 }
 
 func (m *mockRepo) List(_ context.Context, _ int64) ([]domain.Expense, error) {
@@ -53,6 +55,11 @@ func (m *mockRepo) Delete(_ context.Context, _, _ int64) error {
 
 func (m *mockRepo) ListCategories(_ context.Context, _ int64) ([]domain.ExpenseCategory, error) {
 	return m.catResult, m.catErr
+}
+
+func (m *mockRepo) ListCategoryPicks(_ context.Context, _ int64, limit, offset int) ([]domain.CategoryPick, bool, error) {
+	m.pickLimit, m.pickOffset = limit, offset
+	return nil, false, nil
 }
 
 func (m *mockRepo) GetCategoryByID(_ context.Context, _, id int64) (domain.ExpenseCategory, error) {

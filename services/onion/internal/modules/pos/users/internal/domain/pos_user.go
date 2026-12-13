@@ -68,6 +68,14 @@ type POSUser struct {
 	UpdatedAt        time.Time
 }
 
+// StaffPick is a person the POS Register can pay: no rates, roles or
+// permissions.
+type StaffPick struct {
+	POSUserID int64
+	UserID    int64
+	Name      string
+}
+
 type VerifiedPOSUser struct {
 	UserID               int64
 	POSUserID            int64

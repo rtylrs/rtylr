@@ -34,6 +34,7 @@ type repository interface {
 	GetDashboard(context.Context, int64) (domain.DashboardStats, error)
 	ListReorderSuggestions(context.Context, int64) (domain.ReorderSuggestionsResult, error)
 	ListExpiringItems(context.Context, int64, int) ([]domain.ExpiryItem, error)
+	ListRegisterProducts(context.Context, int64, string, int, int) ([]domain.RegisterProductPick, bool, error)
 }
 
 type productListPage struct {

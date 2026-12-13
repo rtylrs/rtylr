@@ -58,6 +58,8 @@
       "lowStock": "Low-stock threshold",
       "reorderPoint": "Reorder point",
       "trackInventory": "Track inventory",
+      "isSupply": "Fourniture interne, non destinée à la vente",
+      "isSupplyHint": "Produit consommé par l'entreprise sans être vendu, comme les gobelets ou les produits d'entretien. Il n'apparaît ni dans le menu de caisse ni dans la boutique en ligne, et s'affiche en premier quand la caisse enregistre un achat.",
       "status": "Status",
       "statusActive": "Active",
       "statusDraft": "Draft",

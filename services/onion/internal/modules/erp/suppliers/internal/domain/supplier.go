@@ -36,3 +36,11 @@ type SupplierInput struct {
 	Notes        string
 	IsActive     bool
 }
+
+// SupplierPick is what the POS Register shows of a supplier: enough to pick
+// one, nothing from its account details.
+type SupplierPick struct {
+	ID    int64
+	Name  string
+	Phone string
+}

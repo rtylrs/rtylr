@@ -478,6 +478,25 @@ func posFeaturePermission(method, path string) (string, bool) {
 		return "pos:orders:refund", true
 	case strings.Contains(path, "/discount"):
 		return "pos:orders:discount", true
+	case path == "/pos/supplier/v1/suppliers",
+		method == http.MethodGet && path == "/pos/expense-category/v1/categories",
+		method == http.MethodGet && path == "/pos/user/v1/register-staff",
+		method == http.MethodGet && path == "/pos/product/v1/products",
+		method == http.MethodGet && path == "/pos/bill/v1/open-bills",
+		method == http.MethodGet && path == "/pos/purchase-order/v1/open-orders",
+		method == http.MethodGet && path == "/pos/invoice/v1/open-invoices":
+		// The lists a Register step reads. Like an entry, the device only has
+		// to be a till of this business here; the handler checks Use the
+		// Register at the till's location against the PIN employee.
+		return "pos:orders:view", true
+	case path == "/pos/customer/v1/customers":
+		// Looking a customer up from the till needs the same permission as
+		// seeing orders, and adding one the same as taking an order. These
+		// routes used to need only the POS app.
+		if method == http.MethodPost {
+			return "pos:orders:create", true
+		}
+		return "pos:orders:view", true
 	case method == http.MethodPost && path == "/pos/cash/v1/entries":
 		// The device only has to be a till of this business here: orders
 		// view is what PIN sign-in itself requires. The entry handler checks

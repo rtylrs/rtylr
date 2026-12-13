@@ -13,7 +13,7 @@ import (
 func (r *Repository) SearchSalesContacts(ctx context.Context, businessID int64, query string) ([]domain.SalesContact, error) {
 	query = strings.TrimSpace(query)
 	searchTerm := searchutil.BooleanPrefixQuery(query)
-	likePattern := "%" + escapeLikeLiteral(query) + "%"
+	likePattern := "%" + searchutil.EscapeLike(query) + "%"
 
 	var rows *sql.Rows
 	var err error
@@ -82,9 +82,4 @@ ORDER BY first_name LIMIT 20`, businessID, query, query, likePattern, likePatter
 	}
 
 	return customers, nil
-}
-
-func escapeLikeLiteral(raw string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(raw)
 }

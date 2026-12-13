@@ -55,3 +55,12 @@ LIMIT 500;
 
 -- name: CountBillsByPurchaseOrder :one
 SELECT COUNT(*) FROM finance_bills WHERE business_id = ? AND purchase_order_id = ?;
+
+-- name: ListRegisterOpenBills :many
+-- The POS Register's open bills for one supplier: unpaid, oldest due first,
+-- with only what the cashier needs to pick one and pay it.
+SELECT id, purchase_order_id, amount, COALESCE(currency, 'USD') AS currency, due_date, status, COALESCE(description, '') AS description
+FROM finance_bills
+WHERE business_id = ? AND supplier_id = ? AND status IN ('pending', 'overdue')
+ORDER BY due_date ASC, id ASC
+LIMIT ? OFFSET ?;

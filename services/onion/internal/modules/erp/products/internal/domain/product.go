@@ -43,6 +43,7 @@ type Product struct {
 	HSCode            string
 	AllowBackorder    bool
 	LeadTimeDays      int
+	IsSupply          bool
 	ImageURL          string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -83,6 +84,7 @@ type ProductInput struct {
 	HSCode             string
 	AllowBackorder     bool
 	LeadTimeDays       int
+	IsSupply           bool
 	ImageURL           string
 }
 
@@ -98,4 +100,14 @@ type ProductAttribute struct {
 type ProductAttributeInput struct {
 	Name  string
 	Value string
+}
+
+// RegisterProductPick is what the POS Register shows of a product to pick it
+// for a purchase, waste or staff meal: no prices or stock.
+type RegisterProductPick struct {
+	ID       int64
+	Name     string
+	SKU      string
+	Unit     string
+	IsSupply bool
 }

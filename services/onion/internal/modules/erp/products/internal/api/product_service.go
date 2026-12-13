@@ -96,6 +96,7 @@ func (a *ProductAPI) CreateProduct(ctx context.Context, req *erpproductv1.Create
 		CountryOfOrigin:    req.GetCountryOfOrigin(),
 		HSCode:             req.GetHsCode(),
 		AllowBackorder:     req.GetAllowBackorder(),
+		IsSupply:           req.GetIsSupply(),
 		LeadTimeDays:       int(req.GetLeadTimeDays()),
 		ImageURL:           req.GetImageUrl(),
 	})

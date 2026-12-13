@@ -10,6 +10,14 @@ SELECT id, owner_id, business_id, user_id, location_id, name, role, is_active,
        can_open_drawer, can_apply_discount, created_by, created_at, updated_at
 FROM pos_users WHERE business_id = ? AND location_id = ? AND is_active = TRUE ORDER BY name ASC;
 
+-- name: ListRegisterStaffByLocation :many
+-- The POS Register's staff picker: names only, a page at a time.
+SELECT id, user_id, name
+FROM pos_users
+WHERE business_id = ? AND location_id = ? AND is_active = TRUE
+ORDER BY name ASC, id ASC
+LIMIT ? OFFSET ?;
+
 -- name: CreatePOSUser :execresult
 INSERT INTO pos_users (owner_id, business_id, user_id, location_id, name, pin_hash, role,
     hourly_rate, max_discount_pct, can_void, can_refund,
