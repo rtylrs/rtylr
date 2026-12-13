@@ -42,11 +42,7 @@ func (a *POSSupplierAPI) ListRegisterSuppliers(ctx context.Context, req *possupp
 func (a *POSSupplierAPI) CreateRegisterSupplier(ctx context.Context, req *possupplierv1.CreateRegisterSupplierRequest) (*possupplierv1.CreateRegisterSupplierResponse, error) {
 	// The body carries the PIN employee token, as on a Register entry; the
 	// header is accepted too, so a client can send it the same way as on reads.
-	token := strings.TrimSpace(req.GetOperatorToken())
-	if token == "" {
-		token = posoperator.TokenFrom(ctx)
-	}
-	businessID, _, err := a.Gate.AuthorizeRequest(ctx, req.GetLocationId(), token)
+	businessID, _, err := a.Gate.AuthorizeRequest(ctx, req.GetLocationId(), posoperator.BodyOrHeader(ctx, req.GetOperatorToken()))
 	if err != nil {
 		return nil, err
 	}

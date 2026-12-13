@@ -36,3 +36,13 @@ func TokenFrom(ctx context.Context) string {
 func WithToken(ctx context.Context, token string) context.Context {
 	return context.WithValue(ctx, tokenCtxKey{}, token)
 }
+
+// BodyOrHeader returns the PIN employee token a Register request sent in its
+// body, or the one in Header when the body has none, so a request that carries
+// the token either way is judged by it.
+func BodyOrHeader(ctx context.Context, bodyToken string) string {
+	if token := strings.TrimSpace(bodyToken); token != "" {
+		return token
+	}
+	return TokenFrom(ctx)
+}
