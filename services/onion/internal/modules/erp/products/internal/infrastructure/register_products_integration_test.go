@@ -2,7 +2,9 @@ package infrastructure_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -220,5 +222,31 @@ func TestPOSMenuLeavesSuppliesOut(t *testing.T) {
 	setSupply(false)
 	if !onMenu() {
 		t.Fatal("an unmarked supply did not come back on the POS selling menu")
+	}
+}
+
+// TestSalesProductRefusesSupplies checks that the price lookup behind public
+// online ordering and the store checkout treats a supply as missing, and that
+// another business's product of the same name still prices.
+func TestSalesProductRefusesSupplies(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	ctx := context.Background()
+	const otherBusinessID int64 = 9200191
+	stamp := time.Now().UnixNano()
+	cups := seedRegisterProduct(t, repo, testutil.BusinessID, domain.ProductInput{Name: "Paper cups", SKU: fmt.Sprintf("SALE-A-%d", stamp), SalePrice: 3, IsActive: true})
+	otherCups := seedRegisterProduct(t, repo, otherBusinessID, domain.ProductInput{Name: "Paper cups", SKU: fmt.Sprintf("SALE-B-%d", stamp), SalePrice: 3, IsActive: true})
+
+	if _, _, _, _, err := repo.SalesProduct(ctx, testutil.BusinessID, cups); err != nil {
+		t.Fatalf("a product for sale must price: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE erp_products SET is_supply = TRUE WHERE id = ?", cups); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := repo.SalesProduct(ctx, testutil.BusinessID, cups); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("a supply priced for sale: error = %v, want sql.ErrNoRows", err)
+	}
+	if _, _, _, _, err := repo.SalesProduct(ctx, otherBusinessID, otherCups); err != nil {
+		t.Fatalf("the other business's product must still price: %v", err)
 	}
 }
