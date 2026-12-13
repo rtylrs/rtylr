@@ -49,6 +49,7 @@ type Service struct {
 }
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	ListByOwner(context.Context, int64) ([]domain.POSUser, error)
 	ListByLocation(context.Context, int64, int64) ([]domain.POSUser, error)
 	ListStaffPicks(ctx context.Context, businessID, locationID int64, limit, offset int) ([]domain.StaffPick, bool, error)

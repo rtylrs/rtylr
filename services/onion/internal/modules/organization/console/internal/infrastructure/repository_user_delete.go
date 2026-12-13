@@ -8,9 +8,9 @@ import (
 )
 
 // userErasureStatements run in order once DeleteUser's guards pass. Access,
-// credentials and personal data are deleted. HR and POS records keep their
-// history without the link to the account, and rows the user authored in
-// business data keep the bare id.
+// credentials and personal data are deleted, and rows the user authored in
+// business data keep the bare id. Tables other modules own are erased by
+// their own modules before this runs (see application.UserDataEraser).
 var userErasureStatements = []string{
 	`UPDATE businesses SET is_active = FALSE WHERE owner_id = ? AND COALESCE(is_active, TRUE) = TRUE`,
 	`UPDATE subscriptions SET status = 'cancelled'
@@ -27,12 +27,6 @@ var userErasureStatements = []string{
 	`DELETE FROM authorization_business_members WHERE user_id = ?`,
 	`DELETE FROM user_group_members WHERE user_id = ?`,
 	`DELETE FROM vox_user_permission_groups WHERE user_id = ?`,
-	`DELETE FROM pos_member_locations WHERE user_id = ?`,
-	`UPDATE pos_users SET is_active = FALSE WHERE user_id = ?`,
-	`DELETE FROM flow_workspace_members WHERE user_id = ?`,
-	`DELETE FROM flow_project_members WHERE user_id = ?`,
-	`UPDATE hr_employees SET user_id = NULL WHERE user_id = ?`,
-	`UPDATE hr_staff SET user_id = NULL WHERE user_id = ?`,
 	`DELETE FROM user_sessions WHERE user_id = ?`,
 	`DELETE FROM oauth_tokens WHERE user_id = ?`,
 	`DELETE FROM oauth_auth_codes WHERE user_id = ?`,
@@ -42,21 +36,76 @@ var userErasureStatements = []string{
 	`DELETE FROM access_requests WHERE user_id = ?`,
 	`DELETE FROM invite_tokens WHERE user_id = ?`,
 	`DELETE FROM login_history WHERE user_id = ?`,
-	`DELETE FROM hub_notifications WHERE user_id = ?`,
-	`DELETE FROM flow_notifications WHERE user_id = ?`,
-	`DELETE FROM flow_user_settings WHERE user_id = ?`,
-	`DELETE FROM flow_task_focus_pins WHERE user_id = ?`,
-	`DELETE FROM caret_reply_feedback WHERE user_id = ?`,
-	`DELETE FROM conversation_messages WHERE user_id = ?`,
-	`DELETE FROM conversation_summaries WHERE user_id = ?`,
-	`DELETE FROM chat_sessions WHERE user_id = ?`,
-	`DELETE FROM user_memory WHERE user_id = ?`,
 	`DELETE FROM users WHERE id = ?`,
+}
+
+// userDeleteQuerier is the read side shared by the pool and a transaction.
+type userDeleteQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+const (
+	ownedActiveBusinessesQuery = `
+		SELECT id, name FROM businesses
+		WHERE owner_id = ? AND COALESCE(is_active, TRUE) = TRUE
+		ORDER BY id`
+	ownedActiveBusinessesForUpdateQuery = ownedActiveBusinessesQuery + `
+		FOR UPDATE`
+)
+
+// CheckUserDeletable reports whether DeleteUser would accept the user,
+// without changing anything: sql.ErrNoRows when the user does not exist,
+// ErrUserHasBilledPlan while Paddle can still bill, or
+// OwnedBusinessesInUseError while another member uses a business they own.
+func (r *Repository) CheckUserDeletable(ctx context.Context, id int64) error {
+	var userID int64
+	if err := r.pool.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ?`, id).Scan(&userID); err != nil {
+		return err
+	}
+	_, err := checkUserDeleteGuards(ctx, r.pool, id, ownedActiveBusinessesQuery)
+	return err
+}
+
+// checkUserDeleteGuards applies the billing and ownership guards and returns
+// the active businesses the user owns, read with ownedQuery.
+func checkUserDeleteGuards(ctx context.Context, q userDeleteQuerier, id int64, ownedQuery string) ([]application.BusinessRef, error) {
+	var billed int
+	if err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM subscriptions
+		WHERE business_id IN (SELECT id FROM businesses WHERE owner_id = ?)
+		  AND status IN ('active', 'trial', 'past_due')
+		  AND COALESCE(paddle_subscription_id, '') <> ''`, id).Scan(&billed); err != nil {
+		return nil, err
+	}
+	if billed > 0 {
+		return nil, application.ErrUserHasBilledPlan
+	}
+
+	owned, err := queryBusinessRefs(ctx, q, ownedQuery, id)
+	if err != nil {
+		return nil, err
+	}
+	inUse, err := queryBusinessRefs(ctx, q, `
+		SELECT b.id, b.name FROM businesses b
+		WHERE b.owner_id = ? AND COALESCE(b.is_active, TRUE) = TRUE
+		  AND EXISTS (
+		    SELECT 1 FROM authorization_business_members m
+		    WHERE m.business_id = b.id AND m.user_id <> b.owner_id AND m.status IN ('active', 'suspended'))
+		ORDER BY b.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(inUse) > 0 {
+		return nil, &application.OwnedBusinessesInUseError{Businesses: inUse}
+	}
+	return owned, nil
 }
 
 // DeleteUser erases a user in one transaction and deactivates the businesses
 // only they use. It refuses while another member uses a business they own, or
-// while their Paddle subscription can still bill.
+// while their Paddle subscription can still bill. The guards are the ones
+// CheckUserDeletable applies, run again here under the row locks.
 func (r *Repository) DeleteUser(ctx context.Context, id int64) (*application.DeletedUser, error) {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
@@ -71,39 +120,9 @@ func (r *Repository) DeleteUser(ctx context.Context, id int64) (*application.Del
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, id).Scan(&lockedID); err != nil {
 		return rollback(err)
 	}
-
-	var billed int
-	if err := tx.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM subscriptions
-		WHERE business_id IN (SELECT id FROM businesses WHERE owner_id = ?)
-		  AND status IN ('active', 'trial', 'past_due')
-		  AND COALESCE(paddle_subscription_id, '') <> ''`, id).Scan(&billed); err != nil {
-		return rollback(err)
-	}
-	if billed > 0 {
-		return rollback(application.ErrUserHasBilledPlan)
-	}
-
-	owned, err := queryBusinessRefs(ctx, tx, `
-		SELECT id, name FROM businesses
-		WHERE owner_id = ? AND COALESCE(is_active, TRUE) = TRUE
-		ORDER BY id
-		FOR UPDATE`, id)
+	owned, err := checkUserDeleteGuards(ctx, tx, id, ownedActiveBusinessesForUpdateQuery)
 	if err != nil {
 		return rollback(err)
-	}
-	inUse, err := queryBusinessRefs(ctx, tx, `
-		SELECT b.id, b.name FROM businesses b
-		WHERE b.owner_id = ? AND COALESCE(b.is_active, TRUE) = TRUE
-		  AND EXISTS (
-		    SELECT 1 FROM authorization_business_members m
-		    WHERE m.business_id = b.id AND m.user_id <> b.owner_id AND m.status IN ('active', 'suspended'))
-		ORDER BY b.id`, id)
-	if err != nil {
-		return rollback(err)
-	}
-	if len(inUse) > 0 {
-		return rollback(&application.OwnedBusinessesInUseError{Businesses: inUse})
 	}
 
 	deleted := &application.DeletedUser{}
@@ -137,8 +156,8 @@ func (r *Repository) DeleteUser(ctx context.Context, id int64) (*application.Del
 	return deleted, nil
 }
 
-func queryBusinessRefs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]application.BusinessRef, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
+func queryBusinessRefs(ctx context.Context, q userDeleteQuerier, query string, args ...any) ([]application.BusinessRef, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

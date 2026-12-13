@@ -7,6 +7,7 @@ import (
 )
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	ListForUser(context.Context, int64, int64) ([]domain.MemberLocation, error)
 	GetMyLocations(context.Context, int64, int64) ([]domain.MyLocation, error)
 	GetBusinessLocations(context.Context, int64) ([]domain.MyLocation, error)

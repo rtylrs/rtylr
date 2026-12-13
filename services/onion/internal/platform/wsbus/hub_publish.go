@@ -190,21 +190,34 @@ func (h *Hub) readLoop(c *client) {
 			allowed := make([]string, 0, len(topics))
 			for _, topic := range topics {
 				if h.authorize(c.ctx, c.userID, topic) {
-					h.subscribe <- subscription{client: c, topic: topic}
 					allowed = append(allowed, topic)
 				}
 			}
-			h.sendOK(c, serverMessage{Op: "subscribed", Topics: allowed})
-		case "unsubscribe":
-			for _, topic := range msg.Topics {
-				h.unsubscribe <- subscription{client: c, topic: topic}
+			// Run sends the ack once it has applied the subscribe.
+			if !h.queueControl(c, controlOp{client: c, topics: allowed}) {
+				return
 			}
-			h.sendOK(c, serverMessage{Op: "unsubscribed", Topics: msg.Topics})
+		case "unsubscribe":
+			if !h.queueControl(c, controlOp{client: c, topics: msg.Topics, unsubscribe: true}) {
+				return
+			}
 		case "ping":
 			h.sendOK(c, serverMessage{Op: "pong"})
 		default:
 			h.sendErr(c, "unknown op: "+msg.Op)
 		}
+	}
+}
+
+// queueControl hands a request to the hub loop. It gives up when the client
+// ends first, so a stopped or held loop cannot keep readLoop, and with it the
+// connection, alive.
+func (h *Hub) queueControl(c *client, op controlOp) bool {
+	select {
+	case h.control <- op:
+		return true
+	case <-c.ctx.Done():
+		return false
 	}
 }
 

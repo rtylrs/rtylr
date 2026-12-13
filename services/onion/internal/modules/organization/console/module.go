@@ -43,6 +43,24 @@ func (m *Module) SetSeatChangeRecorder(recorder application.SeatChangeRecorder) 
 	}
 }
 
+// UserDataEraser erases what one module holds for a deleted account.
+type UserDataEraser = application.UserDataEraser
+
+// NamedUserDataEraser labels an eraser with its module for error messages.
+type NamedUserDataEraser = application.NamedUserDataEraser
+
+// SetUserDataErasers sets the modules a user deletion erases, in order,
+// before the user row is deleted. Every module that keeps data about a user
+// must be listed, or that data outlives the account.
+func (m *Module) SetUserDataErasers(erasers ...NamedUserDataEraser) {
+	m.service.WithUserDataErasers(erasers...)
+}
+
+// UserDataErasers returns the wired erasers in the order they run.
+func (m *Module) UserDataErasers() []NamedUserDataEraser {
+	return m.service.UserDataErasers()
+}
+
 func (m *Module) RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, _ ...interface{}) {
 	api.RegisterRoutes(ctx, router, m.service)
 }
