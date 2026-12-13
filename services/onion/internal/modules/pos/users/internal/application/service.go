@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -548,6 +549,10 @@ func (s *Service) ListStaffForRegister(ctx context.Context, businessID, location
 	}
 	if pageSize < 1 || pageSize > registerStaffPageSize {
 		pageSize = registerStaffPageSize
+	}
+	// Keep the offset inside int32, which is what the query takes.
+	if maxPage := math.MaxInt32 / pageSize; page > maxPage {
+		page = maxPage
 	}
 	return s.repo.ListStaffPicks(ctx, businessID, locationID, int(pageSize), int((page-1)*pageSize))
 }

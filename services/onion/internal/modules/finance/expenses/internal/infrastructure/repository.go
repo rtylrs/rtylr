@@ -228,8 +228,8 @@ func (r *Repository) ListCategories(ctx context.Context, businessID int64) ([]do
 func (r *Repository) ListCategoryPicks(ctx context.Context, businessID int64, limit, offset int) ([]domain.CategoryPick, bool, error) {
 	rows, err := r.queries.ListExpenseCategoriesPage(ctx, sqlc.ListExpenseCategoriesPageParams{
 		BusinessID: businessID,
-		Limit:      int32(limit + 1), // #nosec G115 -- the application caps limit well inside int32.
-		Offset:     int32(offset),    // #nosec G115 -- the application caps offset well inside int32.
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to list expense categories for the register", logger.Error(err))

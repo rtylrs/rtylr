@@ -275,8 +275,8 @@ func (r *Repository) SearchActiveByName(ctx context.Context, businessID int64, q
 	rows, err := r.queries.SearchActiveSuppliersByName(ctx, sqlc.SearchActiveSuppliersByNameParams{
 		BusinessID: businessID,
 		Name:       "%" + escapeLike(query) + "%",
-		Limit:      int32(limit + 1), // #nosec G115 -- the application caps limit well inside int32.
-		Offset:     int32(offset),    // #nosec G115 -- the application caps offset well inside int32.
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to search suppliers", logger.Error(err))

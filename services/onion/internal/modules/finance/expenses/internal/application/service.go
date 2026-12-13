@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -160,6 +161,10 @@ func (s *Service) ListCategoriesForRegister(ctx context.Context, businessID, pag
 	}
 	if pageSize < 1 || pageSize > registerCategoryPageSize {
 		pageSize = registerCategoryPageSize
+	}
+	// Keep the offset inside int32, which is what the query takes.
+	if maxPage := math.MaxInt32 / pageSize; page > maxPage {
+		page = maxPage
 	}
 	return s.repo.ListCategoryPicks(ctx, businessID, int(pageSize), int((page-1)*pageSize))
 }

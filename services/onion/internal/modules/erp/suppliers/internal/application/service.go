@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/voxire/onion/internal/contracts/audit"
@@ -126,12 +127,19 @@ func (s *Service) SearchForRegister(ctx context.Context, businessID int64, query
 	if pageSize < 1 || pageSize > registerPageSize {
 		pageSize = registerPageSize
 	}
+	// Keep the offset inside int32, which is what the query takes.
+	if maxPage := math.MaxInt32 / pageSize; page > maxPage {
+		page = maxPage
+	}
 	return s.repo.SearchActiveByName(ctx, businessID, strings.TrimSpace(query), int(pageSize), int((page-1)*pageSize))
 }
 
 // FindOrCreateForRegister returns the active supplier with this name, or adds
 // one with only a name and phone for the manager to complete later. created
-// reports which happened, so a retried request never adds a second supplier.
+// reports which happened. A retry, which the till sends only after the first
+// request finished, finds the supplier the first one added. Two requests at
+// the same moment can still both add one: erp_suppliers has no unique name,
+// because Operations allows two suppliers with the same name.
 func (s *Service) FindOrCreateForRegister(ctx context.Context, businessID int64, name, phone string) (domain.SupplierPick, bool, error) {
 	input := domain.SupplierInput{Name: strings.TrimSpace(name), Phone: strings.TrimSpace(phone), IsActive: true}
 	if err := input.Validate(); err != nil {

@@ -60,8 +60,8 @@ func (r *Repository) ListStaffPicks(ctx context.Context, businessID, locationID 
 	rows, err := sqlc.New(r.pool).ListRegisterStaffByLocation(ctx, sqlc.ListRegisterStaffByLocationParams{
 		BusinessID: businessID,
 		LocationID: locationID,
-		Limit:      int32(limit + 1), // #nosec G115 -- the application caps limit well inside int32.
-		Offset:     int32(offset),    // #nosec G115 -- the application caps offset well inside int32.
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
 	})
 	if err != nil {
 		return nil, false, err
