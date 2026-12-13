@@ -161,3 +161,27 @@ func TestHistoryKeysBelongToOneBusiness(t *testing.T) {
 func listFilter(businessID int64) domain.AuditLogFilter {
 	return domain.AuditLogFilter{BusinessID: businessID, Limit: 100}
 }
+
+// TestHistoryAfterReadsOnlyTheBusinessLine: the lookup a retry uses finds a
+// line's after state in its own business only.
+func TestHistoryAfterReadsOnlyTheBusinessLine(t *testing.T) {
+	history, _, key := newHistory(t)
+	ctx := context.Background()
+	if err := history.Record(ctx, historyEvent(historyBusinessA, key)); err != nil {
+		t.Fatal(err)
+	}
+	after, found, err := history.After(ctx, historyBusinessA, key)
+	if err != nil || !found {
+		t.Fatalf("own line: found %t, %v", found, err)
+	}
+	var state map[string]string
+	if err := json.Unmarshal(after, &state); err != nil || state["amount"] != "12.50" {
+		t.Fatalf("after = %s (%v), want amount 12.50", after, err)
+	}
+	if _, found, err := history.After(ctx, historyBusinessB, key); err != nil || found {
+		t.Fatalf("another business found A's line: %t, %v", found, err)
+	}
+	if _, found, err := history.After(ctx, historyBusinessA, key+":missing"); err != nil || found {
+		t.Fatalf("a missing key: found %t, %v", found, err)
+	}
+}

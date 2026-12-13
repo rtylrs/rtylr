@@ -162,6 +162,79 @@ func TestRetryOfAnEntryWithItsPhotoAddsNoLine(t *testing.T) {
 	}
 }
 
+// TestPhotoLineSurvivesAFailedWrite: a retry fills the photo slot but the
+// photo's line cannot be written; the next retry finds the photo already
+// there and still writes the line, once.
+func TestPhotoLineSurvivesAFailedWrite(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	history := historyOf(t, f)
+	f.api.ReceiptLinks = fakeReceiptLinks{f.tenant.businessID: {receiptLink(11): true}}
+	token := f.token(t, f.cashier())
+	ctx := registerCtx(f.tenant, "pos:cash:view")
+	req := entryRequest(f.tenant, fmt.Sprintf("hist-partial-%d", time.Now().UnixNano()), "cash_out", 4)
+	req.OperatorToken = &token
+	created, err := f.api.CreateRegisterEntry(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := receiptLink(11)
+	req.AttachmentUrl = &link
+	history.failOn = func(e poshistory.Event) error {
+		if e.Action == poshistory.ActionRegisterReceiptAdded {
+			return errors.New("history store unavailable")
+		}
+		return nil
+	}
+	if _, err := f.api.CreateRegisterEntry(ctx, req); cashStatus(err) != http.StatusInternalServerError {
+		t.Fatalf("retry while the photo line fails: error = %v, want 500", err)
+	}
+	history.failOn = nil
+	for range 2 {
+		if _, err := f.api.CreateRegisterEntry(ctx, req); err != nil {
+			t.Fatalf("next retry: %v", err)
+		}
+	}
+	lines := history.forEntity(f.tenant.businessID, created.GetEntry().GetId())
+	if len(lines) != 2 || lines[1].Action != poshistory.ActionRegisterReceiptAdded {
+		t.Fatalf("lines = %+v, want the entry then one photo line", lines)
+	}
+	first, ok := lines[0].After.(entryState)
+	if !ok || first.AttachmentURL != nil {
+		t.Fatalf("the entry's line = %+v, want it as stored, without the photo", lines[0].After)
+	}
+}
+
+// TestEntryLineShowsTheEntryAsFirstStored: the first attempt's line could
+// not be written; the retry that brings the photo writes the entry's line
+// without it, then the photo's line.
+func TestEntryLineShowsTheEntryAsFirstStored(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	history := historyOf(t, f)
+	f.api.ReceiptLinks = fakeReceiptLinks{f.tenant.businessID: {receiptLink(12): true}}
+	token := f.token(t, f.cashier())
+	ctx := registerCtx(f.tenant, "pos:cash:view")
+	req := entryRequest(f.tenant, fmt.Sprintf("hist-first-%d", time.Now().UnixNano()), "cash_out", 4)
+	req.OperatorToken = &token
+	history.fail = errors.New("history store unavailable")
+	if _, err := f.api.CreateRegisterEntry(ctx, req); cashStatus(err) != http.StatusInternalServerError {
+		t.Fatalf("first attempt: error = %v, want 500", err)
+	}
+	history.fail = nil
+	link := receiptLink(12)
+	req.AttachmentUrl = &link
+	retried, err := f.api.CreateRegisterEntry(ctx, req)
+	if err != nil {
+		t.Fatalf("retry with the photo: %v", err)
+	}
+	lines := history.forEntity(f.tenant.businessID, retried.GetEntry().GetId())
+	if len(lines) != 2 || lines[0].Action != poshistory.ActionRegisterEntryRecorded || lines[1].Action != poshistory.ActionRegisterReceiptAdded {
+		t.Fatalf("lines = %+v, want the entry then the photo", lines)
+	}
+	if first, ok := lines[0].After.(entryState); !ok || first.AttachmentURL != nil {
+		t.Fatalf("the entry's line = %+v, want it without the photo", lines[0].After)
+	}
+}
+
 // TestRegisterWritesNeedHistory: a server that cannot record History refuses
 // Register writes, so nothing reaches the books without its line.
 func TestRegisterWritesNeedHistory(t *testing.T) {

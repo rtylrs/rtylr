@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -36,6 +37,10 @@ func (m *mockRepo) List(_ context.Context, _ domain.AuditLogFilter) ([]domain.Au
 func (m *mockRepo) Create(_ context.Context, _ domain.AuditLogInput) (int64, error) {
 	m.created++
 	return m.createID, m.createErr
+}
+
+func (m *mockRepo) HistoryAfter(_ context.Context, _ int64, _ string) (json.RawMessage, bool, error) {
+	return nil, false, nil
 }
 
 func TestList_Delegates(t *testing.T) {
