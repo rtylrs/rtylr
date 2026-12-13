@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS `erp_products` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_erp_products_business_brand` (`business_id`,`brand_id`),
-  KEY `idx_erp_products_business_supply_name` (`business_id`,`is_active`,`is_supply`,`name`,`id`),
+  KEY `idx_erp_products_business_supply_name` (`business_id`,`is_active`,`is_supply` DESC,`name`,`id`),
   KEY `idx_erp_products_business_sku` (`business_id`,`sku`),
   KEY `idx_erp_products_business_barcode` (`business_id`,`barcode`),
   KEY `idx_erp_products_business_inventory_name` (`business_id`,`is_active`,`track_inventory`,`name`),

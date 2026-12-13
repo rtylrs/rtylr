@@ -23,7 +23,7 @@ SET @sql := IF(
           AND INDEX_NAME = 'idx_erp_products_business_supply_name'
     ),
     'SELECT 1',
-    'ALTER TABLE erp_products ADD KEY `idx_erp_products_business_supply_name` (`business_id`,`is_active`,`is_supply`,`name`,`id`)'
+    'ALTER TABLE erp_products ADD KEY `idx_erp_products_business_supply_name` (`business_id`,`is_active`,`is_supply` DESC,`name`,`id`)'
 );
 PREPARE supply_step FROM @sql;
 EXECUTE supply_step;
