@@ -481,7 +481,9 @@ func posFeaturePermission(method, path string) (string, bool) {
 	case path == "/pos/supplier/v1/suppliers",
 		method == http.MethodGet && path == "/pos/expense-category/v1/categories",
 		method == http.MethodGet && path == "/pos/user/v1/register-staff",
-		method == http.MethodGet && path == "/pos/product/v1/products":
+		method == http.MethodGet && path == "/pos/product/v1/products",
+		method == http.MethodGet && path == "/pos/bill/v1/open-bills",
+		method == http.MethodGet && path == "/pos/purchase-order/v1/open-orders":
 		// The lists a Register step reads. Like an entry, the device only has
 		// to be a till of this business here; the handler checks Use the
 		// Register at the till's location against the PIN employee.
