@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 
 	"github.com/voxire/onion/internal/modules/erp/internal/outbox"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/suppliers/internal/domain"
 	"github.com/voxire/onion/internal/modules/erp/suppliers/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/searchutil"
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
@@ -274,7 +274,7 @@ func supplierFromRow(row sqlc.ErpSupplier) domain.Supplier {
 func (r *Repository) SearchActiveByName(ctx context.Context, businessID int64, query string, limit, offset int) ([]domain.SupplierPick, bool, error) {
 	rows, err := r.queries.SearchActiveSuppliersByName(ctx, sqlc.SearchActiveSuppliersByNameParams{
 		BusinessID: businessID,
-		Name:       "%" + escapeLike(query) + "%",
+		Name:       "%" + searchutil.EscapeLike(query) + "%",
 		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
 		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
 	})
@@ -304,9 +304,4 @@ func (r *Repository) FindActiveByName(ctx context.Context, businessID int64, nam
 		return domain.SupplierPick{}, err
 	}
 	return domain.SupplierPick{ID: row.ID, Name: row.Name, Phone: row.Phone.String}, nil
-}
-
-// escapeLike makes the typed text match literally inside a LIKE pattern.
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
