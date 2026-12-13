@@ -278,3 +278,15 @@ LIMIT 1000;
 UPDATE finance_invoices
 SET overdue_notice_stage = sqlc.arg('stage'), updated_at = updated_at
 WHERE id = sqlc.arg('id') AND business_id = sqlc.arg('business_id') AND overdue_notice_stage < sqlc.arg('stage');
+
+-- name: ListRegisterOpenInvoices :many
+-- The POS Register's open invoices for one customer: sent and still owing,
+-- oldest due first, with only what the cashier needs to take a payment.
+SELECT id, invoice_number, amount_due, COALESCE(currency, 'USD') AS currency, due_date, status
+FROM finance_invoices
+WHERE business_id = ?
+  AND customer_id = ?
+  AND status IN ('sent', 'viewed', 'partial', 'overdue')
+  AND amount_due > 0
+ORDER BY due_date ASC, id ASC
+LIMIT ? OFFSET ?;
