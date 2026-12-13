@@ -195,6 +195,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       setStock(editing.stockQuantity != null ? String(editing.stockQuantity) : '');
       setLowStock(editing.lowStockThreshold != null ? String(editing.lowStockThreshold) : '');
       setReorderPoint(editing.reorderQuantity != null ? String(editing.reorderQuantity) : '');
+      setIsSupply(editing.isSupply ?? false);
     }
   }, [editing]);
 
