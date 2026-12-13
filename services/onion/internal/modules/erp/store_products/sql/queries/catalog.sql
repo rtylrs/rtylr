@@ -23,7 +23,7 @@ WITH store_product_page AS (
           SELECT 1 FROM erp_products supply
           WHERE supply.business_id = store_product.business_id
             AND supply.id = store_product.product_id
-            AND supply.is_supply = 2
+            AND supply.is_supply = TRUE
       )
     ORDER BY store_product.sort_order ASC, store_product.id ASC
     LIMIT 200
