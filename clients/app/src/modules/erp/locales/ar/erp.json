@@ -58,6 +58,8 @@
       "lowStock": "Low-stock threshold",
       "reorderPoint": "Reorder point",
       "trackInventory": "Track inventory",
+      "isSupply": "للاستخدام الداخلي، ليس للبيع",
+      "isSupplyHint": "منتج يُستهلك في العمل ولا يُباع، مثل الأكواب ومواد التنظيف. لا يظهر في قائمة البيع على نقطة البيع، ويأتي أولاً عند تسجيل مشتريات من الصندوق.",
       "status": "Status",
       "statusActive": "Active",
       "statusDraft": "Draft",
