@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/erp/suppliers/internal/domain"
@@ -60,6 +61,7 @@ func TestSearchForRegisterCapsThePage(t *testing.T) {
 		{name: "defaults", page: 0, pageSize: 0, wantLimit: 100, wantOff: 0},
 		{name: "too large", page: 1, pageSize: 5000, wantLimit: 100, wantOff: 0},
 		{name: "third page of 20", page: 3, pageSize: 20, wantLimit: 20, wantOff: 40},
+		{name: "page past int32", page: 30_000_000, pageSize: 100, wantLimit: 100, wantOff: (math.MaxInt32/100 - 1) * 100},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

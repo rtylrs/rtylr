@@ -79,7 +79,12 @@ func newTestGate(t *testing.T) (*Gate, *Signer) {
 
 func issueGateToken(t *testing.T, signer *Signer, userID, posUserID, locationID int64) string {
 	t.Helper()
-	token, _, err := signer.Issue(Identity{BusinessID: gateBusinessID, LocationID: locationID, UserID: userID, POSUserID: posUserID, DeviceUserID: gateDeviceUserID})
+	return issueGateTokenFor(t, signer, gateBusinessID, userID, posUserID, locationID)
+}
+
+func issueGateTokenFor(t *testing.T, signer *Signer, businessID, userID, posUserID, locationID int64) string {
+	t.Helper()
+	token, _, err := signer.Issue(Identity{BusinessID: businessID, LocationID: locationID, UserID: userID, POSUserID: posUserID, DeviceUserID: gateDeviceUserID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +117,7 @@ func TestAuthorizeReadChecksThePINEmployee(t *testing.T) {
 		{name: "PIN cashier on a till that lacks the permission", device: gateDevice("pos:orders:view"), token: issueGateToken(t, signer, gateCashierID, gateCashierRowID, gateLocationID), locationID: gateLocationID, wantStatus: http.StatusOK, wantActor: gateCashierID},
 		{name: "PIN employee without the permission on a till that has it", device: gateDevice(RegisterPermission), token: issueGateToken(t, signer, gateViewerID, gateViewerRowID, gateLocationID), locationID: gateLocationID, wantStatus: http.StatusForbidden},
 		{name: "token for another location", device: gateDevice(), token: issueGateToken(t, signer, gateCashierID, gateCashierRowID, gateLocationID+1), locationID: gateLocationID, wantStatus: http.StatusForbidden},
+		{name: "token from another business", device: gateDevice(RegisterPermission), token: issueGateTokenFor(t, signer, gateBusinessID+1, gateCashierID, gateCashierRowID, gateLocationID), locationID: gateLocationID, wantStatus: http.StatusUnauthorized},
 		{name: "forged token", device: gateDevice(RegisterPermission), token: "not.a.token", locationID: gateLocationID, wantStatus: http.StatusUnauthorized},
 		{name: "no token, till holds the permission", device: gateDevice(RegisterPermission), locationID: gateLocationID, wantStatus: http.StatusOK, wantActor: gateDeviceUserID},
 		{name: "no token, till lacks the permission", device: gateDevice("pos:orders:view"), locationID: gateLocationID, wantStatus: http.StatusForbidden},
@@ -147,5 +153,19 @@ func TestAuthorizeReadNeedsASignedInCaller(t *testing.T) {
 	ctx := WithToken(authPkg.WithAuthUser(context.Background(), gateDevice(RegisterPermission)), "a.b.c")
 	if _, _, err := nilGate.AuthorizeRead(ctx, gateLocationID); statusOf(err) != http.StatusUnauthorized {
 		t.Fatalf("a gate without a signer accepted a token: %v", err)
+	}
+}
+
+// TestAuthorizeRequestTakesTheBodyToken checks a request that carries the
+// token in its body is judged by it, as a header token would be.
+func TestAuthorizeRequestTakesTheBodyToken(t *testing.T) {
+	gate, signer := newTestGate(t)
+	ctx := authPkg.WithAuthUser(context.Background(), gateDevice("pos:orders:view"))
+	_, actor, err := gate.AuthorizeRequest(ctx, gateLocationID, issueGateToken(t, signer, gateCashierID, gateCashierRowID, gateLocationID))
+	if err != nil || actor.EmployeeID != gateCashierID {
+		t.Fatalf("actor %+v, err %v; want the PIN cashier", actor, err)
+	}
+	if _, _, err := gate.AuthorizeRequest(ctx, gateLocationID, issueGateToken(t, signer, gateViewerID, gateViewerRowID, gateLocationID)); statusOf(err) != http.StatusForbidden {
+		t.Fatalf("viewer token: %v", err)
 	}
 }

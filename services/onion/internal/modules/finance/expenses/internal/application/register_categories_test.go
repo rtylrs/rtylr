@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"math"
 	"testing"
 )
 
@@ -14,6 +15,7 @@ func TestListCategoriesForRegisterCapsThePage(t *testing.T) {
 		{name: "defaults", wantLimit: 200, wantOffset: 0},
 		{name: "too large", page: 1, pageSize: 1000, wantLimit: 200, wantOffset: 0},
 		{name: "second page of 50", page: 2, pageSize: 50, wantLimit: 50, wantOffset: 50},
+		{name: "page past int32", page: 30_000_000, pageSize: 200, wantLimit: 200, wantOffset: (math.MaxInt32/200 - 1) * 200},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
