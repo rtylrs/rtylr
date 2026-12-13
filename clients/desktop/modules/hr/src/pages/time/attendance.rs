@@ -606,9 +606,10 @@ impl Attendance {
                         .text_color(cx.theme().danger)
                         .child(t("hrAttendance.clockWidget.locationsLoadFailed")),
                 ),
-                Loadable::Idle | Loadable::Loading => {
-                    Some(widgets::muted(t("hrAttendance.clockWidget.loadingLocations"), cx))
-                }
+                Loadable::Idle | Loadable::Loading => Some(widgets::muted(
+                    t("hrAttendance.clockWidget.loadingLocations"),
+                    cx,
+                )),
                 Loadable::Ready(_) => None,
             };
             v_flex()
