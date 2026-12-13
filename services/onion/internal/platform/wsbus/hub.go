@@ -279,6 +279,9 @@ func (h *Hub) Run(ctx context.Context) {
 
 // applySubscribe adds op.client to op.topics up to maxTopicsPerClient, then
 // acks the topics the client now holds and names any it refused.
+// Both frames are best effort like every other ack: sendOK drops them when the
+// client's send buffer is full, so a client must not take a missing refusal
+// as proof that a topic was accepted.
 func (h *Hub) applySubscribe(op controlOp) {
 	h.mu.Lock()
 	if _, connected := h.clients[op.client]; !connected {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,7 +53,14 @@ func TestSubscribeRightAfterConnectSurvivesLateHubLoop(t *testing.T) {
 		}
 
 		// ServeWS reads no frame until Run has taken the registration, so the
-		// subscribe cannot reach the loop ahead of it however late Run starts.
+		// subscribe cannot reach the loop ahead of it however late Run starts,
+		// and with the hub as it is this wait always runs out its 20 ms. It
+		// stays because a hub that let readLoop start early would queue the
+		// subscribe here, and that is the timing this test exists to catch.
+		settle := time.Now().Add(20 * time.Millisecond)
+		for len(h.control) == 0 && time.Now().Before(settle) {
+			time.Sleep(time.Millisecond)
+		}
 		go h.Run(ctx)
 
 		readCtx, readCancel := context.WithTimeout(ctx, 5*time.Second)
@@ -261,31 +269,10 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 	go h.Run(ctx)
 	conn := dialHub(ctx, t, h)
 
-	subscribe := func(topics []string) {
-		t.Helper()
-		frame, err := json.Marshal(clientMessage{Op: "subscribe", Topics: topics})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
-			t.Fatalf("subscribe: %v", err)
-		}
-	}
-
-	for batch := 0; batch < maxTopicsPerClient/maxTopicsPerSubscribeOp; batch++ {
-		topics := make([]string, 0, maxTopicsPerSubscribeOp)
-		for i := 0; i < maxTopicsPerSubscribeOp; i++ {
-			topics = append(topics, "task:"+strconv.Itoa(batch*maxTopicsPerSubscribeOp+i))
-		}
-		subscribe(topics)
-		if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != maxTopicsPerSubscribeOp {
-			t.Fatalf("batch %d acked %d topics, want %d", batch, len(ack.Topics), maxTopicsPerSubscribeOp)
-		}
-	}
+	holdTopics(ctx, t, conn, maxTopicsPerClient)
 
 	const over = "task:over-the-limit"
-	subscribe([]string{over})
-	if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != 0 {
+	if ack := subscribeTopics(ctx, t, conn, []string{over}); len(ack.Topics) != 0 {
 		t.Fatalf("ack = %v, want %s left out", ack.Topics, over)
 	}
 	refused := readUntilOp(ctx, t, conn, "error")
@@ -294,6 +281,69 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 	}
 	if hasSubscriber(h, over) {
 		t.Fatalf("the hub subscribed the client to %s beyond the limit", over)
+	}
+}
+
+// A subscribe that crosses the limit part way through is split: the topics
+// that fit are acked and held, and only the rest are refused.
+func TestSubscribeAcrossTheTopicLimitSplitsAckAndRefusal(t *testing.T) {
+	const (
+		held      = maxTopicsPerClient - 6
+		requested = 10
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h := New(nil)
+	go h.Run(ctx)
+	conn := dialHub(ctx, t, h)
+	holdTopics(ctx, t, conn, held)
+
+	topics := make([]string, 0, requested)
+	for i := 0; i < requested; i++ {
+		topics = append(topics, "project:"+strconv.Itoa(i))
+	}
+	ack := subscribeTopics(ctx, t, conn, topics)
+	refused := readUntilOp(ctx, t, conn, "error")
+
+	fits := maxTopicsPerClient - held
+	if !slices.Equal(ack.Topics, topics[:fits]) {
+		t.Fatalf("acked %v, want %v", ack.Topics, topics[:fits])
+	}
+	if !slices.Equal(refused.Topics, topics[fits:]) || refused.Error == "" {
+		t.Fatalf("error frame = %+v, want a reason and topics %v", refused, topics[fits:])
+	}
+	for i, topic := range topics {
+		if got, want := hasSubscriber(h, topic), i < fits; got != want {
+			t.Fatalf("subscribed to %s = %v, want %v", topic, got, want)
+		}
+	}
+}
+
+// subscribeTopics sends one subscribe frame for topics and returns its ack.
+func subscribeTopics(ctx context.Context, t *testing.T, conn *websocket.Conn, topics []string) serverMessage {
+	t.Helper()
+	frame, err := json.Marshal(clientMessage{Op: "subscribe", Topics: topics})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	return readUntilOp(ctx, t, conn, "subscribed")
+}
+
+// holdTopics subscribes the client to n distinct task topics, in frames no
+// larger than the hub accepts, and checks every one is acked.
+func holdTopics(ctx context.Context, t *testing.T, conn *websocket.Conn, n int) {
+	t.Helper()
+	for first := 0; first < n; first += maxTopicsPerSubscribeOp {
+		topics := make([]string, 0, maxTopicsPerSubscribeOp)
+		for i := first; i < n && i < first+maxTopicsPerSubscribeOp; i++ {
+			topics = append(topics, "task:"+strconv.Itoa(i))
+		}
+		if ack := subscribeTopics(ctx, t, conn, topics); len(ack.Topics) != len(topics) {
+			t.Fatalf("acked %d of %d topics from task:%d", len(ack.Topics), len(topics), first)
+		}
 	}
 }
 
@@ -352,5 +402,73 @@ func TestReadLoopEndsWhileWaitingOnAHeldHubLoop(t *testing.T) {
 	case <-served:
 	case <-time.After(3 * time.Second):
 		t.Fatal("ServeWS did not return: readLoop is stuck sending to the held hub loop")
+	}
+}
+
+// An ack must mean the hub has applied the request. The loop is held from
+// before the client subscribes until after the request is queued, so a hub
+// that acks before applying has already sent the ack while the subscription
+// cannot exist yet. Checking the hub straight after an ack with the loop
+// running does not show this: the loop applies the subscribe before the client
+// has read the ack.
+func TestSubscribeAckArrivesOnlyOnceApplied(t *testing.T) {
+	const topic = "business:42"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h, stall, release := stallableHub(ctx, t)
+	conn := dialHub(ctx, t, h)
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["gate"]}`)); err != nil {
+		t.Fatalf("subscribe to gate: %v", err)
+	}
+	readUntilOp(ctx, t, conn, "subscribed")
+	for !hasSubscriber(h, "gate") {
+		time.Sleep(time.Millisecond)
+	}
+	stall()
+
+	// A read whose context ends closes the connection, so frames are read in
+	// the background and the test waits on them with a timer instead.
+	acks := make(chan serverMessage, 1)
+	go func() {
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var msg serverMessage
+			if json.Unmarshal(data, &msg) == nil && msg.Op == "subscribed" {
+				acks <- msg
+				return
+			}
+		}
+	}()
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"op":"subscribe","topics":["`+topic+`"]}`)); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(h.control) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the subscribe never queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	// The loop is still held, so no ack may arrive.
+	select {
+	case ack := <-acks:
+		t.Fatalf("ack %v arrived while the hub loop was held, before it applied the subscribe", ack.Topics)
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+
+	select {
+	case <-acks:
+	case <-ctx.Done():
+		t.Fatal("no ack after the hub loop was released")
+	}
+	if !hasSubscriber(h, topic) {
+		t.Fatalf("acked the subscription to %s before applying it", topic)
 	}
 }
