@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -18,6 +19,13 @@ type fakeReceiptLinks map[int64]map[string]bool
 
 func (f fakeReceiptLinks) BelongsTo(_ context.Context, businessID int64, rawURL string) (bool, error) {
 	return f[businessID][rawURL], nil
+}
+
+// failingReceiptLinks is a link check that cannot reach the CDN's records.
+type failingReceiptLinks struct{}
+
+func (failingReceiptLinks) BelongsTo(context.Context, int64, string) (bool, error) {
+	return false, errors.New("cdn records unavailable")
 }
 
 func receiptLink(n int) string { return fmt.Sprintf("https://cdn.example.test/files/receipt-%d", n) }
@@ -61,12 +69,58 @@ func TestRegisterEntryCarriesItsReceiptPhoto(t *testing.T) {
 		})
 	}
 
-	f.api.ReceiptLinks = nil
-	req = entryRequest(f.tenant, fmt.Sprintf("photo-%d", time.Now().UnixNano()), "cash_out", 8)
-	req.OperatorToken = &token
-	req.AttachmentUrl = &link
-	if _, err := f.api.CreateRegisterEntry(ctx, req); cashStatus(err) != http.StatusBadRequest {
-		t.Fatalf("with no link check wired, error = %v, want 400", err)
+	// A server that cannot check the link asks the till to retry, so the
+	// photo is kept rather than dropped as rejected.
+	for _, tc := range []struct {
+		name  string
+		links ReceiptLinks
+		want  int
+	}{{"no link check wired", nil, http.StatusServiceUnavailable}, {"the link check failing", failingReceiptLinks{}, http.StatusInternalServerError}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.api.ReceiptLinks = tc.links
+			req := entryRequest(f.tenant, fmt.Sprintf("photo-%d", time.Now().UnixNano()), "cash_out", 8)
+			req.OperatorToken = &token
+			req.AttachmentUrl = &link
+			if _, err := f.api.CreateRegisterEntry(ctx, req); cashStatus(err) != tc.want {
+				t.Fatalf("error = %v, want %d", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestRetriedCreateFillsTheMissingPhoto: the first attempt was recorded
+// without a photo and the retry carries one, so the stored entry gets it; a
+// retry with yet another photo keeps the first.
+func TestRetriedCreateFillsTheMissingPhoto(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	f.api.ReceiptLinks = fakeReceiptLinks{f.tenant.businessID: {receiptLink(5): true, receiptLink(6): true}}
+	token := f.token(t, f.cashier())
+	ctx := registerCtx(f.tenant, "pos:cash:view")
+	clientEntryID := fmt.Sprintf("retry-%d", time.Now().UnixNano())
+	send := func(link string) *poscashv1.CreateRegisterEntryResponse {
+		t.Helper()
+		req := entryRequest(f.tenant, clientEntryID, "cash_out", 4)
+		req.OperatorToken = &token
+		if link != "" {
+			req.AttachmentUrl = &link
+		}
+		res, err := f.api.CreateRegisterEntry(ctx, req)
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		return res
+	}
+	first := send("")
+	retried := send(receiptLink(5))
+	if !retried.GetDuplicate() || retried.GetEntry().GetId() != first.GetEntry().GetId() || retried.GetEntry().GetAttachmentUrl() != receiptLink(5) {
+		t.Fatalf("retry = %+v (duplicate %t), want entry %d with the photo", retried.GetEntry(), retried.GetDuplicate(), first.GetEntry().GetId())
+	}
+	again := send(receiptLink(6))
+	if again.GetEntry().GetAttachmentUrl() != receiptLink(5) {
+		t.Fatalf("a later retry replaced the photo with %q", again.GetEntry().GetAttachmentUrl())
+	}
+	if n := countEntries(t, testutil.OpenDB(t), f.tenant.businessID, clientEntryID); n != 1 {
+		t.Fatalf("%d entries recorded, want 1", n)
 	}
 }
 
@@ -119,6 +173,11 @@ func TestAttachRegisterReceiptLater(t *testing.T) {
 	if _, err := attach(ctx, fresh.GetEntry().GetId(), f.tenant.branchID, "https://elsewhere.example.test/r.jpg", token); cashStatus(err) != http.StatusBadRequest {
 		t.Fatalf("an outside link: error = %v, want 400", err)
 	}
+	f.api.ReceiptLinks = nil
+	if _, err := attach(ctx, fresh.GetEntry().GetId(), f.tenant.branchID, receiptLink(4), token); cashStatus(err) != http.StatusServiceUnavailable {
+		t.Fatalf("no link check wired: error = %v, want 503", err)
+	}
+	f.api.ReceiptLinks = fakeReceiptLinks{f.tenant.businessID: {receiptLink(3): true, receiptLink(4): true}}
 
 	// Another business's entry and a legacy drop with no client entry id are
 	// not this till's Register entries.
