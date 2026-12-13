@@ -82,6 +82,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const [hsCode, setHsCode] = useState('');
   const [leadTimeDays, setLeadTimeDays] = useState('');
   const [allowBackorder, setAllowBackorder] = useState(false);
+  const [isSupply, setIsSupply] = useState(false);
   const [attributes, setAttributes] = useState<{ name: string; value: string }[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -147,6 +148,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     setHsCode(p.hsCode ?? '');
     setLeadTimeDays(p.leadTimeDays ? String(p.leadTimeDays) : '');
     setAllowBackorder(p.allowBackorder ?? false);
+    setIsSupply(p.isSupply ?? false);
   }, [fullProduct, editingImageUrl]);
 
   const { data: categories = [] } = useCategories();
@@ -165,6 +167,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   // default without overwriting a choice.
   const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
   const titleId = useId();
+  const supplyHintId = useId();
   const dialogRef = useDialogFocus<HTMLDivElement>({ open, onClose });
 
   // Re-seed local state when a different product is loaded for editing.
@@ -236,6 +239,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       setReorderPoint('');
       setTrackInventory(true);
       setActive(true);
+      setIsSupply(false);
       setBrandId('');
       setCompareAtPrice('');
       setTaxRate('');
@@ -322,6 +326,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       countryOfOrigin,
       hsCode,
       allowBackorder,
+      isSupply,
       leadTimeDays: leadTimeDays ? Number(leadTimeDays) : 0,
       imageUrl,
       // Omitted rather than "0": the contract rejects 0, and no warehouse
@@ -647,6 +652,24 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               {t('erp.products.fields.statusActive')}
             </label>
           </div>
+          <label
+            className="flex min-h-11 items-start gap-2 text-xs cursor-pointer py-2"
+            style={{ color: 'var(--hub-text)' }}
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0"
+              checked={isSupply}
+              aria-describedby={supplyHintId}
+              onChange={(e) => setIsSupply(e.target.checked)}
+            />
+            <span className="flex flex-col gap-0.5">
+              <span>{t('erp.products.fields.isSupply')}</span>
+              <span id={supplyHintId} style={{ color: 'var(--hub-text-dim)' }}>
+                {t('erp.products.fields.isSupplyHint')}
+              </span>
+            </span>
+          </label>
 
           <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
           <input
