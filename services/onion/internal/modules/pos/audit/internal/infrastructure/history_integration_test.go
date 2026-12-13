@@ -55,7 +55,8 @@ func historyRows(t *testing.T, db *sql.DB, key string) []historyRow {
 
 func newHistory(t *testing.T) (*application.Service, *sql.DB, string) {
 	t.Helper()
-	db := testutil.OpenDB(t)
+	// Connect like the API: an empty before state must still land as NULL.
+	db := testutil.OpenDBLikeAPI(t)
 	key := fmt.Sprintf("history-test:%d", time.Now().UnixNano())
 	t.Cleanup(func() {
 		if _, err := db.Exec(`DELETE FROM pos_audit_log WHERE history_key = ?`, key); err != nil {
