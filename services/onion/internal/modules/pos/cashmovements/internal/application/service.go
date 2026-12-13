@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -78,6 +79,35 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	return entry, false, nil
 }
 
+// AttachReceipt adds the receipt photo to a Register entry recorded at
+// branchID that has none, such as one made offline. Sending the photo it
+// already has again succeeds, so a retried attach is safe; any other photo is
+// never replaced.
+func (s *Service) AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (domain.CashMovement, error) {
+	attached, err := s.repo.AttachReceipt(ctx, businessID, branchID, id, attachmentURL)
+	if err != nil {
+		return domain.CashMovement{}, err
+	}
+	entry, err := s.repo.Get(ctx, businessID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.CashMovement{}, domain.ErrEntryNotFound
+	}
+	if err != nil {
+		return domain.CashMovement{}, err
+	}
+	if !attached {
+		if entry.BranchID != branchID || entry.ClientEntryID == nil {
+			return domain.CashMovement{}, domain.ErrEntryNotFound
+		}
+		if entry.AttachmentURL == nil || *entry.AttachmentURL != attachmentURL {
+			return domain.CashMovement{}, domain.ErrReceiptAttached
+		}
+		return entry, nil
+	}
+	invalidatePosCashMovementsScope(ctx, businessID)
+	return entry, nil
+}
+
 // create backs the legacy drop, pickup and adjust endpoints, which carry no
 // client entry id and predate review.
 func (s *Service) create(ctx context.Context, input domain.CreateCashMovementInput, kind string) (int64, error) {
@@ -118,4 +148,5 @@ type repository interface {
 	GetByClientEntryID(ctx context.Context, businessID int64, clientEntryID string) (domain.CashMovement, error)
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)
 	ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error)
+	AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (bool, error)
 }

@@ -18,6 +18,11 @@ var (
 	ErrInvalidEntry = errors.New("invalid register entry")
 	// ErrDuplicateEntry reports that the client entry id was already recorded.
 	ErrDuplicateEntry = errors.New("register entry already recorded")
+	// ErrEntryNotFound is a Register entry that is not this business's, not
+	// at this location, or not a Register entry at all.
+	ErrEntryNotFound = errors.New("register entry not found")
+	// ErrReceiptAttached is a Register entry that already has another photo.
+	ErrReceiptAttached = errors.New("register entry already has a receipt photo")
 )
 
 // Register entry types. Paid out and paid in were stored as pickup and
@@ -59,6 +64,7 @@ type CashMovement struct {
 	To              Place
 	ReferenceNumber *string
 	ReceiptName     *string
+	AttachmentURL   *string
 	Description     *string
 	Reason          *string
 	ReviewStatus    string
@@ -88,6 +94,7 @@ type CreateCashMovementInput struct {
 	Source          string
 	ReferenceNumber *string
 	ReceiptName     *string
+	AttachmentURL   *string
 	Description     *string
 	Reason          *string
 	ReviewStatus    string

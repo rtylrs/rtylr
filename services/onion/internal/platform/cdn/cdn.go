@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strings"
 
 	"golang.org/x/sync/singleflight"
 
@@ -72,9 +73,11 @@ func New(db *sql.DB, store *storage.Client, baseURL string, maxUpload int64, med
 		concurrency = 1
 	}
 	return &CDN{
-		db:          db,
-		storage:     store,
-		baseURL:     baseURL,
+		db:      db,
+		storage: store,
+		// Every link is built as base + "/files/...", and FileURLs checks
+		// the same form, so a trailing slash is dropped once here.
+		baseURL:     strings.TrimRight(baseURL, "/"),
 		maxUpload:   maxUpload,
 		mediaEngine: mediaEngine,
 		apiKey:      apiKey,
