@@ -107,3 +107,14 @@ SELECT id, owner_id, business_id, category_id, supplier_id, brand_id, name, sku,
        country_of_origin, hs_code, is_active, track_inventory, created_at, updated_at
 FROM erp_products
 WHERE business_id = ? AND id = ? FOR UPDATE;
+
+-- name: ListRegisterProducts :many
+-- The POS Register's product list: active products whose name or SKU contains
+-- the search, supplies first, then by name. Only what a Register step shows.
+SELECT id, name, COALESCE(sku, '') AS sku, COALESCE(unit, '') AS unit, is_supply
+FROM erp_products
+WHERE business_id = ?
+  AND is_active = TRUE
+  AND (name LIKE sqlc.arg(name_pattern) OR sku LIKE sqlc.arg(sku_pattern))
+ORDER BY is_supply DESC, name, id
+LIMIT ? OFFSET ?;
