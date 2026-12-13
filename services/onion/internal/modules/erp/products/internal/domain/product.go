@@ -43,6 +43,7 @@ type Product struct {
 	HSCode            string
 	AllowBackorder    bool
 	LeadTimeDays      int
+	IsSupply          bool
 	ImageURL          string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -83,6 +84,7 @@ type ProductInput struct {
 	HSCode             string
 	AllowBackorder     bool
 	LeadTimeDays       int
+	IsSupply           bool
 	ImageURL           string
 }
 

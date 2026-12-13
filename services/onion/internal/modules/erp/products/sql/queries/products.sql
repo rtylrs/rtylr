@@ -1,7 +1,7 @@
 -- name: GetProduct :one
 SELECT id, owner_id, business_id, category_id, supplier_id, brand_id, name, sku, barcode, description,
        unit, cost_price, sale_price, compare_at_price, tax_rate, currency,
-       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days,
+       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days, is_supply,
        weight, weight_unit, length, width, height, dimension_unit,
        country_of_origin, hs_code, is_active, track_inventory, created_at, updated_at
 FROM erp_products
@@ -11,10 +11,10 @@ WHERE business_id = ? AND id = ?;
 INSERT INTO erp_products
 (owner_id, business_id, category_id, supplier_id, brand_id, name, sku, barcode, description,
  unit, cost_price, sale_price, compare_at_price, tax_rate, currency,
- low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days,
+ low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days, is_supply,
  weight, weight_unit, length, width, height, dimension_unit,
  country_of_origin, hs_code, is_active, track_inventory)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCategoryReference :one
 -- cross-schema read from erp_categories (categories module) — validate the product’s category reference for the tenant.
@@ -33,7 +33,7 @@ UPDATE erp_products
 SET category_id = ?, supplier_id = ?, brand_id = ?, name = ?, sku = ?, barcode = ?,
     description = ?, unit = ?, cost_price = ?, sale_price = ?, compare_at_price = ?,
     tax_rate = ?, currency = ?, low_stock_threshold = ?,
-    reorder_quantity = ?, allow_backorder = ?, lead_time_days = ?, weight = ?,
+    reorder_quantity = ?, allow_backorder = ?, lead_time_days = ?, is_supply = ?, weight = ?,
     weight_unit = ?, length = ?, width = ?, height = ?, dimension_unit = ?,
     country_of_origin = ?, hs_code = ?, is_active = ?, track_inventory = ?
 WHERE business_id = ? AND id = ?;
@@ -44,7 +44,7 @@ DELETE FROM erp_products WHERE business_id = ? AND id = ?;
 -- name: GetProductByBarcode :one
 SELECT id, owner_id, business_id, category_id, supplier_id, brand_id, name, sku, barcode, description,
        unit, cost_price, sale_price, compare_at_price, tax_rate, currency,
-       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days,
+       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days, is_supply,
        weight, weight_unit, length, width, height, dimension_unit,
        country_of_origin, hs_code, is_active, track_inventory, created_at, updated_at
 FROM erp_products
@@ -102,7 +102,7 @@ WHERE p.business_id = ?
 -- name: GetProductForUpdate :one
 SELECT id, owner_id, business_id, category_id, supplier_id, brand_id, name, sku, barcode, description,
        unit, cost_price, sale_price, compare_at_price, tax_rate, currency,
-       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days,
+       stock_quantity, low_stock_threshold, reorder_quantity, allow_backorder, lead_time_days, is_supply,
        weight, weight_unit, length, width, height, dimension_unit,
        country_of_origin, hs_code, is_active, track_inventory, created_at, updated_at
 FROM erp_products

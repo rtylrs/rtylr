@@ -31,6 +31,7 @@ const (
 	ProductFieldHSCode            = "hs_code"
 	ProductFieldAllowBackorder    = "allow_backorder"
 	ProductFieldLeadTimeDays      = "lead_time_days"
+	ProductFieldIsSupply          = "is_supply"
 	ProductFieldImageURL          = "image_url"
 )
 
@@ -143,6 +144,11 @@ func MergeProductUpdate(current Product, input ProductInput) ProductInput {
 	}
 	if !input.FieldPresent(ProductFieldLeadTimeDays) {
 		merged.LeadTimeDays = current.LeadTimeDays
+	}
+	// The supply flag is newer than the legacy full-input callers, which never
+	// set it, so it changes only when an update explicitly carries it.
+	if input.PresentFields == nil || !input.PresentFields[ProductFieldIsSupply] {
+		merged.IsSupply = current.IsSupply
 	}
 	if !merged.ImageURLSet {
 		merged.ImageURL = current.ImageURL

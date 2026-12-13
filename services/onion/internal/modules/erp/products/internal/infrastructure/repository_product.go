@@ -89,6 +89,7 @@ func (r *Repository) UpdateProduct(ctx context.Context, ownerID, id int64, input
 		CountryOfOrigin:   nullString(input.CountryOfOrigin),
 		HsCode:            nullString(input.HSCode),
 		AllowBackorder:    input.AllowBackorder,
+		IsSupply:          input.IsSupply,
 		LeadTimeDays:      int32(input.LeadTimeDays), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		LowStockThreshold: nullStringFromFloat(input.LowStockThreshold),
 		ReorderQuantity:   nullStringFromFloat(input.ReorderQuantity),

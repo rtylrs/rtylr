@@ -39,6 +39,7 @@ func newProductPayload(product domain.Product) *erpproductv1.Product {
 		CountryOfOrigin:   product.CountryOfOrigin,
 		HsCode:            product.HSCode,
 		AllowBackorder:    product.AllowBackorder,
+		IsSupply:          product.IsSupply,
 		LeadTimeDays:      int32(product.LeadTimeDays), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		ImageUrl:          product.ImageURL,
 		CreatedAt:         formatProductTimestamp(product.CreatedAt),
@@ -78,6 +79,7 @@ func newFullProductPayload(product domain.Product) *erpproductv1.FullProduct {
 		CountryOfOrigin:   product.CountryOfOrigin,
 		HsCode:            product.HSCode,
 		AllowBackorder:    product.AllowBackorder,
+		IsSupply:          product.IsSupply,
 		LeadTimeDays:      int32(product.LeadTimeDays), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		ImageUrl:          product.ImageURL,
 		CreatedAt:         formatProductTimestamp(product.CreatedAt),

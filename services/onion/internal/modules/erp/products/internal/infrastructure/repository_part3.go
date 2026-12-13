@@ -92,6 +92,7 @@ func productFromRow(row sqlc.GetProductRow) domain.Product {
 	}
 	p.AllowBackorder = row.AllowBackorder
 	p.LeadTimeDays = int(row.LeadTimeDays)
+	p.IsSupply = row.IsSupply
 
 	return p
 }
@@ -175,6 +176,7 @@ func productFromBarcodeRow(row sqlc.GetProductByBarcodeRow) domain.Product {
 	}
 	p.AllowBackorder = row.AllowBackorder
 	p.LeadTimeDays = int(row.LeadTimeDays)
+	p.IsSupply = row.IsSupply
 
 	return p
 }
