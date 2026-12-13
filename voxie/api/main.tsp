@@ -281,6 +281,8 @@ import "./pos/access/v1/models.tsp";
 import "./pos/access/v1/service.tsp";
 import "./pos/audit/v1/models.tsp";
 import "./pos/audit/v1/service.tsp";
+import "./pos/bill/v1/models.tsp";
+import "./pos/bill/v1/service.tsp";
 import "./pos/cash/v1/models.tsp";
 import "./pos/cash/v1/service.tsp";
 import "./pos/combo/v1/models.tsp";
