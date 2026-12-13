@@ -54,6 +54,9 @@ model CreateRegisterSupplierRequest {
   name: string;
 
   phone?: string;
+
+  /** operator_token is the token verify-pin returned to the employee adding the supplier; their own Use the Register is checked. Sensitive: do not log this field. */
+  operator_token?: string;
 }
 
 model CreateRegisterSupplierResponse {
