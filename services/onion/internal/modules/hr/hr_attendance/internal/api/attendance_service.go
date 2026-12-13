@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_attendance/internal/application"
+	hrcore "github.com/voxire/onion/internal/modules/hr/hr_core"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	hrattendancev1 "github.com/voxire/voxie/gen/go/hr/attendance/v1"
@@ -34,8 +38,12 @@ func (a *AttendanceAPI) resolveIdentity(ctx context.Context) (int64, int64, erro
 		return 0, 0, onekiterrors.PermissionDenied()
 	}
 	employeeID, err := a.EmployeeResolver.GetEmployeeIDByUserID(ctx, businessID, device.User.UserID)
-	if err != nil || employeeID <= 0 {
-		return 0, 0, onekiterrors.PermissionDenied()
+	if errors.Is(err, hrcore.ErrEmployeeNotFound) || (err == nil && employeeID <= 0) {
+		return 0, 0, onekiterrors.New(http.StatusNotFound, "No employee record is linked to this account")
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to resolve employee for attendance", logger.Any("business_id", businessID), logger.Any("user_id", device.User.UserID), logger.Error(err))
+		return 0, 0, onekiterrors.New(http.StatusInternalServerError, "Failed to resolve employee profile")
 	}
 	return businessID, employeeID, nil
 }
