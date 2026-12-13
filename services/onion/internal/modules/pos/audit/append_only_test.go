@@ -10,7 +10,40 @@ import (
 )
 
 // writesToHistory matches SQL that would change or remove a History line.
-var writesToHistory = regexp.MustCompile(`(?is)\b(update\s+pos_audit_log\b|delete\s+(\w+\s+)?from\s+pos_audit_log\b|truncate\s+(table\s+)?pos_audit_log\b|replace\s+into\s+pos_audit_log\b|drop\s+table\s+(if\s+exists\s+)?pos_audit_log\b)`)
+// The table may be backticked and schema qualified.
+var writesToHistory = regexp.MustCompile("(?is)\\b(update(\\s+(low_priority|ignore))*|delete(\\s+(low_priority|quick|ignore))*\\s+from|truncate(\\s+table)?|replace(\\s+into)?|drop\\s+table(\\s+if\\s+exists)?)\\s+(`?\\w+`?\\s*\\.\\s*)?`?pos_audit_log\\b")
+
+// TestAppendOnlyGuardCatchesEveryForm checks the guard's own pattern.
+func TestAppendOnlyGuardCatchesEveryForm(t *testing.T) {
+	for _, sql := range []string{
+		"UPDATE pos_audit_log SET note = ''",
+		"update `pos_audit_log` set note = ''",
+		"UPDATE onion.pos_audit_log SET note = ''",
+		"UPDATE `onion`.`pos_audit_log` SET note = ''",
+		"UPDATE IGNORE pos_audit_log SET note = ''",
+		"DELETE FROM pos_audit_log WHERE id = 1",
+		"DELETE QUICK FROM `pos_audit_log`",
+		"delete from onion . pos_audit_log",
+		"TRUNCATE TABLE pos_audit_log",
+		"TRUNCATE `pos_audit_log`",
+		"REPLACE INTO pos_audit_log (id) VALUES (1)",
+		"DROP TABLE IF EXISTS `pos_audit_log`",
+	} {
+		if !writesToHistory.MatchString(sql) {
+			t.Errorf("guard missed %q", sql)
+		}
+	}
+	for _, sql := range []string{
+		"INSERT INTO pos_audit_log (id) VALUES (1) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+		"SELECT after_state FROM pos_audit_log",
+		"ALTER TABLE pos_audit_log ADD COLUMN note varchar(1)",
+		"UPDATE pos_audit_logs_archive SET x = 1",
+	} {
+		if writesToHistory.MatchString(sql) {
+			t.Errorf("guard flagged %q", sql)
+		}
+	}
+}
 
 // TestHistoryIsAppendOnly fails when any shipped query or Go code can update,
 // delete, replace or drop History lines. A correction is a new line pointing
