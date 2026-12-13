@@ -162,6 +162,7 @@ import (
 	supporttickets "github.com/voxire/onion/internal/modules/support/tickets"
 	"github.com/voxire/onion/internal/modules/webhooks"
 	"github.com/voxire/onion/internal/modules/websitelead"
+	"github.com/voxire/onion/internal/platform/cdn"
 	platformConfig "github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/database/dbclient"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -470,7 +471,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
-		WithOperator(registerGate)
+		WithOperator(registerGate).
+		WithReceiptLinks(cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL))
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
