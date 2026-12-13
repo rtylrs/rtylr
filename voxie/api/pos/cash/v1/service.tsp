@@ -23,6 +23,11 @@ interface CashService {
   @route("/entries")
   createRegisterEntry(...CreateRegisterEntryRequest): CreateRegisterEntryResponse;
 
+  /** Attaches the receipt photo to a Register entry that has none, such as one made offline. A photo already attached is never replaced. */
+  @post
+  @route("/entries/receipt")
+  attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")

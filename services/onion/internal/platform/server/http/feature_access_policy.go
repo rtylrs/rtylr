@@ -505,7 +505,7 @@ func posFeaturePermission(method, path string) (string, bool) {
 			return "pos:orders:create", true
 		}
 		return "pos:orders:view", true
-	case method == http.MethodPost && path == "/pos/cash/v1/entries":
+	case method == http.MethodPost && (path == "/pos/cash/v1/entries" || path == "/pos/cash/v1/entries/receipt"):
 		// The device only has to be a till of this business here: orders
 		// view is what PIN sign-in itself requires. The entry handler checks
 		// Use the Register against the employee who signed in with their

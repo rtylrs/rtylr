@@ -132,11 +132,16 @@ func (c *CDN) fileByID(ctx context.Context, businessID, id int64) (*File, error)
 // fileOwnsUUID reports whether fileUUID belongs to businessID. Used to check a
 // delivery/purge target that arrived as a URL rather than as a path parameter.
 func (c *CDN) fileOwnsUUID(ctx context.Context, businessID int64, fileUUID string) (bool, error) {
+	return ownsFileUUID(ctx, c.db, businessID, fileUUID)
+}
+
+// ownsFileUUID is the one ownership query behind fileOwnsUUID and FileURLs.
+func ownsFileUUID(ctx context.Context, db *sql.DB, businessID int64, fileUUID string) (bool, error) {
 	if businessID <= 0 || fileUUID == "" {
 		return false, nil
 	}
 	var one int
-	err := c.db.QueryRowContext(ctx,
+	err := db.QueryRowContext(ctx,
 		`SELECT 1 FROM cdn_files WHERE file_uuid = ? AND business_id = ?`, fileUUID, businessID).Scan(&one)
 	if err != nil {
 		if err == sql.ErrNoRows {
