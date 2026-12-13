@@ -57,6 +57,9 @@ model Product {
   hs_code: string;
   allow_backorder: boolean;
   lead_time_days: int32;
+
+  /** is_supply marks a product the business buys and uses but does not sell, like cups or cleaning supplies. The POS selling menu leaves supplies out. */
+  is_supply: boolean;
   image_url: string;
 }
 
@@ -106,6 +109,9 @@ model FullProduct {
   hs_code: string;
   allow_backorder: boolean;
   lead_time_days: int32;
+
+  /** is_supply marks a product the business buys and uses but does not sell, like cups or cleaning supplies. The POS selling menu leaves supplies out. */
+  is_supply: boolean;
   image_url: string;
   created_at: string;
   updated_at: string;
@@ -280,6 +286,9 @@ model CreateProductRequest {
   @minValue(0)
   lead_time_days: int32;
 
+  /** is_supply marks a product the business buys and uses but does not sell, like cups or cleaning supplies. The POS selling menu leaves supplies out. Leave it out to keep the current value (false for a new product). */
+  is_supply?: boolean;
+
   image_url: string;
 }
 
@@ -401,6 +410,9 @@ model UpdateProductBody {
 
   @minValue(0)
   lead_time_days: int32;
+
+  /** is_supply marks a product the business buys and uses but does not sell, like cups or cleaning supplies. The POS selling menu leaves supplies out. Leave it out to keep the current value (false for a new product). */
+  is_supply?: boolean;
 
   image_url: string;
 }
