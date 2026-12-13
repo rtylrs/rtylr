@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -268,31 +269,10 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 	go h.Run(ctx)
 	conn := dialHub(ctx, t, h)
 
-	subscribe := func(topics []string) {
-		t.Helper()
-		frame, err := json.Marshal(clientMessage{Op: "subscribe", Topics: topics})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
-			t.Fatalf("subscribe: %v", err)
-		}
-	}
-
-	for batch := 0; batch < maxTopicsPerClient/maxTopicsPerSubscribeOp; batch++ {
-		topics := make([]string, 0, maxTopicsPerSubscribeOp)
-		for i := 0; i < maxTopicsPerSubscribeOp; i++ {
-			topics = append(topics, "task:"+strconv.Itoa(batch*maxTopicsPerSubscribeOp+i))
-		}
-		subscribe(topics)
-		if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != maxTopicsPerSubscribeOp {
-			t.Fatalf("batch %d acked %d topics, want %d", batch, len(ack.Topics), maxTopicsPerSubscribeOp)
-		}
-	}
+	holdTopics(ctx, t, conn, maxTopicsPerClient)
 
 	const over = "task:over-the-limit"
-	subscribe([]string{over})
-	if ack := readUntilOp(ctx, t, conn, "subscribed"); len(ack.Topics) != 0 {
+	if ack := subscribeTopics(ctx, t, conn, []string{over}); len(ack.Topics) != 0 {
 		t.Fatalf("ack = %v, want %s left out", ack.Topics, over)
 	}
 	refused := readUntilOp(ctx, t, conn, "error")
@@ -301,6 +281,69 @@ func TestSubscribeOverTheTopicLimitIsRefusedNotAcked(t *testing.T) {
 	}
 	if hasSubscriber(h, over) {
 		t.Fatalf("the hub subscribed the client to %s beyond the limit", over)
+	}
+}
+
+// A subscribe that crosses the limit part way through is split: the topics
+// that fit are acked and held, and only the rest are refused.
+func TestSubscribeAcrossTheTopicLimitSplitsAckAndRefusal(t *testing.T) {
+	const (
+		held      = maxTopicsPerClient - 6
+		requested = 10
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h := New(nil)
+	go h.Run(ctx)
+	conn := dialHub(ctx, t, h)
+	holdTopics(ctx, t, conn, held)
+
+	topics := make([]string, 0, requested)
+	for i := 0; i < requested; i++ {
+		topics = append(topics, "project:"+strconv.Itoa(i))
+	}
+	ack := subscribeTopics(ctx, t, conn, topics)
+	refused := readUntilOp(ctx, t, conn, "error")
+
+	fits := maxTopicsPerClient - held
+	if !slices.Equal(ack.Topics, topics[:fits]) {
+		t.Fatalf("acked %v, want %v", ack.Topics, topics[:fits])
+	}
+	if !slices.Equal(refused.Topics, topics[fits:]) || refused.Error == "" {
+		t.Fatalf("error frame = %+v, want a reason and topics %v", refused, topics[fits:])
+	}
+	for i, topic := range topics {
+		if got, want := hasSubscriber(h, topic), i < fits; got != want {
+			t.Fatalf("subscribed to %s = %v, want %v", topic, got, want)
+		}
+	}
+}
+
+// subscribeTopics sends one subscribe frame for topics and returns its ack.
+func subscribeTopics(ctx context.Context, t *testing.T, conn *websocket.Conn, topics []string) serverMessage {
+	t.Helper()
+	frame, err := json.Marshal(clientMessage{Op: "subscribe", Topics: topics})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	return readUntilOp(ctx, t, conn, "subscribed")
+}
+
+// holdTopics subscribes the client to n distinct task topics, in frames no
+// larger than the hub accepts, and checks every one is acked.
+func holdTopics(ctx context.Context, t *testing.T, conn *websocket.Conn, n int) {
+	t.Helper()
+	for first := 0; first < n; first += maxTopicsPerSubscribeOp {
+		topics := make([]string, 0, maxTopicsPerSubscribeOp)
+		for i := first; i < n && i < first+maxTopicsPerSubscribeOp; i++ {
+			topics = append(topics, "task:"+strconv.Itoa(i))
+		}
+		if ack := subscribeTopics(ctx, t, conn, topics); len(ack.Topics) != len(topics) {
+			t.Fatalf("acked %d of %d topics from task:%d", len(ack.Topics), len(topics), first)
+		}
 	}
 }
 
