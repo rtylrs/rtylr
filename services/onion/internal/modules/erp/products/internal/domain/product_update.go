@@ -51,6 +51,9 @@ func MergeProductUpdate(current Product, input ProductInput) ProductInput {
 		if strings.TrimSpace(input.ImageURL) != "" {
 			input.ImageURLSet = true
 		}
+		// The supply flag is newer than these callers, which never set it, so
+		// they keep the current value.
+		input.IsSupply = current.IsSupply
 		return input
 	}
 
@@ -145,9 +148,9 @@ func MergeProductUpdate(current Product, input ProductInput) ProductInput {
 	if !input.FieldPresent(ProductFieldLeadTimeDays) {
 		merged.LeadTimeDays = current.LeadTimeDays
 	}
-	// The supply flag is newer than the legacy full-input callers, which never
-	// set it, so it changes only when an update explicitly carries it.
-	if input.PresentFields == nil || !input.PresentFields[ProductFieldIsSupply] {
+	// Unlike the older fields, the supply flag changes only when an update
+	// explicitly carries it.
+	if !input.PresentFields[ProductFieldIsSupply] {
 		merged.IsSupply = current.IsSupply
 	}
 	if !merged.ImageURLSet {
