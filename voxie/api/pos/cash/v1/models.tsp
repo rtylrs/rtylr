@@ -63,6 +63,10 @@ model CashMovement {
 
   reference_number?: string;
   receipt_name?: string;
+
+  /** attachment_url is the receipt photo: the link the CDN upload returned. Empty when there is none. */
+  attachment_url?: string;
+
   description?: string;
   reason?: string;
   review_status: string;
@@ -123,6 +127,10 @@ model CreateRegisterEntryRequest {
   @maxLength(255)
   receipt_name?: string;
 
+  /** attachment_url is the receipt photo: exactly the link a CDN upload by this business returned. Made offline, the entry is sent without it and the photo is attached later. */
+  @maxLength(1024)
+  attachment_url?: string;
+
   @maxLength(2000)
   description?: string;
 
@@ -142,6 +150,34 @@ model CreateRegisterEntryResponse {
 
   /** duplicate is true when client_entry_id had already been recorded and nothing new was created. */
   duplicate: boolean;
+}
+
+model AttachRegisterReceiptRequest {
+  /** id is the Register entry the photo is for. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  id?: int64;
+
+  /** branch_id is the till's location; the entry must have been recorded there. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  branch_id?: int64;
+
+  /** attachment_url is exactly the link a CDN upload by this business returned. */
+  @Onkt.required
+  @minLength(1)
+  @maxLength(1024)
+  attachment_url?: string;
+
+  /** operator_token is the token verify-pin returned to the employee signed in now. Sensitive: do not log this field. */
+  @maxLength(4096)
+  operator_token?: string;
+}
+
+model AttachRegisterReceiptResponse {
+  entry: CashMovement;
 }
 
 model CashAdjustRequest {
