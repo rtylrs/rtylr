@@ -12,14 +12,18 @@ import (
 	moduleinfra "github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/email"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	financedashboardv1 "github.com/voxire/voxie/gen/go/finance/dashboard/v1"
 	financeinvoicespaymentsv1 "github.com/voxire/voxie/gen/go/finance/invoices/payments/v1"
 	financeinvoicesv1 "github.com/voxire/voxie/gen/go/finance/invoices/v1"
 	financereportv1 "github.com/voxire/voxie/gen/go/finance/report/v1"
+	posinvoicev1 "github.com/voxire/voxie/gen/go/pos/invoice/v1"
 )
 
 type Module struct {
-	service *application.Service
+	service  *application.Service
+	register *application.RegisterService
+	gate     *posoperator.Gate
 }
 
 type BillableTimeEntry = domain.BillableTimeEntry
@@ -68,8 +72,10 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 			DueDate:       invoice.DueDate.Format("2006-01-02"),
 		})
 	}
+	repo := moduleinfra.NewRepository(db)
 	return &Module{
-		service: application.NewService(moduleinfra.NewRepository(db), sendInvoiceEmail),
+		service:  application.NewService(repo, sendInvoiceEmail),
+		register: application.NewRegisterService(repo),
 	}
 }
 
@@ -101,6 +107,21 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	); err != nil {
 		panic(fmt.Errorf("register finance dashboard service: %w", err))
 	}
+
+	if err := posinvoicev1.RegisterInvoiceServiceServer(
+		&api.POSInvoiceAPI{Service: m.register, Gate: m.gate},
+		posinvoicev1.WithMux(mux),
+	); err != nil {
+		panic(fmt.Errorf("register POS invoice service: %w", err))
+	}
+}
+
+// WithRegisterGate lets the POS Register list a customer's open invoices
+// under Use the Register, checked against the PIN employee when the till
+// sends their token.
+func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
+	m.gate = gate
+	return m
 }
 
 func (m *Module) GetAnonymousRoutes() []string {
