@@ -1,0 +1,134 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
+	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/poshistory"
+	"github.com/voxire/onion/internal/platform/posoperator"
+)
+
+// entryState is how a Register entry reads in the History, before or after
+// a change. Amounts are exact decimal strings.
+type entryState struct {
+	Type            string  `json:"type"`
+	Amount          string  `json:"amount"`
+	Currency        string  `json:"currency"`
+	ExchangeRate    string  `json:"exchange_rate,omitempty"`
+	BaseAmount      *string `json:"base_amount,omitempty"`
+	BaseCurrency    string  `json:"base_currency,omitempty"`
+	PaymentMethod   string  `json:"payment_method,omitempty"`
+	From            string  `json:"from,omitempty"`
+	FromID          *int64  `json:"from_id,omitempty"`
+	To              string  `json:"to,omitempty"`
+	ToID            *int64  `json:"to_id,omitempty"`
+	ReferenceNumber *string `json:"reference_number,omitempty"`
+	ReceiptName     *string `json:"receipt_name,omitempty"`
+	AttachmentURL   *string `json:"attachment_url,omitempty"`
+	Description     *string `json:"description,omitempty"`
+	Reason          *string `json:"reason,omitempty"`
+	ReviewStatus    string  `json:"review_status,omitempty"`
+	ClientEntryID   *string `json:"client_entry_id,omitempty"`
+	OccurredAt      string  `json:"occurred_at,omitempty"`
+}
+
+func historyState(entry domain.CashMovement) entryState {
+	state := entryState{
+		Type:            entry.Type,
+		Amount:          entry.Amount.String(),
+		Currency:        entry.Currency,
+		ExchangeRate:    entry.ExchangeRate,
+		BaseCurrency:    entry.BaseCurrency,
+		PaymentMethod:   entry.PaymentMethod,
+		From:            entry.From.Kind,
+		FromID:          entry.From.ID,
+		To:              entry.To.Kind,
+		ToID:            entry.To.ID,
+		ReferenceNumber: entry.ReferenceNumber,
+		ReceiptName:     entry.ReceiptName,
+		AttachmentURL:   entry.AttachmentURL,
+		Description:     entry.Description,
+		Reason:          entry.Reason,
+		ReviewStatus:    entry.ReviewStatus,
+		ClientEntryID:   entry.ClientEntryID,
+	}
+	if entry.BaseAmount != nil {
+		base := entry.BaseAmount.String()
+		state.BaseAmount = &base
+	}
+	if entry.OccurredAt != nil {
+		state.OccurredAt = entry.OccurredAt.UTC().Format(time.RFC3339)
+	}
+	return state
+}
+
+// historyEvent fills in where the event happened from the entry.
+func historyEvent(entry domain.CashMovement, action string) poshistory.Event {
+	id := entry.ID
+	event := poshistory.Event{
+		BusinessID: entry.BusinessID,
+		BranchID:   entry.BranchID,
+		TerminalID: entry.TerminalID,
+		Action:     action,
+		EntityType: poshistory.EntityRegisterEntry,
+		EntityID:   &id,
+		Key:        action + ":" + strconv.FormatInt(entry.ID, 10),
+	}
+	if entry.SessionID > 0 {
+		session := entry.SessionID
+		event.SessionID = &session
+	}
+	return event
+}
+
+// recordedEvent is the History line for a new Register entry. It names the
+// people stored on the entry, so a retried create records the first attempt.
+func recordedEvent(entry domain.CashMovement) poshistory.Event {
+	event := historyEvent(entry, poshistory.ActionRegisterEntryRecorded)
+	event.EmployeeID = entry.EmployeeID
+	event.PosUserID = entry.PosUserID
+	if entry.RecordedByUserID != nil {
+		event.RecordedByUserID = *entry.RecordedByUserID
+	}
+	event.After = historyState(entry)
+	return event
+}
+
+// receiptEvent is the History line for a photo added to an entry that had
+// none, by the person acting now.
+func receiptEvent(entry domain.CashMovement, actor posoperator.Actor) poshistory.Event {
+	event := historyEvent(entry, poshistory.ActionRegisterReceiptAdded)
+	event.EmployeeID = actor.EmployeeID
+	event.PosUserID = actor.PosUserID
+	event.RecordedByUserID = actor.RecorderID
+	before := entry
+	before.AttachmentURL = nil
+	event.Before = historyState(before)
+	event.After = historyState(entry)
+	return event
+}
+
+// requireHistory refuses a Register write when the server cannot record it
+// in the History. The till keeps the entry and retries.
+func (a *CashAPI) requireHistory() error {
+	if a.History == nil {
+		return onekiterrors.New(http.StatusServiceUnavailable, "The Register cannot record entries right now")
+	}
+	return nil
+}
+
+// record writes a History line after the entry is stored. On failure the
+// request fails so the till retries; the retry finds the stored entry and
+// writes the line again, which lands once.
+func (a *CashAPI) record(ctx context.Context, event poshistory.Event) error {
+	if err := a.History.Record(ctx, event); err != nil {
+		logger.Ctx(ctx).Error("Failed to record POS History", logger.Error(err), logger.String("action", event.Action))
+		return onekiterrors.New(http.StatusInternalServerError, "Failed to record the entry in History")
+	}
+	return nil
+}
