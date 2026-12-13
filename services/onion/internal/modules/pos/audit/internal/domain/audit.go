@@ -20,14 +20,24 @@ type AuditLog struct {
 }
 
 type AuditLogInput struct {
-	BusinessID int64
-	BranchID   int64
-	TerminalID *int64
-	EmployeeID int64
-	Action     string
-	EntityType string
-	EntityID   *int64
-	Details    *json.RawMessage
+	BusinessID       int64
+	BranchID         int64
+	TerminalID       *int64
+	SessionID        *int64
+	EmployeeID       int64
+	PosUserID        *int64
+	RecordedByUserID *int64
+	Action           string
+	EntityType       string
+	EntityID         *int64
+	Details          *json.RawMessage
+	Reason           string
+	Note             string
+	BeforeState      json.RawMessage
+	AfterState       json.RawMessage
+	CorrectsID       *int64
+	// HistoryKey makes a retried write land once per business.
+	HistoryKey *string
 	IPAddress  *string
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/application"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	posauditv1 "github.com/voxire/voxie/gen/go/pos/audit/v1"
 )
 
@@ -28,6 +29,12 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	); err != nil {
 		panic(fmt.Errorf("register POS audit service: %w", err))
 	}
+}
+
+// History is the POS History writer other modules record their till events
+// through.
+func (m *Module) History() poshistory.Recorder {
+	return m.service
 }
 
 func (m *Module) GetAnonymousRoutes() []string {

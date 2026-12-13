@@ -16,5 +16,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT ?;
 
 -- name: CreateAuditLog :execresult
-INSERT INTO pos_audit_log (business_id, branch_id, terminal_id, employee_id, action, entity_type, entity_id, details, ip_address)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- Appends one History line. A retry with the same history_key in the same
+-- business changes nothing and returns the existing line's id.
+INSERT INTO pos_audit_log (
+    business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, recorded_by_user_id,
+    action, entity_type, entity_id, details, reason, note, before_state, after_state, corrects_id,
+    history_key, ip_address
+) VALUES (
+    sqlc.arg(business_id), sqlc.arg(branch_id), sqlc.narg(terminal_id), sqlc.narg(session_id),
+    sqlc.arg(employee_id), sqlc.narg(pos_user_id), sqlc.narg(recorded_by_user_id),
+    sqlc.arg(action), sqlc.arg(entity_type), sqlc.narg(entity_id), sqlc.arg(details),
+    sqlc.arg(reason), sqlc.arg(note), sqlc.arg(before_state), sqlc.arg(after_state),
+    sqlc.narg(corrects_id), sqlc.narg(history_key), sqlc.narg(ip_address)
+)
+ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id);

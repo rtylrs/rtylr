@@ -82,15 +82,24 @@ func (r *Repository) Create(ctx context.Context, input domain.AuditLogInput) (in
 	}
 
 	result, err := r.queries.CreateAuditLog(ctx, sqlc.CreateAuditLogParams{
-		BusinessID: input.BusinessID,
-		BranchID:   input.BranchID,
-		TerminalID: nullInt64Ptr(input.TerminalID),
-		EmployeeID: input.EmployeeID,
-		Action:     input.Action,
-		EntityType: input.EntityType,
-		EntityID:   nullInt64Ptr(input.EntityID),
-		Details:    details,
-		IpAddress:  nullStringPtr(input.IPAddress),
+		BusinessID:       input.BusinessID,
+		BranchID:         input.BranchID,
+		TerminalID:       nullInt64Ptr(input.TerminalID),
+		SessionID:        nullInt64Ptr(input.SessionID),
+		EmployeeID:       input.EmployeeID,
+		PosUserID:        nullInt64Ptr(input.PosUserID),
+		RecordedByUserID: nullInt64Ptr(input.RecordedByUserID),
+		Action:           input.Action,
+		EntityType:       input.EntityType,
+		EntityID:         nullInt64Ptr(input.EntityID),
+		Details:          details,
+		Reason:           input.Reason,
+		Note:             input.Note,
+		BeforeState:      input.BeforeState,
+		AfterState:       input.AfterState,
+		CorrectsID:       nullInt64Ptr(input.CorrectsID),
+		HistoryKey:       nullStringPtr(input.HistoryKey),
+		IpAddress:        nullStringPtr(input.IPAddress),
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to create audit log", logger.Error(err))
