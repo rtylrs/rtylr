@@ -37,6 +37,9 @@ func (h *ClockInHandler) Validate(ctx context.Context, req *ClockInRequest) erro
 	if req.EmployeeID == 0 {
 		return onekiterrors.New(http.StatusBadRequest, "employee_id is required")
 	}
+	if req.LocationID < 0 {
+		return onekiterrors.New(http.StatusBadRequest, "location_id must not be negative")
+	}
 	if req.ClockInMethod == "" {
 		return onekiterrors.New(http.StatusBadRequest, "clock_in_method is required")
 	}

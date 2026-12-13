@@ -69,9 +69,8 @@ model AttendanceClockInRequest {
   @Onkt.required
   method: string;
 
-  /** Work location where the employee is clocking in. */
-  @Onkt.required
-  @minValueExclusive(0)
+  /** Work location where the employee is clocking in; absent or zero when no HR location is configured. */
+  @minValue(0)
   @encode(string)
   location_id?: int64;
 

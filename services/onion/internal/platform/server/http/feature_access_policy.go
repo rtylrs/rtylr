@@ -315,11 +315,19 @@ func erpFeaturePermission(method, path string) (string, bool) {
 }
 
 func isHRPolicyExemptPath(method, path string) bool {
-	// Attendance clock-in/clock-out and availability are self-scoped by their
-	// handlers. Keep these routes unmapped here rather than requiring a broad
-	// employee/schedule permission before the handler can resolve the caller.
+	// Attendance history, clock-in/clock-out, self profile lookup, and
+	// availability are self-scoped by their handlers. Keep these exact routes
+	// unmapped here so every HR app user can use them while app access remains
+	// enforced by auth middleware.
+	if method == http.MethodGet &&
+		(path == "/hr/attendance" || path == "/hr/attendance/v1/attendance") {
+		return true
+	}
 	if method == http.MethodPost && strings.HasPrefix(path, "/hr/attendance/") &&
 		(strings.HasSuffix(path, "/clock-in") || strings.HasSuffix(path, "/clock-out")) {
+		return true
+	}
+	if method == http.MethodGet && path == "/hr/employees/me" {
 		return true
 	}
 	// Setting a clock-in PIN resolves the employee from the caller's session

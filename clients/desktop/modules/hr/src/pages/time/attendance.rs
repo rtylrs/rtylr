@@ -241,9 +241,7 @@ impl Attendance {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(location) = self.location_id() else {
-            return;
-        };
+        let location = self.location_id();
         self.run(
             window,
             cx,
@@ -546,8 +544,8 @@ impl Attendance {
                     methods.iter().any(|x| x == m)
                 }
             };
-            let no_location = self.location_id().is_none();
-            let disabled = self.busy || no_location;
+            let locations_unavailable = !matches!(self.locations, Loadable::Ready(_));
+            let disabled = self.busy || locations_unavailable;
             let mut buttons: Vec<AnyElement> = vec![];
             if enabled("app") {
                 buttons.push(
@@ -606,12 +604,13 @@ impl Attendance {
                     div()
                         .text_xs()
                         .text_color(cx.theme().danger)
-                        .child(t("hrErrors.generic")),
+                        .child(t("hrAttendance.clockWidget.locationsLoadFailed")),
                 ),
-                Loadable::Ready(_) if no_location => {
-                    Some(widgets::muted(t("hrSetup.locations.noLocations"), cx))
-                }
-                _ => None,
+                Loadable::Idle | Loadable::Loading => Some(widgets::muted(
+                    t("hrAttendance.clockWidget.loadingLocations"),
+                    cx,
+                )),
+                Loadable::Ready(_) => None,
             };
             v_flex()
                 .gap_2()
