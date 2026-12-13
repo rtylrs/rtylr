@@ -392,6 +392,8 @@ pub fn register_entry_request(
 ) -> CreateRegisterEntryRequest {
     CreateRegisterEntryRequest {
         amount: p.amount,
+        // The native POS has no receipt photo picker yet.
+        attachment_url: None,
         branch_id: Int64(p.branch_id),
         client_entry_id: client_entry_id.to_string(),
         currency: None,
