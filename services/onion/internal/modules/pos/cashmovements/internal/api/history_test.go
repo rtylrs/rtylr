@@ -137,6 +137,31 @@ func TestRetriedCreateWithAPhotoLandsInHistory(t *testing.T) {
 	}
 }
 
+// TestRetryOfAnEntryWithItsPhotoAddsNoLine: an entry recorded with its photo
+// and synced again with the same photo has one line; the retry attached
+// nothing.
+func TestRetryOfAnEntryWithItsPhotoAddsNoLine(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	history := historyOf(t, f)
+	f.api.ReceiptLinks = fakeReceiptLinks{f.tenant.businessID: {receiptLink(10): true}}
+	token := f.token(t, f.cashier())
+	ctx := registerCtx(f.tenant, "pos:cash:view")
+	link := receiptLink(10)
+	req := entryRequest(f.tenant, fmt.Sprintf("hist-same-%d", time.Now().UnixNano()), "cash_out", 4)
+	req.OperatorToken = &token
+	req.AttachmentUrl = &link
+	created, err := f.api.CreateRegisterEntry(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.api.CreateRegisterEntry(ctx, req); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if lines := history.forEntity(f.tenant.businessID, created.GetEntry().GetId()); len(lines) != 1 {
+		t.Fatalf("lines = %+v, want only the entry", lines)
+	}
+}
+
 // TestRegisterWritesNeedHistory: a server that cannot record History refuses
 // Register writes, so nothing reaches the books without its line.
 func TestRegisterWritesNeedHistory(t *testing.T) {
