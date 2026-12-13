@@ -58,6 +58,8 @@
       "lowStock": "Low-stock threshold",
       "reorderPoint": "Reorder point",
       "trackInventory": "Track inventory",
+      "isSupply": "Supply, not for sale",
+      "isSupplyHint": "Used by the business, like cups or cleaning products. It stays off the POS menu and comes first when the Register records a purchase.",
       "status": "Status",
       "statusActive": "Active",
       "statusDraft": "Draft",
