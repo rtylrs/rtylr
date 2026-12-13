@@ -108,6 +108,8 @@ func TestPOSRegisterEntriesLeaveUseTheRegisterToTheHandler(t *testing.T) {
 		{http.MethodGet, "/pos/expense-category/v1/categories", "pos:orders:view"},
 		{http.MethodGet, "/pos/user/v1/register-staff", "pos:orders:view"},
 		{http.MethodGet, "/pos/product/v1/products", "pos:orders:view"},
+		{http.MethodGet, "/pos/bill/v1/open-bills", "pos:orders:view"},
+		{http.MethodGet, "/pos/purchase-order/v1/open-orders", "pos:orders:view"},
 		{http.MethodPost, "/pos/cash/v1/drop", "pos:cash:drop"},
 		{http.MethodPost, "/pos/cash/v1/pickup", "pos:cash:pickup"},
 		{http.MethodPost, "/pos/cash/v1/adjust", "pos:cash:view"},
