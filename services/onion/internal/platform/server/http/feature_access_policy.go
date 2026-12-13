@@ -489,6 +489,14 @@ func posFeaturePermission(method, path string) (string, bool) {
 		// to be a till of this business here; the handler checks Use the
 		// Register at the till's location against the PIN employee.
 		return "pos:orders:view", true
+	case path == "/pos/customer/v1/customers":
+		// Looking a customer up from the till needs the same permission as
+		// seeing orders, and adding one the same as taking an order. These
+		// routes used to need only the POS app.
+		if method == http.MethodPost {
+			return "pos:orders:create", true
+		}
+		return "pos:orders:view", true
 	case method == http.MethodPost && path == "/pos/cash/v1/entries":
 		// The device only has to be a till of this business here: orders
 		// view is what PIN sign-in itself requires. The entry handler checks
