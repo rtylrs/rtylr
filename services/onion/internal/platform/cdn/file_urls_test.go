@@ -50,6 +50,15 @@ func TestFileURLsBelongTo(t *testing.T) {
 			}
 		})
 	}
+	// A base configured with a trailing slash: the link an upload returns
+	// and the one the check expects are the same.
+	returned := New(db, nil, "https://cdn.example.test/", 0, "", "").fileURL(mine)
+	if returned != "https://cdn.example.test/files/"+mine {
+		t.Fatalf("upload link = %q, want a single slash before files", returned)
+	}
+	if got, err := urls.BelongsTo(ctx, businessA, returned); err != nil || !got {
+		t.Fatalf("the returned link was refused: %t, %v", got, err)
+	}
 	if got, _ := NewFileURLs(db, "").BelongsTo(ctx, businessA, "/files/"+mine); got {
 		t.Fatal("with no CDN base URL configured every link must be refused")
 	}
