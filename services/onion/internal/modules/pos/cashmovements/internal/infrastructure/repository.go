@@ -180,6 +180,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		ToPlaceID:        nullInt64Ptr(to.ID),
 		ReferenceNumber:  nullStringPtr(input.ReferenceNumber),
 		ReceiptName:      nullStringPtr(input.ReceiptName),
+		AttachmentUrl:    nullStringPtr(input.AttachmentURL),
 		Description:      nullStringPtr(input.Description),
 		Reason:           nullStringPtr(input.Reason),
 		ReviewStatus:     input.ReviewStatus,
@@ -195,6 +196,23 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		return 0, err
 	}
 	return result.LastInsertId()
+}
+
+// AttachReceipt fills the receipt photo of a Register entry at branchID that
+// has none, and reports whether it did.
+func (r *Repository) AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (bool, error) {
+	result, err := r.queries.AttachRegisterReceipt(ctx, sqlc.AttachRegisterReceiptParams{
+		AttachmentUrl: sql.NullString{String: attachmentURL, Valid: true},
+		BusinessID:    businessID,
+		ID:            id,
+		BranchID:      branchID,
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to attach register receipt", logger.Error(err))
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows == 1, err
 }
 
 // ListSafeBalances returns the cash in one location's safe per currency. A
@@ -247,6 +265,7 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		To:               domain.Place{Kind: row.ToPlace, ID: int64Ptr(row.ToPlaceID)},
 		ReferenceNumber:  stringPtr(row.ReferenceNumber),
 		ReceiptName:      stringPtr(row.ReceiptName),
+		AttachmentURL:    stringPtr(row.AttachmentUrl),
 		Description:      stringPtr(row.Description),
 		Reason:           stringPtr(row.Reason),
 		ReviewStatus:     row.ReviewStatus,
