@@ -1,4 +1,4 @@
-import { createOneKitClient, unwrap } from '@voxire/api';
+import { createOneKitClient, getOneKitErrorMessage, unwrap } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ListAttendanceRequest,
@@ -15,7 +15,7 @@ const attendanceClient = createOneKitClient(AttendanceServiceClient, 'hr');
 
 export interface ClockInPayload {
   method: string;
-  locationId: string;
+  locationId?: string;
   lat?: number;
   lng?: number;
   qrToken?: string;
@@ -82,7 +82,7 @@ export const useClockIn = () => {
     mutationFn: (data: ClockInPayload): Promise<AttendanceClockInResponse> =>
       attendanceClient.attendanceClockIn({
         method: data.method,
-        locationId: data.locationId,
+        locationId: data.locationId || undefined,
         lat: data.lat,
         lng: data.lng,
         qrToken: data.qrToken,
@@ -92,8 +92,8 @@ export const useClockIn = () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'attendance'] });
       toast.success(t('hrAttendance.clockedIn'));
     },
-    onError: () => {
-      toast.error(t('hrErrors.generic'));
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));
     },
   });
 };
@@ -109,8 +109,8 @@ export const useSetPin = () => {
     onSuccess: () => {
       toast.success(t('hrAttendance.pinModal.pinSaved'));
     },
-    onError: () => {
-      toast.error(t('hrErrors.generic'));
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));
     },
   });
 };
@@ -128,8 +128,8 @@ export const useClockOut = () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'attendance'] });
       toast.success(t('hrAttendance.clockedOut'));
     },
-    onError: () => {
-      toast.error(t('hrErrors.generic'));
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));
     },
   });
 };

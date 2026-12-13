@@ -157,6 +157,10 @@ export const Button: React.FC<
     base.border = '1px solid transparent';
     base.color = 'var(--hr-text-muted)';
   }
+  if (rest.disabled) {
+    base.opacity = 0.55;
+    base.cursor = 'not-allowed';
+  }
   return (
     <button type="button" style={{ ...base, ...style }} {...rest}>
       {icon}
