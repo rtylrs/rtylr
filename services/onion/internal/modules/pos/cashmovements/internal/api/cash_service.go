@@ -23,6 +23,32 @@ type CashAPI struct {
 	// Gate checks Use the Register, against the PIN employee when the entry
 	// carries their token. A nil Gate refuses every token.
 	Gate *posoperator.Gate
+	// ReceiptLinks checks a receipt photo link is this business's CDN
+	// upload. A nil ReceiptLinks refuses every photo.
+	ReceiptLinks ReceiptLinks
+}
+
+// ReceiptLinks reports whether a link is exactly a CDN upload of the
+// business. The CDN's FileURLs provides it.
+type ReceiptLinks interface {
+	BelongsTo(ctx context.Context, businessID int64, rawURL string) (bool, error)
+}
+
+// checkReceiptLink refuses a receipt photo link that is not this business's
+// own CDN upload, so a till cannot attach an outside URL or another
+// business's file.
+func (a *CashAPI) checkReceiptLink(ctx context.Context, businessID int64, link string) error {
+	if a.ReceiptLinks == nil {
+		return onekiterrors.New(http.StatusBadRequest, "Receipt photos cannot be attached")
+	}
+	owned, err := a.ReceiptLinks.BelongsTo(ctx, businessID, link)
+	if err != nil {
+		return onekiterrors.New(http.StatusInternalServerError, "Failed to check the receipt photo")
+	}
+	if !owned {
+		return onekiterrors.New(http.StatusBadRequest, "The receipt photo must be uploaded by this business")
+	}
+	return nil
 }
 
 func NewCashAPI(service *application.Service) *CashAPI {
@@ -80,7 +106,6 @@ var registerEntryTypes = map[string]bool{
 	domain.TypeCashIn:  true,
 }
 
-
 func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
 	entryType := strings.TrimSpace(req.GetType())
 	if !registerEntryTypes[entryType] {
@@ -111,6 +136,12 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		return nil, actorErr
 	}
 	clientEntryID := strings.TrimSpace(req.GetClientEntryId())
+	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
+	if attachmentURL != "" {
+		if err := a.checkReceiptLink(ctx, businessID, attachmentURL); err != nil {
+			return nil, err
+		}
+	}
 
 	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), actor.EmployeeID, amount, req.GetReason())
 	input.RecordedByUserID = actor.RecorderID
@@ -122,6 +153,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.Source = strings.TrimSpace(req.GetSource())
 	input.ReferenceNumber = ptrString(req.GetReferenceNumber())
 	input.ReceiptName = ptrString(req.GetReceiptName())
+	input.AttachmentURL = ptrString(attachmentURL)
 	input.Description = ptrString(req.GetDescription())
 	input.OccurredAt = occurredAt
 
@@ -130,6 +162,32 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		return nil, mapCashMovementError(createErr, "Failed to record register entry")
 	}
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
+}
+
+// AttachRegisterReceipt adds the receipt photo to a Register entry made at
+// this till that has none, such as one recorded offline. It needs Use the
+// Register at the till, for the PIN employee signed in now or the device.
+func (a *CashAPI) AttachRegisterReceipt(ctx context.Context, req *poscashv1.AttachRegisterReceiptRequest) (*poscashv1.AttachRegisterReceiptResponse, error) {
+	device := authPkg.DeviceCtx(ctx).User
+	if device == nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	businessID, businessErr := tenant.ResolveBusinessID(ctx, device.BusinessID, device.UserID)
+	if businessErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	if _, err := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), nil); err != nil {
+		return nil, err
+	}
+	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
+	if err := a.checkReceiptLink(ctx, businessID, attachmentURL); err != nil {
+		return nil, err
+	}
+	entry, err := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), req.GetId(), attachmentURL)
+	if err != nil {
+		return nil, mapCashMovementError(err, "Failed to attach the receipt photo")
+	}
+	return &poscashv1.AttachRegisterReceiptResponse{Entry: cashMovementToProto(entry)}, nil
 }
 
 func (a *CashAPI) CashDrop(ctx context.Context, req *poscashv1.CashDropRequest) (*poscashv1.CashDropResponse, error) {
@@ -215,6 +273,10 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusNotFound, "Terminal not found")
 	case errors.Is(err, domain.ErrSessionNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Session not found")
+	case errors.Is(err, domain.ErrEntryNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Register entry not found")
+	case errors.Is(err, domain.ErrReceiptAttached):
+		return onekiterrors.New(http.StatusConflict, "This entry already has a receipt photo")
 	default:
 		return onekiterrors.New(http.StatusInternalServerError, fallback)
 	}
@@ -263,6 +325,7 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		ToPlaceId:        movement.To.ID,
 		ReferenceNumber:  movement.ReferenceNumber,
 		ReceiptName:      movement.ReceiptName,
+		AttachmentUrl:    movement.AttachmentURL,
 		Description:      movement.Description,
 		Reason:           movement.Reason,
 		ReviewStatus:     movement.ReviewStatus,

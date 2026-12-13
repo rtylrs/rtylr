@@ -15,8 +15,9 @@ import (
 )
 
 type Module struct {
-	service *application.Service
-	gate    *posoperator.Gate
+	service      *application.Service
+	gate         *posoperator.Gate
+	receiptLinks api.ReceiptLinks
 }
 
 // NewModule takes Organization's read of a business's base currency, which
@@ -27,7 +28,7 @@ func NewModule(ctx context.Context, db *sql.DB, baseCurrency func(context.Contex
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := poscashv1.RegisterCashServiceServer(
-		&api.CashAPI{Service: m.service, Gate: m.gate},
+		&api.CashAPI{Service: m.service, Gate: m.gate, ReceiptLinks: m.receiptLinks},
 		poscashv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register POS cash service: %w", err))
@@ -43,5 +44,13 @@ func (m *Module) GetAnonymousRoutes() []string {
 // roster row.
 func (m *Module) WithOperator(gate *posoperator.Gate) *Module {
 	m.gate = gate
+	return m
+}
+
+// WithReceiptLinks lets a Register entry carry a receipt photo: links checks
+// each one is a CDN upload of the same business. Without it every photo is
+// refused.
+func (m *Module) WithReceiptLinks(links api.ReceiptLinks) *Module {
+	m.receiptLinks = links
 	return m
 }
