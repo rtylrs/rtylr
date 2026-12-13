@@ -173,6 +173,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
 	// the stored entry's empty slot. A photo already there is kept.
+	photoAdded := false
 	if duplicate && attachmentURL != "" && entry.AttachmentURL == nil {
 		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
 		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
@@ -180,13 +181,14 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		}
 		if attachErr == nil {
 			entry = attached
+			photoAdded = true
 		}
 	}
 	// A retried create records the line again; it lands once.
 	if err := a.record(ctx, recordedEvent(entry)); err != nil {
 		return nil, err
 	}
-	if duplicate && attachmentURL != "" && entry.AttachmentURL != nil && *entry.AttachmentURL == attachmentURL {
+	if photoAdded {
 		if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
 			return nil, err
 		}
