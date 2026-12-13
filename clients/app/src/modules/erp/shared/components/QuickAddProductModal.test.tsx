@@ -264,9 +264,27 @@ describe('QuickAddProductModal supply flag', () => {
     );
   });
 
+  it('keeps a supply ticked when the full product has not loaded yet', () => {
+    mocks.useProductFull.mockReturnValue({ data: undefined });
+    render(
+      <QuickAddProductModal open onClose={vi.fn()} editing={{ ...listProduct, isSupply: true }} />
+    );
+    expect(screen.getByRole('checkbox', { name: /Supply, not for sale/ })).toBeChecked();
+
+    fireEvent.change(screen.getByTestId('qap-name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByTestId('qap-submit'));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ isSupply: true }) }),
+      expect.any(Object)
+    );
+  });
+
   it('loads a supply ticked and sends false when it is unticked', () => {
     mocks.useProductFull.mockReturnValue({ data: { ...fullProduct, isSupply: true } });
-    render(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
+    render(
+      <QuickAddProductModal open onClose={vi.fn()} editing={{ ...listProduct, isSupply: true }} />
+    );
     const box = screen.getByRole('checkbox', { name: /Supply, not for sale/ });
     expect(box).toBeChecked();
     expect(box).toHaveAccessibleDescription(/stays off the POS menu/);
