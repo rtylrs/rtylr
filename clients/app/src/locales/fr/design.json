@@ -168,6 +168,7 @@
     "filterApproved": "Approuvés",
     "filterHidden": "Masqués",
     "loadingReviews": "Chargement des avis...",
+    "reviewsLoadFailed": "Impossible de charger les avis. Veuillez réessayer.",
     "noReviews": "Aucun avis pour le moment.",
     "approve": "Approuver",
     "hide": "Masquer",
