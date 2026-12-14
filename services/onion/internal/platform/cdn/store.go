@@ -152,6 +152,30 @@ func ownsFileUUID(ctx context.Context, db *sql.DB, businessID int64, fileUUID st
 	return true, nil
 }
 
+type fileAccessInfo struct {
+	found      bool
+	businessID sql.NullInt64
+	isPublic   bool
+}
+
+func lookupFileAccess(ctx context.Context, db *sql.DB, fileUUID string) (fileAccessInfo, error) {
+	if db == nil || fileUUID == "" {
+		return fileAccessInfo{}, nil
+	}
+	var info fileAccessInfo
+	err := db.QueryRowContext(ctx,
+		`SELECT business_id, is_public FROM cdn_files WHERE file_uuid = ?`, fileUUID,
+	).Scan(&info.businessID, &info.isPublic)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return fileAccessInfo{}, nil
+		}
+		return fileAccessInfo{}, fmt.Errorf("looking up cdn_files access: %w", err)
+	}
+	info.found = true
+	return info, nil
+}
+
 // transformationByCacheKey resolves a cached derivative. Cache keys are derived
 // from a file uuid, so the row is pinned to the owning business rather than
 // trusted on the key alone.
