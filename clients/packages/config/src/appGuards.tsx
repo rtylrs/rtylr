@@ -40,6 +40,9 @@ export interface ServerFlagSource {
 }
 
 let serverFlagSource: ServerFlagSource | null = null;
+// Each read takes the next number and keeps its result only if no newer read
+// has started, so a slow earlier read never replaces a later one.
+let serverFlagsGeneration = 0;
 
 function notifyServerFlagListeners(): void {
   serverFlagListeners.forEach((cb) => {
@@ -56,17 +59,24 @@ function isTestRuntime(): boolean {
 }
 
 /**
- * Registers how flags are read for the signed-in user. A page that already
- * read the public flags reads again. A tab keeps one business until it
- * reloads, so one read per page load is enough.
+ * Reads the flags again if they were read already, such as after the session
+ * renewed an expired token: the read at load may have fallen back to the
+ * public flags. A tab keeps one business until it reloads, so otherwise one
+ * read per page load is enough.
  */
-export function setServerFlagSource(source: ServerFlagSource | null): void {
-  serverFlagSource = source;
+export function refreshServerFlags(): void {
   if (serverFlagsPromise === null) return;
   serverFlagsPromise = null;
+  serverFlagsGeneration++;
   if (typeof window !== 'undefined' && !isTestRuntime()) {
     void hydrateServerFlags();
   }
+}
+
+/** Registers how flags are read for the signed-in user. */
+export function setServerFlagSource(source: ServerFlagSource | null): void {
+  serverFlagSource = source;
+  refreshServerFlags();
 }
 
 async function readFlags(fetchImpl: typeof fetch, endpoint: string, body: unknown): Promise<Record<string, boolean> | null> {
@@ -103,6 +113,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
 
   const base = resolveApiBase();
   const source = serverFlagSource;
+  const generation = ++serverFlagsGeneration;
   const readMine = (): Promise<Record<string, boolean> | null> =>
     source && source.signedIn()
       ? readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, { attributes: {} }).catch(() => null)
@@ -111,7 +122,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
   serverFlagsPromise = readMine()
     .then((mine) => mine ?? readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} }))
     .then((resolved) => {
-      if (resolved === null) return;
+      if (resolved === null || generation !== serverFlagsGeneration) return;
       serverFlags = resolved;
       notifyServerFlagListeners();
     })
@@ -125,6 +136,7 @@ export function resetServerFlagsForTest(): void {
   serverFlags = null;
   serverFlagsPromise = null;
   serverFlagSource = null;
+  serverFlagsGeneration = 0;
 }
 
 function readServerFlag(flag: FlagKey): boolean | null {
