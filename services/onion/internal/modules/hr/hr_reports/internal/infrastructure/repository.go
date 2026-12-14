@@ -164,9 +164,8 @@ func (r *Repository) GenerateAttendanceSummaryReport(ctx context.Context, busine
 func (r *Repository) GenerateLeaveSummaryReport(ctx context.Context, businessID int64, params domain.ReportParams) ([]map[string]interface{}, error) {
 	loc, dept, emp := reportFilters(params)
 	rows, err := r.queries.LeaveSummaryReport(ctx, sqlc.LeaveSummaryReportParams{
-		YEAR:         params.DateTo,
-		EndDate:      params.DateTo,
-		StartDate:    params.DateFrom,
+		DateTo:       params.DateTo,
+		DateFrom:     params.DateFrom,
 		BusinessID:   businessID,
 		LocationID:   loc,
 		DepartmentID: dept,
