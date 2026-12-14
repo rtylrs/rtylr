@@ -386,7 +386,8 @@
       "inventory": "Inventory Management",
       "productQuickEdit": "Product Quick Edit",
       "managerActions": "Manager Actions",
-      "staff": "Staff & Permissions"
+      "staff": "Staff & Permissions",
+      "register": "Register"
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
@@ -418,7 +419,8 @@
         "cash": "Cash",
         "close": "Close",
         "offline": "Offline",
-        "settings": "Settings"
+        "settings": "Settings",
+        "register": "Register"
       }
     },
     "searchBar": {
@@ -1139,5 +1141,63 @@
     "prepNotSet": "Not set",
     "branchPricePlaceholder": "Branch price (default {{amount}})",
     "prepInvalid": "Prep time must be a whole number from 0 to {{max}} minutes"
+  },
+  "register": {
+    "title": "Register",
+    "openingFloat": "Opening float",
+    "expectedCash": "Expected cash in the drawer",
+    "groups": {
+      "out": "Money out",
+      "in": "Money in",
+      "drawer": "Drawer and safe"
+    },
+    "types": {
+      "paidOut": "Other payout",
+      "cashIn": "Cash in",
+      "drop": "Drop to safe",
+      "topUp": "Top up from safe",
+      "swap": "Swap currencies",
+      "float": "Opening float"
+    },
+    "hints": {
+      "paidOut": "Cash leaves the drawer for anything else",
+      "cashIn": "Cash comes in from outside the business",
+      "drop": "Cash goes from the drawer to the safe",
+      "topUp": "Cash comes from the safe into the drawer",
+      "swap": "Change one currency for another in the drawer",
+      "float": "Count the cash the drawer starts with"
+    },
+    "currency": "Currency",
+    "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "No rate yet. The entry is saved and a manager checks the rate.",
+    "amount": "Amount",
+    "reason": "Reason",
+    "note": "Note (optional)",
+    "save": "Save",
+    "saving": "Saving…",
+    "recorded": {
+      "paidOut": "Payout of {{amount}} saved",
+      "cashIn": "Cash in of {{amount}} saved",
+      "drop": "Drop of {{amount}} to the safe saved",
+      "topUp": "Top-up of {{amount}} from the safe saved",
+      "swap": "Swap saved",
+      "float": "Opening float set to {{amount}}"
+    },
+    "queued": "{{message}}. Kept offline and sent when the connection returns.",
+    "errors": {
+      "recordFailed": "Could not save this entry."
+    },
+    "recent": "This drawer",
+    "noEntries": "Nothing yet",
+    "movements": {
+      "float": "Opening float",
+      "drop": "Drop to safe",
+      "paidOut": "Paid out",
+      "paidIn": "Cash in",
+      "sale": "Sale",
+      "refund": "Refund",
+      "swapOut": "Swapped out",
+      "swapIn": "Swapped in"
+    }
   }
 }
