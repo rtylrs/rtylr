@@ -396,8 +396,9 @@ pub fn register_entry_request(
         attachment_url: None,
         branch_id: Int64(p.branch_id),
         client_entry_id: client_entry_id.to_string(),
-        currency: None,
+        currency: p.currency.clone().filter(|c| !c.trim().is_empty()),
         description: None,
+        exchange_rate: p.exchange_rate.clone().filter(|r| !r.trim().is_empty()),
         occurred_at: p.occurred_at.clone(),
         // The native POS has no PIN sign-in wired yet, so its entries are
         // recorded under the device account until it sends a PIN token.
@@ -554,6 +555,8 @@ mod tests {
             reason: "Ice".into(),
             client_entry_id: client_entry_id.map(str::to_string),
             occurred_at: Some("2026-12-12T08:00:00Z".into()),
+            currency: None,
+            exchange_rate: None,
         }
     }
 
@@ -582,5 +585,26 @@ mod tests {
         let old = r#"{"branch_id":4,"terminal_id":2,"session_id":10,"employee_id":1,"amount":5.0,"reason":"Milk"}"#;
         let p: crate::queue::CashPayload = serde_json::from_str(old).expect("old payload loads");
         assert!(p.client_entry_id.is_none());
+        assert!(p.currency.is_none() && p.exchange_rate.is_none());
+    }
+
+    #[test]
+    fn register_entry_request_carries_the_currency_and_the_tills_rate() {
+        let mut p = sample_cash(Some("entry-0002"));
+        p.amount = 1.005;
+        p.currency = Some("KWD".into());
+        p.exchange_rate = Some("0.307".into());
+        let req =
+            super::register_entry_request(crate::queue::CashAction::PaidOut, &p, "entry-0002");
+        assert_eq!(req.currency.as_deref(), Some("KWD"));
+        assert_eq!(req.exchange_rate.as_deref(), Some("0.307"));
+        assert_eq!(req.amount, 1.005);
+
+        let plain = super::register_entry_request(
+            crate::queue::CashAction::Drop,
+            &sample_cash(Some("entry-0003")),
+            "entry-0003",
+        );
+        assert!(plain.currency.is_none() && plain.exchange_rate.is_none());
     }
 }
