@@ -111,10 +111,16 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
   const overdue = showOverdue && isOverdue(value);
 
   const submitTyped = () => {
-    const iso = parseDueDateInput(typed, new Date(), i18n.language, {
-      today: t('flowCommon.datePicker.today'),
-      tomorrow: t('flowCommon.datePicker.tomorrow'),
-    });
+    const iso = parseDueDateInput(
+      typed,
+      new Date(),
+      i18n.language,
+      {
+        today: t('flowCommon.datePicker.today'),
+        tomorrow: t('flowCommon.datePicker.tomorrow'),
+      },
+      { allowPast: !showOverdue }
+    );
     if (!iso) {
       setTypedError(t('flowCommon.datePicker.typeInvalid'));
       return;
