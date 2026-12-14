@@ -28,6 +28,7 @@ const CashDrop = React.lazy(() => import('../features/cash-drop'));
 const Inventory = React.lazy(() => import('../features/inventory'));
 const Staff = React.lazy(() => import('../features/staff'));
 const OfflineQueue = React.lazy(() => import('../features/offline-queue'));
+const History = React.lazy(() => import('../features/history'));
 
 export type AppRoute = {
   path: string;
@@ -51,6 +52,7 @@ const AppRoutes: AppRoute[] = [
   { path: '/receipts', element: <Receipts /> },
   { path: '/receipt', element: <Receipt /> },
   { path: '/day-summary', element: <DaySummary /> },
+  { path: '/history', element: <History /> },
   { path: '/override', element: <Override /> },
   { path: '/products/quick', element: <ProductQuickEdit />, feature: 'inventory' },
   { path: '/offline', element: <OfflineQueue /> },
