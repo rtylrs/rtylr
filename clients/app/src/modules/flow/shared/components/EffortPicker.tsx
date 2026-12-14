@@ -116,7 +116,7 @@ export default function EffortPicker({
           placeholder={t('flow.effort.customPlaceholder')}
           aria-label={t('flow.effort.customLabel')}
           aria-invalid={invalid || undefined}
-          className="w-24 px-2 py-1 flow-focus rounded-md text-base sm:text-flow-meta bg-transparent disabled:opacity-40"
+          className="w-36 sm:w-28 px-2 py-1 flow-focus rounded-md text-base sm:text-flow-meta bg-transparent disabled:opacity-40"
           style={{
             ...chipStyle(customValue !== '' && draft === customValue),
             borderColor: invalid ? 'var(--flow-danger-fg)' : undefined,
