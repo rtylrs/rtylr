@@ -213,6 +213,8 @@ import "./hub/billing/v1/models.tsp";
 import "./hub/billing/v1/service.tsp";
 import "./hub/business/v1/models.tsp";
 import "./hub/business/v1/service.tsp";
+import "./hub/currency/v1/models.tsp";
+import "./hub/currency/v1/service.tsp";
 import "./hub/caret/v1/models.tsp";
 import "./hub/caret/v1/service.tsp";
 import "./hub/config/v1/models.tsp";

@@ -117,6 +117,7 @@ import (
 	businessadapters "github.com/voxire/onion/internal/modules/organization/business/adapters"
 	"github.com/voxire/onion/internal/modules/organization/config"
 	"github.com/voxire/onion/internal/modules/organization/console"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/featuresupport"
 	"github.com/voxire/onion/internal/modules/organization/oauth"
 	"github.com/voxire/onion/internal/modules/organization/roles"
@@ -608,6 +609,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		BookingWaitlist:       bookingWaitlistModule,
 		Brands:                brandsModule,
 		Business:              businessModule,
+		Currencies:            orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency),
 		Campaigns:             campaignsModule,
 		Careers:               careers.NewModule(ctx, dbclient.Pool()),
 		Categories:            categoriesModule,
