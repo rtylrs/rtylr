@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
 )
@@ -12,6 +13,10 @@ type memoryStore struct {
 	rows     map[int64][]domain.AcceptedCurrency
 	accepted []string
 	removed  []string
+	rates    map[int64]map[string]domain.ExchangeRate
+	set      []string
+	cleared  []string
+	changes  int64
 }
 
 func (m *memoryStore) List(_ context.Context, businessID int64) ([]domain.AcceptedCurrency, error) {
@@ -27,6 +32,31 @@ func (m *memoryStore) Accept(_ context.Context, businessID, _ int64, c domain.Ac
 func (m *memoryStore) Remove(_ context.Context, _ int64, code string) error {
 	m.removed = append(m.removed, code)
 	return nil
+}
+
+func (m *memoryStore) Rates(_ context.Context, businessID int64) (map[string]domain.ExchangeRate, error) {
+	return m.rates[businessID], nil
+}
+
+func (m *memoryStore) SetManualRate(_ context.Context, _, _ int64, code, rate string, at time.Time) (domain.ExchangeRate, error) {
+	m.set = append(m.set, code+"="+rate)
+	return domain.ExchangeRate{Code: code, ManualRate: rate, ManualRateAt: at}, nil
+}
+
+func (m *memoryStore) ClearManualRate(_ context.Context, _, _ int64, code string, _ time.Time) (domain.ExchangeRate, error) {
+	m.cleared = append(m.cleared, code)
+	return domain.ExchangeRate{Code: code}, nil
+}
+
+func (m *memoryStore) RateChanges(_ context.Context, _ int64, _ string, beforeID int64, limit int) ([]domain.RateChange, error) {
+	var out []domain.RateChange
+	for id := m.changes; id >= 1 && len(out) < limit; id-- {
+		if beforeID > 0 && id >= beforeID {
+			continue
+		}
+		out = append(out, domain.RateChange{ID: id})
+	}
+	return out, nil
 }
 
 func bases(codes map[int64]string) BaseCurrencyReader {
