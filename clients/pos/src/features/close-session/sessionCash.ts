@@ -10,12 +10,24 @@ const sessionClient = createOneKitClient(SessionServiceClient, "pos");
  * always agree, and neither counts another register's sales.
  */
 export interface SessionCashFigures {
+  /** The session's own currency: the location's, otherwise the business base. */
+  currency?: string;
   openingFloat: number;
   cashSales: number;
   cashRefunds: number;
   drops: number;
   paidIns: number;
   paidOuts: number;
+  expectedCash: number;
+  /** Cash in any other currency, from Register entries only. */
+  otherCurrencies: OtherCurrencyCash[];
+}
+
+/** What one extra currency moved into and out of the drawer. */
+export interface OtherCurrencyCash {
+  currency: string;
+  cashIn: number;
+  cashOut: number;
   expectedCash: number;
 }
 
@@ -30,7 +42,9 @@ export async function fetchSessionCash(
   const sessionId = await resolveSessionId();
   const res = await sessionClient.getSessionCash({ id: String(sessionId) });
   const cash = res.cash;
+  const currency = cash?.currency?.trim().toUpperCase();
   return {
+    ...(currency ? { currency } : {}),
     openingFloat: amount(cash?.openingFloat),
     cashSales: amount(cash?.cashSales),
     cashRefunds: amount(cash?.cashRefunds),
@@ -38,5 +52,13 @@ export async function fetchSessionCash(
     paidIns: amount(cash?.paidIns),
     paidOuts: amount(cash?.paidOuts),
     expectedCash: amount(cash?.expectedCash),
+    otherCurrencies: (cash?.otherCurrencies ?? [])
+      .filter((other) => Boolean(other.currency?.trim()))
+      .map((other) => ({
+        currency: (other.currency ?? "").trim().toUpperCase(),
+        cashIn: amount(other.cashIn),
+        cashOut: amount(other.cashOut),
+        expectedCash: amount(other.expectedCash),
+      })),
   };
 }
