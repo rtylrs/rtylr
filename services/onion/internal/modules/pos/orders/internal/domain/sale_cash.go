@@ -53,8 +53,13 @@ type SaleCash struct {
 	Lines         []SaleCashLine
 	OrderCurrency currency.Currency
 	// OrderRate is the rate the order's own currency is valued at: the till's
-	// rate on a line in that currency, otherwise the server's.
+	// order rate, otherwise the till's rate on a line in that currency,
+	// otherwise the server's.
 	OrderRate string
+	// OrderServerRate and OrderRateFlag are kept and flagged as a line's are,
+	// so a till rate that valued the sale is never trusted without a trace.
+	OrderServerRate string
+	OrderRateFlag   string
 }
 
 // OrderTill is where an order was taken: what a sale's cash lines need to
@@ -112,14 +117,20 @@ func DecideSaleCash(orderCurrency, orderTillRate string, tendered, change []Sale
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s order exchange rate", ErrSaleCashInvalid, orderCode)
 	}
-	if tillRate == "" {
-		for _, line := range out.Lines {
-			if line.Currency == orderCode {
-				out.OrderCurrency = currency.Currency{Code: orderCode, MinorUnits: line.MinorUnits}
-				out.OrderRate = line.ExchangeRate
-				return out, nil
-			}
+	for _, line := range out.Lines {
+		if line.Currency != orderCode {
+			continue
 		}
+		// A till has one rate per currency: an order rate that disagrees with
+		// a line in the order's own currency would value the same money twice.
+		if tillRate != "" && !sameRate(tillRate, line.ExchangeRate) {
+			return nil, fmt.Errorf("%w: the order exchange rate differs from the %s line's", ErrSaleCashInvalid, orderCode)
+		}
+		out.OrderCurrency = currency.Currency{Code: orderCode, MinorUnits: line.MinorUnits}
+		out.OrderRate = line.ExchangeRate
+		out.OrderServerRate = line.ServerExchangeRate
+		out.OrderRateFlag = line.RateFlag
+		return out, nil
 	}
 	q, err := quote(orderCode)
 	if err != nil {
@@ -134,7 +145,16 @@ func DecideSaleCash(orderCurrency, orderTillRate string, tendered, change []Sale
 	}
 	out.OrderCurrency = q.Currency
 	out.OrderRate = decision.Rate
+	out.OrderServerRate = decision.ServerRate
+	out.OrderRateFlag = decision.Flag
 	return out, nil
+}
+
+// sameRate reports whether two decimal rates are equal in value.
+func sameRate(a, b string) bool {
+	x, okA := new(big.Rat).SetString(a)
+	y, okB := new(big.Rat).SetString(b)
+	return okA && okB && x.Cmp(y) == 0
 }
 
 func decideSaleCashLine(direction string, in SaleCashInput, orderCode string, quote QuoteFunc) (SaleCashLine, currency.Currency, error) {
