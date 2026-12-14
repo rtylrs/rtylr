@@ -79,6 +79,10 @@ describe('processCurrencySwap', () => {
     await processCurrencySwap(kwd);
     expect(sentSwap(kwd.syncMovement).swap).toMatchObject({ out_amount: 3.075, out_exchange_rate: '0.307' });
 
+    const exponent = params({ outAmountInput: '1e-3' });
+    await expect(processCurrencySwap(exponent)).rejects.toThrow('This currency does not take that many decimals.');
+    expect(exponent.enqueueMovement).not.toHaveBeenCalled();
+
     const lira = params({ inAmountInput: '895000.005' });
     await expect(processCurrencySwap(lira)).rejects.toThrow('This currency does not take that many decimals.');
     expect(lira.syncMovement).not.toHaveBeenCalled();
