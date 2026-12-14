@@ -3,6 +3,7 @@ import {
   resolveApiBase,
   resolveAppUrl,
   resolveAuthUrl,
+  setServerFlagSource,
 } from '@voxire/config';
 import { safeFetch } from './result';
 import { markCredential, sentCredential, shouldEndSharedSession, setSessionRefresh } from './session';
@@ -499,20 +500,38 @@ async function readUnauthorizedBody(response: Response): Promise<unknown> {
   }
 }
 
+/**
+ * Adds the session's token and the tab's business to the headers, unless the
+ * caller named a business. Returns the token sent, if any.
+ */
+function applySessionHeaders(headers: Headers, token: string | null): string | null {
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+    if (!headers.get(BUSINESS_ID_HEADER)) {
+      const pinnedBusinessId = capturePinnedBusinessId(token);
+      if (pinnedBusinessId) {
+        headers.set(BUSINESS_ID_HEADER, pinnedBusinessId);
+      }
+    }
+  }
+  return token;
+}
+
+/**
+ * Sends a request as the signed-in user and leaves every response to the
+ * caller: a background read that is refused must not end the session.
+ */
+const sessionFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  applySessionHeaders(headers, safelyGetToken());
+  return fetch(input, { ...init, headers });
+};
+
 export function createOneKitFetch(appId: string): typeof fetch {
   const send = async (input: RequestInfo | URL, init: RequestInit | undefined, retry = false): Promise<Response> => {
     const headers = new Headers(init?.headers);
     const explicitBusinessId = headers.get(BUSINESS_ID_HEADER);
-    const token = getToken();
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-      if (!explicitBusinessId) {
-        const pinnedBusinessId = capturePinnedBusinessId(token);
-        if (pinnedBusinessId) {
-          headers.set(BUSINESS_ID_HEADER, pinnedBusinessId);
-        }
-      }
-    }
+    const token = applySessionHeaders(headers, getToken());
 
     const response = await fetch(input, {
       ...init,
@@ -617,3 +636,7 @@ export function getOneKitErrorMessage(error: unknown, fallback: string): string 
 }
 
 export const api: AxiosInstance = createApiClient('dash');
+
+// Feature flags are read as the signed-in user, so a flag turned on for their
+// business or for them applies in the app as it does in the API.
+setServerFlagSource({ fetch: sessionFetch, signedIn: () => safelyGetToken() !== null });
