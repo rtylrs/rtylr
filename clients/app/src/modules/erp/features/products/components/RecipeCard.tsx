@@ -46,6 +46,9 @@ const RecipeCard: React.FC<RecipeCardProps> = ({ productId, productUnit, canEdit
   const { t } = useTranslation();
   const headingId = useId();
   const { data: recipe, isLoading, isError, refetch } = useRecipe(productId);
+  // Kept here, not in the editor: the editor remounts when the newer version
+  // loads, and the notice has to outlive that until the user edits again.
+  const [conflict, setConflict] = useState(false);
 
   return (
     <section
@@ -84,7 +87,12 @@ const RecipeCard: React.FC<RecipeCardProps> = ({ productId, productUnit, canEdit
           productId={productId}
           recipe={recipe}
           canEdit={canEdit}
-          onConflict={() => void refetch()}
+          conflict={conflict}
+          onConflict={() => {
+            setConflict(true);
+            void refetch();
+          }}
+          onEdit={() => setConflict(false)}
         />
       )}
     </section>
@@ -105,14 +113,26 @@ interface RecipeEditorProps {
   productId: string;
   recipe: Recipe;
   canEdit: boolean;
+  conflict: boolean;
   onConflict: () => void;
+  onEdit: () => void;
 }
 
-const RecipeEditor: React.FC<RecipeEditorProps> = ({ productId, recipe, canEdit, onConflict }) => {
+const CONFLICT_KEY = 'erp.products.recipe.errors.conflict';
+
+const RecipeEditor: React.FC<RecipeEditorProps> = ({
+  productId,
+  recipe,
+  canEdit,
+  conflict,
+  onConflict,
+  onEdit,
+}) => {
   const { t } = useTranslation();
   const saved = useMemo(() => toDraft(recipe), [recipe]);
   const [lines, setLines] = useState<DraftLine[]>(saved);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [refusalKey, setRefusalKey] = useState<string | null>(null);
+  const errorKey = conflict ? CONFLICT_KEY : refusalKey;
   const saveRecipe = useSaveRecipe(productId);
 
   const quantities = lines.map((line) => parseRecipeQuantity(line.quantity));
@@ -125,13 +145,18 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({ productId, recipe, canEdit,
         quantities[i] !== parseRecipeQuantity(saved[i]?.quantity ?? '')
     );
 
+  const edit = (change: (prev: DraftLine[]) => DraftLine[]) => {
+    onEdit();
+    setLines(change);
+  };
   const updateQuantity = (index: number, quantity: string) =>
-    setLines((prev) => prev.map((line, i) => (i === index ? { ...line, quantity } : line)));
-  const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index));
+    edit((prev) => prev.map((line, i) => (i === index ? { ...line, quantity } : line)));
+  const removeLine = (index: number) => edit((prev) => prev.filter((_, i) => i !== index));
 
   const handleSave = () => {
     if (!allValid) return;
-    setErrorKey(null);
+    setRefusalKey(null);
+    onEdit();
     saveRecipe.mutate(
       {
         baseVersion: recipe.version ?? 0,
@@ -147,8 +172,8 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({ productId, recipe, canEdit,
           ),
         onError: (error) => {
           const key = recipeSaveErrorKey(error);
-          setErrorKey(key);
-          if (key === 'erp.products.recipe.errors.conflict') onConflict();
+          if (key === CONFLICT_KEY) onConflict();
+          else setRefusalKey(key);
         },
       }
     );
@@ -239,7 +264,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({ productId, recipe, canEdit,
           <AddIngredient
             productId={productId}
             taken={lines.map((line) => line.ingredientProductId)}
-            onAdd={(line) => setLines((prev) => [...prev, line])}
+            onAdd={(line) => edit((prev) => [...prev, line])}
           />
           {dirty && (
             <div className="flex flex-wrap gap-2 justify-end">
@@ -247,7 +272,8 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({ productId, recipe, canEdit,
                 type="button"
                 onClick={() => {
                   setLines(saved);
-                  setErrorKey(null);
+                  setRefusalKey(null);
+                  onEdit();
                 }}
                 className="px-4 rounded-lg text-sm"
                 style={{
