@@ -23,11 +23,17 @@ interface TillCurrencyState {
   currencies: TillCurrency[];
   /** When the rates were last read from the server, ISO time. */
   fetchedAt: string | null;
+  /**
+   * The open session's own currency as the server gave it: the location's,
+   * otherwise the base. Kept for offline use; null until first read.
+   */
+  drawerCurrency: string | null;
 }
 
 interface TillCurrencyActions {
   /** Reads the business's currencies and rates. Offline, the last ones stay. */
   refresh: () => Promise<void>;
+  setDrawerCurrency: (code: string) => void;
   clear: () => void;
 }
 
@@ -64,17 +70,24 @@ export const useTillCurrencyStore = create<TillCurrencyState & TillCurrencyActio
       base: null,
       currencies: [],
       fetchedAt: null,
+      drawerCurrency: null,
       refresh: async () => {
         const response = await currencyClient.listExchangeRates({});
         set({ ...tillCurrenciesFrom(response), fetchedAt: new Date().toISOString() });
       },
-      clear: () => set({ base: null, currencies: [], fetchedAt: null }),
+      setDrawerCurrency: (code) => set({ drawerCurrency: code.trim().toUpperCase() || null }),
+      clear: () => set({ base: null, currencies: [], fetchedAt: null, drawerCurrency: null }),
     }),
     {
       name: 'pos-till-currencies',
       storage: posBusinessStorage,
       skipHydration: true,
-      partialize: (state) => ({ base: state.base, currencies: state.currencies, fetchedAt: state.fetchedAt }),
+      partialize: (state) => ({
+        base: state.base,
+        currencies: state.currencies,
+        fetchedAt: state.fetchedAt,
+        drawerCurrency: state.drawerCurrency,
+      }),
     }
   )
 );
