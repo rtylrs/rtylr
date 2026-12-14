@@ -234,6 +234,13 @@
     "empty": "Nothing logged yet.",
     "loadFailed": "Activity didn't load.",
     "callWith": "Call · {{outcome}}",
+    "stageMoved": "Moved from {{from}} to {{to}}",
+    "stageMovedTo": "Moved to {{to}}",
+    "stageWon": "Deal won · {{from}} → {{to}}",
+    "stageWonTo": "Deal won · {{to}}",
+    "stageLost": "Deal lost · {{from}} → {{to}}",
+    "stageLostTo": "Deal lost · {{to}}",
+    "lostReason": "Reason: {{reason}}",
     "minutesShort_one": "{{count}} min",
     "minutesShort_other": "{{count}} min",
     "delete": "Delete activity"

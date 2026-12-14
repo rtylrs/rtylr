@@ -22,9 +22,10 @@ var (
 	// changed directly.
 	ErrLeadConverted   = errors.New("lead is already converted")
 	ErrDealHasContract = errors.New("deal has a contract")
-	ErrPipelineInUse   = errors.New("pipeline still has deals")
-	ErrStageInUse      = errors.New("stage still has deals")
-	ErrImportClosed    = errors.New("import is no longer running")
+	ErrPipelineInUse     = errors.New("pipeline still has deals")
+	ErrStageInUse        = errors.New("stage still has deals")
+	ErrImportClosed      = errors.New("import is no longer running")
+	ErrActivityImmutable = errors.New("system activity cannot be deleted")
 )
 
 // ValidationError is a rejected input the caller can fix; its message is
