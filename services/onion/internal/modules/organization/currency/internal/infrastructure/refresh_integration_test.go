@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
+	"github.com/voxire/onion/internal/testutil"
 )
 
 func TestTheAutomaticRateIsLoggedOnlyWhenItChangesTheRateInUse(t *testing.T) {
@@ -117,5 +119,34 @@ func TestBusinessesAcceptingCurrenciesPagesByIDAndSkipsRemoved(t *testing.T) {
 		if id == businessB {
 			t.Fatalf("a business with every currency removed is still listed: %v", page)
 		}
+	}
+}
+
+func TestAnUnchangedAutomaticRateStillRecordsWhenItWasFetched(t *testing.T) {
+	ctx := context.Background()
+	repo := openRepo(t)
+	accept(t, repo, businessA, "LBP")
+	if _, err := repo.SetAutoRate(ctx, businessA, "LBP", "89500"); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := testutil.OpenDB(t).ExecContext(ctx, "UPDATE business_exchange_rates SET auto_rate_at = ? WHERE business_id = ? AND code = 'LBP'", old, businessA); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := repo.SetAutoRate(ctx, businessA, "LBP", "89500")
+	if err != nil || changed {
+		t.Fatalf("same rate: changed %v %v", changed, err)
+	}
+	rates, err := repo.Rates(ctx, businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rates["LBP"].AutoRateAt.After(old) {
+		t.Fatalf("auto_rate_at stayed at %v after a fetch that confirmed the rate", rates["LBP"].AutoRateAt)
+	}
+	changes, err := repo.RateChanges(ctx, businessA, "LBP", 0, 10)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("a confirmed rate was logged as a change: %+v %v", changes, err)
 	}
 }
