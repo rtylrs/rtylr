@@ -23,8 +23,10 @@
   "reportTypes": {
     "attendance_summary": "Attendance Summary",
     "leave_balance": "Leave Balance",
+    "leave_summary": "Leave Summary",
     "payroll_summary": "Payroll Summary",
     "overtime_report": "Overtime Report",
+    "overtime_summary": "Overtime Summary",
     "headcount": "Headcount",
     "turnover": "Turnover",
     "timesheet_summary": "Timesheet Summary",
