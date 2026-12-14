@@ -8,7 +8,7 @@ import (
 
 // OpenDBLikeAPI returns a handle that connects the way the API does, with
 // interpolateParams. The driver then writes values into the SQL text itself,
-// so an empty value reaches a JSON column as the literal '', which OpenDB's
+// so an empty value reaches a JSON column as an empty string, which OpenDB's
 // server-side prepared statements send as NULL and never show. Use it for a
 // test about what a query stores. It skips without DB_HOST, like OpenDB.
 func OpenDBLikeAPI(tb testing.TB) *sql.DB {
