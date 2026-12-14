@@ -1,5 +1,7 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import path from 'node:path';
+import i18next from 'i18next';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const flags = vi.hoisted(() => ({ on: new Set<string>() }));
 
@@ -9,11 +11,28 @@ vi.mock('@voxire/config', async (importOriginal) => ({
 }));
 
 import { FLAG_KEYS, FLAG_PROD_DEFAULTS } from '@voxire/config';
-import { settingsNavItems, useFlagShownItems } from './navigation';
+import { describePlace } from '../features/caret/portalPlaces';
+import { createEffectiveAccess } from '../../test/effectiveAccess';
+import { initTestI18nFrom } from '../../test/i18nTestInstance';
+import { getPortalCommands } from './command-palette/commands';
+import { settingsNavItems, useFlagShownItems, useNavFlags } from './navigation';
+
+const owner = { effectiveAccess: createEffectiveAccess(undefined, { isOwner: true }) };
+const navFlags = (): ReturnType<typeof useNavFlags> =>
+  renderHook(() => useNavFlags()).result.current;
+
+const paletteHas = (path: string): boolean =>
+  getPortalCommands(owner, i18next.t, false, navFlags()).some(
+    (command) => 'path' in command.destination && command.destination.path === path
+  );
+
+const caretSidebar = (): string[] =>
+  describePlace('/settings/general', i18next.t, navFlags()).items.map((item) => item.key);
 
 const paths = (): string[] =>
   renderHook(() => useFlagShownItems(settingsNavItems)).result.current.map((item) => item.path);
 
+beforeAll(() => initTestI18nFrom(path.resolve(import.meta.dirname, '../locales'), 'en'));
 beforeEach(() => flags.on.clear());
 
 describe('flagged settings items', () => {
@@ -26,5 +45,16 @@ describe('flagged settings items', () => {
   it('show the currencies page once the business has the POS flag', () => {
     flags.on.add(FLAG_KEYS.APP_POS_REGISTER);
     expect(paths()).toContain('/settings/currencies');
+  });
+
+  it('keep the command palette and Caret page cards in step with the flag', () => {
+    expect(paletteHas('/settings/general')).toBe(true);
+    expect(paletteHas('/settings/currencies')).toBe(false);
+    expect(caretSidebar()).toContain('general');
+    expect(caretSidebar()).not.toContain('currencies');
+
+    flags.on.add(FLAG_KEYS.APP_POS_REGISTER);
+    expect(paletteHas('/settings/currencies')).toBe(true);
+    expect(caretSidebar()).toContain('currencies');
   });
 });
