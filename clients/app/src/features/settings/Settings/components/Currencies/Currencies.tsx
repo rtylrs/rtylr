@@ -426,6 +426,7 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
               className={TOUCH}
               disabled={clearRate.isPending}
               onClick={() => clearRate.mutate(rate.code)}
+              aria-label={t('settings.currencies.clearOverrideFor', { code: rate.code })}
             >
               {t('settings.currencies.clearOverride')}
             </Button>
