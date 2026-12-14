@@ -88,9 +88,19 @@ SELECT e.id AS employee_id,
        COALESCE(SUM(pe.overtime_hours), 0) AS total_overtime_hours
 FROM hr_employees e
 LEFT JOIN hr_departments d ON d.id = e.department_id AND d.business_id = e.business_id
-LEFT JOIN hr_payroll_entries pe ON pe.employee_id = e.id AND pe.business_id = e.business_id
-LEFT JOIN hr_payroll_runs pr ON pr.id = pe.payroll_run_id AND pr.business_id = e.business_id AND pr.period_start >= ? AND pr.period_end <= ?
-WHERE e.business_id = ?
+LEFT JOIN (
+    SELECT pe.employee_id, pe.business_id,
+           pe.base_pay, pe.overtime_pay, pe.bonuses, pe.deductions,
+           pe.net_pay, pe.hours_worked, pe.overtime_hours
+    FROM hr_payroll_entries pe
+    INNER JOIN hr_payroll_runs pr
+        ON pr.id = pe.payroll_run_id
+       AND pr.business_id = pe.business_id
+    WHERE pe.business_id = sqlc.arg('business_id')
+      AND pr.period_start >= sqlc.arg('period_start')
+      AND pr.period_end <= sqlc.arg('period_end')
+) pe ON pe.employee_id = e.id AND pe.business_id = e.business_id
+WHERE e.business_id = sqlc.arg('business_id')
   AND e.status = 'active'
   AND (sqlc.narg('location_id') IS NULL OR e.location_id = sqlc.narg('location_id'))
   AND (sqlc.narg('department_id') IS NULL OR e.department_id = sqlc.narg('department_id'))
