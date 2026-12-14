@@ -1,0 +1,152 @@
+import React from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flag = vi.hoisted(() => ({ onAccount: false }));
+
+const createOrder = vi.hoisted(() => vi.fn());
+const processPayment = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
+
+const cart = vi.hoisted(() => ({
+  items: [
+    {
+      id: 'line-1',
+      lineId: 'line-1',
+      productId: 10,
+      name: 'House Espresso',
+      unitPrice: 14,
+      price: 14,
+      quantity: 1,
+      modifiers: [],
+      discountPct: 0,
+      discountAmount: 0,
+      taxRate: 0,
+      status: 'pending',
+    },
+  ] as Array<Record<string, unknown>>,
+  subtotal: (): number => 14,
+  taxTotal: (): number => 0,
+  discountTotal: (): number => 0,
+  total: (): number => 14,
+  tipAmount: 0,
+  clearCart: vi.fn(),
+  newOrder: vi.fn(),
+  removeItem: vi.fn(),
+  customerId: null as number | null,
+  customerName: null as string | null,
+  orderType: 'takeaway',
+  tableId: null as number | null,
+  notes: '',
+  kitchenNotes: '',
+  serverOrderId: null as number | null,
+  orderNumber: null as string | null,
+  setServerOrderId: vi.fn(),
+}));
+
+vi.mock('@voxire/api', () => ({
+  createOneKitClient: (client: { name?: string }) =>
+    client.name === 'OrderPaymentServiceClient'
+      ? { processPayment }
+      : { createOrder },
+}));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.onAccount,
+}));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+vi.mock('../../layouts/POSLayout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('motion/react', () => ({
+  motion: new Proxy(
+    {},
+    {
+      get: (_t, tag: string) =>
+        ({ children, ...rest }: Record<string, unknown>) => {
+          const Tag = tag as keyof React.JSX.IntrinsicElements;
+          return React.createElement(Tag, rest, children as React.ReactNode);
+        },
+    },
+  ),
+}));
+vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(() => Promise.resolve()) } }));
+vi.mock('./paymentHardware', () => ({
+  printReceiptAndOpenDrawer: vi.fn(),
+  openDrawer: vi.fn(),
+}));
+vi.mock('../loyalty/loyaltyWorkflow', () => ({
+  earnPointsAfterPayment: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('../close-session/closeSessionWorkflow', () => ({
+  resolveOpenSessionId: vi.fn(() => Promise.resolve(5)),
+}));
+vi.mock('../orders/orderCompatWorkflow', () => ({
+  buildOrderCompatPayload: vi.fn(),
+  buildResumeOrderPayload: vi.fn(),
+  createOrderCompat: vi.fn(),
+  requiresCompatOrder: () => false,
+  persistResumedOrder: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('../../shared/stores/cartStore', () => ({
+  useCartStore: (selector: (s: typeof cart) => unknown) => selector(cart),
+}));
+vi.mock('../../shared/stores/settingsStore', () => ({
+  useSettingsStore: (selector: (s: unknown) => unknown) =>
+    selector({
+      printer: { cashDrawerKick: false },
+      business: { name: 'Cafe A' },
+      features: { tables: false, cashDrawer: false, giftCards: true },
+    }),
+}));
+vi.mock('../../shared/stores/offlineQueueStore', () => ({
+  useOfflineQueueStore: (selector: (s: unknown) => unknown) => selector({ enqueue: vi.fn() }),
+}));
+vi.mock('../../shared/stores/terminalContextStore', () => ({
+  useTerminalContextStore: (selector: (s: unknown) => unknown) => selector({ locationId: 1 }),
+}));
+vi.mock('../../shared/stores/receiptsStore', () => ({
+  useReceiptsStore: (selector: (s: unknown) => unknown) => selector({ add: vi.fn() }),
+}));
+vi.mock('../../shared/stores/cashDrawerStore', () => ({
+  useCashDrawerStore: (selector: (s: unknown) => unknown) =>
+    selector({ recordCashSale: vi.fn() }),
+}));
+
+import Payment from './index';
+
+function methodRow(): HTMLElement {
+  const row = screen.getByRole('button', { name: 'Cash' }).parentElement;
+  if (!row) throw new Error('the Cash button has no row');
+  return row;
+}
+
+describe('Payment method row layout', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('keeps the wrapping row on a gift card till while on account is off', () => {
+    flag.onAccount = false;
+    render(<Payment />);
+    expect(screen.getByRole('button', { name: 'Gift Card' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'On account' })).toBeNull();
+    expect(methodRow().className).toBe('flex flex-wrap gap-2');
+    expect(screen.getByRole('button', { name: 'Cash' }).className).toContain('min-w-[5.5rem]');
+  });
+
+  it('sets the methods two by two once on account is offered', () => {
+    flag.onAccount = true;
+    render(<Payment />);
+    expect(screen.getByRole('button', { name: 'On account' })).toBeTruthy();
+    expect(methodRow().className).toBe('grid grid-cols-2 gap-2');
+  });
+});

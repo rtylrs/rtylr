@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, CreditCard, Gift, Smartphone } from "lucide-react";
+import { Banknote, BookUser, CreditCard, Gift, Smartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { createOneKitClient } from "@voxire/api";
+import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
 import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
@@ -22,7 +23,7 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { buildReceiptFromOrder } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
@@ -97,6 +98,7 @@ const Payment: React.FC = () => {
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
   const giftCardsEnabled = useSettingsStore((s) => s.features.giftCards);
+  const onAccountEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueue);
   const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const addReceipt = useReceiptsStore((s) => s.add);
@@ -159,12 +161,18 @@ const Payment: React.FC = () => {
     verifiedGiftCard != null &&
     verifiedGiftCard.active &&
     verifiedGiftCard.balance + 0.001 >= grandTotal;
+  // An order on account is owed by its customer, so it needs one.
+  const hasCustomer = Boolean(customerId);
+  // A fully discounted order owes nothing, so there is nothing to put on account.
+  const owesSomething = grandTotal > 0;
   const tenderSatisfied =
     method === "cash"
       ? cashTender.canCharge
       : method === "gift_card"
         ? giftCardSatisfied
-        : attested;
+        : method === "on_account"
+          ? hasCustomer && owesSomething
+          : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
     const code = giftCardCode.trim();
@@ -210,7 +218,11 @@ const Payment: React.FC = () => {
           ? t("payment.checkout.cashRequired")
           : method === "gift_card"
             ? t("payment.checkout.giftCardRequired")
-            : t("payment.checkout.confirmRequired"),
+            : method === "on_account"
+              ? hasCustomer
+                ? t("payment.onAccount.nothingOwed")
+                : t("payment.onAccount.needsCustomer")
+              : t("payment.checkout.confirmRequired"),
       );
       return;
     }
@@ -376,7 +388,7 @@ const Payment: React.FC = () => {
         discountAmount: discount,
         tipAmount: appliedTip,
         total: grandTotal,
-        paymentMethod: method,
+        paymentMethod: printedPaymentMethod(method),
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
         orderNumber: shortOrderNumber(fullOrderNumber),
@@ -464,7 +476,13 @@ const Payment: React.FC = () => {
     ...(giftCardsEnabled
       ? [{ id: "gift_card" as const, label: t("payment.method.giftCard"), icon: Gift }]
       : []),
+    ...(onAccountEnabled
+      ? [{ id: "on_account" as const, label: t("payment.method.onAccount"), icon: BookUser }]
+      : []),
   ];
+  // Four or five methods sit two by two once on account is offered; without
+  // it the row keeps the layout tills already know.
+  const methodsInGrid = methods.some((m) => m.id === "on_account");
 
   return (
     <POSLayout>
@@ -578,18 +596,19 @@ const Payment: React.FC = () => {
           </div>
 
           {/* Method selector */}
-          <div className="flex gap-2">
+          <div className={methodsInGrid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
             {methods.map((m) => {
               const Icon = m.icon;
               return (
                 <button
                   key={m.id}
-                  className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
+                  className={`flex-1 ${methodsInGrid ? "" : "min-w-[5.5rem] "}min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
                     method === m.id
                       ? "bg-pos-text text-pos-bg border-transparent"
                       : "border-pos-border text-pos-muted hover:border-white/20"
                   }`}
                   onClick={() => setMethod(m.id)}
+                  aria-pressed={method === m.id}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {m.label}
@@ -704,6 +723,30 @@ const Payment: React.FC = () => {
             </div>
           )}
 
+          {method === "on_account" && (
+            <div className="space-y-2" aria-live="polite">
+              {hasCustomer && !owesSomething ? (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.nothingOwed")}
+                </p>
+              ) : hasCustomer ? (
+                <p className="text-sm text-pos-text text-center">
+                  {t("payment.onAccount.owes", {
+                    name: customerName || t("payment.onAccount.thisCustomer"),
+                    amount: fmt(grandTotal),
+                  })}
+                </p>
+              ) : (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.needsCustomer")}
+                </p>
+              )}
+              <p className="text-xs text-pos-muted text-center">
+                {t("payment.onAccount.noDrawer")}
+              </p>
+            </div>
+          )}
+
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
@@ -714,11 +757,13 @@ const Payment: React.FC = () => {
                 <span className="w-4 h-4 border-2 border-pos-bg border-t-transparent rounded-full animate-spin-slow" />
                 {t("payment.processing")}
               </span>
+            ) : method === "on_account" ? (
+              t("payment.onAccount.confirm", { amount: fmt(grandTotal) })
             ) : (
               t("payment.checkout.confirmPayment", { amount: fmt(grandTotal) })
             )}
           </button>
-          {method !== "cash" && method !== "gift_card" && (
+          {(method === "card" || method === "qr") && (
             <p className="text-xs text-pos-muted text-center">
               {t("payment.checkout.operatorAttested")}
             </p>

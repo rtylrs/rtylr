@@ -14,6 +14,10 @@ var (
 	// invoice cannot be written with; the message says which.
 	ErrInvalidInvoiceAmounts = errors.New("invalid invoice amounts")
 
+	// ErrInvoiceSourceExists is a second invoice for a record that already
+	// has one, such as a POS order charged twice to an account.
+	ErrInvoiceSourceExists = errors.New("an invoice already exists for this source")
+
 	ErrInvalidInvoiceStatus = errors.New("invoice status is not a known status")
 	// ErrInvoiceStatusNotSettable reports a status-only write aimed at a status
 	// that is derived from the recorded payments.
@@ -21,17 +25,22 @@ var (
 )
 
 type Invoice struct {
-	ID             int64
-	OwnerID        int64
-	BusinessID     int64
-	InvoiceNumber  string
-	ClientName     string
-	ClientEmail    string
-	ClientAddress  string
-	ClientTaxID    string
-	CustomerID     *int64
-	ProjectID      *int64 // Work project the invoice bills; nil when untagged
-	CreatedBy      int64  // who created it; 0 for older and generated invoices
+	ID            int64
+	OwnerID       int64
+	BusinessID    int64
+	InvoiceNumber string
+	ClientName    string
+	ClientEmail   string
+	ClientAddress string
+	ClientTaxID   string
+	CustomerID    *int64
+	ProjectID     *int64 // Work project the invoice bills; nil when untagged
+	CreatedBy     int64  // who created it; 0 for older and generated invoices
+	// SourceType and SourceID name the record another module created the
+	// invoice from (a POS order on a customer's account); empty for invoices
+	// made in Finance.
+	SourceType     string
+	SourceID       int64
 	Status         string
 	IssueDate      time.Time
 	DueDate        time.Time

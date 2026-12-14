@@ -48,10 +48,15 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 	// alone cannot tell a live sale from one that was voided or cancelled,
 	// because those writes leave payment_status untouched.
 	var orderStatus string
+	var paymentMethod sql.NullString
 	if err = tx.QueryRowContext(ctx,
-		`SELECT status FROM pos_orders WHERE business_id = ? AND id = ?`,
-		businessID, orderID).Scan(&orderStatus); err != nil {
+		`SELECT status, payment_method FROM pos_orders WHERE business_id = ? AND id = ?`,
+		businessID, orderID).Scan(&orderStatus, &paymentMethod); err != nil {
 		logger.Ctx(ctx).Error("Failed to read order status for refund", logger.Error(err))
+		return 0, err
+	}
+	if domain.PaymentMethod(paymentMethod.String) == domain.PaymentMethodOnAccount {
+		err = domain.ErrOnAccountNotRefundable
 		return 0, err
 	}
 	if err = checkRefundable(domain.OrderStatus(orderStatus), domain.PaymentStatus(status)); err != nil {

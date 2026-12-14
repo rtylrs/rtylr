@@ -6,6 +6,7 @@ function normalizePaymentMethod(method: string | undefined): PaymentMethod {
     case 'cash':
     case 'card':
     case 'gift_card':
+    case 'on_account':
       return method;
     default:
       return 'other';
