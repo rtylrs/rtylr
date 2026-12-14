@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 
-	fincontract "github.com/voxire/onion/internal/contracts/finance"
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/application"
@@ -149,28 +148,28 @@ func (m *Module) ChargePOSOrder(ctx context.Context, businessID, orderID int64, 
 	return m.posCharge.ChargePOSOrder(ctx, businessID, orderID, charge)
 }
 
-var _ fincontract.CustomerPaymentApplier = (*Module)(nil)
+var _ poscontract.CustomerPaymentApplier = (*Module)(nil)
 
 // ApplyCustomerPayment applies money a customer paid at a till to their
 // invoices. It is Finance's side of a Register customer payment.
-func (m *Module) ApplyCustomerPayment(ctx context.Context, businessID int64, p fincontract.CustomerPayment) (fincontract.CustomerPaymentResult, error) {
+func (m *Module) ApplyCustomerPayment(ctx context.Context, businessID int64, p poscontract.CustomerPayment) (poscontract.CustomerPaymentResult, error) {
 	app, err := m.service.ApplyCustomerPayment(ctx, businessID, application.CustomerPaymentRequest{
 		CustomerID: p.CustomerID, Amount: p.Amount, Currency: p.Currency, Method: p.Method,
 		Reference: p.Reference, PaidOn: p.PaidOn, InvoiceIDs: p.InvoiceIDs, RecordedBy: p.RecordedBy,
 	})
 	switch {
 	case errors.Is(err, domain.ErrCustomerPaymentInvalid):
-		return fincontract.CustomerPaymentResult{}, fincontract.ErrCustomerPaymentInvalid
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvalid
 	case errors.Is(err, domain.ErrCustomerPaymentInvoice):
-		return fincontract.CustomerPaymentResult{}, fincontract.ErrCustomerPaymentInvoice
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvoice
 	case err != nil:
-		return fincontract.CustomerPaymentResult{}, err
+		return poscontract.CustomerPaymentResult{}, err
 	}
-	result := fincontract.CustomerPaymentResult{Unapplied: app.Unapplied.String()}
+	result := poscontract.CustomerPaymentResult{Unapplied: app.Unapplied.String()}
 	var applied money.Amount
 	for _, share := range app.Shares {
 		applied += share.Amount
-		result.Lines = append(result.Lines, fincontract.CustomerPaymentLine{InvoiceID: share.InvoiceID, Amount: share.Amount.String()})
+		result.Lines = append(result.Lines, poscontract.CustomerPaymentLine{InvoiceID: share.InvoiceID, Amount: share.Amount.String()})
 	}
 	result.Applied = applied.String()
 	return result, nil
