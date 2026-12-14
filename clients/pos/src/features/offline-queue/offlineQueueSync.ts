@@ -127,6 +127,15 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
         orderId,
         paymentMethod: tender.paymentMethod,
         amountPaid: tender.amountPaid,
+        // A sale taken in more than one currency replays its cash lines at
+        // the rates the till had when it was taken.
+        ...(tender.cashTendered?.length
+          ? {
+              cashTendered: tender.cashTendered,
+              ...(tender.changeGiven?.length ? { changeGiven: tender.changeGiven } : {}),
+              ...(tender.orderExchangeRate ? { orderExchangeRate: tender.orderExchangeRate } : {}),
+            }
+          : {}),
       },
       // The key the sale was queued under, hours after the tap if the till was
       // offline. Reusing it is what makes this the same action rather than a
