@@ -119,6 +119,7 @@
     "override": "Définir un taux manuel",
     "overrideFor": "Définir un taux manuel pour {{code}}",
     "clearOverride": "Revenir au taux automatique",
+    "clearOverrideFor": "Revenir au taux automatique pour {{code}}",
     "history": "Historique",
     "historyFor": "Historique de {{code}}",
     "hideHistory": "Masquer l’historique",
