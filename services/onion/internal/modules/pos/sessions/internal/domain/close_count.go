@@ -32,11 +32,14 @@ type CloseCount struct {
 
 // BuildCloseCounts works out every currency of a close, the session's own
 // first and then the others the drawer holds, in the order SessionCash lists
-// them. The session's own count is closing, in cents; counts covers the
-// others. A count for a currency the drawer holds no other cash in (the
+// them. The session's own count is closing, exact to its currency's
+// decimals (three for KWD); counts covers the others. A count for a currency the drawer holds no other cash in (the
 // session's own included), twice for one currency, or with more decimals than
 // its currency takes is refused.
-func BuildCloseCounts(cash SessionCash, closing money.Amount, counts []CurrencyCount) ([]CloseCount, error) {
+func BuildCloseCounts(cash SessionCash, closing currency.Amount, counts []CurrencyCount) ([]CloseCount, error) {
+	if !closing.Fits(MinorUnits(cash.Currency)) {
+		return nil, fmt.Errorf("%w: %s count has more decimals than it takes", ErrInvalidClose, cash.Currency)
+	}
 	byCurrency := make(map[string]currency.Amount, len(counts))
 	for _, count := range counts {
 		code := strings.ToUpper(strings.TrimSpace(count.Currency))
@@ -53,8 +56,7 @@ func BuildCloseCounts(cash SessionCash, closing money.Amount, counts []CurrencyC
 	}
 
 	own := fromCents(cash.Expected())
-	counted := fromCents(closing)
-	result := []CloseCount{newCloseCount(cash.Currency, own, &counted)}
+	result := []CloseCount{newCloseCount(cash.Currency, own, &closing)}
 	for _, other := range cash.OtherCurrencies {
 		var countedOther *currency.Amount
 		if value, ok := byCurrency[other.Currency]; ok {
