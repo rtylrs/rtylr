@@ -43,6 +43,27 @@ CREATE TABLE IF NOT EXISTS `pos_order_payments` (
   KEY `idx_payments_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The cash of a sale paid in more than one currency, or with change in
+-- another: one row per currency each way, at the rate it was taken at.
+-- Brought to existing databases by zz_pos_order_cash_lines.sql.
+CREATE TABLE IF NOT EXISTS `pos_order_cash_lines` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `business_id` bigint NOT NULL,
+  `order_id` bigint NOT NULL,
+  `session_id` bigint DEFAULT NULL,
+  `direction` enum('tendered','change') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(19,3) NOT NULL,
+  `exchange_rate` decimal(24,10) NOT NULL,
+  `server_exchange_rate` decimal(24,10) DEFAULT NULL,
+  `rate_flag` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `base_amount` decimal(19,3) NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pos_order_cash_lines_currency` (`business_id`,`order_id`,`direction`,`currency`),
+  KEY `idx_pos_order_cash_lines_session` (`business_id`,`session_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 
 -- The POS History: append-only, written only by the server. Columns added
