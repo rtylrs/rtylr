@@ -29,6 +29,10 @@ describe("entry currency", () => {
     expect(typedDecimals("12")).toBe(0);
     expect(typedDecimals("12.5")).toBe(1);
     expect(typedDecimals(" 1.005 ")).toBe(3);
+    // Trailing zeros change nothing the server stores.
+    expect(typedDecimals("1.0050")).toBe(3);
+    expect(typedDecimals("12.500")).toBe(1);
+    expect(typedDecimals("10.000")).toBe(0);
   });
 
   it("refuses more decimals than the currency takes before anything is sent or queued", async () => {
