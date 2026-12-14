@@ -283,7 +283,8 @@ export const QuickCreate: React.FC = () => {
         // Keep project, status, type and the other picks; start the next title fresh.
         setTitle('');
         if (!templated) setDescription('');
-        setFieldValues({});
+        // Back to each field's default, as a freshly opened form starts.
+        setFieldValues(initialFieldValues(projectFields));
         setMissingFields([]);
         setStoryPoints('');
         // After React re-renders the cleared form, so focus lands on the empty title.
