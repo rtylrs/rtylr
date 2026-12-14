@@ -1155,6 +1155,7 @@
     "retry": "Try again",
     "empty": "Nothing happened here on this day",
     "loadMore": "Show more",
+    "loadMoreFailed": "Could not load more. Try again.",
     "loading": "Loading…",
     "selectLine": "Tap a line to see what happened",
     "closeDetail": "Close",
@@ -1178,7 +1179,10 @@
       "receipt_name": "Receipt name",
       "description": "Description",
       "reason": "Reason",
-      "review_status": "Review"
+      "review_status": "Review",
+      "server_exchange_rate": "Server rate",
+      "gap_percent": "Gap from the server rate",
+      "flag": "Rate check"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
