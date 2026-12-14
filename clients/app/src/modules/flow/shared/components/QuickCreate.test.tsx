@@ -428,6 +428,55 @@ describe('Quick task creation in Portal', () => {
   });
 });
 
+describe('Create more (T-387)', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  const createMoreToggle = () => screen.getByRole('checkbox', { name: 'Create more' });
+
+  it('is off by default, so Create closes the dialog and opens the task', async () => {
+    render(<QuickCreate />);
+    expect(createMoreToggle()).not.toBeChecked();
+    fillTitle();
+    create();
+    await waitFor(() => expect(useFlowStore.getState().quickCreateOpen).toBe(false));
+  });
+
+  it('keeps the dialog open, clears the title and keeps the picks for the next task', async () => {
+    mocks.currentProjectId = '12';
+    render(<QuickCreate />);
+    await chooseFlowOption('Status', 'Doing');
+    fireEvent.click(createMoreToggle());
+    fillTitle();
+    create();
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(useFlowStore.getState().quickCreateOpen).toBe(true);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(flowSelectTrigger('Status')).toHaveAccessibleName('Status: Doing');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Ship the next thing', projectId: '12', sectionId: '4' })
+    );
+  });
+
+  it('remembers the choice for the rest of the visit', () => {
+    const { unmount } = render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    unmount();
+    render(<QuickCreate />);
+    expect(createMoreToggle()).toBeChecked();
+  });
+});
+
 function description(): HTMLTextAreaElement {
   return screen.getByPlaceholderText('What needs to be done?') as HTMLTextAreaElement;
 }
