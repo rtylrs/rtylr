@@ -1180,6 +1180,27 @@
       "reason": "Reason",
       "review_status": "Review"
     },
+    "values": {
+      "type": {
+        "drop": "Cash drop",
+        "cash_in": "Paid in",
+        "cash_out": "Paid out"
+      },
+      "payment_method": {
+        "cash": "Cash",
+        "card": "Card",
+        "online": "Online",
+        "split": "Split"
+      },
+      "review_status": {
+        "none": "Not needed",
+        "pending": "Waiting for review"
+      },
+      "rate_flag": {
+        "gap": "Far from the server rate",
+        "no_server_rate": "No server rate to compare"
+      }
+    },
     "actions": {
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
