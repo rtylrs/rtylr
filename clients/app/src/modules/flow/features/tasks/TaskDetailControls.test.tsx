@@ -32,7 +32,7 @@ vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('./useTask', () => ({ useTask: () => ({ data: state.detail, isLoading: false }) }));
 vi.mock('./useTasks', () => ({
   useTasks: () => ({ data: state.tasks, isLoading: false }),
-  useUpdateTask: () => ({ mutate: update }),
+  useUpdateTask: () => ({ mutate: update, mutateAsync: update }),
   useDuplicateTask: () => ({ mutate: vi.fn(), isPending: false }),
   useSetTaskParent: () => ({ mutate: vi.fn(), isPending: false }),
   useEpicRollups: () => ({ data: [] }),
