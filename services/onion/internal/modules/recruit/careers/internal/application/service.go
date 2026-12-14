@@ -24,12 +24,16 @@ func (s *Service) SetNotifier(notifier domain.ApplicationNotifier) {
 	s.notifier = notifier
 }
 
+const notifyTimeout = 15 * time.Second
+
 func (s *Service) NotifyNewApplication(ctx context.Context, notice domain.ApplicationNotice) {
 	if s.notifier == nil {
 		return
 	}
-	if err := s.notifier.Notify(ctx, notice); err != nil {
-		logger.Ctx(ctx).Warn("recruit: failed to notify recruiters of new application",
+	notifyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
+	defer cancel()
+	if err := s.notifier.Notify(notifyCtx, notice); err != nil {
+		logger.Ctx(notifyCtx).Warn("recruit: failed to notify recruiters of new application",
 			logger.Any("business_id", notice.BusinessID),
 			logger.Any("submission_id", notice.SubmissionID),
 			logger.Error(err),
@@ -41,8 +45,10 @@ func (s *Service) ResolveApplicationNotice(ctx context.Context, businessID, subm
 	if s.notifier == nil {
 		return
 	}
-	if err := s.notifier.Resolve(ctx, businessID, submissionID); err != nil {
-		logger.Ctx(ctx).Warn("recruit: failed to resolve application notification",
+	resolveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
+	defer cancel()
+	if err := s.notifier.Resolve(resolveCtx, businessID, submissionID); err != nil {
+		logger.Ctx(resolveCtx).Warn("recruit: failed to resolve application notification",
 			logger.Any("business_id", businessID),
 			logger.Any("submission_id", submissionID),
 			logger.Error(err),

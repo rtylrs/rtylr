@@ -1,6 +1,7 @@
 import { useRecruitPermission } from '../../shared/hooks/useRecruitPermission';
 import AdminQueryState from '../../shared/components/AdminQueryState';
 import React, { useEffect, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import { cn, EmptyState } from '@voxire/ui';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -37,12 +38,16 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
   );
   const canEdit = useRecruitPermission('recruit:candidates:edit');
   const canReadResume = useRecruitPermission('recruit:candidates:sensitive_view');
+  const location = useLocation();
   const update = useUpdateSubmissionStatus();
   const submissions = data?.submissions ?? [];
-  const highlightedSubmissionId =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('submission')
-      : null;
+  const highlightedSubmissionId = new URLSearchParams(location.searchStr ?? '').get('submission');
+
+  useEffect(() => {
+    if (!highlightedSubmissionId) return;
+    setFilter('');
+    setPage(0);
+  }, [highlightedSubmissionId]);
 
   useEffect(() => {
     if (!highlightedSubmissionId || submissions.length === 0) return;
@@ -118,7 +123,7 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                     className={cn(
                       'flex items-start gap-6 px-6 py-5 transition hover:bg-[var(--dash-hover)]',
                       highlightedSubmissionId === String(s.id) &&
-                        'bg-[var(--dash-hover)] ring-1 ring-inset ring-[var(--dash-accent)]'
+                        'bg-[var(--dash-hover)] ring-1 ring-inset ring-[var(--app-recruit)]'
                     )}
                   >
                     <div className="min-w-0 flex-1">

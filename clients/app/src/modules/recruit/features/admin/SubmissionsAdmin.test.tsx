@@ -17,6 +17,12 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
  * below also proves the lookup.
  */
 
+const locationState = vi.hoisted(() => ({ searchStr: '' }));
+
+vi.mock('@tanstack/react-router', () => ({
+  useLocation: () => ({ pathname: '/recruit/submissions', searchStr: locationState.searchStr }),
+}));
+
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
@@ -44,6 +50,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  locationState.searchStr = '';
   useAdminSubmissionsMock.mockReturnValue({
     data: { submissions: [] },
     isLoading: false,
@@ -76,5 +83,46 @@ describe('SubmissionsAdmin empty state', () => {
     // unfiltered message - proving the CTA calls the real filter
     // reset handler rather than just being decorative.
     expect(screen.getByText('No applications yet.')).toBeInTheDocument();
+  });
+
+  it('clears filters and highlights the linked submission from ?submission=<id>', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    useAdminSubmissionsMock.mockReturnValue({
+      data: {
+        submissions: [
+          {
+            id: 42,
+            careerId: 1,
+            ownerId: 1,
+            candidateName: 'Maya Haddad',
+            email: 'maya@example.test',
+            phone: '',
+            resumeUrl: '',
+            coverLetter: '',
+            status: 'new',
+            answersJson: '',
+            careerTitle: 'Barista',
+            createdAt: '2026-12-14T10:00:00Z',
+            updatedAt: '2026-12-14T10:00:00Z',
+          },
+        ],
+      },
+      isLoading: false,
+      refetch: submissionsRefetch,
+    });
+
+    const { rerender } = render(<SubmissionsAdmin />);
+    fireEvent.click(screen.getByRole('button', { name: 'reviewed' }));
+    expect(useAdminSubmissionsMock).toHaveBeenLastCalledWith('reviewed', 20, 0);
+
+    locationState.searchStr = '?submission=42';
+    rerender(<SubmissionsAdmin />);
+
+    expect(useAdminSubmissionsMock).toHaveBeenLastCalledWith('', 20, 0);
+    const row = document.getElementById('submission-42');
+    expect(row).not.toBeNull();
+    expect(row?.className).toContain('ring-[var(--app-recruit)]');
+    expect(scrollIntoView).toHaveBeenCalled();
   });
 });

@@ -36,11 +36,11 @@ func (a applicationNotifier) Notify(ctx context.Context, n careers.ApplicationNo
 	if err != nil || len(recipients) == 0 {
 		return err
 	}
-	opening := strings.TrimSpace(n.CareerTitle)
+	opening := truncateRunes(strings.TrimSpace(n.CareerTitle), 200)
 	if opening == "" {
 		opening = "Open role"
 	}
-	candidate := strings.TrimSpace(n.CandidateName)
+	candidate := truncateRunes(strings.TrimSpace(n.CandidateName), 160)
 	if candidate == "" {
 		candidate = "Candidate"
 	}
@@ -51,7 +51,7 @@ func (a applicationNotifier) Notify(ctx context.Context, n careers.ApplicationNo
 		SubjectType:  applicationSubjectType,
 		SubjectID:    n.SubmissionID,
 		SubjectTitle: opening,
-		Title:        "New application for " + opening + ": " + candidate,
+		Title:        "New application",
 		Body:         candidate,
 		Link:         fmt.Sprintf("/recruit/submissions?submission=%d", n.SubmissionID),
 		DedupeKey:    fmt.Sprintf("recruit-submission:%d", n.SubmissionID),
@@ -59,6 +59,14 @@ func (a applicationNotifier) Notify(ctx context.Context, n careers.ApplicationNo
 		Recipients:   recipients,
 	})
 	return err
+}
+
+func truncateRunes(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
 }
 
 func (a applicationNotifier) Resolve(ctx context.Context, businessID, submissionID int64) error {
