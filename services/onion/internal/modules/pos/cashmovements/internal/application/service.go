@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
@@ -117,6 +118,106 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	return entry, false, nil
 }
 
+// CreateSwap records a currency swap: the Out leg leaves the drawer and the
+// In leg comes in, each at its own rate and each flagged on its own when its
+// rate is far from the server's. When the swap key was already recorded for
+// this business, the stored swap is returned with duplicate set and nothing
+// new is written.
+func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) (domain.CurrencySwap, bool, error) {
+	legs := []*domain.CreateCashMovementInput{&input.Out, &input.In}
+	for i, leg := range legs {
+		leg.Type = []string{domain.TypeSwapOut, domain.TypeSwapIn}[i]
+		leg.PaymentMethod = domain.PaymentMethodCash
+		leg.ReviewStatus = domain.ReviewPending
+		leg.Source = ""
+		leg.ClientEntryID = nil
+		code, err := domain.NormalizeCurrency(leg.Currency)
+		if err != nil {
+			return domain.CurrencySwap{}, false, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
+		}
+		if code == "" {
+			return domain.CurrencySwap{}, false, fmt.Errorf("%w: both currencies of a swap are required", domain.ErrInvalidEntry)
+		}
+		leg.Currency = code
+		tillRate, err := domain.ParseTillRate(leg.TillRate)
+		if err != nil {
+			return domain.CurrencySwap{}, false, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
+		}
+		leg.TillRate = tillRate
+		if err := domain.ValidateCreateCashMovementInput(*leg, s.now()); err != nil {
+			return domain.CurrencySwap{}, false, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
+		}
+	}
+	if input.Out.Currency == input.In.Currency {
+		return domain.CurrencySwap{}, false, domain.ErrSameCurrency
+	}
+	key := strings.TrimSpace(*input.Out.SwapKey)
+
+	if swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, input.Out.SessionID, key); err != nil || found {
+		return swap, found, err
+	}
+
+	var decisions [2]domain.RateDecision
+	var base string
+	for i, leg := range legs {
+		quote, err := s.quote(ctx, *leg)
+		if err != nil {
+			return domain.CurrencySwap{}, false, err
+		}
+		if !leg.Amount.Fits(quote.Currency.MinorUnits) {
+			return domain.CurrencySwap{}, false, domain.ErrTooManyDecimals
+		}
+		decision, err := domain.DecideRate(leg.Amount, quote, leg.TillRate)
+		if err != nil {
+			return domain.CurrencySwap{}, false, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
+		}
+		leg.Currency = quote.Currency.Code
+		decisions[i] = decision
+		base = quote.Base.Code
+	}
+
+	err := s.repo.CreateSwap(ctx, input, base, decisions[0], decisions[1])
+	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
+	if err != nil && !duplicate {
+		return domain.CurrencySwap{}, false, err
+	}
+	if !duplicate {
+		invalidatePosCashMovementsScope(ctx, input.Out.BusinessID)
+	}
+	swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, input.Out.SessionID, key)
+	if err != nil {
+		return domain.CurrencySwap{}, false, err
+	}
+	if !found {
+		return domain.CurrencySwap{}, false, domain.ErrEntryNotFound
+	}
+	return swap, duplicate, nil
+}
+
+// storedSwap reads a swap already recorded under key. A swap stored at another
+// location of the business stays hidden: the caller is authorized for the
+// location it sent, not for the whole business. So does one stored in another
+// session, even at the same location: its legs count in that session's
+// drawer, so returning them as this one's would lose the retried swap.
+func (s *Service) storedSwap(ctx context.Context, businessID, branchID, sessionID int64, key string) (domain.CurrencySwap, bool, error) {
+	legs, err := s.repo.ListSwapLegs(ctx, businessID, key)
+	if err != nil {
+		return domain.CurrencySwap{}, false, err
+	}
+	if len(legs) == 0 {
+		return domain.CurrencySwap{}, false, nil
+	}
+	swap, err := domain.SwapFromLegs(key, legs)
+	if err != nil {
+		return domain.CurrencySwap{}, false, err
+	}
+	if swap.Out.BranchID != branchID || swap.In.BranchID != branchID ||
+		swap.Out.SessionID != sessionID || swap.In.SessionID != sessionID {
+		return domain.CurrencySwap{}, false, domain.ErrEntryNotFound
+	}
+	return swap, true, nil
+}
+
 // quote resolves the entry's currency, the location's when none was sent,
 // and refuses one the business does not take. The location's own currency is
 // always taken, as it was before businesses could accept more than one.
@@ -219,6 +320,8 @@ func (s *Service) SafeBalances(ctx context.Context, businessID, locationID int64
 type repository interface {
 	LocationCurrency(ctx context.Context, businessID, locationID int64) (string, error)
 	Create(ctx context.Context, input domain.CreateCashMovementInput, baseCurrency string, rate domain.RateDecision) (int64, error)
+	CreateSwap(ctx context.Context, input domain.CreateSwapInput, baseCurrency string, out, in domain.RateDecision) error
+	ListSwapLegs(ctx context.Context, businessID int64, swapKey string) ([]domain.CashMovement, error)
 	Get(ctx context.Context, businessID, id int64) (domain.CashMovement, error)
 	GetByClientEntryID(ctx context.Context, businessID int64, clientEntryID string) (domain.CashMovement, error)
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)

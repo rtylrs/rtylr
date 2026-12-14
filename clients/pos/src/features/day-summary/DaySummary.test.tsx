@@ -73,6 +73,34 @@ describe('DaySummaryScreen', () => {
 
   afterEach(cleanup);
 
+  it('shows every figure of a lira session in lira, never with a dollar sign', () => {
+    useDaySummaryMock.mockReturnValue({
+      loading: false,
+      error: null,
+      summary: {
+        date: '2026-12-05',
+        currency: 'LBP',
+        grossSales: 447500,
+        netSales: 447500,
+        taxCollected: 0,
+        tips: 0,
+        refunds: 0,
+        voids: 0,
+        orderCount: 1,
+        averageTicket: 447500,
+        cashDrops: 0,
+        openingFloat: 895000,
+        closingCash: 1342500,
+        expectedCashSource: 'server',
+        cashSalesAllRegisters: 447500,
+      },
+    });
+    const { container } = render(<DaySummaryScreen />);
+
+    expect(container.textContent).not.toContain('$');
+    expect(container.textContent).toMatch(/LBP\s?1,342,500/);
+  });
+
   it('shows Close register and Cash drop actions when a session is open', () => {
     render(<DaySummaryScreen />);
 

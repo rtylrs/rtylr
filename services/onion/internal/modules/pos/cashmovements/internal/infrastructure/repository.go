@@ -90,32 +90,115 @@ func (r *Repository) LocationCurrency(ctx context.Context, businessID, locationI
 // Create records an entry whose currency, rate and base amount the service
 // already decided.
 func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput, baseCurrency string, decision domain.RateDecision) (int64, error) {
+	if err := r.checkDrawer(ctx, input); err != nil {
+		return 0, err
+	}
+	params, err := movementParams(input, baseCurrency, decision)
+	if err != nil {
+		return 0, err
+	}
+	result, err := r.queries.CreateCashMovement(ctx, params)
+	if err != nil {
+		if isDuplicate(err) && params.ClientEntryID.Valid {
+			return 0, domain.ErrDuplicateEntry
+		}
+		logger.Ctx(ctx).Error("Failed to create cash movement", logger.Error(err))
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+// CreateSwap records both legs of a currency swap in one transaction, so a
+// swap is either fully in the drawer or not at all. A leg already recorded
+// under the swap key reports ErrDuplicateEntry and nothing new is kept.
+func (r *Repository) CreateSwap(ctx context.Context, input domain.CreateSwapInput, baseCurrency string, out, in domain.RateDecision) error {
+	if err := r.checkDrawer(ctx, input.Out); err != nil {
+		return err
+	}
+	outParams, err := movementParams(input.Out, baseCurrency, out)
+	if err != nil {
+		return err
+	}
+	inParams, err := movementParams(input.In, baseCurrency, in)
+	if err != nil {
+		return err
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.queries.WithTx(tx)
+	for _, params := range []sqlc.CreateCashMovementParams{outParams, inParams} {
+		if _, err := q.CreateCashMovement(ctx, params); err != nil {
+			if isDuplicate(err) {
+				return domain.ErrDuplicateEntry
+			}
+			logger.Ctx(ctx).Error("Failed to create currency swap leg", logger.Error(err))
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ListSwapLegs reads the legs recorded under one swap key of the business.
+func (r *Repository) ListSwapLegs(ctx context.Context, businessID int64, swapKey string) ([]domain.CashMovement, error) {
+	rows, err := r.queries.ListSwapLegs(ctx, sqlc.ListSwapLegsParams{
+		BusinessID: businessID,
+		SwapKey:    sql.NullString{String: swapKey, Valid: true},
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read currency swap legs", logger.Error(err))
+		return nil, err
+	}
+	legs := make([]domain.CashMovement, 0, len(rows))
+	for _, row := range rows {
+		leg, err := toDomain(row)
+		if err != nil {
+			return nil, err
+		}
+		legs = append(legs, leg)
+	}
+	return legs, nil
+}
+
+// checkDrawer refuses a terminal outside the business, and a session that is
+// not open, not opened by the account sending the entry, or not at this
+// location: the location decides which safe a drop goes to. The device
+// account opens the session and every employee who signs in with their PIN
+// records into the same drawer, so it is the sender, not the employee, that
+// has to match.
+func (r *Repository) checkDrawer(ctx context.Context, input domain.CreateCashMovementInput) error {
 	if input.TerminalID != nil && *input.TerminalID > 0 {
 		ok, err := r.refs.TerminalExists(ctx, input.BusinessID, *input.TerminalID)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		if !ok {
-			return 0, domain.ErrTerminalNotFound
+			return domain.ErrTerminalNotFound
 		}
 	}
-	// The session must be open, opened by the account sending the entry, and
-	// at this location: the location decides which safe a drop goes to. The
-	// device account opens the session and every employee who signs in with
-	// their PIN records into the same drawer, so it is the sender, not the
-	// employee, that has to match.
 	var sessionOK int
 	if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM pos_sessions
 		WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'
 		  AND (location_id IS NULL OR location_id = ?))`,
 		input.SessionID, input.BusinessID, input.RecordedByUserID, input.BranchID).Scan(&sessionOK); err != nil {
-		return 0, err
+		return err
 	}
 	if sessionOK != 1 {
-		return 0, domain.ErrSessionNotFound
+		return domain.ErrSessionNotFound
 	}
+	return nil
+}
 
+func isDuplicate(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlErrDuplicateEntry
+}
+
+// movementParams is the row an entry is stored as.
+func movementParams(input domain.CreateCashMovementInput, baseCurrency string, decision domain.RateDecision) (sqlc.CreateCashMovementParams, error) {
 	var rate, serverRate, flag, baseAmount sql.NullString
 	if decision.Rate != "" {
 		rate = sql.NullString{String: decision.Rate, Valid: true}
@@ -132,19 +215,22 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 
 	from, to, err := domain.ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %v", domain.ErrInvalidEntry, err)
+		return sqlc.CreateCashMovementParams{}, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
 	}
 
-	var clientEntryID sql.NullString
+	var clientEntryID, swapKey sql.NullString
 	if input.ClientEntryID != nil {
 		clientEntryID = sql.NullString{String: strings.TrimSpace(*input.ClientEntryID), Valid: true}
+	}
+	if input.SwapKey != nil {
+		swapKey = sql.NullString{String: strings.TrimSpace(*input.SwapKey), Valid: true}
 	}
 	var occurredAt sql.NullTime
 	if input.OccurredAt != nil {
 		occurredAt = sql.NullTime{Time: input.OccurredAt.UTC(), Valid: true}
 	}
 
-	result, err := r.queries.CreateCashMovement(ctx, sqlc.CreateCashMovementParams{
+	return sqlc.CreateCashMovementParams{
 		BusinessID:         input.BusinessID,
 		BranchID:           input.BranchID,
 		TerminalID:         nullInt64Ptr(input.TerminalID),
@@ -153,6 +239,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		RecordedByUserID:   sqlutil.NullInt64(input.RecordedByUserID),
 		PosUserID:          nullInt64Ptr(input.PosUserID),
 		ClientEntryID:      clientEntryID,
+		SwapKey:            swapKey,
 		Type:               input.Type,
 		Amount:             input.Amount.String(),
 		Currency:           input.Currency,
@@ -174,16 +261,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		ReviewStatus:       input.ReviewStatus,
 		ApprovedBy:         nullInt64Ptr(input.ApprovedBy),
 		OccurredAt:         occurredAt,
-	})
-	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlErrDuplicateEntry && clientEntryID.Valid {
-			return 0, domain.ErrDuplicateEntry
-		}
-		logger.Ctx(ctx).Error("Failed to create cash movement", logger.Error(err))
-		return 0, err
-	}
-	return result.LastInsertId()
+	}, nil
 }
 
 // AttachReceipt fills the receipt photo of a Register entry at branchID that
@@ -244,6 +322,7 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		RecordedByUserID: int64Ptr(row.RecordedByUserID),
 		PosUserID:        int64Ptr(row.PosUserID),
 		ClientEntryID:    stringPtr(row.ClientEntryID),
+		SwapKey:          stringPtr(row.SwapKey),
 		Type:             row.Type,
 		Amount:           amount,
 		Currency:         row.Currency,

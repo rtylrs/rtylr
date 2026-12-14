@@ -38,6 +38,7 @@ type entryState struct {
 	Reason          *string `json:"reason,omitempty"`
 	ReviewStatus    string  `json:"review_status,omitempty"`
 	ClientEntryID   *string `json:"client_entry_id,omitempty"`
+	SwapKey         *string `json:"swap_key,omitempty"`
 	OccurredAt      string  `json:"occurred_at,omitempty"`
 }
 
@@ -62,6 +63,7 @@ func historyState(entry domain.CashMovement) entryState {
 		Reason:          entry.Reason,
 		ReviewStatus:    entry.ReviewStatus,
 		ClientEntryID:   entry.ClientEntryID,
+		SwapKey:         entry.SwapKey,
 	}
 	if entry.BaseAmount != nil {
 		base := entry.BaseAmount.Format(entry.BaseMinorUnits)
@@ -139,6 +141,49 @@ func rateFlaggedEvent(entry domain.CashMovement) poshistory.Event {
 		}
 	}
 	event.After = state
+	return event
+}
+
+// swapLegState is one side of a swap as it reads in the History.
+type swapLegState struct {
+	Amount       string `json:"amount"`
+	Currency     string `json:"currency"`
+	ExchangeRate string `json:"exchange_rate,omitempty"`
+	RateFlag     string `json:"rate_flag,omitempty"`
+	EntryID      int64  `json:"entry_id"`
+}
+
+type swapState struct {
+	SwapKey string       `json:"swap_key"`
+	Out     swapLegState `json:"out"`
+	In      swapLegState `json:"in"`
+}
+
+func swapLeg(entry domain.CashMovement) swapLegState {
+	return swapLegState{
+		Amount:       entry.Amount.Format(entry.MinorUnits),
+		Currency:     entry.Currency,
+		ExchangeRate: entry.ExchangeRate,
+		RateFlag:     entry.RateFlag,
+		EntryID:      entry.ID,
+	}
+}
+
+// swappedEvent is the History line for a currency swap. It points at the leg
+// that left the drawer and names the people stored on it, so a retried swap
+// records it once.
+func swappedEvent(swap domain.CurrencySwap) poshistory.Event {
+	event := historyEvent(swap.Out, poshistory.ActionRegisterCurrencySwapped)
+	event.EmployeeID = swap.Out.EmployeeID
+	event.PosUserID = swap.Out.PosUserID
+	if swap.Out.RecordedByUserID != nil {
+		event.RecordedByUserID = *swap.Out.RecordedByUserID
+	}
+	event.Reason = ""
+	if swap.Out.Reason != nil {
+		event.Reason = *swap.Out.Reason
+	}
+	event.After = swapState{SwapKey: swap.Key, Out: swapLeg(swap.Out), In: swapLeg(swap.In)}
 	return event
 }
 
