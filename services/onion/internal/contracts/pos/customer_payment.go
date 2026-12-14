@@ -1,4 +1,4 @@
-package finance
+package pos
 
 import (
 	"context"
@@ -55,7 +55,8 @@ type CustomerPaymentResult struct {
 }
 
 // CustomerPaymentApplier applies a customer's payment to their Finance
-// invoices.
+// invoices. The port is the POS's, as the till is what takes the payment;
+// Finance implements it, so neither module imports the other.
 type CustomerPaymentApplier interface {
 	ApplyCustomerPayment(ctx context.Context, businessID int64, payment CustomerPayment) (CustomerPaymentResult, error)
 }
