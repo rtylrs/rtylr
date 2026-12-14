@@ -68,6 +68,7 @@ vi.mock('../../shared/hooks/queries/useLeave', () => ({
 }));
 
 import EmployeeProfile from './EmployeeProfile';
+import { canAccessHrPath } from '../../navigation';
 
 const STAFF = {
   id: 1,
@@ -260,5 +261,61 @@ describe('EmployeeProfile contact details', () => {
     render(<EmployeeProfile />);
 
     expect(screen.getByText('hrStaff.profile.emergencyNotProvided')).toBeInTheDocument();
+  });
+});
+
+describe('EmployeeProfile edit access (T-718)', () => {
+  beforeEach(() => {
+    mocks.navigate.mockReset();
+    mocks.effectiveAccess = undefined;
+    mocks.useDocuments.mockReturnValue({ data: [] });
+    mocks.useTrainingProgress.mockReturnValue({ data: [] });
+    mocks.useBenefitEnrollments.mockReturnValue({ data: [] });
+    mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
+    mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
+    mocks.useListLeaveBalances.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+    mocks.useListLeaveTypes.mockReturnValue({ data: [] });
+    mocks.useStaffById.mockReturnValue({ data: STAFF, isLoading: false });
+  });
+
+  it('shows an Edit link for HR Admin and HR Manager and hides it for a plain employee', () => {
+    mocks.effectiveAccess = createEffectiveAccess('hr', {
+      permissions: ['hr:employees:view'],
+    });
+    const { rerender } = render(<EmployeeProfile />);
+    expect(screen.queryByRole('link', { name: 'hrStaff.profile.edit' })).not.toBeInTheDocument();
+
+    mocks.effectiveAccess = createEffectiveAccess('hr', {
+      permissions: ['hr:employees:view', 'hr:employees:manage'],
+    });
+    rerender(<EmployeeProfile />);
+    const editLink = screen.getByRole('link', { name: 'hrStaff.profile.edit' });
+    expect(editLink).toHaveAttribute('href', '/hr/staff/1/edit');
+  });
+
+  it('gates /hr/staff/:id/edit behind hr:employees:manage in canAccessHrPath', () => {
+    const plainEmployee = {
+      effectiveAccess: createEffectiveAccess('hr', { permissions: ['hr:employees:view'] }),
+    } as Parameters<typeof canAccessHrPath>[0];
+    const hrManager = {
+      effectiveAccess: createEffectiveAccess('hr', {
+        permissions: ['hr:employees:view', 'hr:employees:manage'],
+      }),
+    } as Parameters<typeof canAccessHrPath>[0];
+    const hrAdmin = {
+      effectiveAccess: createEffectiveAccess('hr', {
+        permissions: ['hr:employees:view', 'hr:employees:manage', 'hr:employees:sensitive_view'],
+      }),
+    } as Parameters<typeof canAccessHrPath>[0];
+
+    expect(canAccessHrPath(plainEmployee, '/hr/staff/14/edit')).toBe(false);
+    expect(canAccessHrPath(hrManager, '/hr/staff/14/edit')).toBe(true);
+    expect(canAccessHrPath(hrAdmin, '/hr/staff/14/edit')).toBe(true);
   });
 });

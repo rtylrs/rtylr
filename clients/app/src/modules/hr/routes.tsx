@@ -61,6 +61,7 @@ const PaySlip = React.lazy(() => import('./features/payroll/PaySlip'));
 
 const Departments = React.lazy(() => import('./features/departments/Departments'));
 const EmployeeProfile = React.lazy(() => import('./features/staff/EmployeeProfile'));
+const StaffEdit = React.lazy(() => import('./features/staff/StaffEdit'));
 const ReportingLines = React.lazy(() => import('./features/staff/ReportingLines'));
 const TimeOff = React.lazy(() => import('./features/time-off/TimeOff'));
 const TimeOffNew = React.lazy(() => import('./features/time-off/TimeOffNew'));
@@ -248,6 +249,18 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
           <EmployeeProfile />
         </Suspense>,
         'hr:employees:view'
+      ),
+  });
+
+  const staffEditRoute = createRoute({
+    getParentRoute: () => hrConfigRoute,
+    path: '/staff/$id/edit',
+    component: () =>
+      wrap(
+        <Suspense fallback={<PageLoader />}>
+          <StaffEdit />
+        </Suspense>,
+        'hr:employees:manage'
       ),
   });
 
@@ -755,6 +768,7 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       staffRoute,
       reportingLinesRoute,
       staffProfileRoute,
+      staffEditRoute,
       shiftsRoute,
       myScheduleRoute,
       scheduleRoute,

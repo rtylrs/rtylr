@@ -13,6 +13,7 @@ import {
   Shield,
   ChevronLeft,
   GraduationCap,
+  Pencil,
 } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
 import {
@@ -50,6 +51,7 @@ const EmployeeProfile: React.FC = () => {
   const { data: docs = [] } = useDocuments();
   const { data: training = [] } = useTrainingProgress();
   const { data: enrollments = [] } = useBenefitEnrollments();
+  const canManageStaff = canHrPermission('hr:employees:manage');
   const canViewLeaveBalances =
     canHrPermission('hr:time_off:approve') && canHrPermission('hr:employees:view');
   const { data: employeesData } = useListEmployees(
@@ -146,6 +148,27 @@ const EmployeeProfile: React.FC = () => {
               <Pill color={staff.status === 'Active' ? '#10b981' : '#ef4444'}>{staff.status}</Pill>
             </div>
           </div>
+          {canManageStaff && (
+            <Link
+              to={`/hr/staff/${staff.id}/edit`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 14px',
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                background: ACCENT,
+                color: 'var(--hr-on-accent, #ffffff)',
+                textDecoration: 'none',
+                flexShrink: 0,
+              }}
+            >
+              <Pencil size={14} aria-hidden="true" />
+              {t('hrStaff.profile.edit')}
+            </Link>
+          )}
         </Card>
 
         {/* Contact + Employment */}
