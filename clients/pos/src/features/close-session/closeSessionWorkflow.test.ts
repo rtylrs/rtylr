@@ -239,6 +239,13 @@ describe("counting each currency at close", () => {
         counts: [{ currency: "KWD", minorUnits: 3, input: "-1" }],
       }),
     ).toThrow(InvalidCountedCashError);
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "LBP", minorUnits: 2, input: "1e-3" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
     // Three decimals are fine for the dinar.
     expect(
       buildCloseSessionPayload({
