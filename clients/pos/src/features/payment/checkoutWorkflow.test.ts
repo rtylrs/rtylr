@@ -467,3 +467,102 @@ describe("buildCashTender", () => {
     });
   });
 });
+
+describe("a cash sale taken in more than one currency", () => {
+  const saleCash = {
+    tendered: [{ currency: "LBP", amount: 2_000_000, exchangeRate: "89500" }],
+    change: [{ currency: "USD", amount: 0.74 }],
+  };
+  const order = () =>
+    buildCheckoutOrder({
+      id: "local-9",
+      items,
+      subtotal: 20,
+      tax: 1.6,
+      total: 21.6,
+      customerId: 7,
+      createdAt: "2026-05-06T00:00:00.000Z",
+    });
+
+  beforeEach(() => {
+    useOfflineQueueStore.setState({ queue: [], online: true });
+  });
+
+  it("sends its lines with the charge and books them per currency", async () => {
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    const recordCashSale = vi.fn();
+    const recordSaleCash = vi.fn();
+
+    await processCheckout({
+      order: order(),
+      payload: basePayload,
+      method: "cash",
+      createOrder: vi.fn(() => Promise.resolve({ orderId: "77" })),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale,
+      saleCash,
+      recordSaleCash,
+    });
+
+    expect(chargeOrder).toHaveBeenCalledWith({
+      orderId: "77",
+      paymentMethod: "cash",
+      amountPaid: 21.6,
+      cashTendered: saleCash.tendered,
+      changeGiven: saleCash.change,
+      idempotencyKey: expect.any(String),
+    });
+    expect(recordSaleCash).toHaveBeenCalledTimes(1);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("queues its lines with the tender offline, at the till's rates", async () => {
+    const recordCashSale = vi.fn();
+    const recordSaleCash = vi.fn();
+    const queued = order();
+
+    await processCheckout({
+      order: queued,
+      payload: basePayload,
+      method: "cash",
+      createOrder: vi.fn(() => Promise.reject(new Error("Network Error"))),
+      chargeOrder: vi.fn(),
+      enqueueOffline: (payload) => {
+        useOfflineQueueStore
+          .getState()
+          .enqueue(payload, { tender: buildOfflineTender("cash", queued, { ...saleCash, orderExchangeRate: "89500" }) });
+      },
+      recordCashSale,
+      saleCash,
+      recordSaleCash,
+    });
+
+    const [entry] = useOfflineQueueStore.getState().queue;
+    expect(entry.tender).toMatchObject({
+      amountPaid: 21.6,
+      cashTendered: saleCash.tendered,
+      changeGiven: saleCash.change,
+      orderExchangeRate: "89500",
+    });
+    expect(recordSaleCash).toHaveBeenCalledTimes(1);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("never sends lines with a card payment", async () => {
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    await processCheckout({
+      order: order(),
+      payload: basePayload,
+      method: "card",
+      createOrder: vi.fn(() => Promise.resolve({ orderId: "78" })),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale: vi.fn(),
+      saleCash,
+      recordSaleCash: vi.fn(),
+    });
+    const sent = (chargeOrder.mock.calls[0] as unknown as [ChargeOrderRequest])[0];
+    expect(sent).not.toHaveProperty("cashTendered");
+  });
+});
