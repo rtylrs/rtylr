@@ -24,7 +24,11 @@ import {
 } from "./checkoutWorkflow";
 import { buildReceiptFromOrder } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
-import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
+import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
+import type { OfflineCashLine } from "../../shared/types/pos";
+import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
+import SaleCashPanel from "./SaleCashPanel";
+import { planSaleCash, type TenderRow } from "./saleCashWorkflow";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
 import { shortOrderNumber } from "../../shared/utils/orderNumber";
@@ -62,6 +66,17 @@ const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
+
+/** Drawer movements for sale lines: the drawer's own currency carries none. */
+const drawerSides = (
+  lines: OfflineCashLine[],
+  drawerCurrency: string,
+): SwapSide[] =>
+  lines.map((line) =>
+    line.currency === drawerCurrency
+      ? { amount: line.amount }
+      : { amount: line.amount, currency: line.currency },
+  );
 
 const fmt = (n: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -101,6 +116,7 @@ const Payment: React.FC = () => {
   const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const addReceipt = useReceiptsStore((s) => s.add);
   const recordCashSale = useCashDrawerStore((s) => s.recordCashSale);
+  const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
   const [cashAmount, setCashAmount] = useState("");
@@ -140,6 +156,52 @@ const Payment: React.FC = () => {
   // computes from the order lines.
   const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
   const cashTender = buildCashTender(cashAmount, grandTotal);
+
+  // A business that takes more than one currency takes cash in any of them,
+  // at the till's rates, and gives change in the one the cashier picks.
+  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
+  const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
+  const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const drawerCurrency = storedDrawerCurrency ?? tillCurrencies[0]?.code ?? "";
+  const offersCurrencies = tillCurrencies.length > 1 && drawerCurrency !== "";
+  const [tenderRows, setTenderRows] = useState<TenderRow[]>([]);
+  const [pickedChangeCurrency, setPickedChangeCurrency] = useState<string | null>(null);
+  const shownRows = useMemo<TenderRow[]>(
+    () => (tenderRows.length > 0 ? tenderRows : [{ currency: drawerCurrency, amountInput: "" }]),
+    [tenderRows, drawerCurrency],
+  );
+  const changeCurrency = pickedChangeCurrency ?? drawerCurrency;
+  const saleCashPlan = useMemo(
+    () =>
+      planSaleCash({
+        cashPart: grandTotal,
+        drawerCurrency,
+        changeCurrency,
+        rows: shownRows,
+        currencies: tillCurrencies,
+      }),
+    [grandTotal, drawerCurrency, changeCurrency, shownRows, tillCurrencies],
+  );
+  const multiCurrencyCash = method === "cash" && offersCurrencies;
+  const saleCashCanCharge = saleCashPlan.covered && saleCashPlan.problem === null;
+  // Lines go with the sale only when some of the cash, or the change, is in
+  // another currency than the drawer's; otherwise it is paid as before.
+  const saleCash =
+    multiCurrencyCash && saleCashCanCharge && saleCashPlan.otherCurrency
+      ? {
+          tendered: saleCashPlan.tendered,
+          change: saleCashPlan.change,
+          ...(saleCashPlan.orderExchangeRate
+            ? { orderExchangeRate: saleCashPlan.orderExchangeRate }
+            : {}),
+        }
+      : undefined;
+
+  useEffect(() => {
+    // Offline the last currencies and rates stay, so the sale keeps the rate
+    // the till had.
+    refreshTillCurrencies().catch(() => undefined);
+  }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
 
@@ -161,7 +223,9 @@ const Payment: React.FC = () => {
     verifiedGiftCard.balance + 0.001 >= grandTotal;
   const tenderSatisfied =
     method === "cash"
-      ? cashTender.canCharge
+      ? multiCurrencyCash
+        ? saleCashCanCharge
+        : cashTender.canCharge
       : method === "gift_card"
         ? giftCardSatisfied
         : attested;
@@ -311,10 +375,19 @@ const Payment: React.FC = () => {
           // Tender and key go in with the entry, in one write, so the drain
           // can never find a queued sale it cannot charge or cannot key.
           enqueueOffline(offlinePayload, {
-            tender: buildOfflineTender(method, order),
+            tender: buildOfflineTender(method, order, saleCash),
           });
         },
         recordCashSale,
+        saleCash,
+        recordSaleCash: saleCash
+          ? () =>
+              recordSaleCash(
+                order.id,
+                drawerSides(saleCash.tendered, drawerCurrency),
+                drawerSides(saleCash.change, drawerCurrency),
+              )
+          : undefined,
         onOrderCreated: setServerOrderId,
       });
 
@@ -377,8 +450,22 @@ const Payment: React.FC = () => {
         tipAmount: appliedTip,
         total: grandTotal,
         paymentMethod: method,
-        amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
-        changeDue: isCash ? (cashTender.change ?? 0) : 0,
+        // A sale paid in another currency prints its total; the receipt does
+        // not yet show each currency handed over.
+        amountPaid: !isCash
+          ? grandTotal
+          : multiCurrencyCash
+            ? saleCash
+              ? grandTotal
+              : grandTotal + saleCashPlan.changeAmount
+            : cashTender.received || grandTotal,
+        changeDue: !isCash
+          ? 0
+          : multiCurrencyCash
+            ? saleCash
+              ? 0
+              : saleCashPlan.changeAmount
+            : (cashTender.change ?? 0),
         orderNumber: shortOrderNumber(fullOrderNumber),
         fullOrderNumber,
         businessName: business.name,
@@ -623,7 +710,20 @@ const Payment: React.FC = () => {
             </div>
           )}
 
-          {method === "cash" && (
+          {multiCurrencyCash && (
+            <SaleCashPanel
+              cashPart={grandTotal}
+              drawerCurrency={drawerCurrency}
+              currencies={tillCurrencies}
+              rows={shownRows}
+              onRowsChange={setTenderRows}
+              changeCurrency={changeCurrency}
+              onChangeCurrency={setPickedChangeCurrency}
+              plan={saleCashPlan}
+            />
+          )}
+
+          {method === "cash" && !multiCurrencyCash && (
             <div className="space-y-2">
               <label className="text-xs font-semibold uppercase tracking-wide text-pos-muted">
                 {t("payment.checkout.amountReceived")}
