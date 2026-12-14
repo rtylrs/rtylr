@@ -8,6 +8,7 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
@@ -43,6 +44,21 @@ func (a *CurrencyAPI) ListCurrencies(ctx context.Context, _ *hubcurrencyv1.ListC
 		out = append(out, toProto(c))
 	}
 	return &hubcurrencyv1.ListCurrenciesResponse{Currencies: out}, nil
+}
+
+// ListSupportedCurrencies is open to every member of the business. It serves
+// the same table AddCurrency checks against, so Dash never offers a code the
+// API would refuse.
+func (a *CurrencyAPI) ListSupportedCurrencies(ctx context.Context, _ *hubcurrencyv1.ListSupportedCurrenciesRequest) (*hubcurrencyv1.ListSupportedCurrenciesResponse, error) {
+	if _, _, err := callerBusiness(ctx, ""); err != nil {
+		return nil, err
+	}
+	all := currency.All()
+	out := make([]*hubcurrencyv1.SupportedCurrency, 0, len(all))
+	for _, c := range all {
+		out = append(out, &hubcurrencyv1.SupportedCurrency{Code: c.Code, MinorUnits: int32(c.MinorUnits)})
+	}
+	return &hubcurrencyv1.ListSupportedCurrenciesResponse{Currencies: out}, nil
 }
 
 func (a *CurrencyAPI) AddCurrency(ctx context.Context, req *hubcurrencyv1.AddCurrencyRequest) (*hubcurrencyv1.AddCurrencyResponse, error) {
