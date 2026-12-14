@@ -181,3 +181,22 @@ describe('cashDrawerSummary', () => {
     });
   });
 });
+
+describe('day summary currency', () => {
+  it('carries the session currency so a lira drawer is never shown in dollars', () => {
+    const summary = buildLocalDaySummary({ date: '2026-05-06', openingFloat: 895000, movements: [], currency: 'LBP' });
+    expect(summary.currency).toBe('LBP');
+  });
+
+  it('moves the drawer by its own swap legs and leaves other currencies out', () => {
+    const swaps: CashMovement[] = [
+      { id: 's-out', type: 'swap_out', amount: 10, at: '2026-05-06T09:00:00.000Z' },
+      { id: 's-in', type: 'swap_in', amount: 895000, currency: 'LBP', at: '2026-05-06T09:00:00.000Z' },
+      { id: 'k-in', type: 'swap_in', amount: 5, at: '2026-05-06T09:30:00.000Z' },
+      { id: 'k-out', type: 'swap_out', amount: 1.535, currency: 'KWD', at: '2026-05-06T09:30:00.000Z' },
+    ];
+    const summary = buildLocalDaySummary({ date: '2026-05-06', openingFloat: 100, movements: swaps });
+    // 100 - 10 out + 5 in; the lira and dinar legs are counted apart.
+    expect(summary.closingCash).toBe(95);
+  });
+});

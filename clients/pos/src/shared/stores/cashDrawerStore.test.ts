@@ -237,3 +237,20 @@ describe('cashDrawerStore', () => {
     expect(getState().opened).toBe(true);
   });
 });
+
+describe('currencySwap', () => {
+  it('records both legs and moves expected cash only by the drawer currency side', () => {
+    getState().openDrawer(100);
+    getState().currencySwap({ amount: 10 }, { amount: 895000, currency: 'LBP' }, 'Change');
+    // Newest first, so look each leg up by its type.
+    const out = getState().movements.find((m) => m.type === 'swap_out');
+    const into = getState().movements.find((m) => m.type === 'swap_in');
+    expect(out).toMatchObject({ type: 'swap_out', amount: 10, reason: 'Change' });
+    expect(out?.currency).toBeUndefined();
+    expect(into).toMatchObject({ type: 'swap_in', amount: 895000, currency: 'LBP' });
+    expect(getState().expectedCash()).toBe(90);
+
+    getState().currencySwap({ amount: 1.535, currency: 'KWD' }, { amount: 5 });
+    expect(getState().expectedCash()).toBe(95);
+  });
+});

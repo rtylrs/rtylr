@@ -34,6 +34,11 @@ const (
 	TypeDrop    = "drop"
 	TypeCashIn  = "cash_in"
 	TypeCashOut = "cash_out"
+	// TypeSwapOut and TypeSwapIn are the two legs of a currency swap: one
+	// currency leaves the drawer and another comes in. They share a swap key
+	// and are only ever recorded together.
+	TypeSwapOut = "swap_out"
+	TypeSwapIn  = "swap_in"
 )
 
 const PaymentMethodCash = "cash"
@@ -55,9 +60,11 @@ type CashMovement struct {
 	RecordedByUserID *int64
 	PosUserID        *int64
 	ClientEntryID    *string
-	Type             string
-	Amount           currency.Amount
-	Currency         string
+	// SwapKey links the two legs of a currency swap; nil on other entries.
+	SwapKey  *string
+	Type     string
+	Amount   currency.Amount
+	Currency string
 	// MinorUnits is how many decimals the currency's amounts carry.
 	MinorUnits int
 	// ExchangeRate is how much of Currency one unit of the base buys. Empty
@@ -97,8 +104,10 @@ type CreateCashMovementInput struct {
 	// employee token named them. Nil means the entry names the device account.
 	PosUserID     *int64
 	ClientEntryID *string
-	Type          string
-	Amount        currency.Amount
+	// SwapKey is set on, and only on, the legs of a currency swap.
+	SwapKey *string
+	Type    string
+	Amount  currency.Amount
 	// Currency is the location's currency when empty.
 	Currency string
 	// TillRate is the rate the till used, from ParseTillRate. Empty means use

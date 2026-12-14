@@ -4,7 +4,7 @@ import { posLocationStorage } from '../services/storage/posTenantStorage';
 
 export interface CashMovement {
   id: string;
-  type: 'float' | 'drop' | 'paid_out' | 'paid_in' | 'sale' | 'refund';
+  type: 'float' | 'drop' | 'paid_out' | 'paid_in' | 'sale' | 'refund' | 'swap_out' | 'swap_in';
   amount: number;
   /**
    * Set only for an entry in another currency than the drawer's. Such an
@@ -14,6 +14,12 @@ export interface CashMovement {
   reason?: string;
   employeeName?: string;
   at: string;
+}
+
+/** One side of a currency swap; currency is absent for the drawer's own. */
+export interface SwapSide {
+  amount: number;
+  currency?: string;
 }
 
 interface CashDrawerState {
@@ -31,6 +37,11 @@ interface CashDrawerActions {
   cashDrop: (amount: number, reason?: string, currency?: string) => void;
   paidOut: (amount: number, reason: string, currency?: string) => void;
   paidIn: (amount: number, reason: string, currency?: string) => void;
+  /**
+   * Records a currency swap as two movements: what left the drawer and what
+   * came in. A side in the drawer's own currency has no currency set.
+   */
+  currencySwap: (out: SwapSide, into: SwapSide, reason?: string) => void;
   recordCashSale: (amount: number, orderId: string) => void;
   recordCashRefund: (amount: number, orderId: string) => void;
   expectedCash: () => number;
@@ -109,6 +120,20 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       paidIn: (amount, reason, currency) => {
         get().addMovement({ type: 'paid_in', amount, reason, ...(currency ? { currency } : {}) });
       },
+      currencySwap: (out, into, reason) => {
+        get().addMovement({
+          type: 'swap_out',
+          amount: out.amount,
+          reason,
+          ...(out.currency ? { currency: out.currency } : {}),
+        });
+        get().addMovement({
+          type: 'swap_in',
+          amount: into.amount,
+          reason,
+          ...(into.currency ? { currency: into.currency } : {}),
+        });
+      },
       recordCashSale: (amount, orderId) => {
         get().addMovement({ type: 'sale', amount, reason: orderId });
       },
@@ -120,8 +145,8 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
         const delta = s.movements.reduce((sum, m) => {
           // Cash in another currency is kept apart from the drawer's own.
           if (m.currency) return sum;
-          if (m.type === 'paid_in' || m.type === 'sale') return sum + m.amount;
-          if (m.type === 'paid_out' || m.type === 'drop' || m.type === 'refund') {
+          if (m.type === 'paid_in' || m.type === 'sale' || m.type === 'swap_in') return sum + m.amount;
+          if (m.type === 'paid_out' || m.type === 'drop' || m.type === 'refund' || m.type === 'swap_out') {
             return sum - m.amount;
           }
           return sum;

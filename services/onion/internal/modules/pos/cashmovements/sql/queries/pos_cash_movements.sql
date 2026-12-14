@@ -12,6 +12,13 @@ WHERE business_id = ? AND id = ?;
 SELECT * FROM pos_cash_movements
 WHERE business_id = ? AND client_entry_id = ?;
 
+-- name: ListSwapLegs :many
+-- The two legs of one currency swap.
+SELECT * FROM pos_cash_movements
+WHERE business_id = ? AND swap_key = ?
+ORDER BY id
+LIMIT 2;
+
 -- name: GetLocationCurrency :one
 SELECT COALESCE(currency, '') AS location_currency
 FROM pos_locations
@@ -20,12 +27,12 @@ WHERE business_id = ? AND id = ?;
 -- name: CreateCashMovement :execresult
 INSERT INTO pos_cash_movements (
     business_id, branch_id, terminal_id, session_id, employee_id,
-    recorded_by_user_id, pos_user_id, client_entry_id, type, amount, currency,
+    recorded_by_user_id, pos_user_id, client_entry_id, swap_key, type, amount, currency,
     exchange_rate, server_exchange_rate, rate_flag, base_amount, base_currency, payment_method,
     from_place, from_place_id, to_place, to_place_id,
     reference_number, receipt_name, attachment_url, description, reason, review_status,
     approved_by, occurred_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AttachRegisterReceipt :execresult
 -- Fills an empty receipt photo slot on a Register entry recorded at this

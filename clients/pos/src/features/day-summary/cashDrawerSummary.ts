@@ -8,6 +8,8 @@ interface BuildLocalDaySummaryParams {
   date: string;
   openingFloat: number;
   movements: CashMovement[];
+  /** The drawer's currency the till last knew. */
+  currency?: string | null;
 }
 
 interface DaySummaryFallbacks {
@@ -16,6 +18,8 @@ interface DaySummaryFallbacks {
   movements?: CashMovement[];
   /** The open session's own cash from the server; null when unavailable. */
   sessionCash?: SessionCashFigures | null;
+  /** The drawer's currency the till last knew, for when the server cannot be read. */
+  currency?: string | null;
 }
 
 interface DateMovementTotals {
@@ -25,6 +29,8 @@ interface DateMovementTotals {
   cashDrops: number;
   paidIn: number;
   paidOut: number;
+  swapsIn: number;
+  swapsOut: number;
 }
 
 // The register's calendar day, not the UTC one: late in a Beirut evening the
@@ -50,8 +56,13 @@ function summarizeDateMovements(movements: CashMovement[], date: string): DateMo
   let cashDrops = 0;
   let paidIn = 0;
   let paidOut = 0;
+  let swapsIn = 0;
+  let swapsOut = 0;
 
   for (const movement of filterMovementsForDate(movements, date)) {
+    // Cash in another currency is kept apart from the drawer's own, as the
+    // drawer counts it.
+    if (movement.currency) continue;
     switch (movement.type) {
       case 'sale':
         sales += movement.amount;
@@ -69,6 +80,12 @@ function summarizeDateMovements(movements: CashMovement[], date: string): DateMo
       case 'paid_out':
         paidOut += movement.amount;
         break;
+      case 'swap_in':
+        swapsIn += movement.amount;
+        break;
+      case 'swap_out':
+        swapsOut += movement.amount;
+        break;
       default:
         break;
     }
@@ -81,6 +98,8 @@ function summarizeDateMovements(movements: CashMovement[], date: string): DateMo
     cashDrops: roundCents(cashDrops),
     paidIn: roundCents(paidIn),
     paidOut: roundCents(paidOut),
+    swapsIn: roundCents(swapsIn),
+    swapsOut: roundCents(swapsOut),
   };
 }
 
@@ -97,8 +116,10 @@ export function normalizeDaySummaryResponse(
   const dayMovements = summarizeDateMovements(fallbacks.movements ?? [], fallbacks.date);
   const session = fallbacks.sessionCash ?? null;
 
+  const currency = session?.currency ?? fallbacks.currency ?? undefined;
   return {
     date: fallbacks.date,
+    ...(currency ? { currency } : {}),
     grossSales: totalSales,
     netSales: roundCents(totalSales - totalRefunds),
     taxCollected: response.totalTax ?? 0,
@@ -122,9 +143,11 @@ function localExpectedCash(openingFloat: number, movements: DateMovementTotals):
   return roundCents(
     openingFloat +
       movements.sales +
-      movements.paidIn -
+      movements.paidIn +
+      movements.swapsIn -
       movements.cashDrops -
       movements.paidOut -
+      movements.swapsOut -
       movements.refunds,
   );
 }
@@ -133,11 +156,13 @@ export function buildLocalDaySummary({
   date,
   openingFloat,
   movements,
+  currency,
 }: BuildLocalDaySummaryParams): DaySummary {
   const dayMovements = summarizeDateMovements(movements, date);
 
   return {
     date,
+    ...(currency ? { currency } : {}),
     grossSales: dayMovements.sales,
     netSales: roundCents(dayMovements.sales - dayMovements.refunds),
     taxCollected: 0,
