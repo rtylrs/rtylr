@@ -28,7 +28,8 @@ import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawe
 import type { OfflineCashLine } from "../../shared/types/pos";
 import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 import SaleCashPanel from "./SaleCashPanel";
-import { planSaleCash, type TenderRow } from "./saleCashWorkflow";
+import { planSaleCash, saleCashDrawerCurrency, type TenderRow } from "./saleCashWorkflow";
+import { fetchSessionCash } from "../close-session/sessionCash";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
 import { shortOrderNumber } from "../../shared/utils/orderNumber";
@@ -162,8 +163,9 @@ const Payment: React.FC = () => {
   const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
   const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
-  const drawerCurrency = storedDrawerCurrency ?? tillCurrencies[0]?.code ?? "";
-  const offersCurrencies = tillCurrencies.length > 1 && drawerCurrency !== "";
+  const saleCashCurrency = saleCashDrawerCurrency(tillCurrencies, storedDrawerCurrency);
+  const drawerCurrency = saleCashCurrency ?? "";
+  const offersCurrencies = saleCashCurrency !== null;
   const [tenderRows, setTenderRows] = useState<TenderRow[]>([]);
   const [pickedChangeCurrency, setPickedChangeCurrency] = useState<string | null>(null);
   const shownRows = useMemo<TenderRow[]>(
@@ -201,6 +203,9 @@ const Payment: React.FC = () => {
     // Offline the last currencies and rates stay, so the sale keeps the rate
     // the till had.
     refreshTillCurrencies().catch(() => undefined);
+    // Reading the open session's cash remembers the drawer's own currency,
+    // so the sale is planned in it rather than in the business base.
+    fetchSessionCash().catch(() => undefined);
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
