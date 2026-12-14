@@ -136,6 +136,7 @@ const Calendar = ({
   const [picking, setPicking] = useState(false);
   const cellRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const focusRequestRef = useRef<string | null>(null);
+  const titleRef = useRef<HTMLButtonElement | null>(null);
 
   const grid = useMemo(
     () => buildMonthGrid(view.year, view.month, weekStartsOn),
@@ -329,6 +330,7 @@ const Calendar = ({
         </button>
         {labels?.chooseMonth ? (
           <button
+            ref={titleRef}
             type="button"
             onClick={() => setPicking((p) => !p)}
             aria-expanded={picking}
@@ -366,6 +368,9 @@ const Calendar = ({
                 onClick={() => {
                   setView((v) => ({ ...v, month: m }));
                   setPicking(false);
+                  // The month button unmounts with the grid; keep keyboard
+                  // focus inside the calendar on the title that stays.
+                  titleRef.current?.focus();
                 }}
                 className={cn(
                   "rounded-md py-2 text-[13px] transition-colors",
