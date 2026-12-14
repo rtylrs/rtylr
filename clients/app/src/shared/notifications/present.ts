@@ -18,6 +18,7 @@ export type NotificationKind =
   | 'payment_received'
   | 'imported'
   | 'captured'
+  | 'received'
   | 'other';
 
 export const KINDS: readonly NotificationKind[] = [
@@ -37,6 +38,7 @@ export const KINDS: readonly NotificationKind[] = [
   'payment_received',
   'imported',
   'captured',
+  'received',
 ];
 
 /** The kind from the event type's last segment, e.g. flow.task.assigned. */

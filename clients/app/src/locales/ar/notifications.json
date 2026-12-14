@@ -61,7 +61,8 @@
     "overdue": "تأخّر سداد <subject>{{subject}}</subject>، والمبلغ المستحق <status>{{status}}</status>",
     "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
     "imported": "عملاء محتملون مستوردون لك من <subject>{{subject}}</subject> بواسطة <actor>{{actor}}</actor>: <status>{{status}}</status>",
-    "captured": "عميل محتمل جديد من <status>{{status}}</status>: <subject>{{subject}}</subject>"
+    "captured": "عميل محتمل جديد من <status>{{status}}</status>: <subject>{{subject}}</subject>",
+    "received": "طلب توظيف جديد لوظيفة <subject>{{subject}}</subject>: <status>{{status}}</status>"
   },
   "status": {
     "backlog": "قائمة الانتظار",
@@ -176,6 +177,10 @@
       "crm_deal_stage_changed": {
         "label": "نقل صفقتي",
         "description": "نقل صفقتك أو ربحها أو خسارتها من شخص آخر"
+      },
+      "recruit_application_received": {
+        "label": "طلب توظيف جديد",
+        "description": "عندما يتقدّم مرشّح لإحدى وظائفك"
       }
     },
     "email": {

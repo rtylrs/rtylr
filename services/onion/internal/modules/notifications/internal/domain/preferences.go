@@ -80,6 +80,8 @@ var Catalog = []CatalogEvent{
 	{Type: "crm.lead.captured", App: "crm", Defaults: defaults(true, true, false)},
 	{Type: "crm.deal.assigned", App: "crm", Defaults: defaults(true, true, true)},
 	{Type: "crm.deal.stage_changed", App: "crm", Defaults: defaults(true, false, false)},
+
+	{Type: "recruit.application.received", App: "recruit", Defaults: defaults(true, true, false)},
 }
 
 // CatalogEntry finds an event in the catalogue.

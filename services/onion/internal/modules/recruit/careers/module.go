@@ -7,8 +7,12 @@ import (
 
 	"github.com/voxire/onion/internal/modules/recruit/careers/internal/api"
 	"github.com/voxire/onion/internal/modules/recruit/careers/internal/application"
+	"github.com/voxire/onion/internal/modules/recruit/careers/internal/domain"
 	"github.com/voxire/onion/internal/modules/recruit/careers/internal/infrastructure"
 )
+
+type ApplicationNotice = domain.ApplicationNotice
+type ApplicationNotifier = domain.ApplicationNotifier
 
 type Module struct {
 	CareersService *application.Service
@@ -25,6 +29,11 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 
 func (m *Module) WithFileLinks(links api.FileLinks) *Module {
 	m.fileLinks = links
+	return m
+}
+
+func (m *Module) WithApplicationNotifier(notifier ApplicationNotifier) *Module {
+	m.CareersService.SetNotifier(notifier)
 	return m
 }
 

@@ -88,3 +88,37 @@ func TestMoney(t *testing.T) {
 		}
 	}
 }
+
+func TestRecruitApplicationReceivedCatalogAndCopy(t *testing.T) {
+	entry, ok := domain.CatalogEntry("recruit.application.received")
+	if !ok {
+		t.Fatal("recruit.application.received missing from domain.Catalog")
+	}
+	if entry.App != "recruit" {
+		t.Fatalf("App = %q, want recruit", entry.App)
+	}
+	if !entry.Defaults[domain.ChannelInApp] || !entry.Defaults[domain.ChannelEmail] || entry.Defaults[domain.ChannelPush] {
+		t.Fatalf("Defaults = %+v, want in_app=true email=true push=false", entry.Defaults)
+	}
+
+	cases := []struct {
+		lang, app, want string
+	}{
+		{"en", "Recruit", "New application for Barista: Maya Haddad"},
+		{"fr", "Recrutement", "Nouvelle candidature pour Barista\u00a0: Maya Haddad"},
+		{"ar", "التوظيف", "طلب توظيف جديد لوظيفة Barista: Maya Haddad"},
+	}
+	for _, tc := range cases {
+		c := copyFor(tc.lang)
+		if c.apps["recruit"] != tc.app {
+			t.Errorf("%s apps[recruit] = %q, want %q", tc.lang, c.apps["recruit"], tc.app)
+		}
+		if c.events["recruit.application.received"] == "" {
+			t.Errorf("%s missing event label for recruit.application.received", tc.lang)
+		}
+		_, plain := c.sentence("recruit.application.received", "New application", "Maya Haddad", 0, "", "Barista")
+		if plain != tc.want {
+			t.Errorf("%s sentence = %q, want %q", tc.lang, plain, tc.want)
+		}
+	}
+}
