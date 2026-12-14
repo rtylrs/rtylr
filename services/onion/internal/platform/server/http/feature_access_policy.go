@@ -562,6 +562,9 @@ func flowFeaturePermission(method, path string) (string, bool) {
 			return "flow:tasks:view", true
 		}
 		if method == http.MethodPost {
+			if strings.Contains(path, "/attachments") {
+				return "flow:tasks:edit", true
+			}
 			return "flow:tasks:create", true
 		}
 		return "flow:tasks:edit", true

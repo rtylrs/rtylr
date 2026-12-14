@@ -21,7 +21,8 @@ import (
 //   - updateTask grants membership on reassignment the same way.
 //   - list/search are business-wide and visibility-gated row by row (S5).
 type TaskAPIV2 struct {
-	Service *application.Service
+	Service   *application.Service
+	FileLinks FileLinks
 }
 
 func NewTaskAPIV2(service *application.Service) *TaskAPIV2 {

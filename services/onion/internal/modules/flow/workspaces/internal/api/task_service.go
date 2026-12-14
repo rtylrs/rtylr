@@ -13,7 +13,8 @@ import (
 )
 
 type TaskAPI struct {
-	Service *application.Service
+	Service   *application.Service
+	FileLinks FileLinks
 }
 
 func NewTaskAPI(service *application.Service) *TaskAPI {
