@@ -58,7 +58,20 @@ func (r *Repository) RecordPayment(ctx context.Context, businessID int64, input 
 	}
 	defer tx.Rollback()
 
-	qtx := r.queries.WithTx(tx)
+	p, err := recordPaymentTx(ctx, r.queries.WithTx(tx), businessID, input)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// recordPaymentTx is RecordPayment inside a transaction the caller owns: it
+// locks the invoice, returns the payment already recorded under the same
+// reference, or records this one and updates the invoice totals.
+func recordPaymentTx(ctx context.Context, qtx *sqlc.Queries, businessID int64, input domain.PaymentInput) (*domain.Payment, error) {
 	row, err := qtx.GetInvoiceByIDForUpdate(ctx, sqlc.GetInvoiceByIDForUpdateParams{
 		ID: input.InvoiceID, BusinessID: businessID,
 	})
@@ -142,9 +155,6 @@ func (r *Repository) RecordPayment(ctx context.Context, businessID int64, input 
 		})
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return &p, nil
