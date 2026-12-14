@@ -109,6 +109,7 @@ finance/schema.sql	internal/modules/finance/sql/schema/finance/schema.sql
 finance/schema_v4_bank_feeds.sql	internal/modules/finance/sql/schema/finance/schema_v4_bank_feeds.sql
 finance/schema_v5_reconciliation.sql	internal/modules/finance/sql/schema/finance/schema_v5_reconciliation.sql
 finance/zz_finance_invoice_number_unique.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_number_unique.sql
+finance/zz_finance_invoice_source.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_source.sql
 finance/zz_finance_reconciliation_constraints.sql	internal/modules/finance/sql/schema/finance/zz_finance_reconciliation_constraints.sql
 finance/zz_finance_tax_config_canonical.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_config_canonical.sql
 finance/zz_payroll_account_mappings.sql	internal/modules/finance/sql/schema/finance/zz_payroll_account_mappings.sql
@@ -140,6 +141,7 @@ pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_regis
 pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_places.sql
 pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_rates.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
+pos/zz_pos_orders_on_account.sql	internal/modules/pos/sql/schema/pos/zz_pos_orders_on_account.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql
 hub/hub_menu_banners.sql	internal/modules/hub_menu/sql/schema/hub/hub_menu_banners.sql
