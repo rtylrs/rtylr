@@ -45,6 +45,24 @@ export function canEffectiveAccess(
   );
 }
 
+/**
+ * Checks an app permission granted for the whole business, not only some of
+ * its locations or projects: the empty scope list the server treats as
+ * business-wide. Owners and admins always qualify.
+ */
+export function canEffectiveAccessBusinessWide(
+  access: EffectiveAccess | null | undefined,
+  permission: PermissionKey,
+  appId?: TenantAppId,
+): boolean {
+  if (!canEffectiveAccess(access, permission, appId)) return false;
+  if (access?.isOwner || access?.isAdmin) return true;
+  const resolvedAppId = appId ?? appForPermission(permission);
+  const appAccess = access?.apps.find((app) => app.appId === resolvedAppId);
+  const scopes = appAccess?.permissionScopes[permission];
+  return scopes !== undefined && scopes.length === 0;
+}
+
 /** Checks an app permission against its own resource scopes. */
 export function canEffectiveAccessInScope(
   access: EffectiveAccess | null | undefined,

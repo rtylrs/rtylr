@@ -1,5 +1,6 @@
 export {
   canEffectiveAccess,
+  canEffectiveAccessBusinessWide,
   canEffectiveAccessInScope,
   canAllEffectiveAccess,
   canAnyEffectiveAccess,
