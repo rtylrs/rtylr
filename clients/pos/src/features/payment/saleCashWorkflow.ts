@@ -178,3 +178,22 @@ export function amountDueIn({
   if (!order || !target || !orderRate || !targetRate || !need) return null;
   return ceilTo(mul(div(need, orderRate), targetRate), target.minorUnits);
 }
+
+/**
+ * The drawer currency the panel for cash in any currency can work in, or null
+ * to keep the plain cash input. It needs a second currency to offer, the
+ * drawer's own currency as the server gave it (never a guess: a lira till
+ * planned as dollars would refuse every correct sale), and a rate for that
+ * currency. A location currency the business has not added, or one with no
+ * rate yet, keeps the plain input, which needs no conversion at all.
+ */
+export function saleCashDrawerCurrency(
+  currencies: TillCurrency[],
+  storedDrawerCurrency: string | null,
+): string | null {
+  if (currencies.length < 2 || !storedDrawerCurrency) return null;
+  const baseCode = currencies[0]?.code;
+  const drawer = currencies.find((c) => c.code === storedDrawerCurrency);
+  if (!drawer || !rateOf(drawer, baseCode ?? drawer.code)) return null;
+  return drawer.code;
+}
