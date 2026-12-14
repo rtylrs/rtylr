@@ -136,3 +136,72 @@ func TestExpandRefusesADeductionPastTheStockColumn(t *testing.T) {
 		t.Fatalf("Expand of two units = %v, want ErrQuantityTooLarge", err)
 	}
 }
+
+func TestExpandRefusesATotalPastTheStockColumn(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+	var products, recipes []int64
+	t.Cleanup(func() {
+		for _, id := range recipes {
+			_, _ = db.ExecContext(ctx, "DELETE FROM erp_recipe_lines WHERE recipe_id = ?", id)
+			_, _ = db.ExecContext(ctx, "DELETE FROM erp_recipes WHERE id = ?", id)
+		}
+		for _, id := range products {
+			_, _ = db.ExecContext(ctx, "DELETE FROM erp_products WHERE id = ?", id)
+		}
+	})
+	product := func(name string) int64 {
+		res, err := db.ExecContext(ctx,
+			`INSERT INTO erp_products (owner_id, business_id, name, track_inventory, is_active) VALUES (?, ?, ?, TRUE, TRUE)`,
+			testutil.BusinessID, testutil.BusinessID, fmt.Sprintf("%s-%d", name, suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		products = append(products, id)
+		return id
+	}
+	madeOf := func(productID, ingredientID int64, quantity string) {
+		res, err := db.ExecContext(ctx, `INSERT INTO erp_recipes (business_id, product_id, version, created_by) VALUES (?, ?, 1, 1)`, testutil.BusinessID, productID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recipeID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		recipes = append(recipes, recipeID)
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO erp_recipe_lines (business_id, recipe_id, ingredient_product_id, quantity, position) VALUES (?, ?, ?, ?, 0)`,
+			testutil.BusinessID, recipeID, ingredientID, quantity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flour := product("total-flour")
+	bread := product("total-bread")
+	cake := product("total-cake")
+	madeOf(bread, flour, "60000000000.000")
+	madeOf(cake, flour, "60000000000.000")
+	const sixtyBillion = recipe.Quantity(60_000_000_000_000)
+
+	for _, tc := range []struct {
+		name  string
+		items []recipe.Item
+	}{
+		{"two recipes sharing an ingredient", []recipe.Item{{ProductID: bread, Quantity: 1000}, {ProductID: cake, Quantity: 1000}}},
+		{"an ingredient sold directly and through a recipe", []recipe.Item{{ProductID: flour, Quantity: sixtyBillion}, {ProductID: bread, Quantity: 1000}}},
+		{"the same product on two lines", []recipe.Item{{ProductID: flour, Quantity: sixtyBillion}, {ProductID: flour, Quantity: sixtyBillion}}},
+	} {
+		if _, err := recipe.Expand(ctx, db, testutil.BusinessID, tc.items); !errors.Is(err, recipe.ErrQuantityTooLarge) {
+			t.Errorf("%s: Expand = %v, want ErrQuantityTooLarge", tc.name, err)
+		}
+	}
+	// Each alone fits.
+	if _, err := recipe.Expand(ctx, db, testutil.BusinessID, []recipe.Item{{ProductID: bread, Quantity: 1000}}); err != nil {
+		t.Fatalf("Expand of one bread: %v", err)
+	}
+}

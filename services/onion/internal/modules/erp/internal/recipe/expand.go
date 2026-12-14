@@ -44,7 +44,9 @@ func Expand(ctx context.Context, db Querier, businessID int64, items []Item) ([]
 	for _, item := range items {
 		ingredients, hasRecipe := lines[item.ProductID]
 		if !hasRecipe {
-			totals[item.ProductID] += item.Quantity
+			if err := add(totals, item.ProductID, item.Quantity); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		for _, line := range ingredients {
@@ -52,7 +54,9 @@ func Expand(ctx context.Context, db Querier, businessID int64, items []Item) ([]
 			if err != nil {
 				return nil, err
 			}
-			totals[line.ProductID] += used
+			if err := add(totals, line.ProductID, used); err != nil {
+				return nil, err
+			}
 		}
 	}
 	out := make([]Item, 0, len(totals))
@@ -63,6 +67,18 @@ func Expand(ctx context.Context, db Querier, businessID int64, items []Item) ([]
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ProductID < out[j].ProductID })
 	return out, nil
+}
+
+// add puts quantity on productID's running total, refusing a total the stock
+// columns cannot hold. Each addend is already within MaxQuantity, so the sum
+// cannot overflow before it is checked.
+func add(totals map[int64]Quantity, productID int64, quantity Quantity) error {
+	total := totals[productID] + quantity
+	if total > MaxQuantity || total < -MaxQuantity {
+		return fmt.Errorf("product %d totals %s: %w", productID, total, ErrQuantityTooLarge)
+	}
+	totals[productID] = total
+	return nil
 }
 
 // currentLines returns the ingredient lines of each product's highest recipe

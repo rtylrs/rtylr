@@ -218,6 +218,33 @@ func TestRecipeSaleTakesIngredientsOutAndRefundPutsThemBack(t *testing.T) {
 	cafe.expect(latte, 3, "latte after refund")
 }
 
+func TestRecipeSaleRedeliveredAfterARecipeEditTakesNothingMore(t *testing.T) {
+	cafe := newRecipeCafe(t)
+	latte := cafe.product(fixtureBusinessID, "latte", true)
+	milk := cafe.product(fixtureBusinessID, "milk", true)
+	beans := cafe.product(fixtureBusinessID, "beans", true)
+	cafe.receive(milk, 10)
+	cafe.receive(beans, 5)
+	cafe.recipe(fixtureBusinessID, latte, 1, recipeLine{milk, "0.250"})
+
+	orderID := cafe.suffix % 1_000_000_000
+	latteSold := domain.OrderInventoryItem{ProductID: latte, Quantity: 1}
+	cafe.order(orderID, false, latteSold)
+	cafe.expect(milk, 9.75, "milk")
+
+	// The paid-order fact is delivered again after the recipe gained beans,
+	// as after a crash between the inventory commit and marking the event
+	// dispatched. The sale already happened: nothing more comes out.
+	cafe.recipe(fixtureBusinessID, latte, 2, recipeLine{milk, "0.250"}, recipeLine{beans, "0.018"})
+	cafe.order(orderID, false, latteSold)
+
+	cafe.expect(milk, 9.75, "milk after redelivery")
+	cafe.expect(beans, 5, "beans after redelivery")
+	if n := cafe.ledgerRows(beans); n != 1 {
+		t.Fatalf("beans ledger rows = %d, want 1 (the receipt only)", n)
+	}
+}
+
 func TestRecipeSaleUsesOnlyItsOwnBusinessRecipes(t *testing.T) {
 	cafe := newRecipeCafe(t)
 	tea := cafe.product(fixtureBusinessID, "tea", true)
