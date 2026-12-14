@@ -734,6 +734,9 @@
     "recording": "Recording…",
     "recentMovements": "Recent movements",
     "noMovements": "None yet",
+    "currency": "Currency",
+    "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "No rate yet. The entry is recorded and a manager checks the rate.",
     "types": {
       "float": "Float",
       "drop": "Cash drop",
@@ -753,7 +756,8 @@
       "notSignedIn": "Select a terminal and sign in before recording cash movements.",
       "invalidAmount": "Enter a valid amount greater than zero.",
       "reasonRequired": "Enter a reason for this cash movement.",
-      "recordFailed": "Unable to record cash movement."
+      "recordFailed": "Unable to record cash movement.",
+      "tooManyDecimals": "This currency does not take that many decimals."
     }
   },
   "offlineQueue": {
