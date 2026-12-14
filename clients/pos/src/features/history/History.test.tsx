@@ -1,0 +1,172 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import type { HistoryLine, HistoryPage } from './historyApi';
+
+const { flag, fetchHistoryPage, fetchLocationStaff } = vi.hoisted(() => ({
+  flag: { on: true },
+  fetchHistoryPage: vi.fn(),
+  fetchLocationStaff: vi.fn(),
+}));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+
+vi.mock('./historyApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./historyApi')>()),
+  fetchHistoryPage,
+  fetchLocationStaff,
+}));
+
+vi.mock('../../layouts/ScreenLayout', () => ({
+  default: ({
+    title,
+    subtitle,
+    children,
+  }: {
+    title: string;
+    subtitle?: string;
+    children: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      {subtitle && <p>{subtitle}</p>}
+      {children}
+    </div>
+  ),
+}));
+
+import HistoryScreen from './index';
+import { switchLanguage } from '../../test/i18n';
+
+function line(overrides: Partial<HistoryLine>): HistoryLine {
+  return {
+    id: '1',
+    action: 'register.entry.recorded',
+    entityType: 'register_entry',
+    entityId: '55',
+    terminalId: '7',
+    employeeId: '42',
+    employeeName: 'Rania',
+    reason: null,
+    note: null,
+    before: null,
+    after: { type: 'cash_out', amount: '12.00', currency: 'USD' },
+    correctsId: null,
+    createdAt: '2026-12-14T08:30:00Z',
+    ...overrides,
+  };
+}
+
+function page(
+  lines: HistoryLine[],
+  scope: HistoryPage['scope'] = 'own',
+  nextCursor: string | null = null
+): HistoryPage {
+  return { lines, scope, nextCursor };
+}
+
+function renderScreen() {
+  return render(
+    <MemoryRouter initialEntries={['/history']}>
+      <Routes>
+        <Route path="/history" element={<HistoryScreen />} />
+        <Route path="/" element={<p>Terminal screen</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe('HistoryScreen', () => {
+  beforeEach(() => {
+    flag.on = true;
+    fetchHistoryPage.mockReset();
+    fetchLocationStaff.mockReset();
+    fetchLocationStaff.mockResolvedValue([{ userId: '42', name: 'Rania' }]);
+    useTerminalContextStore.setState({ locationId: 3, terminalId: 7 });
+    useEmployeeSessionStore.setState({ employee: null });
+  });
+
+  afterEach(cleanup);
+
+  it('sends the cashier back to the terminal while the Register flag is off', () => {
+    flag.on = false;
+    renderScreen();
+    expect(screen.getByText('Terminal screen')).toBeTruthy();
+    expect(fetchHistoryPage).not.toHaveBeenCalled();
+  });
+
+  it('opens today at this register and shows a line’s record, reason and note', async () => {
+    fetchHistoryPage.mockResolvedValue(page([line({ reason: 'Wrong amount', note: 'Typed 120' })]));
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Register entry recorded/ }));
+    expect(fetchHistoryPage.mock.calls[0][0]).toMatchObject({
+      locationId: 3,
+      terminalId: 7,
+      group: null,
+    });
+
+    const detail = screen.getByRole('region', {
+      name: 'Register entry recorded',
+    });
+    expect(within(detail).getByText('Wrong amount')).toBeTruthy();
+    expect(within(detail).getByText('Typed 120')).toBeTruthy();
+    expect(within(detail).getByText('12.00 USD')).toBeTruthy();
+    expect(
+      screen.getByText('Your own actions at this location from the last 24 hours')
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Person')).toBeNull();
+  });
+
+  it('lets a manager pick a person and every register, and pages on', async () => {
+    fetchHistoryPage.mockResolvedValueOnce(page([line({})], 'location', 'cursor-2'));
+    fetchHistoryPage.mockResolvedValue(
+      page([line({ id: '2', employeeName: 'Karim' })], 'location')
+    );
+    renderScreen();
+
+    await screen.findByText('Everyone at this location');
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Rania' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('Karim')).toBeTruthy();
+    expect(fetchHistoryPage.mock.calls[1][0]).toMatchObject({
+      cursor: 'cursor-2',
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'All registers' }));
+    fireEvent.change(screen.getByLabelText('Person'), {
+      target: { value: '42' },
+    });
+    await waitFor(() =>
+      expect(fetchHistoryPage.mock.lastCall?.[0]).toMatchObject({
+        terminalId: null,
+        employeeId: '42',
+        cursor: null,
+      })
+    );
+  });
+
+  it('says so when History cannot load, and retries', async () => {
+    fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
+    fetchHistoryPage.mockResolvedValue(page([]));
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Nothing happened here on this day')).toBeTruthy();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    fetchHistoryPage.mockResolvedValue(page([line({})]));
+    renderScreen();
+    expect(await screen.findByRole('button', { name: /سُجّلت عملية في الصندوق/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'السجل' })).toBeTruthy();
+  });
+});
