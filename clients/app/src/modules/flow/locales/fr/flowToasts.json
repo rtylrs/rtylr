@@ -46,6 +46,7 @@
   "subtask": {
     "addFailed": "Impossible d'ajouter la sous-tâche",
     "updateFailed": "Impossible de mettre à jour la sous-tâche",
+    "deleteFailed": "Impossible de supprimer la sous-tâche",
     "deleted": "Sous-tâche supprimée"
   },
   "time": {
