@@ -1197,6 +1197,27 @@
       "reason": "Motif",
       "review_status": "Validation"
     },
+    "values": {
+      "type": {
+        "drop": "Prélèvement",
+        "cash_in": "Entrée de caisse",
+        "cash_out": "Sortie de caisse"
+      },
+      "payment_method": {
+        "cash": "Espèces",
+        "card": "Carte",
+        "online": "En ligne",
+        "split": "Paiement partagé"
+      },
+      "review_status": {
+        "none": "Non requise",
+        "pending": "En attente de validation"
+      },
+      "rate_flag": {
+        "gap": "Éloigné du taux du serveur",
+        "no_server_rate": "Aucun taux serveur pour comparer"
+      }
+    },
     "actions": {
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
