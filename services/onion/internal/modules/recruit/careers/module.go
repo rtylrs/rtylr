@@ -12,6 +12,7 @@ import (
 
 type Module struct {
 	CareersService *application.Service
+	fileLinks      api.FileLinks
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
@@ -22,8 +23,13 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 	}
 }
 
+func (m *Module) WithFileLinks(links api.FileLinks) *Module {
+	m.fileLinks = links
+	return m
+}
+
 func (m *Module) RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, _ ...interface{}) {
-	api.RegisterRoutes(ctx, router, m.CareersService)
+	api.RegisterRoutes(ctx, router, m.CareersService, m.fileLinks)
 }
 
 // InvalidateActiveCareers busts the cached public careers catalogue.

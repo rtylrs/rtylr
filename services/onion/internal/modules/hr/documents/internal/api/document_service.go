@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/documents/internal/application"
 	"github.com/voxire/onion/internal/modules/hr/documents/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	hrdocumentv1 "github.com/voxire/voxie/gen/go/hr/document/v1"
@@ -26,8 +28,17 @@ var expiryDateLayouts = []string{
 // so the endpoint returns at most one maximum-size page instead of every row.
 const listDocumentsPageSize int32 = 100
 
+// FileLinks validates and signs CDN file links stored on HR documents.
+type FileLinks interface {
+	BelongsTo(ctx context.Context, businessID int64, rawURL string) (bool, error)
+	CanonicalURL(rawURL string) string
+	IsCDNFileURL(rawURL string) bool
+	SignForBusiness(ctx context.Context, businessID int64, rawURL string) (string, error)
+}
+
 type DocumentAPI struct {
-	service *application.Service
+	service   *application.Service
+	FileLinks FileLinks
 }
 
 func NewDocumentAPI(service *application.Service) *DocumentAPI {
@@ -51,6 +62,7 @@ func (a *DocumentAPI) ListDocuments(ctx context.Context, _ *hrdocumentv1.ListDoc
 
 	documents := make([]*hrdocumentv1.Document, 0, len(items))
 	for _, item := range items {
+		item.FileURL = a.signFileURL(ctx, businessID, item.FileURL)
 		documents = append(documents, newDocument(item))
 	}
 
@@ -76,11 +88,15 @@ func (a *DocumentAPI) CreateDocument(ctx context.Context, req *hrdocumentv1.Crea
 		return nil, errModel
 	}
 
+	fileURL, urlErr := a.prepareFileURL(ctx, businessID, req.GetFileUrl())
+	if urlErr != nil {
+		return nil, urlErr
+	}
 	id, err := a.service.Create(ctx, businessID, domain.DocumentInput{
 		StaffID:    req.GetStaffId(),
 		Name:       req.GetName(),
 		Type:       req.GetType(),
-		FileURL:    req.GetFileUrl(),
+		FileURL:    fileURL,
 		ExpiryDate: req.GetExpiryDate(),
 	})
 	if errors.Is(err, domain.ErrDocumentStaffNotFound) {
@@ -136,6 +152,37 @@ func resolveBusinessID(ctx context.Context) (int64, error) {
 		return 0, onekiterrors.PermissionDenied()
 	}
 	return businessID, nil
+}
+
+func (a *DocumentAPI) prepareFileURL(ctx context.Context, businessID int64, rawURL string) (string, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" || a.FileLinks == nil {
+		return trimmed, nil
+	}
+	canonical := a.FileLinks.CanonicalURL(trimmed)
+	if !a.FileLinks.IsCDNFileURL(canonical) {
+		return canonical, nil
+	}
+	owned, err := a.FileLinks.BelongsTo(ctx, businessID, canonical)
+	if err != nil {
+		return "", onekiterrors.New(http.StatusInternalServerError, "Failed to verify document file")
+	}
+	if !owned {
+		return "", onekiterrors.New(http.StatusBadRequest, "The document file must belong to this business")
+	}
+	return canonical, nil
+}
+
+func (a *DocumentAPI) signFileURL(ctx context.Context, businessID int64, rawURL string) string {
+	if rawURL == "" || a.FileLinks == nil {
+		return rawURL
+	}
+	signed, err := a.FileLinks.SignForBusiness(ctx, businessID, rawURL)
+	if err != nil {
+		logger.Ctx(ctx).Warn("hr/documents: failed to sign document url", logger.Error(err))
+		return rawURL
+	}
+	return signed
 }
 
 func newDocument(item domain.Document) *hrdocumentv1.Document {

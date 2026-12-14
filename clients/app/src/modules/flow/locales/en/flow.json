@@ -192,6 +192,7 @@
     "openAttachment": "Open {{name}}",
     "attachmentPreview": "Full-size preview of the attached image",
     "openOriginal": "Open original",
+    "fileUnavailable": "File is unavailable.",
     "development": "Development",
     "developmentEmpty": "Branches, pull requests and deploys linked to this task will show here.",
     "devType": "Type",

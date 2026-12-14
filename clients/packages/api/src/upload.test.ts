@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
 import { signAssetUrl, uploadAsset } from './upload';
+import { resetSessionInvalidationForTests, setSessionRefresh } from './session';
 
 /**
  * rtylr#952 defect 2. uploadAsset's private getToken called
@@ -24,7 +25,10 @@ beforeEach(() => {
     }))
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  resetSessionInvalidationForTests();
+  vi.unstubAllGlobals();
+});
 
 describe('uploadAsset token parsing', () => {
   it('does not throw when the cookie has malformed percent-encoding', async () => {
@@ -94,6 +98,50 @@ describe('signAssetUrl options', () => {
       url: '/images/x',
       expires_at: 7200,
       params: { w: '160' },
+    });
+  });
+
+  it('refreshes an expired token on 401 and retries upload and sign once', async () => {
+    const expiredJwt = 'exp.bbb.ccc';
+    const freshJwt = 'new.bbb.ccc';
+    document.cookie = `token=${expiredJwt}`;
+    setSessionRefresh(async () => {
+      document.cookie = `token=${freshJwt}`;
+      return 'refreshed';
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'unauthorized' })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ url: 'https://cdn.example/files/x?sig=s', expires_at: 7200 }),
+        text: async () => '',
+      })
+      .mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'unauthorized' })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ id: 'x', url: 'https://cdn.example/files/x', mime: 'image/png', size: 1 }),
+        text: async () => '',
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const signed = await signAssetUrl('/files/x');
+    expect(signed.url).toBe('https://cdn.example/files/x?sig=s');
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject({
+      Authorization: `Bearer ${expiredJwt}`,
+    });
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toMatchObject({
+      Authorization: `Bearer ${freshJwt}`,
+    });
+
+    document.cookie = `token=${expiredJwt}`;
+    const uploaded = await uploadAsset(new File(['x'], 'a.png', { type: 'image/png' }));
+    expect(uploaded.url).toBe('https://cdn.example/files/x');
+    expect((fetchMock.mock.calls[3]?.[1] as RequestInit).headers).toMatchObject({
+      Authorization: `Bearer ${freshJwt}`,
     });
   });
 });
