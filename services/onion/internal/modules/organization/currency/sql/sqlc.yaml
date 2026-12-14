@@ -4,6 +4,7 @@ sql:
     queries: "queries"
     schema:
       - "../../sql/schema/shared/zz_business_currencies.sql"
+      - "../../sql/schema/shared/zz_business_exchange_rates.sql"
     gen:
       go:
         package: "sqlc"
