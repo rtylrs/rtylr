@@ -345,6 +345,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posOrdersModule := orders.NewModule(ctx, dbclient.Pool()).
 		WithSalesProductReader(productsModule.SalesProduct).
 		WithCustomerExistsReader(customersModule.CustomerExists).
+		WithBaseCurrencyReader(businessModule.ReportingCurrency).
 		WithProductStockReader(productsModule.ProductStockAvailability).
 		WithOnlineOrderingReader(func(ordCtx context.Context, businessID int64) (bool, error) {
 			if !featureSupportModule.IsFlagEnabled(ordCtx, "app.menu.ordering", true) {
@@ -548,6 +549,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	// Invoices can be tagged with the Work project they bill; the tag is
 	// verified against the business through flow's reference reader.
 	invoicesModule.SetProjectReferenceReader(flowReferenceReader)
+	// A POS order put on account becomes an invoice for its customer. Port in
+	// contracts/pos; invoices implements it; neither module imports the other.
+	posOrdersModule.SetAccountCharger(invoicesModule)
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
 	storeOrdersModule := onlineorders.NewModule(ctx, dbclient.Pool())
