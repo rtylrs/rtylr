@@ -228,6 +228,36 @@ describe('HistoryScreen', () => {
     expect(within(detail).queryByText('gap')).toBeNull();
   });
 
+  it('says what a swap and a close count were on their lines', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.currency.swapped',
+          after: {
+            out: { amount: '100.00', currency: 'USD' },
+            in: { amount: '8950000.00', currency: 'LBP' },
+          },
+        }),
+        line({
+          id: '2',
+          action: 'session.close.counted',
+          after: { currency: 'USD', expected: '100.00', counted: '95.00', difference: '-5.00' },
+        }),
+      ])
+    );
+    renderScreen();
+
+    expect(
+      await screen.findByRole('button', {
+        name: /Currency swapped · 100\.00 USD for 8950000\.00 LBP/,
+      })
+    ).toBeTruthy();
+    const close = screen.getByRole('button', {
+      name: /Drawer counted at close · Counted 95\.00 of 100\.00 USD/,
+    });
+    expect(within(close).getByText(/^\u2212.*5/)).toBeTruthy();
+  });
+
   it('keeps the loaded lines when Show more fails, and asks for the same page again', async () => {
     fetchHistoryPage.mockResolvedValueOnce(page([line({})], 'location', 'cursor-2'));
     fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
