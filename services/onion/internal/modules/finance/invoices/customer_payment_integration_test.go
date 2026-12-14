@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	fincontract "github.com/voxire/onion/internal/contracts/finance"
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/invoices"
 	"github.com/voxire/onion/internal/testutil"
@@ -89,8 +88,8 @@ func setupPayments(t *testing.T) (*sql.DB, *invoices.Module) {
 	return db, module
 }
 
-func usd(amount, method, reference string, picks ...int64) fincontract.CustomerPayment {
-	return fincontract.CustomerPayment{
+func usd(amount, method, reference string, picks ...int64) poscontract.CustomerPayment {
+	return poscontract.CustomerPayment{
 		CustomerID: payCustomerID, Amount: amount, Currency: "USD", Method: method,
 		Reference: reference, PaidOn: "2026-12-20", InvoiceIDs: picks, RecordedBy: 7,
 	}
@@ -112,8 +111,8 @@ func TestApplyCustomerPayment_PaysOldestFirst(t *testing.T) {
 		if err != nil {
 			t.Fatalf("attempt %d: %v", attempt, err)
 		}
-		if len(got.Lines) != 2 || got.Lines[0] != (fincontract.CustomerPaymentLine{InvoiceID: older, Amount: "10.00"}) ||
-			got.Lines[1] != (fincontract.CustomerPaymentLine{InvoiceID: newer, Amount: "2.50"}) ||
+		if len(got.Lines) != 2 || got.Lines[0] != (poscontract.CustomerPaymentLine{InvoiceID: older, Amount: "10.00"}) ||
+			got.Lines[1] != (poscontract.CustomerPaymentLine{InvoiceID: newer, Amount: "2.50"}) ||
 			got.Applied != "12.50" || got.Unapplied != "0.00" {
 			t.Fatalf("attempt %d = %+v, want 10.00 to the older, 2.50 to the newer, nothing left", attempt, got)
 		}
@@ -193,7 +192,7 @@ func TestApplyCustomerPayment_RefusesABadPick(t *testing.T) {
 
 	for name, pick := range map[string]int64{"other currency": lira, "other customer": neighbour, "other business": foreign, "no such invoice": 99999999} {
 		_, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("4.00", "cash", "till-pick-"+name, mine, pick))
-		if !errors.Is(err, fincontract.ErrCustomerPaymentInvoice) {
+		if !errors.Is(err, poscontract.ErrCustomerPaymentInvoice) {
 			t.Errorf("%s: err = %v, want ErrCustomerPaymentInvoice", name, err)
 		}
 		if n := paymentRows(t, db, payBusinessID, "till-pick-"+name); n != 0 {
@@ -218,7 +217,7 @@ func TestApplyCustomerPayment_RefusesABadPick(t *testing.T) {
 		t.Fatalf("pick with 1.00 due: %v", err)
 	}
 	_, err = module.ApplyCustomerPayment(ctx, payBusinessID, usd("1.00", "cash", "till-pick-closed", mine))
-	if !errors.Is(err, fincontract.ErrCustomerPaymentInvoice) {
+	if !errors.Is(err, poscontract.ErrCustomerPaymentInvoice) {
 		t.Errorf("paid invoice picked: err = %v, want ErrCustomerPaymentInvoice", err)
 	}
 }
@@ -268,7 +267,7 @@ func TestApplyCustomerPayment_NothingOwedAndBadInput(t *testing.T) {
 		t.Fatalf("nothing owed = %+v, %v; want all 7.25 unapplied", got, err)
 	}
 
-	for name, p := range map[string]fincontract.CustomerPayment{
+	for name, p := range map[string]poscontract.CustomerPayment{
 		"zero":          usd("0", "cash", "r"),
 		"negative":      usd("-1.00", "cash", "r"),
 		"not a number":  usd("ten", "cash", "r"),
@@ -279,7 +278,7 @@ func TestApplyCustomerPayment_NothingOwedAndBadInput(t *testing.T) {
 		"bad date":      {CustomerID: payCustomerID, Amount: "1.00", Currency: "USD", Method: "cash", Reference: "r", PaidOn: "20/12/2026"},
 		"no customer":   {Amount: "1.00", Currency: "USD", Method: "cash", Reference: "r", PaidOn: "2026-12-20"},
 	} {
-		if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, p); !errors.Is(err, fincontract.ErrCustomerPaymentInvalid) {
+		if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, p); !errors.Is(err, poscontract.ErrCustomerPaymentInvalid) {
 			t.Errorf("%s: err = %v, want ErrCustomerPaymentInvalid", name, err)
 		}
 	}
