@@ -54,6 +54,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/price_lists"
 	"github.com/voxire/onion/internal/modules/erp/products"
 	"github.com/voxire/onion/internal/modules/erp/purchase_orders"
+	"github.com/voxire/onion/internal/modules/erp/recipes"
 	stocktakes "github.com/voxire/onion/internal/modules/erp/stock_takes"
 	stocktransfers "github.com/voxire/onion/internal/modules/erp/stock_transfers"
 	"github.com/voxire/onion/internal/modules/erp/store_categories"
@@ -691,6 +692,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		PriceLists:            price_lists.NewModule(ctx, dbclient.Pool()),
 		Products:              productsModule,
 		PurchaseOrders:        purchaseOrdersModule,
+		Recipes:               recipes.NewModule(ctx, dbclient.Pool()),
 		Quotes:                quotesModule,
 		RecurringInvoices:     recurringinvoices.NewModule(ctx, dbclient.Pool()),
 		Reviews:               reviewsModule,
