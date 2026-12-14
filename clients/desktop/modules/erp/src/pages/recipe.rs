@@ -23,6 +23,10 @@ use std::collections::BTreeMap;
 /// reads it.
 pub(crate) const FLAG: &str = "app.pos.register";
 
+/// The largest quantity the stock columns hold: decimal(14,3), as the
+/// server's `recipe.MaxQuantity` and the web's `parseRecipeQuantity`.
+const MAX_QUANTITY: f64 = 99_999_999_999.999;
+
 const SAVE_FAILED: &str = "erp.products.recipe.errors.saveFailed";
 
 // The server's reasons for refusing a recipe, matched to the strings shown
@@ -56,8 +60,8 @@ pub(crate) fn flag_on(features: &BTreeMap<String, FeatureResolution>) -> bool {
     features.get(FLAG).is_some_and(|f| f.enabled)
 }
 
-/// A quantity typed by the user: above zero, with at most the three decimals
-/// the stock ledger keeps. Latin or Arabic-Indic digits, and a point, comma or
+/// A quantity typed by the user: above zero and within the stock columns, with
+/// at most the three decimals the stock ledger keeps. Latin or Arabic-Indic digits, and a point, comma or
 /// Arabic decimal mark, as the web's `parseRecipeQuantity`.
 pub(crate) fn parse_quantity(text: &str) -> Option<f64> {
     let mut latin = String::new();
@@ -83,7 +87,7 @@ pub(crate) fn parse_quantity(text: &str) -> Option<f64> {
         return None;
     }
     let value: f64 = latin.parse().ok()?;
-    (value > 0.0).then_some(value)
+    (value.is_finite() && value > 0.0 && value <= MAX_QUANTITY).then_some(value)
 }
 
 /// The locale key explaining why a save failed.
@@ -629,6 +633,9 @@ mod tests {
         ] {
             assert_eq!(parse_quantity(bad), None, "{bad:?}");
         }
+        assert_eq!(parse_quantity("99999999999.999"), Some(99_999_999_999.999));
+        assert_eq!(parse_quantity("100000000000"), None);
+        assert_eq!(parse_quantity(&"9".repeat(400)), None);
     }
 
     #[test]
