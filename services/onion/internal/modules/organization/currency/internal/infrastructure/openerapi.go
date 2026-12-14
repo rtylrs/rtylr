@@ -87,8 +87,14 @@ func (s *OpenERAPI) fetch(ctx context.Context, base string) (map[string]string, 
 	if err := decoder.Decode(&body); err != nil {
 		return nil, transient(fmt.Errorf("rate source sent an unreadable reply for %s: %w", base, err))
 	}
+	// Only "unsupported-code" says this base will never be served. Any other
+	// non-success reply (a quota or account error, or a reply with no result)
+	// is a source problem and fails the run.
+	if body.Result == "error" && body.ErrorType == "unsupported-code" {
+		return nil, fmt.Errorf("%w: %s", domain.ErrBaseRefused, base)
+	}
 	if body.Result != "success" {
-		return nil, fmt.Errorf("%w: %s (%s)", domain.ErrBaseRefused, base, body.ErrorType)
+		return nil, fmt.Errorf("rate source refused %s: result %q, error %q", base, body.Result, body.ErrorType)
 	}
 	// Every rate is stored as quoted against base, so a reply for any other
 	// base is refused rather than stored under the wrong one.
