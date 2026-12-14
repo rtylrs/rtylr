@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import {
+  Coins,
   BarChart3,
   Bell,
   Briefcase,
@@ -35,6 +36,7 @@ import {
   RecruitIcon,
 } from '@voxire/ui';
 import type { ComponentType } from 'react';
+import { FLAG_KEYS, useFeatureFlag, type FlagKey } from '@voxire/config';
 import { routeKeys } from './routeTitles';
 export { routeKeys };
 
@@ -43,6 +45,8 @@ export interface PortalNavItem {
   path: string;
   icon: ComponentType<{ size?: number; className?: string }>;
   section?: 'account' | 'business' | 'apps';
+  /** Shown only while this feature flag is on for the business. */
+  flag?: FlagKey;
 }
 export const rawNavItems: PortalNavItem[] = [
   { key: 'dashboard', path: '/', icon: HomeIcon },
@@ -70,6 +74,13 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'notifications', path: '/settings/notifications', icon: Bell, section: 'account' },
   { key: 'businesses', path: '/settings/businesses', icon: Building2, section: 'account' },
   { key: 'general', path: '/settings/general', icon: Building2, section: 'business' },
+  {
+    key: 'currencies',
+    path: '/settings/currencies',
+    icon: Coins,
+    section: 'business',
+    flag: FLAG_KEYS.APP_POS_REGISTER,
+  },
   { key: 'industry', path: '/settings/industry', icon: Briefcase, section: 'business' },
   { key: 'aiUsage', path: '/settings/ai', icon: Sparkles, section: 'business' },
   { key: 'billing', path: '/settings/billing', icon: CreditCard, section: 'business' },
@@ -89,6 +100,17 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'flowSettings', path: '/settings/flow', icon: FlowIcon, section: 'apps' },
   { key: 'insightsSettings', path: '/settings/insights', icon: InsightsIcon, section: 'apps' },
 ];
+/**
+ * Drops the items whose feature flag is off for the business. A flag this hook
+ * does not read counts as off, so a new flagged item stays hidden until it is
+ * listed here.
+ */
+export function useFlagShownItems<T extends { flag?: FlagKey }>(items: T[]): T[] {
+  const posRegister = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  const on: Partial<Record<FlagKey, boolean>> = { [FLAG_KEYS.APP_POS_REGISTER]: posRegister };
+  return items.filter((item) => !item.flag || on[item.flag] === true);
+}
+
 export const addonSettingsItems = [
   {
     key: 'customDomain',

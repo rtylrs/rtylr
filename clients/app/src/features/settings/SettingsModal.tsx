@@ -17,7 +17,7 @@ import { useUserStore } from '../../shared/stores/userStore';
 import { useAddons, isAddonEnabled } from '../../shared/hooks/queries/useAddons';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
 import SettingsNavigation from '../../shell/SettingsNavigation';
-import { addonSettingsItems, settingsNavItems } from '../../shell/navigation';
+import { addonSettingsItems, settingsNavItems, useFlagShownItems } from '../../shell/navigation';
 import { createSettingsRoutes } from './settingsRoutes';
 import { useSettingsModalStore } from './settingsModalStore';
 import './settingsModal.css';
@@ -32,8 +32,9 @@ function SettingsModalLayout() {
   const user = useUserStore((state) => state.user);
   const { data: addons = [] } = useAddons();
   const [query, setQuery] = useState('');
+  const shownSettings = useFlagShownItems(settingsNavItems);
   const items = [
-    ...settingsNavItems,
+    ...shownSettings,
     ...addonSettingsItems.filter((item) => isAddonEnabled(addons, item.addonId)),
   ].filter((item) => canAccessPortalPath(user, item.path));
 
