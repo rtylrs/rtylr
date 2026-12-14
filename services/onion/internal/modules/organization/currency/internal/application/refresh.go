@@ -39,84 +39,103 @@ func NewRefresher(service *Service, store RefreshStore, source RateSource) *Refr
 // RefreshResult counts what one run did.
 type RefreshResult struct {
 	Businesses int
-	Updated    int
-	Failures   int
+	// Stored counts rates fetched and stored; Updated counts those whose value
+	// changed.
+	Stored  int
+	Updated int
+	// Skipped counts currencies the source published no usable rate for, and
+	// SkippedBases the businesses whose base it refuses outright. Neither fails
+	// the run: they are data, not outages, and are logged once per pair or base.
+	Skipped      int
+	SkippedBases int
+	// Failures counts what should work and did not: a base the source could
+	// not serve this run, or a business that could not be read or written.
+	Failures int
 }
 
 // Run refreshes every business that accepts a currency besides its base. Each
-// base currency is fetched once per run. A failure for one business or one
-// base is logged and the run goes on; the run reports an error at the end when
-// anything failed, so the job shows as failed.
+// base currency is fetched once per run. A failure is logged and the run goes
+// on; the run reports an error at the end when anything failed, so the job
+// shows as failed.
 func (r *Refresher) Run(ctx context.Context) error {
 	result, err := r.refresh(ctx)
-	logger.Ctx(ctx).Info("Exchange rate refresh finished",
-		logger.Int("businesses", result.Businesses),
-		logger.Int("updated", result.Updated),
-		logger.Int("failures", result.Failures))
 	if err != nil {
 		return err
 	}
+	fields := []logger.Field{
+		logger.Int("businesses", result.Businesses),
+		logger.Int("stored", result.Stored),
+		logger.Int("updated", result.Updated),
+		logger.Int("skipped", result.Skipped),
+		logger.Int("skipped_bases", result.SkippedBases),
+		logger.Int("failures", result.Failures),
+	}
 	if result.Failures > 0 {
+		logger.Ctx(ctx).Warn("Exchange rate refresh finished with failures", fields...)
 		return fmt.Errorf("exchange rate refresh: %d failures", result.Failures)
 	}
+	logger.Ctx(ctx).Info("Exchange rate refresh finished", fields...)
 	return nil
 }
 
+// run holds what one refresh has learned so far, so each base is fetched once
+// and each problem is logged once.
+type run struct {
+	published map[string]map[string]string
+	refused   map[string]bool
+	failed    map[string]bool
+	missing   map[string]bool
+	result    RefreshResult
+}
+
 func (r *Refresher) refresh(ctx context.Context) (RefreshResult, error) {
-	var result RefreshResult
-	published := map[string]map[string]string{}
-	unavailable := map[string]bool{}
+	state := &run{
+		published: map[string]map[string]string{},
+		refused:   map[string]bool{},
+		failed:    map[string]bool{},
+		missing:   map[string]bool{},
+	}
 	var after int64
 	for {
 		ids, err := r.store.BusinessesAcceptingCurrencies(ctx, after, refreshPage)
 		if err != nil {
-			return result, fmt.Errorf("list businesses: %w", err)
+			return state.result, fmt.Errorf("list businesses: %w", err)
 		}
 		for _, businessID := range ids {
 			if err := ctx.Err(); err != nil {
-				return result, err
+				return state.result, err
 			}
-			result.Businesses++
-			updated, failures := r.refreshBusiness(ctx, businessID, published, unavailable)
-			result.Updated += updated
-			result.Failures += failures
+			state.result.Businesses++
+			r.refreshBusiness(ctx, businessID, state)
 		}
 		if len(ids) < refreshPage {
-			return result, nil
+			return state.result, nil
 		}
 		after = ids[len(ids)-1]
 	}
 }
 
-func (r *Refresher) refreshBusiness(ctx context.Context, businessID int64, published map[string]map[string]string, unavailable map[string]bool) (updated, failures int) {
+func (r *Refresher) refreshBusiness(ctx context.Context, businessID int64, state *run) {
 	accepted, err := r.service.List(ctx, businessID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Exchange rate refresh could not read a business's currencies", logger.Any("business_id", businessID), logger.Error(err))
-		return 0, 1
+		state.result.Failures++
+		return
 	}
 	base := accepted[0].Code
-	rates, ok := published[base]
+	rates, ok := r.ratesFor(ctx, base, state)
 	if !ok {
-		if unavailable[base] {
-			return 0, 1
-		}
-		rates, err = r.source.Latest(ctx, base)
-		if err != nil {
-			unavailable[base] = true
-			logger.Ctx(ctx).Error("Exchange rate source failed", logger.String("base", base), logger.Error(err))
-			return 0, 1
-		}
-		published[base] = rates
+		return
 	}
 	for _, c := range accepted[1:] {
 		raw, ok := rates[c.Code]
-		if !ok {
-			logger.Ctx(ctx).Warn("Exchange rate source has no rate", logger.String("base", base), logger.String("code", c.Code))
-			continue
-		}
 		rate, err := domain.RoundRate(raw)
-		if err != nil {
-			logger.Ctx(ctx).Warn("Exchange rate source sent an unusable rate", logger.String("base", base), logger.String("code", c.Code), logger.String("rate", raw))
+		if !ok || err != nil {
+			state.result.Skipped++
+			if key := base + "/" + c.Code; !state.missing[key] {
+				state.missing[key] = true
+				logger.Ctx(ctx).Warn("Exchange rate source has no usable rate", logger.String("base", base), logger.String("code", c.Code), logger.String("rate", raw))
+			}
 			continue
 		}
 		changed, err := r.store.SetAutoRate(ctx, businessID, c.Code, rate)
@@ -125,10 +144,43 @@ func (r *Refresher) refreshBusiness(ctx context.Context, businessID int64, publi
 			// Removed since the list was read; nothing to refresh.
 		case err != nil:
 			logger.Ctx(ctx).Error("Exchange rate refresh could not store a rate", logger.Any("business_id", businessID), logger.String("code", c.Code), logger.Error(err))
-			failures++
-		case changed:
-			updated++
+			state.result.Failures++
+		default:
+			state.result.Stored++
+			if changed {
+				state.result.Updated++
+			}
 		}
 	}
-	return updated, failures
+}
+
+// ratesFor returns the rates published against base, fetching them on first
+// use. A base the source refuses is skipped quietly after one warning; a base
+// it could not serve this run is one failure, however many businesses use it.
+func (r *Refresher) ratesFor(ctx context.Context, base string, state *run) (map[string]string, bool) {
+	if rates, ok := state.published[base]; ok {
+		return rates, true
+	}
+	if state.refused[base] {
+		state.result.SkippedBases++
+		return nil, false
+	}
+	if state.failed[base] {
+		return nil, false
+	}
+	rates, err := r.source.Latest(ctx, base)
+	switch {
+	case errors.Is(err, domain.ErrBaseRefused):
+		state.refused[base] = true
+		state.result.SkippedBases++
+		logger.Ctx(ctx).Warn("Exchange rate source does not publish this base currency", logger.String("base", base), logger.Error(err))
+		return nil, false
+	case err != nil:
+		state.failed[base] = true
+		state.result.Failures++
+		logger.Ctx(ctx).Error("Exchange rate source failed", logger.String("base", base), logger.Error(err))
+		return nil, false
+	}
+	state.published[base] = rates
+	return rates, true
 }
