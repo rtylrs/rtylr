@@ -745,6 +745,9 @@
     "recording": "Enregistrement…",
     "recentMovements": "Mouvements récents",
     "noMovements": "Aucun mouvement pour l’instant",
+    "currency": "Devise",
+    "rate": "Taux : 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "Pas encore de taux. L’opération est enregistrée et un responsable vérifiera le taux.",
     "types": {
       "float": "Fonds de caisse",
       "drop": "Prélèvement",
@@ -764,7 +767,8 @@
       "notSignedIn": "Choisissez un terminal et connectez-vous avant d’enregistrer des mouvements d’espèces.",
       "invalidAmount": "Saisissez un montant valide supérieur à zéro.",
       "reasonRequired": "Saisissez un motif pour ce mouvement d’espèces.",
-      "recordFailed": "Impossible d’enregistrer le mouvement d’espèces."
+      "recordFailed": "Impossible d’enregistrer le mouvement d’espèces.",
+      "tooManyDecimals": "Cette devise n’accepte pas autant de décimales."
     }
   },
   "offlineQueue": {
