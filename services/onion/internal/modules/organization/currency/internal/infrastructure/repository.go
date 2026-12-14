@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/infrastructure/persistence/sqlc"
@@ -14,10 +15,11 @@ import (
 type Repository struct {
 	db      *sql.DB
 	queries *sqlc.Queries
+	now     func() time.Time
 }
 
 func NewRepository(db *sql.DB) *Repository {
-	return &Repository{db: db, queries: sqlc.New(db)}
+	return &Repository{db: db, queries: sqlc.New(db), now: func() time.Time { return time.Now().UTC().Truncate(time.Second) }}
 }
 
 // List returns the currencies the business accepts besides its base, in the
@@ -69,17 +71,27 @@ func (r *Repository) Accept(ctx context.Context, businessID, userID int64, curre
 	return domain.AcceptedCurrency{Code: row.Code, MinorUnits: int(row.MinorUnits)}, nil
 }
 
-// Remove stops the business accepting a currency. The row stays, marked
+// Remove stops the business accepting a currency and forgets its rates, in one
+// transaction, so adding it back later never revives an old override. A
+// cleared override is logged. The row stays, marked
 // removed.
-func (r *Repository) Remove(ctx context.Context, businessID int64, code string) error {
-	affected, err := r.queries.RemoveAcceptedCurrency(ctx, sqlc.RemoveAcceptedCurrencyParams{BusinessID: businessID, Code: code})
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return domain.ErrNotAccepted
-	}
-	return nil
+func (r *Repository) Remove(ctx context.Context, businessID, userID int64, code string) error {
+	return r.lockedWrite(ctx, businessID, code, func(q *sqlc.Queries, before domain.ExchangeRate, at time.Time) error {
+		affected, err := q.RemoveAcceptedCurrency(ctx, sqlc.RemoveAcceptedCurrencyParams{BusinessID: businessID, Code: code})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return domain.ErrNotAccepted
+		}
+		if before.ManualRate != "" {
+			by := sql.NullInt64{Int64: userID, Valid: userID > 0}
+			if err := logChange(ctx, q, businessID, code, before.ManualRate, "", sqlc.BusinessExchangeRateChangesSourceManualCleared, by, at); err != nil {
+				return err
+			}
+		}
+		return q.ResetExchangeRate(ctx, sqlc.ResetExchangeRateParams{BusinessID: businessID, Code: code})
+	})
 }
 
 // IsNotFound reports a lookup that found no row.

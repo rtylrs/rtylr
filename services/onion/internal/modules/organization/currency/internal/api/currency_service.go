@@ -74,11 +74,11 @@ func (a *CurrencyAPI) RemoveCurrency(ctx context.Context, req *hubcurrencyv1.Rem
 	if err := req.Validate(); err != nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, err.Error())
 	}
-	_, businessID, err := callerBusiness(ctx, ManagePermission)
+	userID, businessID, err := callerBusiness(ctx, ManagePermission)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.service.Remove(ctx, businessID, req.GetCode()); err != nil {
+	if err := a.service.Remove(ctx, businessID, userID, req.GetCode()); err != nil {
 		switch {
 		case errors.Is(err, domain.ErrBaseCurrency):
 			return nil, onekiterrors.New(http.StatusBadRequest, "The base currency cannot be removed")

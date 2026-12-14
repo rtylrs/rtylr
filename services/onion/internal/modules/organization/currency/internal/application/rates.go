@@ -44,7 +44,7 @@ func (s *Service) SetRate(ctx context.Context, businessID, userID int64, code, r
 	if err != nil {
 		return domain.ExchangeRate{}, err
 	}
-	out, err := s.store.SetManualRate(ctx, businessID, userID, accepted.Code, canonical, s.now())
+	out, err := s.store.SetManualRate(ctx, businessID, userID, accepted.Code, canonical)
 	out.MinorUnits = accepted.MinorUnits
 	return out, err
 }
@@ -56,7 +56,7 @@ func (s *Service) ClearRate(ctx context.Context, businessID, userID int64, code 
 	if err != nil {
 		return domain.ExchangeRate{}, err
 	}
-	out, err := s.store.ClearManualRate(ctx, businessID, userID, accepted.Code, s.now())
+	out, err := s.store.ClearManualRate(ctx, businessID, userID, accepted.Code)
 	out.MinorUnits = accepted.MinorUnits
 	return out, err
 }
