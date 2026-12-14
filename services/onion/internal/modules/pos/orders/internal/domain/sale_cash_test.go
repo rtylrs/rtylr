@@ -214,3 +214,52 @@ func TestSaleCashValuesTheOrderAtTheTillsRate(t *testing.T) {
 		t.Fatalf("a bad order rate: err = %v", err)
 	}
 }
+
+// The rate that values the order's own currency decides whether the cash
+// covers the sale, so it is kept and flagged as a line's rate is: a till that
+// sends a lira rate ten times the server's is marked for a manager.
+func TestSaleCashKeepsAndFlagsTheOrderRate(t *testing.T) {
+	tendered := []SaleCashInput{{Currency: "USD", Amount: 1}}
+	cash, err := DecideSaleCash("LBP", "900000", tendered, nil, lebanonQuotes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cash.OrderRate != "900000" || cash.OrderServerRate != "89500" || cash.OrderRateFlag != currency.RateFlagGap {
+		t.Fatalf("order rate %s, server %s, flag %q; want 900000, 89500, gap", cash.OrderRate, cash.OrderServerRate, cash.OrderRateFlag)
+	}
+
+	near, err := DecideSaleCash("LBP", "90000", tendered, nil, lebanonQuotes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if near.OrderRateFlag != "" || near.OrderServerRate != "89500" {
+		t.Fatalf("a rate 0.56%% off: flag %q, server %s", near.OrderRateFlag, near.OrderServerRate)
+	}
+
+	// Without an order rate, a line in the order's currency values it, and
+	// its flag is the order rate's flag.
+	onLine, err := DecideSaleCash("LBP", "", []SaleCashInput{{Currency: "LBP", Amount: 900000, ExchangeRate: "99000"}}, nil, lebanonQuotes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if onLine.OrderRate != "99000" || onLine.OrderRateFlag != currency.RateFlagGap || onLine.OrderServerRate != "89500" {
+		t.Fatalf("order rate from the line: %+v", onLine)
+	}
+}
+
+// A till has one rate per currency: an order rate that disagrees with the
+// rate of a line in the order's own currency is refused, and one that agrees
+// in value is taken.
+func TestSaleCashRefusesAnOrderRateThatDisagreesWithItsLine(t *testing.T) {
+	lines := []SaleCashInput{{Currency: "LBP", Amount: 900000, ExchangeRate: "90000"}}
+	if _, err := DecideSaleCash("LBP", "89500", lines, nil, lebanonQuotes); !errors.Is(err, ErrSaleCashInvalid) {
+		t.Fatalf("a different order rate: err = %v", err)
+	}
+	cash, err := DecideSaleCash("LBP", "90000.00", lines, nil, lebanonQuotes)
+	if err != nil {
+		t.Fatalf("the same rate written differently: %v", err)
+	}
+	if cash.OrderRate != "90000" {
+		t.Fatalf("order rate %s", cash.OrderRate)
+	}
+}
