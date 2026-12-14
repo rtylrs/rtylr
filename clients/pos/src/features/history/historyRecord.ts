@@ -7,6 +7,11 @@ import type { HistoryLine, StaffMember } from './historyApi';
  */
 export const RECORD_FIELDS = [
   'type',
+  'swap_out',
+  'swap_in',
+  'expected',
+  'counted',
+  'difference',
   'amount',
   'base_amount',
   'payment_method',
@@ -53,14 +58,30 @@ export interface RecordRow {
   after: string | null;
 }
 
+/** A swap leg, as "100.00 USD": a swap's line stores the two legs as `out` and `in`. */
+function swapLeg(state: Record<string, unknown>, side: 'out' | 'in'): string | null {
+  const leg = state[side];
+  if (typeof leg !== 'object' || leg === null) return null;
+  const amount = (leg as Record<string, unknown>).amount;
+  const currency = (leg as Record<string, unknown>).currency;
+  if (typeof amount !== 'string' || amount === '') return null;
+  return typeof currency === 'string' ? `${amount} ${currency}` : amount;
+}
+
+const COUNT_FIELDS: ReadonlySet<RecordField> = new Set(['expected', 'counted', 'difference']);
+
 function text(state: Record<string, unknown> | null, field: RecordField): string | null {
   if (!state) return null;
+  if (field === 'swap_out') return swapLeg(state, 'out');
+  if (field === 'swap_in') return swapLeg(state, 'in');
   const value = state[field];
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
     return null;
   const shown = String(value);
   if (field === 'gap_percent') return `${shown}%`;
+  if (COUNT_FIELDS.has(field) && typeof state.currency === 'string')
+    return `${shown} ${state.currency}`;
   if (field === 'amount' && typeof state.currency === 'string') return `${shown} ${state.currency}`;
   if (field === 'base_amount' && typeof state.base_currency === 'string')
     return `${shown} ${state.base_currency}`;
@@ -95,6 +116,10 @@ export interface LineSummary {
   currency: string | null;
   /** Money into the drawer, out of it, or neither. */
   direction: 'in' | 'out' | null;
+  /** A currency swap's two legs, as "100.00 USD". */
+  swap: { out: string; in: string } | null;
+  /** A close count in its currency: what was expected and what was counted, if anything. */
+  closeCount: { expected: string; counted: string | null } | null;
   badges: LineBadge[];
 }
 
@@ -109,7 +134,8 @@ function word(state: Record<string, unknown>, key: string): string | null {
 export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
   const state = line.after ?? line.before ?? {};
   const type = word(state, 'type');
-  const rawAmount = state.amount;
+  const closing = line.action === 'session.close.counted';
+  const rawAmount = closing ? state.difference : state.amount;
   const parsed =
     typeof rawAmount === 'number'
       ? rawAmount
@@ -119,7 +145,21 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   const amount = Number.isFinite(parsed) ? parsed : null;
   const currency = word(state, 'currency');
   const baseCurrency = word(state, 'base_currency');
-  const direction = type === 'cash_in' ? 'in' : type && OUT_TYPES.has(type) ? 'out' : null;
+  const swapOut = swapLeg(state, 'out');
+  const swapIn = swapLeg(state, 'in');
+  const expected = word(state, 'expected');
+  // A close count's amount is how far the count is from what was expected.
+  const direction = closing
+    ? amount !== null && amount < 0
+      ? 'out'
+      : amount !== null && amount > 0
+        ? 'in'
+        : null
+    : type === 'cash_in'
+      ? 'in'
+      : type && OUT_TYPES.has(type)
+        ? 'out'
+        : null;
 
   const badges: LineBadge[] = [];
   if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
@@ -136,6 +176,8 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     amount,
     currency,
     direction,
+    swap: swapOut !== null && swapIn !== null ? { out: swapOut, in: swapIn } : null,
+    closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
     badges,
   };
 }
