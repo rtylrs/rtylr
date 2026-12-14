@@ -408,7 +408,9 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
               size="sm"
               className={TOUCH}
               onClick={() => {
-                setDraft(rate.source === 'manual' && rate.rate ? rate.rate : '');
+                setDraft(
+                  rate.source === 'manual' && rate.rate ? formatRate(rate.rate, locale) : ''
+                );
                 setEditing(true);
               }}
             >
