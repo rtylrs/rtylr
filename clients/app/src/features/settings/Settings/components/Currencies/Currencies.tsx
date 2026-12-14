@@ -310,6 +310,7 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
   const invalid = draft.trim() !== '' && normalized === null;
   const when = formatWhen(rate.rateAt, locale);
   const inputId = `rate-${rate.code}`;
+  const historyId = `rate-history-${rate.code}`;
 
   return (
     <li className="space-y-3 py-4">
@@ -413,6 +414,7 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
                 );
                 setEditing(true);
               }}
+              aria-label={t('settings.currencies.overrideFor', { code: rate.code })}
             >
               {t('settings.currencies.override')}
             </Button>
@@ -433,6 +435,12 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
             size="sm"
             className={TOUCH}
             aria-expanded={showHistory}
+            aria-controls={historyId}
+            aria-label={
+              showHistory
+                ? t('settings.currencies.hideHistoryFor', { code: rate.code })
+                : t('settings.currencies.historyFor', { code: rate.code })
+            }
             onClick={() => setShowHistory((open) => !open)}
           >
             <History aria-hidden />
@@ -441,7 +449,9 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
         </div>
       )}
 
-      {showHistory ? <RateHistory code={rate.code} locale={locale} /> : null}
+      <div id={historyId}>
+        {showHistory ? <RateHistory code={rate.code} locale={locale} /> : null}
+      </div>
     </li>
   );
 };
