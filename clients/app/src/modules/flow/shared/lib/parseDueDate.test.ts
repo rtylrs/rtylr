@@ -37,6 +37,12 @@ describe('parseDueDateInput (T-348)', () => {
     expect(parse('14/12')).toBe('2026-12-14');
   });
 
+  it('keeps a passed yearless date in this year when past dates are allowed', () => {
+    const today = new Date(2026, 11, 14, 12, 0, 0);
+    expect(parseDueDateInput('10/12', today, 'en', {}, { allowPast: true })).toBe('2026-12-10');
+    expect(parseDueDateInput('20 Dec', today, 'en', {}, { allowPast: true })).toBe('2026-12-20');
+  });
+
   it('reads month names in the UI language and Arabic digits', () => {
     expect(parse('20 déc.', 'fr')).toBe('2026-12-20');
     expect(parse('3 janvier', 'fr')).toBe('2027-01-03');
