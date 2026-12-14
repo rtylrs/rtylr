@@ -477,7 +477,10 @@ func initializeModules(ctx context.Context) *apiModules {
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
 	posAuditModule := audit.NewModule(ctx, dbclient.Pool())
-	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
+	// Register entries take their accepted currencies, decimals and rates
+	// from Organization's currency module.
+	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
+	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
 		WithOperator(registerGate).
 		WithReceiptLinks(fileLinks).
 		WithHistory(posAuditModule.History())
@@ -613,7 +616,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		BookingWaitlist:       bookingWaitlistModule,
 		Brands:                brandsModule,
 		Business:              businessModule,
-		Currencies:            orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency),
+		Currencies:            currenciesModule,
 		Campaigns:             campaignsModule,
 		Careers:               careers.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks).WithApplicationNotifier(careersadapters.NewApplicationNotifier(notificationsModule)),
 		Categories:            categoriesModule,
