@@ -124,7 +124,9 @@ describe("Calendar", () => {
   // Expected labels are literal, not recomputed through Intl, so a regression in the
   // length rule cannot agree with itself.
   // A narrow header keeps its visible letter in an aria-hidden span and the full
-  // name in a visually hidden one, so the two are read separately here.
+  // name in a visually hidden one, so the two are read separately here. The
+  // spoken text is whatever is not aria-hidden, which is what a screen reader
+  // reads, so it does not depend on how the name is hidden visually.
   const weekdayHeaders = (): string[] =>
     screen
       .getAllByTestId("calendar-weekday")
@@ -133,9 +135,18 @@ describe("Calendar", () => {
           (el.querySelector('[aria-hidden="true"]') ?? el).textContent ?? "",
       );
   const spokenWeekdays = (): string[] =>
-    screen
-      .getAllByTestId("calendar-weekday")
-      .map((el) => (el.querySelector(".sr-only") ?? el).textContent ?? "");
+    screen.getAllByTestId("calendar-weekday").map((el) =>
+      Array.from(el.childNodes)
+        .filter(
+          (node) =>
+            !(
+              node instanceof Element &&
+              node.getAttribute("aria-hidden") === "true"
+            ),
+        )
+        .map((node) => node.textContent ?? "")
+        .join(""),
+    );
 
   it("falls back to narrow weekday headers when the short names are full words, as in Arabic", () => {
     render(<Calendar value="2026-08-16" onChange={vi.fn()} locale="ar" />);
@@ -170,9 +181,7 @@ describe("Calendar", () => {
     ]);
     en.unmount();
 
-    const fr = render(
-      <Calendar value="2026-08-16" onChange={vi.fn()} locale="fr" />,
-    );
+    render(<Calendar value="2026-08-16" onChange={vi.fn()} locale="fr" />);
     expect(weekdayHeaders()).toEqual([
       "lun.",
       "mar.",
@@ -183,7 +192,10 @@ describe("Calendar", () => {
       "dim.",
     ]);
     // Short headers are read as they are shown, with no hidden duplicate.
-    expect(fr.container.querySelector(".sr-only")).toBeNull();
+    for (const header of screen.getAllByTestId("calendar-weekday")) {
+      expect(header.querySelector('[aria-hidden="true"]')).toBeNull();
+    }
+    expect(spokenWeekdays()).toEqual(weekdayHeaders());
   });
 });
 
