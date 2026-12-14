@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 
+	"github.com/voxire/onion/internal/modules/erp/internal/recipe"
 	"github.com/voxire/onion/internal/modules/erp/internal/stock"
 	"github.com/voxire/onion/internal/modules/erp/inventory/internal/pos_stock/domain"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -51,6 +51,20 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		}
 	}
 
+	if !input.Return {
+		recorded, recErr := saleRecordedTx(ctx, tx, input)
+		if recErr != nil {
+			err = recErr
+			return err
+		}
+		if recorded {
+			if err = tx.Commit(); err != nil {
+				return fmt.Errorf("commit recorded order inventory: %w", err)
+			}
+			return nil
+		}
+	}
+
 	var locationID int64
 	switch input.LocationKind {
 	case "pos_branch":
@@ -72,15 +86,15 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		return fmt.Errorf("resolve inventory location: %w", err)
 	}
 
-	quantities := make(map[int64]float64, len(input.Items))
-	for _, item := range input.Items {
-		quantities[item.ProductID] += item.Quantity
+	items, err := recipeItems(ctx, tx, input)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to expand recipes for order fact",
+			logger.Any("business_id", input.BusinessID),
+			logger.Any("source_type", input.SourceType),
+			logger.Any("source_id", input.SourceID),
+			logger.Error(err))
+		return err
 	}
-	items := make([]domain.OrderInventoryItem, 0, len(quantities))
-	for productID, quantity := range quantities {
-		items = append(items, domain.OrderInventoryItem{ProductID: productID, Quantity: quantity})
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].ProductID < items[j].ProductID })
 	for _, item := range items {
 		var trackInv sql.NullBool
 		if err = tx.QueryRowContext(ctx, `
@@ -146,6 +160,54 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		return fmt.Errorf("commit recorded order inventory: %w", err)
 	}
 	return nil
+}
+
+// saleRecordedTx reports whether this order's sale is already in the ledger.
+// Every sale row of one fact is written in one transaction, so any row means
+// the whole fact was applied. A redelivery then takes nothing more out, even
+// if a recipe changed since and would now expand to other ingredients.
+func saleRecordedTx(ctx context.Context, tx *sql.Tx, input domain.RecordedOrderInventory) (bool, error) {
+	var found int
+	err := tx.QueryRowContext(ctx, `
+		SELECT 1
+		FROM stock_ledger
+		WHERE owner_id = ? AND business_id = ?
+		  AND reference_type = ? AND reference_id = ?
+		  AND entry_type = 'sale'
+		LIMIT 1`, input.BusinessID, input.BusinessID, input.SourceType, input.SourceID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check recorded sale: %w", err)
+	}
+	return true, nil
+}
+
+// recipeItems adds up the order's quantities per product and replaces each
+// product that has a recipe with its ingredients, in exact thousandths. The
+// recipe is read inside the order's transaction, so the version in force when
+// the fact is applied is the one used; a refund later reverses the recorded
+// sale rows, not a fresh expansion.
+func recipeItems(ctx context.Context, tx *sql.Tx, input domain.RecordedOrderInventory) ([]domain.OrderInventoryItem, error) {
+	ordered := make([]recipe.Item, 0, len(input.Items))
+	for _, item := range input.Items {
+		if math.IsNaN(item.Quantity) || math.Abs(item.Quantity) > recipe.MaxQuantity.Float64() {
+			return nil, fmt.Errorf("order quantity %v for product %d: %w", item.Quantity, item.ProductID, recipe.ErrQuantityTooLarge)
+		}
+		// The stock columns keep three decimals, so a weighed line is rounded
+		// here exactly as the column would round it.
+		ordered = append(ordered, recipe.Item{ProductID: item.ProductID, Quantity: recipe.QuantityOfFloat64(item.Quantity)})
+	}
+	expanded, err := recipe.Expand(ctx, tx, input.BusinessID, ordered)
+	if err != nil {
+		return nil, fmt.Errorf("expand recipes: %w", err)
+	}
+	items := make([]domain.OrderInventoryItem, 0, len(expanded))
+	for _, item := range expanded {
+		items = append(items, domain.OrderInventoryItem{ProductID: item.ProductID, Quantity: item.Quantity.Float64()})
+	}
+	return items, nil
 }
 
 // reverseRecordedPOSSaleTx credits the exact stock_locations and quantities
