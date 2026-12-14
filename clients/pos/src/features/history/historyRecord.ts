@@ -21,6 +21,19 @@ export const RECORD_FIELDS = [
 
 export type RecordField = (typeof RECORD_FIELDS)[number];
 
+/** Fields that store a code rather than words, with the codes the server writes. */
+const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
+  type: ['drop', 'cash_in', 'cash_out'],
+  payment_method: ['cash', 'card', 'online', 'split'],
+  review_status: ['none', 'pending'],
+  rate_flag: ['gap', 'no_server_rate'],
+};
+
+/** The i18n key that names a stored code, or null when the value is shown as it is. */
+export function valueKey(field: RecordField, value: string): string | null {
+  return CODED_VALUES[field]?.includes(value) ? `history.values.${field}.${value}` : null;
+}
+
 export interface RecordRow {
   field: RecordField;
   /** The value before the change, or null for a new record. */
