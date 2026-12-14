@@ -43,6 +43,9 @@ let serverFlagSource: ServerFlagSource | null = null;
 // Each read takes the next number and keeps its result only if no newer read
 // has started, so a slow earlier read never replaces a later one.
 let serverFlagsGeneration = 0;
+// The fetch a caller passed to the last read, so a read started by
+// refreshServerFlags goes the same way. Unset, each read uses the global fetch.
+let lastPublicFetch: typeof fetch | undefined;
 
 function notifyServerFlagListeners(): void {
   serverFlagListeners.forEach((cb) => {
@@ -68,9 +71,7 @@ export function refreshServerFlags(): void {
   if (serverFlagsPromise === null) return;
   serverFlagsPromise = null;
   serverFlagsGeneration++;
-  if (typeof window !== 'undefined' && !isTestRuntime()) {
-    void hydrateServerFlags();
-  }
+  void hydrateServerFlags(lastPublicFetch);
 }
 
 /** Registers how flags are read for the signed-in user. */
@@ -110,6 +111,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
   if (serverFlagsPromise) return serverFlagsPromise;
   const fetchImpl = customFetch ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
   if (!fetchImpl) return Promise.resolve();
+  lastPublicFetch = customFetch;
 
   const base = resolveApiBase();
   const source = serverFlagSource;
@@ -137,6 +139,7 @@ export function resetServerFlagsForTest(): void {
   serverFlagsPromise = null;
   serverFlagSource = null;
   serverFlagsGeneration = 0;
+  lastPublicFetch = undefined;
 }
 
 function readServerFlag(flag: FlagKey): boolean | null {
