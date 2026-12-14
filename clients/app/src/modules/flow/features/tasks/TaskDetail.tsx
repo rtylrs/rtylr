@@ -179,7 +179,9 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const setTaskLabelsMut = useSetTaskLabels();
 
   const { data: taskActivityData = [] } = useTaskActivity(id ?? '');
-  const { data: taskAttachmentData } = useTaskAttachments(id);
+  const { data: taskAttachmentData } = useTaskAttachments(
+    id !== undefined ? String(id) : undefined
+  );
   const addAttachmentMut = useAddAttachment();
   const removeAttachmentMut = useRemoveAttachment();
 
@@ -688,9 +690,15 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 canRemove={(attachment) =>
                   canRemove || String(attachment.uploadedBy) === currentUserId
                 }
-                onAdd={(name, size, mime, url) =>
-                  addAttachmentMut.mutate({ taskId: task.id, name, size, mime, url })
-                }
+                onAdd={async (name, size, mime, url) => {
+                  await addAttachmentMut.mutateAsync({
+                    taskId: String(task.id),
+                    name,
+                    size,
+                    mime,
+                    url,
+                  });
+                }}
                 onRemove={(attachmentId) =>
                   removeAttachmentMut.mutate({ taskId: task.id, attachmentId })
                 }

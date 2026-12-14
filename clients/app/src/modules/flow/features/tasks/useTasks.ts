@@ -207,8 +207,9 @@ export function useAddAttachment() {
       url?: string;
     }) => unwrap(flowApi.addAttachment(taskId, { name, size, mime, url })),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['task', variables.taskId] });
-      qc.invalidateQueries({ queryKey: ['task-attachments', variables.taskId] });
+      const taskKey = String(variables.taskId);
+      qc.invalidateQueries({ queryKey: ['task', taskKey] });
+      qc.invalidateQueries({ queryKey: ['task-attachments', taskKey] });
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['my-tasks'] });
       qc.invalidateQueries({ queryKey: ['projects'] });
@@ -224,8 +225,9 @@ export function useRemoveAttachment() {
     mutationFn: ({ taskId, attachmentId }: { taskId: string; attachmentId: string }) =>
       unwrap(flowApi.removeAttachment(taskId, attachmentId)),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['task', variables.taskId] });
-      qc.invalidateQueries({ queryKey: ['task-attachments', variables.taskId] });
+      const taskKey = String(variables.taskId);
+      qc.invalidateQueries({ queryKey: ['task', taskKey] });
+      qc.invalidateQueries({ queryKey: ['task-attachments', taskKey] });
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['my-tasks'] });
       qc.invalidateQueries({ queryKey: ['projects'] });

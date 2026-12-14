@@ -1164,9 +1164,9 @@ export const flowApi = {
   ) =>
     flowResult<{ attachment_id: number; message: string }>(() =>
       taskV2.createAttachment({
-        taskId,
+        taskId: String(taskId),
         name: data.name,
-        size: String(data.size),
+        size: String(Math.max(1, Math.round(data.size))),
         url: data.url ?? `attachment://${taskId}/${encodeURIComponent(data.name)}`,
       })
     ),
