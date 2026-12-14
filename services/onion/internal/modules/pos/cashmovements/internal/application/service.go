@@ -72,6 +72,11 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	if input.ClientEntryID != nil {
 		existing, findErr := s.repo.GetByClientEntryID(ctx, input.BusinessID, *input.ClientEntryID)
 		if findErr == nil {
+			// The caller is authorized for the location it sent, so an entry
+			// stored at another location of the business stays hidden.
+			if existing.BranchID != input.BranchID {
+				return domain.CashMovement{}, false, domain.ErrEntryNotFound
+			}
 			return existing, true, nil
 		}
 		if !errors.Is(findErr, sql.ErrNoRows) {
