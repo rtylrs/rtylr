@@ -119,7 +119,8 @@
       "cash": "Espèces",
       "qr": "Paiement QR",
       "giftCard": "Carte cadeau",
-      "other": "Autre"
+      "other": "Autre",
+      "onAccount": "Sur compte"
     },
     "summary": {
       "subtotal": "Sous-total",
@@ -246,6 +247,13 @@
       "copyLink": "Copier le lien",
       "attestedPaid": "Paiement attesté",
       "checkedElsewhere": "J’ai vérifié ce paiement ailleurs"
+    },
+    "onAccount": {
+      "needsCustomer": "Ajoutez un client pour porter cette commande sur son compte.",
+      "owes": "{{amount}} sera porté au compte de {{name}}. Rien n’est payé maintenant.",
+      "thisCustomer": "ce client",
+      "noDrawer": "Aucun mouvement d’espèces, le tiroir reste fermé.",
+      "confirm": "Porter {{amount}} au compte"
     }
   },
   "pos": {
@@ -456,7 +464,8 @@
       "cash": "Espèces",
       "card": "Carte",
       "giftCard": "Carte cadeau",
-      "other": "Autre"
+      "other": "Autre",
+      "onAccount": "Sur compte"
     },
     "printButton": {
       "label": "Imprimer le reçu"
