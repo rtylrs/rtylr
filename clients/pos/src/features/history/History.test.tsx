@@ -201,6 +201,63 @@ describe('HistoryScreen', () => {
     );
   });
 
+  it('names a flagged rate on its line and in its record', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.rate_flagged',
+          reason: 'gap',
+          after: {
+            flag: 'gap',
+            currency: 'LBP',
+            server_exchange_rate: '89500',
+            gap_percent: '10.61',
+          },
+        }),
+      ])
+    );
+    renderScreen();
+
+    const row = await screen.findByRole('button', { name: /Exchange rate flagged for review/ });
+    expect(within(row).getByText('Reason: Far from the server rate')).toBeTruthy();
+    expect(within(row).getByText('Rate flagged')).toBeTruthy();
+    fireEvent.click(row);
+    const detail = screen.getByRole('region', { name: 'Exchange rate flagged for review' });
+    expect(within(detail).getByText('10.61%')).toBeTruthy();
+    expect(within(detail).getByText('89500')).toBeTruthy();
+    expect(within(detail).queryByText('gap')).toBeNull();
+  });
+
+  it('keeps the loaded lines when Show more fails, and asks for the same page again', async () => {
+    fetchHistoryPage.mockResolvedValueOnce(page([line({})], 'location', 'cursor-2'));
+    fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
+    fetchHistoryPage.mockResolvedValue(
+      page([line({ id: '2', employeeName: 'Karim' })], 'location')
+    );
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Paid out/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('Karim')).toBeTruthy();
+    expect(fetchHistoryPage.mock.calls[2][0]).toMatchObject({ cursor: 'cursor-2' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers the people on the lines when the staff list cannot be read', async () => {
+    fetchLocationStaff.mockRejectedValue(new Error('forbidden'));
+    fetchHistoryPage.mockResolvedValue(
+      page([line({}), line({ id: '2', employeeId: '43', employeeName: 'Karim' })], 'location')
+    );
+    renderScreen();
+
+    await screen.findByText('Everyone at this location');
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Karim' })).toBeTruthy());
+    expect(screen.getByRole('option', { name: 'Rania' })).toBeTruthy();
+  });
+
   it('says so when History cannot load, and retries', async () => {
     fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
     fetchHistoryPage.mockResolvedValue(page([]));
