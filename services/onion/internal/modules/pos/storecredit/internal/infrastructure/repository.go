@@ -112,6 +112,22 @@ func (r *Repository) Record(ctx context.Context, businessID int64, c domain.Chan
 }
 
 // Transaction reads one row of the business's store credit.
+// TransactionByClientRef reads the ledger row a client reference recorded,
+// if any.
+func (r *Repository) TransactionByClientRef(ctx context.Context, businessID int64, clientRef string) (domain.Transaction, bool, error) {
+	row, err := r.queries.GetCreditTransactionByClientRef(ctx, sqlc.GetCreditTransactionByClientRefParams{
+		BusinessID: businessID, ClientRef: nullString(clientRef),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Transaction{}, false, nil
+	}
+	if err != nil {
+		return domain.Transaction{}, false, err
+	}
+	t, err := transactionFromRow(row)
+	return t, err == nil, err
+}
+
 func (r *Repository) Transaction(ctx context.Context, businessID, id int64) (domain.Transaction, error) {
 	row, err := r.queries.GetCreditTransaction(ctx, sqlc.GetCreditTransactionParams{BusinessID: businessID, ID: id})
 	if errors.Is(err, sql.ErrNoRows) {
