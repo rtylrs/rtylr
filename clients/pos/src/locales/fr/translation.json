@@ -249,6 +249,17 @@
       "copyLink": "Copier le lien",
       "attestedPaid": "Paiement attesté",
       "checkedElsewhere": "J’ai vérifié ce paiement ailleurs"
+    },
+    "saleCash": {
+      "paidIn": "Payé en",
+      "amountIn": "Montant en {{currency}}",
+      "remove": "Retirer {{currency}}",
+      "dueIn": "Total dans cette devise : {{amount}}",
+      "addCurrency": "Ajouter une autre devise",
+      "changeIn": "Monnaie rendue en",
+      "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
+      "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
+      "stillDue": "Reste à payer : {{amount}}"
     }
   },
   "pos": {
@@ -761,7 +772,8 @@
       "refund": "Remboursement",
       "swap": "Change",
       "swapOut": "Change (sortie)",
-      "swapIn": "Change (entrée)"
+      "swapIn": "Change (entrée)",
+      "change": "Monnaie rendue"
     },
     "recorded": {
       "float": "Fonds de caisse fixé à {{amount}}",
