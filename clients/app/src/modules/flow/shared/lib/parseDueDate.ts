@@ -73,7 +73,8 @@ export function parseDueDateInput(
   raw: string,
   today: Date = new Date(),
   locale?: string,
-  keywords: DueDateKeywords = {}
+  keywords: DueDateKeywords = {},
+  options: { allowPast?: boolean } = {}
 ): string | null {
   const text = toLatinDigits(raw).trim().toLowerCase().replace(/\s+/g, ' ');
   if (!text) return null;
@@ -124,7 +125,9 @@ export function parseDueDateInput(
     return d ? toLocalIso(d) : null;
   }
   const thisYear = build(base.getFullYear(), month, day);
-  if (thisYear && thisYear >= base) return toLocalIso(thisYear);
+  // A picker that accepts past dates (a start date) takes the date as written;
+  // one that refuses them reads a passed day as next year's.
+  if (thisYear && (options.allowPast || thisYear >= base)) return toLocalIso(thisYear);
   const nextYear = build(base.getFullYear() + 1, month, day);
   return nextYear ? toLocalIso(nextYear) : null;
 }
