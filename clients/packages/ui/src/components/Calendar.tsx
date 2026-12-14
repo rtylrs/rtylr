@@ -85,7 +85,14 @@ function buildMonthGrid(
  * Each column is about 36px (280px minus padding, over 7). Arabic short names
  * are full words ("الأربعاء", 8 characters) that run into each other, so past
  * this length the whole row switches to CLDR's narrow form. The switch is per
- * row, not per cell, so headers never mix two styles. */
+ * row, not per cell, so headers never mix two styles.
+ *
+ * Counting code points stands in for measuring rendered width, and the limit
+ * was tuned on Latin glyphs. It holds for the app's locales (en, fr, ar) and
+ * also trips for wider scripts checked by hand: hi ("शुक्र", 5), bn, ta, th,
+ * fa, he. Two known gaps if more locales ship: a script whose 4-code-point
+ * name still overflows would pass the rule, and ur's CLDR narrow form is
+ * Latin M T W T F S S, which is ambiguous. Measure instead if either bites. */
 const MAX_SHORT_WEEKDAY_LENGTH = 4;
 
 interface WeekdayHeader {
