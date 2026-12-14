@@ -4,16 +4,19 @@ import (
 	"errors"
 	"time"
 
-	"github.com/voxire/onion/internal/platform/money"
+	"github.com/voxire/onion/internal/platform/currency"
 )
 
 var (
 	ErrLocationNotFound = errors.New("location not found")
 	ErrTerminalNotFound = errors.New("terminal not found")
 	ErrSessionNotFound  = errors.New("session not found")
-	// ErrCurrencyNotAccepted is returned for an entry in a currency other than
-	// the location's, until the business can accept more than one.
+	// ErrCurrencyNotAccepted is returned for an entry in a currency that is
+	// neither the business's base, one it accepts, nor the location's own.
 	ErrCurrencyNotAccepted = errors.New("currency not accepted at this location")
+	// ErrTooManyDecimals is an amount with more decimals than its currency
+	// takes, such as 1.005 US dollars.
+	ErrTooManyDecimals = errors.New("amount has more decimals than its currency takes")
 	// ErrInvalidEntry wraps every validation failure, so callers answer 400.
 	ErrInvalidEntry = errors.New("invalid register entry")
 	// ErrDuplicateEntry reports that the client entry id was already recorded.
@@ -53,12 +56,22 @@ type CashMovement struct {
 	PosUserID        *int64
 	ClientEntryID    *string
 	Type             string
-	Amount           money.Amount
+	Amount           currency.Amount
 	Currency         string
-	ExchangeRate     string
+	// MinorUnits is how many decimals the currency's amounts carry.
+	MinorUnits int
+	// ExchangeRate is how much of Currency one unit of the base buys. Empty
+	// when no rate was known.
+	ExchangeRate string
+	// ServerExchangeRate is the business's rate in use when the entry
+	// reached the server, kept when the till sent its own.
+	ServerExchangeRate string
+	// RateFlag is RateFlagGap, RateFlagNoServerRate or empty.
+	RateFlag string
 	// BaseAmount is nil when the rate used was never recorded.
-	BaseAmount      *money.Amount
+	BaseAmount      *currency.Amount
 	BaseCurrency    string
+	BaseMinorUnits  int
 	PaymentMethod   string
 	From            Place
 	To              Place
@@ -85,9 +98,12 @@ type CreateCashMovementInput struct {
 	PosUserID     *int64
 	ClientEntryID *string
 	Type          string
-	Amount        money.Amount
+	Amount        currency.Amount
 	// Currency is the location's currency when empty.
-	Currency      string
+	Currency string
+	// TillRate is the rate the till used, from ParseTillRate. Empty means use
+	// the server's rate in use.
+	TillRate      string
 	PaymentMethod string
 	// Source is where cash in comes from: empty or PlaceOutside, or PlaceSafe.
 	// The drawer and the safe themselves come from the session and location.
