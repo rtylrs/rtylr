@@ -118,6 +118,8 @@ describe('HistoryScreen', () => {
     expect(within(detail).getByText('Wrong amount')).toBeTruthy();
     expect(within(detail).getByText('Typed 120')).toBeTruthy();
     expect(within(detail).getByText('12.00 USD')).toBeTruthy();
+    expect(within(detail).getByText('Paid out')).toBeTruthy();
+    expect(within(detail).queryByText('cash_out')).toBeNull();
     expect(
       screen.getByText('Your own actions at this location from the last 24 hours')
     ).toBeTruthy();
