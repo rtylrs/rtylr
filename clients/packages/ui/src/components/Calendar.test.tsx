@@ -126,6 +126,13 @@ describe('Calendar', () => {
       expect(handleChange).toHaveBeenCalledWith('2028-03-09');
     });
 
+    it('keeps focus on the title after a month is chosen', () => {
+      render(<Calendar value="2026-08-16" onChange={vi.fn()} labels={labels} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Choose month: August 2026' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mar' }));
+      expect(screen.getByRole('button', { name: 'Choose month: March 2026' })).toHaveFocus();
+    });
+
     it('disables months wholly outside minDate and maxDate', () => {
       render(
         <Calendar
