@@ -40,7 +40,10 @@ func cleanOnAccount(t *testing.T, db *sql.DB) {
 }
 
 func onAccountRepository(db *sql.DB) *infrastructure.Repository {
-	return configuredOrderRepository(db).WithBaseCurrencyReader(func(context.Context, int64) (string, error) {
+	return configuredOrderRepository(db).WithBaseCurrencyReader(func(_ context.Context, businessID int64) (string, error) {
+		if businessID == onAccountOtherBusinessID {
+			return "LBP", nil
+		}
 		return "EUR", nil
 	})
 }
@@ -193,6 +196,30 @@ func TestProcessPayment_OnAccountFallsBackToTheBaseCurrency(t *testing.T) {
 	}
 	if charge, _ := chargeFact(t, db, onAccountBusinessID, orderID); charge.Currency != "EUR" {
 		t.Errorf("charge currency = %q, want the base EUR", charge.Currency)
+	}
+}
+
+// A location whose currency is NULL has none of its own, so a business whose
+// base is LBP is charged in LBP.
+func TestProcessPayment_OnAccountTakesTheBaseForANullLocationCurrency(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := onAccountRepository(db)
+	ctx := context.Background()
+	cleanOnAccount(t, db)
+	t.Cleanup(func() { cleanOnAccount(t, db) })
+
+	f := plantOnAccountFixture(t, db, onAccountOtherBusinessID, "")
+	if _, err := db.Exec(`UPDATE pos_locations SET currency = NULL WHERE business_id = ? AND id = ?`, onAccountOtherBusinessID, f.locationID); err != nil {
+		t.Fatalf("clear the location currency: %v", err)
+	}
+	orderID := plantTabOrder(t, db, onAccountOtherBusinessID, f, onAccountCustomerID)
+	if err := repo.ProcessPayment(ctx, onAccountOtherBusinessID, orderID, domain.PaymentInput{
+		OrderID: orderID, PaymentMethod: domain.PaymentMethodOnAccount, AmountPaid: 8.88,
+	}); err != nil {
+		t.Fatalf("put on account: %v", err)
+	}
+	if charge, _ := chargeFact(t, db, onAccountOtherBusinessID, orderID); charge.Currency != "LBP" {
+		t.Errorf("charge currency = %q, want the base LBP", charge.Currency)
 	}
 }
 
