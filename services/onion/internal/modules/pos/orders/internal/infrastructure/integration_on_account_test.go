@@ -243,6 +243,35 @@ func TestProcessPayment_OnAccountRefusesACashPart(t *testing.T) {
 	}
 }
 
+// A fully discounted order owes nothing: it is refused before anything is
+// written, so no order is closed with a charge Finance can never invoice.
+func TestProcessPayment_OnAccountRefusesAnOrderOwingNothing(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := onAccountRepository(db)
+	ctx := context.Background()
+	cleanOnAccount(t, db)
+	t.Cleanup(func() { cleanOnAccount(t, db) })
+
+	f := plantOnAccountFixture(t, db, onAccountBusinessID, "USD")
+	orderID := plantTabOrder(t, db, onAccountBusinessID, f, onAccountCustomerID)
+	if _, err := db.Exec(`UPDATE pos_orders SET discount_amount = '9.88', total = '0.00' WHERE business_id = ? AND id = ?`,
+		onAccountBusinessID, orderID); err != nil {
+		t.Fatalf("discount the order fully: %v", err)
+	}
+	err := repo.ProcessPayment(ctx, onAccountBusinessID, orderID, domain.PaymentInput{
+		OrderID: orderID, PaymentMethod: domain.PaymentMethodOnAccount, AmountPaid: 0.01,
+	})
+	if !errors.Is(err, domain.ErrOnAccountNothingOwed) {
+		t.Fatalf("err = %v, want ErrOnAccountNothingOwed", err)
+	}
+	if status, _, _, _ := orderMoney(t, db, onAccountBusinessID, orderID); status != "unpaid" {
+		t.Errorf("payment_status = %s, want unpaid", status)
+	}
+	if _, ok := chargeFact(t, db, onAccountBusinessID, orderID); ok {
+		t.Error("a charge fact was recorded for an order owing nothing")
+	}
+}
+
 // No money came in, so the drawer never pays an order on account back.
 func TestCreateRefund_RefusesAnOrderOnAccount(t *testing.T) {
 	db := testutil.OpenDB(t)
