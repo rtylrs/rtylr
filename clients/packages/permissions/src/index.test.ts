@@ -4,6 +4,7 @@ import {
   canAllEffectiveAccess,
   canAnyEffectiveAccess,
   canEffectiveAccess,
+  canEffectiveAccessBusinessWide,
   canEffectiveAccessInScope,
   hasEffectiveAppAccess,
 } from "./index";
@@ -59,6 +60,24 @@ describe("effective permission checks", () => {
     expect(canEffectiveAccessInScope(scoped, "flow:tasks:read", { scopeType: "flow_project", scopeId: "41" })).toBe(true);
     expect(canEffectiveAccessInScope(scoped, "flow:tasks:read", { scopeType: "flow_project", scopeId: "82" })).toBe(false);
     expect(canEffectiveAccessInScope(scoped, "flow:tasks:write", { scopeType: "flow_project", scopeId: "82" })).toBe(true);
+  });
+
+  it("grants a business-wide check only for an unscoped grant", () => {
+    const broad = access(["flow:tasks:read"]);
+    const scoped = access(["flow:tasks:read"], {
+      "flow:tasks:read": [{ scopeType: "flow_project", scopeId: "41" }],
+    });
+    const noScopeEntry = access(["flow:tasks:read"]);
+    noScopeEntry.apps[0]!.permissionScopes = {};
+    const admin = access([]);
+    admin.isAdmin = true;
+
+    expect(canEffectiveAccessBusinessWide(broad, "flow:tasks:read")).toBe(true);
+    expect(canEffectiveAccessBusinessWide(scoped, "flow:tasks:read")).toBe(false);
+    expect(canEffectiveAccessBusinessWide(noScopeEntry, "flow:tasks:read")).toBe(false);
+    expect(canEffectiveAccessBusinessWide(broad, "flow:tasks:write")).toBe(false);
+    expect(canEffectiveAccessBusinessWide(admin, "flow:tasks:read")).toBe(true);
+    expect(canEffectiveAccessBusinessWide(null, "flow:tasks:read")).toBe(false);
   });
 
   it("treats an empty scope list as business-wide and missing access as deny", () => {
