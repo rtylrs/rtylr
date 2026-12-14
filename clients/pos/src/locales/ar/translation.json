@@ -1248,6 +1248,12 @@
       "reason": "السبب",
       "review_status": "المراجعة"
     },
+    "reasonInline": "السبب: ⁨{{reason}}⁩",
+    "badges": {
+      "rate": "سعر صرف مُعلَّم",
+      "receipt": "صورة الإيصال",
+      "foreign": "بعملة ⁨{{currency}}⁩"
+    },
     "values": {
       "type": {
         "drop": "سحب نقدي",
