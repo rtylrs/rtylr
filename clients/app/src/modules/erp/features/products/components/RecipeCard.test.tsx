@@ -170,6 +170,75 @@ describe('RecipeCard', () => {
     expect(mocks.refetch).not.toHaveBeenCalled();
   });
 
+  it('explains a refusal read from the OneKit error body', async () => {
+    const user = userEvent.setup();
+    mocks.mutate.mockImplementation((_input, options: { onError: (error: unknown) => void }) => {
+      options.onError(
+        Object.assign(new Error('Request failed with status 400'), {
+          statusCode: 400,
+          body: JSON.stringify({ message: 'ingredient not found', status_code: 400 }),
+        })
+      );
+    });
+    render(<RecipeCard productId="10" productUnit="cup" canEdit />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove Milk' }));
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'One of the ingredients no longer exists. Remove it and save again.'
+    );
+  });
+
+  it('keeps saying why after the newer version has loaded', async () => {
+    const user = userEvent.setup();
+    const newer = { ...latte, version: 4, lines: [latte.lines[0]] };
+    mocks.refetch.mockImplementation(() => {
+      mocks.useRecipe.mockReturnValue({
+        data: newer,
+        isLoading: false,
+        isError: false,
+        refetch: mocks.refetch,
+      });
+    });
+    mocks.mutate.mockImplementation((_input, options: { onError: (error: unknown) => void }) => {
+      options.onError(Object.assign(new Error('stale'), { statusCode: 409 }));
+    });
+    const { rerender } = render(<RecipeCard productId="10" productUnit="cup" canEdit />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove Milk' }));
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    rerender(<RecipeCard productId="10" productUnit="cup" canEdit />);
+
+    expect(screen.getAllByTestId('recipe-line')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Someone else saved this recipe while you were editing. The latest version is shown now.'
+    );
+
+    await user.type(screen.getByRole('textbox', { name: 'Quantity of Milk' }), '5');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('will not save a quantity above what the stock column holds', async () => {
+    const user = userEvent.setup();
+    render(<RecipeCard productId="10" productUnit="cup" canEdit />);
+
+    const milk = screen.getByRole('textbox', { name: 'Quantity of Milk' });
+    await user.clear(milk);
+    await user.type(milk, '99999999999.999');
+    expect(milk).toHaveAttribute('aria-invalid', 'false');
+
+    await user.clear(milk);
+    await user.type(milk, '100000000000');
+    expect(milk).toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(milk);
+    await user.click(milk);
+    await user.paste('9'.repeat(400));
+    expect(milk).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Save recipe' })).toBeDisabled();
+  });
+
   it('only reads the recipe without the edit permission', () => {
     render(<RecipeCard productId="10" productUnit="cup" canEdit={false} />);
 
