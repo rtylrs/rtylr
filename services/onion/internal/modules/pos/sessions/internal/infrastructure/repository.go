@@ -417,6 +417,10 @@ func (r *Repository) addSaleCashLines(ctx context.Context, businessID, sessionID
 			return err
 		}
 		if code == cash.Currency {
+			// The session's own currency is counted in cents, as its opening
+			// float, cash sales, refunds and swaps are. The lines are summed
+			// first and rounded once, so a three decimal currency is off by
+			// at most half of its last decimal per session, never per sale.
 			cash.CashSales += toCents(in - out)
 			continue
 		}
