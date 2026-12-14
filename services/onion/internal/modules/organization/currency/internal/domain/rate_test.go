@@ -47,3 +47,24 @@ func TestTheOverrideWinsUntilCleared(t *testing.T) {
 		t.Fatalf("none: %s %s", rate, source)
 	}
 }
+
+func TestRoundRateKeepsTenDecimalsFromWhateverTheSourcePublishes(t *testing.T) {
+	cases := map[string]string{
+		"89500":           "89500",
+		"0.307531":        "0.307531",
+		"1.117318435e-05": "0.0000111732",
+		"0.12345678905":   "0.1234567891",
+		"3.75":            "3.75",
+	}
+	for in, want := range cases {
+		got, err := RoundRate(in)
+		if err != nil || got != want {
+			t.Fatalf("%q: got %q %v, want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "0", "-3", "abc", "0.00000000001", "1e20"} {
+		if got, err := RoundRate(in); !errors.Is(err, ErrInvalidRate) {
+			t.Fatalf("%q: got %q %v, want ErrInvalidRate", in, got, err)
+		}
+	}
+}
