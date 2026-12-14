@@ -210,3 +210,4 @@ internal/modules/organization/sql/migration_20261209_user_sessions_active_busine
 erp/zz_assign_unassigned_stock_to_only_warehouse.sql	internal/modules/erp/sql/schema/erp/zz_assign_unassigned_stock_to_only_warehouse.sql
 erp/zz_erp_products_supply.sql	internal/modules/erp/sql/schema/erp/zz_erp_products_supply.sql
 erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql
+pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_cash_lines.sql
