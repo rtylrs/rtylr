@@ -12,6 +12,7 @@ vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
 const client = vi.hoisted(() => ({
   listCurrencies: vi.fn(),
+  listSupportedCurrencies: vi.fn(),
   listExchangeRates: vi.fn(),
   listExchangeRateChanges: vi.fn(),
   addCurrency: vi.fn(),
@@ -38,6 +39,20 @@ function signIn(options: Parameters<typeof createEffectiveAccess>[1]): void {
   useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess(undefined, options) } });
 }
 
+/** A POS manager who may approve cash, for every location or for one only. */
+function signInPosManager(scope: 'business' | 'one location'): void {
+  const access = createEffectiveAccess('pos', {
+    permissions: ['pos:cash:approve'],
+    dashPermissions: ['hub:business:settings:view'],
+  });
+  if (scope === 'one location') {
+    access.apps[0]!.permissionScopes['pos:cash:approve'] = [
+      { scopeType: 'location', scopeId: '3' },
+    ];
+  }
+  useUserStore.setState({ user: { effectiveAccess: access } });
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18nFrom(locales, 'en');
@@ -60,6 +75,18 @@ beforeEach(async () => {
       },
       { code: 'KWD', source: 'none' },
     ],
+  });
+  client.listSupportedCurrencies.mockResolvedValue({
+    currencies: [
+      { code: 'EUR', minorUnits: 2 },
+      { code: 'KWD', minorUnits: 3 },
+      { code: 'LBP', minorUnits: 2 },
+      { code: 'USD', minorUnits: 2 },
+    ],
+  });
+  client.addCurrency.mockResolvedValue({ currency: { code: 'EUR', minorUnits: 2, isBase: false } });
+  client.clearExchangeRate.mockResolvedValue({
+    rate: { code: 'LBP', rate: '89500', source: 'auto' },
   });
   client.setExchangeRate.mockResolvedValue({
     rate: { code: 'KWD', rate: '0.3075', source: 'manual' },
@@ -98,10 +125,77 @@ describe('Currencies settings', () => {
     const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
     await ui.click(buttons[1]);
     const input = screen.getByLabelText('Rate: how many KWD 1 USD buys');
-    await ui.type(input, '0,3075');
+    await ui.type(input, '0.3075');
     await ui.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'KWD', rate: '0.3075' });
+  });
+
+  it('reads a pasted English rate with a thousands separator as the whole number', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
+    await ui.click(buttons[0]);
+    const input = screen.getByLabelText('Rate: how many LBP 1 USD buys');
+    await ui.clear(input);
+    await ui.type(input, '90,000');
+    await ui.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'LBP', rate: '90000' });
+  });
+
+  it('refuses an English rate with a misplaced comma rather than guessing', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
+    await ui.click(buttons[1]);
+    await ui.type(screen.getByLabelText('Rate: how many KWD 1 USD buys'), '0,3075');
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(client.setExchangeRate).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the automatic rate', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    await ui.click(await screen.findByRole('button', { name: 'Use the automatic rate' }));
+
+    expect(client.clearExchangeRate).toHaveBeenCalledWith({ code: 'LBP' });
+  });
+
+  it('offers only the currencies the API accepts and not yet taken', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    const select = await screen.findByLabelText('Add a currency');
+    await within(select).findByRole('option', { name: 'Euro (EUR)' });
+    const offered = within(select)
+      .getAllByRole('option')
+      .map((option) => (option as HTMLOptionElement).value)
+      .filter(Boolean);
+    expect(offered).toEqual(['EUR']);
+
+    await ui.selectOptions(select, 'EUR');
+    await ui.click(screen.getByRole('button', { name: 'Add' }));
+    expect(client.addCurrency).toHaveBeenCalledWith({ code: 'EUR' });
+  });
+
+  it('says so when the list of currencies to add cannot be loaded', async () => {
+    client.listSupportedCurrencies.mockRejectedValue(new Error('offline'));
+    signIn({ isOwner: true });
+    renderPage();
+
+    expect(
+      await screen.findByText('The list of currencies could not be loaded.')
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Add a currency')).toBeNull();
   });
 
   it('refuses a rate the API would refuse without sending it', async () => {
@@ -147,6 +241,47 @@ describe('Currencies settings', () => {
     });
   });
 
+  it('pages through the history from the last cursor', async () => {
+    client.listExchangeRateChanges
+      .mockResolvedValueOnce({
+        changes: [
+          {
+            id: '9',
+            previousRate: '89500',
+            rate: '90000',
+            source: 'manual',
+            changedAt: '2026-12-14T09:00:00Z',
+          },
+        ],
+        nextBeforeId: '9',
+      })
+      .mockResolvedValueOnce({
+        changes: [
+          {
+            id: '4',
+            previousRate: '89000',
+            rate: '89500',
+            source: 'auto',
+            changedAt: '2026-12-13T01:30:00Z',
+          },
+        ],
+      });
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    await ui.click((await screen.findAllByRole('button', { name: 'History' }))[0]);
+    await ui.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('89,000 → 89,500')).toBeInTheDocument();
+    expect(client.listExchangeRateChanges).toHaveBeenLastCalledWith({
+      code: 'LBP',
+      pageSize: 20,
+      beforeId: '9',
+    });
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
   it('lets a member read the rates but change nothing', async () => {
     signIn({ dashPermissions: ['hub:business:settings:view'] });
     renderPage();
@@ -163,5 +298,22 @@ describe('Currencies settings', () => {
     renderPage();
 
     expect(await screen.findAllByRole('button', { name: 'Override rate' })).toHaveLength(2);
+  });
+
+  it('lets a POS manager for every location override rates but not change currencies', async () => {
+    signInPosManager('business');
+    renderPage();
+
+    expect(await screen.findAllByRole('button', { name: 'Override rate' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Remove LBP' })).toBeNull();
+    expect(screen.queryByLabelText('Add a currency')).toBeNull();
+  });
+
+  it('keeps a POS manager of one location read-only, as the API does', async () => {
+    signInPosManager('one location');
+    renderPage();
+
+    expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Override rate' })).toBeNull();
   });
 });
