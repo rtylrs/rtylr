@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
-import { canEffectiveAccess } from '@voxire/permissions';
+import { canEffectiveAccess, canEffectiveAccessBusinessWide } from '@voxire/permissions';
 import { History, Loader2, Plus, X } from 'lucide-react';
 import type { AcceptedCurrency, ExchangeRate } from '@voxire/voxie/hub/currency/v1/types';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
@@ -25,12 +25,19 @@ import {
   useExchangeRates,
   useRemoveCurrency,
   useSetExchangeRate,
+  useSupportedCurrencies,
 } from '../../../../../shared/hooks/queries/useCurrencies';
 import { useUserStore } from '../../../../../shared/stores/userStore';
-import { currencyName, formatRate, knownCurrencyCodes, normalizeRate } from './rate';
+import { currencyName, formatRate, normalizeRate } from './rate';
 
-/** Who may change accepted currencies and override rates from Dash. */
+/** Who may change the accepted currencies, and override rates, from Dash. */
 export const MANAGE_PERMISSION = 'hub:business:settings:manage';
+
+/**
+ * A POS manager may also override rates, when the role covers every location:
+ * the API allows the same, since a rate applies to the whole business.
+ */
+export const POS_RATE_PERMISSION = 'pos:cash:approve';
 
 const TOUCH = 'min-h-11';
 const FIELD = 'h-11 text-base sm:text-sm';
@@ -46,7 +53,9 @@ const Currencies: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const user = useUserStore((state) => state.user);
-  const canManage = canEffectiveAccess(user?.effectiveAccess, MANAGE_PERMISSION);
+  const access = user?.effectiveAccess;
+  const canManage = canEffectiveAccess(access, MANAGE_PERMISSION);
+  const canOverride = canManage || canEffectiveAccessBusinessWide(access, POS_RATE_PERMISSION);
 
   const currencies = useAcceptedCurrencies();
   const rates = useExchangeRates();
@@ -97,7 +106,7 @@ const Currencies: React.FC = () => {
             <RatesCard
               base={base.code}
               rates={rates.data?.rates ?? []}
-              canManage={canManage}
+              canManage={canOverride}
               locale={locale}
             />
           </>
@@ -125,14 +134,16 @@ const AcceptedCurrenciesCard: React.FC<AcceptedCurrenciesCardProps> = ({
   const remove = useRemoveCurrency();
   const [choice, setChoice] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
+  const supported = useSupportedCurrencies();
 
   const options = useMemo(() => {
     const taken = new Set(accepted.map((c) => c.code));
-    return knownCurrencyCodes()
+    return (supported.data ?? [])
+      .map(({ code }) => code)
       .filter((code) => !taken.has(code))
       .map((code) => ({ code, name: currencyName(code, locale) }))
       .sort((a, b) => a.name.localeCompare(b.name, locale));
-  }, [accepted, locale]);
+  }, [accepted, locale, supported.data]);
 
   return (
     <Card>
@@ -193,7 +204,16 @@ const AcceptedCurrenciesCard: React.FC<AcceptedCurrenciesCardProps> = ({
           ))}
         </ul>
 
-        {canManage ? (
+        {canManage && supported.isError ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm">
+              {t('settings.currencies.addUnavailable')}
+            </p>
+            <Button variant="outline" className={TOUCH} onClick={() => void supported.refetch()}>
+              {t('settings.currencies.retry')}
+            </Button>
+          </div>
+        ) : canManage ? (
           <form
             className="flex flex-col gap-2 sm:flex-row sm:items-end"
             onSubmit={(event) => {
@@ -286,7 +306,7 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
   const [draft, setDraft] = useState('');
   const [showHistory, setShowHistory] = useState(false);
 
-  const normalized = normalizeRate(draft);
+  const normalized = normalizeRate(draft, locale);
   const invalid = draft.trim() !== '' && normalized === null;
   const when = formatWhen(rate.rateAt, locale);
   const inputId = `rate-${rate.code}`;
