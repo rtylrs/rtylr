@@ -76,6 +76,13 @@ func (r *Repository) Accept(ctx context.Context, businessID, userID int64, curre
 // cleared override is logged. The row stays, marked
 // removed.
 func (r *Repository) Remove(ctx context.Context, businessID, userID int64, code string) error {
+	// Refuse a currency that was never accepted before creating a rate row for it.
+	if _, err := r.queries.GetAcceptedCurrency(ctx, sqlc.GetAcceptedCurrencyParams{BusinessID: businessID, Code: code}); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.ErrNotAccepted
+		}
+		return err
+	}
 	return r.lockedWrite(ctx, businessID, code, func(q *sqlc.Queries, before domain.ExchangeRate, at time.Time) error {
 		affected, err := q.RemoveAcceptedCurrency(ctx, sqlc.RemoveAcceptedCurrencyParams{BusinessID: businessID, Code: code})
 		if err != nil {
