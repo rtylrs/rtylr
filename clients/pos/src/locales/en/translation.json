@@ -1174,6 +1174,9 @@
     "empty": "Nothing happened here on this day",
     "loadMore": "Show more",
     "loadMoreFailed": "Could not load more. Try again.",
+    "swapFor": "{{out}} for {{in}}",
+    "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
+    "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
     "loading": "Loading…",
     "selectLine": "Tap a line to see what happened",
     "closeDetail": "Close",
@@ -1200,7 +1203,12 @@
       "review_status": "Review",
       "server_exchange_rate": "Server rate",
       "gap_percent": "Gap from the server rate",
-      "flag": "Rate check"
+      "flag": "Rate check",
+      "swap_out": "Gave",
+      "swap_in": "Took",
+      "expected": "Expected",
+      "counted": "Counted",
+      "difference": "Difference"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
@@ -1232,7 +1240,9 @@
     "actions": {
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
-      "register_entry_rate_flagged": "Exchange rate flagged for review"
+      "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_currency_swapped": "Currency swapped",
+      "session_close_counted": "Drawer counted at close"
     }
   }
 }
