@@ -1,18 +1,30 @@
 -- name: ListAuditLogs :many
-SELECT id, business_id, branch_id, terminal_id, employee_id, action, entity_type, entity_id, details, ip_address, created_at
-FROM pos_audit_log
-WHERE business_id = ?
-  AND (sqlc.narg('action') IS NULL OR action = sqlc.narg('action'))
-  AND (sqlc.narg('entity_type') IS NULL OR entity_type = sqlc.narg('entity_type'))
-  AND (sqlc.narg('employee_id') IS NULL OR employee_id = sqlc.narg('employee_id'))
-  AND (sqlc.narg('start_date') IS NULL OR created_at >= sqlc.narg('start_date'))
-  AND (sqlc.narg('end_date') IS NULL OR created_at <= sqlc.narg('end_date'))
+-- History lines, newest first. A line names its person by their row on the
+-- location's POS staff list, which stays after they leave.
+SELECT l.id, l.business_id, l.branch_id, l.terminal_id, l.session_id, l.employee_id,
+       l.pos_user_id, l.recorded_by_user_id, l.action, l.entity_type, l.entity_id, CAST(l.details AS CHAR) AS details,
+       l.reason, l.note, CAST(l.before_state AS CHAR) AS before_state, CAST(l.after_state AS CHAR) AS after_state, l.corrects_id, l.ip_address, l.created_at,
+       pu.name AS employee_name
+FROM pos_audit_log l
+LEFT JOIN pos_users pu
+  ON pu.business_id = l.business_id
+ AND pu.user_id = l.employee_id
+ AND pu.location_id = l.branch_id
+WHERE l.business_id = sqlc.arg(business_id)
+  AND l.created_at >= sqlc.arg(from_time)
+  AND l.created_at < sqlc.arg(to_time)
+  AND (sqlc.narg('branch_id') IS NULL OR l.branch_id = sqlc.narg('branch_id'))
+  AND (sqlc.narg('terminal_id') IS NULL OR l.terminal_id = sqlc.narg('terminal_id'))
+  AND (sqlc.narg('employee_id') IS NULL OR l.employee_id = sqlc.narg('employee_id'))
+  AND (sqlc.narg('action_pattern') IS NULL OR l.action LIKE sqlc.narg('action_pattern'))
+  AND (sqlc.narg('action') IS NULL OR l.action = sqlc.narg('action'))
+  AND (sqlc.narg('entity_type') IS NULL OR l.entity_type = sqlc.narg('entity_type'))
   AND (
     sqlc.narg('cursor_created_at') IS NULL
-    OR created_at < sqlc.narg('cursor_created_at')
-    OR (created_at = sqlc.narg('cursor_created_at') AND id < sqlc.narg('cursor_id'))
+    OR l.created_at < sqlc.narg('cursor_created_at')
+    OR (l.created_at = sqlc.narg('cursor_created_at') AND l.id < sqlc.narg('cursor_id'))
   )
-ORDER BY created_at DESC, id DESC
+ORDER BY l.created_at DESC, l.id DESC
 LIMIT ?;
 
 -- name: CreateAuditLog :execresult
