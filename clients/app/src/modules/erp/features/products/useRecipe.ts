@@ -1,4 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
+import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RecipeServiceClient } from '@voxire/voxie/erp/recipe/v1/client';
 import type { Recipe, RecipeLine, SaveRecipeLine } from '@voxire/voxie/erp/recipe/v1/types';
@@ -56,17 +56,23 @@ const REFUSAL_KEYS: ReadonlyArray<[string, string]> = [
 export function recipeSaveErrorKey(error: unknown): string {
   const status = statusOf(error);
   if (status === 409) return 'erp.products.recipe.errors.conflict';
-  if (status === 400 && error instanceof Error) {
-    const message = error.message.toLowerCase();
+  if (status === 400) {
+    // The server's reason is in the JSON body; getOneKitErrorMessage reads it
+    // there and falls back to the error's own message.
+    const message = getOneKitErrorMessage(error, '').toLowerCase();
     const match = REFUSAL_KEYS.find(([reason]) => message.includes(reason));
     if (match) return match[1];
   }
   return 'erp.products.recipe.errors.saveFailed';
 }
 
+// The largest quantity the stock columns hold: decimal(14,3), as the server's
+// recipe.MaxQuantity.
+const MAX_RECIPE_QUANTITY = 99_999_999_999.999;
+
 /**
- * Reads a quantity typed by the user: above zero, with at most the three
- * decimals the stock ledger keeps. Latin or Arabic-Indic digits, and a point,
+ * Reads a quantity typed by the user: above zero and within the stock
+ * columns, with at most the three decimals the stock ledger keeps. Latin or Arabic-Indic digits, and a point,
  * comma or Arabic decimal mark. Returns null when it is not one.
  */
 export function parseRecipeQuantity(text: string): number | null {
@@ -77,5 +83,5 @@ export function parseRecipeQuantity(text: string): number | null {
     .replace(/[,٫]/, '.');
   if (!/^\d+(\.\d{1,3})?$/.test(latin)) return null;
   const value = Number(latin);
-  return value > 0 ? value : null;
+  return Number.isFinite(value) && value > 0 && value <= MAX_RECIPE_QUANTITY ? value : null;
 }
