@@ -90,6 +90,22 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 	explicitWhID, explicitStockLocID := insertWarehouse(testutil.BusinessID, explicitWhName)
 	popUpLocID := insertPOSLocation(testutil.BusinessID, fmt.Sprintf("Pop-up Stand %d", suffix), &explicitWhID)
 
+	// Use an isolated session so service-level payment/refund totals never mutate shared fixture session 3201.
+	sessRes, err := db.ExecContext(ctx,
+		`INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, status, opening_cash, total_sales, total_orders)
+		 VALUES (?, ?, ?, 4101, 'open', 0, 0, 0)`,
+		testutil.BusinessID, testutil.BusinessID, hamraLocID)
+	if err != nil {
+		t.Fatalf("insert test session: %v", err)
+	}
+	testSessionID, err := sessRes.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, testSessionID)
+	})
+
 	espressoID := insertTestProduct(ctx, t, db, fmt.Sprintf("espresso-%d", suffix), 4.00)
 	serviceFeeID := insertTestProduct(ctx, t, db, fmt.Sprintf("untracked-%d", suffix), 2.00)
 	nullTrackID := insertTestProduct(ctx, t, db, fmt.Sprintf("null-track-%d", suffix), 3.00)
@@ -155,7 +171,7 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 	// 1. Cash sale of 1 Espresso + 1 untracked item + 1 NULL track_inventory item at Hamra Cafe.
 	// Using the application service verifies immediate post-commit deduction AND idempotency on worker replay.
 	hamraOrderID, err := repo.CreateOrder(ctx, testutil.BusinessID, 4101, fmt.Sprintf("HAMRA-%d", suffix), domain.OrderInput{
-		SessionID: 3201, LocationID: hamraLocID, Type: domain.OrderTypeTakeaway,
+		SessionID: testSessionID, LocationID: hamraLocID, Type: domain.OrderTypeTakeaway,
 		Items: []domain.OrderItemInput{
 			{MenuItemID: espressoID, Name: "Espresso", Quantity: 1, UnitPrice: 4.00},
 			{MenuItemID: serviceFeeID, Name: "Cup Sleeve", Quantity: 1, UnitPrice: 2.00},
@@ -205,7 +221,7 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 
 	// 2. Cash sale of 2 Espressos at Mar Mikhael Cafe (via outbox + worker path).
 	mmOrderID, err := repo.CreateOrder(ctx, testutil.BusinessID, 4101, fmt.Sprintf("MM-%d", suffix), domain.OrderInput{
-		SessionID: 3201, LocationID: marMikhaelLocID, Type: domain.OrderTypeTakeaway,
+		SessionID: testSessionID, LocationID: marMikhaelLocID, Type: domain.OrderTypeTakeaway,
 		Items: []domain.OrderItemInput{
 			{MenuItemID: espressoID, Name: "Espresso", Quantity: 2, UnitPrice: 4.00},
 		},
@@ -232,7 +248,7 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 
 	// 3. Explicit pos_locations.warehouse_id routes even when branch name != warehouse name.
 	popUpOrderID, err := repo.CreateOrder(ctx, testutil.BusinessID, 4101, fmt.Sprintf("POP-%d", suffix), domain.OrderInput{
-		SessionID: 3201, LocationID: popUpLocID, Type: domain.OrderTypeTakeaway,
+		SessionID: testSessionID, LocationID: popUpLocID, Type: domain.OrderTypeTakeaway,
 		Items: []domain.OrderItemInput{
 			{MenuItemID: espressoID, Name: "Espresso", Quantity: 3, UnitPrice: 4.00},
 		},
@@ -295,7 +311,7 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 		_, _ = db.ExecContext(ctx, `DELETE FROM stock_levels WHERE product_id = ?`, negProductID)
 	})
 	negOrderID, err := repo.CreateOrder(ctx, testutil.BusinessID, 4101, fmt.Sprintf("NEG-%d", suffix), domain.OrderInput{
-		SessionID: 3201, LocationID: hamraLocID, Type: domain.OrderTypeTakeaway,
+		SessionID: testSessionID, LocationID: hamraLocID, Type: domain.OrderTypeTakeaway,
 		Items: []domain.OrderItemInput{{MenuItemID: negProductID, Name: "Oversold Item", Quantity: 3, UnitPrice: 5.00}},
 	})
 	if err != nil {
