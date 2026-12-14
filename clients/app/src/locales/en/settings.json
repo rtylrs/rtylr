@@ -119,6 +119,7 @@
     "override": "Override rate",
     "overrideFor": "Override rate for {{code}}",
     "clearOverride": "Use the automatic rate",
+    "clearOverrideFor": "Use the automatic rate for {{code}}",
     "history": "History",
     "historyFor": "History for {{code}}",
     "hideHistory": "Hide history",
