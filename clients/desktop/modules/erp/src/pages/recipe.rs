@@ -512,15 +512,31 @@ impl RecipeCard {
             _ => t("erp.products.recipe.loadingProducts"),
         };
         let no_matches = t("erp.products.recipe.noMatches");
+        let failed = matches!(self.products, Loadable::Failed(_));
         let ready = common::selected(&self.picker, cx).is_some()
             && parse_quantity(&common::value(&self.add_quantity, cx)).is_some();
-        let search = h_flex().flex_row_dir(cx).gap_2().items_center().child(
-            div().flex_1().child(
-                Input::new(&self.search)
-                    .small()
-                    .aria_label(t("erp.products.recipe.search")),
-            ),
-        );
+        let search = h_flex()
+            .flex_row_dir(cx)
+            .gap_2()
+            .items_center()
+            .child(
+                div().flex_1().child(
+                    Input::new(&self.search)
+                        .small()
+                        .aria_label(t("erp.products.recipe.search")),
+                ),
+            )
+            .when(failed, |row| {
+                row.child(
+                    Button::new("retry-recipe-products")
+                        .outline()
+                        .small()
+                        .label(t("erp.products.retry"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.load_products(window, cx)),
+                        ),
+                )
+            });
         let pick = h_flex()
             .flex_row_dir(cx)
             .flex_wrap()
@@ -593,6 +609,15 @@ impl Render for RecipeCard {
                         t("erp.products.recipe.loadFailed"),
                         cx,
                     ))
+                    .child(
+                        h_flex().child(
+                            Button::new("retry-recipe")
+                                .outline()
+                                .small()
+                                .label(t("erp.products.retry"))
+                                .on_click(cx.listener(|this, _, window, cx| this.load(window, cx))),
+                        ),
+                    )
                     .into_any_element();
             }
             Loadable::Idle | Loadable::Loading => {
