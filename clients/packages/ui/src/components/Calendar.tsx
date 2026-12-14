@@ -88,10 +88,17 @@ function buildMonthGrid(
  * row, not per cell, so headers never mix two styles. */
 const MAX_SHORT_WEEKDAY_LENGTH = 4;
 
+interface WeekdayHeader {
+  /** What the column shows: the short name, or the narrow one when too wide. */
+  label: string;
+  /** The short name, read to screen readers when `label` is the narrow form. */
+  name: string;
+}
+
 function weekdayLabels(
   locale: string | undefined,
   weekStartsOn: 0 | 1,
-): string[] {
+): WeekdayHeader[] {
   // 1970-01-04 was a Sunday - a fixed, DST-free reference week to read labels from.
   const read = (weekday: "short" | "narrow"): string[] => {
     const formatter = new Intl.DateTimeFormat(locale, { weekday });
@@ -103,7 +110,8 @@ function weekdayLabels(
   const tooLong = short.some(
     (label) => Array.from(label).length > MAX_SHORT_WEEKDAY_LENGTH,
   );
-  return tooLong ? read("narrow") : short;
+  const shown = tooLong ? read("narrow") : short;
+  return shown.map((label, i) => ({ label, name: short[i] ?? label }));
 }
 
 export interface CalendarLabels {
@@ -318,9 +326,20 @@ const Calendar = ({
         </button>
       </div>
       <div className="grid grid-cols-7 gap-y-0.5 text-center">
-        {weekdays.map((label, i) => (
-          <span key={i} className="py-1 text-[11px] font-medium text-muted">
-            {label}
+        {weekdays.map(({ label, name }, i) => (
+          <span
+            key={i}
+            data-testid="calendar-weekday"
+            className="py-1 text-[11px] font-medium text-muted"
+          >
+            {label === name ? (
+              label
+            ) : (
+              <>
+                <span aria-hidden="true">{label}</span>
+                <span className="sr-only">{name}</span>
+              </>
+            )}
           </span>
         ))}
         {grid.map((iso) => {
