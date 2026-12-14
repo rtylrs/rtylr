@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
 import React from 'react';
-import { AppFlagGuard, hydrateServerFlags, resetServerFlagsForTest } from './appGuards';
+import { AppFlagGuard, hydrateServerFlags, resetServerFlagsForTest, resolveFlag, setServerFlagSource } from './appGuards';
 import { FLAG_KEYS, FLAG_PROD_DEFAULTS } from './flags';
 
 /**
@@ -105,5 +105,68 @@ describe('AppFlagGuard', () => {
       </AppFlagGuard>
     );
     expect(screen.queryByText('ordering-active')).not.toBeNull();
+  });
+
+  describe('flags of the signed-in user', () => {
+    const flagsBody = (enabled: boolean) => ({
+      ok: true,
+      json: async () => ({ features: { [FLAG_KEYS.APP_FLOW_RELEASES]: { enabled } } }),
+    });
+
+    test('reads the user\'s own flags, so a flag on for their business applies', async () => {
+      const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+
+      await hydrateServerFlags(publicFetch);
+
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+      expect(vi.mocked(mine).mock.calls[0][0]).toMatch(/\/hub\/feature\/v1\/features\/me$/);
+      expect(publicFetch).not.toHaveBeenCalled();
+    });
+
+    test('falls back to the public flags when the user\'s read is refused', async () => {
+      const mine = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }) as unknown as typeof fetch;
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+
+      await hydrateServerFlags(publicFetch);
+
+      expect(vi.mocked(publicFetch).mock.calls[0][0]).toMatch(/\/hub\/feature\/v1\/features$/);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+    });
+
+    test('falls back to the public flags when the user\'s read fails', async () => {
+      const mine = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+
+      await hydrateServerFlags(publicFetch);
+
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    });
+
+    test('reads only the public flags when no one is signed in', async () => {
+      const mine = vi.fn() as unknown as typeof fetch;
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => false });
+
+      await hydrateServerFlags(publicFetch);
+
+      expect(mine).not.toHaveBeenCalled();
+      expect(publicFetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('a source registered after the public read is used by the next read', async () => {
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+
+      const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      await hydrateServerFlags(publicFetch);
+
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    });
   });
 });
