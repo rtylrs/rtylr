@@ -96,7 +96,7 @@ func TestCashMovements_TwoBusinesses_RejectsForeignBranchTerminalAndSession(t *t
 		_, _ = db.ExecContext(ctx, `DELETE FROM pos_cash_movements WHERE session_id IN (?, ?)`, sessA, sessB)
 	})
 
-	cashAPI := NewCashAPI(application.NewService(ctx, infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(ctx, infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	ctxA := auth.WithAuthUser(ctx, &auth.AuthUser{
 		UserID:     staffA,
