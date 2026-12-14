@@ -119,6 +119,7 @@
     "override": "تحديد سعر يدوي",
     "overrideFor": "تحديد سعر يدوي للعملة {{code}}",
     "clearOverride": "العودة إلى السعر التلقائي",
+    "clearOverrideFor": "العودة إلى السعر التلقائي للعملة {{code}}",
     "history": "السجل",
     "historyFor": "السجل للعملة {{code}}",
     "hideHistory": "إخفاء السجل",
