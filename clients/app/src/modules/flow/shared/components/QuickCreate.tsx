@@ -98,6 +98,26 @@ function FieldRow({
   );
 }
 
+const CREATE_MORE_KEY = 'flow.quickCreate.createMore';
+
+/** "Create more" lasts for the visit, like the task filters. */
+function readCreateMore(): boolean {
+  try {
+    return window.sessionStorage.getItem(CREATE_MORE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCreateMore(on: boolean) {
+  try {
+    if (on) window.sessionStorage.setItem(CREATE_MORE_KEY, '1');
+    else window.sessionStorage.removeItem(CREATE_MORE_KEY);
+  } catch {
+    // Storage can be unavailable (private mode); the toggle still works for this dialog.
+  }
+}
+
 export const QuickCreate: React.FC = () => {
   const { t, i18n } = useTranslation();
   const openTask = useOpenTask();
@@ -156,6 +176,7 @@ export const QuickCreate: React.FC = () => {
   const [fieldValues, setFieldValues] = useState<Record<string, ApiTaskFieldValue>>({});
   const [missingFields, setMissingFields] = useState<string[]>([]);
 
+  const [createMore, setCreateMore] = useState(readCreateMore);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -251,6 +272,17 @@ export const QuickCreate: React.FC = () => {
       toast.success(t('flowToasts.task.createdWithId', { id: task.identifier ?? taskId }), {
         description: task.title,
       });
+      if (createMore) {
+        // Keep project, status, type and the other picks; start the next title fresh.
+        setTitle('');
+        if (!templated) setDescription('');
+        setFieldValues({});
+        setMissingFields([]);
+        setStoryPoints('');
+        // After React re-renders the cleared form, so focus lands on the empty title.
+        window.setTimeout(() => titleRef.current?.focus(), 0);
+        return;
+      }
       setQuickCreateOpen(false);
       if (canFlowPermission('flow:tasks:view', user?.effectiveAccess)) {
         if (pathname.startsWith('/flow/')) openTask(taskId);
@@ -627,7 +659,21 @@ export const QuickCreate: React.FC = () => {
           </div>
         </div>
 
-        <DialogFooter className="shrink-0">
+        <DialogFooter className="shrink-0 sm:items-center">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-flow-meta sm:me-auto">
+            <input
+              type="checkbox"
+              checked={createMore}
+              onChange={(e) => {
+                setCreateMore(e.target.checked);
+                writeCreateMore(e.target.checked);
+              }}
+              className="size-4 accent-[var(--accent)]"
+            />
+            <span style={{ color: 'var(--flow-text-muted)' }}>
+              {t('flow.quickCreate.createMore')}
+            </span>
+          </label>
           <Button variant="outline" onClick={() => setQuickCreateOpen(false)}>
             {t('flowCommon.cancel')}
           </Button>
