@@ -4,8 +4,7 @@
 //! while the business has `app.pos.register` on, as on the web.
 
 use crate::common::{self, Choice, ChoiceSelect};
-use crate::pages::purchasing::all_products;
-use contracts::erp::product::v1::Product;
+use contracts::erp::product::v1::{ListProductsQuery, Product, ProductServiceClient};
 use contracts::erp::recipe::v1::{Recipe, RecipeServiceClient, SaveRecipeBody, SaveRecipeLine};
 use contracts::hub::feature::v1::{
     FeatureResolution, FeatureServiceClient, ResolveMyFeaturesRequest,
@@ -18,6 +17,7 @@ use gpui_kit::component::{
 };
 use rtylr_ui::prelude::*;
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 /// The flag that ships recipes dark, read the way the web's `useFeatureFlag`
 /// reads it.
@@ -26,6 +26,9 @@ pub(crate) const FLAG: &str = "app.pos.register";
 /// The largest quantity the stock columns hold: decimal(14,3), as the
 /// server's `recipe.MaxQuantity` and the web's `parseRecipeQuantity`.
 const MAX_QUANTITY: f64 = 99_999_999_999.999;
+
+/// One page of ingredient search results, as the web card's `useProducts`.
+const SEARCH_PAGE_SIZE: i64 = 20;
 
 const SAVE_FAILED: &str = "erp.products.recipe.errors.saveFailed";
 
@@ -122,6 +125,18 @@ pub(crate) fn save_body(base_version: i64, lines: &[(i64, &str)]) -> Option<Save
     })
 }
 
+/// The server-side search for ingredients: one page of products whose name or
+/// code matches what was typed, never the whole catalog.
+pub(crate) fn search_query(text: &str) -> ListProductsQuery {
+    let text = text.trim();
+    ListProductsQuery {
+        search: (!text.is_empty()).then(|| text.to_string()),
+        category_id: None,
+        limit: Some(SEARCH_PAGE_SIZE),
+        offset: Some(0),
+    }
+}
+
 /// Products that can be added: not this product and not one already listed.
 pub(crate) fn ingredient_choices(
     products: &[Product],
@@ -158,6 +173,7 @@ pub struct RecipeCard {
     recipe: Loadable<Recipe>,
     lines: Vec<Line>,
     products: Loadable<Vec<Product>>,
+    search: Entity<InputState>,
     picker: ChoiceSelect,
     add_quantity: Entity<InputState>,
     saving: bool,
@@ -166,13 +182,14 @@ pub struct RecipeCard {
     _flag: Option<Task<()>>,
     _load: Option<Task<()>>,
     _products: Option<Task<()>>,
+    _search: Option<Task<()>>,
     _save: Option<Task<()>>,
 }
 
 impl RecipeCard {
     pub fn new(product_id: i64, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let picker =
-            cx.new(|cx| SelectState::new(Vec::<Choice>::new(), None, window, cx).searchable(true));
+        let picker = cx.new(|cx| SelectState::new(Vec::<Choice>::new(), None, window, cx));
+        let search = common::input(window, cx, t("erp.products.recipe.search"), "");
         let add_quantity = common::input(window, cx, t("erp.products.recipe.quantity"), "");
         let mut card = Self {
             product_id,
@@ -182,6 +199,7 @@ impl RecipeCard {
             recipe: Loadable::Idle,
             lines: vec![],
             products: Loadable::Idle,
+            search: search.clone(),
             picker: picker.clone(),
             add_quantity: add_quantity.clone(),
             saving: false,
@@ -190,6 +208,7 @@ impl RecipeCard {
             _flag: None,
             _load: None,
             _products: None,
+            _search: None,
             _save: None,
         };
         card.subs.push(
@@ -198,6 +217,20 @@ impl RecipeCard {
             }),
         );
         card.subs.push(Self::watch(&add_quantity, cx));
+        // Searches 300 ms after the last keystroke, as the web's useDebounce.
+        card.subs.push(
+            cx.subscribe_in(&search, window, |this, _, e: &InputEvent, window, cx| {
+                if !matches!(e, InputEvent::Change) {
+                    return;
+                }
+                this._search = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(300))
+                        .await;
+                    let _ = this.update_in(cx, |card, window, cx| card.load_products(window, cx));
+                }));
+            }),
+        );
         card._flag = Some(spawn_api_in(
             window,
             cx,
@@ -251,10 +284,15 @@ impl RecipeCard {
 
     fn load_products(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.products = Loadable::Loading;
+        let query = search_query(&common::value(&self.search, cx));
         self._products = Some(spawn_api_in(
             window,
             cx,
-            all_products,
+            move |c| {
+                ProductServiceClient(c)
+                    .list_products(&query)
+                    .map(|r| r.products)
+            },
             |this, r, window, cx| {
                 this.products = r.into();
                 this.refresh_choices(window, cx);
@@ -476,7 +514,14 @@ impl RecipeCard {
         let no_matches = t("erp.products.recipe.noMatches");
         let ready = common::selected(&self.picker, cx).is_some()
             && parse_quantity(&common::value(&self.add_quantity, cx)).is_some();
-        h_flex()
+        let search = h_flex().flex_row_dir(cx).gap_2().items_center().child(
+            div().flex_1().child(
+                Input::new(&self.search)
+                    .small()
+                    .aria_label(t("erp.products.recipe.search")),
+            ),
+        );
+        let pick = h_flex()
             .flex_row_dir(cx)
             .flex_wrap()
             .gap_2()
@@ -485,7 +530,6 @@ impl RecipeCard {
                 div().flex_1().min_w(px(200.)).child(
                     Select::new(&self.picker)
                         .placeholder(placeholder)
-                        .search_placeholder(t("erp.products.recipe.search"))
                         .empty(move |_, cx| {
                             div().p_2().child(widgets::muted(no_matches.clone(), cx))
                         })
@@ -507,7 +551,11 @@ impl RecipeCard {
                     .label(t("erp.products.recipe.add"))
                     .disabled(!ready)
                     .on_click(cx.listener(|this, _, window, cx| this.add(window, cx))),
-            )
+            );
+        v_flex()
+            .gap_2()
+            .child(search)
+            .child(pick)
             .into_any_element()
     }
 }
@@ -612,7 +660,9 @@ impl Render for RecipeCard {
 
 #[cfg(test)]
 mod tests {
-    use super::{flag_on, ingredient_choices, parse_quantity, save_body, save_error_key, FLAG};
+    use super::{
+        flag_on, ingredient_choices, parse_quantity, save_body, save_error_key, search_query, FLAG,
+    };
     use contracts::erp::product::v1::Product;
     use contracts::hub::feature::v1::FeatureResolution;
     use rtylr_api::{contracts, ApiError};
@@ -705,6 +755,14 @@ mod tests {
                 ("4".to_string(), "Cup".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn searches_one_page_on_the_server() {
+        let q = search_query("  oat milk ");
+        assert_eq!(q.search.as_deref(), Some("oat milk"));
+        assert_eq!((q.limit, q.offset), (Some(20), Some(0)));
+        assert_eq!(search_query("   ").search, None);
     }
 
     #[test]
