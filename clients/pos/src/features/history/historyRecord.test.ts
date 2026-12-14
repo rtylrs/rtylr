@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineSummary, recordRows, valueKey } from './historyRecord';
+import { lineSummary, reasonKey, recordRows, valueKey, withPeopleFrom } from './historyRecord';
 
 describe('recordRows', () => {
   it('shows a new record as it became, amounts with their currency', () => {
@@ -108,5 +108,54 @@ describe('lineSummary', () => {
     });
     expect(summary).toMatchObject({ direction: 'out', amount: null, receiptName: 'Bakery' });
     expect(summary.badges).toEqual(['receipt']);
+  });
+});
+
+describe('a flagged rate line', () => {
+  const flagged = {
+    action: 'register.entry.rate_flagged',
+    before: null,
+    after: {
+      flag: 'gap',
+      currency: 'LBP',
+      exchange_rate: '99000',
+      server_exchange_rate: '89500',
+      gap_percent: '10.61',
+    },
+  };
+
+  it('shows the state the server writes for it', () => {
+    const rows = recordRows(flagged);
+    expect(rows.map((row) => [row.field, row.after])).toEqual([
+      ['exchange_rate', '99000'],
+      ['server_exchange_rate', '89500'],
+      ['gap_percent', '10.61%'],
+      ['flag', 'gap'],
+    ]);
+    expect(valueKey('flag', 'gap')).toBe('history.values.rate_flag.gap');
+    expect(lineSummary(flagged).badges).toEqual(['rate']);
+  });
+
+  it('names its coded reason, and leaves other reasons as written', () => {
+    expect(reasonKey(flagged, 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
+    expect(reasonKey({ action: 'register.entry.recorded' }, 'gap')).toBeNull();
+    expect(reasonKey(flagged, 'typed by hand')).toBeNull();
+  });
+});
+
+describe('withPeopleFrom', () => {
+  it('adds the named people from lines once, after those already known', () => {
+    const known = [{ userId: '1', name: 'Rania' }];
+    const people = withPeopleFrom(known, [
+      { employeeId: '1', employeeName: 'Rania' },
+      { employeeId: '2', employeeName: 'Karim' },
+      { employeeId: '2', employeeName: 'Karim' },
+      { employeeId: '3', employeeName: null },
+    ]);
+    expect(people).toEqual([
+      { userId: '1', name: 'Rania' },
+      { userId: '2', name: 'Karim' },
+    ]);
+    expect(withPeopleFrom(known, [])).toBe(known);
   });
 });
