@@ -52,4 +52,14 @@ interface StaffService {
   @get
   @route("/staff/directory")
   listStaffDirectory(...ListStaffDirectoryRequest): ListStaffDirectoryResponse;
+
+  /** Returns the signed-in employee's own contact details in the active business. */
+  @get
+  @route("/staff/me/contact")
+  getMyContact(...GetMyContactRequest): GetMyContactResponse;
+
+  /** Updates only the signed-in employee's own phone, address, and emergency contact. */
+  @put
+  @route("/staff/me/contact")
+  updateMyContact(...UpdateMyContactRequest): UpdateMyContactResponse;
 }

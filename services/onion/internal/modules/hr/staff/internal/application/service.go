@@ -70,6 +70,14 @@ func (s *Service) GetStaffByID(ctx context.Context, businessID, staffID int64) (
 	return s.repo.GetStaffByID(ctx, businessID, staffID)
 }
 
+func (s *Service) GetMyContact(ctx context.Context, businessID, userID int64) (domain.SelfContact, error) {
+	return s.repo.GetMyContact(ctx, businessID, userID)
+}
+
+func (s *Service) UpdateMyContact(ctx context.Context, businessID, userID int64, input domain.SelfContact) (domain.SelfContact, error) {
+	return s.repo.UpdateMyContact(ctx, businessID, userID, input)
+}
+
 func (s *Service) DeleteStaff(ctx context.Context, businessID, staffID int64) error {
 	return s.repo.DeleteStaff(ctx, businessID, staffID)
 }
@@ -146,6 +154,8 @@ type repository interface {
 	DeleteStaffForUser(ctx context.Context, businessID, userID int64) error
 	DeleteStaff(ctx context.Context, businessID, staffID int64) error
 	GetStaffByID(ctx context.Context, businessID, staffID int64) (*domain.Staff, error)
+	GetMyContact(ctx context.Context, businessID, userID int64) (domain.SelfContact, error)
+	UpdateMyContact(ctx context.Context, businessID, userID int64, input domain.SelfContact) (domain.SelfContact, error)
 	ListManagedUserIDs(ctx context.Context, businessID, managerUserID int64) ([]int64, error)
 	ListStaff(ctx context.Context, businessID int64, search, departmentID, status string) ([]domain.Staff, error)
 	ListStaffDirectory(ctx context.Context, businessID, limit, offset int64) ([]domain.Staff, error)
