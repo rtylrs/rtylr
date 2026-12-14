@@ -308,11 +308,14 @@ LIMIT 1
 FOR UPDATE;
 
 -- name: ListPaymentsByReference :many
--- Every invoice payment one till payment made, in the order it made them.
-SELECT id, owner_id, business_id, invoice_id, amount, currency, payment_date, method, reference, notes, created_at
-FROM finance_payments
-WHERE business_id = ? AND reference = ?
-ORDER BY id
+-- Every invoice payment one till payment made, in the order it made them,
+-- with the customer of the invoice each one paid.
+SELECT p.id, p.owner_id, p.business_id, p.invoice_id, p.amount, p.currency, p.payment_date, p.method, p.reference, p.notes, p.created_at,
+       i.customer_id AS invoice_customer_id
+FROM finance_payments p
+JOIN finance_invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
+WHERE p.business_id = ? AND p.reference = ?
+ORDER BY p.id
 LIMIT 500;
 
 -- name: ListCustomerOpenInvoicesForPayment :many
