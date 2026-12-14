@@ -10,6 +10,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/application"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
@@ -22,10 +23,11 @@ type Module struct {
 	history      poshistory.Recorder
 }
 
-// NewModule takes Organization's read of a business's base currency, which
-// every entry records next to its own currency.
-func NewModule(ctx context.Context, db *sql.DB, baseCurrency func(context.Context, int64) (string, error)) *Module {
-	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db, baseCurrency))}
+// NewModule takes Organization's currency quotes: the currencies a business
+// accepts, their decimals and rates, and the rate gap threshold. Every entry
+// records its rate and base amount from them.
+func NewModule(ctx context.Context, db *sql.DB, quotes currency.QuoteReader) *Module {
+	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db), quotes)}
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
