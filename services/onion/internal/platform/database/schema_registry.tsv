@@ -110,6 +110,7 @@ finance/schema_v4_bank_feeds.sql	internal/modules/finance/sql/schema/finance/sch
 finance/schema_v5_reconciliation.sql	internal/modules/finance/sql/schema/finance/schema_v5_reconciliation.sql
 finance/zz_finance_invoice_number_unique.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_number_unique.sql
 finance/zz_finance_invoice_source.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_source.sql
+finance/zz_finance_payment_wallets.sql	internal/modules/finance/sql/schema/finance/zz_finance_payment_wallets.sql
 finance/zz_finance_reconciliation_constraints.sql	internal/modules/finance/sql/schema/finance/zz_finance_reconciliation_constraints.sql
 finance/zz_finance_tax_config_canonical.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_config_canonical.sql
 finance/zz_payroll_account_mappings.sql	internal/modules/finance/sql/schema/finance/zz_payroll_account_mappings.sql
