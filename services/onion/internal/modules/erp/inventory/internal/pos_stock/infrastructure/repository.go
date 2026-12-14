@@ -167,15 +167,16 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 	return id, nil
 }
 
-// tracksInventory reads an ingredient's tracking flag, locking the product row
-// as the order path does.
+// tracksInventory reads an ingredient's tracking flag. It takes no lock: the
+// stock movement that follows locks the level row and then the product row,
+// the order every stock writer uses, and locking the product first here would
+// reverse it.
 func (r *Repository) tracksInventory(ctx context.Context, tx *sql.Tx, businessID, productID int64) (bool, error) {
 	var tracks sql.NullBool
 	err := tx.QueryRowContext(ctx, `
 		SELECT track_inventory
 		FROM erp_products
-		WHERE business_id = ? AND id = ?
-		FOR UPDATE`, businessID, productID).Scan(&tracks)
+		WHERE business_id = ? AND id = ?`, businessID, productID).Scan(&tracks)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
