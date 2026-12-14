@@ -11,7 +11,7 @@ import {
   type EntryCurrency,
 } from './cashDrawerWorkflow';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { fetchSessionCash } from '../close-session/sessionCash';
 import { syncCashMovementWithApi } from './cashMovementQueueSync';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
@@ -48,14 +48,23 @@ const CashDropScreen: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
   const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
-  const drawerCurrency = useSettingsStore((s) => s.currency);
+  const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const setDrawerCurrency = useTillCurrencyStore((s) => s.setDrawerCurrency);
+  // The session's own currency as the server counts it; before the first
+  // read, the business base.
+  const drawerCurrency = storedDrawerCurrency ?? tillCurrencies[0]?.code ?? null;
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
 
   useEffect(() => {
     // Offline the last currencies and rates stay, so an entry made now keeps
     // the rate the till had.
     refreshTillCurrencies().catch(() => undefined);
-  }, [refreshTillCurrencies]);
+    fetchSessionCash()
+      .then((cash) => {
+        if (cash.currency) setDrawerCurrency(cash.currency);
+      })
+      .catch(() => undefined);
+  }, [refreshTillCurrencies, setDrawerCurrency]);
 
   // The cashier picks a currency only when the business takes more than one;
   // otherwise the entry is in the location's own, as before.
