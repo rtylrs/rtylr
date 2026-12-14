@@ -1220,7 +1220,9 @@
       "type": {
         "drop": "Cash drop",
         "cash_in": "Paid in",
-        "cash_out": "Paid out"
+        "cash_out": "Paid out",
+        "swap_out": "Currency given in a swap",
+        "swap_in": "Currency taken in a swap"
       },
       "payment_method": {
         "cash": "Cash",
