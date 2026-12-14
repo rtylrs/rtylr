@@ -3,7 +3,7 @@ package domain
 import (
 	"fmt"
 
-	"github.com/voxire/onion/internal/platform/money"
+	"github.com/voxire/onion/internal/platform/currency"
 )
 
 // Places hold cash. Every Register entry moves cash from one place to another,
@@ -62,5 +62,5 @@ func ResolvePlaces(entryType, source string, sessionID, locationID int64) (from 
 // PlaceBalance is the cash held in one place in one currency.
 type PlaceBalance struct {
 	Currency string
-	Amount   money.Amount
+	Amount   currency.Amount
 }
