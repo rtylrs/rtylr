@@ -328,3 +328,154 @@ func (r *Repository) DeleteStaff(ctx context.Context, businessID, staffID int64)
 
 	return tx.Commit()
 }
+
+// GetMyContact returns the signed-in user's personal contact fields from
+// hr_staff (which HR staff profiles display), falling back to hr_employees if
+// no hr_staff row exists yet.
+func (r *Repository) GetMyContact(ctx context.Context, businessID, userID int64) (domain.SelfContact, error) {
+	if businessID <= 0 || userID <= 0 {
+		return domain.SelfContact{}, nil
+	}
+	row, err := r.queries.GetMyStaffContact(ctx, sqlc.GetMyStaffContactParams{
+		BusinessID: businessID,
+		UserID:     sql.NullInt64{Int64: userID, Valid: true},
+	})
+	if err == nil {
+		return domain.SelfContact{
+			HasRecord:             true,
+			Phone:                 row.Phone.String,
+			Address:               row.Address.String,
+			EmergencyContactName:  row.EmergencyContactName.String,
+			EmergencyContactPhone: row.EmergencyContactPhone.String,
+		}, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return domain.SelfContact{}, err
+	}
+
+	empRow, empErr := r.queries.GetMyEmployeeContact(ctx, sqlc.GetMyEmployeeContactParams{
+		BusinessID: businessID,
+		UserID:     sql.NullInt64{Int64: userID, Valid: true},
+	})
+	if empErr == nil {
+		return domain.SelfContact{
+			HasRecord:             true,
+			Phone:                 empRow.Phone.String,
+			Address:               empRow.Address.String,
+			EmergencyContactName:  empRow.EmergencyContactName.String,
+			EmergencyContactPhone: empRow.EmergencyContactPhone.String,
+		}, nil
+	}
+	if errors.Is(empErr, sql.ErrNoRows) {
+		return domain.SelfContact{HasRecord: false}, nil
+	}
+	return domain.SelfContact{}, empErr
+}
+
+// UpdateMyContact updates only phone, address, and emergency contact on the
+// caller's own hr_staff and hr_employees rows in the active business inside one
+// transaction. Returns domain.ErrStaffNotFound when the caller has no HR record
+// in the business.
+func (r *Repository) UpdateMyContact(ctx context.Context, businessID, userID int64, input domain.SelfContact) (domain.SelfContact, error) {
+	if businessID <= 0 || userID <= 0 {
+		return domain.SelfContact{}, domain.ErrStaffNotFound
+	}
+
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.SelfContact{}, err
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			_ = tx.Rollback()
+			panic(p)
+		}
+	}()
+
+	qtx := r.queries.WithTx(tx)
+	userNull := sql.NullInt64{Int64: userID, Valid: true}
+
+	staffRow, staffErr := qtx.GetMyStaffContact(ctx, sqlc.GetMyStaffContactParams{
+		BusinessID: businessID,
+		UserID:     userNull,
+	})
+	hasStaff := staffErr == nil
+	if staffErr != nil && !errors.Is(staffErr, sql.ErrNoRows) {
+		_ = tx.Rollback()
+		return domain.SelfContact{}, staffErr
+	}
+
+	_, empErr := qtx.GetMyEmployeeContact(ctx, sqlc.GetMyEmployeeContactParams{
+		BusinessID: businessID,
+		UserID:     userNull,
+	})
+	hasEmployee := empErr == nil
+	if empErr != nil && !errors.Is(empErr, sql.ErrNoRows) {
+		_ = tx.Rollback()
+		return domain.SelfContact{}, empErr
+	}
+
+	if !hasStaff && !hasEmployee {
+		_ = tx.Rollback()
+		return domain.SelfContact{}, domain.ErrStaffNotFound
+	}
+
+	phoneNull := sql.NullString{String: input.Phone, Valid: input.Phone != ""}
+	addrNull := sql.NullString{String: input.Address, Valid: input.Address != ""}
+	ecNameNull := sql.NullString{String: input.EmergencyContactName, Valid: input.EmergencyContactName != ""}
+	ecPhoneNull := sql.NullString{String: input.EmergencyContactPhone, Valid: input.EmergencyContactPhone != ""}
+
+	if hasStaff {
+		if _, err := qtx.UpdateMyStaffContact(ctx, sqlc.UpdateMyStaffContactParams{
+			Phone:                 phoneNull,
+			Address:               addrNull,
+			EmergencyContactName:  ecNameNull,
+			EmergencyContactPhone: ecPhoneNull,
+			BusinessID:            businessID,
+			UserID:                userNull,
+		}); err != nil {
+			_ = tx.Rollback()
+			return domain.SelfContact{}, err
+		}
+	}
+
+	if hasEmployee {
+		if _, err := qtx.UpdateMyEmployeeContactByUser(ctx, sqlc.UpdateMyEmployeeContactByUserParams{
+			Phone:                 phoneNull,
+			Address:               addrNull,
+			EmergencyContactName:  ecNameNull,
+			EmergencyContactPhone: ecPhoneNull,
+			BusinessID:            businessID,
+			UserID:                userNull,
+		}); err != nil {
+			_ = tx.Rollback()
+			return domain.SelfContact{}, err
+		}
+	}
+
+	if hasStaff && staffRow.EmployeeID.Valid && staffRow.EmployeeID.Int64 > 0 {
+		if _, err := qtx.UpdateMyEmployeeContactByID(ctx, sqlc.UpdateMyEmployeeContactByIDParams{
+			Phone:                 phoneNull,
+			Address:               addrNull,
+			EmergencyContactName:  ecNameNull,
+			EmergencyContactPhone: ecPhoneNull,
+			BusinessID:            businessID,
+			ID:                    staffRow.EmployeeID.Int64,
+		}); err != nil {
+			_ = tx.Rollback()
+			return domain.SelfContact{}, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return domain.SelfContact{}, err
+	}
+
+	return domain.SelfContact{
+		HasRecord:             true,
+		Phone:                 input.Phone,
+		Address:               input.Address,
+		EmergencyContactName:  input.EmergencyContactName,
+		EmergencyContactPhone: input.EmergencyContactPhone,
+	}, nil
+}

@@ -170,7 +170,15 @@
     "invalidateSessionsConfirm": "Invalidate sessions",
     "loadingLoginHistory": "Loading login history…",
     "statusSuccessful": "Successful",
-    "statusFailed": "Failed"
+    "statusFailed": "Failed",
+    "hrContactTitle": "Contact & emergency information",
+    "hrContactDescription": "Shared with HR on your employee profile for the active business",
+    "phone": "Phone number",
+    "address": "Address",
+    "emergencyContactName": "Emergency contact name",
+    "emergencyContactPhone": "Emergency contact phone",
+    "hrContactSaved": "Contact details updated",
+    "hrContactSaveFailed": "Couldn’t save your contact details. Please try again."
   },
   "email": {
     "pageTitle": "Email settings",

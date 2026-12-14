@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/staff/internal/application"
@@ -266,6 +267,59 @@ func (a *StaffAPI) ClockOut(ctx context.Context, req *hrstaffv1.ClockOutRequest)
 	}
 
 	return &hrstaffv1.ClockOutResponse{Success: true}, nil
+}
+
+// GetMyContact returns the signed-in employee's own contact fields in the
+// active business, or has_record=false when no HR record is linked.
+func (a *StaffAPI) GetMyContact(ctx context.Context, _ *hrstaffv1.GetMyContactRequest) (*hrstaffv1.GetMyContactResponse, error) {
+	businessID, err := resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	device := authPkg.DeviceCtx(ctx)
+
+	contact, getErr := a.Service.GetMyContact(ctx, businessID, device.User.UserID)
+	if getErr != nil {
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load contact details")
+	}
+
+	return &hrstaffv1.GetMyContactResponse{
+		HasRecord:             contact.HasRecord,
+		Phone:                 contact.Phone,
+		Address:               contact.Address,
+		EmergencyContactName:  contact.EmergencyContactName,
+		EmergencyContactPhone: contact.EmergencyContactPhone,
+	}, nil
+}
+
+// UpdateMyContact updates only phone, address, and emergency contact on the
+// caller's own HR record in the active business.
+func (a *StaffAPI) UpdateMyContact(ctx context.Context, req *hrstaffv1.UpdateMyContactRequest) (*hrstaffv1.UpdateMyContactResponse, error) {
+	businessID, err := resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	device := authPkg.DeviceCtx(ctx)
+
+	updated, updateErr := a.Service.UpdateMyContact(ctx, businessID, device.User.UserID, domain.SelfContact{
+		Phone:                 strings.TrimSpace(req.GetPhone()),
+		Address:               strings.TrimSpace(req.GetAddress()),
+		EmergencyContactName:  strings.TrimSpace(req.GetEmergencyContactName()),
+		EmergencyContactPhone: strings.TrimSpace(req.GetEmergencyContactPhone()),
+	})
+	if updateErr != nil {
+		if errors.Is(updateErr, domain.ErrStaffNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "No employee record is linked to your account in this business")
+		}
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update contact details")
+	}
+
+	return &hrstaffv1.UpdateMyContactResponse{
+		Phone:                 updated.Phone,
+		Address:               updated.Address,
+		EmergencyContactName:  updated.EmergencyContactName,
+		EmergencyContactPhone: updated.EmergencyContactPhone,
+	}, nil
 }
 
 func resolveBusinessID(ctx context.Context) (int64, error) {

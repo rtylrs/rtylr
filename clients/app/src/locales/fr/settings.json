@@ -170,7 +170,15 @@
     "invalidateSessionsConfirm": "Invalider les sessions",
     "loadingLoginHistory": "Chargement de l’historique des connexions…",
     "statusSuccessful": "Réussie",
-    "statusFailed": "Échouée"
+    "statusFailed": "Échouée",
+    "hrContactTitle": "Coordonnées et contact d’urgence",
+    "hrContactDescription": "Partagées avec les RH sur votre profil employé pour l’entreprise active",
+    "phone": "Numéro de téléphone",
+    "address": "Adresse",
+    "emergencyContactName": "Nom du contact d’urgence",
+    "emergencyContactPhone": "Téléphone du contact d’urgence",
+    "hrContactSaved": "Coordonnées mises à jour",
+    "hrContactSaveFailed": "Impossible d’enregistrer vos coordonnées. Veuillez réessayer."
   },
   "email": {
     "pageTitle": "Paramètres e-mail",

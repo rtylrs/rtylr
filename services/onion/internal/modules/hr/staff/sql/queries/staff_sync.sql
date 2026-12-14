@@ -99,3 +99,23 @@ WHERE e.business_id = ?
 -- name: DeleteStaffForUser :exec
 DELETE FROM hr_staff
 WHERE business_id = ? AND user_id = ?;
+
+-- cross-schema read from hr_core — read own employee contact when no hr_staff row exists yet
+-- name: GetMyEmployeeContact :one
+SELECT id, phone, address, emergency_contact_name, emergency_contact_phone
+FROM hr_employees
+WHERE business_id = ? AND user_id = ?
+ORDER BY id ASC
+LIMIT 1;
+
+-- cross-schema write to hr_core — keep hr_employees contact fields in sync with self-service updates
+-- name: UpdateMyEmployeeContactByUser :execrows
+UPDATE hr_employees
+SET phone = ?, address = ?, emergency_contact_name = ?, emergency_contact_phone = ?, updated_at = NOW()
+WHERE business_id = ? AND user_id = ?;
+
+-- cross-schema write to hr_core — keep linked hr_employees row in sync when linked via hr_staff.employee_id
+-- name: UpdateMyEmployeeContactByID :execrows
+UPDATE hr_employees
+SET phone = ?, address = ?, emergency_contact_name = ?, emergency_contact_phone = ?, updated_at = NOW()
+WHERE business_id = ? AND id = ?;

@@ -143,6 +143,18 @@ func activityToGen(a domain.Activity) *crmsalesv1.Activity {
 		seconds := int32(*a.DurationSeconds) // #nosec G115 -- capped at a day.
 		activity.DurationSeconds = &seconds
 	}
+	if a.FromStage != "" {
+		from := a.FromStage
+		activity.FromStage = &from
+	}
+	if a.ToStage != "" {
+		to := a.ToStage
+		activity.ToStage = &to
+	}
+	if a.LostReason != "" {
+		reason := a.LostReason
+		activity.LostReason = &reason
+	}
 	return activity
 }
 

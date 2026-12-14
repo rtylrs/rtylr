@@ -90,3 +90,13 @@ type StaffUpdateInput struct {
 	PhotoURL              string
 	Bio                   string
 }
+
+// SelfContact holds the personal contact fields an employee may view and edit
+// for their own HR record in the active business.
+type SelfContact struct {
+	HasRecord             bool
+	Phone                 string
+	Address               string
+	EmergencyContactName  string
+	EmergencyContactPhone string
+}

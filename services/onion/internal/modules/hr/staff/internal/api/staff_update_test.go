@@ -53,6 +53,36 @@ func (f *fakeStaffRepo) GetStaffByID(_ context.Context, businessID, staffID int6
 	return &copyRow, nil
 }
 
+func (f *fakeStaffRepo) GetMyContact(_ context.Context, businessID, userID int64) (domain.SelfContact, error) {
+	for _, row := range f.rows {
+		if row.BusinessID == businessID && row.UserID == userID {
+			return domain.SelfContact{
+				HasRecord:             true,
+				Phone:                 row.Phone,
+				Address:               row.Address,
+				EmergencyContactName:  row.EmergencyContactName,
+				EmergencyContactPhone: row.EmergencyContactPhone,
+			}, nil
+		}
+	}
+	return domain.SelfContact{}, nil
+}
+
+func (f *fakeStaffRepo) UpdateMyContact(_ context.Context, businessID, userID int64, input domain.SelfContact) (domain.SelfContact, error) {
+	for id, row := range f.rows {
+		if row.BusinessID == businessID && row.UserID == userID {
+			row.Phone = input.Phone
+			row.Address = input.Address
+			row.EmergencyContactName = input.EmergencyContactName
+			row.EmergencyContactPhone = input.EmergencyContactPhone
+			f.rows[id] = row
+			input.HasRecord = true
+			return input, nil
+		}
+	}
+	return domain.SelfContact{}, domain.ErrStaffNotFound
+}
+
 func (f *fakeStaffRepo) UpdateStaff(_ context.Context, businessID int64, input domain.StaffUpdateInput) error {
 	row, ok := f.rows[input.ID]
 	if !ok || row.BusinessID != businessID {

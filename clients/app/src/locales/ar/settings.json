@@ -170,7 +170,15 @@
     "invalidateSessionsConfirm": "تأكيد إنهاء الجلسات",
     "loadingLoginHistory": "جاري تحميل سجل الدخول…",
     "statusSuccessful": "ناجح",
-    "statusFailed": "فاشل"
+    "statusFailed": "فاشل",
+    "hrContactTitle": "معلومات التواصل والطوارئ",
+    "hrContactDescription": "تُشارك مع الموارد البشرية في ملفك الوظيفي ضمن المنشأة النشطة",
+    "phone": "رقم الهاتف",
+    "address": "العنوان",
+    "emergencyContactName": "اسم جهة اتصال الطوارئ",
+    "emergencyContactPhone": "هاتف جهة اتصال الطوارئ",
+    "hrContactSaved": "تم تحديث معلومات التواصل",
+    "hrContactSaveFailed": "تعذّر حفظ معلومات التواصل. يرجى المحاولة مجددًا."
   },
   "email": {
     "pageTitle": "إعدادات البريد",

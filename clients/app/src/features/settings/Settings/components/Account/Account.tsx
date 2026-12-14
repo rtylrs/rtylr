@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
+import EmployeeContactSettings from './EmployeeContactSettings';
 import NavigationSettings from './NavigationSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
@@ -367,6 +368,8 @@ const Account: React.FC = () => {
             </div>
           </CardContent>
         </Card>
+
+        <EmployeeContactSettings />
 
         <NavigationSettings />
 

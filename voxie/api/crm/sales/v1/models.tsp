@@ -913,17 +913,27 @@ model Activity {
   @encode(string)
   deal_id?: int64;
 
-  /** type is call, email, meeting, sms or note. */
+  /** type is call, email, meeting, sms, note or stage_change. */
   type: string;
 
   /**
-   * outcome is a call's disposition: connected, no_answer, voicemail, busy,
-   * wrong_number, callback, meeting_booked or not_interested.
+   * outcome is a call's disposition (connected, no_answer, voicemail, busy,
+   * wrong_number, callback, meeting_booked or not_interested) or, for a
+   * stage_change, the destination stage kind (open, won or lost).
    */
   outcome: string;
 
   /** notes are what was said or done. */
   notes: string;
+
+  /** from_stage is the previous stage name on a stage_change activity. */
+  from_stage?: string;
+
+  /** to_stage is the destination stage name on a stage_change activity. */
+  to_stage?: string;
+
+  /** lost_reason is why the deal was lost on a lost stage_change activity. */
+  lost_reason?: string;
 
   /** duration_seconds is a call's length. */
   duration_seconds?: int32;

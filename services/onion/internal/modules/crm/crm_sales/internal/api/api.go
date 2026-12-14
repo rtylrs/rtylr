@@ -92,6 +92,8 @@ func fail(ctx context.Context, op string, err error) error {
 		return onekiterrors.New(http.StatusConflict, "A removed stage still has deals")
 	case errors.Is(err, domain.ErrImportClosed):
 		return onekiterrors.New(http.StatusConflict, "This import is no longer running")
+	case errors.Is(err, domain.ErrActivityImmutable):
+		return onekiterrors.New(http.StatusConflict, "System stage change activities cannot be deleted")
 	}
 	logger.Ctx(ctx).Error("crm sales: "+op+" failed", logger.Error(err))
 	return onekiterrors.New(http.StatusInternalServerError, "Failed to "+op)

@@ -6,6 +6,18 @@ SELECT id, owner_id, business_id, user_id, department_id, manager_staff_id, firs
 FROM hr_staff
 WHERE id = ? AND business_id = ?;
 
+-- name: GetMyStaffContact :one
+SELECT id, employee_id, phone, address, emergency_contact_name, emergency_contact_phone
+FROM hr_staff
+WHERE business_id = ? AND user_id = ?
+ORDER BY (status = 'terminated') ASC, id ASC
+LIMIT 1;
+
+-- name: UpdateMyStaffContact :execrows
+UPDATE hr_staff
+SET phone = ?, address = ?, emergency_contact_name = ?, emergency_contact_phone = ?, updated_at = NOW()
+WHERE business_id = ? AND user_id = ?;
+
 -- name: CreateStaff :execresult
 INSERT INTO hr_staff
 (owner_id, business_id, user_id, department_id, manager_staff_id, first_name, last_name, email, phone, role,
