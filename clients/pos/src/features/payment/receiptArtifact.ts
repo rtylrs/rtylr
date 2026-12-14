@@ -6,6 +6,7 @@ const RECEIPT_PAYMENT_METHOD: Record<CheckoutPaymentMethod, PaymentMethod> = {
   card: 'card',
   gift_card: 'gift_card',
   qr: 'other',
+  on_account: 'on_account',
 };
 
 interface BuildReceiptFromOrderParams {
