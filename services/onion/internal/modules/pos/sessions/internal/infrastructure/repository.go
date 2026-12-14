@@ -201,10 +201,13 @@ func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) 
 		businessID = input.OwnerID
 	}
 
-	closing, err := money.FromFloat64(input.ClosingFloat)
+	// The session row keeps its figures in cents; the exact count, three
+	// decimals for a dinar session, is the close count stored below.
+	counted, err := currency.AmountFromFloat64(input.ClosingFloat)
 	if err != nil {
 		return err
 	}
+	closing := toCents(counted)
 	difference := closing - input.ExpectedCash
 
 	tx, err := r.pool.BeginTx(ctx, nil)
