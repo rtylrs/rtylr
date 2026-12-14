@@ -17,7 +17,11 @@ vi.mock('../../layouts/ScreenLayout', () => ({
   ),
 }));
 
+const fetchSessionCash = vi.hoisted(() => vi.fn());
+vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash }));
+
 import CashDropScreen from './index';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { switchLanguage } from '../../test/i18n';
 
 describe('CashDropScreen', () => {
@@ -26,7 +30,29 @@ describe('CashDropScreen', () => {
     vi.clearAllMocks();
   });
 
+  it("starts on the session's own currency as the server counts it, not the base", async () => {
+    // A USD business whose Beirut location keeps its drawer in lira.
+    useTillCurrencyStore.setState({
+      base: { code: 'USD', minorUnits: 2, rate: '1' },
+      currencies: [
+        { code: 'USD', minorUnits: 2, rate: '1' },
+        { code: 'LBP', minorUnits: 2, rate: '89500' },
+      ],
+      drawerCurrency: null,
+    });
+    fetchSessionCash.mockResolvedValue({ currency: 'LBP', otherCurrencies: [] });
+    render(<CashDropScreen />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'LBP' }).getAttribute('aria-pressed')).toBe('true'),
+    );
+    expect(screen.getByRole('button', { name: 'USD' }).getAttribute('aria-pressed')).toBe('false');
+    expect(useTillCurrencyStore.getState().drawerCurrency).toBe('LBP');
+    useTillCurrencyStore.getState().clear();
+  });
+
   it('labels the drawer actions in English', () => {
+    fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CashDropScreen />);
 
     expect(screen.getByRole('button', { name: 'Cash drop' })).toBeTruthy();
@@ -36,6 +62,7 @@ describe('CashDropScreen', () => {
 
   it('renders in Arabic and translates the workflow validation error', async () => {
     await switchLanguage('ar');
+    fetchSessionCash.mockRejectedValue(new Error('offline'));
 
     render(<CashDropScreen />);
 
