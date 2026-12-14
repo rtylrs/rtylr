@@ -68,3 +68,14 @@ func TestRoundRateKeepsTenDecimalsFromWhateverTheSourcePublishes(t *testing.T) {
 		}
 	}
 }
+
+func TestRoundRateRefusesAnOversizedPublishedRateBeforeParsingIt(t *testing.T) {
+	for _, in := range []string{"1e-999999999", "1e+999999999", "1e-9999999", "1e-999", "1E999999999", "1e21", "1e-21", "1.0000000000000000000000000000001", "1e5x"} {
+		if got, err := RoundRate(in); !errors.Is(err, ErrInvalidRate) {
+			t.Fatalf("%q: got %q %v, want ErrInvalidRate", in, got, err)
+		}
+	}
+	if got, err := RoundRate("1.5e+3"); err != nil || got != "1500" {
+		t.Fatalf("a bounded exponent: got %q %v", got, err)
+	}
+}
