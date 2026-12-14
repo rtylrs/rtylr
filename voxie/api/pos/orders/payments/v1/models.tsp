@@ -11,7 +11,7 @@ model ProcessPaymentRequest {
   @encode(string)
   order_id: int64;
 
-  /** payment_method is cash, card, online, split or on_account. on_account closes the sale with nothing paid: the order's customer owes it, Finance invoices them, no cash part may be sent, and amount_paid is ignored. */
+  /** payment_method is cash, card, online, split or on_account. on_account closes the sale with nothing paid: the order's customer owes it, Finance invoices them, no cash part may be sent. Send the order total as amount_paid; the order records nothing taken. */
   @Onkt.required
   payment_method: string;
 
