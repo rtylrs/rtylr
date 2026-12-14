@@ -20,6 +20,8 @@ func openRepo(t *testing.T) *infrastructure.Repository {
 	db := testutil.OpenDB(t)
 	clean := func() {
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM business_currencies WHERE business_id IN (?, ?)", businessA, businessB)
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM business_exchange_rates WHERE business_id IN (?, ?)", businessA, businessB)
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM business_exchange_rate_changes WHERE business_id IN (?, ?)", businessA, businessB)
 	}
 	clean()
 	t.Cleanup(clean)
