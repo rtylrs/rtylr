@@ -6,7 +6,8 @@ import { withAlpha } from '../lib/colorUtils';
 interface EffortPickerProps {
   /** Effort in minutes; undefined or 0 means none. */
   value: number | undefined;
-  onChange: (minutes: number | undefined) => void;
+  /** May return the save's promise; if it rejects, the Custom box shows the saved value again. */
+  onChange: (minutes: number | undefined) => void | Promise<unknown>;
   disabled?: boolean;
   /** Tooltip shown on every chip when disabled. */
   disabledTitle?: string;
@@ -36,6 +37,12 @@ export default function EffortPicker({
     setInvalid(false);
   }, [customValue]);
 
+  // Failures are reported by the caller (the update hook toasts); catching here
+  // only keeps a rejected save from surfacing as an unhandled rejection.
+  const save = (minutes: number | undefined, onFail?: () => void) => {
+    Promise.resolve(onChange(minutes)).catch(() => onFail?.());
+  };
+
   const commitDraft = () => {
     const text = draft.trim();
     if (text === '' || text === customValue) {
@@ -48,7 +55,9 @@ export default function EffortPicker({
       return;
     }
     setInvalid(false);
-    onChange(minutes);
+    // The value prop does not change when a save fails, so the reset effect
+    // never runs; put the saved value back here instead.
+    save(minutes, () => setDraft(customValue));
   };
 
   const chipStyle = (selected: boolean) => ({
@@ -64,7 +73,7 @@ export default function EffortPicker({
       <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
-          onClick={() => onChange(undefined)}
+          onClick={() => save(undefined)}
           disabled={disabled}
           title={disabled ? disabledTitle : undefined}
           aria-pressed={!hasValue}
@@ -81,7 +90,7 @@ export default function EffortPicker({
           <button
             key={m}
             type="button"
-            onClick={() => onChange(m)}
+            onClick={() => save(m)}
             disabled={disabled}
             aria-pressed={value === m}
             title={disabled ? disabledTitle : t('flow.effort.presetTitle', { count: m })}
