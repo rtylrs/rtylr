@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordRows } from './historyRecord';
+import { recordRows, valueKey } from './historyRecord';
 
 describe('recordRows', () => {
   it('shows a new record as it became, amounts with their currency', () => {
@@ -38,5 +38,18 @@ describe('recordRows', () => {
         after: { reason: { code: 'x' }, amount: '' },
       })
     ).toEqual([]);
+  });
+});
+
+describe('valueKey', () => {
+  it('names the codes the server writes', () => {
+    expect(valueKey('type', 'cash_out')).toBe('history.values.type.cash_out');
+    expect(valueKey('review_status', 'pending')).toBe('history.values.review_status.pending');
+    expect(valueKey('rate_flag', 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
+  });
+
+  it('leaves free text and unknown codes as they are', () => {
+    expect(valueKey('description', 'cash_out')).toBeNull();
+    expect(valueKey('payment_method', 'voucher')).toBeNull();
   });
 });
