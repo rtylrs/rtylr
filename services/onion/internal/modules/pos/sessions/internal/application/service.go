@@ -9,7 +9,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
-	"github.com/voxire/onion/internal/platform/money"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
@@ -113,11 +113,13 @@ func (s *Service) Close(ctx context.Context, input domain.CloseSessionInput) ([]
 	if businessID == 0 {
 		businessID = input.OwnerID
 	}
-	cash, err := s.repo.SessionCash(ctx, businessID, input.ID)
+	// Cash checks the session is the caller's before anything is counted, so
+	// another staff member's drawer answers 404 whatever the counts hold.
+	cash, err := s.Cash(ctx, businessID, input.StaffID, input.ID)
 	if err != nil {
 		return nil, err
 	}
-	closing, err := money.FromFloat64(input.ClosingFloat)
+	closing, err := currency.AmountFromFloat64(input.ClosingFloat)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidClose, err)
 	}
