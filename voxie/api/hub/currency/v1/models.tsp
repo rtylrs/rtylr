@@ -71,7 +71,7 @@ model ExchangeRate {
   /** The latest automatic rate, kept while an override is in use. */
   auto_rate?: string;
 
-  /** When the rate in use took effect, RFC 3339. */
+  /** When a manager set the override in use, or when the daily refresh last fetched the automatic rate in use, RFC 3339. */
   rate_at?: string;
 }
 
