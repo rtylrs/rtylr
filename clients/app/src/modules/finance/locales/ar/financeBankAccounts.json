@@ -11,7 +11,21 @@
   "type": {
     "checking": "جاري",
     "savings": "توفير",
-    "credit": "ائتمان"
+    "credit": "ائتمان",
+    "cash": "نقدي",
+    "other": "أخرى"
+  },
+  "addAccountAction": "إضافة الحساب",
+  "adding": "جارٍ الإضافة...",
+  "manualTrackingNote": "يُضيف هذا الحساب للمتابعة. لم تُفعَّل المزامنة البنكية التلقائية بعد.",
+  "namePlaceholder": "مثل: الحساب التشغيلي أو العهدة النقدية",
+  "bankOptionalPlaceholder": "اختياري (مثل: البنك الوطني)",
+  "last4OptionalPlaceholder": "اختياري (4 أرقام)",
+  "validation": {
+    "nameRequired": "يرجى إدخال اسم الحساب.",
+    "last4Invalid": "يجب أن يكون حقل آخر 4 أرقام فارغًا أو مكوّنًا من 4 أرقام.",
+    "balanceInvalid": "يجب أن يكون الرصيد الافتتاحي 0 أو أكبر.",
+    "currencyInvalid": "أدخل رمز عملة من 3 أحرف (مثل USD)."
   },
   "payment": {
     "amountPositive": "يجب أن يكون المبلغ أكبر من صفر",

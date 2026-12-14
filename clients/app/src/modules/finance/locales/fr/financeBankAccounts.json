@@ -11,7 +11,21 @@
   "type": {
     "checking": "Compte courant",
     "savings": "Compte épargne",
-    "credit": "Crédit"
+    "credit": "Crédit",
+    "cash": "Espèces",
+    "other": "Autre"
+  },
+  "addAccountAction": "Ajouter le compte",
+  "adding": "Ajout en cours...",
+  "manualTrackingNote": "Cela ajoute le compte pour le suivi. La synchronisation bancaire automatique n’est pas encore configurée.",
+  "namePlaceholder": "ex. Compte d’exploitation ou Petite caisse",
+  "bankOptionalPlaceholder": "Facultatif (ex. Banque Acme)",
+  "last4OptionalPlaceholder": "Facultatif (4 chiffres)",
+  "validation": {
+    "nameRequired": "Saisissez un nom de compte.",
+    "last4Invalid": "Les 4 derniers chiffres doivent être vides ou contenir 4 chiffres.",
+    "balanceInvalid": "Le solde initial doit être supérieur ou égal à 0.",
+    "currencyInvalid": "Saisissez un code devise de 3 lettres (ex. USD)."
   },
   "payment": {
     "amountPositive": "Le montant doit être supérieur à zéro",

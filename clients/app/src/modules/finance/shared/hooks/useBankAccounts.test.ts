@@ -4,13 +4,25 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getBankFeedsMock, listBankAccountsMock } = vi.hoisted(() => ({
+const {
+  getBankFeedsMock,
+  listBankAccountsMock,
+  createBankAccountMock,
+  toastSuccessMock,
+  toastErrorMock,
+} = vi.hoisted(() => ({
   getBankFeedsMock: vi.fn(),
   listBankAccountsMock: vi.fn(),
+  createBankAccountMock: vi.fn(),
+  toastSuccessMock: vi.fn(),
+  toastErrorMock: vi.fn(),
 }));
 
 vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => ({ listBankAccounts: listBankAccountsMock }),
+  createOneKitClient: () => ({
+    listBankAccounts: listBankAccountsMock,
+    createBankAccount: createBankAccountMock,
+  }),
   getOneKitErrorMessage: (_error: unknown, fallback: string) => fallback,
   unwrap: async (value: unknown) => value,
 }));
@@ -28,10 +40,11 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: { error: vi.fn() },
+  toast: { error: toastErrorMock, success: toastSuccessMock },
 }));
 
-import { useBankAccounts, useBankTransactions } from './useBankAccounts';
+import { useBankAccounts, useBankTransactions, useCreateBankAccount } from './useBankAccounts';
+import { validateCreateBankAccountRequest } from '@voxire/voxie/finance/bank_account/v1/types';
 
 const createWrapper = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -184,5 +197,73 @@ describe('useBankTransactions', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
 
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+describe('useCreateBankAccount', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('creates a cash account with opening balance 0 and omitted optional fields and invalidates the list', async () => {
+    createBankAccountMock.mockResolvedValue({
+      account: { id: '12', name: 'Petty Cash', accountType: 'cash', balance: 0, currency: 'USD' },
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+    const { result } = renderHook(() => useCreateBankAccount(), { wrapper });
+    await result.current.mutateAsync({
+      name: 'Petty Cash',
+      bankName: '',
+      accountType: 'cash',
+      lastFour: '',
+      balance: 0,
+      currency: 'USD',
+    });
+
+    expect(createBankAccountMock).toHaveBeenCalledWith({
+      name: 'Petty Cash',
+      bankName: undefined,
+      accountType: 'cash',
+      lastFour: undefined,
+      balance: 0,
+      currency: 'USD',
+      isPrimary: false,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'bank-accounts'] });
+    expect(toastSuccessMock).toHaveBeenCalledWith('financeBankAccounts.created');
+  });
+
+  it('generated request validator accepts a cash account with balance 0 and no bank name or last four', () => {
+    expect(
+      validateCreateBankAccountRequest({
+        name: 'Petty Cash',
+        accountType: 'cash',
+        balance: 0,
+        currency: 'USD',
+      })
+    ).toEqual([]);
+    expect(
+      validateCreateBankAccountRequest({
+        name: 'Operating',
+        bankName: 'Acme Bank',
+        accountType: 'checking',
+        lastFour: '4321',
+        balance: 250.75,
+        currency: 'USD',
+      })
+    ).toEqual([]);
+    expect(
+      validateCreateBankAccountRequest({
+        name: 'Negative',
+        accountType: 'cash',
+        balance: -1,
+        currency: 'USD',
+      })
+    ).toContain('balance violates @gte');
   });
 });

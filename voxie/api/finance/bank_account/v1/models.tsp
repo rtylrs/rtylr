@@ -45,16 +45,14 @@ model CreateBankAccountRequest {
   @Onkt.required
   name: string;
 
-  /** bank_name is the bank name value for this contract. */
-  @Onkt.required
+  /** Optional institution name (empty for cash or petty-cash accounts). */
   bank_name: string;
 
   /** account_type is the account type value for this contract. */
   @Onkt.required
   account_type: string;
 
-  /** last_four is the last four value for this contract. */
-  @Onkt.required
+  /** Optional last four digits of the account or card number. */
   last_four: string;
 
   /** balance is the balance value for this contract. */

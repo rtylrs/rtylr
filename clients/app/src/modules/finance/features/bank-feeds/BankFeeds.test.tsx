@@ -3,10 +3,13 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { bankTransactionsMock, bankAccountsMock } = vi.hoisted(() => ({
-  bankTransactionsMock: vi.fn(),
-  bankAccountsMock: vi.fn(),
-}));
+const { bankTransactionsMock, bankAccountsMock, canFinancePermissionMock, createBankAccountMock } =
+  vi.hoisted(() => ({
+    bankTransactionsMock: vi.fn(),
+    bankAccountsMock: vi.fn(),
+    canFinancePermissionMock: vi.fn(),
+    createBankAccountMock: vi.fn(),
+  }));
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
@@ -24,13 +27,13 @@ vi.mock('../../../../shared/stores/userStore', () => ({
 }));
 
 vi.mock('../../shared/lib/financePermissions', () => ({
-  canFinancePermission: () => false,
+  canFinancePermission: (...args: unknown[]) => canFinancePermissionMock(...args),
 }));
 
 vi.mock('../../shared/hooks/useBankAccounts', () => ({
   useBankAccounts: () => bankAccountsMock(),
   useBankTransactions: (...args: unknown[]) => bankTransactionsMock(...args),
-  useCreateBankAccount: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateBankAccount: () => createBankAccountMock(),
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({
@@ -51,8 +54,21 @@ vi.mock('../../shared/components/Skeleton', () => ({
 }));
 
 vi.mock('../../shared/components/Modal', () => ({
-  default: ({ open, children }: { open: boolean; children?: React.ReactNode }) =>
-    open ? <div>{children}</div> : null,
+  default: ({
+    open,
+    children,
+    footer,
+  }: {
+    open: boolean;
+    children?: React.ReactNode;
+    footer?: React.ReactNode;
+  }) =>
+    open ? (
+      <div role="dialog">
+        {children}
+        <div>{footer}</div>
+      </div>
+    ) : null,
 }));
 
 import BankFeeds from './BankFeeds';
@@ -68,6 +84,8 @@ const oneAccount = {
 describe('BankFeeds transaction states', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    canFinancePermissionMock.mockReturnValue(false);
+    createBankAccountMock.mockReturnValue({ mutate: vi.fn(), isPending: false, reset: vi.fn() });
     bankAccountsMock.mockReturnValue(oneAccount);
   });
 
@@ -189,5 +207,137 @@ describe('BankFeeds transaction states', () => {
     expect(screen.getByText('2026-09-20')).toBeInTheDocument();
     expect(screen.getByText('12.50')).toBeInTheDocument();
     expect(screen.getByText('Matched')).toBeInTheDocument();
+  });
+});
+
+describe('BankFeeds add account modal (T-1010)', () => {
+  const mutate = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canFinancePermissionMock.mockReturnValue(true);
+    createBankAccountMock.mockReturnValue({ mutate, isPending: false, reset: vi.fn() });
+    bankAccountsMock.mockReturnValue({ data: [], isLoading: false, isError: false });
+    bankTransactionsMock.mockReturnValue({ data: [], isLoading: false, isError: false });
+  });
+
+  it('creates a cash account with opening balance 0 and no bank name or last 4 digits', () => {
+    mutate.mockImplementation((_vars: unknown, opts?: { onSuccess?: () => void }) => {
+      opts?.onSuccess?.();
+    });
+
+    render(<BankFeeds />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /financeBankAccounts\.connect/ })[0]);
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.accountName'), {
+      target: { value: 'Petty Cash' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.typeLabel'), {
+      target: { value: 'cash' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.openingBalance'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+
+    expect(mutate).toHaveBeenCalledWith(
+      {
+        name: 'Petty Cash',
+        bankName: '',
+        accountType: 'cash',
+        lastFour: '',
+        balance: 0,
+        currency: 'USD',
+      },
+      expect.objectContaining({ onSuccess: expect.any(Function) })
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('creates an account with a normal positive balance', () => {
+    mutate.mockImplementation((_vars: unknown, opts?: { onSuccess?: () => void }) => {
+      opts?.onSuccess?.();
+    });
+
+    render(<BankFeeds />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /financeBankAccounts\.connect/ })[0]);
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.accountName'), {
+      target: { value: 'Operating' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.bank'), {
+      target: { value: 'Acme Bank' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.last4'), {
+      target: { value: '4321' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.openingBalance'), {
+      target: { value: '250.75' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+
+    expect(mutate).toHaveBeenCalledWith(
+      {
+        name: 'Operating',
+        bankName: 'Acme Bank',
+        accountType: 'checking',
+        lastFour: '4321',
+        balance: 250.75,
+        currency: 'USD',
+      },
+      expect.any(Object)
+    );
+  });
+
+  it('shows a clear inline error in the dialog when validation or the server rejects submission', () => {
+    mutate.mockImplementation((_vars: unknown, opts?: { onError?: (err: Error) => void }) => {
+      opts?.onError?.(new Error('Server rejected account'));
+    });
+
+    render(<BankFeeds />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /financeBankAccounts\.connect/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'financeBankAccounts.validation.nameRequired'
+    );
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.accountName'), {
+      target: { value: 'Petty Cash' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Server rejected account');
+  });
+
+  it('rejects partial last 4 digits or negative opening balance with an inline validation error', () => {
+    render(<BankFeeds />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /financeBankAccounts\.connect/ })[0]);
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.accountName'), {
+      target: { value: 'Drawer' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.last4'), {
+      target: { value: '12' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'financeBankAccounts.validation.last4Invalid'
+    );
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.last4'), {
+      target: { value: '' },
+    });
+    fireEvent.change(screen.getByLabelText('financeBankAccounts.openingBalance'), {
+      target: { value: '-5' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /financeBankAccounts\.addAccountAction/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'financeBankAccounts.validation.balanceInvalid'
+    );
+    expect(mutate).not.toHaveBeenCalled();
   });
 });
