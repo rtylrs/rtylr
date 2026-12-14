@@ -1242,6 +1242,9 @@
     "empty": "لم يحدث شيء هنا في هذا اليوم",
     "loadMore": "عرض المزيد",
     "loadMoreFailed": "تعذّر تحميل المزيد. حاول مرة أخرى.",
+    "swapFor": "⁨{{out}}⁩ مقابل ⁨{{in}}⁩",
+    "countedOf": "عُدّ ⁨{{counted}}⁩ من ⁨{{expected}}⁩ ⁨{{currency}}⁩",
+    "expectedOnly": "المتوقع ⁨{{expected}}⁩ ⁨{{currency}}⁩، لم يُعدّ",
     "loading": "جارٍ التحميل…",
     "selectLine": "اضغط على سطر لترى ما حدث",
     "closeDetail": "إغلاق",
@@ -1268,7 +1271,12 @@
       "review_status": "المراجعة",
       "server_exchange_rate": "سعر الخادم",
       "gap_percent": "الفرق عن سعر الخادم",
-      "flag": "التحقق من السعر"
+      "flag": "التحقق من السعر",
+      "swap_out": "المدفوع",
+      "swap_in": "المستلم",
+      "expected": "المتوقع",
+      "counted": "المعدود",
+      "difference": "الفرق"
     },
     "reasonInline": "السبب: ⁨{{reason}}⁩",
     "badges": {
@@ -1300,7 +1308,9 @@
     "actions": {
       "register_entry_recorded": "سُجّلت عملية في الصندوق",
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
-      "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة"
+      "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",
+      "register_currency_swapped": "تبديل عملة",
+      "session_close_counted": "عدّ الصندوق عند الإغلاق"
     }
   }
 }
