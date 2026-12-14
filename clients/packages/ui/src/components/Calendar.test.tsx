@@ -123,23 +123,35 @@ describe("Calendar", () => {
 
   // Expected labels are literal, not recomputed through Intl, so a regression in the
   // length rule cannot agree with itself.
-  const weekdayHeaders = (container: HTMLElement): string[] =>
-    Array.from(container.querySelectorAll(".grid > span")).map(
-      (el) => el.textContent ?? "",
-    );
+  // A narrow header keeps its visible letter in an aria-hidden span and the full
+  // name in a visually hidden one, so the two are read separately here.
+  const weekdayHeaders = (): string[] =>
+    screen
+      .getAllByTestId("calendar-weekday")
+      .map(
+        (el) =>
+          (el.querySelector('[aria-hidden="true"]') ?? el).textContent ?? "",
+      );
+  const spokenWeekdays = (): string[] =>
+    screen
+      .getAllByTestId("calendar-weekday")
+      .map((el) => (el.querySelector(".sr-only") ?? el).textContent ?? "");
 
   it("falls back to narrow weekday headers when the short names are full words, as in Arabic", () => {
-    const { container } = render(
-      <Calendar value="2026-08-16" onChange={vi.fn()} locale="ar" />,
-    );
-    expect(weekdayHeaders(container)).toEqual([
-      "ن",
-      "ث",
-      "ر",
-      "خ",
-      "ج",
-      "س",
-      "ح",
+    render(<Calendar value="2026-08-16" onChange={vi.fn()} locale="ar" />);
+    expect(weekdayHeaders()).toEqual(["ن", "ث", "ر", "خ", "ج", "س", "ح"]);
+  });
+
+  it("reads the full Arabic weekday names to screen readers when the headers are narrow", () => {
+    render(<Calendar value="2026-08-16" onChange={vi.fn()} locale="ar" />);
+    expect(spokenWeekdays()).toEqual([
+      "الاثنين",
+      "الثلاثاء",
+      "الأربعاء",
+      "الخميس",
+      "الجمعة",
+      "السبت",
+      "الأحد",
     ]);
   });
 
@@ -147,7 +159,7 @@ describe("Calendar", () => {
     const en = render(
       <Calendar value="2026-08-16" onChange={vi.fn()} locale="en" />,
     );
-    expect(weekdayHeaders(en.container)).toEqual([
+    expect(weekdayHeaders()).toEqual([
       "Mon",
       "Tue",
       "Wed",
@@ -161,7 +173,7 @@ describe("Calendar", () => {
     const fr = render(
       <Calendar value="2026-08-16" onChange={vi.fn()} locale="fr" />,
     );
-    expect(weekdayHeaders(fr.container)).toEqual([
+    expect(weekdayHeaders()).toEqual([
       "lun.",
       "mar.",
       "mer.",
@@ -170,6 +182,8 @@ describe("Calendar", () => {
       "sam.",
       "dim.",
     ]);
+    // Short headers are read as they are shown, with no hidden duplicate.
+    expect(fr.container.querySelector(".sr-only")).toBeNull();
   });
 });
 
