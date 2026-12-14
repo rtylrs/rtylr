@@ -331,6 +331,19 @@ type PaymentInput struct {
 	AmountPaid    float64
 	// CashAmount is the cash share of a split tender; nil for one method.
 	CashAmount *float64
+	// Tendered and Change are the cash lines of a sale taken in more than
+	// one currency, as the till sent them; empty for a sale in the order's
+	// own currency alone.
+	Tendered []SaleCashInput
+	Change   []SaleCashInput
+	// OrderRate is the till's rate for the order's own currency; empty when
+	// the till sent none.
+	OrderRate string
+	// Cash is Tendered and Change decided, set by the service before the
+	// payment is stored.
+	Cash *SaleCash
+	// RecordedBy is the account that took the payment.
+	RecordedBy int64
 }
 
 // ─── Refund ──────────────────────────────────────────────────────────────────
