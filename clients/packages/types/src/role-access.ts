@@ -81,6 +81,7 @@ export const KNOWN_PERMISSION_KEYS = [
   "pos:terminals:manage",
   "pos:reports:view",
   "pos:gift_cards:manage",
+  "pos:pager:manage",
   "erp:products:view",
   "erp:products:create",
   "erp:products:edit",

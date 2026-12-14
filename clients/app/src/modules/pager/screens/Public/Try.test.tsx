@@ -149,7 +149,7 @@ describe('pager demo', () => {
     fireEvent.click(await within(counter).findByRole('button', { name: 'Settings' }));
     const mode = await within(counter).findByLabelText('Label orders by');
     expect(mode).toBeEnabled();
-    expect(within(counter).queryByText(/Only owners and admins/)).not.toBeInTheDocument();
+    expect(within(counter).queryByText(/Only owners, admins, POS Admins/)).not.toBeInTheDocument();
   });
 
   it('gives the demo counter no venue QR, no display and no poster link', async () => {

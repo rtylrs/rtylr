@@ -155,7 +155,7 @@
     "settingsHeading": "Settings",
     "enabledLabel": "Pager on",
     "enabledHint": "Customers can open your pager link and follow their order.",
-    "settingsAdminOnly": "Only owners and admins can change these settings.",
+    "settingsAdminOnly": "Only owners, admins, POS Admins, or roles with the pos:pager:manage permission can change these settings.",
     "disabledNotice": "The pager is off. Customers can't scan until you switch it on.",
     "loading": "Loading the pager...",
     "loadFailed": "We couldn't load the pager.",

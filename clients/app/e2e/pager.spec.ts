@@ -323,7 +323,11 @@ test.describe('Pager (staff board)', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('switch', { name: 'Pager on' })).toBeChecked();
     await expect(page.getByRole('switch', { name: 'Pager on' })).toBeDisabled();
-    await expect(page.getByText('Only owners and admins can change these settings.')).toBeVisible();
+    await expect(
+      page.getByText(
+        'Only owners, admins, POS Admins, or roles with the pos:pager:manage permission can change these settings.'
+      )
+    ).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Select code 427' })).toHaveAttribute(
       'aria-pressed',
