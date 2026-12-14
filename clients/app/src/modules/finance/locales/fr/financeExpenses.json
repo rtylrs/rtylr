@@ -73,6 +73,7 @@
   "pendingExplainer": "En attente d’approbation. Les rapports comme le compte de résultat et le tableau de bord comptent cette dépense une fois approuvée.",
   "viewReceipt": "Voir le reçu",
   "noReceipt": "Aucun reçu joint.",
+  "receiptUnavailable": "Le fichier du reçu est indisponible.",
   "deleteTitle": "Supprimer la dépense",
   "deleteConfirm": "Supprimer « {{description}} » ? Cette action est irréversible."
 }
