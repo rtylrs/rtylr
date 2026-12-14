@@ -95,6 +95,7 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/business"
 	"github.com/voxire/onion/internal/modules/organization/config"
 	"github.com/voxire/onion/internal/modules/organization/console"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/featuresupport"
 	"github.com/voxire/onion/internal/modules/organization/oauth"
 	"github.com/voxire/onion/internal/modules/organization/roles"
@@ -350,6 +351,7 @@ type apiModules struct {
 	Brands                *brands.Module
 	FeatureSupport        *featuresupport.Module
 	Business              *business.Module
+	Currencies            *orgcurrency.Module
 	Campaigns             *campaigns.Module
 	Careers               *careers.Module
 	Categories            *categories.Module
