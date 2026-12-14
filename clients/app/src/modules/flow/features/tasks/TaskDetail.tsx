@@ -89,7 +89,7 @@ import { displayUserName } from '../../shared/lib/userDisplay';
 import { priorityLabelKey } from '../../shared/lib/priorityLabels';
 import { assigneeOptions } from '../../shared/lib/memberUtils';
 import { displayDescription } from '../../shared/lib/stringUtils';
-import { EFFORT_PRESETS, formatEffortMinutes } from '../../shared/lib/effortPresets';
+import EffortPicker from '../../shared/components/EffortPicker';
 import { formatPoints, pointsOptions } from '../../shared/lib/storyPoints';
 import { TASK_STATUSES, STATUS_LABEL_KEYS } from '../../shared/lib/constantsFlow';
 import { withAlpha } from '../../shared/lib/colorUtils';
@@ -952,43 +952,17 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         />
 
         <DetailField icon={Gauge} label={t('flow.taskDetail.effort')}>
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              onClick={() => updateTask(task.id, { effortMinutes: 0, estimate: 0 })}
-              disabled={!canEdit}
-              className="text-flow-meta px-2 py-1 rounded-md disabled:opacity-40"
-              style={{
-                background: !task.effortMinutes ? 'var(--flow-hover)' : 'transparent',
-                color: 'var(--flow-text-muted)',
-                border: '1px solid var(--flow-border)',
-              }}
-            >
-              {t('flow.quickCreate.noEffort')}
-            </button>
-            {EFFORT_PRESETS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => updateTask(task.id, { effortMinutes: m })}
-                disabled={!canEdit}
-                className="text-flow-meta px-2 py-1 rounded-md transition-colors disabled:opacity-40"
-                style={{
-                  background: task.effortMinutes === m ? 'var(--accent-muted)' : 'transparent',
-                  color: 'var(--flow-text)',
-                  border:
-                    task.effortMinutes === m
-                      ? `1px solid ${withAlpha('var(--accent)', 40)}`
-                      : '1px solid var(--flow-border)',
-                }}
-                title={
-                  !canEdit ? t('flowCommon.readOnlyAccess') : `${m} ${t('flow.taskDetail.minutes')}`
-                }
-              >
-                {formatEffortMinutes(m)}
-              </button>
-            ))}
-          </div>
+          <EffortPicker
+            value={task.effortMinutes}
+            onChange={(m) =>
+              updateTask(
+                task.id,
+                m == null ? { effortMinutes: 0, estimate: 0 } : { effortMinutes: m }
+              )
+            }
+            disabled={!canEdit}
+            disabledTitle={t('flowCommon.readOnlyAccess')}
+          />
         </DetailField>
 
         {isDeveloperProject && (
