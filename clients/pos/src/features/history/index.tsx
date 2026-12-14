@@ -45,11 +45,19 @@ const RECORDED = 'register.entry.recorded';
 function headline(
   line: HistoryLine,
   summary: LineSummary,
-  t: (key: string, options?: { defaultValue: string }) => string
+  t: (key: string, options?: Record<string, string>) => string
 ): string {
   const typeKey = line.action === RECORDED && summary.type ? valueKey('type', summary.type) : null;
   const what = typeKey ? t(typeKey) : t(actionKey(line.action), { defaultValue: line.action });
-  const about = summary.description ?? summary.receiptName;
+  let about = summary.description ?? summary.receiptName;
+  if (summary.swap) about = t('history.swapFor', { out: summary.swap.out, in: summary.swap.in });
+  if (summary.closeCount) {
+    const { expected, counted } = summary.closeCount;
+    const currency = summary.currency ?? '';
+    about = counted
+      ? t('history.countedOf', { counted, expected, currency })
+      : t('history.expectedOnly', { expected, currency });
+  }
   return about ? `${what} · ${about}` : what;
 }
 
