@@ -17,6 +17,7 @@ const (
 type repository interface {
 	Record(ctx context.Context, businessID int64, c domain.Change) (domain.Transaction, bool, error)
 	Transaction(ctx context.Context, businessID, id int64) (domain.Transaction, error)
+	TransactionByClientRef(ctx context.Context, businessID int64, clientRef string) (domain.Transaction, bool, error)
 	Balances(ctx context.Context, businessID, customerID int64) ([]domain.Balance, error)
 	Transactions(ctx context.Context, businessID, customerID int64, limit, offset int32) ([]domain.Transaction, error)
 }
