@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { resolveAppUrl } from '@voxire/config';
 import { HelmetContainer } from '@voxire/components';
+import { canEffectiveAccess } from '@voxire/permissions';
 import { Alert, Switch } from '@voxire/ui';
 import type {
   ListTicketsResponse,
@@ -519,13 +520,20 @@ const Board = (): React.JSX.Element => {
 
   const venue = usePagerVenue();
   const customerLink = venue.joinUrl;
-  // The server refuses a settings change from anyone else; this only saves
-  // them the round trip. In the demo the visitor plays the owner.
+  // The server refuses a settings change from anyone without owner/admin status
+  // or pos:pager:manage; this only saves them the round trip. In the demo the
+  // visitor plays the owner.
   const isOwnerOrAdmin = useUserStore(
     (state) =>
       Boolean(state.user?.effectiveAccess?.isOwner) || Boolean(state.user?.effectiveAccess?.isAdmin)
   );
-  const canEditSettings = sandbox || isOwnerOrAdmin;
+  const canManageSettings = useUserStore(
+    (state) =>
+      Boolean(state.user?.effectiveAccess?.isOwner) ||
+      Boolean(state.user?.effectiveAccess?.isAdmin) ||
+      canEffectiveAccess(state.user?.effectiveAccess, 'pos:pager:manage', 'pos')
+  );
+  const canEditSettings = sandbox || canManageSettings;
   const settingsLocked = !canEditSettings || !settings.data || updateSettings.isPending;
 
   if (errorStatus(tickets.error) === 403 || errorStatus(settings.error) === 403) {
