@@ -99,14 +99,15 @@ CREATE TABLE IF NOT EXISTS `finance_payments` (
   `amount` decimal(10,2) NOT NULL,
   `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
   `payment_date` date NOT NULL,
-  `method` enum('cash','bank_transfer','card','cheque','online','other') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `method` enum('cash','bank_transfer','card','cheque','online','other','whish','omt') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_finance_payments_business_invoice_reference` (`business_id`,`invoice_id`,`reference`),
   KEY `idx_finance_payments_owner` (`owner_id`),
-  KEY `idx_finance_payments_invoice` (`invoice_id`)
+  KEY `idx_finance_payments_invoice` (`invoice_id`),
+  KEY `idx_finance_payments_business_reference` (`business_id`,`reference`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `finance_expense_categories` (
