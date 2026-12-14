@@ -8,8 +8,8 @@ import (
 
 // saleCash records one currency of a sale's cash the way a payment writes it.
 func (f cashFixture) saleCash(businessID, orderID, sessionID int64, direction, code, amount string) {
-	f.exec(`INSERT INTO pos_order_cash_lines (business_id, order_id, session_id, direction, currency, amount, exchange_rate, base_amount)
-		VALUES (?, ?, ?, ?, ?, ?, '1', '0')`, businessID, orderID, sessionID, direction, code, amount)
+	f.exec(`INSERT INTO pos_order_cash_lines (business_id, order_id, session_id, direction, currency, amount, exchange_rate, base_amount, order_currency, order_exchange_rate)
+		VALUES (?, ?, ?, ?, ?, ?, '1', '0', 'USD', '1')`, businessID, orderID, sessionID, direction, code, amount)
 }
 
 // Sales taken in more than one currency move each currency's expected cash by
