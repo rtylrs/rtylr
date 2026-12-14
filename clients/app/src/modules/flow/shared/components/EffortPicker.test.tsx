@@ -39,6 +39,41 @@ describe('EffortPicker custom box', () => {
     await waitFor(() => expect(customBox()).toHaveValue(before));
   });
 
+  it('saves a chip picked while the typed value is saving after it, so the chip wins', async () => {
+    const user = userEvent.setup();
+    let finishFirst: () => void = () => undefined;
+    const onChange = vi
+      .fn<(minutes: number | undefined) => Promise<void>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          })
+      )
+      .mockResolvedValue(undefined);
+    renderPicker(<EffortPicker value={undefined} onChange={onChange} />);
+    await user.type(customBox(), '3h');
+    await user.click(screen.getByRole('button', { name: '1h' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(180);
+
+    finishFirst();
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
+    expect(onChange).toHaveBeenLastCalledWith(60);
+  });
+
+  it('treats a save that throws like one that fails', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn(() => {
+      throw new Error('Unavailable');
+    });
+    renderPicker(<EffortPicker value={150} onChange={onChange} />);
+    const before = (customBox() as HTMLInputElement).value;
+    await user.clear(customBox());
+    await user.type(customBox(), '3h{Enter}');
+    await waitFor(() => expect(customBox()).toHaveValue(before));
+  });
+
   it('keeps a typed value once the save succeeds', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn(() => Promise.resolve());
