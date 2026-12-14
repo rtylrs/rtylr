@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Calendar as CalendarGrid, todayISODate } from '@voxire/ui';
 import { formatShortDate } from '../lib/utils';
 import { toLocalIso } from '../lib/dateUtils';
+import { parseDueDateInput } from '../lib/parseDueDate';
 
 interface DueDatePickerProps {
   value?: string;
@@ -27,6 +28,9 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const popupId = useId();
+  const typedErrorId = useId();
+  const [typed, setTyped] = useState('');
+  const [typedError, setTypedError] = useState<string | null>(null);
   const direction = i18n.dir();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -62,7 +66,7 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
       popup.style.top = `${top}px`;
     };
     position();
-    popup.querySelector<HTMLButtonElement>('button')?.focus();
+    popup.querySelector<HTMLInputElement>('input')?.focus();
     const observer = new ResizeObserver(position);
     observer.observe(popup);
     const outside = (event: PointerEvent) => {
@@ -106,6 +110,23 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
   }, [open, disabled, direction]);
   const overdue = showOverdue && isOverdue(value);
 
+  const submitTyped = () => {
+    const iso = parseDueDateInput(typed, new Date(), i18n.language, {
+      today: t('flowCommon.datePicker.today'),
+      tomorrow: t('flowCommon.datePicker.tomorrow'),
+    });
+    if (!iso) {
+      setTypedError(t('flowCommon.datePicker.typeInvalid'));
+      return;
+    }
+    if (showOverdue && iso < todayISODate()) {
+      setTypedError(t('flowCommon.datePicker.typePast'));
+      return;
+    }
+    onChange(iso);
+    close();
+  };
+
   const quickOptions = [
     { id: 'today', label: t('flowCommon.datePicker.today'), days: 0 },
     { id: 'tomorrow', label: t('flowCommon.datePicker.tomorrow'), days: 1 },
@@ -126,7 +147,14 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
           aria-haspopup="dialog"
           aria-expanded={open && !disabled}
           aria-controls={open && !disabled ? popupId : undefined}
-          onClick={() => !disabled && setOpen((o) => !o)}
+          onClick={() => {
+            if (disabled) return;
+            // Every close path (outside click, Escape, focus leaving) ends
+            // here next time, so a half-typed date never survives a reopen.
+            setTyped('');
+            setTypedError(null);
+            setOpen((o) => !o);
+          }}
           disabled={disabled}
           className="flow-due-date-trigger flex items-center gap-1.5 px-2 py-1 rounded-sm transition-colors hover:bg-[var(--flow-hover)] disabled:opacity-60 disabled:hover:bg-transparent"
         >
@@ -159,6 +187,43 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
           dir={direction}
           className="flow-due-date-popover"
         >
+          <div className="pb-1">
+            <input
+              type="text"
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setTypedError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                submitTyped();
+              }}
+              aria-label={t('flowCommon.datePicker.typeLabel')}
+              aria-invalid={typedError !== null}
+              aria-describedby={typedError ? typedErrorId : undefined}
+              placeholder={t('flowCommon.datePicker.typePlaceholder')}
+              autoComplete="off"
+              enterKeyHint="done"
+              className="w-full rounded-md px-2 py-1.5 text-base sm:text-flow-meta"
+              style={{
+                background: 'var(--flow-input-bg)',
+                border: `1px solid ${typedError ? 'var(--flow-danger-fg)' : 'var(--flow-border-control)'}`,
+                color: 'var(--flow-text)',
+              }}
+            />
+            {typedError && (
+              <p
+                id={typedErrorId}
+                role="alert"
+                className="mt-1 text-flow-meta"
+                style={{ color: 'var(--flow-danger-fg)' }}
+              >
+                {typedError}
+              </p>
+            )}
+          </div>
           <div className="flow-due-date-shortcuts">
             {quickOptions.map((o) => {
               const d = new Date();
@@ -194,6 +259,9 @@ export const DueDatePicker: React.FC<DueDatePickerProps> = ({
             labels={{
               previousMonth: t('flowCommon.datePicker.previousMonth'),
               nextMonth: t('flowCommon.datePicker.nextMonth'),
+              chooseMonth: t('flowCommon.datePicker.chooseMonth'),
+              previousYear: t('flowCommon.datePicker.previousYear'),
+              nextYear: t('flowCommon.datePicker.nextYear'),
             }}
           />
         </div>
