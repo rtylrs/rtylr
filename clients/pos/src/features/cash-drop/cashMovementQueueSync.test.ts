@@ -102,4 +102,10 @@ describe('cashMovementQueueSync', () => {
     expect(buildRegisterEntryRequest('drop', payload).operatorToken).toBe('signed.employee.token');
     expect(buildRegisterEntryRequest('drop', { ...payload, operator_token: null }).operatorToken).toBeUndefined();
   });
+
+  it('sends where cash in came from, so a top-up leaves the safe', () => {
+    const payload = { branch_id: 4, session_id: 10, employee_id: 1, amount: 5, client_entry_id: 'entry-0003' };
+    expect(buildRegisterEntryRequest('paid_in', { ...payload, source: 'safe' }).source).toBe('safe');
+    expect(buildRegisterEntryRequest('paid_in', payload).source).toBeUndefined();
+  });
 });
