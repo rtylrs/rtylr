@@ -30,7 +30,7 @@ func TestBuildCloseCountsThreeCurrencies(t *testing.T) {
 			{Currency: "LBP", In: amount(t, "900000"), Out: amount(t, "895000")},
 		},
 	}
-	counts, err := BuildCloseCounts(cash, 13500, []CurrencyCount{
+	counts, err := BuildCloseCounts(cash, amount(t, "135.00"), []CurrencyCount{
 		{Currency: "lbp", Counted: amount(t, "5000")},
 		{Currency: "KWD", Counted: amount(t, "10.300")},
 	})
@@ -97,5 +97,25 @@ func TestExpectedIncludesSwaps(t *testing.T) {
 	cash := SessionCash{OpeningFloat: 10000, SwapsIn: 2000, SwapsOut: 500}
 	if got := cash.Expected(); got != 11500 {
 		t.Fatalf("Expected() = %d, want 11500", got)
+	}
+}
+
+// A dinar session counts its own currency to the fils: three decimals are
+// kept exactly, and a dollar session refuses a third decimal.
+func TestBuildCloseCountsKeepsTheSessionCurrencysDecimals(t *testing.T) {
+	kwd := SessionCash{Currency: "KWD", OpeningFloat: 1000} // 10.00
+	counts, err := BuildCloseCounts(kwd, amount(t, "10.005"), nil)
+	if err != nil {
+		t.Fatalf("BuildCloseCounts for a dinar session: %v", err)
+	}
+	own := counts[0]
+	if own.Counted == nil || own.Counted.Format(own.MinorUnits) != "10.005" ||
+		own.Difference == nil || own.Difference.Format(own.MinorUnits) != "0.005" {
+		t.Fatalf("dinar count = %v difference %v, want 10.005 and 0.005", own.Counted, own.Difference)
+	}
+
+	usd := SessionCash{Currency: "USD", OpeningFloat: 1000}
+	if _, err := BuildCloseCounts(usd, amount(t, "10.005"), nil); !errors.Is(err, ErrInvalidClose) {
+		t.Fatalf("a third decimal of dollars: err = %v, want ErrInvalidClose", err)
 	}
 }
