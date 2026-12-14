@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS `pos_locations` (
   `phone` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT '1',
   `timezone` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'UTC',
-  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `tax_rate` decimal(5,2) DEFAULT '0.00',
   `receipt_header` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `receipt_footer` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
