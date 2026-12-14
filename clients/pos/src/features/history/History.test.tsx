@@ -6,11 +6,14 @@ import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStor
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import type { HistoryLine, HistoryPage } from './historyApi';
 
-const { flag, fetchHistoryPage, fetchLocationStaff } = vi.hoisted(() => ({
-  flag: { on: true },
-  fetchHistoryPage: vi.fn(),
-  fetchLocationStaff: vi.fn(),
-}));
+const { flag, fetchHistoryPage, fetchLocationStaff, fetchLocationTerminalNames } = vi.hoisted(
+  () => ({
+    flag: { on: true },
+    fetchHistoryPage: vi.fn(),
+    fetchLocationStaff: vi.fn(),
+    fetchLocationTerminalNames: vi.fn(),
+  })
+);
 
 vi.mock('@voxire/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/config')>()),
@@ -21,6 +24,7 @@ vi.mock('./historyApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./historyApi')>()),
   fetchHistoryPage,
   fetchLocationStaff,
+  fetchLocationTerminalNames,
 }));
 
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -88,6 +92,8 @@ describe('HistoryScreen', () => {
     fetchHistoryPage.mockReset();
     fetchLocationStaff.mockReset();
     fetchLocationStaff.mockResolvedValue([{ userId: '42', name: 'Rania' }]);
+    fetchLocationTerminalNames.mockReset();
+    fetchLocationTerminalNames.mockResolvedValue(new Map([['7', 'Front till']]));
     useTerminalContextStore.setState({ locationId: 3, terminalId: 7 });
     useEmployeeSessionStore.setState({ employee: null });
   });
@@ -101,11 +107,50 @@ describe('HistoryScreen', () => {
     expect(fetchHistoryPage).not.toHaveBeenCalled();
   });
 
+  it('says what happened on the line itself, without opening it', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          after: {
+            reason: 'Supplier',
+            type: 'cash_out',
+            amount: '18.00',
+            currency: 'LBP',
+            base_currency: 'USD',
+            description: 'Morning bread',
+            review_status: 'pending',
+            attachment_url: 'https://cdn.example.test/r.jpg',
+          },
+        }),
+        line({
+          id: '2',
+          employeeName: 'Karim',
+          after: { type: 'cash_in', amount: '40.00', currency: 'USD' },
+        }),
+      ])
+    );
+    renderScreen();
+
+    const out = await screen.findByRole('button', { name: /Paid out · Morning bread/ });
+    expect(within(out).getByText(/^\u2212.*18/)).toBeTruthy();
+    expect(within(out).getByText('Rania')).toBeTruthy();
+    expect(within(out).getByText('Front till')).toBeTruthy();
+    expect(within(out).getByText('Reason: Supplier')).toBeTruthy();
+    expect(within(out).getByText('Receipt photo')).toBeTruthy();
+    expect(within(out).getByText('In LBP')).toBeTruthy();
+
+    const into = screen.getByRole('button', { name: /Paid in/ });
+    expect(within(into).getByText(/^\+.*40/)).toBeTruthy();
+    expect(within(into).queryByText('In LBP')).toBeNull();
+    expect(within(into).getByText('Karim')).toBeTruthy();
+    expect(within(into).queryByText(/Reason/)).toBeNull();
+  });
+
   it('opens today at this register and shows a line’s record, reason and note', async () => {
     fetchHistoryPage.mockResolvedValue(page([line({ reason: 'Wrong amount', note: 'Typed 120' })]));
     renderScreen();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Register entry recorded/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Paid out/ }));
     expect(fetchHistoryPage.mock.calls[0][0]).toMatchObject({
       locationId: 3,
       terminalId: 7,
@@ -118,6 +163,7 @@ describe('HistoryScreen', () => {
     expect(within(detail).getByText('Wrong amount')).toBeTruthy();
     expect(within(detail).getByText('Typed 120')).toBeTruthy();
     expect(within(detail).getByText('12.00 USD')).toBeTruthy();
+    expect(within(detail).getByText('Front till')).toBeTruthy();
     expect(within(detail).getByText('Paid out')).toBeTruthy();
     expect(within(detail).queryByText('cash_out')).toBeNull();
     expect(
@@ -168,7 +214,7 @@ describe('HistoryScreen', () => {
     await switchLanguage('ar');
     fetchHistoryPage.mockResolvedValue(page([line({})]));
     renderScreen();
-    expect(await screen.findByRole('button', { name: /سُجّلت عملية في الصندوق/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /صرف نقدي/ })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'السجل' })).toBeTruthy();
   });
 });
