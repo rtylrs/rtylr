@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordRows, valueKey } from './historyRecord';
+import { lineSummary, recordRows, valueKey } from './historyRecord';
 
 describe('recordRows', () => {
   it('shows a new record as it became, amounts with their currency', () => {
@@ -51,5 +51,62 @@ describe('valueKey', () => {
   it('leaves free text and unknown codes as they are', () => {
     expect(valueKey('description', 'cash_out')).toBeNull();
     expect(valueKey('payment_method', 'voucher')).toBeNull();
+  });
+});
+
+describe('lineSummary', () => {
+  const recorded = 'register.entry.recorded';
+
+  it('reads money out, its description and what needs attention', () => {
+    const summary = lineSummary({
+      action: recorded,
+      before: null,
+      after: {
+        type: 'drop',
+        amount: '200.00',
+        currency: 'LBP',
+        base_currency: 'USD',
+        description: 'Midday drop',
+        reason: 'End of rush',
+        review_status: 'pending',
+        rate_flag: 'gap',
+      },
+    });
+    expect(summary).toMatchObject({
+      type: 'drop',
+      amount: 200,
+      currency: 'LBP',
+      direction: 'out',
+      description: 'Midday drop',
+      reason: 'End of rush',
+    });
+    expect(summary.badges).toEqual(['rate', 'foreign']);
+  });
+
+  it('reads money in with no badges when nothing needs attention', () => {
+    const summary = lineSummary({
+      action: recorded,
+      before: null,
+      after: {
+        type: 'cash_in',
+        amount: 40,
+        currency: 'USD',
+        base_currency: 'USD',
+        review_status: 'none',
+      },
+    });
+    expect(summary.direction).toBe('in');
+    expect(summary.amount).toBe(40);
+    expect(summary.badges).toEqual([]);
+  });
+
+  it('marks a receipt photo and falls back to the record as it was', () => {
+    const summary = lineSummary({
+      action: 'register.entry.receipt_attached',
+      before: { type: 'cash_out', amount: 'not a number', receipt_name: 'Bakery' },
+      after: null,
+    });
+    expect(summary).toMatchObject({ direction: 'out', amount: null, receiptName: 'Bakery' });
+    expect(summary.badges).toEqual(['receipt']);
   });
 });
