@@ -59,3 +59,10 @@ func (m *Module) DepositStoreCredit(ctx context.Context, businessID int64, depos
 		Amount: t.Amount.Format(minor), Balance: t.BalanceAfter.Format(minor),
 	}, nil
 }
+
+// RegisterEntryHook is what the Register calls once it records a customer
+// entry: a deposit becomes store credit, and a payment pays the customer's
+// open invoices through payments, with the rest kept as store credit.
+func (m *Module) RegisterEntryHook(payments poscontract.CustomerPaymentApplier) poscontract.RegisterEntryHook {
+	return application.NewRegisterEntryHook(m.service, payments)
+}
