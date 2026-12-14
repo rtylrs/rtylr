@@ -81,15 +81,29 @@ function buildMonthGrid(
   });
 }
 
+/** The widest short weekday label a column fits at 11px: "lun." in French.
+ * Each column is about 36px (280px minus padding, over 7). Arabic short names
+ * are full words ("الأربعاء", 8 characters) that run into each other, so past
+ * this length the whole row switches to CLDR's narrow form. The switch is per
+ * row, not per cell, so headers never mix two styles. */
+const MAX_SHORT_WEEKDAY_LENGTH = 4;
+
 function weekdayLabels(
   locale: string | undefined,
   weekStartsOn: 0 | 1,
 ): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday: "short" });
   // 1970-01-04 was a Sunday - a fixed, DST-free reference week to read labels from.
-  return Array.from({ length: 7 }, (_, i) =>
-    formatter.format(new Date(1970, 0, 4 + weekStartsOn + i)),
+  const read = (weekday: "short" | "narrow"): string[] => {
+    const formatter = new Intl.DateTimeFormat(locale, { weekday });
+    return Array.from({ length: 7 }, (_, i) =>
+      formatter.format(new Date(1970, 0, 4 + weekStartsOn + i)),
+    );
+  };
+  const short = read("short");
+  const tooLong = short.some(
+    (label) => Array.from(label).length > MAX_SHORT_WEEKDAY_LENGTH,
   );
+  return tooLong ? read("narrow") : short;
 }
 
 export interface CalendarLabels {
