@@ -30,7 +30,7 @@ var _ poscontract.RegisterEntryHook = (*RegisterEntryHook)(nil)
 // entryReference names a Register entry in Finance and the store credit
 // ledger for its whole life.
 func entryReference(entryID int64) string {
-	return fmt.Sprintf("pos-register-%d", entryID)
+	return fmt.Sprintf("%s%d", poscontract.CustomerPaymentReferencePrefix, entryID)
 }
 
 func (h *RegisterEntryHook) RegisterEntryRecorded(ctx context.Context, entry poscontract.RegisterEntry) error {
@@ -47,6 +47,14 @@ func (h *RegisterEntryHook) RegisterEntryRecorded(ctx context.Context, entry pos
 func (h *RegisterEntryHook) pay(ctx context.Context, entry poscontract.RegisterEntry) error {
 	if h.payments == nil {
 		return fmt.Errorf("customer payments are not wired")
+	}
+	// Credit already kept for this entry means its payment was settled in
+	// full: Finance placed what it could and the rest is on the ledger. A
+	// retry stops here, so the money is never applied a second time.
+	if _, kept, err := h.service.repo.TransactionByClientRef(ctx, entry.BusinessID, entryReference(entry.ID)); err != nil {
+		return fmt.Errorf("read store credit for entry %d: %w", entry.ID, err)
+	} else if kept {
+		return nil
 	}
 	result, err := h.payments.ApplyCustomerPayment(ctx, entry.BusinessID, poscontract.CustomerPayment{
 		CustomerID: entry.CustomerID,
