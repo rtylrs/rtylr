@@ -75,9 +75,9 @@ describe('feature flags read as the signed-in user', () => {
 
     const res = await createOneKitFetch('dash')('https://api.test/any/v1/thing', { method: 'POST' });
     expect(res.status).toBe(200);
-    await hydrateServerFlags();
 
+    // No read is started here: the renewal itself reads the flags again.
+    await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE)).toBe(true));
     expect(flagReads[flagReads.length - 1]).toEqual({ url: expect.stringMatching(/\/features\/me$/), auth: `Bearer ${renewed}` });
-    expect(resolveFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE)).toBe(true);
   });
 });

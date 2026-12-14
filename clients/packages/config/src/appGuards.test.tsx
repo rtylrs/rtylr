@@ -194,7 +194,7 @@ describe('AppFlagGuard', () => {
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
     });
 
-    test('flags read again after a refresh use the user\'s source', async () => {
+    test('a refresh reads the flags again by itself, as the signed-in user', async () => {
       const mine = vi
         .fn()
         .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
@@ -205,9 +205,9 @@ describe('AppFlagGuard', () => {
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
 
       refreshServerFlags();
-      await hydrateServerFlags(publicFetch);
 
-      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+      await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true));
+      expect(mine).toHaveBeenCalledTimes(2);
     });
   });
 });
