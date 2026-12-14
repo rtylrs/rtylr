@@ -111,7 +111,7 @@ func activityFromRow(row sqlc.CrmTouchpoint) domain.Activity {
 	}
 	if activity.Type == domain.ActivityStageChange {
 		activity.FromStage, activity.ToStage, activity.LostReason = decodeStageChangeNotes(row.Notes.String)
-		activity.Notes = activity.LostReason
+		activity.Notes = ""
 	}
 	return activity
 }

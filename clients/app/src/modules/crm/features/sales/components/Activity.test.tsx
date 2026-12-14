@@ -110,4 +110,50 @@ describe('Timeline stage change entries', () => {
       ).not.toBeInTheDocument();
     }
   );
+
+  it.each([
+    ['en', 'Moved to Meeting', 'Deal lost · Lost', 'Deal won · Won'],
+    ['fr', 'Déplacée vers Meeting', 'Affaire perdue · Lost', 'Affaire gagnée · Won'],
+    ['ar', 'نُقلت إلى Meeting', 'صفقة خاسرة · Lost', 'صفقة رابحة · Won'],
+  ])(
+    'renders fallback stage copy when fromStage is omitted in %s',
+    async (lang, movedTo, lostTo, wonTo) => {
+      await initTestI18nFrom(LOCALES_DIR, lang);
+      activitiesState.items = [
+        {
+          id: '13',
+          dealId: '10',
+          type: 'stage_change',
+          outcome: 'won',
+          toStage: 'Won',
+          createdBy: '42',
+          occurredAt: String(Math.floor(Date.now() / 1000) - 60),
+        },
+        {
+          id: '12',
+          dealId: '10',
+          type: 'stage_change',
+          outcome: 'lost',
+          toStage: 'Lost',
+          createdBy: '42',
+          occurredAt: String(Math.floor(Date.now() / 1000) - 120),
+        },
+        {
+          id: '11',
+          dealId: '10',
+          type: 'stage_change',
+          outcome: 'open',
+          toStage: 'Meeting',
+          createdBy: '42',
+          occurredAt: String(Math.floor(Date.now() / 1000) - 180),
+        },
+      ];
+
+      render(<Timeline subject={{ dealId: '10' }} />);
+
+      expect(screen.getByText(movedTo)).toBeInTheDocument();
+      expect(screen.getByText(lostTo)).toBeInTheDocument();
+      expect(screen.getByText(wonTo)).toBeInTheDocument();
+    }
+  );
 });

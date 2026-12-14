@@ -219,12 +219,16 @@ func (r *Repository) MoveDeal(ctx context.Context, businessID, actorID, id int64
 		case deal.Status != status:
 			closedAt = someTime(now)
 		}
+		stageChanged := deal.StageID != stage.ID
 		var reason sql.NullString
 		if status == domain.DealLost {
-			reason = nullString(lostReason)
+			if stageChanged {
+				reason = nullString(lostReason)
+			} else {
+				reason = nullString(deal.LostReason)
+			}
 		}
 		changedAt := deal.StageChangedAt
-		stageChanged := deal.StageID != stage.ID
 		if stageChanged {
 			changedAt = now
 		}
@@ -238,6 +242,8 @@ func (r *Repository) MoveDeal(ctx context.Context, businessID, actorID, id int64
 			fromStage := ""
 			if prev, prevErr := q.GetStage(ctx, sqlc.GetStageParams{ID: deal.StageID, BusinessID: businessID}); prevErr == nil {
 				fromStage = prev.Name
+			} else if !errors.Is(prevErr, sql.ErrNoRows) {
+				return prevErr
 			}
 			if _, err := q.CreateActivity(ctx, sqlc.CreateActivityParams{
 				OwnerID:    actorID,

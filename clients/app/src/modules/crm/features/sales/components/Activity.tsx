@@ -306,7 +306,7 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
             } else {
               title = t(`crmSales.activityType.${item.type ?? 'note'}`);
             }
-            const lostReason = isStageChange ? (item.lostReason || item.notes || '').trim() : '';
+            const lostReason = isStageChange ? (item.lostReason ?? '').trim() : '';
             const minutes = item.durationSeconds ? Math.round(item.durationSeconds / 60) : 0;
             return (
               <li key={item.id}>

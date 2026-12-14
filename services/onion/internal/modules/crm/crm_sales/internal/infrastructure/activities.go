@@ -161,6 +161,13 @@ func activityPage(rows []sqlc.CrmTouchpoint, limit int) domain.ActivityPage {
 }
 
 func (r *Repository) DeleteActivity(ctx context.Context, businessID, id int64) error {
+	row, err := r.queries.GetActivity(ctx, sqlc.GetActivityParams{ID: id, BusinessID: businessID})
+	if err != nil {
+		return notFound(err, domain.ErrActivityNotFound)
+	}
+	if row.Type == string(domain.ActivityStageChange) {
+		return domain.ErrActivityImmutable
+	}
 	result, err := r.queries.DeleteActivity(ctx, sqlc.DeleteActivityParams{ID: id, BusinessID: businessID})
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -122,13 +123,17 @@ func TestDealStageMovesLogActivitiesAndIsolateBusinesses(t *testing.T) {
 		t.Fatalf("activities after lose = %d, want 2", len(page.Activities))
 	}
 	lost := page.Activities[0]
-	if lost.Type != "stage_change" || lost.Outcome != "lost" || lost.FromStage != openStagesA[1].Name || lost.ToStage != lostStageA.Name || lost.LostReason != "Price too high" {
+	if lost.Type != "stage_change" || lost.Outcome != "lost" || lost.FromStage != openStagesA[1].Name || lost.ToStage != lostStageA.Name || lost.LostReason != "Price too high" || lost.Notes != "" {
 		t.Fatalf("lost stage activity = %+v", lost)
 	}
 
-	// 4. Calling LoseDeal again when already lost in the same stage must NOT add a duplicate activity.
-	if _, err := svc.LoseDeal(ctx, bizA, actorA, dealA.ID, "Price too high"); err != nil {
+	// 4. Calling LoseDeal again when already lost in the same stage is a no-op on both reason and timeline.
+	afterRepeat, err := svc.LoseDeal(ctx, bizA, actorA, dealA.ID, "Different reason")
+	if err != nil {
 		t.Fatalf("repeat LoseDeal: %v", err)
+	}
+	if afterRepeat.LostReason != "Price too high" {
+		t.Fatalf("repeat LoseDeal overwrote lost_reason to %q, want %q", afterRepeat.LostReason, "Price too high")
 	}
 	page, err = svc.ListDealActivities(ctx, bizA, dealA.ID, "", 20)
 	if err != nil {
@@ -138,7 +143,27 @@ func TestDealStageMovesLogActivitiesAndIsolateBusinesses(t *testing.T) {
 		t.Fatalf("repeat lose to same stage logged activity: got %d, want 2", len(page.Activities))
 	}
 
-	// 5. Move to won logs an activity marked won.
+	// 5. ReopenDeal clears lost_reason, logs an open transition, and updates LastActivityAt.
+	reopened, err := svc.ReopenDeal(ctx, bizA, actorA, dealA.ID, openStagesA[0].ID)
+	if err != nil {
+		t.Fatalf("ReopenDeal: %v", err)
+	}
+	if reopened.LostReason != "" || reopened.LastActivityAt == nil || !reopened.LastActivityAt.Equal(clock) {
+		t.Fatalf("reopened deal = %+v, want empty lost_reason and LastActivityAt=%v", reopened, clock)
+	}
+	page, err = svc.ListDealActivities(ctx, bizA, dealA.ID, "", 20)
+	if err != nil {
+		t.Fatalf("ListDealActivities after reopen: %v", err)
+	}
+	if len(page.Activities) != 3 {
+		t.Fatalf("activities after reopen = %d, want 3", len(page.Activities))
+	}
+	reopenAct := page.Activities[0]
+	if reopenAct.Type != "stage_change" || reopenAct.Outcome != "open" || reopenAct.FromStage != lostStageA.Name || reopenAct.ToStage != openStagesA[0].Name || reopenAct.LostReason != "" {
+		t.Fatalf("reopen stage activity = %+v", reopenAct)
+	}
+
+	// 6. Move to won logs an activity marked won.
 	if _, _, err := svc.WinDeal(ctx, bizA, actorA, dealA.ID, domain.WinDealInput{}); err != nil {
 		t.Fatalf("WinDeal: %v", err)
 	}
@@ -146,12 +171,21 @@ func TestDealStageMovesLogActivitiesAndIsolateBusinesses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDealActivities after win: %v", err)
 	}
-	if len(page.Activities) != 3 {
-		t.Fatalf("activities after win = %d, want 3", len(page.Activities))
+	if len(page.Activities) != 4 {
+		t.Fatalf("activities after win = %d, want 4", len(page.Activities))
 	}
 	won := page.Activities[0]
-	if won.Type != "stage_change" || won.Outcome != "won" || won.FromStage != lostStageA.Name || won.ToStage != wonStageA.Name || won.LostReason != "" {
+	if won.Type != "stage_change" || won.Outcome != "won" || won.FromStage != openStagesA[0].Name || won.ToStage != wonStageA.Name || won.LostReason != "" {
 		t.Fatalf("won stage activity = %+v", won)
+	}
+
+	// 7. System stage_change activities cannot be deleted via the API.
+	if err := svc.DeleteActivity(ctx, bizA, won.ID); !errors.Is(err, domain.ErrActivityImmutable) {
+		t.Fatalf("DeleteActivity(stage_change) err = %v, want ErrActivityImmutable", err)
+	}
+	afterDeleteAttempt, err := svc.ListDealActivities(ctx, bizA, dealA.ID, "", 20)
+	if err != nil || len(afterDeleteAttempt.Activities) != 4 {
+		t.Fatalf("activities after blocked delete = %d (err=%v), want 4", len(afterDeleteAttempt.Activities), err)
 	}
 
 	// 6. Two businesses: Business B's deal has 0 activities and cannot read Business A's deal activities.

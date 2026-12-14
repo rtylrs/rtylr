@@ -10,7 +10,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 SELECT * FROM crm_touchpoints WHERE id = ? AND business_id = ?;
 
 -- name: DeleteActivity :execresult
-DELETE FROM crm_touchpoints WHERE id = ? AND business_id = ?;
+DELETE FROM crm_touchpoints WHERE id = ? AND business_id = ? AND type <> 'stage_change';
 
 -- name: ListLeadActivities :many
 SELECT * FROM crm_touchpoints
