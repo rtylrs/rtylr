@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TillCurrency } from '../../shared/stores/tillCurrencyStore';
-import { amountDueIn, planSaleCash, type PlanSaleCashParams } from './saleCashWorkflow';
+import { amountDueIn, planSaleCash, saleCashDrawerCurrency, type PlanSaleCashParams } from './saleCashWorkflow';
 
 const currencies: TillCurrency[] = [
   { code: 'USD', minorUnits: 2, rate: '1' },
@@ -120,3 +120,27 @@ describe('planSaleCash', () => {
     expect(p.covered).toBe(true);
   });
 });
+
+describe('saleCashDrawerCurrency', () => {
+  it('offers the panel in the drawer currency the server gave', () => {
+    expect(saleCashDrawerCurrency(currencies, 'USD')).toBe('USD');
+    expect(saleCashDrawerCurrency(currencies, 'LBP')).toBe('LBP');
+  });
+
+  it('keeps the plain input until the drawer currency is known', () => {
+    // Never guess the base: a lira till planned in dollars refuses every sale.
+    expect(saleCashDrawerCurrency(currencies, null)).toBeNull();
+  });
+
+  it('keeps the plain input for a drawer currency it cannot value', () => {
+    // A location currency the business never added.
+    expect(saleCashDrawerCurrency(currencies, 'SAR')).toBeNull();
+    // An accepted currency with no rate yet.
+    expect(saleCashDrawerCurrency(currencies, 'EUR')).toBeNull();
+  });
+
+  it('keeps the plain input when the business takes one currency', () => {
+    expect(saleCashDrawerCurrency([{ code: 'USD', minorUnits: 2, rate: '1' }], 'USD')).toBeNull();
+  });
+});
+
