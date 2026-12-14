@@ -355,7 +355,7 @@ func initializeJobModules(ctx context.Context) *jobModules {
 		Customers:         customersModule,
 		CRMSales:          crmsales.NewModule(ctx, db).WithMembershipReader(scopes.NewReader(db).IsBusinessUser),
 		PosGiftCards:      giftcards.NewModule(ctx, db),
-		Inventory:         inventory.NewModule(ctx, db).WithPOSBranchReader(locations.NewModule(ctx, db).WithLocationLimitReader(scopes.NewReader(db).LocationLimit).StockBranchExists),
+		Inventory:         inventory.NewModule(ctx, db).WithPOSBranchInfoReader(locations.NewModule(ctx, db).WithLocationLimitReader(scopes.NewReader(db).LocationLimit).StockBranchInfo),
 		Webhooks:          webhooksModule,
 		Accounts:          accountsModule,
 		HRCore:            hrCoreModule,

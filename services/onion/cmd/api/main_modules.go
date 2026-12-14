@@ -452,7 +452,8 @@ func initializeModules(ctx context.Context) *apiModules {
 		}
 		return out, nil
 	})
-	inventoryModule.WithPOSBranchReader(posLocationsModule.StockBranchExists)
+	inventoryModule.WithPOSBranchInfoReader(posLocationsModule.StockBranchInfo)
+	posOrdersModule.WithStockEventHook(inventoryModule.DispatchEvent)
 	posTerminalsModule := terminals.NewModule(ctx, dbclient.Pool())
 	posOperator := posOperatorSigner(platformConfig.GlobalConfig.JWTSecret)
 	posUsersModule := users.NewModule(ctx, dbclient.Pool()).

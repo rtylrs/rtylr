@@ -138,6 +138,10 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 			logger.Ctx(ctx).Error("Failed to mark order refunded", logger.Error(err))
 			return 0, err
 		}
+		if err = r.publishOrderRefunded(ctx, tx, businessID, orderID); err != nil {
+			logger.Ctx(ctx).Error("Failed to record refunded order fact", logger.Error(err), logger.Any("order_id", orderID))
+			return 0, err
+		}
 	}
 
 	if err = tx.Commit(); err != nil {

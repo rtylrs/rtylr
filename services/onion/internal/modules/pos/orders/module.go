@@ -15,6 +15,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	posdashboardv1 "github.com/voxire/voxie/gen/go/pos/dashboard/v1"
 	posordersdiscountsv1 "github.com/voxire/voxie/gen/go/pos/orders/discounts/v1"
 	posordersholdsv1 "github.com/voxire/voxie/gen/go/pos/orders/holds/v1"
@@ -146,6 +147,14 @@ func (m *Module) GetAnonymousRoutes() []string {
 		"/pos/orders/v1/orders/{order_id}/public-status",
 		"/pos/ws",
 	}
+}
+
+// WithStockEventHook runs after a paid or refunded order commits so ERP
+// inventory reflects POS sales immediately while pos_outbox remains the
+// durable retry path.
+func (m *Module) WithStockEventHook(fn func(ctx context.Context, event eventbus.Event) error) *Module {
+	m.service.WithStockEventHook(fn)
+	return m
 }
 
 // WithOrderObserver tells fn about every change that can move an order's status.

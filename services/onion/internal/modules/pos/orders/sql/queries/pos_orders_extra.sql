@@ -26,13 +26,18 @@ UPDATE pos_tables SET status = 'occupied' WHERE id = ? AND business_id = ?;
 UPDATE pos_orders SET table_id = ? WHERE id = ? AND business_id = ?;
 
 -- name: GetOrderLocationID :one
-SELECT COALESCE(location_id, 0) FROM pos_orders WHERE business_id = ? AND id = ?;
+SELECT CAST(COALESCE(NULLIF(o.location_id, 0), NULLIF(o.branch_id, 0), NULLIF(s.location_id, 0), 0) AS SIGNED) AS location_id
+FROM pos_orders o
+LEFT JOIN pos_sessions s ON s.id = o.session_id AND s.business_id = o.business_id
+WHERE o.business_id = ? AND o.id = ?;
 
 -- name: ListPaidOrderProductLines :many
 SELECT oi.menu_item_id, oi.quantity
 FROM pos_order_items oi
 JOIN pos_orders o ON o.id = oi.order_id
-WHERE o.business_id = ? AND o.id = ? AND oi.menu_item_id IS NOT NULL
+WHERE o.business_id = ? AND o.id = ?
+  AND oi.menu_item_id IS NOT NULL
+  AND COALESCE(oi.status, 'pending') <> 'cancelled'
 ORDER BY oi.id;
 
 -- name: GetPOSComboForOrder :one
