@@ -116,7 +116,9 @@ func (r *Repository) RateChanges(ctx context.Context, businessID int64, code str
 
 // lockedWrite runs write in a transaction that holds the lock on the
 // business's rate row for code, passing the row as it stood once locked and
-// the time taken then, so the log's times follow its order.
+// the time taken then, so the log's times follow its order. It then locks the
+// accepted currency and returns domain.ErrNotAccepted when the business no
+// longer accepts it, so a removal that commits first always wins.
 //
 // The row is created first, if missing, in its own statement: a locking read
 // on a missing row takes a gap lock, and first overrides would deadlock on
@@ -140,11 +142,24 @@ func (r *Repository) lockedWrite(ctx context.Context, businessID int64, code str
 		if err != nil {
 			return err
 		}
+		if err := lockAccepted(ctx, q, businessID, code); err != nil {
+			return err
+		}
 		if err := write(q, before, r.now()); err != nil {
 			return err
 		}
 		return tx.Commit()
 	})
+}
+
+// lockAccepted locks the business's accepted currency row, after the rate row
+// as every writer does, and refuses a currency that is not accepted.
+func lockAccepted(ctx context.Context, q *sqlc.Queries, businessID int64, code string) error {
+	accepted, err := q.LockAcceptedCurrency(ctx, sqlc.LockAcceptedCurrencyParams{BusinessID: businessID, Code: code})
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && accepted != 1) {
+		return domain.ErrNotAccepted
+	}
+	return err
 }
 
 func retryDeadlock(ctx context.Context, run func() error) error {
