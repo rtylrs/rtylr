@@ -1,4 +1,4 @@
-import type { HistoryLine } from './historyApi';
+import type { HistoryLine, StaffMember } from './historyApi';
 
 /**
  * The record fields a History line shows, in this order. Each has a label
@@ -11,7 +11,10 @@ export const RECORD_FIELDS = [
   'base_amount',
   'payment_method',
   'exchange_rate',
+  'server_exchange_rate',
+  'gap_percent',
   'rate_flag',
+  'flag',
   'reference_number',
   'receipt_name',
   'description',
@@ -27,11 +30,19 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   payment_method: ['cash', 'card', 'online', 'split'],
   review_status: ['none', 'pending'],
   rate_flag: ['gap', 'no_server_rate'],
+  flag: ['gap', 'no_server_rate'],
 };
+
+/** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
+function codeNamespace(field: RecordField): RecordField {
+  return field === 'flag' ? 'rate_flag' : field;
+}
 
 /** The i18n key that names a stored code, or null when the value is shown as it is. */
 export function valueKey(field: RecordField, value: string): string | null {
-  return CODED_VALUES[field]?.includes(value) ? `history.values.${field}.${value}` : null;
+  return CODED_VALUES[field]?.includes(value)
+    ? `history.values.${codeNamespace(field)}.${value}`
+    : null;
 }
 
 export interface RecordRow {
@@ -49,6 +60,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
     return null;
   const shown = String(value);
+  if (field === 'gap_percent') return `${shown}%`;
   if (field === 'amount' && typeof state.currency === 'string') return `${shown} ${state.currency}`;
   if (field === 'base_amount' && typeof state.base_currency === 'string')
     return `${shown} ${state.base_currency}`;
@@ -110,7 +122,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   const direction = type === 'cash_in' ? 'in' : type && OUT_TYPES.has(type) ? 'out' : null;
 
   const badges: LineBadge[] = [];
-  if (word(state, 'rate_flag') !== null) badges.push('rate');
+  if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
   if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
     badges.push('receipt');
   if (currency !== null && baseCurrency !== null && currency !== baseCurrency)
@@ -126,4 +138,27 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     direction,
     badges,
   };
+}
+
+/** A line's reason in words: a flagged rate's line gives its flag code as the reason. */
+export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
+  return line.action === 'register.entry.rate_flagged' ? valueKey('rate_flag', reason) : null;
+}
+
+/**
+ * Add the people named on History lines to those already known, so the person
+ * filter still offers them when the staff list cannot be read.
+ */
+export function withPeopleFrom(
+  known: StaffMember[],
+  lines: Pick<HistoryLine, 'employeeId' | 'employeeName'>[]
+): StaffMember[] {
+  const ids = new Set(known.map((member) => member.userId));
+  const added: StaffMember[] = [];
+  for (const line of lines) {
+    if (!line.employeeName || ids.has(line.employeeId)) continue;
+    ids.add(line.employeeId);
+    added.push({ userId: line.employeeId, name: line.employeeName });
+  }
+  return added.length === 0 ? known : [...known, ...added];
 }
