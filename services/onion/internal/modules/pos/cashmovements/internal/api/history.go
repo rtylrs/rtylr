@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/poshistory"
@@ -21,6 +22,8 @@ type entryState struct {
 	Amount          string  `json:"amount"`
 	Currency        string  `json:"currency"`
 	ExchangeRate    string  `json:"exchange_rate,omitempty"`
+	ServerRate      string  `json:"server_exchange_rate,omitempty"`
+	RateFlag        string  `json:"rate_flag,omitempty"`
 	BaseAmount      *string `json:"base_amount,omitempty"`
 	BaseCurrency    string  `json:"base_currency,omitempty"`
 	PaymentMethod   string  `json:"payment_method,omitempty"`
@@ -41,9 +44,11 @@ type entryState struct {
 func historyState(entry domain.CashMovement) entryState {
 	state := entryState{
 		Type:            entry.Type,
-		Amount:          entry.Amount.String(),
+		Amount:          entry.Amount.Format(entry.MinorUnits),
 		Currency:        entry.Currency,
 		ExchangeRate:    entry.ExchangeRate,
+		ServerRate:      entry.ServerExchangeRate,
+		RateFlag:        entry.RateFlag,
 		BaseCurrency:    entry.BaseCurrency,
 		PaymentMethod:   entry.PaymentMethod,
 		From:            entry.From.Kind,
@@ -59,7 +64,7 @@ func historyState(entry domain.CashMovement) entryState {
 		ClientEntryID:   entry.ClientEntryID,
 	}
 	if entry.BaseAmount != nil {
-		base := entry.BaseAmount.String()
+		base := entry.BaseAmount.Format(entry.BaseMinorUnits)
 		state.BaseAmount = &base
 	}
 	if entry.OccurredAt != nil {
@@ -97,6 +102,43 @@ func recordedEvent(entry domain.CashMovement) poshistory.Event {
 		event.RecordedByUserID = *entry.RecordedByUserID
 	}
 	event.After = historyState(entry)
+	return event
+}
+
+// rateFlagState is how a flagged rate reads in the History.
+type rateFlagState struct {
+	Flag         string `json:"flag"`
+	Currency     string `json:"currency"`
+	ExchangeRate string `json:"exchange_rate,omitempty"`
+	ServerRate   string `json:"server_exchange_rate,omitempty"`
+	// GapPercent is how far the entry's rate is from the server's, in
+	// percent of the server's, to two decimals.
+	GapPercent string `json:"gap_percent,omitempty"`
+}
+
+// rateFlaggedEvent is the History line marking an entry's rate for review.
+// Like the entry's own line, it names the people stored on the entry, so a
+// retried create records it once.
+func rateFlaggedEvent(entry domain.CashMovement) poshistory.Event {
+	event := historyEvent(entry, poshistory.ActionRegisterRateFlagged)
+	event.EmployeeID = entry.EmployeeID
+	event.PosUserID = entry.PosUserID
+	if entry.RecordedByUserID != nil {
+		event.RecordedByUserID = *entry.RecordedByUserID
+	}
+	event.Reason = entry.RateFlag
+	state := rateFlagState{
+		Flag:         entry.RateFlag,
+		Currency:     entry.Currency,
+		ExchangeRate: entry.ExchangeRate,
+		ServerRate:   entry.ServerExchangeRate,
+	}
+	if entry.ExchangeRate != "" && entry.ServerExchangeRate != "" {
+		if gap, err := currency.RateGapPercent(entry.ExchangeRate, entry.ServerExchangeRate); err == nil {
+			state.GapPercent = gap.FloatString(2)
+		}
+	}
+	event.After = state
 	return event
 }
 
