@@ -120,6 +120,57 @@ describe("Calendar", () => {
       "16",
     );
   });
+
+  // Expected labels are literal, not recomputed through Intl, so a regression in the
+  // length rule cannot agree with itself.
+  const weekdayHeaders = (container: HTMLElement): string[] =>
+    Array.from(container.querySelectorAll(".grid > span")).map(
+      (el) => el.textContent ?? "",
+    );
+
+  it("falls back to narrow weekday headers when the short names are full words, as in Arabic", () => {
+    const { container } = render(
+      <Calendar value="2026-08-16" onChange={vi.fn()} locale="ar" />,
+    );
+    expect(weekdayHeaders(container)).toEqual([
+      "ن",
+      "ث",
+      "ر",
+      "خ",
+      "ج",
+      "س",
+      "ح",
+    ]);
+  });
+
+  it("keeps the short weekday headers in English and French", () => {
+    const en = render(
+      <Calendar value="2026-08-16" onChange={vi.fn()} locale="en" />,
+    );
+    expect(weekdayHeaders(en.container)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
+    en.unmount();
+
+    const fr = render(
+      <Calendar value="2026-08-16" onChange={vi.fn()} locale="fr" />,
+    );
+    expect(weekdayHeaders(fr.container)).toEqual([
+      "lun.",
+      "mar.",
+      "mer.",
+      "jeu.",
+      "ven.",
+      "sam.",
+      "dim.",
+    ]);
+  });
 });
 
 describe("toISODate", () => {
