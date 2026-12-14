@@ -43,11 +43,13 @@ type RefreshResult struct {
 	// changed.
 	Stored  int
 	Updated int
-	// Skipped counts currencies the source published no usable rate for, and
-	// SkippedBases the businesses whose base it refuses outright. Neither fails
-	// the run: they are data, not outages, and are logged once per pair or base.
-	Skipped      int
-	SkippedBases int
+	// Skipped counts currencies the source published no usable rate for.
+	// RefusedBases counts the distinct bases the source refuses outright, and
+	// SkippedBusinesses the businesses on them. None of these fails the run:
+	// they are data, not outages, and are logged once per pair or base.
+	Skipped           int
+	RefusedBases      int
+	SkippedBusinesses int
 	// Failures counts what should work and did not: a base the source could
 	// not serve this run, or a business that could not be read or written.
 	Failures int
@@ -67,7 +69,8 @@ func (r *Refresher) Run(ctx context.Context) error {
 		logger.Int("stored", result.Stored),
 		logger.Int("updated", result.Updated),
 		logger.Int("skipped", result.Skipped),
-		logger.Int("skipped_bases", result.SkippedBases),
+		logger.Int("refused_bases", result.RefusedBases),
+		logger.Int("skipped_businesses", result.SkippedBusinesses),
 		logger.Int("failures", result.Failures),
 	}
 	if result.Failures > 0 {
@@ -162,7 +165,7 @@ func (r *Refresher) ratesFor(ctx context.Context, base string, state *run) (map[
 		return rates, true
 	}
 	if state.refused[base] {
-		state.result.SkippedBases++
+		state.result.SkippedBusinesses++
 		return nil, false
 	}
 	if state.failed[base] {
@@ -172,7 +175,8 @@ func (r *Refresher) ratesFor(ctx context.Context, base string, state *run) (map[
 	switch {
 	case errors.Is(err, domain.ErrBaseRefused):
 		state.refused[base] = true
-		state.result.SkippedBases++
+		state.result.RefusedBases++
+		state.result.SkippedBusinesses++
 		logger.Ctx(ctx).Warn("Exchange rate source does not publish this base currency", logger.String("base", base), logger.Error(err))
 		return nil, false
 	case err != nil:
