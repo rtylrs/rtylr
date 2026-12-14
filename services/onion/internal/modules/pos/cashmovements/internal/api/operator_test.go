@@ -91,7 +91,7 @@ func newOperatorFixture(t *testing.T, now time.Time) operatorFixture {
 	roster := fakeRoster{deactivated: map[int64]bool{}}
 	return operatorFixture{
 		api: &CashAPI{
-			Service: application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)),
+			Service: application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase),
 			Gate: posoperator.NewGate(signer, fakeEmployeeAccess{
 				locationID: tenant.branchID,
 				permissions: map[int64][]string{
