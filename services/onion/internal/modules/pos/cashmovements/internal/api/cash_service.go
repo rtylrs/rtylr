@@ -11,8 +11,8 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
-	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/posoperator"
@@ -162,9 +162,9 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	if businessErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	amount, amountErr := money.FromFloat64(req.GetAmount())
+	amount, amountErr := currency.AmountFromFloat64(req.GetAmount())
 	if amountErr != nil {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
 	var occurredAt *time.Time
 	if raw := strings.TrimSpace(req.GetOccurredAt()); raw != "" {
@@ -195,6 +195,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.Type = entryType
 	input.ClientEntryID = &clientEntryID
 	input.Currency = req.GetCurrency()
+	input.TillRate = req.GetExchangeRate()
 	input.PaymentMethod = strings.TrimSpace(req.GetPaymentMethod())
 	input.Source = strings.TrimSpace(req.GetSource())
 	input.ReferenceNumber = ptrString(req.GetReferenceNumber())
@@ -212,6 +213,13 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	// again; it lands once.
 	if err := a.record(ctx, recordedEvent(entry)); err != nil {
 		return nil, err
+	}
+	// A rate a manager should look at gets its own line, so the History
+	// shows it and its review can be found. The entry stands either way.
+	if entry.RateFlag != "" {
+		if err := a.record(ctx, rateFlaggedEvent(entry)); err != nil {
+			return nil, err
+		}
 	}
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
@@ -290,9 +298,9 @@ func (a *CashAPI) CashDrop(ctx context.Context, req *poscashv1.CashDropRequest) 
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	amount, amountErr := money.FromFloat64(req.GetAmount())
+	amount, amountErr := currency.AmountFromFloat64(req.GetAmount())
 	if amountErr != nil {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
 	id, createErr := a.Service.CashDrop(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason()))
 	if createErr != nil {
@@ -312,9 +320,9 @@ func (a *CashAPI) CashPickup(ctx context.Context, req *poscashv1.CashPickupReque
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	amount, amountErr := money.FromFloat64(req.GetAmount())
+	amount, amountErr := currency.AmountFromFloat64(req.GetAmount())
 	if amountErr != nil {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
 	id, createErr := a.Service.CashPickup(ctx, cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason()))
 	if createErr != nil {
@@ -337,9 +345,9 @@ func (a *CashAPI) CashAdjust(ctx context.Context, req *poscashv1.CashAdjustReque
 		return nil, onekiterrors.New(http.StatusBadRequest, "reason is required for adjustments")
 	}
 
-	amount, amountErr := money.FromFloat64(req.GetAmount())
+	amount, amountErr := currency.AmountFromFloat64(req.GetAmount())
 	if amountErr != nil {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most two decimal places")
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
 	input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), user.UserID, amount, req.GetReason())
 	input.ApprovedBy = &user.UserID
@@ -357,6 +365,8 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusBadRequest, "Invalid register entry")
 	case errors.Is(err, domain.ErrCurrencyNotAccepted):
 		return onekiterrors.New(http.StatusBadRequest, "Currency not accepted at this location")
+	case errors.Is(err, domain.ErrTooManyDecimals):
+		return onekiterrors.New(http.StatusBadRequest, "Amount has more decimals than its currency takes")
 	case errors.Is(err, domain.ErrLocationNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Location not found")
 	case errors.Is(err, domain.ErrTerminalNotFound):
@@ -380,7 +390,7 @@ func requireCashPermission(ctx context.Context, permission string) (*authPkg.Aut
 	return device.User, nil
 }
 
-func cashMovementInput(businessID, branchID, terminalID, sessionID, employeeID int64, amount money.Amount, reason string) domain.CreateCashMovementInput {
+func cashMovementInput(businessID, branchID, terminalID, sessionID, employeeID int64, amount currency.Amount, reason string) domain.CreateCashMovementInput {
 	return domain.CreateCashMovementInput{
 		BusinessID:       businessID,
 		BranchID:         branchID,
@@ -407,7 +417,9 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		Type:             movement.Type,
 		Amount:           movement.Amount.Float64(),
 		Currency:         movement.Currency,
+		MinorUnits:       int32(movement.MinorUnits),
 		BaseCurrency:     movement.BaseCurrency,
+		BaseMinorUnits:   int32(movement.BaseMinorUnits),
 		PaymentMethod:    movement.PaymentMethod,
 		FromPlace:        ptrString(movement.From.Kind),
 		FromPlaceId:      movement.From.ID,
@@ -425,6 +437,14 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 	if movement.ExchangeRate != "" {
 		rate := movement.ExchangeRate
 		payload.ExchangeRate = &rate
+	}
+	if movement.ServerExchangeRate != "" {
+		rate := movement.ServerExchangeRate
+		payload.ServerExchangeRate = &rate
+	}
+	if movement.RateFlag != "" {
+		flag := movement.RateFlag
+		payload.RateFlag = &flag
 	}
 	if movement.BaseAmount != nil {
 		base := movement.BaseAmount.Float64()
