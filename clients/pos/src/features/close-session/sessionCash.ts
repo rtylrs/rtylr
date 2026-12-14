@@ -1,6 +1,7 @@
 import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import { resolveOpenSessionId } from "./closeSessionWorkflow";
+import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
 
@@ -43,6 +44,9 @@ export async function fetchSessionCash(
   const res = await sessionClient.getSessionCash({ id: String(sessionId) });
   const cash = res.cash;
   const currency = cash?.currency?.trim().toUpperCase();
+  // Remember the drawer's currency for when the session can no longer be
+  // read: after it closes, or offline. Day Summary shows its amounts in it.
+  if (currency) useTillCurrencyStore.getState().setDrawerCurrency(currency);
   return {
     ...(currency ? { currency } : {}),
     openingFloat: amount(cash?.openingFloat),

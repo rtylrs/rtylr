@@ -16,6 +16,10 @@ const (
 	// PlaceOutside is cash entering or leaving the business's places: a
 	// supplier, an expense, the owner, a customer. It has no id.
 	PlaceOutside = "outside"
+	// PlaceExchange is where a currency swap sends the money it gives out
+	// and takes the money it brings in. It has no id and holds no balance
+	// anyone counts.
+	PlaceExchange = "exchange"
 )
 
 // Place is where an entry's cash came from or went to. ID is nil for
@@ -54,6 +58,15 @@ func ResolvePlaces(entryType, source string, sessionID, locationID int64) (from 
 		default:
 			return Place{}, Place{}, fmt.Errorf("invalid cash in source %q", source)
 		}
+	case TypeSwapOut, TypeSwapIn:
+		if source != "" {
+			return Place{}, Place{}, fmt.Errorf("a currency swap always stays in the drawer")
+		}
+		exchange := Place{Kind: PlaceExchange}
+		if entryType == TypeSwapOut {
+			return drawer, exchange, nil
+		}
+		return exchange, drawer, nil
 	default:
 		return Place{}, Place{}, fmt.Errorf("invalid cash movement type %q", entryType)
 	}

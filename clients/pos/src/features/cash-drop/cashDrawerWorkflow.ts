@@ -7,6 +7,7 @@ import type {
 } from "../../shared/stores/cashMovementQueueStore";
 import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflow";
 import { TranslatableError } from '../../shared/utils/translatableError';
+import { typedDecimals } from '../../shared/utils/decimals';
 
 export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "float";
 
@@ -94,14 +95,7 @@ interface PreparedCashDrawerAction extends RecordCashDrawerActionResult {
   reason: string;
 }
 
-/**
- * How many decimals a typed amount really carries: "12.05" has 2, and
- * "12.500" has 1, since trailing zeros change nothing the server stores.
- */
-export function typedDecimals(amountInput: string): number {
-  const [, fraction = ""] = amountInput.trim().split(".");
-  return fraction.replace(/0+$/, "").length;
-}
+export { typedDecimals };
 
 function prepareCashDrawerAction({
   action,

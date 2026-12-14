@@ -131,6 +131,11 @@ export interface Receipt {
 
 export interface DaySummary {
   date: string;
+  /**
+   * The drawer's own currency, every amount here is in it: the open
+   * session's, as the server counts it. Absent offline before it was read.
+   */
+  currency?: string;
   grossSales: number;
   netSales: number;
   taxCollected: number;

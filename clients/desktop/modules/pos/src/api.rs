@@ -7,10 +7,10 @@
 //! bearer token and pinned business, one refresh-and-retry on 401.
 
 use crate::model::Cart;
-use crate::queue::{CashAction, CashPayload, Replayer};
+use crate::queue::{CashAction, CashPayload, CurrencyCount, Replayer, SwapPayload};
 use rtylr_api::contracts::pos::cash::v1::{
     CashAdjustRequest, CashDropRequest, CashPickupRequest, CashServiceClient,
-    CreateRegisterEntryRequest,
+    CreateCurrencySwapRequest, CreateRegisterEntryRequest,
 };
 use rtylr_api::contracts::pos::orders::v1::{CreateOrderItemInput, CreateOrderRequest};
 use rtylr_api::contracts::pos::session::v1::SessionServiceClient;
@@ -366,14 +366,29 @@ impl Replayer for LiveReplayer {
         cash(&self.0, action, p)
     }
 
-    fn close_session(&self, session_id: i64, closing_float: f64) -> Result<(), ApiError> {
+    fn close_session(
+        &self,
+        session_id: i64,
+        closing_float: f64,
+        counts: &[CurrencyCount],
+    ) -> Result<(), ApiError> {
         SessionServiceClient(&self.0)
             .close_session(
                 session_id,
-                &json!({ "id": session_id.to_string(), "closing_float": closing_float }),
+                &close_session_body(session_id, closing_float, counts),
             )
             .map(|_| ())
     }
+}
+
+/// The close request: the count in the session's own currency, then the
+/// count of each other currency the cashier counted.
+pub fn close_session_body(session_id: i64, closing_float: f64, counts: &[CurrencyCount]) -> Value {
+    let mut body = json!({ "id": session_id.to_string(), "closing_float": closing_float });
+    if !counts.is_empty() {
+        body["counts"] = json!(counts);
+    }
+    body
 }
 
 /// The Register entry type each cash action is stored as.
@@ -382,6 +397,34 @@ pub fn register_entry_type(action: CashAction) -> &'static str {
         CashAction::Drop => "drop",
         CashAction::PaidOut => "cash_out",
         CashAction::PaidIn => "cash_in",
+        // A swap is sent whole to its own route; the side leaving the drawer
+        // is stored as this type.
+        CashAction::Swap => "swap_out",
+    }
+}
+
+pub fn currency_swap_request(p: &CashPayload, swap: &SwapPayload) -> CreateCurrencySwapRequest {
+    CreateCurrencySwapRequest {
+        swap_key: swap.swap_key.clone(),
+        branch_id: Int64(p.branch_id),
+        session_id: Int64(p.session_id),
+        terminal_id: (p.terminal_id > 0).then_some(Int64(p.terminal_id)),
+        out_currency: swap.out_currency.clone(),
+        out_amount: swap.out_amount,
+        out_exchange_rate: swap
+            .out_exchange_rate
+            .clone()
+            .filter(|r| !r.trim().is_empty()),
+        in_currency: swap.in_currency.clone(),
+        in_amount: swap.in_amount,
+        in_exchange_rate: swap
+            .in_exchange_rate
+            .clone()
+            .filter(|r| !r.trim().is_empty()),
+        reason: (!p.reason.trim().is_empty()).then(|| p.reason.clone()),
+        occurred_at: p.occurred_at.clone(),
+        // The native POS has no PIN sign-in wired yet.
+        operator_token: None,
     }
 }
 
@@ -414,8 +457,19 @@ pub fn register_entry_request(
     }
 }
 
+/// A queued swap without its two sides, or one sent down an entry route.
+fn swap_route_error() -> ApiError {
+    ApiError::Encode("a currency swap goes to its own route".into())
+}
+
 pub fn cash(client: &Client, action: CashAction, p: &CashPayload) -> Result<(), ApiError> {
     let c = CashServiceClient(client);
+    if action == CashAction::Swap {
+        let swap = p.swap.as_ref().ok_or_else(swap_route_error)?;
+        return c
+            .create_currency_swap(&currency_swap_request(p, swap))
+            .map(|_| ());
+    }
     if let Some(id) = p.client_entry_id.as_deref() {
         return c
             .create_register_entry(&register_entry_request(action, p, id))
@@ -459,6 +513,7 @@ pub fn cash(client: &Client, action: CashAction, p: &CashPayload) -> Result<(), 
                 terminal_id,
             })
             .map(|_| ()),
+        CashAction::Swap => Err(swap_route_error()),
     }
 }
 
@@ -557,6 +612,7 @@ mod tests {
             occurred_at: Some("2026-12-12T08:00:00Z".into()),
             currency: None,
             exchange_rate: None,
+            swap: None,
         }
     }
 
@@ -606,5 +662,44 @@ mod tests {
             "entry-0003",
         );
         assert!(plain.currency.is_none() && plain.exchange_rate.is_none());
+    }
+
+    #[test]
+    fn a_swap_sends_its_key_both_sides_and_each_rate() {
+        let mut p = sample_cash(None);
+        p.terminal_id = 2;
+        p.swap = Some(crate::queue::SwapPayload {
+            swap_key: "swap-key-0001".into(),
+            out_currency: "USD".into(),
+            out_amount: 10.0,
+            out_exchange_rate: None,
+            in_currency: "KWD".into(),
+            in_amount: 3.075,
+            in_exchange_rate: Some("0.307".into()),
+        });
+        let swap = p.swap.clone().expect("swap");
+        let req = super::currency_swap_request(&p, &swap);
+        assert_eq!(req.swap_key, "swap-key-0001");
+        assert_eq!(req.session_id.get(), 10);
+        assert_eq!(req.terminal_id.map(|t| t.get()), Some(2));
+        assert_eq!((req.out_currency.as_str(), req.out_amount), ("USD", 10.0));
+        assert!(req.out_exchange_rate.is_none());
+        assert_eq!((req.in_currency.as_str(), req.in_amount), ("KWD", 3.075));
+        assert_eq!(req.in_exchange_rate.as_deref(), Some("0.307"));
+    }
+
+    #[test]
+    fn a_close_sends_the_count_of_each_other_currency() {
+        let counts = [crate::queue::CurrencyCount {
+            currency: "LBP".into(),
+            counted: 890000.0,
+        }];
+        let body = super::close_session_body(7, 79.5, &counts);
+        assert_eq!(body["id"], "7");
+        assert_eq!(body["closing_float"], 79.5);
+        assert_eq!(body["counts"][0]["currency"], "LBP");
+        assert_eq!(body["counts"][0]["counted"], 890000.0);
+        let uncounted = super::close_session_body(7, 80.0, &[]);
+        assert!(uncounted.get("counts").is_none());
     }
 }

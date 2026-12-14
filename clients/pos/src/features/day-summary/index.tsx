@@ -103,27 +103,27 @@ const DaySummaryScreen: React.FC = () => {
           <EmptyState icon={AlertTriangle} title={t('daySummary.loadError')} message={error} />
         ) : summary ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 max-w-5xl">
-            <Stat label={t('daySummary.stats.grossSales')} value={formatCurrency(summary.grossSales)} tone="positive" />
-            <Stat label={t('daySummary.stats.netSales')} value={formatCurrency(summary.netSales)} />
-            <Stat label={t('daySummary.stats.tax')} value={formatCurrency(summary.taxCollected)} />
-            <Stat label={t('daySummary.stats.tips')} value={formatCurrency(summary.tips)} tone="positive" />
-            <Stat label={t('daySummary.stats.refunds')} value={formatCurrency(summary.refunds)} tone="negative" />
-            <Stat label={t('daySummary.stats.voids')} value={formatCurrency(summary.voids)} tone="negative" />
+            <Stat label={t('daySummary.stats.grossSales')} value={formatCurrency(summary.grossSales, summary.currency)} tone="positive" />
+            <Stat label={t('daySummary.stats.netSales')} value={formatCurrency(summary.netSales, summary.currency)} />
+            <Stat label={t('daySummary.stats.tax')} value={formatCurrency(summary.taxCollected, summary.currency)} />
+            <Stat label={t('daySummary.stats.tips')} value={formatCurrency(summary.tips, summary.currency)} tone="positive" />
+            <Stat label={t('daySummary.stats.refunds')} value={formatCurrency(summary.refunds, summary.currency)} tone="negative" />
+            <Stat label={t('daySummary.stats.voids')} value={formatCurrency(summary.voids, summary.currency)} tone="negative" />
             <Stat label={t('daySummary.stats.orders')} value={String(summary.orderCount)} />
-            <Stat label={t('daySummary.stats.averageTicket')} value={formatCurrency(summary.averageTicket)} />
-            <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat)} />
-            <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops)} />
+            <Stat label={t('daySummary.stats.averageTicket')} value={formatCurrency(summary.averageTicket, summary.currency)} />
+            <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat, summary.currency)} />
+            <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops, summary.currency)} />
             <Stat
               label={
                 summary.expectedCashSource === 'server'
                   ? t('daySummary.stats.expectedCashServer')
                   : t('daySummary.stats.expectedCashOffline')
               }
-              value={formatCurrency(summary.closingCash)}
+              value={formatCurrency(summary.closingCash, summary.currency)}
             />
             <Stat
               label={t('daySummary.stats.cashSalesAllRegisters')}
-              value={formatCurrency(summary.cashSalesAllRegisters)}
+              value={formatCurrency(summary.cashSalesAllRegisters, summary.currency)}
             />
           </div>
         ) : (
