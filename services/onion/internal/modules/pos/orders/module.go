@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"net/http"
 	"time"
 
@@ -15,7 +14,10 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/poshistory"
+	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	posdashboardv1 "github.com/voxire/voxie/gen/go/pos/dashboard/v1"
 	posordersdiscountsv1 "github.com/voxire/voxie/gen/go/pos/orders/discounts/v1"
 	posordersholdsv1 "github.com/voxire/voxie/gen/go/pos/orders/holds/v1"
@@ -72,6 +74,19 @@ func (m *Module) WithBranchItemPriceResolver(fn application.BranchItemPriceResol
 
 func (m *Module) WithPublicOrderTenancyValidator(fn application.PublicOrderTenancyValidator) *Module {
 	m.service.WithPublicOrderTenancyValidator(fn)
+	return m
+}
+
+// WithCurrencyQuotes lets a sale be paid and given change in any currency
+// the business accepts, at its rates.
+func (m *Module) WithCurrencyQuotes(quotes currency.QuoteReader) *Module {
+	m.service.WithCurrencyQuotes(quotes)
+	return m
+}
+
+// WithHistory records a sale's flagged exchange rates in the POS History.
+func (m *Module) WithHistory(history poshistory.Recorder) *Module {
+	m.service.WithHistory(history)
 	return m
 }
 
