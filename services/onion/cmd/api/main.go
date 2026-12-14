@@ -38,6 +38,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/price_lists"
 	"github.com/voxire/onion/internal/modules/erp/products"
 	"github.com/voxire/onion/internal/modules/erp/purchase_orders"
+	"github.com/voxire/onion/internal/modules/erp/recipes"
 	"github.com/voxire/onion/internal/modules/erp/stock_takes"
 	"github.com/voxire/onion/internal/modules/erp/stock_transfers"
 	"github.com/voxire/onion/internal/modules/erp/store_categories"
@@ -424,6 +425,7 @@ type apiModules struct {
 	PriceLists            *price_lists.Module
 	Products              *products.Module
 	PurchaseOrders        *purchase_orders.Module
+	Recipes               *recipes.Module
 	Quotes                *quotes.Module
 	RecurringInvoices     *recurringinvoices.Module
 	Reviews               *reviews.Module
