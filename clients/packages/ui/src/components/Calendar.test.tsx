@@ -99,6 +99,50 @@ describe('Calendar', () => {
     expect(today).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('gridcell', { selected: true })).toHaveTextContent('16');
   });
+
+  describe('month and year picker (T-348)', () => {
+    const labels = { chooseMonth: 'Choose month', previousYear: 'Previous year', nextYear: 'Next year' };
+
+    it('keeps the title as plain text unless a chooseMonth label is supplied', () => {
+      render(<Calendar value="2026-08-16" onChange={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: /choose month/i })).not.toBeInTheDocument();
+      expect(screen.getByText('August 2026').tagName).toBe('SPAN');
+    });
+
+    it('jumps to another month and year from the title', () => {
+      const handleChange = vi.fn();
+      render(<Calendar value="2026-08-16" onChange={handleChange} labels={labels} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Choose month: August 2026' }));
+      expect(screen.queryAllByRole('gridcell')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Next year' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next year' }));
+      expect(screen.getByRole('button', { name: 'Choose month: 2028' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Mar' }));
+
+      expect(screen.getByText('March 2028')).toBeInTheDocument();
+      expect(handleChange).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('gridcell', { name: /march 9, 2028/i }));
+      expect(handleChange).toHaveBeenCalledWith('2028-03-09');
+    });
+
+    it('disables months wholly outside minDate and maxDate', () => {
+      render(
+        <Calendar
+          value="2026-08-16"
+          onChange={vi.fn()}
+          minDate="2026-08-20"
+          maxDate="2026-10-01"
+          labels={labels}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /choose month/i }));
+      expect(screen.getByRole('button', { name: 'Jul' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Aug' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Oct' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Nov' })).toBeDisabled();
+    });
+  });
 });
 
 describe('toISODate', () => {
