@@ -294,7 +294,7 @@ func TestHistoryLinesStayWithTheirBusiness(t *testing.T) {
 	history := historyOf(t, f)
 	db := testutil.OpenDB(t)
 	other := seedRegisterTenant(t, db, 991216, "USD")
-	otherAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	otherAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	otherAPI.History = history
 
 	clientEntryID := fmt.Sprintf("hist-two-%d", time.Now().UnixNano())

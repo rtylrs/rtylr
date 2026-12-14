@@ -25,12 +25,20 @@ type Store interface {
 type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
 
 type Service struct {
-	store Store
-	base  BaseCurrencyReader
+	store    Store
+	base     BaseCurrencyReader
+	settings SettingsStore
 }
 
 func NewService(store Store, base BaseCurrencyReader) *Service {
 	return &Service{store: store, base: base}
+}
+
+// WithSettings lets Quote read the business's own rate gap threshold. Without
+// it every business uses the default.
+func (s *Service) WithSettings(settings SettingsStore) *Service {
+	s.settings = settings
+	return s
 }
 
 // List returns the base currency first, then every other accepted currency in

@@ -6,6 +6,11 @@ export interface CashMovement {
   id: string;
   type: 'float' | 'drop' | 'paid_out' | 'paid_in' | 'sale' | 'refund';
   amount: number;
+  /**
+   * Set only for an entry in another currency than the drawer's. Such an
+   * entry is listed but never counted in the drawer's expected cash.
+   */
+  currency?: string;
   reason?: string;
   employeeName?: string;
   at: string;
@@ -23,9 +28,9 @@ interface CashDrawerActions {
   closeDrawer: () => void;
   syncSession: (sessionId: number, openingFloat?: number) => void;
   addMovement: (partial: Omit<CashMovement, 'id' | 'at'>) => CashMovement;
-  cashDrop: (amount: number, reason?: string) => void;
-  paidOut: (amount: number, reason: string) => void;
-  paidIn: (amount: number, reason: string) => void;
+  cashDrop: (amount: number, reason?: string, currency?: string) => void;
+  paidOut: (amount: number, reason: string, currency?: string) => void;
+  paidIn: (amount: number, reason: string, currency?: string) => void;
   recordCashSale: (amount: number, orderId: string) => void;
   recordCashRefund: (amount: number, orderId: string) => void;
   expectedCash: () => number;
@@ -95,14 +100,14 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
         set((s) => ({ movements: [movement, ...s.movements] }));
         return movement;
       },
-      cashDrop: (amount, reason) => {
-        get().addMovement({ type: 'drop', amount, reason });
+      cashDrop: (amount, reason, currency) => {
+        get().addMovement({ type: 'drop', amount, reason, ...(currency ? { currency } : {}) });
       },
-      paidOut: (amount, reason) => {
-        get().addMovement({ type: 'paid_out', amount, reason });
+      paidOut: (amount, reason, currency) => {
+        get().addMovement({ type: 'paid_out', amount, reason, ...(currency ? { currency } : {}) });
       },
-      paidIn: (amount, reason) => {
-        get().addMovement({ type: 'paid_in', amount, reason });
+      paidIn: (amount, reason, currency) => {
+        get().addMovement({ type: 'paid_in', amount, reason, ...(currency ? { currency } : {}) });
       },
       recordCashSale: (amount, orderId) => {
         get().addMovement({ type: 'sale', amount, reason: orderId });
@@ -113,6 +118,8 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       expectedCash: () => {
         const s = get();
         const delta = s.movements.reduce((sum, m) => {
+          // Cash in another currency is kept apart from the drawer's own.
+          if (m.currency) return sum;
           if (m.type === 'paid_in' || m.type === 'sale') return sum + m.amount;
           if (m.type === 'paid_out' || m.type === 'drop' || m.type === 'refund') {
             return sum - m.amount;

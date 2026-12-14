@@ -92,6 +92,7 @@ describe('cashDrawerSummary', () => {
             paidIns: 0,
             paidOuts: 0,
             expectedCash: 100,
+            otherCurrencies: [],
           },
         },
       ),

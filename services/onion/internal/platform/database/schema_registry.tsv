@@ -33,6 +33,7 @@ shared/zz_authorization_pos_pager.sql	internal/modules/organization/sql/schema/s
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
 shared/zz_business_currencies.sql	internal/modules/organization/sql/schema/shared/zz_business_currencies.sql
+shared/zz_business_currency_settings.sql	internal/modules/organization/sql/schema/shared/zz_business_currency_settings.sql
 shared/zz_business_exchange_rates.sql	internal/modules/organization/sql/schema/shared/zz_business_exchange_rates.sql
 shared/zz_business_mfa_policy.sql	internal/modules/organization/sql/schema/shared/zz_business_mfa_policy.sql
 shared/zz_custom_domains.sql	internal/modules/organization/sql/schema/shared/zz_custom_domains.sql
@@ -137,6 +138,7 @@ pos/v3_paddle_schema.sql	internal/modules/pos/sql/schema/pos/v3_paddle_schema.sq
 pos/zz_pos_manager_pins_hash.sql	internal/modules/pos/sql/schema/pos/zz_pos_manager_pins_hash.sql
 pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_entries.sql
 pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_places.sql
+pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_rates.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql

@@ -118,7 +118,7 @@ func countEntries(t *testing.T, db *sql.DB, businessID int64, clientEntryID stri
 
 func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	b := seedRegisterTenant(t, db, 991212, "USD")
@@ -185,7 +185,7 @@ func TestCreateRegisterEntry_RetryRecordsOnceAndNeverCrossesBusinesses(t *testin
 // The old per-type permissions on their own no longer open the Register.
 func TestCreateRegisterEntry_UseTheRegisterRecordsEveryType(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	stamp := time.Now().UnixNano()
@@ -213,7 +213,7 @@ func TestCreateRegisterEntry_UseTheRegisterRecordsEveryType(t *testing.T) {
 
 func TestCreateRegisterEntry_RefusesOtherCurrencyAndThirdDecimal(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctxA := registerCtx(a, "pos:register:use")
@@ -232,7 +232,7 @@ func TestCreateRegisterEntry_RefusesOtherCurrencyAndThirdDecimal(t *testing.T) {
 
 func TestCreateRegisterEntry_LocationInOtherCurrencyKeepsRateUnknown(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, 991213, "LBP")
 	resp, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, fmt.Sprintf("lbp-%d", time.Now().UnixNano()), "drop", 500000))
@@ -247,7 +247,7 @@ func TestCreateRegisterEntry_LocationInOtherCurrencyKeepsRateUnknown(t *testing.
 
 func TestLegacyPaidOutAndPaidInStoreCashOutAndCashIn(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctxA := registerCtx(a, "pos:cash:pickup", "pos:cash:approve")

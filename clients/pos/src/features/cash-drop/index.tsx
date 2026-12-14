@@ -1,11 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
-import { processCashDrawerAction, type CashDrawerAction } from './cashDrawerWorkflow';
+import {
+  processCashDrawerAction,
+  type CashDrawerAction,
+  type EntryCurrency,
+} from './cashDrawerWorkflow';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
+import { fetchSessionCash } from '../close-session/sessionCash';
 import { syncCashMovementWithApi } from './cashMovementQueueSync';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
@@ -40,6 +46,43 @@ const CashDropScreen: React.FC = () => {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
+  const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
+  const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const setDrawerCurrency = useTillCurrencyStore((s) => s.setDrawerCurrency);
+  // The session's own currency as the server counts it; before the first
+  // read, the business base.
+  const drawerCurrency = storedDrawerCurrency ?? tillCurrencies[0]?.code ?? null;
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Offline the last currencies and rates stay, so an entry made now keeps
+    // the rate the till had.
+    refreshTillCurrencies().catch(() => undefined);
+    fetchSessionCash()
+      .then((cash) => {
+        if (cash.currency) setDrawerCurrency(cash.currency);
+      })
+      .catch(() => undefined);
+  }, [refreshTillCurrencies, setDrawerCurrency]);
+
+  // The cashier picks a currency only when the business takes more than one;
+  // otherwise the entry is in the location's own, as before.
+  const offersCurrencies = tillCurrencies.length > 1 && action !== 'float';
+  const entryCurrency = useMemo<EntryCurrency | null>(() => {
+    if (!offersCurrencies) return null;
+    const fallback =
+      tillCurrencies.find((c) => c.code === drawerCurrency) ?? tillCurrencies[0];
+    const picked = tillCurrencies.find((c) => c.code === pickedCurrency) ?? fallback;
+    return {
+      code: picked.code,
+      minorUnits: picked.minorUnits,
+      rate: picked.rate,
+      isBase: picked.code === tillCurrencies[0].code,
+      isDrawerCurrency: picked.code === drawerCurrency,
+    };
+  }, [offersCurrencies, tillCurrencies, pickedCurrency, drawerCurrency]);
+  const baseCode = tillCurrencies[0]?.code ?? '';
 
   const movementLabel = (type: MovementType): string => {
     switch (type) {
@@ -95,6 +138,7 @@ const CashDropScreen: React.FC = () => {
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
+        currency: entryCurrency,
       });
       const message = successMessage(action, result.amount);
       if (result.queued) {
@@ -138,9 +182,37 @@ const CashDropScreen: React.FC = () => {
               </button>
             ))}
           </div>
+          {entryCurrency && (
+            <div className="space-y-2">
+              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.currency')}</div>
+              <div className="flex flex-wrap gap-2">
+                {tillCurrencies.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    aria-pressed={entryCurrency.code === c.code}
+                    onClick={() => setPickedCurrency(c.code)}
+                    className={`h-11 min-w-16 px-3 rounded-lg text-xs font-semibold ${
+                      entryCurrency.code === c.code ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
+                    }`}
+                  >
+                    {c.code}
+                  </button>
+                ))}
+              </div>
+              {!entryCurrency.isBase && (
+                <p className="text-xs text-pos-muted" dir="auto">
+                  {entryCurrency.rate
+                    ? t('cashDrop.rate', { base: baseCode, rate: entryCurrency.rate, code: entryCurrency.code })
+                    : t('cashDrop.noRate')}
+                </p>
+              )}
+            </div>
+          )}
           <input
             type="number"
             inputMode="decimal"
+            step={entryCurrency ? 10 ** -entryCurrency.minorUnits : undefined}
             placeholder={t('cashDrop.amount')}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
@@ -174,7 +246,9 @@ const CashDropScreen: React.FC = () => {
                   className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-pos-border text-xs"
                 >
                   <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
-                  <span className="text-pos-text">{formatCurrency(m.amount)}</span>
+                  <span className="text-pos-text">
+                    {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
+                  </span>
                   <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
                 </li>
               ))}

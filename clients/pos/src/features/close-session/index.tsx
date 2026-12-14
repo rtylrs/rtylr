@@ -159,6 +159,16 @@ const CloseSessionScreen: React.FC = () => {
                 <span className="text-pos-muted">{t('closeSession.cashRefunds')}</span>
                 <span className="text-pos-text">{formatCurrency(sessionCash.cashRefunds)}</span>
               </div>
+              {sessionCash.otherCurrencies.map((other) => (
+                <div key={other.currency} className="flex justify-between text-sm">
+                  <span className="text-pos-muted">
+                    {t('closeSession.expectedInCurrency', { currency: other.currency })}
+                  </span>
+                  <span className="text-pos-text font-semibold">
+                    {formatCurrency(other.expectedCash, other.currency)}
+                  </span>
+                </div>
+              ))}
             </>
           )}
           {summary && (

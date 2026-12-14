@@ -195,9 +195,8 @@ func TestSessionCash_MovementsMoveTheDrawerTheRightWay(t *testing.T) {
 }
 
 // An entry in another currency never mixes into the session's expected cash.
-// The cash service accepts only the location's currency today, so these rows
-// reach a drawer when a location's currency changes mid-session, and in
-// numbers once locations take several currencies (phase 2).
+// Register entries come in any currency the business accepts, each kept apart
+// at its own decimals: three for the Kuwaiti dinar.
 func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
 	f := newCashFixture(t)
 	repo := infrastructure.NewRepository(f.db, usdBase)
@@ -207,6 +206,8 @@ func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
 	f.entry(cashBusinessID, s, "cash_in", "outside", "LBP", "900000.00")
 	f.entry(cashBusinessID, s, "drop", "", "LBP", "100000.00")
 	f.entry(cashBusinessID, s, "cash_in", "outside", "EUR", "20.00")
+	f.entry(cashBusinessID, s, "cash_in", "outside", "KWD", "1.005")
+	f.entry(cashBusinessID, s, "drop", "", "KWD", "0.250")
 
 	cash := expectedOf(t, repo, s)
 	if cash.Currency != "USD" {
@@ -215,16 +216,20 @@ func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
 	if got := cash.Expected().String(); got != "90.00" {
 		t.Errorf("USD expected = %s, want 90.00 (100 - 10)", got)
 	}
-	if len(cash.OtherCurrencies) != 2 {
-		t.Fatalf("other currencies = %+v, want EUR and LBP", cash.OtherCurrencies)
+	if len(cash.OtherCurrencies) != 3 {
+		t.Fatalf("other currencies = %+v, want EUR, KWD and LBP", cash.OtherCurrencies)
 	}
-	eur, lbp := cash.OtherCurrencies[0], cash.OtherCurrencies[1]
-	if eur.Currency != "EUR" || eur.Expected().String() != "20.00" {
-		t.Errorf("EUR = %s %s, want EUR 20.00", eur.Currency, eur.Expected().String())
+	eur, kwd, lbp := cash.OtherCurrencies[0], cash.OtherCurrencies[1], cash.OtherCurrencies[2]
+	if eur.Currency != "EUR" || eur.Expected().Format(2) != "20.00" {
+		t.Errorf("EUR = %s %s, want EUR 20.00", eur.Currency, eur.Expected().Format(2))
 	}
-	if lbp.Currency != "LBP" || lbp.In.String() != "900000.00" || lbp.Out.String() != "100000.00" || lbp.Expected().String() != "800000.00" {
+	if kwd.Currency != "KWD" || kwd.In.Format(3) != "1.005" || kwd.Out.Format(3) != "0.250" || kwd.Expected().Format(3) != "0.755" {
+		t.Errorf("KWD = %s in %s out %s expected %s, want in 1.005 out 0.250 expected 0.755",
+			kwd.Currency, kwd.In.Format(3), kwd.Out.Format(3), kwd.Expected().Format(3))
+	}
+	if lbp.Currency != "LBP" || lbp.In.Format(2) != "900000.00" || lbp.Out.Format(2) != "100000.00" || lbp.Expected().Format(2) != "800000.00" {
 		t.Errorf("LBP = %s in %s out %s expected %s, want in 900000.00 out 100000.00 expected 800000.00",
-			lbp.Currency, lbp.In.String(), lbp.Out.String(), lbp.Expected().String())
+			lbp.Currency, lbp.In.Format(2), lbp.Out.Format(2), lbp.Expected().Format(2))
 	}
 }
 
@@ -244,7 +249,7 @@ func TestSessionCash_LocationCurrencyDecidesTheSessionCurrency(t *testing.T) {
 	if got := cash.Expected().String(); got != "600000.00" {
 		t.Errorf("LBP expected = %s, want 600000.00", got)
 	}
-	if len(cash.OtherCurrencies) != 1 || cash.OtherCurrencies[0].Currency != "USD" || cash.OtherCurrencies[0].Expected().String() != "5.00" {
+	if len(cash.OtherCurrencies) != 1 || cash.OtherCurrencies[0].Currency != "USD" || cash.OtherCurrencies[0].Expected().Format(2) != "5.00" {
 		t.Errorf("other currencies = %+v, want USD 5.00", cash.OtherCurrencies)
 	}
 }

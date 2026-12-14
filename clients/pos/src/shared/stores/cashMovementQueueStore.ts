@@ -35,6 +35,14 @@ export interface CashMovementPayload {
   client_entry_id?: string | null;
   /** When the cashier made the entry, kept for entries sent later from the queue. */
   occurred_at?: string | null;
+  /** The entry's currency; absent means the location's own. */
+  currency?: string | null;
+  /**
+   * The rate the till used: how much of the currency one unit of the base
+   * buys. Kept with a queued entry, so one synced later still carries the
+   * rate the till had when the cash moved.
+   */
+  exchange_rate?: string | null;
   /**
    * The PIN employee token in force when the entry was made. Kept with the
    * entry so one synced later still names the employee who made it, even if
