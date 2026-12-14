@@ -13,7 +13,20 @@ import (
 )
 
 func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input domain.RecordedOrderInventory) (err error) {
-	if err = r.validateBranch(ctx, input.BusinessID, input.LocationID); err != nil {
+	var branch BranchInfo
+	if input.LocationKind == "pos_branch" {
+		branch, err = r.readBranchInfo(ctx, input.BusinessID, input.LocationID)
+	} else {
+		err = r.validateBranch(ctx, input.BusinessID, input.LocationID)
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to validate branch for order inventory fact",
+			logger.Any("business_id", input.BusinessID),
+			logger.Any("source_type", input.SourceType),
+			logger.Any("source_id", input.SourceID),
+			logger.Any("branch_id", input.LocationID),
+			logger.Any("return", input.Return),
+			logger.Error(err))
 		return err
 	}
 	tx, err := r.pool.BeginTx(ctx, nil)
@@ -25,13 +38,21 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 	var locationID int64
 	switch input.LocationKind {
 	case "pos_branch":
-		locationID, err = stock.POSBranchLocationID(ctx, tx, input.BusinessID, input.LocationID)
+		locationID, err = stock.POSBranchWarehouseLocationID(ctx, tx, input.BusinessID, input.LocationID, branch.Name, branch.WarehouseID)
 	case "default":
 		locationID, err = stock.SettingsDefaultLocationID(ctx, tx, input.BusinessID)
 	default:
 		return fmt.Errorf("unsupported inventory location kind %q", input.LocationKind)
 	}
 	if err != nil {
+		logger.Ctx(ctx).Error("Failed to resolve inventory location for order fact",
+			logger.Any("business_id", input.BusinessID),
+			logger.Any("source_type", input.SourceType),
+			logger.Any("source_id", input.SourceID),
+			logger.Any("location_kind", input.LocationKind),
+			logger.Any("branch_id", input.LocationID),
+			logger.Any("warehouse_id", branch.WarehouseID),
+			logger.Error(err))
 		return fmt.Errorf("resolve inventory location: %w", err)
 	}
 
@@ -45,20 +66,27 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ProductID < items[j].ProductID })
 	for _, item := range items {
-		var tracksInventory bool
+		var trackInv sql.NullBool
 		if err = tx.QueryRowContext(ctx, `
 			SELECT track_inventory
 			FROM erp_products
 			WHERE business_id = ? AND id = ?
-			FOR UPDATE`, input.BusinessID, item.ProductID).Scan(&tracksInventory); err != nil {
+			FOR UPDATE`, input.BusinessID, item.ProductID).Scan(&trackInv); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				if input.SourceType == "pos_order" {
 					continue
 				}
 				return fmt.Errorf("inventory product %d is unavailable for business %d: %w", item.ProductID, input.BusinessID, err)
 			}
+			logger.Ctx(ctx).Error("Failed to read inventory tracking flag for order fact",
+				logger.Any("business_id", input.BusinessID),
+				logger.Any("source_type", input.SourceType),
+				logger.Any("source_id", input.SourceID),
+				logger.Any("product_id", item.ProductID),
+				logger.Error(err))
 			return fmt.Errorf("read inventory tracking for product %d: %w", item.ProductID, err)
 		}
+		tracksInventory := !trackInv.Valid || trackInv.Bool
 		if !tracksInventory {
 			continue
 		}
@@ -82,7 +110,7 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 			ReferenceType: input.SourceType,
 			Channel:       input.Channel,
 			Note:          note,
-			AllowNegative: input.Channel == "pos" && !input.Return,
+			AllowNegative: input.Channel == "pos",
 		})
 		if err != nil {
 			logger.Ctx(ctx).Error("Failed to apply inventory movement from order fact",

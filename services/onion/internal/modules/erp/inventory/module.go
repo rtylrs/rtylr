@@ -38,13 +38,13 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
 	var change posstockdomain.RecordedOrderInventory
 	switch event.Type {
-	case poscontract.OrderPaidType:
+	case poscontract.OrderPaidType, poscontract.OrderRefundedType:
 		if event.SubjectType != "pos_order" {
-			return fmt.Errorf("POS order paid event has unexpected subject type %q", event.SubjectType)
+			return fmt.Errorf("POS order inventory event %q has unexpected subject type %q", event.Type, event.SubjectType)
 		}
 		var payload poscontract.PaidOrder
 		if err := eventbus.DecodePayload(event.Payload, &payload); err != nil {
-			return fmt.Errorf("decode POS order paid event: %w", err)
+			return fmt.Errorf("decode POS order inventory event %q: %w", event.Type, err)
 		}
 		change = posstockdomain.RecordedOrderInventory{
 			BusinessID:   event.BusinessID,
@@ -53,6 +53,7 @@ func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error 
 			LocationKind: "pos_branch",
 			LocationID:   payload.BranchID,
 			Channel:      "pos",
+			Return:       event.Type == poscontract.OrderRefundedType,
 			Items:        make([]posstockdomain.OrderInventoryItem, 0, len(payload.Items)),
 		}
 		for _, item := range payload.Items {
@@ -90,5 +91,12 @@ func (m *Module) GetAnonymousRoutes() []string {
 // business.
 func (m *Module) WithPOSBranchReader(exists func(context.Context, int64, int64) (bool, error)) *Module {
 	m.posStockRepository.WithBranchReader(exists)
+	return m
+}
+
+// WithPOSBranchInfoReader supplies POS branch existence, name, and explicit
+// ERP warehouse mapping so POS sales and refunds route to the cafe's warehouse.
+func (m *Module) WithPOSBranchInfoReader(read func(context.Context, int64, int64) (bool, string, int64, error)) *Module {
+	m.posStockRepository.WithBranchInfoReader(read)
 	return m
 }

@@ -14,8 +14,17 @@ import (
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
+type BranchInfo struct {
+	Exists      bool
+	Name        string
+	WarehouseID int64
+}
+
+type BranchInfoReader func(ctx context.Context, businessID, branchID int64) (exists bool, name string, warehouseID int64, err error)
+
 type Repository struct {
 	branchExists func(context.Context, int64, int64) (bool, error)
+	branchInfo   BranchInfoReader
 	queries      *sqlc.Queries
 	pool         *sql.DB
 }
@@ -417,6 +426,37 @@ func (r *Repository) ensureInventoryProduct(ctx context.Context, tx *sql.Tx, bus
 func (r *Repository) WithBranchReader(exists func(context.Context, int64, int64) (bool, error)) *Repository {
 	r.branchExists = exists
 	return r
+}
+
+func (r *Repository) WithBranchInfoReader(read BranchInfoReader) *Repository {
+	r.branchInfo = read
+	if read != nil {
+		r.branchExists = func(ctx context.Context, businessID, branchID int64) (bool, error) {
+			exists, _, _, err := read(ctx, businessID, branchID)
+			return exists, err
+		}
+	}
+	return r
+}
+
+func (r *Repository) readBranchInfo(ctx context.Context, businessID, branchID int64) (BranchInfo, error) {
+	if branchID == 0 {
+		return BranchInfo{Exists: true}, nil
+	}
+	if r.branchInfo != nil {
+		exists, name, warehouseID, err := r.branchInfo(ctx, businessID, branchID)
+		if err != nil {
+			return BranchInfo{}, err
+		}
+		if !exists {
+			return BranchInfo{}, fmt.Errorf("POS branch %d is outside business %d: %w", branchID, businessID, sql.ErrNoRows)
+		}
+		return BranchInfo{Exists: true, Name: name, WarehouseID: warehouseID}, nil
+	}
+	if err := r.validateBranch(ctx, businessID, branchID); err != nil {
+		return BranchInfo{}, err
+	}
+	return BranchInfo{Exists: true}, nil
 }
 
 func (r *Repository) validateBranch(ctx context.Context, businessID, branchID int64) error {

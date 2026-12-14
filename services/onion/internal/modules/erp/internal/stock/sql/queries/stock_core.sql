@@ -65,3 +65,17 @@ SELECT w.id FROM erp_business_settings s
  JOIN erp_warehouses w ON w.id = s.default_warehouse_id AND w.business_id = s.business_id
  WHERE s.business_id = ? AND COALESCE(w.is_active, 1) = 1
  LIMIT 1;
+
+-- name: FindActiveWarehouseIDsByName :many
+-- At most two rows: enough to confirm a unique active warehouse match by name.
+SELECT id FROM erp_warehouses
+ WHERE business_id = sqlc.arg(business_id) AND COALESCE(is_active, 1) = 1 AND LOWER(TRIM(name)) = LOWER(TRIM(sqlc.arg(name)))
+ ORDER BY id
+ LIMIT 2;
+
+-- name: ListActiveWarehouseIDs :many
+-- At most two rows: enough to detect a single-warehouse business.
+SELECT id FROM erp_warehouses
+ WHERE business_id = ? AND COALESCE(is_active, 1) = 1
+ ORDER BY id
+ LIMIT 2;

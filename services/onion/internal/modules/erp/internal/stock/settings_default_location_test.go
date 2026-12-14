@@ -105,3 +105,98 @@ func TestWarehouseLocationIDRefusesAnotherBusinessesWarehouseAsNotFound(t *testi
 		t.Fatalf("WarehouseLocationID error = %v, want ErrWarehouseNotFound", err)
 	}
 }
+
+func TestPOSBranchWarehouseLocationIDPrecedence(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	const biz int64 = 994001
+	const otherBiz int64 = 994002
+
+	newWarehouse := func(businessID int64, name string, active bool) int64 {
+		t.Helper()
+		res, err := db.ExecContext(ctx,
+			`INSERT INTO erp_warehouses (owner_id, business_id, name, is_active) VALUES (?, ?, ?, ?)`,
+			businessID, businessID, name, active)
+		if err != nil {
+			t.Fatalf("insert warehouse %q: %v", name, err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = db.ExecContext(ctx, `DELETE FROM stock_locations WHERE business_id = ? AND source_table = 'erp_warehouses' AND source_id = ?`, businessID, id)
+			_, _ = db.ExecContext(ctx, `DELETE FROM erp_warehouses WHERE id = ?`, id)
+		})
+		return id
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM stock_locations WHERE business_id IN (?, ?)`, biz, otherBiz)
+		_, _ = db.ExecContext(ctx, `DELETE FROM erp_business_settings WHERE business_id IN (?, ?)`, biz, otherBiz)
+	})
+
+	readLoc := func(locID int64) (sourceTable string, sourceID int64) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx,
+			`SELECT source_table, source_id FROM stock_locations WHERE id = ? AND business_id = ?`,
+			locID, biz).Scan(&sourceTable, &sourceID); err != nil {
+			t.Fatalf("read stock_location %d: %v", locID, err)
+		}
+		return sourceTable, sourceID
+	}
+
+	whSole := newWarehouse(biz, "Hamra Cafe", true)
+	whForeign := newWarehouse(otherBiz, "Hamra Cafe", true)
+
+	// Single active warehouse catches even an unmatched branch name.
+	locID, err := POSBranchWarehouseLocationID(ctx, db, biz, 501, "Kiosk Counter", 0)
+	if err != nil {
+		t.Fatalf("single-warehouse fallback: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "erp_warehouses" || sid != whSole {
+		t.Fatalf("single-warehouse fallback = %s/%d, want erp_warehouses/%d", tbl, sid, whSole)
+	}
+
+	// Add a second active warehouse: name match picks the right cafe, unmatched falls back to pos_branch.
+	whSecond := newWarehouse(biz, "Mar Mikhael Cafe", true)
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 502, "  mar mikhael cafe ", 0)
+	if err != nil {
+		t.Fatalf("name match: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "erp_warehouses" || sid != whSecond {
+		t.Fatalf("name match = %s/%d, want erp_warehouses/%d", tbl, sid, whSecond)
+	}
+
+	// Unmatched branch with multiple warehouses and no settings default falls back to pos_locations.
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 503, "Pop-up Cart", 0)
+	if err != nil {
+		t.Fatalf("multi-warehouse unmatched fallback: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "pos_locations" || sid != 503 {
+		t.Fatalf("multi-warehouse unmatched fallback = %s/%d, want pos_locations/503", tbl, sid)
+	}
+
+	// Explicit warehouse_id wins over name match.
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 503, "Hamra Cafe", whSecond)
+	if err != nil {
+		t.Fatalf("explicit warehouse_id: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "erp_warehouses" || sid != whSecond {
+		t.Fatalf("explicit warehouse_id = %s/%d, want erp_warehouses/%d", tbl, sid, whSecond)
+	}
+
+	// Foreign explicit warehouse_id is refused with ErrWarehouseNotFound.
+	if _, err := POSBranchWarehouseLocationID(ctx, db, biz, 503, "Hamra Cafe", whForeign); !errors.Is(err, ErrWarehouseNotFound) {
+		t.Fatalf("foreign explicit warehouse_id error = %v, want ErrWarehouseNotFound", err)
+	}
+
+	// ERP Settings default warehouse routes unmatched branches when configured.
+	testutil.SetDefaultWarehouse(t, db, biz, whSole)
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 504, "Pop-up Cart", 0)
+	if err != nil {
+		t.Fatalf("settings default fallback: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "erp_warehouses" || sid != whSole {
+		t.Fatalf("settings default fallback = %s/%d, want erp_warehouses/%d", tbl, sid, whSole)
+	}
+}

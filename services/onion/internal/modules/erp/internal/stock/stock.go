@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	stocksqlc "github.com/voxire/onion/internal/modules/erp/internal/stock/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -123,6 +124,53 @@ func SettingsDefaultLocationID(ctx context.Context, tx DBTX, businessID int64) (
 		return 0, fmt.Errorf("stock_core: read settings default warehouse: %w", err)
 	}
 	return WarehouseLocationID(ctx, tx, businessID, warehouseID)
+}
+
+// POSBranchWarehouseLocationID resolves where stock for a POS branch lands.
+// It links POS sales and refunds to the cafe's ERP warehouse when possible:
+//  1. Branch 0 uses SettingsDefaultLocationID.
+//  2. An explicit warehouse_id on the POS location resolves to that warehouse
+//     (refusing any warehouse outside businessID).
+//  3. A unique active ERP warehouse matching the branch name (trimmed,
+//     case-insensitive) in businessID is used.
+//  4. The ERP Settings default active warehouse of businessID is used.
+//  5. A single active ERP warehouse of businessID is used.
+//  6. Otherwise, falls back to the branch's own pos_branch stock location.
+func POSBranchWarehouseLocationID(ctx context.Context, tx DBTX, businessID, posLocationID int64, branchName string, explicitWarehouseID int64) (int64, error) {
+	if posLocationID == 0 {
+		return SettingsDefaultLocationID(ctx, tx, businessID)
+	}
+	if explicitWarehouseID > 0 {
+		return WarehouseLocationID(ctx, tx, businessID, explicitWarehouseID)
+	}
+	q := queries(tx)
+	if trimmed := strings.TrimSpace(branchName); trimmed != "" {
+		ids, err := q.FindActiveWarehouseIDsByName(ctx, stocksqlc.FindActiveWarehouseIDsByNameParams{
+			BusinessID: businessID,
+			Name:       trimmed,
+		})
+		if err != nil {
+			return 0, fmt.Errorf("stock_core: lookup warehouse by branch name: %w", err)
+		}
+		if len(ids) == 1 {
+			return WarehouseLocationID(ctx, tx, businessID, ids[0])
+		}
+	}
+	defaultWhID, err := q.GetSettingsDefaultWarehouseID(ctx, businessID)
+	if err == nil {
+		return WarehouseLocationID(ctx, tx, businessID, defaultWhID)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("stock_core: read settings default warehouse: %w", err)
+	}
+	activeIDs, err := q.ListActiveWarehouseIDs(ctx, businessID)
+	if err != nil {
+		return 0, fmt.Errorf("stock_core: list active warehouses: %w", err)
+	}
+	if len(activeIDs) == 1 {
+		return WarehouseLocationID(ctx, tx, businessID, activeIDs[0])
+	}
+	return POSBranchLocationID(ctx, tx, businessID, posLocationID)
 }
 
 // POSBranchLocationID maps a branch the caller already confirmed belongs to
