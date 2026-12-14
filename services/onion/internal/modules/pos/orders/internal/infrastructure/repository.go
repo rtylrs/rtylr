@@ -27,6 +27,7 @@ type Repository struct {
 	salesProduct   func(context.Context, int64, int64) (string, string, string, string, error)
 	onlineOrdering func(context.Context, int64) (bool, error)
 	customerExists func(context.Context, int64, int64) (bool, error)
+	baseCurrency   func(context.Context, int64) (string, error)
 }
 
 func NewRepository(db *sql.DB) *Repository {
