@@ -66,7 +66,14 @@
     "clearDate": "Clear date",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "pickDate": "Pick a date"
+    "pickDate": "Pick a date",
+    "typeLabel": "Type a date",
+    "typePlaceholder": "20/12, 20 Dec, tomorrow, +3d",
+    "typeInvalid": "Try a date like 20/12, 20 Dec, tomorrow or +3d.",
+    "typePast": "Pick today or a later date.",
+    "chooseMonth": "Choose month and year",
+    "previousYear": "Previous year",
+    "nextYear": "Next year"
   },
   "insights": {
     "burndown": "Burndown (active cycle)",
