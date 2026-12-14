@@ -1191,6 +1191,9 @@
     "empty": "Rien ne s’est passé ici ce jour-là",
     "loadMore": "Afficher plus",
     "loadMoreFailed": "Impossible d’en charger plus. Réessayez.",
+    "swapFor": "{{out}} contre {{in}}",
+    "countedOf": "{{counted}} compté sur {{expected}} {{currency}} attendu",
+    "expectedOnly": "{{expected}} {{currency}} attendu, non compté",
     "loading": "Chargement…",
     "selectLine": "Touchez une ligne pour voir ce qui s’est passé",
     "closeDetail": "Fermer",
@@ -1217,7 +1220,12 @@
       "review_status": "Validation",
       "server_exchange_rate": "Taux du serveur",
       "gap_percent": "Écart avec le taux du serveur",
-      "flag": "Contrôle du taux"
+      "flag": "Contrôle du taux",
+      "swap_out": "Donné",
+      "swap_in": "Reçu",
+      "expected": "Attendu",
+      "counted": "Compté",
+      "difference": "Écart"
     },
     "reasonInline": "Motif : {{reason}}",
     "badges": {
@@ -1249,7 +1257,9 @@
     "actions": {
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
-      "register_entry_rate_flagged": "Taux de change signalé pour vérification"
+      "register_entry_rate_flagged": "Taux de change signalé pour vérification",
+      "register_currency_swapped": "Change de devises",
+      "session_close_counted": "Caisse comptée à la clôture"
     }
   }
 }
