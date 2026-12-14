@@ -463,3 +463,14 @@ func TestCrossAppMenuTablesReadAccess(t *testing.T) {
 		t.Fatal("expected non-Menu user without POS access to be denied POS table list")
 	}
 }
+
+func TestFlowFeaturePermission_AttachmentsRequireTaskEdit(t *testing.T) {
+	perm, ok := flowFeaturePermission(http.MethodPost, "/flow/task/v2/tasks/attachments")
+	if !ok || perm != "flow:tasks:edit" {
+		t.Fatalf("POST /flow/task/v2/tasks/attachments permission = %q (%t), want flow:tasks:edit", perm, ok)
+	}
+	createPerm, createOK := flowFeaturePermission(http.MethodPost, "/flow/task/v2/tasks")
+	if !createOK || createPerm != "flow:tasks:create" {
+		t.Fatalf("POST /flow/task/v2/tasks permission = %q (%t), want flow:tasks:create", createPerm, createOK)
+	}
+}

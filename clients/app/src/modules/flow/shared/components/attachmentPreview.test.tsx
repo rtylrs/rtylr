@@ -7,7 +7,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 const signAssetUrl = vi.hoisted(() => vi.fn());
-vi.mock('@voxire/api', () => ({ uploadAsset: vi.fn(), signAssetUrl }));
+const uploadAsset = vi.hoisted(() => vi.fn());
+vi.mock('@voxire/api', () => ({ uploadAsset, signAssetUrl }));
 vi.mock('@voxire/config', () => ({ getCdnBaseUrl: () => 'https://api.voxire.com' }));
 vi.mock('../stores/flowStore', () => ({
   useFlowStore: (selector: (s: { members: [] }) => unknown) => selector({ members: [] }),
@@ -146,7 +147,10 @@ describe('thumbnail fallback', () => {
       expect(screen.getByRole('img', { name: image.name }).getAttribute('src')).toContain('/files/')
     );
 
-    const next = { ...image, url: 'https://api.voxire.com/files/11111111-2222-4333-8444-555555555555' };
+    const next = {
+      ...image,
+      url: 'https://api.voxire.com/files/11111111-2222-4333-8444-555555555555',
+    };
     view.rerender(<AttachmentUpload attachments={[next] as never} />);
 
     await waitFor(() =>
@@ -154,5 +158,48 @@ describe('thumbnail fallback', () => {
         '/images/11111111-2222-4333-8444-555555555555'
       )
     );
+  });
+
+  it('shows a file unavailable message in the preview when both resized and original fail', async () => {
+    renderWithQuery(<AttachmentUpload attachments={[image] as never} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'flow.taskDetail.openAttachment' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const previewImg = await waitFor(() => {
+      const el = dialog.querySelector('img');
+      if (!el) throw new Error('preview img not mounted yet');
+      return el;
+    });
+    fireEvent.error(previewImg);
+
+    const originalImg = await waitFor(() => {
+      const el = dialog.querySelector('img');
+      if (!el || !el.getAttribute('src')?.includes('/files/')) {
+        throw new Error('original img not mounted yet');
+      }
+      return el;
+    });
+    fireEvent.error(originalImg);
+
+    expect(await screen.findByText('flow.taskDetail.fileUnavailable')).toBeInTheDocument();
+  });
+
+  it('surfaces an error if saving the uploaded attachment fails', async () => {
+    uploadAsset.mockResolvedValue({
+      id: 'u1',
+      url: CDN_FILE,
+      mime: 'image/png',
+      size: 120,
+    });
+    const onAdd = vi.fn().mockRejectedValue(new Error('Permission denied'));
+    const { container } = renderWithQuery(<AttachmentUpload attachments={[]} onAdd={onAdd} />);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(['png'], 'evidence.png', { type: 'image/png' })] },
+    });
+
+    expect(await screen.findByText('Permission denied')).toBeInTheDocument();
   });
 });

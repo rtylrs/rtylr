@@ -113,6 +113,15 @@ function refreshSession(): Promise<SessionRefreshResult> {
   return attempt;
 }
 
+/**
+ * Attempt to refresh the access token via the registered session refresh hook.
+ * Used by standalone CDN upload/sign calls so an expired access token refreshes
+ * transparently instead of failing with 401 while the session is still valid.
+ */
+export function tryRefreshSession(): Promise<SessionRefreshResult> {
+  return refreshSession();
+}
+
 /** Read the live token, treating an unreadable cookie jar as "unknown". */
 function safeRead(readToken: () => string | null): string | null | undefined {
   try {

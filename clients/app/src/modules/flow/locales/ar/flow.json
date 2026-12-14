@@ -204,6 +204,7 @@
     "openAttachment": "فتح {{name}}",
     "attachmentPreview": "معاينة الصورة المرفقة بالحجم الكامل",
     "openOriginal": "فتح الأصل",
+    "fileUnavailable": "الملف غير متاح.",
     "development": "التطوير",
     "developmentEmpty": "ستظهر هنا الفروع وطلبات الدمج وعمليات النشر المرتبطة بهذه المهمة.",
     "devType": "النوع",

@@ -193,6 +193,7 @@
     "openAttachment": "Ouvrir {{name}}",
     "attachmentPreview": "Aperçu en taille réelle de l’image jointe",
     "openOriginal": "Ouvrir l’original",
+    "fileUnavailable": "Le fichier est indisponible.",
     "development": "Développement",
     "developmentEmpty": "Les branches, pull requests et déploiements liés à cette tâche apparaîtront ici.",
     "devType": "Type de tâche",

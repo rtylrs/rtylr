@@ -11,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/poshistory"
@@ -36,6 +37,41 @@ type CashAPI struct {
 // business. The CDN's FileURLs provides it.
 type ReceiptLinks interface {
 	BelongsTo(ctx context.Context, businessID int64, rawURL string) (bool, error)
+}
+
+type receiptLinkSigner interface {
+	SignForBusiness(ctx context.Context, businessID int64, rawURL string) (string, error)
+}
+
+type receiptLinkCanonicalizer interface {
+	CanonicalURL(rawURL string) string
+}
+
+func (a *CashAPI) canonicalReceiptLink(rawURL string) string {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return ""
+	}
+	if canon, ok := a.ReceiptLinks.(receiptLinkCanonicalizer); ok {
+		return canon.CanonicalURL(trimmed)
+	}
+	return trimmed
+}
+
+func (a *CashAPI) signReceiptLink(ctx context.Context, businessID int64, rawURL *string) *string {
+	if rawURL == nil || *rawURL == "" {
+		return rawURL
+	}
+	signer, ok := a.ReceiptLinks.(receiptLinkSigner)
+	if !ok {
+		return rawURL
+	}
+	signed, err := signer.SignForBusiness(ctx, businessID, *rawURL)
+	if err != nil {
+		logger.Ctx(ctx).Warn("pos/cashmovements: failed to sign receipt url", logger.Error(err))
+		return rawURL
+	}
+	return ptrString(signed)
 }
 
 // checkReceiptLink refuses a receipt photo link that is not this business's
@@ -78,6 +114,7 @@ func (a *CashAPI) ListCashMovements(ctx context.Context, req *poscashv1.ListCash
 
 	payloads := make([]*poscashv1.CashMovement, 0, len(movements))
 	for _, movement := range movements {
+		movement.AttachmentURL = a.signReceiptLink(ctx, businessID, movement.AttachmentURL)
 		payloads = append(payloads, cashMovementToProto(movement))
 	}
 
@@ -145,7 +182,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		return nil, err
 	}
 	clientEntryID := strings.TrimSpace(req.GetClientEntryId())
-	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
+	attachmentURL := a.canonicalReceiptLink(req.GetAttachmentUrl())
 	if attachmentURL != "" {
 		if err := a.checkReceiptLink(ctx, businessID, attachmentURL); err != nil {
 			return nil, err
@@ -205,6 +242,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 			}
 		}
 	}
+	entry.AttachmentURL = a.signReceiptLink(ctx, businessID, entry.AttachmentURL)
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
 }
 
@@ -227,7 +265,7 @@ func (a *CashAPI) AttachRegisterReceipt(ctx context.Context, req *poscashv1.Atta
 	if err := a.requireHistory(); err != nil {
 		return nil, err
 	}
-	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
+	attachmentURL := a.canonicalReceiptLink(req.GetAttachmentUrl())
 	if err := a.checkReceiptLink(ctx, businessID, attachmentURL); err != nil {
 		return nil, err
 	}
@@ -238,6 +276,7 @@ func (a *CashAPI) AttachRegisterReceipt(ctx context.Context, req *poscashv1.Atta
 	if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
 		return nil, err
 	}
+	entry.AttachmentURL = a.signReceiptLink(ctx, businessID, entry.AttachmentURL)
 	return &poscashv1.AttachRegisterReceiptResponse{Entry: cashMovementToProto(entry)}, nil
 }
 

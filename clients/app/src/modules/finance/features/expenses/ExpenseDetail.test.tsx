@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   updateExpense: vi.fn(),
   refetchExpense: vi.fn(),
+  signAssetUrl: vi.fn(),
   expenseQuery: {
     data: undefined as unknown,
     isLoading: false,
@@ -57,6 +58,7 @@ vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({ updateExpense: mocks.updateExpense }),
   getOneKitErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback,
+  signAssetUrl: mocks.signAssetUrl,
 }));
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
@@ -206,5 +208,19 @@ describe('ExpenseDetail', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Expense not found');
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(mocks.refetchExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs a bare CDN receipt link on an approved expense', async () => {
+    const bare = 'https://api.voxire.com/files/0f1e2d3c-4b5a-4678-9abc-def012345678';
+    const expiresAt = Math.floor(Date.now() / 1000) + 7200;
+    const signed = `${bare}?expires=${expiresAt}&sig=abc`;
+    mocks.signAssetUrl.mockResolvedValue({ url: signed, expiresAt });
+    mocks.expenseQuery.data = { ...expense, status: 'approved', receiptUrl: bare };
+
+    renderDetail();
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /view receipt/i })).toHaveAttribute('href', signed)
+    );
   });
 });

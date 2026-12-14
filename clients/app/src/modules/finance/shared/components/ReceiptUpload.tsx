@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getOneKitErrorMessage, uploadAsset } from '@voxire/api';
 import { cdnImageUrl } from '@voxire/config';
-import { Upload, FileImage, X } from 'lucide-react';
+import { Upload, FileImage, X, AlertCircle } from 'lucide-react';
+import { useSignedAssetUrl } from '../../../../shared/hooks/useSignedAssetUrl';
 
 interface ReceiptUploadProps {
   value?: string | null;
@@ -14,7 +15,10 @@ const ReceiptUpload: React.FC<ReceiptUploadProps> = ({ value, onChange }) => {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const resolvedValue = value ? (cdnImageUrl(value) ?? value) : null;
+  const signedReceipt = useSignedAssetUrl(resolvedValue, 'original');
 
   const handleFile = async (file: File | undefined | null): Promise<void> => {
     // Ignore drops while an upload is in flight, as the click path already
@@ -78,11 +82,34 @@ const ReceiptUpload: React.FC<ReceiptUploadProps> = ({ value, onChange }) => {
         </>
       ) : value ? (
         <div style={{ position: 'relative' }}>
-          <img
-            src={cdnImageUrl(value)}
-            alt={t('financeCommon.receipt')}
-            style={{ maxHeight: 180, maxWidth: '100%', borderRadius: 8 }}
-          />
+          {signedReceipt.url && failedSrc !== signedReceipt.url ? (
+            <img
+              src={signedReceipt.url}
+              alt={t('financeCommon.receipt')}
+              onError={() => setFailedSrc(signedReceipt.url)}
+              style={{ maxHeight: 180, maxWidth: '100%', borderRadius: 8 }}
+            />
+          ) : signedReceipt.loading ? (
+            <div style={{ padding: '24px 0', fontSize: 12, color: 'var(--hub-text-dim)' }}>
+              {t('financeCommon.loading')}
+            </div>
+          ) : (
+            <div
+              role="status"
+              style={{
+                padding: '20px 12px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 6,
+                color: 'var(--hub-text-muted)',
+                fontSize: 12,
+              }}
+            >
+              <AlertCircle size={20} style={{ color: 'var(--hub-text-dim)' }} />
+              <span>{t('financeExpenses.receiptUnavailable')}</span>
+            </div>
+          )}
           <button
             type="button"
             onClick={(e) => {
