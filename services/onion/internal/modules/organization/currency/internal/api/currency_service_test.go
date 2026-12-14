@@ -200,6 +200,11 @@ func TestAnyMemberSeesTheCurrenciesTheAPIAccepts(t *testing.T) {
 	for _, c := range got.GetCurrencies() {
 		units[c.GetCode()] = c.GetMinorUnits()
 	}
+	for _, code := range []string{"LBP", "KWD", "JPY"} {
+		if _, ok := units[code]; !ok {
+			t.Fatalf("%s is missing from the supported currencies", code)
+		}
+	}
 	if units["LBP"] != 2 || units["KWD"] != 3 || units["JPY"] != 0 {
 		t.Fatalf("got LBP %d, KWD %d, JPY %d", units["LBP"], units["KWD"], units["JPY"])
 	}
