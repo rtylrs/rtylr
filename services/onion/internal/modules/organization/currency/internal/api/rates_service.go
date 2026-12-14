@@ -18,9 +18,12 @@ import (
 // override a rate from the POS as well as from Dash settings.
 const RateOverridePermission = "pos:cash:approve"
 
+// mayOverrideRates allows Dash settings managers and POS managers whose role
+// covers every location. A rate applies to the whole business, so a manager of
+// some locations only cannot change it.
 func mayOverrideRates(user *authPkg.AuthUser) bool {
 	return authPkg.HasDashboardPermission(user, ManagePermission) ||
-		authPkg.HasAppPermission(user, authorization.AppPOS, RateOverridePermission)
+		authPkg.HasBusinessWideAppPermission(user, authorization.AppPOS, RateOverridePermission)
 }
 
 // ListExchangeRates is open to every member of the business: the till needs
