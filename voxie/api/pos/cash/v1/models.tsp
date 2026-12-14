@@ -35,16 +35,35 @@ model CashMovement {
 
   client_entry_id?: string;
   type: string;
+
+  /** amount is in currency, exact to its minor_units decimals. */
   amount: float64;
+
   currency: string;
 
-  /** exchange_rate converts one unit of currency into the base currency, as a decimal string; absent when the rate used was never recorded. */
+  /** minor_units is how many decimals amounts in currency carry: 2 for USD and LBP, 3 for KWD, BHD, OMR and JOD, 0 for JPY. */
+  @minValue(0)
+  @maxValue(3)
+  minor_units: int32;
+
+  /** exchange_rate is the rate the entry was recorded at: how much of currency one unit of the base currency buys (1 USD = 89500 LBP), as a decimal string. An entry made offline keeps the till's rate. Absent when no rate was known. */
   exchange_rate?: string;
 
-  /** base_amount is absent when the rate used was never recorded. */
+  /** server_exchange_rate is the business's rate in use when the entry reached the server, present when the till sent its own rate. */
+  server_exchange_rate?: string;
+
+  /** rate_flag says why a manager should look at the rate: "gap" when exchange_rate differs from server_exchange_rate by more than the business's threshold, "no_server_rate" when the server had no rate to compare. Absent when the rate needs no look. The entry is recorded either way. */
+  rate_flag?: string;
+
+  /** base_amount is amount / exchange_rate, rounded to base_minor_units decimals. Absent when no rate was known. */
   base_amount?: float64;
 
   base_currency: string;
+
+  @minValue(0)
+  @maxValue(3)
+  base_minor_units: int32;
+
   payment_method: string;
 
   /** from_place is where the cash came from: drawer, safe or outside. Empty for an entry recorded before places. */
@@ -105,13 +124,18 @@ model CreateRegisterEntryRequest {
   @encode(string)
   session_id?: int64;
 
+  /** amount is in currency and may carry no more decimals than it takes: 2 for USD and LBP, 3 for KWD. */
   @Onkt.required
   @minValueExclusive(0)
   amount?: float64;
 
-  /** currency defaults to the location's currency. */
+  /** currency is any currency the business accepts (its base, the ones it added, or the location's own); it defaults to the location's currency. */
   @maxLength(10)
   currency?: string;
+
+  /** exchange_rate is the rate the till used: how much of currency one unit of the base currency buys (1 USD = 89500 LBP), as a decimal string. An entry made offline sends the rate the till had then, and it is kept; a big gap from the server's rate marks the entry for review but never refuses it. Omitted, the server's rate in use is recorded. */
+  @maxLength(32)
+  exchange_rate?: string;
 
   /** payment_method defaults to cash. */
   @maxLength(16)
