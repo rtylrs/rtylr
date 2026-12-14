@@ -31,6 +31,7 @@ shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schem
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
 shared/zz_business_currencies.sql	internal/modules/organization/sql/schema/shared/zz_business_currencies.sql
+shared/zz_business_exchange_rates.sql	internal/modules/organization/sql/schema/shared/zz_business_exchange_rates.sql
 shared/zz_business_mfa_policy.sql	internal/modules/organization/sql/schema/shared/zz_business_mfa_policy.sql
 shared/zz_custom_domains.sql	internal/modules/organization/sql/schema/shared/zz_custom_domains.sql
 shared/zz_mfa_optional_by_default.sql	internal/modules/organization/sql/schema/shared/zz_mfa_optional_by_default.sql
