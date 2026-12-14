@@ -162,6 +162,8 @@ func (m *Module) ApplyCustomerPayment(ctx context.Context, businessID int64, p p
 		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvalid
 	case errors.Is(err, domain.ErrCustomerPaymentInvoice):
 		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvoice
+	case errors.Is(err, domain.ErrCustomerPaymentReferenceTaken):
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentReferenceTaken
 	case err != nil:
 		return poscontract.CustomerPaymentResult{}, err
 	}
