@@ -168,6 +168,7 @@
     "filterApproved": "Approved",
     "filterHidden": "Hidden",
     "loadingReviews": "Loading reviews...",
+    "reviewsLoadFailed": "Could not load reviews. Please try again.",
     "noReviews": "No reviews yet.",
     "approve": "Approve",
     "hide": "Hide",

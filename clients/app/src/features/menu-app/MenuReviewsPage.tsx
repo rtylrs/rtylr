@@ -24,7 +24,7 @@ const MenuReviewsPage: React.FC = () => {
   } = useMenuBranchProfile();
 
   const [filter, setFilter] = useState<'' | 'pending' | 'approved' | 'hidden'>('');
-  const { data: allReviews = [], isLoading } = useMenuReviews(selectedLocationId);
+  const { data: allReviews = [], isLoading, isError, refetch } = useMenuReviews(selectedLocationId);
   const updateStatus = useUpdateMenuReviewStatus();
   const deleteReview = useDeleteMenuReview();
 
@@ -153,6 +153,21 @@ const MenuReviewsPage: React.FC = () => {
           <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
             {t('design.pagesEditor.loadingReviews')}
           </p>
+        ) : isError ? (
+          <div
+            role="alert"
+            className="rounded-xl border p-6 flex flex-col items-center gap-3 text-center text-sm"
+            style={{
+              background: 'var(--dash-surface)',
+              borderColor: 'var(--dash-border)',
+              color: 'var(--dash-text-muted)',
+            }}
+          >
+            <p>{t('design.pagesEditor.reviewsLoadFailed')}</p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              {t('common.tryAgain')}
+            </Button>
+          </div>
         ) : filteredReviews.length === 0 ? (
           <div
             className="rounded-xl border p-8 text-center text-sm"
