@@ -64,6 +64,8 @@ export function buildRegisterEntryRequest(
   if (payload.terminal_id) request.terminalId = id(payload.terminal_id);
   if (payload.reason) request.reason = payload.reason;
   if (payload.occurred_at) request.occurredAt = payload.occurred_at;
+  if (payload.currency) request.currency = payload.currency;
+  if (payload.exchange_rate) request.exchangeRate = payload.exchange_rate;
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }
