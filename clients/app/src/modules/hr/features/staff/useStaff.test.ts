@@ -176,14 +176,35 @@ describe('useUpdateStaff', () => {
     vi.clearAllMocks();
   });
 
-  it('calls updateStaff with data', async () => {
-    (hrApi.updateStaff as unknown as Mock).mockResolvedValue({ id: 1 });
+  it('calls generated staffClient.updateStaff with id and body', async () => {
+    mockStaffClient.updateStaff.mockResolvedValue({ success: true });
     const { result } = renderHook(() => useUpdateStaff(), {
       wrapper: createWrapper(),
     });
-    const input = { id: 1, name: 'Jane Updated' };
-    await act(() => result.current.mutateAsync(input));
-    expect(hrApi.updateStaff).toHaveBeenCalledWith(input);
+    const body = {
+      departmentId: '0',
+      managerStaffId: '0',
+      firstName: 'Jane',
+      lastName: 'Updated',
+      email: 'jane@example.com',
+      phone: '',
+      role: 'Lead',
+      employmentType: 'full_time',
+      status: 'active',
+      salary: 0,
+      hourlyRate: 0,
+      overtimeRate: 0,
+      endDate: '',
+      address: '',
+      emergencyContactName: '',
+      emergencyContactPhone: '',
+      apps: '',
+      notes: '',
+      photoUrl: '',
+      bio: '',
+    };
+    await act(() => result.current.mutateAsync({ id: 14, body }));
+    expect(mockStaffClient.updateStaff).toHaveBeenCalledWith({ id: '14', body });
   });
 });
 

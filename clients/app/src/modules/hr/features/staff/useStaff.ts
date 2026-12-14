@@ -3,9 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { StaffServiceClient } from '@voxire/voxie/hr/staff/v1/client';
 import { DepartmentServiceClient } from '@voxire/voxie/hr/department/v1/client';
-import type { Staff as ApiStaff } from '@voxire/voxie/hr/staff/v1/types';
+import type { Staff as ApiStaff, UpdateStaffBody } from '@voxire/voxie/hr/staff/v1/types';
 import { staffMemberSchema, type StaffMember } from '../../shared/schemas/staff';
-import { hrApi, CreateStaffInput, UpdateStaffInput } from '../../shared/services/hrApi';
+import { hrApi, CreateStaffInput } from '../../shared/services/hrApi';
 
 const staffClient = createOneKitClient(StaffServiceClient, 'hr');
 const departmentClient = createOneKitClient(DepartmentServiceClient, 'hr');
@@ -89,6 +89,24 @@ export function useSetStaffManager() {
   });
 }
 
+export interface DepartmentOption {
+  id: number;
+  name: string;
+}
+
+export function useDepartmentOptions() {
+  return useQuery({
+    queryKey: ['hr', 'departments', 'options'],
+    queryFn: async (): Promise<DepartmentOption[]> => {
+      const res = await departmentClient.listDepartments({});
+      return (res.departments ?? []).map((d) => ({
+        id: Number(d.id),
+        name: d.name ?? '',
+      }));
+    },
+  });
+}
+
 // useStaffRecord fetches one staff member in full, which the replacement update
 // requires: without it a save would blank every field it did not send.
 export function useStaffRecord(id: number | null) {
@@ -99,6 +117,19 @@ export function useStaffRecord(id: number | null) {
       return res.staff as ApiStaff;
     },
     enabled: !!id,
+  });
+}
+
+export function useUpdateStaff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: UpdateStaffBody }) =>
+      staffClient.updateStaff({ id: String(id), body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['hr', 'staff'] });
+      void qc.invalidateQueries({ queryKey: ['hr', 'employees'] });
+    },
+    onError: (error) => toast.error(getOneKitErrorMessage(error, 'Failed to update staff member')),
   });
 }
 
@@ -118,7 +149,7 @@ export function useStaff() {
   });
 }
 
-// hr.staff.v1 has no create/update/delete/clock-in/out consumers wired in the
+// hr.staff.v1 has no create/delete/clock-in/out consumers wired in the
 // UI yet - these remain on the legacy (currently 404ing) hrApi paths until a
 // real screen needs them.
 export function useCreateStaff() {
@@ -127,15 +158,6 @@ export function useCreateStaff() {
     mutationFn: (data: CreateStaffInput) => unwrap(hrApi.createStaff(data)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'staff'] }),
     onError: (error) => toast.error(getOneKitErrorMessage(error, 'Failed to create staff member')),
-  });
-}
-
-export function useUpdateStaff() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (data: UpdateStaffInput) => unwrap(hrApi.updateStaff(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'staff'] }),
-    onError: (error) => toast.error(getOneKitErrorMessage(error, 'Failed to update staff member')),
   });
 }
 
