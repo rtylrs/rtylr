@@ -476,7 +476,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
-	posAuditModule := audit.NewModule(ctx, dbclient.Pool())
+	posAuditModule := audit.NewModule(ctx, dbclient.Pool()).WithTill(registerGate)
 	// Register entries take their accepted currencies, decimals and rates
 	// from Organization's currency module.
 	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
