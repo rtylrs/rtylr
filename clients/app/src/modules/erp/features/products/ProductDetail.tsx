@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
 import { useUserStore } from '../../../../shared/stores/userStore';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import {
   ArrowLeft,
   Edit3,
@@ -18,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@voxire/ui';
 import { useDeleteProduct, useProductFull } from './useProducts';
 import VariantMatrix from './components/VariantMatrix';
+import RecipeCard from './components/RecipeCard';
 import Breadcrumbs from '../../shared/components/Breadcrumbs';
 import StockBadge from '../../shared/components/StockBadge';
 import BarcodeSvg from '../../shared/components/BarcodeSvg';
@@ -92,6 +94,8 @@ const ProductDetail: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canDeleteProduct = canErpPermission('erp:products:delete');
   const canAdjustInventory = canErpPermission('erp:inventory:adjust');
+  const canEditProduct = canErpPermission('erp:products:edit');
+  const recipesEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const categoryNameById = useMemo(() => {
     const map = new Map<string, string>();
     categories.forEach((category) => map.set(String(category.id), category.name ?? ''));
@@ -363,6 +367,14 @@ const ProductDetail: React.FC = () => {
               </p>
             )}
           </div>
+
+          {recipesEnabled && (
+            <RecipeCard
+              productId={product.id ?? ''}
+              productUnit={product.unit ?? ''}
+              canEdit={canEditProduct}
+            />
+          )}
 
           <VariantMatrix
             productId={product.id ?? ''}
