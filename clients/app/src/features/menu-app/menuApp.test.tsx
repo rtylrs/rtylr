@@ -83,9 +83,20 @@ const builderMocks = vi.hoisted(() => ({
   },
 }));
 
+const refetchReviewsMock = vi.fn();
+const reviewsQueryState = {
+  isError: false,
+  isLoading: false,
+};
+
 vi.mock('../../shared/hooks/queries/useMenuBuilder', () => ({
   useMenuCatalogItems: () => ({ data: builderMocks.catalogItems }),
-  useMenuReviews: () => ({ data: builderMocks.reviews, isLoading: false }),
+  useMenuReviews: () => ({
+    data: reviewsQueryState.isError ? undefined : builderMocks.reviews,
+    isLoading: reviewsQueryState.isLoading,
+    isError: reviewsQueryState.isError,
+    refetch: refetchReviewsMock,
+  }),
   useMenuAnalyticsSummary: () => ({ data: builderMocks.analytics }),
   useUpdateMenuReviewStatus: () => ({ mutate: updateStatusMutate, isPending: false }),
   useDeleteMenuReview: () => ({ mutate: deleteReviewMutate, isPending: false }),
@@ -96,6 +107,8 @@ import MenuReviewsPage from './MenuReviewsPage';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  reviewsQueryState.isError = false;
+  reviewsQueryState.isLoading = false;
   branchProfileState.draftConfig = {
     ...DEFAULT_LAYOUT_CONFIG,
     pages: { menu: true, about: true, gallery: true, offers: true, reviews: true },
@@ -148,6 +161,15 @@ describe('MenuReviewsPage', () => {
         pages: expect.objectContaining({ reviews: false }),
       })
     );
+  });
+
+  it('shows an error alert with retry when loading reviews fails', () => {
+    reviewsQueryState.isError = true;
+    render(<MenuReviewsPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('design.pagesEditor.reviewsLoadFailed');
+    fireEvent.click(screen.getByRole('button', { name: 'common.tryAgain' }));
+    expect(refetchReviewsMock).toHaveBeenCalledTimes(1);
   });
 });
 
