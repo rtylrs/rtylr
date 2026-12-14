@@ -44,6 +44,27 @@ type GenerateReportRequest struct {
 	Format       string `json:"format"`
 }
 
+type generateReportEnvelope struct {
+	GenerateReportRequest
+	Request *GenerateReportRequest `json:"request"`
+}
+
+type generateReportJSONResponse struct {
+	ReportType  string                   `json:"report_type"`
+	GeneratedAt int64                    `json:"generated_at"`
+	Columns     []string                 `json:"columns"`
+	Rows        []map[string]interface{} `json:"rows"`
+}
+
+var reportColumnsByType = map[string][]string{
+	domain.ReportTypeHeadcount:         {"department", "location", "employment_type", "status", "employee_count"},
+	domain.ReportTypeAttendanceSummary: {"employee_id", "employee_name", "department", "total_records", "days_present", "days_late", "total_late_minutes", "total_duration_minutes"},
+	domain.ReportTypeLeaveSummary:      {"employee_id", "employee_name", "department", "leave_type", "entitled_days", "used_days", "pending_days", "remaining_days", "requests_in_period", "approved_days_in_period"},
+	domain.ReportTypePayrollSummary:    {"employee_id", "employee_name", "department", "total_base_pay", "total_overtime_pay", "total_bonuses", "total_deductions", "total_gross_pay", "total_net_pay", "total_hours_worked", "total_overtime_hours"},
+	domain.ReportTypeOvertimeSummary:   {"employee_id", "employee_name", "department", "total_requests", "approved_requests", "pending_requests", "rejected_requests", "approved_overtime_minutes", "avg_multiplier"},
+	domain.ReportTypeTimesheetSummary:  {"employee_id", "employee_name", "department", "total_timesheets", "total_logged_minutes", "approved_minutes", "draft_minutes", "submitted_minutes"},
+}
+
 // This handler sets Content-Type manually for CSV output — an intentional
 // exception to the standard JSON-only response pattern. It is registered
 // directly on the router (bypassing wrapHandler) to support dual-format output.
@@ -82,10 +103,14 @@ func (h *GenerateReportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	var req GenerateReportRequest
-	if err := serverHttp.DecodeJSONRequestBody(w, r, &req); err != nil {
+	var envelope generateReportEnvelope
+	if err := serverHttp.DecodeJSONRequestBody(w, r, &envelope); err != nil {
 		writeError(w, onekiterrors.New(http.StatusBadRequest, "Invalid request body"))
 		return
+	}
+	req := envelope.GenerateReportRequest
+	if envelope.Request != nil && strings.TrimSpace(req.ReportType) == "" {
+		req = *envelope.Request
 	}
 
 	req.ReportType = strings.TrimSpace(req.ReportType)
@@ -170,7 +195,7 @@ func (h *GenerateReportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, rows)
+	writeJSON(w, req.ReportType, rows)
 }
 
 func writeCSV(w http.ResponseWriter, rows []map[string]interface{}) {
@@ -208,7 +233,7 @@ func writeCSV(w http.ResponseWriter, rows []map[string]interface{}) {
 
 func sanitizeCSVCell(value string) string { return csvsafe.Cell(value) }
 
-func writeJSON(w http.ResponseWriter, rows []map[string]interface{}) {
+func writeJSON(w http.ResponseWriter, reportType string, rows []map[string]interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
@@ -216,9 +241,34 @@ func writeJSON(w http.ResponseWriter, rows []map[string]interface{}) {
 		rows = []map[string]interface{}{}
 	}
 
-	if err := json.NewEncoder(w).Encode(rows); err != nil {
+	columns := reportColumnsFor(reportType, rows)
+	payload := generateReportJSONResponse{
+		ReportType:  reportType,
+		GeneratedAt: time.Now().Unix(),
+		Columns:     columns,
+		Rows:        rows,
+	}
+
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		return
 	}
+}
+
+func reportColumnsFor(reportType string, rows []map[string]interface{}) []string {
+	if cols, ok := reportColumnsByType[reportType]; ok {
+		out := make([]string, len(cols))
+		copy(out, cols)
+		return out
+	}
+	if len(rows) == 0 {
+		return []string{}
+	}
+	cols := make([]string, 0, len(rows[0]))
+	for key := range rows[0] {
+		cols = append(cols, key)
+	}
+	sort.Strings(cols)
+	return cols
 }
 
 func writeError(w http.ResponseWriter, serverError error) {
