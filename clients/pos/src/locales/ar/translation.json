@@ -92,6 +92,7 @@
     "expectedCashOffline": "النقد المتوقع في الدرج (هذا الجهاز، دون اتصال)",
     "cashSales": "المبيعات النقدية في هذا الصندوق",
     "cashRefunds": "المبالغ المستردة نقدًا",
+    "expectedInCurrency": "المتوقع بعملة ⁨{{currency}}⁩",
     "grossSales": "إجمالي المبيعات",
     "tips": "الإكراميات",
     "actualCash": "النقد المعدود فعليًا",
