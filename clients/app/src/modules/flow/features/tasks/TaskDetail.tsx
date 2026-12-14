@@ -176,7 +176,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const updateCommentMut = useUpdateComment();
   const addSubtaskMut = useAddSubtask();
   const toggleSubtaskMut = useToggleSubtask();
-  const deleteSubtaskMut = useDeleteTask();
+  const deleteSubtaskMut = useDeleteTask('flowToasts.subtask.deleteFailed');
   const setTaskLabelsMut = useSetTaskLabels();
 
   const { data: taskActivityData = [] } = useTaskActivity(id ?? '');
