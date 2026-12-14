@@ -40,6 +40,13 @@ func (r *Repository) OrderTill(ctx context.Context, businessID, orderID int64) (
 // transaction, with the session the order belongs to, so its drawer counts
 // them per currency.
 func insertSaleCashLines(ctx context.Context, tx *sql.Tx, businessID, orderID int64, sessionID sql.NullInt64, cash *domain.SaleCash) error {
+	var orderServerRate, orderFlag sql.NullString
+	if cash.OrderServerRate != "" {
+		orderServerRate = sql.NullString{String: cash.OrderServerRate, Valid: true}
+	}
+	if cash.OrderRateFlag != "" {
+		orderFlag = sql.NullString{String: cash.OrderRateFlag, Valid: true}
+	}
 	for _, line := range cash.Lines {
 		var serverRate, flag sql.NullString
 		if line.ServerExchangeRate != "" {
@@ -53,10 +60,12 @@ func insertSaleCashLines(ctx context.Context, tx *sql.Tx, businessID, orderID in
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO pos_order_cash_lines
-				(business_id, order_id, session_id, direction, currency, amount, exchange_rate, server_exchange_rate, rate_flag, base_amount)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				(business_id, order_id, session_id, direction, currency, amount, exchange_rate, server_exchange_rate, rate_flag, base_amount,
+				 order_currency, order_exchange_rate, order_server_exchange_rate, order_rate_flag)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			businessID, orderID, sessionID, line.Direction, line.Currency, line.Amount.String(),
-			line.ExchangeRate, serverRate, flag, line.BaseAmount.String()); err != nil {
+			line.ExchangeRate, serverRate, flag, line.BaseAmount.String(),
+			cash.OrderCurrency.Code, cash.OrderRate, orderServerRate, orderFlag); err != nil {
 			logger.Ctx(ctx).Error("Failed to store a sale cash line", logger.Error(err))
 			return err
 		}
