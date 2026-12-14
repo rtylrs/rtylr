@@ -1,0 +1,189 @@
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import type { TillCurrency } from '../../shared/stores/tillCurrencyStore';
+import { formatCurrency } from '../../shared/utils/format';
+import { errorText } from '../../shared/utils/translatableError';
+import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
+import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
+import type { RegisterType, RegisterTypeId } from './registerTypes';
+
+interface RegisterEntryFormProps {
+  type: RegisterType & { action: NonNullable<RegisterType['action']> };
+  /** The base first, then every other currency the business takes. */
+  currencies: TillCurrency[];
+  /** The drawer's own currency, the one its expected cash is counted in. */
+  drawerCurrency: string | null;
+}
+
+const RECORDED_KEY: Record<RegisterTypeId, string> = {
+  paid_out: 'register.recorded.paidOut',
+  cash_in: 'register.recorded.cashIn',
+  drop: 'register.recorded.drop',
+  top_up: 'register.recorded.topUp',
+  swap: 'register.recorded.swap',
+  float: 'register.recorded.float',
+};
+
+const inputClass =
+  'w-full h-12 px-3 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-pos-text';
+
+const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies, drawerCurrency }) => {
+  const { t } = useTranslation();
+  const openDrawer = useCashDrawerStore((s) => s.openDrawer);
+  const cashDrop = useCashDrawerStore((s) => s.cashDrop);
+  const paidOut = useCashDrawerStore((s) => s.paidOut);
+  const paidIn = useCashDrawerStore((s) => s.paidIn);
+  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
+  const branchId = useTerminalContextStore((s) => s.locationId);
+  const terminalId = useTerminalContextStore((s) => s.terminalId);
+  const employee = useEmployeeSessionStore((s) => s.employee);
+  const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // The opening float is the drawer's own count, always in its own currency.
+  const offersCurrencies = currencies.length > 1 && type.id !== 'float';
+  const baseCode = currencies[0]?.code ?? '';
+  const entryCurrency = useMemo<EntryCurrency | null>(() => {
+    if (!offersCurrencies) return null;
+    const fallback = currencies.find((c) => c.code === drawerCurrency) ?? currencies[0];
+    const picked = currencies.find((c) => c.code === pickedCurrency) ?? fallback;
+    return {
+      code: picked.code,
+      minorUnits: picked.minorUnits,
+      rate: picked.rate,
+      isBase: picked.code === baseCode,
+      isDrawerCurrency: picked.code === drawerCurrency,
+    };
+  }, [offersCurrencies, currencies, pickedCurrency, drawerCurrency, baseCode]);
+
+  const amountId = `register-amount-${type.id}`;
+  const reasonId = `register-reason-${type.id}`;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const result = await processCashDrawerAction({
+        action: type.action,
+        amountInput: amount,
+        reason,
+        requireReason: type.needsReason,
+        source: type.source ?? null,
+        drawer: { openDrawer, cashDrop, paidOut, paidIn },
+        context: {
+          branchId,
+          terminalId,
+          employeeId: Number(employee?.id) || null,
+          operatorToken: employee?.operatorToken ?? null,
+          activeSessionId: activeSessionId ?? drawerSessionId,
+          resolveSessionId: resolveOpenSessionId,
+        },
+        syncMovement: syncCashMovementWithApi,
+        enqueueMovement,
+        currency: entryCurrency,
+      });
+      const message = t(RECORDED_KEY[type.id], {
+        amount: entryCurrency ? formatCurrency(result.amount, entryCurrency.code) : formatCurrency(result.amount),
+      });
+      if (result.queued) {
+        toast.warning(t('register.queued', { message }));
+      } else {
+        toast.success(message);
+      }
+      setAmount('');
+      setReason('');
+    } catch (error) {
+      toast.error(
+        error instanceof NoOpenRegisterSessionError
+          ? t('closeSession.noOpenSession')
+          : errorText(error, t, 'register.errors.recordFailed'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      {entryCurrency && (
+        <div className="space-y-2" role="group" aria-label={t('register.currency')}>
+          <div className="text-xs text-pos-muted uppercase">{t('register.currency')}</div>
+          <div className="flex flex-wrap gap-2">
+            {currencies.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                aria-pressed={entryCurrency.code === c.code}
+                onClick={() => setPickedCurrency(c.code)}
+                className={`h-11 min-w-16 px-3 rounded-lg text-sm font-semibold ${
+                  entryCurrency.code === c.code ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
+                }`}
+              >
+                {c.code}
+              </button>
+            ))}
+          </div>
+          {!entryCurrency.isBase && (
+            <p className="text-xs text-pos-muted" dir="auto">
+              {entryCurrency.rate
+                ? t('register.rate', { base: baseCode, rate: entryCurrency.rate, code: entryCurrency.code })
+                : t('register.noRate')}
+            </p>
+          )}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <label htmlFor={amountId} className="block text-xs text-pos-muted uppercase">
+          {t('register.amount')}
+        </label>
+        <input
+          id={amountId}
+          type="number"
+          inputMode="decimal"
+          dir="ltr"
+          min={0}
+          step={entryCurrency ? 10 ** -entryCurrency.minorUnits : 'any'}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          className={inputClass}
+        />
+      </div>
+      {type.id !== 'float' && (
+        <div className="space-y-1.5">
+          <label htmlFor={reasonId} className="block text-xs text-pos-muted uppercase">
+            {type.needsReason ? t('register.reason') : t('register.note')}
+          </label>
+          <input
+            id={reasonId}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            required={type.needsReason}
+            maxLength={2000}
+            className={inputClass}
+          />
+        </div>
+      )}
+      <button
+        type="submit"
+        disabled={submitting}
+        className="w-full h-12 rounded-lg bg-pos-text text-pos-bg font-bold disabled:opacity-50"
+      >
+        {submitting ? t('register.saving') : t('register.save')}
+      </button>
+    </form>
+  );
+};
+
+export default RegisterEntryForm;
