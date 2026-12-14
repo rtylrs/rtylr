@@ -92,6 +92,7 @@
     "expectedCashOffline": "Expected cash in drawer (this device, offline)",
     "cashSales": "Cash sales, this register",
     "cashRefunds": "Cash refunds",
+    "expectedInCurrency": "Expected in {{currency}}",
     "grossSales": "Gross sales",
     "tips": "Tips",
     "actualCash": "Actual counted cash",
