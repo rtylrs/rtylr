@@ -66,3 +66,64 @@ export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordR
   }
   return rows;
 }
+
+/** A mark shown on a History line when the record needs attention or differs from usual. */
+export type LineBadge = 'rate' | 'receipt' | 'foreign';
+
+/** What a History line says in the list, read from its record. */
+export interface LineSummary {
+  /** The entry type code (drop, cash_in, cash_out) when the record has one. */
+  type: string | null;
+  description: string | null;
+  /** The reason given with the record itself, such as a Register entry's. */
+  reason: string | null;
+  receiptName: string | null;
+  /** The amount in its own currency, or null when the record has none. */
+  amount: number | null;
+  currency: string | null;
+  /** Money into the drawer, out of it, or neither. */
+  direction: 'in' | 'out' | null;
+  badges: LineBadge[];
+}
+
+const OUT_TYPES = new Set(['cash_out', 'drop']);
+
+function word(state: Record<string, unknown>, key: string): string | null {
+  const value = state[key];
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+}
+
+/** Summarise a line from its record as it became, or as it was when it was removed. */
+export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
+  const state = line.after ?? line.before ?? {};
+  const type = word(state, 'type');
+  const rawAmount = state.amount;
+  const parsed =
+    typeof rawAmount === 'number'
+      ? rawAmount
+      : typeof rawAmount === 'string'
+        ? Number(rawAmount)
+        : NaN;
+  const amount = Number.isFinite(parsed) ? parsed : null;
+  const currency = word(state, 'currency');
+  const baseCurrency = word(state, 'base_currency');
+  const direction = type === 'cash_in' ? 'in' : type && OUT_TYPES.has(type) ? 'out' : null;
+
+  const badges: LineBadge[] = [];
+  if (word(state, 'rate_flag') !== null) badges.push('rate');
+  if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
+    badges.push('receipt');
+  if (currency !== null && baseCurrency !== null && currency !== baseCurrency)
+    badges.push('foreign');
+
+  return {
+    type,
+    description: word(state, 'description'),
+    reason: word(state, 'reason'),
+    receiptName: word(state, 'receipt_name'),
+    amount,
+    currency,
+    direction,
+    badges,
+  };
+}
