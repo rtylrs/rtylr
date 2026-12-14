@@ -114,6 +114,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({
                 {editingId === s.id ? (
                   <input
                     autoFocus
+                    dir="auto"
                     value={draft}
                     aria-label={t('flow.taskDetail.subtaskRenameLabel')}
                     onChange={(e) => setDraft(e.target.value)}
@@ -137,6 +138,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({
                 ) : onOpen ? (
                   <button
                     type="button"
+                    dir="auto"
                     onClick={() => onOpen(s.id)}
                     className="flow-focus flex-1 min-w-0 min-h-11 truncate rounded-sm px-1 text-start text-flow-meta hover:underline md:min-h-7"
                     style={{
@@ -148,6 +150,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({
                   </button>
                 ) : (
                   <span
+                    dir="auto"
                     className="flex-1 min-w-0 truncate px-1 text-flow-meta"
                     style={{
                       color: s.completed ? 'var(--flow-text-dim)' : 'var(--flow-text)',
