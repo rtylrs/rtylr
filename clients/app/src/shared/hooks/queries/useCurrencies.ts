@@ -16,12 +16,23 @@ import type {
   ExchangeRate,
   ListExchangeRateChangesResponse,
   ListExchangeRatesResponse,
+  SupportedCurrency,
 } from '@voxire/voxie/hub/currency/v1/types';
 import { currencyClient } from '../../lib/clients';
 
 const CURRENCIES_KEY = ['currencies'] as const;
 const RATES_KEY = ['exchange-rates'] as const;
+const SUPPORTED_KEY = ['supported-currencies'] as const;
 const CHANGES_PAGE_SIZE = 20;
+
+/** Every currency the API lets a business accept. The list is fixed, so it is fetched once. */
+export const useSupportedCurrencies = (): UseQueryResult<SupportedCurrency[]> =>
+  useQuery({
+    queryKey: SUPPORTED_KEY,
+    queryFn: async (): Promise<SupportedCurrency[]> =>
+      (await currencyClient.listSupportedCurrencies({})).currencies,
+    staleTime: Infinity,
+  });
 
 /** The base currency first, then every other currency the business accepts. */
 export const useAcceptedCurrencies = (): UseQueryResult<AcceptedCurrency[]> =>
