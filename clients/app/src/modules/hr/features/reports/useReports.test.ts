@@ -87,4 +87,39 @@ describe('useGenerateReport (T-923)', () => {
       summary: {},
     });
   });
+
+  it('aligns camelCase row keys transformed by hrTransport with snake_case columns', async () => {
+    mocks.post.mockResolvedValue(
+      ok({
+        reportType: 'headcount',
+        generatedAt: 1700000000,
+        columns: ['department', 'location', 'employment_type', 'status', 'employee_count'],
+        rows: [
+          {
+            department: 'Cafe Ops',
+            location: 'Hamra',
+            employmentType: 'full_time',
+            status: 'active',
+            employeeCount: 3,
+          },
+        ],
+      })
+    );
+
+    const { result } = renderHook(() => useGenerateReport(), {
+      wrapper: createWrapper(),
+    });
+
+    const payload = await act(() =>
+      result.current.mutateAsync({
+        reportType: 'headcount',
+        dateFrom: '2026-11-12',
+        dateTo: '2026-12-12',
+        format: 'json',
+      })
+    );
+
+    expect(payload.rows[0].employment_type).toBe('full_time');
+    expect(payload.rows[0].employee_count).toBe(3);
+  });
 });

@@ -97,8 +97,8 @@ LEFT JOIN (
         ON pr.id = pe.payroll_run_id
        AND pr.business_id = pe.business_id
     WHERE pe.business_id = sqlc.arg('business_id')
-      AND pr.period_start >= sqlc.arg('period_start')
-      AND pr.period_end <= sqlc.arg('period_end')
+      AND pr.period_start <= sqlc.arg('period_end')
+      AND pr.period_end >= sqlc.arg('period_start')
 ) pe ON pe.employee_id = e.id AND pe.business_id = e.business_id
 WHERE e.business_id = sqlc.arg('business_id')
   AND e.status = 'active'

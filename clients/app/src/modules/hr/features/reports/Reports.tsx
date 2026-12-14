@@ -71,7 +71,11 @@ const Reports: React.FC = () => {
           toast.success(t('hrReports.generated'));
         },
         onError: (err) => {
-          toast.error(getOneKitErrorMessage(err, t('hrErrors.generic')));
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : getOneKitErrorMessage(err, t('hrErrors.generic'));
+          toast.error(message);
         },
       }
     );
@@ -243,7 +247,10 @@ const Reports: React.FC = () => {
                   <Select
                     id="report-dept"
                     value={departmentId}
-                    onChange={(e) => setDepartmentId(e.target.value)}
+                    onChange={(e) => {
+                      setDepartmentId(e.target.value);
+                      setGenerated(null);
+                    }}
                   >
                     <option value="">{t('hrReports.allDepartments')}</option>
                     {departments.map((dept) => (
@@ -258,7 +265,10 @@ const Reports: React.FC = () => {
                   <Select
                     id="report-loc"
                     value={locationId}
-                    onChange={(e) => setLocationId(e.target.value)}
+                    onChange={(e) => {
+                      setLocationId(e.target.value);
+                      setGenerated(null);
+                    }}
                   >
                     <option value="">{t('hrReports.allLocations')}</option>
                     {locations.map((loc) => (

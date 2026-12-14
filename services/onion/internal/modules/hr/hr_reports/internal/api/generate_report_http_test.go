@@ -126,8 +126,17 @@ func TestGenerateReportHandler_StructuredJSONEnvelopeRolesAndIsolation(t *testin
 	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode structured JSON response (%s): %v", rr.Body.String(), err)
 	}
-	if resp.ReportType != "headcount" || resp.GeneratedAt <= 0 || len(resp.Columns) != 5 || len(resp.Rows) != 1 {
+	if resp.ReportType != "headcount" || resp.GeneratedAt <= 0 || len(resp.Rows) != 1 {
 		t.Fatalf("unexpected structured response: %+v", resp)
+	}
+	wantCols := []string{"department", "location", "employment_type", "status", "employee_count"}
+	if len(resp.Columns) != len(wantCols) {
+		t.Fatalf("columns = %v, want %v", resp.Columns, wantCols)
+	}
+	for i, col := range wantCols {
+		if resp.Columns[i] != col {
+			t.Fatalf("columns[%d] = %q, want %q (all: %v)", i, resp.Columns[i], col, resp.Columns)
+		}
 	}
 	if resp.Rows[0]["department"] != "Cafe Ops" {
 		t.Fatalf("unexpected row department: %+v", resp.Rows[0])
