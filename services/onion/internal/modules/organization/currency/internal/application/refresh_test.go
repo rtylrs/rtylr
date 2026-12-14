@@ -169,7 +169,7 @@ func TestABaseTheSourceRefusesIsSkippedWithoutFailingTheRun(t *testing.T) {
 		t.Fatalf("a refused base failed the run: %v", err)
 	}
 	result, _ := r.refresh(context.Background())
-	if result.SkippedBases != 2 || result.Failures != 0 || source.calls["XYZ"] != 2 {
+	if result.RefusedBases != 1 || result.SkippedBusinesses != 2 || result.Failures != 0 || source.calls["XYZ"] != 2 {
 		t.Fatalf("result %+v, XYZ fetched %d times over two runs (want once per run)", result, source.calls["XYZ"])
 	}
 	if store.stored["3/LBP"] != "89500" {

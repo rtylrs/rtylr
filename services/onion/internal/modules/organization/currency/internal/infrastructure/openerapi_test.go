@@ -80,6 +80,12 @@ func TestLatestReportsARefusedBaseWithoutRetrying(t *testing.T) {
 	if _, err := src.Latest(context.Background(), "USD"); !errors.Is(err, domain.ErrBaseRefused) || calls.Load() != 1 {
 		t.Fatalf("got %v after %d calls", err, calls.Load())
 	}
+	for _, reply := range []string{`{"result":"error","error-type":"quota-reached"}`, `{"rates":{"LBP":89500}}`} {
+		src, _ := serve(t, [2]string{"200", reply})
+		if _, err := src.Latest(context.Background(), "USD"); err == nil || errors.Is(err, domain.ErrBaseRefused) {
+			t.Fatalf("%s must fail the run, not skip the base: %v", reply, err)
+		}
+	}
 	src, calls = serve(t, [2]string{"404", "no"})
 	if _, err := src.Latest(context.Background(), "USD"); err == nil || calls.Load() != 1 {
 		t.Fatalf("a 404 must not be retried: %v after %d calls", err, calls.Load())
