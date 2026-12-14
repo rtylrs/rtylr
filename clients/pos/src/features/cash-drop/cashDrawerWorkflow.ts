@@ -12,9 +12,22 @@ export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "float";
 
 interface CashDrawerActions {
   openDrawer: (amount: number) => void;
-  cashDrop: (amount: number, reason?: string) => void;
-  paidOut: (amount: number, reason: string) => void;
-  paidIn: (amount: number, reason: string) => void;
+  cashDrop: (amount: number, reason?: string, currency?: string) => void;
+  paidOut: (amount: number, reason: string, currency?: string) => void;
+  paidIn: (amount: number, reason: string, currency?: string) => void;
+}
+
+/** The currency an entry is made in, picked by the cashier. */
+export interface EntryCurrency {
+  code: string;
+  /** Decimals its amounts carry: 2 for USD and LBP, 3 for KWD. */
+  minorUnits: number;
+  /** The till's rate (how much of it one unit of the base buys); absent while none is known. */
+  rate?: string;
+  /** True for the base currency, whose rate is always 1. */
+  isBase: boolean;
+  /** True when it is the drawer's own currency, the one its expected cash is counted in. */
+  isDrawerCurrency: boolean;
 }
 
 interface RecordCashDrawerActionParams {
@@ -22,6 +35,8 @@ interface RecordCashDrawerActionParams {
   amountInput: string;
   reason: string;
   drawer: CashDrawerActions;
+  /** Set when the business takes more than one currency; absent means the location's own. */
+  currency?: EntryCurrency | null;
 }
 
 interface RecordCashDrawerActionResult {
@@ -79,14 +94,29 @@ interface PreparedCashDrawerAction extends RecordCashDrawerActionResult {
   reason: string;
 }
 
+/** How many decimals a typed amount carries: "12.50" has 2. */
+export function typedDecimals(amountInput: string): number {
+  const [, fraction = ""] = amountInput.trim().split(".");
+  return fraction.length;
+}
+
 function prepareCashDrawerAction({
   action,
   amountInput,
   reason,
+  currency,
 }: Omit<RecordCashDrawerActionParams, "drawer">): PreparedCashDrawerAction {
   const amount = Number(amountInput);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new TranslatableError("Enter a valid amount greater than zero.", "cashDrop.errors.invalidAmount");
+  }
+  // The server refuses more decimals than the currency takes; say so before
+  // the entry is queued, since a queued entry would never sync.
+  if (currency && typedDecimals(amountInput) > currency.minorUnits) {
+    throw new TranslatableError(
+      "This currency does not take that many decimals.",
+      "cashDrop.errors.tooManyDecimals",
+    );
   }
 
   const trimmedReason = reason.trim();
@@ -112,15 +142,19 @@ function applyCashDrawerAction(
   amount: number,
   reason: string,
   drawer: CashDrawerActions,
+  currency?: EntryCurrency | null,
 ): void {
+  // Cash in another currency is listed apart and never counted in the
+  // drawer's own expected cash.
+  const foreign: [string] | [] = currency && !currency.isDrawerCurrency ? [currency.code] : [];
   if (action === "float") {
     drawer.openDrawer(amount);
   } else if (action === "drop") {
-    drawer.cashDrop(amount, reason);
+    drawer.cashDrop(amount, reason, ...foreign);
   } else if (action === "paid_out") {
-    drawer.paidOut(amount, reason);
+    drawer.paidOut(amount, reason, ...foreign);
   } else {
-    drawer.paidIn(amount, reason);
+    drawer.paidIn(amount, reason, ...foreign);
   }
 }
 
@@ -135,6 +169,15 @@ export function recordCashDrawerAction({
   return { amount: prepared.amount, message: prepared.message };
 }
 
+/** The currency and the till's rate an entry carries to the server. */
+export function entryCurrencyFields(
+  currency: EntryCurrency | null | undefined,
+): Pick<CashMovementPayload, "currency" | "exchange_rate"> {
+  if (!currency) return {};
+  if (currency.isBase || !currency.rate) return { currency: currency.code };
+  return { currency: currency.code, exchange_rate: currency.rate };
+}
+
 export async function processCashDrawerAction({
   action,
   amountInput,
@@ -143,6 +186,7 @@ export async function processCashDrawerAction({
   context,
   syncMovement,
   enqueueMovement,
+  currency,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") {
     const floatResult = recordCashDrawerAction({
@@ -157,7 +201,7 @@ export async function processCashDrawerAction({
   // Validate before syncing or mutating so a rejected movement never leaves an
   // unsynced entry in the local drawer.
   const { branchId, employeeId } = requireMovementContext(context);
-  const prepared = prepareCashDrawerAction({ action, amountInput, reason });
+  const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency });
   let queued = false;
 
   let resolvedSessionId: number | null = positiveSessionId(
@@ -168,6 +212,7 @@ export async function processCashDrawerAction({
   // recorded a second time when the queue replays it.
   const clientEntryId = crypto.randomUUID();
   const occurredAt = new Date().toISOString();
+  const currencyFields = entryCurrencyFields(currency);
   const buildPayload = (sessionId: number): CashMovementPayload => ({
     branch_id: branchId,
     terminal_id: context.terminalId ?? null,
@@ -178,6 +223,9 @@ export async function processCashDrawerAction({
     client_entry_id: clientEntryId,
     occurred_at: occurredAt,
     operator_token: context.operatorToken ?? null,
+    // Fixed now: a retry from the queue keeps the rate the till had when
+    // the cash moved, however long it waits offline.
+    ...currencyFields,
   });
   try {
     resolvedSessionId = await context.resolveSessionId();
@@ -199,6 +247,6 @@ export async function processCashDrawerAction({
     queued = true;
   }
 
-  applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer);
+  applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer, currency);
   return { amount: prepared.amount, message: prepared.message, queued };
 }
