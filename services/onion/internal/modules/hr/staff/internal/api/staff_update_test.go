@@ -120,6 +120,7 @@ func TestUpdateStaffHTTP_RolesDepartmentZeroSensitivePreservationAndIsolation(t 
 		12: 100,
 		13: 100,
 		20: 200,
+		99: 100,
 	}})
 	t.Cleanup(restore)
 
@@ -216,6 +217,27 @@ func TestUpdateStaffHTTP_RolesDepartmentZeroSensitivePreservationAndIsolation(t 
 	}
 	if afterManager.Salary != 2400 || afterManager.Address != "Hamra Street, Beirut" || afterManager.EmergencyContactName != "Karim Haddad" || afterManager.Notes != "Confidential HR note" {
 		t.Fatalf("HR manager update wiped sensitive fields: %+v", afterManager)
+	}
+
+	// 2b. HR Manager editing their own record still cannot modify their own
+	// compensation or HR notes without sensitive/payroll permission.
+	selfManagerCtx := staffHTTPUserCtx(99, 100, false, false, "hr:employees:view", "hr:employees:manage")
+	rec = putStaff(selfManagerCtx, "/hr/staff/v1/staff/14", map[string]any{
+		"department_id":   "0",
+		"first_name":      "Nadia",
+		"last_name":       "Haddad",
+		"email":           "nadia@example.com",
+		"role":            "Senior Barista",
+		"employment_type": "full_time",
+		"status":          "active",
+		"salary":          99999,
+		"notes":           "Self-approved raise",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("self HR manager update status = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	if repo.rows[14].Salary != 2400 || repo.rows[14].Notes != "Confidential HR note" {
+		t.Fatalf("self HR manager modified own compensation/notes: %+v", repo.rows[14])
 	}
 
 	// 3. HR Admin (with hr:employees:sensitive_view) can update both regular and sensitive fields.

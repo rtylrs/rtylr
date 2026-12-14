@@ -205,12 +205,10 @@ func (a *StaffAPI) UpdateStaff(ctx context.Context, req *hrstaffv1.UpdateStaffRe
 		Bio:                   body.GetBio(),
 	}
 
-	// Callers without sensitive-detail access (e.g. HR Manager) receive zeroed
-	// compensation and personal-contact fields from GetStaff; preserve stored
-	// values so editing general profile fields never wipes them.
-	hasSensitiveDetailsPermission := canViewSensitiveDetails(ctx, a.permissions, businessID, device.User.UserID)
-	isOwnRecord := device.User.UserID > 0 && existing.UserID == device.User.UserID
-	if !hasSensitiveDetailsPermission && !isOwnRecord {
+	// Callers without sensitive-detail access (e.g. HR Manager, even when
+	// editing their own record) must not overwrite compensation, personal
+	// contact, or HR notes; preserve stored values from the existing row.
+	if !canViewSensitiveDetails(ctx, a.permissions, businessID, device.User.UserID) {
 		input.Salary = existing.Salary
 		input.HourlyRate = existing.HourlyRate
 		input.OvertimeRate = existing.OvertimeRate

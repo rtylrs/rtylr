@@ -8,7 +8,6 @@ import { EmptyState } from '@voxire/ui';
 import type { Staff as ApiStaff } from '@voxire/voxie/hr/staff/v1/types';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { canHrPermission } from '../../shared/lib/hrPermissions';
-import { useUserStore } from '../../../../shared/stores/userStore';
 import {
   Breadcrumbs,
   Button,
@@ -116,7 +115,6 @@ const StaffEdit: React.FC = () => {
   const parsedId = id != null ? Number(id) : NaN;
   const staffId = Number.isFinite(parsedId) && parsedId > 0 ? parsedId : null;
 
-  const currentUserId = Number(useUserStore((s) => s.userId) ?? 0);
   const { data: staff, isLoading, isError, error, isFetching, refetch } = useStaffRecord(staffId);
   const { data: departments = [] } = useDepartmentOptions();
   const { data: reportingLines = [] } = useStaffReportingLines();
@@ -159,7 +157,7 @@ const StaffEdit: React.FC = () => {
     return <QueryError isRetrying={isFetching} onRetry={() => void refetch()} />;
   }
 
-  if (!staff || !form) {
+  if (!staff) {
     return (
       <EmptyState
         icon={Briefcase}
@@ -173,13 +171,19 @@ const StaffEdit: React.FC = () => {
     );
   }
 
+  if (!form) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Skeleton height={64} />
+        <Skeleton height={280} />
+      </div>
+    );
+  }
+
   const displayName =
     `${staff.firstName ?? ''} ${staff.lastName ?? ''}`.trim() || staff.email || '';
-  const isOwnRecord = currentUserId > 0 && Number(staff.userId) === currentUserId;
   const canEditSensitive =
-    canHrPermission('hr:employees:sensitive_view') ||
-    canHrPermission('hr:payroll:manage') ||
-    isOwnRecord;
+    canHrPermission('hr:employees:sensitive_view') || canHrPermission('hr:payroll:manage');
 
   const setField = <K extends keyof StaffFormState>(key: K, value: StaffFormState[K]): void => {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
