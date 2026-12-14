@@ -1248,6 +1248,27 @@
       "reason": "السبب",
       "review_status": "المراجعة"
     },
+    "values": {
+      "type": {
+        "drop": "سحب نقدي",
+        "cash_in": "إيداع نقدي",
+        "cash_out": "صرف نقدي"
+      },
+      "payment_method": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "online": "عبر الإنترنت",
+        "split": "دفع مقسّم"
+      },
+      "review_status": {
+        "none": "غير مطلوبة",
+        "pending": "بانتظار المراجعة"
+      },
+      "rate_flag": {
+        "gap": "بعيد عن سعر الخادم",
+        "no_server_rate": "لا يوجد سعر خادم للمقارنة"
+      }
+    },
     "actions": {
       "register_entry_recorded": "سُجّلت عملية في الصندوق",
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
