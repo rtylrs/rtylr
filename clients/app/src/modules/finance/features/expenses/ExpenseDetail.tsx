@@ -12,6 +12,7 @@ import { CheckCircle, ExternalLink, Trash2, XCircle } from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import ReceiptUpload from '../../shared/components/ReceiptUpload';
+import { useSignedAssetUrl } from '../../../../shared/hooks/useSignedAssetUrl';
 import { useExpenseById } from './useExpenseById';
 import { useDeleteExpense, useExpenseCategories } from './useExpenses';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
@@ -40,6 +41,10 @@ const ExpenseDetail: React.FC = () => {
   const deleteMut = useDeleteExpense();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const homeCurrency = useSettings((st) => st.currency);
+  const signedApprovedReceipt = useSignedAssetUrl(
+    expense?.status === 'approved' ? receipt : null,
+    'original'
+  );
 
   const category = React.useMemo(
     () =>
@@ -291,7 +296,7 @@ const ExpenseDetail: React.FC = () => {
             // Approved expenses are locked, so the receipt can be viewed but not changed.
             receipt ? (
               <a
-                href={receipt}
+                href={signedApprovedReceipt.url ?? receipt}
                 target="_blank"
                 rel="noreferrer"
                 style={{
