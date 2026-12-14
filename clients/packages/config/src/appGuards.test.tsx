@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
 import React from 'react';
-import { AppFlagGuard, hydrateServerFlags, resetServerFlagsForTest, resolveFlag, setServerFlagSource } from './appGuards';
+import {
+  AppFlagGuard,
+  hydrateServerFlags,
+  refreshServerFlags,
+  resetServerFlagsForTest,
+  resolveFlag,
+  setServerFlagSource,
+} from './appGuards';
 import { FLAG_KEYS, FLAG_PROD_DEFAULTS } from './flags';
 
 /**
@@ -164,6 +171,40 @@ describe('AppFlagGuard', () => {
 
       const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
       setServerFlagSource({ fetch: mine, signedIn: () => true });
+      await hydrateServerFlags(publicFetch);
+
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    });
+
+    test('a slow public read that lands last never replaces the user\'s flags', async () => {
+      let landPublic: (value: unknown) => void = () => undefined;
+      const publicFetch = vi.fn(
+        () => new Promise((resolve) => (landPublic = resolve))
+      ) as unknown as typeof fetch;
+      const firstRead = hydrateServerFlags(publicFetch);
+
+      const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+
+      landPublic(flagsBody(false));
+      await firstRead;
+
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    });
+
+    test('flags read again after a refresh use the user\'s source', async () => {
+      const mine = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
+        .mockResolvedValueOnce(flagsBody(true)) as unknown as typeof fetch;
+      const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+
+      refreshServerFlags();
       await hydrateServerFlags(publicFetch);
 
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
