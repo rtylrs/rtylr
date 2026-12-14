@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/erp/inventory/internal/pos_stock/domain"
 	"github.com/voxire/onion/internal/modules/erp/inventory/internal/pos_stock/infrastructure"
@@ -360,5 +362,106 @@ func TestStockMovements_TransferStockPairsLegsAndCarriesCost(t *testing.T) {
 	}
 	if onHand, layered, value := branchStock(destinationBranchID); onHand != 3 || layered != 3 || value != 27 {
 		t.Errorf("destination branch = %v on hand, %v layered worth %v; want 3, 3, 27", onHand, layered, value)
+	}
+}
+
+func TestPOSStockEndpointsShareCafeERPWarehousePool(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	locModule := locations.NewModule(ctx, db)
+	repo := infrastructure.NewRepository(db).WithBranchInfoReader(locModule.StockBranchInfo)
+
+	suffix := time.Now().UnixNano()
+	cafeName := fmt.Sprintf("Hamra POS Pool %d", suffix)
+
+	whRes, err := db.ExecContext(ctx,
+		`INSERT INTO erp_warehouses (owner_id, business_id, name, is_active) VALUES (?, ?, ?, TRUE)`,
+		fixtureBusinessID, fixtureBusinessID, cafeName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	whID, err := whRes.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	locRes, err := db.ExecContext(ctx,
+		`INSERT INTO pos_locations (owner_id, business_id, warehouse_id, name, is_active) VALUES (?, ?, ?, ?, TRUE)`,
+		fixtureOwnerID, fixtureBusinessID, whID, cafeName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branchID, err := locRes.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prodRes, err := db.ExecContext(ctx,
+		`INSERT INTO erp_products (owner_id, business_id, name, cost_price, track_inventory, is_active) VALUES (?, ?, ?, 2.00, TRUE, TRUE)`,
+		fixtureBusinessID, fixtureBusinessID, fmt.Sprintf("espresso-pool-%d", suffix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	productID, err := prodRes.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, q := range []string{
+			"DELETE FROM inventory_cost_layers WHERE business_id = ? AND product_id = ?",
+			"DELETE FROM stock_ledger WHERE business_id = ? AND product_id = ?",
+			"DELETE FROM stock_levels WHERE business_id = ? AND product_id = ?",
+		} {
+			_, _ = db.ExecContext(ctx, q, fixtureBusinessID, productID)
+		}
+		_, _ = db.ExecContext(ctx, "DELETE FROM erp_products WHERE id = ?", productID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM stock_locations WHERE business_id = ? AND source_table = 'erp_warehouses' AND source_id = ?", fixtureBusinessID, whID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM pos_locations WHERE id = ?", branchID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM erp_warehouses WHERE id = ?", whID)
+	})
+
+	// Receive 42 via POS stock endpoint -> lands in the matching ERP warehouse stock_location.
+	if _, err := repo.ReceiveStock(ctx, domain.ReceiveStockInput{
+		BusinessID: fixtureBusinessID, BranchID: branchID, ProductID: productID, Quantity: 42,
+	}); err != nil {
+		t.Fatalf("ReceiveStock: %v", err)
+	}
+	// POS sale deducts 1 from the same ERP warehouse pool.
+	if err := repo.ApplyRecordedOrderInventory(ctx, domain.RecordedOrderInventory{
+		BusinessID:   fixtureBusinessID,
+		SourceType:   "pos_order",
+		SourceID:     suffix % 1_000_000_000,
+		LocationKind: "pos_branch",
+		LocationID:   branchID,
+		Channel:      "pos",
+		Items:        []domain.OrderInventoryItem{{ProductID: productID, Quantity: 1}},
+	}); err != nil {
+		t.Fatalf("ApplyRecordedOrderInventory: %v", err)
+	}
+
+	// POS GetInventoryItem, ListBranchInventory, ListMovements, and ERP warehouse stock_levels all agree on 41.
+	item, err := repo.GetInventoryItem(ctx, fixtureBusinessID, branchID, productID)
+	if err != nil {
+		t.Fatalf("GetInventoryItem: %v", err)
+	}
+	if item.Quantity != 41 {
+		t.Fatalf("POS GetInventoryItem = %v, want 41", item.Quantity)
+	}
+	mvts, err := repo.ListMovements(ctx, fixtureBusinessID, branchID, productID)
+	if err != nil {
+		t.Fatalf("ListMovements: %v", err)
+	}
+	if len(mvts) != 2 {
+		t.Fatalf("ListMovements count = %d, want 2 (receive + sale)", len(mvts))
+	}
+	var whOnHand float64
+	if err := db.QueryRowContext(ctx, `
+		SELECT sl.on_hand
+		FROM stock_levels sl
+		JOIN stock_locations l ON l.id = sl.location_id
+		WHERE sl.business_id = ? AND sl.product_id = ? AND l.source_table = 'erp_warehouses' AND l.source_id = ?`,
+		fixtureBusinessID, productID, whID).Scan(&whOnHand); err != nil {
+		t.Fatalf("read ERP warehouse on_hand: %v", err)
+	}
+	if whOnHand != 41 {
+		t.Fatalf("ERP warehouse on_hand = %v, want 41", whOnHand)
 	}
 }

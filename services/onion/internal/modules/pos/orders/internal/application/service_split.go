@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
@@ -201,12 +202,16 @@ func (s *Service) HandlePaddleTransactionCompleted(ctx context.Context, txID, ev
 		return getErr
 	}
 
-	if _, markErr := s.repo.MarkOrderPaidByPaddleTx(ctx, txID); markErr != nil {
+	affected, markErr := s.repo.MarkOrderPaidByPaddleTx(ctx, txID)
+	if markErr != nil {
 		return markErr
 	}
 
 	if err := s.repo.RecordPaddleEventProcessed(ctx, txID, eventType, ownerID); err != nil {
 		return err
+	}
+	if affected > 0 {
+		s.syncOrderStock(ctx, ownerID, orderID, poscontract.OrderPaidType)
 	}
 	s.observe(ctx, ownerID, orderID)
 	return nil

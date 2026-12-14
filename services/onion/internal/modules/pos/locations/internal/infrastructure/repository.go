@@ -138,6 +138,17 @@ func (r *Repository) StockBranchExists(ctx context.Context, businessID, branchID
 	return r.queries.StockBranchExists(ctx, sqlc.StockBranchExistsParams{BusinessID: businessID, ID: branchID})
 }
 
+func (r *Repository) StockBranchInfo(ctx context.Context, businessID, branchID int64) (bool, string, int64, error) {
+	row, err := r.queries.GetStockBranchInfo(ctx, sqlc.GetStockBranchInfoParams{BusinessID: businessID, ID: branchID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, "", 0, nil
+	}
+	if err != nil {
+		return false, "", 0, err
+	}
+	return true, row.Name, row.WarehouseID, nil
+}
+
 func (r *Repository) WithLocationLimitReader(reader func(context.Context, int64) (int64, bool, error)) *Repository {
 	r.limitReader = reader
 	return r

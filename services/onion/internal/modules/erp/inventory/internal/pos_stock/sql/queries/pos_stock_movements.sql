@@ -10,11 +10,8 @@ SELECT
     l.employee_id,
     l.created_at
 FROM stock_ledger l
-INNER JOIN stock_locations loc
-  ON loc.id = l.location_id AND loc.business_id = l.business_id
 WHERE l.business_id = ?
-  AND loc.source_table = 'pos_locations'
-  AND loc.source_id = ?
+  AND l.location_id = ?
   AND l.product_id = ?
   AND l.channel = 'pos'
 ORDER BY l.created_at DESC, l.id DESC
@@ -53,13 +50,9 @@ SELECT
     p.low_stock_threshold,
     COALESCE(sl.updated_at, p.updated_at) AS updated_at
 FROM erp_products p
-LEFT JOIN stock_locations loc
-  ON loc.business_id = p.business_id
- AND loc.source_table = 'pos_locations'
- AND loc.source_id = ?
 LEFT JOIN stock_levels sl
   ON sl.business_id = p.business_id
- AND sl.location_id = loc.id
+ AND sl.location_id = ?
  AND sl.product_id = p.id
 WHERE p.business_id = ?
   AND p.is_active = TRUE
@@ -79,13 +72,9 @@ SELECT
     p.low_stock_threshold,
     COALESCE(sl.updated_at, p.updated_at) AS updated_at
 FROM erp_products p
-LEFT JOIN stock_locations loc
-  ON loc.business_id = p.business_id
- AND loc.source_table = 'pos_locations'
- AND loc.source_id = ?
 LEFT JOIN stock_levels sl
   ON sl.business_id = p.business_id
- AND sl.location_id = loc.id
+ AND sl.location_id = ?
  AND sl.product_id = p.id
 WHERE p.business_id = ?
   AND p.is_active = TRUE
@@ -107,13 +96,9 @@ SELECT
     p.low_stock_threshold,
     COALESCE(sl.updated_at, p.updated_at) AS updated_at
 FROM erp_products p
-LEFT JOIN stock_locations loc
-  ON loc.business_id = p.business_id
- AND loc.source_table = 'pos_locations'
- AND loc.source_id = ?
 LEFT JOIN stock_levels sl
   ON sl.business_id = p.business_id
- AND sl.location_id = loc.id
+ AND sl.location_id = ?
  AND sl.product_id = p.id
 WHERE p.business_id = ?
   AND p.id = ?
