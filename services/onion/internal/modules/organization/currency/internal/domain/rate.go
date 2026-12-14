@@ -107,3 +107,14 @@ type RateChange struct {
 	ChangedBy    int64
 	ChangedAt    time.Time
 }
+
+// RoundRate reads a rate published by a rate source, which may carry more
+// decimals or an exponent, rounds it half away from zero to the decimals a
+// stored rate keeps, and checks it like any other rate.
+func RoundRate(value string) (string, error) {
+	r, ok := new(big.Rat).SetString(strings.TrimSpace(value))
+	if !ok || r.Sign() <= 0 {
+		return "", ErrInvalidRate
+	}
+	return ParseRate(r.FloatString(rateScale))
+}
