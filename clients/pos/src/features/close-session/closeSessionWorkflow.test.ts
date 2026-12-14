@@ -10,7 +10,9 @@ vi.mock("@voxire/api", () => ({
 
 import {
   buildCloseSessionPayload,
+  closeSessionRequest,
   closeSessionWithFallback,
+  InvalidCountedCashError,
   NoOpenRegisterSessionError,
   resolveOpenSessionId,
 } from "./closeSessionWorkflow";
@@ -188,5 +190,69 @@ describe("buildCloseSessionPayload", () => {
       expected: 0,
       variance: 10,
     });
+  });
+});
+
+describe("counting each currency at close", () => {
+  const counts = [
+    { currency: "LBP", minorUnits: 2, input: "890000" },
+    { currency: "KWD", minorUnits: 3, input: "3.075" },
+    { currency: "EUR", minorUnits: 2, input: "  " },
+  ];
+
+  it("keeps every counted currency and leaves a blank one uncounted", () => {
+    const payload = buildCloseSessionPayload({ expected: 80, actualInput: "79.5", counts });
+
+    expect(payload.counts).toEqual([
+      { currency: "LBP", counted: 890000 },
+      { currency: "KWD", counted: 3.075 },
+    ]);
+    expect(closeSessionRequest(7, payload)).toEqual({
+      id: "7",
+      closingFloat: 79.5,
+      counts: [
+        { currency: "LBP", counted: 890000 },
+        { currency: "KWD", counted: 3.075 },
+      ],
+    });
+  });
+
+  it("sends no counts when only the session currency was counted", () => {
+    const payload = buildCloseSessionPayload({ expected: 80, actualInput: "80", counts: [counts[2]] });
+
+    expect(payload.counts).toBeUndefined();
+    expect(closeSessionRequest(7, payload)).toEqual({ id: "7", closingFloat: 80 });
+  });
+
+  it("refuses a count with more decimals than its currency takes, or below zero", () => {
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "LBP", minorUnits: 2, input: "890000.005" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "KWD", minorUnits: 3, input: "-1" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "LBP", minorUnits: 2, input: "1e-3" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    // Three decimals are fine for the dinar.
+    expect(
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "KWD", minorUnits: 3, input: "3.075" }],
+      }).counts,
+    ).toEqual([{ currency: "KWD", counted: 3.075 }]);
   });
 });

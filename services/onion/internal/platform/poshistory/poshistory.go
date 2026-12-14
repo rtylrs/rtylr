@@ -22,11 +22,18 @@ const (
 	// manager should look at, such as one made offline at a rate far from
 	// the server's. The entry itself is recorded either way.
 	ActionRegisterRateFlagged = "register.entry.rate_flagged"
+	// ActionRegisterCurrencySwapped is a currency swap inside the drawer:
+	// one line for the swap, beside the recorded line of each of its legs.
+	ActionRegisterCurrencySwapped = "register.currency.swapped"
+	// ActionSessionCloseCounted is one currency of a register close: what
+	// the drawer should have held, what was counted and the difference.
+	ActionSessionCloseCounted = "session.close.counted"
 )
 
 // Entity types a line can point at.
 const (
 	EntityRegisterEntry = "register_entry"
+	EntitySession       = "session"
 )
 
 // Event is one line of the History. BusinessID, BranchID, EmployeeID,

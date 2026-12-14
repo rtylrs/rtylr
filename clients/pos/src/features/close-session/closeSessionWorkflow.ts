@@ -2,24 +2,43 @@ import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import type { CloseSessionRequest } from "@voxire/voxie/pos/session/v1/types";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
+import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
 
+/** The cash counted in one of the drawer's other currencies. */
+export interface CurrencyCount {
+  currency: string;
+  counted: number;
+}
+
 export interface SessionClosePayload {
+  /** Counted in the session's own currency. */
   closingFloat: number;
   expected: number;
   variance: number;
+  /** Counted in each of the drawer's other currencies; one left out is not counted. */
+  counts?: CurrencyCount[];
   /** Session the close belongs to, captured at enqueue time so replays hit
    *  the right register session instead of whatever happens to be open. */
   sessionId?: number;
 }
 
+/** What the cashier typed for one of the drawer's other currencies. */
+export interface CurrencyCountInput {
+  currency: string;
+  /** Decimals the currency takes: 2 for LBP, 3 for KWD. */
+  minorUnits: number;
+  input: string;
+}
+
 interface BuildCloseSessionPayloadParams {
   expected: number;
   actualInput: string;
+  counts?: CurrencyCountInput[];
 }
 
 interface CloseSessionWithFallbackParams {
@@ -46,6 +65,7 @@ export function positiveInteger(value: unknown): number | undefined {
 export function buildCloseSessionPayload({
   expected,
   actualInput,
+  counts = [],
 }: BuildCloseSessionPayloadParams): SessionClosePayload {
   const actual = Number(actualInput);
   if (!Number.isFinite(actual) || actual < 0) {
@@ -53,11 +73,32 @@ export function buildCloseSessionPayload({
   }
 
   const normalizedExpected = nonNegativeNumber(expected);
-  return {
+  const payload: SessionClosePayload = {
     closingFloat: actual,
     expected: normalizedExpected,
     variance: actual - normalizedExpected,
   };
+  const counted = buildCurrencyCounts(counts);
+  if (counted.length > 0) payload.counts = counted;
+  return payload;
+}
+
+/**
+ * The other currencies the cashier counted. A blank one was not counted and
+ * is left out, so the server records it as not counted rather than as zero.
+ */
+export function buildCurrencyCounts(counts: CurrencyCountInput[]): CurrencyCount[] {
+  const result: CurrencyCount[] = [];
+  for (const count of counts) {
+    const raw = count.input.trim();
+    if (!raw) continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || typedDecimals(raw) > count.minorUnits) {
+      throw new InvalidCountedCashError();
+    }
+    result.push({ currency: count.currency, counted: value });
+  }
+  return result;
 }
 
 export class InvalidCountedCashError extends Error {
@@ -112,6 +153,15 @@ export async function resolveOpenSessionId(): Promise<number> {
   return sessionId;
 }
 
+/** The request a close sends, online or later from the queue. */
+export function closeSessionRequest(sessionId: number, payload: SessionClosePayload): CloseSessionRequest {
+  const request: CloseSessionRequest = { id: String(sessionId), closingFloat: payload.closingFloat };
+  if (payload.counts && payload.counts.length > 0) {
+    request.counts = payload.counts.map((count) => ({ currency: count.currency, counted: count.counted }));
+  }
+  return request;
+}
+
 export async function closeSessionWithFallback({
   payload,
   closeSession,
@@ -122,10 +172,7 @@ export async function closeSessionWithFallback({
   // that must surface now instead of becoming an unfixable queue entry.
   const sessionId = await resolveSessionId();
   try {
-    await closeSession({
-      id: String(sessionId),
-      closingFloat: payload.closingFloat,
-    });
+    await closeSession(closeSessionRequest(sessionId, payload));
     return { status: "online" };
   } catch (error) {
     // Only transport-class failures may be replayed later; server rejections

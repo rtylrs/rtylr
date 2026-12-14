@@ -117,6 +117,7 @@ model OpenSessionResponse {
 }
 
 model CloseSessionRequest {
+  /** closing_float is the cash counted in the session's own currency. */
   @Onkt.required
   @minValue(0)
   closing_float?: float64;
@@ -124,10 +125,39 @@ model CloseSessionRequest {
   @minValueExclusive(0)
   @encode(string)
   id: int64;
+
+  /** counts is the cash counted in every other currency the drawer holds. A currency left out is recorded as not counted. */
+  @maxItems(20)
+  counts?: CurrencyCount[];
+}
+
+/** CurrencyCount is the cash counted in one currency at close. */
+model CurrencyCount {
+  @maxLength(10)
+  currency: string;
+
+  /** counted may carry no more decimals than the currency takes. */
+  @minValue(0)
+  counted: float64;
 }
 
 model CloseSessionResponse {
   message: string;
+
+  /** counts is what the close recorded per currency, the session's own first. */
+  counts?: CloseCurrencyCount[];
+}
+
+/** CloseCurrencyCount is one currency of a close: what the drawer should have held, what was counted and the difference. */
+model CloseCurrencyCount {
+  currency: string;
+  expected: float64;
+
+  /** counted and difference are absent for a currency that was not counted. */
+  counted?: float64;
+
+  /** difference is counted less expected: negative when the drawer is short. */
+  difference?: float64;
 }
 
 model GetSessionCashRequest {
@@ -156,7 +186,13 @@ model SessionCash {
   paid_ins: float64;
   paid_outs: float64;
 
-  /** expected_cash is opening_float + cash_sales + paid_ins - cash_refunds - drops - paid_outs. */
+  /** swaps_in is this currency coming into the drawer from currency swaps. */
+  swaps_in?: float64;
+
+  /** swaps_out is this currency leaving the drawer in currency swaps. */
+  swaps_out?: float64;
+
+  /** expected_cash is opening_float + cash_sales + paid_ins + swaps_in - cash_refunds - drops - paid_outs - swaps_out. */
   expected_cash: float64;
 
   /** other_currencies is the drawer's cash in any other currency, from Register entries only: sales are always in the session's currency. */
@@ -166,7 +202,11 @@ model SessionCash {
 /** DrawerCurrencyCash is what one extra currency moved into and out of the drawer. */
 model DrawerCurrencyCash {
   currency: string;
+
+  /** cash_in includes this currency coming in from currency swaps. */
   cash_in: float64;
+
+  /** cash_out includes this currency going out in currency swaps. */
   cash_out: float64;
 
   /** expected_cash is cash_in - cash_out. */

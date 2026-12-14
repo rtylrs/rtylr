@@ -40,14 +40,19 @@ describe('CashDropScreen', () => {
       ],
       drawerCurrency: null,
     });
-    fetchSessionCash.mockResolvedValue({ currency: 'LBP', otherCurrencies: [] });
+    // Reading the session's cash remembers its currency (pinned in
+    // sessionCash.test.ts); the screen starts on it once it arrives.
+    fetchSessionCash.mockImplementation(async () => {
+      useTillCurrencyStore.setState({ drawerCurrency: 'LBP' });
+      return { currency: 'LBP', otherCurrencies: [] };
+    });
     render(<CashDropScreen />);
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'LBP' }).getAttribute('aria-pressed')).toBe('true'),
     );
     expect(screen.getByRole('button', { name: 'USD' }).getAttribute('aria-pressed')).toBe('false');
-    expect(useTillCurrencyStore.getState().drawerCurrency).toBe('LBP');
+    expect(fetchSessionCash).toHaveBeenCalled();
     useTillCurrencyStore.getState().clear();
   });
 

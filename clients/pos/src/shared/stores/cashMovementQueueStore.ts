@@ -22,7 +22,22 @@ function nonEmptyStringOrNull(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in';
+export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'swap';
+
+/**
+ * A currency swap inside the drawer: out_amount of out_currency leaves it and
+ * in_amount of in_currency comes in, each with the till's rate at the time.
+ */
+export interface CurrencySwapPayload {
+  /** Generated once per swap, so a retry of the same swap is never recorded twice. */
+  swap_key: string;
+  out_currency: string;
+  out_amount: number;
+  out_exchange_rate?: string | null;
+  in_currency: string;
+  in_amount: number;
+  in_exchange_rate?: string | null;
+}
 
 export interface CashMovementPayload {
   branch_id: number;
@@ -49,6 +64,8 @@ export interface CashMovementPayload {
    * someone else has signed in since.
    */
   operator_token?: string | null;
+  /** Set on, and only on, a queued currency swap. */
+  swap?: CurrencySwapPayload | null;
 }
 
 export interface QueuedCashMovement {
