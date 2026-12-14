@@ -12,11 +12,12 @@ import (
 // Repository reads and writes one business's accepted currencies. Every query
 // takes the business id.
 type Repository struct {
+	db      *sql.DB
 	queries *sqlc.Queries
 }
 
 func NewRepository(db *sql.DB) *Repository {
-	return &Repository{queries: sqlc.New(db)}
+	return &Repository{db: db, queries: sqlc.New(db)}
 }
 
 // List returns the currencies the business accepts besides its base, in the
@@ -34,13 +35,21 @@ func (r *Repository) List(ctx context.Context, businessID int64) ([]domain.Accep
 }
 
 // Accept adds a currency for the business, or brings a removed one back.
-// Adding one already accepted changes nothing.
+// Adding one already accepted changes nothing. The position, the write and the
+// read back share one transaction, so a reply never reports a failure for a
+// write that was kept.
 func (r *Repository) Accept(ctx context.Context, businessID, userID int64, currency domain.AcceptedCurrency) (domain.AcceptedCurrency, error) {
-	position, err := r.queries.NextCurrencyPosition(ctx, businessID)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.AcceptedCurrency{}, err
 	}
-	err = r.queries.AcceptCurrency(ctx, sqlc.AcceptCurrencyParams{
+	defer func() { _ = tx.Rollback() }()
+	q := r.queries.WithTx(tx)
+	position, err := q.NextCurrencyPosition(ctx, businessID)
+	if err != nil {
+		return domain.AcceptedCurrency{}, err
+	}
+	err = q.AcceptCurrency(ctx, sqlc.AcceptCurrencyParams{
 		BusinessID: businessID,
 		Code:       currency.Code,
 		MinorUnits: uint8(currency.MinorUnits),
@@ -50,8 +59,11 @@ func (r *Repository) Accept(ctx context.Context, businessID, userID int64, curre
 	if err != nil {
 		return domain.AcceptedCurrency{}, err
 	}
-	row, err := r.queries.GetAcceptedCurrency(ctx, sqlc.GetAcceptedCurrencyParams{BusinessID: businessID, Code: currency.Code})
+	row, err := q.GetAcceptedCurrency(ctx, sqlc.GetAcceptedCurrencyParams{BusinessID: businessID, Code: currency.Code})
 	if err != nil {
+		return domain.AcceptedCurrency{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return domain.AcceptedCurrency{}, err
 	}
 	return domain.AcceptedCurrency{Code: row.Code, MinorUnits: int(row.MinorUnits)}, nil
