@@ -106,7 +106,10 @@
     "closedToast": "Caisse clôturée",
     "closeError": "Impossible de clôturer la caisse.",
     "invalidAmount": "Saisissez un montant d’espèces compté valide.",
-    "noOpenSession": "Aucune session de caisse ouverte."
+    "noOpenSession": "Aucune session de caisse ouverte.",
+    "countOthersHint": "Comptez chaque autre devise du tiroir. Laissez une devise vide si vous ne l’avez pas comptée.",
+    "countedInCurrency": "Compté en {{currency}}",
+    "varianceInCurrency": "Écart en {{currency}} : {{amount}}"
   },
   "payment": {
     "title": "Paiement",
@@ -765,13 +768,17 @@
       "paidOut": "Sortie de caisse",
       "paidIn": "Entrée de caisse",
       "sale": "Vente",
-      "refund": "Remboursement"
+      "refund": "Remboursement",
+      "swap": "Change",
+      "swapOut": "Change (sortie)",
+      "swapIn": "Change (entrée)"
     },
     "recorded": {
       "float": "Fonds de caisse fixé à {{amount}}",
       "drop": "Prélèvement enregistré",
       "paidOut": "Sortie de caisse enregistrée",
-      "paidIn": "Entrée de caisse enregistrée"
+      "paidIn": "Entrée de caisse enregistrée",
+      "swap": "Change enregistré : {{out}} contre {{in}}"
     },
     "queued": "{{message}}. Mouvement conservé hors ligne, synchronisé au retour de la connexion.",
     "errors": {
@@ -779,7 +786,16 @@
       "invalidAmount": "Saisissez un montant valide supérieur à zéro.",
       "reasonRequired": "Saisissez un motif pour ce mouvement d’espèces.",
       "recordFailed": "Impossible d’enregistrer le mouvement d’espèces.",
-      "tooManyDecimals": "Cette devise n’accepte pas autant de décimales."
+      "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
+      "sameCurrency": "Choisissez deux devises différentes pour le change."
+    },
+    "swap": {
+      "out": "Sort du tiroir",
+      "in": "Entre dans le tiroir",
+      "outAmount": "Montant qui sort du tiroir",
+      "inAmount": "Montant qui entre dans le tiroir",
+      "atRate": "Au taux de la caisse : {{amount}}",
+      "submit": "Enregistrer le change"
     }
   },
   "offlineQueue": {
@@ -811,11 +827,13 @@
     "cashAction": {
       "drop": "prélèvement",
       "paidOut": "sortie de caisse",
-      "paidIn": "entrée de caisse"
+      "paidIn": "entrée de caisse",
+      "swap": "change de devises"
     },
     "confirmTitle": "Vider la file hors ligne ?",
     "confirmMessage": "Les commandes, clôtures de caisse et mouvements d’espèces non synchronisés seront définitivement supprimés.",
-    "discard": "Supprimer"
+    "discard": "Supprimer",
+    "swapAmounts": "{{out}} contre {{in}}"
   },
   "giftCards": {
     "title": "Cartes cadeaux",

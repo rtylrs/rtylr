@@ -4,11 +4,13 @@ import type {
   CashAdjustRequest,
   CashDropRequest,
   CashPickupRequest,
+  CreateCurrencySwapRequest,
   CreateRegisterEntryRequest,
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   useCashMovementQueueStore,
   type CashMovementPayload,
+  type CurrencySwapPayload,
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import { syncQueuedCashMovements } from './syncCashMovementQueue';
@@ -43,15 +45,15 @@ function buildCashRequest(
   };
 }
 
-/** The Register entry type each Cash screen action is stored as. */
-export const REGISTER_ENTRY_TYPE: Record<QueuedCashMovementAction, string> = {
+/** The Register entry type each Cash screen action is stored as. A swap is two entries of its own. */
+export const REGISTER_ENTRY_TYPE: Record<Exclude<QueuedCashMovementAction, 'swap'>, string> = {
   drop: 'drop',
   paid_out: 'cash_out',
   paid_in: 'cash_in',
 };
 
 export function buildRegisterEntryRequest(
-  action: QueuedCashMovementAction,
+  action: Exclude<QueuedCashMovementAction, 'swap'>,
   payload: CashMovementPayload & { client_entry_id: string }
 ): CreateRegisterEntryRequest {
   const request: CreateRegisterEntryRequest = {
@@ -70,12 +72,47 @@ export function buildRegisterEntryRequest(
   return request;
 }
 
+export function buildCurrencySwapRequest(
+  payload: CashMovementPayload & { swap: CurrencySwapPayload }
+): CreateCurrencySwapRequest {
+  const { swap } = payload;
+  const request: CreateCurrencySwapRequest = {
+    swapKey: swap.swap_key,
+    branchId: id(payload.branch_id),
+    sessionId: id(payload.session_id),
+    outCurrency: swap.out_currency,
+    outAmount: swap.out_amount,
+    inCurrency: swap.in_currency,
+    inAmount: swap.in_amount,
+  };
+  if (payload.terminal_id) request.terminalId = id(payload.terminal_id);
+  if (swap.out_exchange_rate) request.outExchangeRate = swap.out_exchange_rate;
+  if (swap.in_exchange_rate) request.inExchangeRate = swap.in_exchange_rate;
+  if (payload.reason) request.reason = payload.reason;
+  if (payload.occurred_at) request.occurredAt = payload.occurred_at;
+  if (payload.operator_token) request.operatorToken = payload.operator_token;
+  return request;
+}
+
 export const syncCashMovementWithApi: SyncMovement = async (action, payload, businessId) => {
   // Never re-bind a queued movement to whatever session happens to be open.
   if (!Number.isInteger(payload.session_id) || payload.session_id <= 0) {
     throw new Error('Queued cash movement is missing its originating register session ID.');
   }
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
+
+  if (action === 'swap') {
+    if (!payload.swap) {
+      throw new Error('Queued currency swap is missing its two sides.');
+    }
+    const swap = buildCurrencySwapRequest({ ...payload, swap: payload.swap });
+    if (opts) {
+      await cashClient.createCurrencySwap(swap, opts);
+    } else {
+      await cashClient.createCurrencySwap(swap);
+    }
+    return;
+  }
 
   // Entries queued before this version carry no id; they keep the endpoints
   // they were made for, which now store the same types.

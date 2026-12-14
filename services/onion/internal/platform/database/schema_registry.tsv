@@ -141,6 +141,7 @@ pos/zz_pos_manager_pins_hash.sql	internal/modules/pos/sql/schema/pos/zz_pos_mana
 pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_entries.sql
 pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_places.sql
 pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_rates.sql
+pos/zz_pos_register_swaps.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_swaps.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
 pos/zz_pos_orders_on_account.sql	internal/modules/pos/sql/schema/pos/zz_pos_orders_on_account.sql
 pos/zz_pos_store_credit.sql	internal/modules/pos/sql/schema/pos/zz_pos_store_credit.sql

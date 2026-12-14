@@ -45,6 +45,8 @@ const OfflineQueueScreen: React.FC = () => {
         return t('offlineQueue.cashAction.paidOut');
       case 'paid_in':
         return t('offlineQueue.cashAction.paidIn');
+      case 'swap':
+        return t('offlineQueue.cashAction.swap');
     }
   };
 
@@ -215,7 +217,12 @@ const OfflineQueueScreen: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-sm font-bold text-pos-text">
-                    {formatCurrency(q.payload.amount ?? 0)}
+                    {q.payload.swap
+                      ? t('offlineQueue.swapAmounts', {
+                          out: formatCurrency(q.payload.swap.out_amount, q.payload.swap.out_currency),
+                          in: formatCurrency(q.payload.swap.in_amount, q.payload.swap.in_currency),
+                        })
+                      : formatCurrency(q.payload.amount ?? 0)}
                   </div>
                   <button
                     onClick={() => void retryWithFeedback(q.id, retryCashMovement)}

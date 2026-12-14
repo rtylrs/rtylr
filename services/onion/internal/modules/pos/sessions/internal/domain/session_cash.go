@@ -28,13 +28,18 @@ type SessionCash struct {
 	Drops    money.Amount
 	PaidIns  money.Amount
 	PaidOuts money.Amount
+	// SwapsIn and SwapsOut are currency swaps: this currency coming into the
+	// drawer in exchange for another, and going out in exchange for another.
+	SwapsIn  money.Amount
+	SwapsOut money.Amount
 	// OtherCurrencies is the drawer's cash in every other currency, sorted by
 	// currency. Sales are always in Currency, so only entries count here.
 	OtherCurrencies []CurrencyCash
 }
 
 // CurrencyCash is what one extra currency moved into and out of the drawer,
-// exact to three decimals so a Kuwaiti dinar keeps its fils.
+// exact to three decimals so a Kuwaiti dinar keeps its fils. In and Out
+// include currency swaps.
 type CurrencyCash struct {
 	Currency string
 	In       currency.Amount
@@ -49,5 +54,5 @@ func (c CurrencyCash) Expected() currency.Amount {
 // Expected is the cash that should be in the drawer. Close Session and Day
 // Summary both read this one figure, so they cannot disagree.
 func (c SessionCash) Expected() money.Amount {
-	return c.OpeningFloat + c.CashSales + c.PaidIns - c.CashRefunds - c.Drops - c.PaidOuts
+	return c.OpeningFloat + c.CashSales + c.PaidIns + c.SwapsIn - c.CashRefunds - c.Drops - c.PaidOuts - c.SwapsOut
 }

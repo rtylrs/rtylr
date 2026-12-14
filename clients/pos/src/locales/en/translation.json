@@ -106,7 +106,10 @@
     "closedToast": "Session closed",
     "closeError": "Unable to close session.",
     "invalidAmount": "Enter a valid counted cash amount.",
-    "noOpenSession": "No open register session found."
+    "noOpenSession": "No open register session found.",
+    "countOthersHint": "Count each other currency in the drawer. Leave one blank if you did not count it.",
+    "countedInCurrency": "Counted in {{currency}}",
+    "varianceInCurrency": "Variance in {{currency}}: {{amount}}"
   },
   "payment": {
     "title": "Payment",
@@ -754,13 +757,17 @@
       "paidOut": "Paid out",
       "paidIn": "Paid in",
       "sale": "Sale",
-      "refund": "Refund"
+      "refund": "Refund",
+      "swap": "Swap",
+      "swapOut": "Swapped out",
+      "swapIn": "Swapped in"
     },
     "recorded": {
       "float": "Opening float set to {{amount}}",
       "drop": "Cash drop recorded",
       "paidOut": "Paid out recorded",
-      "paidIn": "Paid in recorded"
+      "paidIn": "Paid in recorded",
+      "swap": "Swap recorded: {{out}} for {{in}}"
     },
     "queued": "{{message}}. Saved offline and will sync when connection returns.",
     "errors": {
@@ -768,7 +775,16 @@
       "invalidAmount": "Enter a valid amount greater than zero.",
       "reasonRequired": "Enter a reason for this cash movement.",
       "recordFailed": "Unable to record cash movement.",
-      "tooManyDecimals": "This currency does not take that many decimals."
+      "tooManyDecimals": "This currency does not take that many decimals.",
+      "sameCurrency": "Pick two different currencies to swap."
+    },
+    "swap": {
+      "out": "Leaves the drawer",
+      "in": "Comes into the drawer",
+      "outAmount": "Amount leaving the drawer",
+      "inAmount": "Amount coming into the drawer",
+      "atRate": "At the till's rate: {{amount}}",
+      "submit": "Record swap"
     }
   },
   "offlineQueue": {
@@ -799,11 +815,13 @@
     "cashAction": {
       "drop": "cash drop",
       "paidOut": "paid out",
-      "paidIn": "paid in"
+      "paidIn": "paid in",
+      "swap": "currency swap"
     },
     "confirmTitle": "Clear the offline queue?",
     "confirmMessage": "Unsynced orders, session closes, and cash movements will be permanently discarded.",
-    "discard": "Discard"
+    "discard": "Discard",
+    "swapAmounts": "{{out}} for {{in}}"
   },
   "giftCards": {
     "title": "Gift Cards",

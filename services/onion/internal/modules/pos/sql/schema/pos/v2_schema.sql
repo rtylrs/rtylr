@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `recorded_by_user_id` bigint DEFAULT NULL,
   `pos_user_id` bigint DEFAULT NULL,
   `client_entry_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `swap_key` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `amount` decimal(19,3) NOT NULL,
   `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
@@ -119,11 +120,25 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
+  UNIQUE KEY `uq_pos_cash_movements_swap_leg` (`business_id`,`swap_key`,`type`),
   KEY `idx_cash_session` (`session_id`),
   KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
   KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`),
   KEY `idx_pos_cash_movements_business_from_place` (`business_id`,`from_place`,`from_place_id`),
   KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `pos_session_close_counts` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `business_id` bigint NOT NULL,
+  `session_id` bigint NOT NULL,
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `expected` decimal(19,3) NOT NULL,
+  `counted` decimal(19,3) DEFAULT NULL,
+  `difference` decimal(19,3) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pos_session_close_counts_currency` (`business_id`,`session_id`,`currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Records a Register entry created elsewhere (a Finance expense, a journal entry,
