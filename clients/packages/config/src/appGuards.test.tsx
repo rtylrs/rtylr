@@ -209,5 +209,24 @@ describe('AppFlagGuard', () => {
       await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true));
       expect(mine).toHaveBeenCalledTimes(2);
     });
+
+    test('a refresh still refused falls back through the fetch the first read was given', async () => {
+      const mine = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }) as unknown as typeof fetch;
+      const publicFetch = vi
+        .fn()
+        .mockResolvedValueOnce(flagsBody(false))
+        .mockResolvedValueOnce(flagsBody(true)) as unknown as typeof fetch;
+      const globalFetch = vi.spyOn(globalThis, 'fetch');
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+
+      refreshServerFlags();
+
+      await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true));
+      expect(publicFetch).toHaveBeenCalledTimes(2);
+      expect(globalFetch).not.toHaveBeenCalled();
+      globalFetch.mockRestore();
+    });
   });
 });
