@@ -173,10 +173,11 @@ CREATE TABLE IF NOT EXISTS `pos_store_credit` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `business_id` bigint NOT NULL,
   `customer_id` bigint NOT NULL,
-  `balance` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `currency` varchar(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `balance` decimal(19,3) NOT NULL DEFAULT '0.000',
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_customer_credit` (`business_id`,`customer_id`)
+  UNIQUE KEY `uq_pos_store_credit_customer_currency` (`business_id`,`customer_id`,`currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_store_credit_transactions` (
@@ -184,14 +185,22 @@ CREATE TABLE IF NOT EXISTS `pos_store_credit_transactions` (
   `business_id` bigint NOT NULL,
   `customer_id` bigint NOT NULL,
   `order_id` bigint DEFAULT NULL,
-  `type` enum('issue','redeem','refund_credit','adjust') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
-  `balance_after` decimal(10,2) NOT NULL,
+  `type` enum('issue','redeem','refund_credit','adjust','deposit','reversal') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `currency` varchar(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `amount` decimal(19,3) NOT NULL,
+  `balance_after` decimal(19,3) NOT NULL,
+  `client_ref` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `register_entry_id` bigint DEFAULT NULL,
+  `location_id` bigint DEFAULT NULL,
+  `reverses_id` bigint DEFAULT NULL,
+  `created_by` bigint DEFAULT NULL,
   `note` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_credit_customer` (`customer_id`),
-  KEY `idx_pos_credit_tx_business_customer` (`business_id`,`customer_id`)
+  KEY `idx_pos_credit_tx_business_customer` (`business_id`,`customer_id`),
+  UNIQUE KEY `uq_pos_credit_tx_client_ref` (`business_id`,`client_ref`),
+  UNIQUE KEY `uq_pos_credit_tx_reverses` (`business_id`,`reverses_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_scheduled_prices` (
