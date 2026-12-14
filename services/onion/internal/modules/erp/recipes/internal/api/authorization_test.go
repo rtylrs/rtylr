@@ -52,4 +52,3 @@ func TestRecipeAPIRequiresPermissionBeforeServiceAccess(t *testing.T) {
 		})
 	}
 }
-
