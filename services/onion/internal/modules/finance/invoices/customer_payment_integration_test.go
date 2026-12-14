@@ -283,3 +283,45 @@ func TestApplyCustomerPayment_NothingOwedAndBadInput(t *testing.T) {
 		}
 	}
 }
+
+// A reference already used by a payment that is not this customer's till
+// payment is refused, never treated as the till payment it would replay.
+func TestApplyCustomerPayment_ReferenceHeldByAnotherPaymentIsRefused(t *testing.T) {
+	db, module := setupPayments(t)
+	ctx := context.Background()
+	invoice := tab(t, db, module, payBusinessID, payCustomerID, 7700301, "2026-12-01", "USD", "10.00")
+	neighbours := tab(t, db, module, payBusinessID, payNeighbourID, 7700302, "2026-12-01", "USD", "4.00")
+
+	// A payment recorded by hand under a till reference, as it could have
+	// been before Finance reserved them.
+	if _, err := db.Exec(`INSERT INTO finance_payments (owner_id, business_id, invoice_id, amount, currency, payment_date, method, reference, notes)
+		VALUES (?, ?, ?, 1.00, 'USD', '2026-12-10', 'cash', 'pos-register-77001', 'Paid at the counter')`,
+		payBusinessID, payBusinessID, invoice); err != nil {
+		t.Fatalf("seed hand payment: %v", err)
+	}
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("10.00", "cash", "pos-register-77001")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("hand payment under the reference: got %v, want ErrCustomerPaymentReferenceTaken", err)
+	}
+
+	// The neighbour's own till payment, replayed under Rania's name.
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, poscontract.CustomerPayment{
+		CustomerID: payNeighbourID, Amount: "4.00", Currency: "USD", Method: "cash",
+		Reference: "pos-register-77002", PaidOn: "2026-12-20", RecordedBy: 7,
+	}); err != nil {
+		t.Fatalf("neighbour's payment: %v", err)
+	}
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("4.00", "cash", "pos-register-77002")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("another customer's till payment: got %v, want ErrCustomerPaymentReferenceTaken", err)
+	}
+	// The seeded row bypassed the totals, so the invoice still shows all of
+	// it due: the refused till payment put nothing on it.
+	if s := readState(t, db, invoice); s.paid != "0.00" || s.due != "10.00" {
+		t.Errorf("invoice = %+v, want the refused till payment to add nothing", s)
+	}
+	if n := paymentRows(t, db, payBusinessID, "pos-register-77001"); n != 1 {
+		t.Errorf("rows under the held reference = %d, want only the hand payment", n)
+	}
+	if s := readState(t, db, neighbours); s.status != "paid" {
+		t.Errorf("neighbour's invoice = %+v, want paid by their own payment", s)
+	}
+}
