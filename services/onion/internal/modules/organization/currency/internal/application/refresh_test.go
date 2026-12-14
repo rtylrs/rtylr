@@ -11,9 +11,10 @@ import (
 )
 
 type fakeSource struct {
-	rates map[string]map[string]string
-	fail  map[string]bool
-	calls map[string]int
+	rates  map[string]map[string]string
+	fail   map[string]bool
+	refuse map[string]bool
+	calls  map[string]int
 }
 
 func (f *fakeSource) Latest(_ context.Context, base string) (map[string]string, error) {
@@ -23,6 +24,9 @@ func (f *fakeSource) Latest(_ context.Context, base string) (map[string]string, 
 	f.calls[base]++
 	if f.fail[base] {
 		return nil, errors.New("source down")
+	}
+	if f.refuse[base] {
+		return nil, fmt.Errorf("%w: %s", domain.ErrBaseRefused, base)
 	}
 	return f.rates[base], nil
 }
@@ -97,7 +101,7 @@ func TestTheRefreshStoresEachBusinessRatesFetchingEachBaseOnce(t *testing.T) {
 	if source.calls["USD"] != 1 || source.calls["EUR"] != 1 {
 		t.Fatalf("source calls %v, want one per base", source.calls)
 	}
-	if result.Businesses != 3 || result.Updated != 4 || result.Failures != 0 {
+	if result.Businesses != 3 || result.Stored != 5 || result.Updated != 4 || result.Skipped != 1 || result.Failures != 0 {
 		t.Fatalf("result %+v", result)
 	}
 }
@@ -144,7 +148,49 @@ func TestAFailingBaseIsTriedOnceAndTheRestStillRefresh(t *testing.T) {
 		t.Fatalf("business 3 was not refreshed: %v", store.stored)
 	}
 	result, _ := r.refresh(context.Background())
-	if result.Failures != 2 {
-		t.Fatalf("failures %d, want 2 (the two EUR businesses; a removed currency is not a failure)", result.Failures)
+	if result.Failures != 1 {
+		t.Fatalf("failures %d, want 1 (the EUR base, once, however many businesses use it; a removed currency is not a failure)", result.Failures)
+	}
+}
+
+func TestABaseTheSourceRefusesIsSkippedWithoutFailingTheRun(t *testing.T) {
+	source := &fakeSource{
+		rates:  map[string]map[string]string{"USD": {"LBP": "89500"}},
+		refuse: map[string]bool{"XYZ": true},
+	}
+	store := &fakeRefreshStore{}
+	r := refresher(map[int64][]domain.AcceptedCurrency{
+		1: {{Code: "USD"}},
+		2: {{Code: "USD"}},
+		3: {{Code: "LBP"}},
+	}, map[int64]string{1: "XYZ", 2: "XYZ", 3: "USD"}, source, store)
+
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatalf("a refused base failed the run: %v", err)
+	}
+	result, _ := r.refresh(context.Background())
+	if result.SkippedBases != 2 || result.Failures != 0 || source.calls["XYZ"] != 2 {
+		t.Fatalf("result %+v, XYZ fetched %d times over two runs (want once per run)", result, source.calls["XYZ"])
+	}
+	if store.stored["3/LBP"] != "89500" {
+		t.Fatalf("the other business was not refreshed: %v", store.stored)
+	}
+}
+
+func TestMissingOrUnusableRatesAreCountedNotFailed(t *testing.T) {
+	source := &fakeSource{rates: map[string]map[string]string{"USD": {"LBP": "1e-999999999", "KWD": "0.3075"}}}
+	store := &fakeRefreshStore{}
+	rows := map[int64][]domain.AcceptedCurrency{}
+	baseOf := map[int64]string{}
+	for id := int64(1); id <= 5; id++ {
+		rows[id] = []domain.AcceptedCurrency{{Code: "LBP"}, {Code: "THB"}, {Code: "KWD"}}
+		baseOf[id] = "USD"
+	}
+	result, err := refresher(rows, baseOf, source, store).refresh(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Skipped != 10 || result.Stored != 5 || result.Failures != 0 {
+		t.Fatalf("result %+v", result)
 	}
 }
