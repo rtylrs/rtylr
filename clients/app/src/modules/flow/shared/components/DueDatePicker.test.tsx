@@ -178,6 +178,12 @@ describe('DueDatePicker typed date (T-348)', () => {
     expect(onChange).toHaveBeenCalledWith('2026-12-01');
   });
 
+  it('reads a yearless start date as this year, not next', async () => {
+    const { user, onChange } = await openPicker({ showOverdue: false });
+    await user.keyboard('10/12{Enter}');
+    expect(onChange).toHaveBeenCalledWith('2026-12-10');
+  });
+
   it('clears a half-typed date when the picker is reopened', async () => {
     const { user, trigger, input } = await openPicker();
     await user.type(input, '20/1');
