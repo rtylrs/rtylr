@@ -1,0 +1,45 @@
+import type { CashDrawerAction } from '../cash-drop/cashDrawerWorkflow';
+
+/** Where a Register type sits on the picker. */
+export type RegisterGroup = 'out' | 'in' | 'drawer';
+
+/** Every kind of event the Register records. */
+export type RegisterTypeId = 'paid_out' | 'cash_in' | 'drop' | 'top_up' | 'swap' | 'float';
+
+export interface RegisterType {
+  id: RegisterTypeId;
+  group: RegisterGroup;
+  /**
+   * The drawer action the entry is recorded through. A swap has its own form,
+   * so it has none.
+   */
+  action?: CashDrawerAction;
+  /** Cash in from the safe rather than from outside the business. */
+  source?: 'safe';
+  /** The cashier must say why. The opening float is the drawer's own count. */
+  needsReason: boolean;
+  /** Offered only when the business takes more than one currency. */
+  needsSecondCurrency?: boolean;
+}
+
+export const REGISTER_TYPES: readonly RegisterType[] = [
+  { id: 'paid_out', group: 'out', action: 'paid_out', needsReason: true },
+  { id: 'cash_in', group: 'in', action: 'paid_in', needsReason: true },
+  { id: 'drop', group: 'drawer', action: 'drop', needsReason: false },
+  { id: 'top_up', group: 'drawer', action: 'paid_in', source: 'safe', needsReason: false },
+  { id: 'swap', group: 'drawer', needsReason: false, needsSecondCurrency: true },
+  { id: 'float', group: 'drawer', action: 'float', needsReason: false },
+];
+
+export const REGISTER_GROUPS: readonly RegisterGroup[] = ['out', 'in', 'drawer'];
+
+/** The types the till offers, given how many currencies the business takes. */
+export function availableRegisterTypes(currencyCount: number): RegisterType[] {
+  return REGISTER_TYPES.filter((type) => !type.needsSecondCurrency || currencyCount > 1);
+}
+
+export function registerType(id: RegisterTypeId): RegisterType {
+  const found = REGISTER_TYPES.find((type) => type.id === id);
+  if (!found) throw new Error(`Unknown Register type ${id}`);
+  return found;
+}
