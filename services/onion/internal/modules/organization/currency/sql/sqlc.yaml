@@ -5,6 +5,7 @@ sql:
     schema:
       - "../../sql/schema/shared/zz_business_currencies.sql"
       - "../../sql/schema/shared/zz_business_exchange_rates.sql"
+      - "../../sql/schema/shared/zz_business_currency_settings.sql"
     gen:
       go:
         package: "sqlc"
