@@ -127,7 +127,7 @@ func main() {
 	platformjobs.AutoRegister(ctx, modules)
 	// Not a module, so it registers itself rather than through AutoRegister.
 	eventbus.RegisterJobs(platformjobs.DefaultRegistry(), eventbus.NewDispatcher(
-		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
+		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, modules.Invoices, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
 	).WithSources(booking.Facts(dbclient.Pool()), crm.Facts(dbclient.Pool()), erp.Facts(dbclient.Pool()), finance.Facts(dbclient.Pool()), pos.Facts(dbclient.Pool()), store.Facts(dbclient.Pool()), support.Facts(dbclient.Pool()), team.Facts(dbclient.Pool()), workspaces.Facts(dbclient.Pool())))
 	jobActivity := newWorkerJobActivity()
 	if err := trackWorkerJobs(platformjobs.DefaultRegistry(), jobActivity); err != nil {
@@ -346,6 +346,9 @@ func initializeJobModules(ctx context.Context) *jobModules {
 		recipient, found, err := customersModule.ResolveEmailRecipient(ctx, businessID, customerID)
 		return automations.CustomerContact{Email: recipient.Email, Name: recipient.Name}, found, err
 	}
+	// A POS order put on account is invoiced from its fact here when the API
+	// could not do it at the time of the sale.
+	invoicesModule.SetCustomerSnapshotProvider(customersModule.SnapshotProvider())
 	webhooksModule := webhooks.NewModule(ctx, db)
 	webhooksModule.SetNotificationContactResolver(teamModule.GetActiveMemberContact)
 	return &jobModules{
