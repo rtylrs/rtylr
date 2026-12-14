@@ -178,7 +178,7 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    await ui.click(await screen.findByRole('button', { name: 'Use the automatic rate' }));
+    await ui.click(await screen.findByRole('button', { name: 'Use the automatic rate for LBP' }));
 
     expect(client.clearExchangeRate).toHaveBeenCalledWith({ code: 'LBP' });
   });
