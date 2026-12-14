@@ -24,6 +24,8 @@ vi.mock('../../shared/stores/flowStore', () => ({
   useFlowStore: vi.fn(() => ({ activeWorkspaceId: 'ws-1' })),
 }));
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+
 vi.mock('@voxire/api', () => ({
   unwrap: vi.fn((val) => val),
 }));
@@ -40,6 +42,8 @@ import {
   useBulkUpdateArchive,
 } from './useTasks';
 import { flowApi } from '../../shared/services/flowApi';
+import { toast } from 'sonner';
+import i18next from '../../shared/services/i18next';
 import { useFlowStore } from '../../shared/stores/flowStore';
 
 const createWrapper = () => {
@@ -231,6 +235,18 @@ describe('useDeleteTask', () => {
     });
     await act(() => result.current.mutateAsync('t-3'));
     expect(flowApi.deleteTask).toHaveBeenCalledWith('t-3');
+  });
+
+  it('names the failure with the toast key it was given', async () => {
+    (flowApi.deleteTask as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('Unavailable')
+    );
+    const { result } = renderHook(() => useDeleteTask('flowToasts.subtask.deleteFailed'), {
+      wrapper: createWrapper(),
+    });
+    await act(() => result.current.mutateAsync('t-3').catch(() => undefined));
+    expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.subtask.deleteFailed'));
+    expect(toast.error).not.toHaveBeenCalledWith(i18next.t('flowToasts.task.deleteFailed'));
   });
 });
 
