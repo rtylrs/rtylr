@@ -168,6 +168,7 @@
     "filterApproved": "معتمد",
     "filterHidden": "مخفي",
     "loadingReviews": "جارٍ تحميل التقييمات...",
+    "reviewsLoadFailed": "تعذّر تحميل التقييمات. يُرجى المحاولة مرة أخرى.",
     "noReviews": "لا توجد تقييمات بعد.",
     "approve": "موافقة",
     "hide": "إخفاء",
