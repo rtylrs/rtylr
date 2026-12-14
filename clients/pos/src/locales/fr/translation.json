@@ -92,6 +92,7 @@
     "expectedCashOffline": "Espèces attendues dans le tiroir (cet appareil, hors ligne)",
     "cashSales": "Ventes en espèces (cette caisse)",
     "cashRefunds": "Remboursements en espèces",
+    "expectedInCurrency": "Attendu en {{currency}}",
     "grossSales": "Ventes brutes",
     "tips": "Pourboires",
     "actualCash": "Espèces réellement comptées",
