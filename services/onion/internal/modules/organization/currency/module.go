@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	moduleinfra "github.com/voxire/onion/internal/modules/organization/currency/internal/infrastructure"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
+	"github.com/voxire/onion/internal/platform/logger"
 	hubcurrencyv1 "github.com/voxire/voxie/gen/go/hub/currency/v1"
 )
 
@@ -42,13 +43,15 @@ func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry
 	if registry == nil {
 		return
 	}
-	_ = registry.Register(platformjobs.Job{
+	if err := registry.Register(platformjobs.Job{
 		Name:        "currency.exchange_rate_refresh",
 		Description: "Refresh each business's automatic exchange rates from open.er-api.com.",
 		Schedule:    platformjobs.ScheduleFromEnv("CURRENCY_EXCHANGE_RATE_REFRESH_SCHEDULE", "30 1 * * *"),
 		Timeout:     30 * time.Minute,
 		Handler:     m.refresher.Run,
-	})
+	}); err != nil {
+		logger.Global().Error("Exchange rate refresh job was not registered", logger.Error(err))
+	}
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
