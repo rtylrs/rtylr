@@ -247,6 +247,7 @@
     },
     "onAccount": {
       "needsCustomer": "Add a customer to put this order on their account.",
+      "nothingOwed": "This order owes nothing, so there is nothing to put on account.",
       "owes": "{{amount}} goes on {{name}}'s account. Nothing is paid now.",
       "thisCustomer": "this customer",
       "noDrawer": "No cash moves and the drawer stays closed.",
