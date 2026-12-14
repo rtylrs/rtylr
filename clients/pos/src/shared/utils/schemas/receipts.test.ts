@@ -58,6 +58,14 @@ describe('receiptSchema', () => {
     expect(result.payments[0].method).toBe('other');
   });
 
+  it('keeps an on account payment instead of calling it other', () => {
+    const result = receiptSchema.parse({
+      ...base,
+      payments: [{ id: '1', method: 'on_account', amount: 10, createdAt: '2024-06-01T10:00:00Z' }],
+    });
+    expect(result.payments[0].method).toBe('on_account');
+  });
+
   it('accepts a customerName field', () => {
     const result = receiptSchema.parse({ ...base, customerName: 'Alice' });
     expect(result.customerName).toBe('Alice');
