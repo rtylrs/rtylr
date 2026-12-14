@@ -157,7 +157,7 @@
     "settingsHeading": "Réglages",
     "enabledLabel": "Bipeur activé",
     "enabledHint": "Les clients peuvent ouvrir votre lien de bipeur et suivre leur commande.",
-    "settingsAdminOnly": "Seuls les propriétaires et les administrateurs peuvent modifier ces réglages.",
+    "settingsAdminOnly": "Seuls les propriétaires, les administrateurs, les administrateurs POS ou les rôles disposant de la permission pos:pager:manage peuvent modifier ces réglages.",
     "disabledNotice": "Le bipeur est désactivé. Les clients ne peuvent pas scanner tant que vous ne l'activez pas.",
     "loading": "Chargement du bipeur...",
     "loadFailed": "Impossible de charger le bipeur.",
