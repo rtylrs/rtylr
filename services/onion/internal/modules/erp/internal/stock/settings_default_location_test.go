@@ -190,6 +190,27 @@ func TestPOSBranchWarehouseLocationIDPrecedence(t *testing.T) {
 		t.Fatalf("foreign explicit warehouse_id error = %v, want ErrWarehouseNotFound", err)
 	}
 
+	// Inactive warehouse with matching name is ignored (falls back to pos_locations when multi-warehouse & no default).
+	_ = newWarehouse(biz, "Closed Branch", false)
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 505, "Closed Branch", 0)
+	if err != nil {
+		t.Fatalf("inactive warehouse name: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "pos_locations" || sid != 505 {
+		t.Fatalf("inactive warehouse name = %s/%d, want pos_locations/505", tbl, sid)
+	}
+
+	// Ambiguous duplicate active warehouse names do not guess; fall back to pos_locations when no default.
+	_ = newWarehouse(biz, "Duplicate Cafe", true)
+	_ = newWarehouse(biz, "Duplicate Cafe", true)
+	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 506, "Duplicate Cafe", 0)
+	if err != nil {
+		t.Fatalf("ambiguous warehouse name: %v", err)
+	}
+	if tbl, sid := readLoc(locID); tbl != "pos_locations" || sid != 506 {
+		t.Fatalf("ambiguous warehouse name = %s/%d, want pos_locations/506", tbl, sid)
+	}
+
 	// ERP Settings default warehouse routes unmatched branches when configured.
 	testutil.SetDefaultWarehouse(t, db, biz, whSole)
 	locID, err = POSBranchWarehouseLocationID(ctx, db, biz, 504, "Pop-up Cart", 0)

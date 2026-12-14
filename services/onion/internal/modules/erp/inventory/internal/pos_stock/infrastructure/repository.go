@@ -34,9 +34,17 @@ func NewRepository(db *sql.DB) *Repository {
 }
 
 func (r *Repository) ListMovements(ctx context.Context, businessID, branchID, productID int64) ([]domain.StockMovement, error) {
+	locationID, err := r.lookupBranchLocationID(ctx, businessID, branchID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to resolve stock location for movements", logger.Error(err))
+		return nil, err
+	}
+	if locationID == 0 {
+		return []domain.StockMovement{}, nil
+	}
 	rows, err := r.queries.ListPOSStockMovements(ctx, sqlc.ListPOSStockMovementsParams{
 		BusinessID: businessID,
-		SourceID:   branchID,
+		LocationID: locationID,
 		ProductID:  productID,
 	})
 	if err != nil {
@@ -114,10 +122,13 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 }
 
 func (r *Repository) TransferStock(ctx context.Context, input domain.TransferStockInput) (int64, error) {
-	for _, branchID := range []int64{input.FromBranchID, input.ToBranchID} {
-		if err := r.validateBranch(ctx, input.BusinessID, branchID); err != nil {
-			return 0, err
-		}
+	fromBranch, err := r.readBranchInfo(ctx, input.BusinessID, input.FromBranchID)
+	if err != nil {
+		return 0, err
+	}
+	toBranch, err := r.readBranchInfo(ctx, input.BusinessID, input.ToBranchID)
+	if err != nil {
+		return 0, err
 	}
 
 	tx, err := r.pool.BeginTx(ctx, nil)
@@ -130,12 +141,12 @@ func (r *Repository) TransferStock(ctx context.Context, input domain.TransferSto
 	if err = r.ensureInventoryProduct(ctx, tx, input.BusinessID, input.ProductID); err != nil {
 		return 0, err
 	}
-	fromLocationID, err := stock.POSBranchLocationID(ctx, tx, input.BusinessID, input.FromBranchID)
+	fromLocationID, err := stock.POSBranchWarehouseLocationID(ctx, tx, input.BusinessID, input.FromBranchID, fromBranch.Name, fromBranch.WarehouseID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to resolve POS transfer source location", logger.Error(err))
 		return 0, err
 	}
-	toLocationID, err := stock.POSBranchLocationID(ctx, tx, input.BusinessID, input.ToBranchID)
+	toLocationID, err := stock.POSBranchWarehouseLocationID(ctx, tx, input.BusinessID, input.ToBranchID, toBranch.Name, toBranch.WarehouseID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to resolve POS transfer destination location", logger.Error(err))
 		return 0, err
@@ -230,7 +241,8 @@ func (r *Repository) UpdateInventory(ctx context.Context, businessID, branchID, 
 }
 
 func (r *Repository) SetInventoryQuantity(ctx context.Context, businessID, branchID, productID int64, quantity float64) error {
-	if err := r.validateBranch(ctx, businessID, branchID); err != nil {
+	branch, err := r.readBranchInfo(ctx, businessID, branchID)
+	if err != nil {
 		return err
 	}
 	tx, err := r.pool.BeginTx(ctx, nil)
@@ -243,7 +255,7 @@ func (r *Repository) SetInventoryQuantity(ctx context.Context, businessID, branc
 	if err = r.ensureInventoryProduct(ctx, tx, businessID, productID); err != nil {
 		return err
 	}
-	locationID, err := stock.POSBranchLocationID(ctx, tx, businessID, branchID)
+	locationID, err := stock.POSBranchWarehouseLocationID(ctx, tx, businessID, branchID, branch.Name, branch.WarehouseID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to resolve POS branch stock location", logger.Error(err))
 		return err
@@ -272,8 +284,13 @@ func (r *Repository) SetInventoryQuantity(ctx context.Context, businessID, branc
 }
 
 func (r *Repository) ListBranchInventory(ctx context.Context, businessID, branchID int64) ([]domain.BranchInventory, error) {
+	locationID, err := r.lookupBranchLocationID(ctx, businessID, branchID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to resolve stock location for branch inventory", logger.Error(err))
+		return nil, err
+	}
 	rows, err := r.queries.ListBranchInventory(ctx, sqlc.ListBranchInventoryParams{
-		SourceID:   branchID,
+		LocationID: locationID,
 		BusinessID: businessID,
 	})
 	if err != nil {
@@ -284,8 +301,13 @@ func (r *Repository) ListBranchInventory(ctx context.Context, businessID, branch
 }
 
 func (r *Repository) ListLowStockItems(ctx context.Context, businessID, branchID int64) ([]domain.BranchInventory, error) {
+	locationID, err := r.lookupBranchLocationID(ctx, businessID, branchID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to resolve stock location for low stock items", logger.Error(err))
+		return nil, err
+	}
 	rows, err := r.queries.ListLowStockBranchInventory(ctx, sqlc.ListLowStockBranchInventoryParams{
-		SourceID:   branchID,
+		LocationID: locationID,
 		BusinessID: businessID,
 	})
 	if err != nil {
@@ -300,8 +322,13 @@ func (r *Repository) ListLowStockItems(ctx context.Context, businessID, branchID
 }
 
 func (r *Repository) GetInventoryItem(ctx context.Context, businessID, branchID, productID int64) (domain.BranchInventory, error) {
+	locationID, err := r.lookupBranchLocationID(ctx, businessID, branchID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to resolve stock location for inventory item", logger.Error(err))
+		return domain.BranchInventory{}, err
+	}
 	rows, err := r.queries.GetBranchInventoryItem(ctx, sqlc.GetBranchInventoryItemParams{
-		SourceID:   branchID,
+		LocationID: locationID,
 		BusinessID: businessID,
 		ID:         productID,
 	})
@@ -340,7 +367,8 @@ type movementInput struct {
 }
 
 func (r *Repository) applySingleMovement(ctx context.Context, input movementInput) (id int64, err error) {
-	if err = r.validateBranch(ctx, input.BusinessID, input.BranchID); err != nil {
+	branch, err := r.readBranchInfo(ctx, input.BusinessID, input.BranchID)
+	if err != nil {
 		return 0, err
 	}
 
@@ -351,7 +379,7 @@ func (r *Repository) applySingleMovement(ctx context.Context, input movementInpu
 	}
 	defer rollbackOnError(tx, &err)
 
-	id, err = r.applyMovementTx(ctx, tx, input)
+	id, err = r.applyMovementTx(ctx, tx, input, branch)
 	if err != nil {
 		return 0, err
 	}
@@ -362,12 +390,12 @@ func (r *Repository) applySingleMovement(ctx context.Context, input movementInpu
 	return id, nil
 }
 
-func (r *Repository) applyMovementTx(ctx context.Context, tx *sql.Tx, input movementInput) (int64, error) {
+func (r *Repository) applyMovementTx(ctx context.Context, tx *sql.Tx, input movementInput, branch BranchInfo) (int64, error) {
 	if err := r.ensureInventoryProduct(ctx, tx, input.BusinessID, input.ProductID); err != nil {
 		return 0, err
 	}
 
-	locationID, err := stock.POSBranchLocationID(ctx, tx, input.BusinessID, input.BranchID)
+	locationID, err := stock.POSBranchWarehouseLocationID(ctx, tx, input.BusinessID, input.BranchID, branch.Name, branch.WarehouseID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to resolve POS branch stock location", logger.Error(err))
 		return 0, err
@@ -457,6 +485,34 @@ func (r *Repository) readBranchInfo(ctx context.Context, businessID, branchID in
 		return BranchInfo{}, err
 	}
 	return BranchInfo{Exists: true}, nil
+}
+
+// lookupBranchLocationID resolves the stock_locations.id for a branch on
+// read-only endpoints without creating a row or failing on unknown branches.
+func (r *Repository) lookupBranchLocationID(ctx context.Context, businessID, branchID int64) (int64, error) {
+	var branch BranchInfo
+	if branchID > 0 {
+		if r.branchInfo != nil {
+			exists, name, warehouseID, err := r.branchInfo(ctx, businessID, branchID)
+			if err != nil {
+				return 0, err
+			}
+			if !exists {
+				return 0, nil
+			}
+			branch = BranchInfo{Exists: true, Name: name, WarehouseID: warehouseID}
+		} else if r.branchExists != nil {
+			exists, err := r.branchExists(ctx, businessID, branchID)
+			if err != nil {
+				return 0, err
+			}
+			if !exists {
+				return 0, nil
+			}
+			branch = BranchInfo{Exists: true}
+		}
+	}
+	return stock.LookupPOSBranchWarehouseLocationID(ctx, r.pool, businessID, branchID, branch.Name, branch.WarehouseID)
 }
 
 func (r *Repository) validateBranch(ctx context.Context, businessID, branchID int64) error {

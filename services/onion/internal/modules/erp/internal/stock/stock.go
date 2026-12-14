@@ -170,7 +170,88 @@ func POSBranchWarehouseLocationID(ctx context.Context, tx DBTX, businessID, posL
 	if len(activeIDs) == 1 {
 		return WarehouseLocationID(ctx, tx, businessID, activeIDs[0])
 	}
+	logger.Ctx(ctx).Warn("stock_core: POS branch has no matching ERP warehouse, falling back to pos_branch location",
+		logger.Any("business_id", businessID),
+		logger.Any("pos_location_id", posLocationID),
+		logger.String("branch_name", branchName))
 	return POSBranchLocationID(ctx, tx, businessID, posLocationID)
+}
+
+// LookupPOSBranchWarehouseLocationID is the read-only counterpart to
+// POSBranchWarehouseLocationID: it resolves the existing stock_locations.id
+// without inserting a new stock_locations row. Returns (0, nil) when no
+// stock_locations row exists yet.
+func LookupPOSBranchWarehouseLocationID(ctx context.Context, tx DBTX, businessID, posLocationID int64, branchName string, explicitWarehouseID int64) (int64, error) {
+	q := queries(tx)
+	lookupWarehouse := func(whID int64) (int64, error) {
+		whBusiness, err := q.GetWarehouseBusinessID(ctx, whID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, fmt.Errorf("stock_core: read warehouse business: %w", err)
+		}
+		if whBusiness != businessID {
+			return 0, nil
+		}
+		id, err := q.GetWarehouseLocationID(ctx, stocksqlc.GetWarehouseLocationIDParams{
+			OwnerID:    businessID,
+			BusinessID: businessID,
+			SourceID:   whID,
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		return id, err
+	}
+	if posLocationID == 0 {
+		defaultWhID, err := q.GetSettingsDefaultWarehouseID(ctx, businessID)
+		if err == nil {
+			return lookupWarehouse(defaultWhID)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+		id, err := q.GetDefaultWarehouseLocationID(ctx, stocksqlc.GetDefaultWarehouseLocationIDParams{OwnerID: businessID, BusinessID: businessID})
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		return id, err
+	}
+	if explicitWarehouseID > 0 {
+		return lookupWarehouse(explicitWarehouseID)
+	}
+	if trimmed := strings.TrimSpace(branchName); trimmed != "" {
+		ids, err := q.FindActiveWarehouseIDsByName(ctx, stocksqlc.FindActiveWarehouseIDsByNameParams{
+			BusinessID: businessID,
+			Name:       trimmed,
+		})
+		if err != nil {
+			return 0, err
+		}
+		if len(ids) == 1 {
+			return lookupWarehouse(ids[0])
+		}
+	}
+	if defaultWhID, err := q.GetSettingsDefaultWarehouseID(ctx, businessID); err == nil {
+		return lookupWarehouse(defaultWhID)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	if activeIDs, err := q.ListActiveWarehouseIDs(ctx, businessID); err != nil {
+		return 0, err
+	} else if len(activeIDs) == 1 {
+		return lookupWarehouse(activeIDs[0])
+	}
+	id, err := q.GetPOSBranchLocationID(ctx, stocksqlc.GetPOSBranchLocationIDParams{
+		OwnerID:    businessID,
+		BusinessID: businessID,
+		SourceID:   posLocationID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 // POSBranchLocationID maps a branch the caller already confirmed belongs to

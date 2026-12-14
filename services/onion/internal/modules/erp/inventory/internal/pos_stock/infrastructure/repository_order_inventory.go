@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 
 	"github.com/voxire/onion/internal/modules/erp/internal/stock"
 	"github.com/voxire/onion/internal/modules/erp/inventory/internal/pos_stock/domain"
@@ -34,6 +36,20 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		return err
 	}
 	defer rollbackOnError(tx, &err)
+
+	if input.Return && input.SourceType == "pos_order" {
+		reversed, revErr := r.reverseRecordedPOSSaleTx(ctx, tx, input)
+		if revErr != nil {
+			err = revErr
+			return err
+		}
+		if reversed {
+			if err = tx.Commit(); err != nil {
+				return fmt.Errorf("commit recorded order inventory: %w", err)
+			}
+			return nil
+		}
+	}
 
 	var locationID int64
 	switch input.LocationKind {
@@ -86,7 +102,7 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 				logger.Error(err))
 			return fmt.Errorf("read inventory tracking for product %d: %w", item.ProductID, err)
 		}
-		tracksInventory := !trackInv.Valid || trackInv.Bool
+		tracksInventory := trackInv.Valid && trackInv.Bool
 		if !tracksInventory {
 			continue
 		}
@@ -130,4 +146,83 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		return fmt.Errorf("commit recorded order inventory: %w", err)
 	}
 	return nil
+}
+
+// reverseRecordedPOSSaleTx credits the exact stock_locations and quantities
+// that were originally debited by the POS sale, so refunds stay consistent even
+// if a branch's warehouse mapping changed or an item was cancelled after payment.
+func (r *Repository) reverseRecordedPOSSaleTx(ctx context.Context, tx *sql.Tx, input domain.RecordedOrderInventory) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT location_id, product_id, quantity_change
+		FROM stock_ledger
+		WHERE owner_id = ? AND business_id = ?
+		  AND reference_type = 'pos_order' AND reference_id = ?
+		  AND entry_type = 'sale'
+		ORDER BY product_id ASC, location_id ASC`,
+		input.BusinessID, input.BusinessID, input.SourceID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read original POS sale ledger rows for refund",
+			logger.Any("business_id", input.BusinessID),
+			logger.Any("source_id", input.SourceID),
+			logger.Error(err))
+		return false, fmt.Errorf("read original sale ledger for refund: %w", err)
+	}
+	type saleRow struct {
+		locationID int64
+		productID  int64
+		quantity   float64
+	}
+	var sales []saleRow
+	for rows.Next() {
+		var locID, prodID int64
+		var qtyStr string
+		if err := rows.Scan(&locID, &prodID, &qtyStr); err != nil {
+			_ = rows.Close()
+			return false, fmt.Errorf("scan original sale ledger row: %w", err)
+		}
+		delta, parseErr := strconv.ParseFloat(qtyStr, 64)
+		if parseErr != nil {
+			_ = rows.Close()
+			return false, fmt.Errorf("parse original sale quantity %q: %w", qtyStr, parseErr)
+		}
+		qty := math.Abs(delta)
+		if qty <= 0 {
+			continue
+		}
+		sales = append(sales, saleRow{locationID: locID, productID: prodID, quantity: qty})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return false, fmt.Errorf("iterate original sale ledger rows: %w", err)
+	}
+	_ = rows.Close()
+	if len(sales) == 0 {
+		return false, nil
+	}
+
+	referenceID := input.SourceID
+	for _, s := range sales {
+		_, _, err := stock.ApplyMovementTx(ctx, tx, stock.Movement{
+			BusinessID:    input.BusinessID,
+			LocationID:    s.locationID,
+			ProductID:     s.productID,
+			EntryType:     stock.EntryReturn,
+			Change:        s.quantity,
+			ReferenceID:   &referenceID,
+			ReferenceType: input.SourceType,
+			Channel:       input.Channel,
+			Note:          "order cancellation or refund",
+			AllowNegative: input.Channel == "pos",
+		})
+		if err != nil {
+			logger.Ctx(ctx).Error("Failed to reverse POS sale inventory movement",
+				logger.Any("business_id", input.BusinessID),
+				logger.Any("source_id", input.SourceID),
+				logger.Any("location_id", s.locationID),
+				logger.Any("product_id", s.productID),
+				logger.Error(err))
+			return false, fmt.Errorf("reverse inventory movement for product %d: %w", s.productID, err)
+		}
+	}
+	return true, nil
 }
