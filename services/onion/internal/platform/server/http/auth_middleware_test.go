@@ -98,7 +98,7 @@ func TestFeaturePermissionForRequestUsesCanonicalMatrixPermissions(t *testing.T)
 		{method: "POST", path: "/finance/recurring-invoice/v1/recurring-invoices/12/pause", app: authorization.AppFinance, permission: "finance:recurring_invoices:manage"},
 		{method: "GET", path: "/crm/sales/contacts", app: authorization.AppCRM, permission: "crm:customers:view"},
 		{method: "DELETE", path: "/erp/product/v1/products/12", app: authorization.AppERP, permission: "erp:products:delete"},
-		{method: "GET", path: "/hr/attendance/v1/attendance", app: authorization.AppHR, permission: "hr:employees:view"},
+		{method: "GET", path: "/hr/employees", app: authorization.AppHR, permission: "hr:employees:view"},
 		{method: "POST", path: "/insights/report/v1/reports", app: authorization.AppInsights, permission: "insights:reports:create"},
 		{method: "GET", path: "/hub/team/v1/members", app: authorization.AppHub, permission: "hub:team:view"},
 		{method: "POST", path: "/pos/orders/v1/orders/12/void/approve", app: authorization.AppPOS, permission: "pos:orders:void:approve"},

@@ -81,12 +81,12 @@ pub fn list_locations(c: &Client) -> Result<Vec<Location>, ApiError> {
 pub fn clock_in(
     c: &Client,
     method: &str,
-    location_id: i64,
+    location_id: Option<i64>,
     pin: Option<String>,
 ) -> Result<(), ApiError> {
     AttendanceServiceClient(c).attendance_clock_in(&AttendanceClockInRequest {
         method: method.into(),
-        location_id: location_id.into(),
+        location_id: location_id.map(Into::into),
         pin,
         ..Default::default()
     })?;

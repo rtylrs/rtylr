@@ -6,6 +6,8 @@
   "clockedOut": "Pointage de sortie effectué",
   "emptyTitle": "Aucun enregistrement de présence",
   "emptyDescription": "Vos enregistrements de présence apparaîtront ici après le pointage.",
+  "noEmployeeProfileTitle": "Aucun profil employé associé",
+  "noEmployeeProfileDescription": "Demandez à un administrateur RH de vous ajouter dans RH > Personnel pour suivre votre présence.",
   "qrComingSoon": "Le scan QR arrive bientôt !",
   "late": "{{minutes}}m de retard",
   "methods": {
@@ -40,7 +42,10 @@
     "clockInApp": "Pointer (App)",
     "clockInQR": "Scanner QR Code",
     "clockInPin": "Pointer (PIN)",
-    "clockInGps": "Pointer (GPS)"
+    "clockInGps": "Pointer (GPS)",
+    "loadingLocations": "Vérification des lieux de travail avant d'activer le pointage…",
+    "locationsLoadFailed": "Impossible de charger les lieux de travail\u00a0: le pointage est temporairement indisponible.",
+    "noEmployeeProfile": "Le pointage est indisponible car votre compte n'est pas encore associé à un profil employé. Demandez à un administrateur RH de vous ajouter dans RH > Personnel."
   },
   "pinModal": {
     "title": "Pointage par PIN",
