@@ -20,6 +20,26 @@ model AcceptedCurrency {
   is_base: boolean;
 }
 
+/** A cash currency a business may choose to accept. */
+model SupportedCurrency {
+  /** ISO 4217 code, for example USD, LBP or KWD. */
+  @Onkt.required
+  code: string;
+
+  /** Decimal places its amounts carry: 2 for USD, 3 for KWD, 0 for JPY. */
+  @minValue(0)
+  @maxValue(4)
+  minor_units: int32;
+}
+
+model ListSupportedCurrenciesRequest {}
+
+model ListSupportedCurrenciesResponse {
+  /** Every active ISO 4217 cash currency, sorted by code. A fixed list of about 160. */
+  @Onkt.required
+  currencies: SupportedCurrency[];
+}
+
 model ListCurrenciesRequest {}
 
 model ListCurrenciesResponse {

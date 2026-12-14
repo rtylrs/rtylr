@@ -13,6 +13,13 @@ interface CurrencyService {
   @route("/currencies")
   listCurrencies(...ListCurrenciesRequest): ListCurrenciesResponse;
 
+  /** Lists every cash currency a business may accept, the same list addCurrency checks against. */
+  @get
+  @route("/supported-currencies")
+  listSupportedCurrencies(
+    ...ListSupportedCurrenciesRequest,
+  ): ListSupportedCurrenciesResponse;
+
   /** Accepts one more currency. Adding one already accepted changes nothing. */
   @post
   @route("/currencies")
