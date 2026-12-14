@@ -18,6 +18,10 @@ import (
 const (
 	ActionRegisterEntryRecorded = "register.entry.recorded"
 	ActionRegisterReceiptAdded  = "register.entry.receipt_attached"
+	// ActionRegisterRateFlagged marks a Register entry whose exchange rate a
+	// manager should look at, such as one made offline at a rate far from
+	// the server's. The entry itself is recorded either way.
+	ActionRegisterRateFlagged = "register.entry.rate_flagged"
 )
 
 // Entity types a line can point at.
