@@ -163,13 +163,15 @@ const Payment: React.FC = () => {
     verifiedGiftCard.balance + 0.001 >= grandTotal;
   // An order on account is owed by its customer, so it needs one.
   const hasCustomer = Boolean(customerId);
+  // A fully discounted order owes nothing, so there is nothing to put on account.
+  const owesSomething = grandTotal > 0;
   const tenderSatisfied =
     method === "cash"
       ? cashTender.canCharge
       : method === "gift_card"
         ? giftCardSatisfied
         : method === "on_account"
-          ? hasCustomer
+          ? hasCustomer && owesSomething
           : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
@@ -217,7 +219,9 @@ const Payment: React.FC = () => {
           : method === "gift_card"
             ? t("payment.checkout.giftCardRequired")
             : method === "on_account"
-              ? t("payment.onAccount.needsCustomer")
+              ? hasCustomer
+                ? t("payment.onAccount.nothingOwed")
+                : t("payment.onAccount.needsCustomer")
               : t("payment.checkout.confirmRequired"),
       );
       return;
@@ -721,7 +725,11 @@ const Payment: React.FC = () => {
 
           {method === "on_account" && (
             <div className="space-y-2" aria-live="polite">
-              {hasCustomer ? (
+              {hasCustomer && !owesSomething ? (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.nothingOwed")}
+                </p>
+              ) : hasCustomer ? (
                 <p className="text-sm text-pos-text text-center">
                   {t("payment.onAccount.owes", {
                     name: customerName || t("payment.onAccount.thisCustomer"),
