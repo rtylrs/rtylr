@@ -475,6 +475,34 @@ describe('Create more (T-387)', () => {
     );
   });
 
+  it('puts custom fields back on their defaults for the next task', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [
+      field({ id: '6', name: 'Team', type: 'select', required: true, defaultValue: 'o1' }),
+    ];
+    render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    await chooseFlowOption('Team', 'High');
+    fillTitle();
+    create();
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o2' }] })
+      )
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(flowSelectTrigger('Team')).toHaveAccessibleName('Team: Low');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o1' }] })
+    );
+  });
+
   it('remembers the choice for the rest of the visit', () => {
     const { unmount } = render(<QuickCreate />);
     fireEvent.click(createMoreToggle());
