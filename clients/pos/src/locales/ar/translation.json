@@ -1223,6 +1223,7 @@
     "retry": "أعد المحاولة",
     "empty": "لم يحدث شيء هنا في هذا اليوم",
     "loadMore": "عرض المزيد",
+    "loadMoreFailed": "تعذّر تحميل المزيد. حاول مرة أخرى.",
     "loading": "جارٍ التحميل…",
     "selectLine": "اضغط على سطر لترى ما حدث",
     "closeDetail": "إغلاق",
@@ -1246,7 +1247,10 @@
       "receipt_name": "اسم الإيصال",
       "description": "الوصف",
       "reason": "السبب",
-      "review_status": "المراجعة"
+      "review_status": "المراجعة",
+      "server_exchange_rate": "سعر الخادم",
+      "gap_percent": "الفرق عن سعر الخادم",
+      "flag": "التحقق من السعر"
     },
     "reasonInline": "السبب: ⁨{{reason}}⁩",
     "badges": {
