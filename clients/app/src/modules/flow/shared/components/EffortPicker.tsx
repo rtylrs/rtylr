@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EFFORT_PRESETS, formatEffortMinutes, parseEffortInput } from '../lib/effortPresets';
 import { withAlpha } from '../lib/colorUtils';
@@ -37,10 +37,29 @@ export default function EffortPicker({
     setInvalid(false);
   }, [customValue]);
 
+  // Saves run one after another, so the server keeps the last pick: leaving the
+  // Custom box for a chip commits the typed value on blur and then the chip,
+  // and two requests in flight together could land in either order.
+  const pendingRef = useRef<Promise<void> | null>(null);
   // Failures are reported by the caller (the update hook toasts); catching here
   // only keeps a rejected save from surfacing as an unhandled rejection.
   const save = (minutes: number | undefined, onFail?: () => void) => {
-    Promise.resolve(onChange(minutes)).catch(() => onFail?.());
+    const start = (): Promise<unknown> => {
+      try {
+        return Promise.resolve(onChange(minutes));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
+    const run = pendingRef.current ? pendingRef.current.then(start) : start();
+    const settled = run.then(
+      () => undefined,
+      () => onFail?.()
+    );
+    pendingRef.current = settled;
+    void settled.then(() => {
+      if (pendingRef.current === settled) pendingRef.current = null;
+    });
   };
 
   const commitDraft = () => {
