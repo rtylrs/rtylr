@@ -115,6 +115,66 @@ describe('CloseSessionScreen expected cash', () => {
     expect(label.nextElementSibling?.textContent).toMatch(/LBP\s?400,000/);
   });
 
+  it('shows a lira session in lira, never with a dollar sign', async () => {
+    fetchSessionCash.mockResolvedValue({
+      currency: 'LBP',
+      openingFloat: 895000,
+      cashSales: 0,
+      cashRefunds: 0,
+      drops: 0,
+      paidIns: 0,
+      paidOuts: 0,
+      expectedCash: 895000,
+      otherCurrencies: [],
+    });
+    render(<CloseSessionScreen />);
+
+    const label = await screen.findByText('Expected cash in drawer');
+    expect(label.nextElementSibling?.textContent).toMatch(/LBP\s?895,000/);
+    expect(label.nextElementSibling?.textContent).not.toContain('$');
+    expect(screen.getByText(/Variance:/).textContent).not.toContain('$');
+  });
+
+  it('counts each currency and sends only the ones counted', async () => {
+    fetchSessionCash.mockResolvedValue({
+      currency: 'USD',
+      openingFloat: 80,
+      cashSales: 0,
+      cashRefunds: 0,
+      drops: 0,
+      paidIns: 0,
+      paidOuts: 0,
+      expectedCash: 80,
+      otherCurrencies: [
+        { currency: 'LBP', cashIn: 895000, cashOut: 0, expectedCash: 895000 },
+        { currency: 'KWD', cashIn: 3.075, cashOut: 0, expectedCash: 3.075 },
+        { currency: 'EUR', cashIn: 10, cashOut: 0, expectedCash: 10 },
+      ],
+    });
+    render(<CloseSessionScreen />);
+
+    fireEvent.change(await screen.findByLabelText('Counted in LBP'), { target: { value: '890000' } });
+    fireEvent.change(screen.getByLabelText('Counted in KWD'), { target: { value: '3.075' } });
+    expect(screen.getByText(/Variance in LBP/).textContent).toMatch(/-LBP\s?5,000|LBP\s?-5,000/);
+    expect(screen.getByText(/Variance in KWD/).textContent).toMatch(/KWD\s?0\.000/);
+    expect(screen.queryByText(/Variance in EUR/)).toBeNull();
+
+    // The own-currency count is the first field; the others follow it.
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '79.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+
+    await vi.waitFor(() => expect(closeSession).toHaveBeenCalled());
+    // The fallback is mocked to hand the payload straight through; the
+    // request it becomes is pinned in closeSessionWorkflow.test.ts.
+    expect(closeSession.mock.calls[0][0]).toMatchObject({
+      closingFloat: 79.5,
+      counts: [
+        { currency: 'LBP', counted: 890000 },
+        { currency: 'KWD', counted: 3.075 },
+      ],
+    });
+  });
+
   it("labels the device's own figure when the server cannot be reached", async () => {
     fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CloseSessionScreen />);
