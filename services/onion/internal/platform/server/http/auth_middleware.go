@@ -176,7 +176,7 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 					return
 				}
 				authUser.EffectiveAccess = effectiveAccess
-				if !hasCrossAppReadAccess(r.Method, path, authUser) {
+				if !hasCrossAppReadAccess(r.Method, path, authUser) && !isSelfServiceAccountPath(r.Method, path) {
 					if appID, isAppPath := appForPath(path); isAppPath && !authPkg.HasAppAccess(authUser, appID) {
 						WriteOneKitError(ctx, w, onekiterrors.PermissionDenied())
 						return
@@ -274,6 +274,17 @@ func hasCrossAppReadAccess(method, path string, user *authPkg.AuthUser) bool {
 			authPkg.HasAppPermission(user, authorization.AppMenu, "menu:menus:view")
 	}
 	return false
+}
+
+// isSelfServiceAccountPath allows an authenticated business member to read or
+// edit their own personal HR contact fields from Settings > Account even when
+// they do not hold an HR app role. The handler derives both tenant and user
+// solely from the session and refuses updates when no linked HR record exists.
+func isSelfServiceAccountPath(method, path string) bool {
+	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPut) {
+		return false
+	}
+	return strings.ToLower(strings.TrimRight(path, "/")) == "/hr/staff/v1/staff/me/contact"
 }
 
 func appForPath(path string) (authorization.AppID, bool) {

@@ -330,6 +330,9 @@ func isHRPolicyExemptPath(method, path string) bool {
 	if method == http.MethodGet && path == "/hr/employees/me" {
 		return true
 	}
+	if (method == http.MethodGet || method == http.MethodPut) && path == "/hr/staff/v1/staff/me/contact" {
+		return true
+	}
 	// Setting a clock-in PIN resolves the employee from the caller's session
 	// and ignores any employee id in the body.
 	if method == http.MethodPut && path == "/hr/employees/me/pin" {
