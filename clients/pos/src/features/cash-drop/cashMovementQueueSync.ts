@@ -68,6 +68,7 @@ export function buildRegisterEntryRequest(
   if (payload.occurred_at) request.occurredAt = payload.occurred_at;
   if (payload.currency) request.currency = payload.currency;
   if (payload.exchange_rate) request.exchangeRate = payload.exchange_rate;
+  if (payload.source) request.source = payload.source;
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }
