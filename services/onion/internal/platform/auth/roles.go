@@ -138,6 +138,28 @@ func HasScopedAppPermission(user *AuthUser, appID authorization.AppID, permissio
 	return false
 }
 
+// HasBusinessWideAppPermission reports whether the user holds permission for
+// every resource of the app, for actions that change the whole business, such
+// as its exchange rates. A grant limited to some locations or projects does
+// not count. Owners and admins hold every permission business wide.
+func HasBusinessWideAppPermission(user *AuthUser, appID authorization.AppID, permission string) bool {
+	if !HasAppPermission(user, appID, permission) {
+		return false
+	}
+	if user.EffectiveAccess.IsOwner || user.EffectiveAccess.IsAdmin {
+		return true
+	}
+	for _, app := range user.EffectiveAccess.Apps {
+		if app.AppID != appID || !app.Licensed || !app.HasAccess {
+			continue
+		}
+		if scopes, ok := app.PermissionScopes[permission]; ok && len(scopes) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func hasActiveProvisioning(user *AuthUser) bool {
 	if user == nil || user.ProvisioningStatus == nil {
 		return user != nil
