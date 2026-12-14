@@ -93,7 +93,7 @@ func TestClose_ValidationRejectsEmptyInput(t *testing.T) {
 
 func TestClose_PropagatesError(t *testing.T) {
 	want := errors.New("boom")
-	s := &Service{repo: &mockRepo{closeErr: want}, history: &nopHistory{}}
+	s := &Service{repo: &mockRepo{sess: &domain.Session{ID: 1}, closeErr: want}, history: &nopHistory{}}
 	validInput := domain.CloseSessionInput{ID: 1, OwnerID: 1}
 	if _, err := s.Close(context.Background(), validInput); !errors.Is(err, want) {
 		t.Errorf("expected sentinel, got %v", err)
@@ -142,13 +142,13 @@ func TestCash_RefusesAnotherStaffMembersSession(t *testing.T) {
 // currency, and a retried close that the server already stored returns the
 // counts first stored.
 func TestClose_ReplayReturnsTheStoredCounts(t *testing.T) {
-	location := int64(3)
+	location, staff := int64(3), int64(1)
 	counted := currency.Amount(5000)
 	stored := []domain.CloseCount{{Currency: "USD", MinorUnits: 2, Expected: 5000, Counted: &counted}}
 	history := &nopHistory{}
 	repo := &mockRepo{
 		cash:     domain.SessionCash{Currency: "USD", OpeningFloat: 500},
-		sess:     &domain.Session{ID: 7, LocationID: &location},
+		sess:     &domain.Session{ID: 7, LocationID: &location, StaffID: &staff},
 		closeErr: domain.ErrSessionNotFound,
 		stored:   stored,
 	}
@@ -172,5 +172,51 @@ func TestClose_NotFoundWithNothingStored(t *testing.T) {
 	s := &Service{repo: repo, history: &nopHistory{}}
 	if _, err := s.Close(context.Background(), domain.CloseSessionInput{ID: 7, OwnerID: 1, BusinessID: 1, ClosingFloat: 1}); !errors.Is(err, domain.ErrSessionNotFound) {
 		t.Fatalf("err = %v, want not found", err)
+	}
+}
+
+// Closing another staff member's session is not found before any count is
+// checked, so a count for a currency that drawer does not hold cannot tell
+// the caller what the drawer holds.
+func TestClose_AnotherStaffMembersSessionIsNotFoundWhateverItCounts(t *testing.T) {
+	owner := int64(5)
+	repo := &mockRepo{
+		cash: domain.SessionCash{Currency: "USD", OtherCurrencies: []domain.CurrencyCash{{Currency: "LBP"}}},
+		sess: &domain.Session{ID: 7, StaffID: &owner},
+	}
+	s := &Service{repo: repo, history: &nopHistory{}}
+	for _, code := range []string{"EUR", "LBP"} {
+		counted := currency.Amount(1000)
+		input := domain.CloseSessionInput{
+			ID: 7, OwnerID: 1, BusinessID: 1, StaffID: 6, ClosingFloat: 1,
+			Counts: []domain.CurrencyCount{{Currency: code, Counted: counted}},
+		}
+		if _, err := s.Close(context.Background(), input); !errors.Is(err, domain.ErrSessionNotFound) {
+			t.Fatalf("closing another staff member's session counting %s: err = %v, want not found", code, err)
+		}
+	}
+	if repo.closed.ID != 0 {
+		t.Fatalf("the close reached the repository: %+v", repo.closed)
+	}
+}
+
+// A dinar session's own count keeps its third decimal through the close.
+func TestClose_KeepsADinarSessionsThirdDecimal(t *testing.T) {
+	location, staff := int64(3), int64(1)
+	repo := &mockRepo{
+		cash: domain.SessionCash{Currency: "KWD", OpeningFloat: 300}, // 3.00
+		sess: &domain.Session{ID: 7, LocationID: &location, StaffID: &staff},
+	}
+	s := &Service{repo: repo, history: &nopHistory{}}
+	counts, err := s.Close(context.Background(), domain.CloseSessionInput{ID: 7, OwnerID: 1, BusinessID: 1, StaffID: 1, ClosingFloat: 3.075})
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	own := counts[0]
+	if own.Counted == nil || own.Counted.Format(own.MinorUnits) != "3.075" || own.Difference.Format(own.MinorUnits) != "0.075" {
+		t.Fatalf("own count = %v difference %v, want 3.075 and 0.075", own.Counted, own.Difference)
+	}
+	if len(repo.closed.CloseCounts) != 1 || *repo.closed.CloseCounts[0].Counted != *own.Counted {
+		t.Fatalf("stored counts = %+v", repo.closed.CloseCounts)
 	}
 }
