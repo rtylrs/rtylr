@@ -3,8 +3,8 @@ package infrastructure_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
 )
@@ -12,12 +12,11 @@ import (
 func TestOneBusinessNeverSeesOrChangesAnothersRates(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
-	at := time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)
 
-	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500", at); err != nil {
+	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.SetManualRate(ctx, businessB, 8, "LBP", "90000", at); err != nil {
+	if _, err := repo.SetManualRate(ctx, businessB, 8, "LBP", "90000"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -33,7 +32,7 @@ func TestOneBusinessNeverSeesOrChangesAnothersRates(t *testing.T) {
 		t.Fatalf("A %+v, B %+v", ratesA, ratesB)
 	}
 
-	if _, err := repo.ClearManualRate(ctx, businessB, 8, "LBP", at); err != nil {
+	if _, err := repo.ClearManualRate(ctx, businessB, 8, "LBP"); err != nil {
 		t.Fatal(err)
 	}
 	ratesA, err = repo.Rates(ctx, businessA)
@@ -60,26 +59,25 @@ func TestOneBusinessNeverSeesOrChangesAnothersRates(t *testing.T) {
 func TestEveryRateChangeIsLoggedNewestFirstAndRepeatsAreNot(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
-	at := time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)
 
 	steps := []string{"89500", "89500.0000", "90000.25"}
-	for i, rate := range steps {
+	for _, rate := range steps {
 		canonical, err := domain.ParseRate(rate)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := repo.SetManualRate(ctx, businessA, 7, "KWD", canonical, at.Add(time.Duration(i)*time.Minute)); err != nil {
+		if _, err := repo.SetManualRate(ctx, businessA, 7, "KWD", canonical); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cleared, err := repo.ClearManualRate(ctx, businessA, 7, "KWD", at.Add(time.Hour))
+	cleared, err := repo.ClearManualRate(ctx, businessA, 7, "KWD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cleared.ManualRate != "" {
 		t.Fatalf("still overridden: %+v", cleared)
 	}
-	if _, err := repo.ClearManualRate(ctx, businessA, 7, "KWD", at.Add(time.Hour)); !errors.Is(err, domain.ErrNoOverride) {
+	if _, err := repo.ClearManualRate(ctx, businessA, 7, "KWD"); !errors.Is(err, domain.ErrNoOverride) {
 		t.Fatalf("clearing twice: got %v, want ErrNoOverride", err)
 	}
 
@@ -113,9 +111,8 @@ func TestEveryRateChangeIsLoggedNewestFirstAndRepeatsAreNot(t *testing.T) {
 func TestAWeakCurrencyRateKeepsEveryDigit(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
-	at := time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)
 	for _, rate := range []string{"12345678901234.0123456789", "0.0000000001"} {
-		if _, err := repo.SetManualRate(ctx, businessA, 7, "VND", rate, at); err != nil {
+		if _, err := repo.SetManualRate(ctx, businessA, 7, "VND", rate); err != nil {
 			t.Fatal(err)
 		}
 		got, err := repo.Rates(ctx, businessA)
@@ -124,6 +121,92 @@ func TestAWeakCurrencyRateKeepsEveryDigit(t *testing.T) {
 		}
 		if got["VND"].ManualRate != rate {
 			t.Fatalf("stored %q, read %q", rate, got["VND"].ManualRate)
+		}
+	}
+}
+
+func TestRemovingACurrencyForgetsItsRatesSoAddingItBackStartsClean(t *testing.T) {
+	ctx := context.Background()
+	repo := openRepo(t)
+
+	if _, err := repo.Accept(ctx, businessA, 7, domain.AcceptedCurrency{Code: "LBP", MinorUnits: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Remove(ctx, businessA, 9, "LBP"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Accept(ctx, businessA, 7, domain.AcceptedCurrency{Code: "LBP", MinorUnits: 2}); err != nil {
+		t.Fatal(err)
+	}
+	rates, err := repo.Rates(ctx, businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate, source, _ := rates["LBP"].InUse(); rate != "" || source != domain.SourceNone {
+		t.Fatalf("adding LBP back revived %q from %s", rate, source)
+	}
+	changes, err := repo.RateChanges(ctx, businessA, "LBP", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 2 || changes[0].Source != domain.SourceManualCleared || changes[0].PreviousRate != "89500" || changes[0].ChangedBy != 9 {
+		t.Fatalf("the cleared override is not logged: %+v", changes)
+	}
+}
+
+func TestFirstOverridesAtTheSameTimeNeitherDeadlockNorLoseALogRow(t *testing.T) {
+	ctx := context.Background()
+	repo := openRepo(t)
+
+	jobs := []struct{ code, rate string }{
+		{"LBP", "89500"},
+		{"LBP", "89600"},
+		{"KWD", "0.3075"},
+		{"KWD", "0.308"},
+		{"EUR", "0.92"},
+		{"EUR", "0.93"},
+		{"JOD", "0.709"},
+		{"JOD", "0.71"},
+	}
+	errs := make(chan error, len(jobs))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, j := range jobs {
+		wg.Add(1)
+		go func(code, rate string) {
+			defer wg.Done()
+			<-start
+			_, err := repo.SetManualRate(ctx, businessA, 7, code, rate)
+			errs <- err
+		}(j.code, j.rate)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("a first override failed: %v", err)
+		}
+	}
+
+	rates, err := repo.Rates(ctx, businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{"LBP", "KWD", "EUR", "JOD"} {
+		changes, err := repo.RateChanges(ctx, businessA, code, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(changes) != 2 {
+			t.Fatalf("%s logged %d changes, want 2", code, len(changes))
+		}
+		newest, oldest := changes[0], changes[1]
+		if oldest.PreviousRate != "" || newest.PreviousRate != oldest.Rate || newest.Rate != rates[code].ManualRate {
+			t.Fatalf("%s log does not chain to the rate in use %q: %+v", code, rates[code].ManualRate, changes)
 		}
 	}
 }

@@ -76,7 +76,7 @@ func TestOneBusinessNeverSeesOrRemovesAnothersCurrencies(t *testing.T) {
 		t.Fatalf("KWD kept %d decimals", gotA[1].MinorUnits)
 	}
 
-	if err := repo.Remove(ctx, businessB, "LBP"); !errors.Is(err, domain.ErrNotAccepted) {
+	if err := repo.Remove(ctx, businessB, 7, "LBP"); !errors.Is(err, domain.ErrNotAccepted) {
 		t.Fatalf("B removing A's LBP: got %v, want ErrNotAccepted", err)
 	}
 	gotA, err = repo.List(ctx, businessA)
@@ -105,10 +105,10 @@ func TestAddingTwiceKeepsThePlaceAndRemovingKeepsTheRow(t *testing.T) {
 		t.Fatalf("after adding LBP twice: %v", codes(got))
 	}
 
-	if err := repo.Remove(ctx, businessA, "LBP"); err != nil {
+	if err := repo.Remove(ctx, businessA, 7, "LBP"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Remove(ctx, businessA, "LBP"); !errors.Is(err, domain.ErrNotAccepted) {
+	if err := repo.Remove(ctx, businessA, 7, "LBP"); !errors.Is(err, domain.ErrNotAccepted) {
 		t.Fatalf("second remove: got %v, want ErrNotAccepted", err)
 	}
 	if _, err := repo.Accept(ctx, businessA, 7, domain.AcceptedCurrency{Code: "LBP", MinorUnits: 2}); err != nil {
