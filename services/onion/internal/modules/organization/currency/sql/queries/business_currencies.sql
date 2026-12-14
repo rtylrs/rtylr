@@ -31,3 +31,12 @@ ON DUPLICATE KEY UPDATE
 UPDATE business_currencies
 SET removed_at = CURRENT_TIMESTAMP
 WHERE business_id = ? AND code = ? AND removed_at IS NULL;
+
+-- name: ListBusinessesAcceptingCurrencies :many
+-- For the daily rate refresh, which runs for every business: the next page of
+-- businesses that accept at least one currency besides their base, by id.
+SELECT DISTINCT business_id
+FROM business_currencies
+WHERE removed_at IS NULL AND business_id > ?
+ORDER BY business_id
+LIMIT ?;

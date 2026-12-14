@@ -54,3 +54,8 @@ SELECT CAST(removed_at IS NULL AS SIGNED) AS accepted
 FROM business_currencies
 WHERE business_id = ? AND code = ?
 FOR UPDATE;
+
+-- name: SetAutoExchangeRate :exec
+UPDATE business_exchange_rates
+SET auto_rate = ?, auto_rate_at = ?
+WHERE business_id = ? AND code = ?;

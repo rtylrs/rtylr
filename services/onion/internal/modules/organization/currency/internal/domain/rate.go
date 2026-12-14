@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"math/big"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,9 @@ var (
 	ErrBaseRate = errors.New("the base currency has no exchange rate")
 	// ErrNoOverride is returned when clearing an override that is not set.
 	ErrNoOverride = errors.New("no override is set")
+	// ErrBaseRefused is returned by a rate source that will not publish rates
+	// against a base currency at all, as opposed to failing for a while.
+	ErrBaseRefused = errors.New("the rate source does not publish this base currency")
 )
 
 // Rate sources, as the API and the change log name them.
@@ -28,6 +32,12 @@ const (
 
 // rateScale is the number of decimals a stored rate keeps.
 const rateScale = 10
+
+// Bounds on a rate published by a rate source, checked before parsing.
+const (
+	maxPublishedRateLength = 32
+	maxPublishedExponent   = 20
+)
 
 // ParseRate checks a rate typed by a person or sent by a client and returns it
 // in its canonical form: no leading zeros, no trailing decimal zeros.
@@ -106,4 +116,29 @@ type RateChange struct {
 	Source       string
 	ChangedBy    int64
 	ChangedAt    time.Time
+}
+
+// RoundRate reads a rate published by a rate source, which may carry more
+// decimals or an exponent, rounds it half away from zero to the decimals a
+// stored rate keeps, and checks it like any other rate.
+//
+// The text comes from a third party, so its size is bounded before it is
+// parsed: big.Rat builds an exponent literally, and "1e-999999999" alone would
+// need hundreds of megabytes.
+func RoundRate(value string) (string, error) {
+	s := strings.TrimSpace(value)
+	if len(s) > maxPublishedRateLength {
+		return "", ErrInvalidRate
+	}
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		exponent, err := strconv.Atoi(strings.TrimPrefix(s[i+1:], "+"))
+		if err != nil || exponent > maxPublishedExponent || exponent < -maxPublishedExponent {
+			return "", ErrInvalidRate
+		}
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok || r.Sign() <= 0 {
+		return "", ErrInvalidRate
+	}
+	return ParseRate(r.FloatString(rateScale))
 }

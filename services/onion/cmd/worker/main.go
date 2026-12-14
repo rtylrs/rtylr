@@ -43,6 +43,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/hr_payroll"
 	"github.com/voxire/onion/internal/modules/hr/hr_time"
 	"github.com/voxire/onion/internal/modules/organization/business"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/scopes"
 	"github.com/voxire/onion/internal/modules/organization/subscriptions"
 	"github.com/voxire/onion/internal/modules/organization/team"
@@ -301,6 +302,7 @@ type jobModules struct {
 	Pager             *pager.Module
 	Notifications     *notifications.Module
 	Invoices          *invoices.Module
+	Currencies        *orgcurrency.Module
 }
 
 func initializeJobModules(ctx context.Context) *jobModules {
@@ -347,6 +349,7 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	webhooksModule := webhooks.NewModule(ctx, db)
 	webhooksModule.SetNotificationContactResolver(teamModule.GetActiveMemberContact)
 	return &jobModules{
+		Currencies:        orgcurrency.NewModule(db, businessModule.ReportingCurrency),
 		Pager:             pager.NewModule(ctx, db, businessModule),
 		Notifications:     notificationsModule,
 		Invoices:          invoicesModule,
