@@ -139,6 +139,7 @@ pos/zz_pos_manager_pins_hash.sql	internal/modules/pos/sql/schema/pos/zz_pos_mana
 pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_entries.sql
 pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_places.sql
 pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_rates.sql
+pos/zz_pos_register_swaps.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_swaps.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql

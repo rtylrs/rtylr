@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 
 const { daySummaryMock, fetchSessionCashMock } = vi.hoisted(() => ({
   daySummaryMock: vi.fn(),
@@ -35,6 +36,7 @@ describe('useDaySummary', () => {
       status: 'open',
       activeSession: null,
     });
+    useTillCurrencyStore.setState({ drawerCurrency: null });
   });
 
   afterEach(() => {
@@ -150,5 +152,27 @@ describe('useDaySummary', () => {
     // and are not this drawer's.
     expect(result.current.summary?.closingCash).toBe(75);
     expect(result.current.summary?.expectedCashSource).toBe('device');
+  });
+
+  it("keeps showing the drawer's currency once its session can no longer be read", async () => {
+    // Close Session read the lira session's cash before closing it; now the
+    // session is closed and the read fails.
+    useTillCurrencyStore.setState({ drawerCurrency: 'LBP' });
+    daySummaryMock.mockResolvedValue({ totalSales: 0, totalOrders: 0, paymentBreakdown: {} });
+
+    const { result } = renderHook(() => useDaySummary());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.summary?.currency).toBe('LBP');
+  });
+
+  it("keeps the drawer's currency in the offline summary too", async () => {
+    useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
+    daySummaryMock.mockRejectedValue(new Error('offline'));
+
+    const { result } = renderHook(() => useDaySummary());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.summary?.currency).toBe('KWD');
   });
 });
