@@ -250,6 +250,7 @@
     },
     "onAccount": {
       "needsCustomer": "Ajoutez un client pour porter cette commande sur son compte.",
+      "nothingOwed": "Cette commande ne coûte rien, il n’y a donc rien à porter sur le compte.",
       "owes": "{{amount}} sera porté au compte de {{name}}. Rien n’est payé maintenant.",
       "thisCustomer": "ce client",
       "noDrawer": "Aucun mouvement d’espèces, le tiroir reste fermé.",

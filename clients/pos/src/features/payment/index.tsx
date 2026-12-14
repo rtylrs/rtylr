@@ -23,7 +23,7 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { buildReceiptFromOrder } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
@@ -163,13 +163,15 @@ const Payment: React.FC = () => {
     verifiedGiftCard.balance + 0.001 >= grandTotal;
   // An order on account is owed by its customer, so it needs one.
   const hasCustomer = Boolean(customerId);
+  // A fully discounted order owes nothing, so there is nothing to put on account.
+  const owesSomething = grandTotal > 0;
   const tenderSatisfied =
     method === "cash"
       ? cashTender.canCharge
       : method === "gift_card"
         ? giftCardSatisfied
         : method === "on_account"
-          ? hasCustomer
+          ? hasCustomer && owesSomething
           : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
@@ -217,7 +219,9 @@ const Payment: React.FC = () => {
           : method === "gift_card"
             ? t("payment.checkout.giftCardRequired")
             : method === "on_account"
-              ? t("payment.onAccount.needsCustomer")
+              ? hasCustomer
+                ? t("payment.onAccount.nothingOwed")
+                : t("payment.onAccount.needsCustomer")
               : t("payment.checkout.confirmRequired"),
       );
       return;
@@ -384,8 +388,7 @@ const Payment: React.FC = () => {
         discountAmount: discount,
         tipAmount: appliedTip,
         total: grandTotal,
-        // The printer writes the method as it is sent, in capitals.
-        paymentMethod: method === "on_account" ? "on account" : method,
+        paymentMethod: printedPaymentMethod(method),
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
         orderNumber: shortOrderNumber(fullOrderNumber),
@@ -477,6 +480,9 @@ const Payment: React.FC = () => {
       ? [{ id: "on_account" as const, label: t("payment.method.onAccount"), icon: BookUser }]
       : []),
   ];
+  // Four or five methods sit two by two once on account is offered; without
+  // it the row keeps the layout tills already know.
+  const methodsInGrid = methods.some((m) => m.id === "on_account");
 
   return (
     <POSLayout>
@@ -590,13 +596,13 @@ const Payment: React.FC = () => {
           </div>
 
           {/* Method selector */}
-          <div className={methods.length > 3 ? "grid grid-cols-2 gap-2" : "flex gap-2"}>
+          <div className={methodsInGrid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
             {methods.map((m) => {
               const Icon = m.icon;
               return (
                 <button
                   key={m.id}
-                  className={`flex-1 min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
+                  className={`flex-1 ${methodsInGrid ? "" : "min-w-[5.5rem] "}min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
                     method === m.id
                       ? "bg-pos-text text-pos-bg border-transparent"
                       : "border-pos-border text-pos-muted hover:border-white/20"
@@ -719,7 +725,11 @@ const Payment: React.FC = () => {
 
           {method === "on_account" && (
             <div className="space-y-2" aria-live="polite">
-              {hasCustomer ? (
+              {hasCustomer && !owesSomething ? (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.nothingOwed")}
+                </p>
+              ) : hasCustomer ? (
                 <p className="text-sm text-pos-text text-center">
                   {t("payment.onAccount.owes", {
                     name: customerName || t("payment.onAccount.thisCustomer"),

@@ -64,6 +64,9 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		if errors.Is(err, domain.ErrOnAccountNeedsCustomer) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Add a customer to put this order on account")
 		}
+		if errors.Is(err, domain.ErrOnAccountNothingOwed) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "This order owes nothing, so there is nothing to put on account")
+		}
 		if errors.Is(err, domain.ErrCashContradictsMethod) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part does not match the payment method")
 		}

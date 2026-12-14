@@ -38,7 +38,9 @@ func (r *Repository) orderCharge(ctx context.Context, q *sqlc.Queries, businessI
 	if !row.CustomerID.Valid || row.CustomerID.Int64 <= 0 {
 		return poscontract.ChargedOrder{}, domain.ErrOnAccountNeedsCustomer
 	}
-	currency := row.LocationCurrency
+	// The query reads a NULL location currency as empty, so NULL, empty and
+	// blank are all unset and the business base is taken.
+	currency := strings.ToUpper(strings.TrimSpace(row.LocationCurrency))
 	if currency == "" {
 		if r.baseCurrency == nil {
 			return poscontract.ChargedOrder{}, errors.New("pos orders: base currency reader is not configured")

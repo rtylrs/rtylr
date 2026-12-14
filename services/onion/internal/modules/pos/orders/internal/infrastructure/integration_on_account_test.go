@@ -40,7 +40,10 @@ func cleanOnAccount(t *testing.T, db *sql.DB) {
 }
 
 func onAccountRepository(db *sql.DB) *infrastructure.Repository {
-	return configuredOrderRepository(db).WithBaseCurrencyReader(func(context.Context, int64) (string, error) {
+	return configuredOrderRepository(db).WithBaseCurrencyReader(func(_ context.Context, businessID int64) (string, error) {
+		if businessID == onAccountOtherBusinessID {
+			return "LBP", nil
+		}
 		return "EUR", nil
 	})
 }
@@ -196,6 +199,30 @@ func TestProcessPayment_OnAccountFallsBackToTheBaseCurrency(t *testing.T) {
 	}
 }
 
+// A location whose currency is NULL has none of its own, so a business whose
+// base is LBP is charged in LBP.
+func TestProcessPayment_OnAccountTakesTheBaseForANullLocationCurrency(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := onAccountRepository(db)
+	ctx := context.Background()
+	cleanOnAccount(t, db)
+	t.Cleanup(func() { cleanOnAccount(t, db) })
+
+	f := plantOnAccountFixture(t, db, onAccountOtherBusinessID, "")
+	if _, err := db.Exec(`UPDATE pos_locations SET currency = NULL WHERE business_id = ? AND id = ?`, onAccountOtherBusinessID, f.locationID); err != nil {
+		t.Fatalf("clear the location currency: %v", err)
+	}
+	orderID := plantTabOrder(t, db, onAccountOtherBusinessID, f, onAccountCustomerID)
+	if err := repo.ProcessPayment(ctx, onAccountOtherBusinessID, orderID, domain.PaymentInput{
+		OrderID: orderID, PaymentMethod: domain.PaymentMethodOnAccount, AmountPaid: 8.88,
+	}); err != nil {
+		t.Fatalf("put on account: %v", err)
+	}
+	if charge, _ := chargeFact(t, db, onAccountOtherBusinessID, orderID); charge.Currency != "LBP" {
+		t.Errorf("charge currency = %q, want the base LBP", charge.Currency)
+	}
+}
+
 // With no customer to owe it, the order stays open and nothing is recorded.
 func TestProcessPayment_OnAccountNeedsACustomer(t *testing.T) {
 	db := testutil.OpenDB(t)
@@ -240,6 +267,35 @@ func TestProcessPayment_OnAccountRefusesACashPart(t *testing.T) {
 	}
 	if status, _, _, _ := orderMoney(t, db, onAccountBusinessID, orderID); status != "unpaid" {
 		t.Errorf("payment_status = %s, want unpaid", status)
+	}
+}
+
+// A fully discounted order owes nothing: it is refused before anything is
+// written, so no order is closed with a charge Finance can never invoice.
+func TestProcessPayment_OnAccountRefusesAnOrderOwingNothing(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := onAccountRepository(db)
+	ctx := context.Background()
+	cleanOnAccount(t, db)
+	t.Cleanup(func() { cleanOnAccount(t, db) })
+
+	f := plantOnAccountFixture(t, db, onAccountBusinessID, "USD")
+	orderID := plantTabOrder(t, db, onAccountBusinessID, f, onAccountCustomerID)
+	if _, err := db.Exec(`UPDATE pos_orders SET discount_amount = '9.88', total = '0.00' WHERE business_id = ? AND id = ?`,
+		onAccountBusinessID, orderID); err != nil {
+		t.Fatalf("discount the order fully: %v", err)
+	}
+	err := repo.ProcessPayment(ctx, onAccountBusinessID, orderID, domain.PaymentInput{
+		OrderID: orderID, PaymentMethod: domain.PaymentMethodOnAccount, AmountPaid: 0.01,
+	})
+	if !errors.Is(err, domain.ErrOnAccountNothingOwed) {
+		t.Fatalf("err = %v, want ErrOnAccountNothingOwed", err)
+	}
+	if status, _, _, _ := orderMoney(t, db, onAccountBusinessID, orderID); status != "unpaid" {
+		t.Errorf("payment_status = %s, want unpaid", status)
+	}
+	if _, ok := chargeFact(t, db, onAccountBusinessID, orderID); ok {
+		t.Error("a charge fact was recorded for an order owing nothing")
 	}
 }
 

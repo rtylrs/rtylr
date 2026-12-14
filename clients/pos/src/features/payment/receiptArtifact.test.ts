@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReceiptFromOrder } from './receiptArtifact';
+import { buildReceiptFromOrder, printedPaymentMethod } from './receiptArtifact';
 import type { Order } from '../../shared/types/pos';
 
 const order: Order = {
@@ -38,5 +38,16 @@ describe('buildReceiptFromOrder', () => {
         },
       ],
     });
+  });
+});
+
+describe('printedPaymentMethod', () => {
+  it('spells the on account method as words for the printer', () => {
+    expect(printedPaymentMethod('on_account')).toBe('on account');
+  });
+
+  it('sends every other method as it is', () => {
+    expect(printedPaymentMethod('cash')).toBe('cash');
+    expect(printedPaymentMethod('gift_card')).toBe('gift_card');
   });
 });

@@ -1,0 +1,155 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flag = vi.hoisted(() => ({ onAccount: true }));
+const due = vi.hoisted(() => ({ total: 14 }));
+
+const createOrder = vi.hoisted(() => vi.fn());
+const processPayment = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
+
+const cart = vi.hoisted(() => ({
+  items: [
+    {
+      id: 'line-1',
+      lineId: 'line-1',
+      productId: 10,
+      name: 'House Espresso',
+      unitPrice: 14,
+      price: 14,
+      quantity: 1,
+      modifiers: [],
+      discountPct: 0,
+      discountAmount: 0,
+      taxRate: 0,
+      status: 'pending',
+    },
+  ] as Array<Record<string, unknown>>,
+  subtotal: (): number => due.total,
+  taxTotal: (): number => 0,
+  discountTotal: (): number => 0,
+  total: (): number => due.total,
+  tipAmount: 0,
+  clearCart: vi.fn(),
+  newOrder: vi.fn(),
+  removeItem: vi.fn(),
+  customerId: 5 as number | null,
+  customerName: 'Rania' as string | null,
+  orderType: 'takeaway',
+  tableId: null as number | null,
+  notes: '',
+  kitchenNotes: '',
+  serverOrderId: null as number | null,
+  orderNumber: null as string | null,
+  setServerOrderId: vi.fn(),
+}));
+
+vi.mock('@voxire/api', () => ({
+  createOneKitClient: (client: { name?: string }) =>
+    client.name === 'OrderPaymentServiceClient'
+      ? { processPayment }
+      : { createOrder },
+}));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.onAccount,
+}));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+vi.mock('../../layouts/POSLayout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('motion/react', () => ({
+  motion: new Proxy(
+    {},
+    {
+      get: (_t, tag: string) =>
+        ({ children, ...rest }: Record<string, unknown>) => {
+          const Tag = tag as keyof React.JSX.IntrinsicElements;
+          return React.createElement(Tag, rest, children as React.ReactNode);
+        },
+    },
+  ),
+}));
+vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(() => Promise.resolve()) } }));
+vi.mock('./paymentHardware', () => ({
+  printReceiptAndOpenDrawer: vi.fn(),
+  openDrawer: vi.fn(),
+}));
+vi.mock('../loyalty/loyaltyWorkflow', () => ({
+  earnPointsAfterPayment: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('../close-session/closeSessionWorkflow', () => ({
+  resolveOpenSessionId: vi.fn(() => Promise.resolve(5)),
+}));
+vi.mock('../orders/orderCompatWorkflow', () => ({
+  buildOrderCompatPayload: vi.fn(),
+  buildResumeOrderPayload: vi.fn(),
+  createOrderCompat: vi.fn(),
+  requiresCompatOrder: () => false,
+  persistResumedOrder: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('../../shared/stores/cartStore', () => ({
+  useCartStore: (selector: (s: typeof cart) => unknown) => selector(cart),
+}));
+vi.mock('../../shared/stores/settingsStore', () => ({
+  useSettingsStore: (selector: (s: unknown) => unknown) =>
+    selector({
+      printer: { cashDrawerKick: false },
+      business: { name: 'Cafe A' },
+      features: { tables: false, cashDrawer: false, giftCards: true },
+    }),
+}));
+vi.mock('../../shared/stores/offlineQueueStore', () => ({
+  useOfflineQueueStore: (selector: (s: unknown) => unknown) => selector({ enqueue: vi.fn() }),
+}));
+vi.mock('../../shared/stores/terminalContextStore', () => ({
+  useTerminalContextStore: (selector: (s: unknown) => unknown) => selector({ locationId: 1 }),
+}));
+vi.mock('../../shared/stores/receiptsStore', () => ({
+  useReceiptsStore: (selector: (s: unknown) => unknown) => selector({ add: vi.fn() }),
+}));
+vi.mock('../../shared/stores/cashDrawerStore', () => ({
+  useCashDrawerStore: (selector: (s: unknown) => unknown) =>
+    selector({ recordCashSale: vi.fn() }),
+}));
+
+import Payment from './index';
+
+function confirmButton(): HTMLElement {
+  const button = screen.getAllByRole('button').find((b) => /^Put .+ on account$/.test(b.textContent ?? ''));
+  if (!button) throw new Error('no on account confirm button');
+  return button;
+}
+
+describe('Payment on account', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('refuses an order owing nothing before it reaches the server', () => {
+    due.total = 0;
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'On account' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This order owes nothing, so there is nothing to put on account.',
+    );
+    expect(confirmButton()).toHaveProperty('disabled', true);
+  });
+
+  it('lets an order that owes something go on the customer account', () => {
+    due.total = 14;
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'On account' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(confirmButton()).toHaveProperty('disabled', false);
+  });
+});

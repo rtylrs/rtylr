@@ -9,6 +9,14 @@ const RECEIPT_PAYMENT_METHOD: Record<CheckoutPaymentMethod, PaymentMethod> = {
   on_account: 'on_account',
 };
 
+/**
+ * The payment method as the receipt printer writes it. The printer prints the
+ * text it is sent, in capitals, so the on account id is spelled as words.
+ */
+export function printedPaymentMethod(method: string): string {
+  return method === 'on_account' ? 'on account' : method;
+}
+
 interface BuildReceiptFromOrderParams {
   order: Order;
   method: CheckoutPaymentMethod;
