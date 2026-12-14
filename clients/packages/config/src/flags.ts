@@ -50,6 +50,12 @@ export const FLAG_KEYS = {
   APP_FLOW_PREVIEWS: 'app.flow.previews',
   APP_FLOW_RELEASES: 'app.flow.releases',
   APP_FLOW_CHANGELOG: 'app.flow.changelog',
+  /**
+   * The POS Register, its History and the Dash pages they need. Ships off and
+   * is turned on per business. The API seeds the same key
+   * (onion feature_flags_pos.sql).
+   */
+  APP_POS_REGISTER: 'app.pos.register',
 } as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[keyof typeof FLAG_KEYS];
@@ -85,6 +91,8 @@ export const FLAG_PROD_DEFAULTS: Record<FlagKey, boolean> = {
   [FLAG_KEYS.APP_FLOW_PREVIEWS]: false,
   [FLAG_KEYS.APP_FLOW_RELEASES]: false,
   [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
+  // Off until launch; turned on per business (feature_flags_pos.sql).
+  [FLAG_KEYS.APP_POS_REGISTER]: false,
 };
 
 /**
