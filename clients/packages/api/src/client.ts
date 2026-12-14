@@ -2,6 +2,7 @@ import axios, { type AxiosInstance } from 'axios';
 import {
   resolveApiBase,
   resolveAppUrl,
+  refreshServerFlags,
   resolveAuthUrl,
   setServerFlagSource,
 } from '@voxire/config';
@@ -141,6 +142,8 @@ setSessionRefresh(async (signal) => {
     !data.token
   ) return 'unavailable';
   setAccessToken(data.token);
+  // The flags read with the expired token may have fallen back to the public ones.
+  refreshServerFlags();
   return 'refreshed';
 });
 
