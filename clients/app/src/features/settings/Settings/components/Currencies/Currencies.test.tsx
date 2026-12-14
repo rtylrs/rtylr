@@ -122,11 +122,27 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
-    await ui.click(buttons[1]);
+    await ui.click(await screen.findByRole('button', { name: 'Override rate for KWD' }));
     const input = screen.getByLabelText('Rate: how many KWD 1 USD buys');
     await ui.type(input, '0.3075');
     await ui.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'KWD', rate: '0.3075' });
+  });
+
+  it('opens a French override on the saved rate in French, ready to save as is', async () => {
+    await initTestI18nFrom(locales, 'fr');
+    client.listExchangeRates.mockResolvedValue({
+      baseCurrency: 'USD',
+      rates: [{ code: 'KWD', rate: '0.3075', source: 'manual', rateAt: '2026-12-14T09:00:00Z' }],
+    });
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    await ui.click(await screen.findByRole('button', { name: 'Définir un taux manuel pour KWD' }));
+    expect(screen.getByLabelText('Taux : combien de KWD pour 1 USD')).toHaveValue('0,3075');
+    await ui.click(screen.getByRole('button', { name: 'Enregistrer' }));
 
     expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'KWD', rate: '0.3075' });
   });
@@ -136,8 +152,7 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
-    await ui.click(buttons[0]);
+    await ui.click(await screen.findByRole('button', { name: 'Override rate for LBP' }));
     const input = screen.getByLabelText('Rate: how many LBP 1 USD buys');
     await ui.clear(input);
     await ui.type(input, '90,000');
@@ -151,8 +166,7 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
-    await ui.click(buttons[1]);
+    await ui.click(await screen.findByRole('button', { name: 'Override rate for KWD' }));
     await ui.type(screen.getByLabelText('Rate: how many KWD 1 USD buys'), '0,3075');
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -203,8 +217,7 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    const buttons = await screen.findAllByRole('button', { name: 'Override rate' });
-    await ui.click(buttons[1]);
+    await ui.click(await screen.findByRole('button', { name: 'Override rate for KWD' }));
     await ui.type(screen.getByLabelText('Rate: how many KWD 1 USD buys'), '0');
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a number above 0');
@@ -229,8 +242,13 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    const history = await screen.findAllByRole('button', { name: 'History' });
-    await ui.click(history[0]);
+    const history = await screen.findByRole('button', { name: 'History for LBP' });
+    expect(screen.getByRole('button', { name: 'History for KWD' })).toBeInTheDocument();
+    await ui.click(history);
+    expect(screen.getByRole('button', { name: 'Hide history for LBP' })).toHaveAttribute(
+      'aria-controls',
+      'rate-history-LBP'
+    );
 
     const entry = await screen.findByText('89,500 → 90,000');
     expect(within(entry.closest('li') as HTMLElement).getByText('Override')).toBeInTheDocument();
@@ -270,7 +288,7 @@ describe('Currencies settings', () => {
     const ui = userEvent.setup();
     renderPage();
 
-    await ui.click((await screen.findAllByRole('button', { name: 'History' }))[0]);
+    await ui.click(await screen.findByRole('button', { name: 'History for LBP' }));
     await ui.click(await screen.findByRole('button', { name: 'Load more' }));
 
     expect(await screen.findByText('89,000 → 89,500')).toBeInTheDocument();
@@ -287,7 +305,7 @@ describe('Currencies settings', () => {
     renderPage();
 
     expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Override rate' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Override rate for / })).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Remove LBP' })).toBeNull();
     expect(screen.queryByLabelText('Add a currency')).toBeNull();
     expect(screen.getByText(/Only people who manage business settings/)).toBeInTheDocument();
@@ -297,14 +315,14 @@ describe('Currencies settings', () => {
     signIn({ dashPermissions: ['hub:business:settings:manage'] });
     renderPage();
 
-    expect(await screen.findAllByRole('button', { name: 'Override rate' })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: /^Override rate for / })).toHaveLength(2);
   });
 
   it('lets a POS manager for every location override rates but not change currencies', async () => {
     signInPosManager('business');
     renderPage();
 
-    expect(await screen.findAllByRole('button', { name: 'Override rate' })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: /^Override rate for / })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Remove LBP' })).toBeNull();
     expect(screen.queryByLabelText('Add a currency')).toBeNull();
   });
@@ -314,6 +332,6 @@ describe('Currencies settings', () => {
     renderPage();
 
     expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Override rate' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Override rate for / })).toHaveLength(0);
   });
 });
