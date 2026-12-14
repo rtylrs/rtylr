@@ -9,6 +9,7 @@ import (
 	"github.com/voxire/onion/internal/modules/finance/bank_accounts/internal/application"
 	"github.com/voxire/onion/internal/modules/finance/bank_accounts/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
@@ -66,17 +67,23 @@ func (a *BankAccountAPI) CreateBankAccount(ctx context.Context, req *financebank
 	if err != nil {
 		return nil, err
 	}
+	authUser, _ := authPkg.GetAuthUser(ctx)
+	if authUser == nil ||
+		!authPkg.HasAnyAppScope(authUser, authorization.AppFinance) ||
+		!authPkg.HasAppPermission(authUser, authorization.AppFinance, "finance:bank_feeds:manage") {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	balance, balanceErr := money.FromFloat64(req.GetBalance())
 	if balanceErr != nil {
 		return nil, bankAccountStatusError(http.StatusBadRequest, "invalid balance")
 	}
 	input := domain.BankAccountInput{
 		Name:        strings.TrimSpace(req.GetName()),
-		Institution: req.GetBankName(),
-		AccountType: req.GetAccountType(),
-		LastFour:    req.GetLastFour(),
+		Institution: strings.TrimSpace(req.GetBankName()),
+		AccountType: strings.TrimSpace(req.GetAccountType()),
+		LastFour:    strings.TrimSpace(req.GetLastFour()),
 		Balance:     balance,
-		Currency:    req.GetCurrency(),
+		Currency:    strings.ToUpper(strings.TrimSpace(req.GetCurrency())),
 		IsPrimary:   req.GetIsPrimary(),
 		// The public create flow is the bank-feed connection flow. A false
 		// is_primary value must not disable feed eligibility.
