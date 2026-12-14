@@ -7,11 +7,23 @@ import (
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
+	"github.com/voxire/onion/internal/modules/organization/currency/internal/infrastructure"
 )
+
+func accept(t *testing.T, repo *infrastructure.Repository, businessID int64, codes ...string) {
+	t.Helper()
+	for _, code := range codes {
+		if _, err := repo.Accept(context.Background(), businessID, 7, domain.AcceptedCurrency{Code: code, MinorUnits: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestOneBusinessNeverSeesOrChangesAnothersRates(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
+	accept(t, repo, businessA, "LBP")
+	accept(t, repo, businessB, "LBP")
 
 	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500"); err != nil {
 		t.Fatal(err)
@@ -59,6 +71,7 @@ func TestOneBusinessNeverSeesOrChangesAnothersRates(t *testing.T) {
 func TestEveryRateChangeIsLoggedNewestFirstAndRepeatsAreNot(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
+	accept(t, repo, businessA, "KWD")
 
 	steps := []string{"89500", "89500.0000", "90000.25"}
 	for _, rate := range steps {
@@ -111,6 +124,7 @@ func TestEveryRateChangeIsLoggedNewestFirstAndRepeatsAreNot(t *testing.T) {
 func TestAWeakCurrencyRateKeepsEveryDigit(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
+	accept(t, repo, businessA, "VND")
 	for _, rate := range []string{"12345678901234.0123456789", "0.0000000001"} {
 		if _, err := repo.SetManualRate(ctx, businessA, 7, "VND", rate); err != nil {
 			t.Fatal(err)
@@ -129,9 +143,7 @@ func TestRemovingACurrencyForgetsItsRatesSoAddingItBackStartsClean(t *testing.T)
 	ctx := context.Background()
 	repo := openRepo(t)
 
-	if _, err := repo.Accept(ctx, businessA, 7, domain.AcceptedCurrency{Code: "LBP", MinorUnits: 2}); err != nil {
-		t.Fatal(err)
-	}
+	accept(t, repo, businessA, "LBP")
 	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500"); err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +172,7 @@ func TestRemovingACurrencyForgetsItsRatesSoAddingItBackStartsClean(t *testing.T)
 func TestFirstOverridesAtTheSameTimeNeitherDeadlockNorLoseALogRow(t *testing.T) {
 	ctx := context.Background()
 	repo := openRepo(t)
+	accept(t, repo, businessA, "LBP", "KWD", "EUR", "JOD")
 
 	jobs := []struct{ code, rate string }{
 		{"LBP", "89500"},
@@ -208,5 +221,46 @@ func TestFirstOverridesAtTheSameTimeNeitherDeadlockNorLoseALogRow(t *testing.T) 
 		if oldest.PreviousRate != "" || newest.PreviousRate != oldest.Rate || newest.Rate != rates[code].ManualRate {
 			t.Fatalf("%s log does not chain to the rate in use %q: %+v", code, rates[code].ManualRate, changes)
 		}
+	}
+}
+
+func TestARateChangeAfterTheCurrencyIsRemovedIsRefused(t *testing.T) {
+	ctx := context.Background()
+	repo := openRepo(t)
+	accept(t, repo, businessA, "LBP")
+	if err := repo.Remove(ctx, businessA, 7, "LBP"); err != nil {
+		t.Fatal(err)
+	}
+
+	// The service checked acceptance before the removal committed; the write
+	// itself must still refuse.
+	if _, err := repo.SetManualRate(ctx, businessA, 7, "LBP", "89500"); !errors.Is(err, domain.ErrNotAccepted) {
+		t.Fatalf("set after removal: got %v, want ErrNotAccepted", err)
+	}
+	if _, err := repo.SetManualRate(ctx, businessB, 7, "LBP", "89500"); !errors.Is(err, domain.ErrNotAccepted) {
+		t.Fatalf("set for a business that never accepted it: got %v, want ErrNotAccepted", err)
+	}
+	accept(t, repo, businessA, "LBP")
+	rates, err := repo.Rates(ctx, businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate, source, _ := rates["LBP"].InUse(); rate != "" || source != domain.SourceNone {
+		t.Fatalf("a refused write left %q from %s", rate, source)
+	}
+}
+
+func TestRemovingACurrencyNeverAcceptedLeavesNoRateRow(t *testing.T) {
+	ctx := context.Background()
+	repo := openRepo(t)
+	if err := repo.Remove(ctx, businessA, 7, "THB"); !errors.Is(err, domain.ErrNotAccepted) {
+		t.Fatalf("got %v, want ErrNotAccepted", err)
+	}
+	rates, err := repo.Rates(ctx, businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rates["THB"]; ok {
+		t.Fatalf("a rate row was created: %+v", rates)
 	}
 }
