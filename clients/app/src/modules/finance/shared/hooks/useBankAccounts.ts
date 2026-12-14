@@ -61,23 +61,24 @@ export function useCreateBankAccount() {
   return useMutation({
     mutationFn: (data: {
       name: string;
-      bankName: string;
+      bankName?: string;
       accountType: string;
-      lastFour: string;
+      lastFour?: string;
       balance: number;
       currency: string;
     }) =>
       bankAccountClient.createBankAccount({
         name: data.name,
-        bankName: data.bankName,
+        bankName: data.bankName || undefined,
         accountType: data.accountType,
-        lastFour: data.lastFour,
+        lastFour: data.lastFour || undefined,
         balance: data.balance,
         currency: data.currency,
         isPrimary: false,
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['finance', 'bank-accounts'] });
+      toast.success(t('financeBankAccounts.created'));
     },
     onError: (error) => {
       toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
