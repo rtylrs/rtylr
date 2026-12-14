@@ -159,3 +159,50 @@ describe('withPeopleFrom', () => {
     expect(withPeopleFrom(known, [])).toBe(known);
   });
 });
+
+describe('swaps and close counts', () => {
+  const swap = {
+    action: 'register.currency.swapped',
+    before: null,
+    after: {
+      swap_key: 'k1',
+      out: { amount: '100.00', currency: 'USD', entry_id: 1 },
+      in: { amount: '8950000.00', currency: 'LBP', exchange_rate: '89500', entry_id: 2 },
+    },
+  };
+  const close = {
+    action: 'session.close.counted',
+    before: null,
+    after: { currency: 'USD', expected: '100.00', counted: '95.00', difference: '-5.00' },
+  };
+
+  it('reads both legs of a swap', () => {
+    expect(lineSummary(swap).swap).toEqual({ out: '100.00 USD', in: '8950000.00 LBP' });
+    expect(lineSummary(swap).amount).toBeNull();
+    expect(recordRows(swap).map((row) => [row.field, row.after])).toEqual([
+      ['swap_out', '100.00 USD'],
+      ['swap_in', '8950000.00 LBP'],
+    ]);
+  });
+
+  it('reads a close count, with a short drawer as money out', () => {
+    expect(lineSummary(close)).toMatchObject({
+      closeCount: { expected: '100.00', counted: '95.00' },
+      amount: -5,
+      currency: 'USD',
+      direction: 'out',
+    });
+    expect(recordRows(close).map((row) => [row.field, row.after])).toEqual([
+      ['expected', '100.00 USD'],
+      ['counted', '95.00 USD'],
+      ['difference', '-5.00 USD'],
+    ]);
+    const over = { ...close, after: { ...close.after, difference: '2.00' } };
+    expect(lineSummary(over).direction).toBe('in');
+    const uncounted = { ...close, after: { currency: 'USD', expected: '100.00' } };
+    expect(lineSummary(uncounted)).toMatchObject({
+      closeCount: { expected: '100.00', counted: null },
+      amount: null,
+    });
+  });
+});
