@@ -5,6 +5,11 @@ import (
 	"errors"
 )
 
+// CustomerPaymentReferencePrefix starts every till payment's reference.
+// Finance refuses it on payments recorded any other way, so no other writer
+// can take a reference a till will use.
+const CustomerPaymentReferencePrefix = "pos-register-"
+
 // Customer payment methods a till may take against a customer's invoices.
 const (
 	CustomerPaymentCash  = "cash"
@@ -20,6 +25,9 @@ var (
 	// ErrCustomerPaymentInvoice is a picked invoice that is not this
 	// customer's, is not open, or is in another currency.
 	ErrCustomerPaymentInvoice = errors.New("invoice cannot take this customer payment")
+	// ErrCustomerPaymentReferenceTaken is a reference already used by a
+	// payment that is not this customer's till payment.
+	ErrCustomerPaymentReferenceTaken = errors.New("customer payment reference belongs to another payment")
 )
 
 // CustomerPayment is money a customer handed over to settle what they owe.
