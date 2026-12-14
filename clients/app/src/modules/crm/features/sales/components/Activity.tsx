@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
+  ArrowRightLeft,
   CalendarClock,
   Check,
   Mail,
@@ -9,7 +10,9 @@ import {
   Phone,
   StickyNote,
   Trash2,
+  Trophy,
   Users,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '../../../shared/components/ui';
 import {
@@ -43,6 +46,7 @@ export const ACTIVITY_ICONS: Record<string, React.ComponentType<{ size?: number 
   meeting: Users,
   sms: MessageSquare,
   note: StickyNote,
+  stage_change: ArrowRightLeft,
 };
 
 const FOLLOW_UPS = [
@@ -270,13 +274,39 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
       ) : (
         <ul className="sales-timeline">
           {items.map((item) => {
-            const Icon = ACTIVITY_ICONS[item.type ?? 'note'] ?? StickyNote;
-            const title =
-              item.type === 'call' && item.outcome
-                ? t('crmSales.activity.callWith', {
-                    outcome: t(`crmSales.outcome.${item.outcome}`),
-                  })
-                : t(`crmSales.activityType.${item.type ?? 'note'}`);
+            const isStageChange = item.type === 'stage_change';
+            const Icon = isStageChange
+              ? item.outcome === 'won'
+                ? Trophy
+                : item.outcome === 'lost'
+                  ? XCircle
+                  : ArrowRightLeft
+              : (ACTIVITY_ICONS[item.type ?? 'note'] ?? StickyNote);
+            let title: string;
+            if (isStageChange) {
+              const from = item.fromStage?.trim() ?? '';
+              const to = item.toStage?.trim() ?? '';
+              if (item.outcome === 'won') {
+                title = from
+                  ? t('crmSales.activity.stageWon', { from, to })
+                  : t('crmSales.activity.stageWonTo', { to });
+              } else if (item.outcome === 'lost') {
+                title = from
+                  ? t('crmSales.activity.stageLost', { from, to })
+                  : t('crmSales.activity.stageLostTo', { to });
+              } else {
+                title = from
+                  ? t('crmSales.activity.stageMoved', { from, to })
+                  : t('crmSales.activity.stageMovedTo', { to });
+              }
+            } else if (item.type === 'call' && item.outcome) {
+              title = t('crmSales.activity.callWith', {
+                outcome: t(`crmSales.outcome.${item.outcome}`),
+              });
+            } else {
+              title = t(`crmSales.activityType.${item.type ?? 'note'}`);
+            }
+            const lostReason = isStageChange ? (item.lostReason || item.notes || '').trim() : '';
             const minutes = item.durationSeconds ? Math.round(item.durationSeconds / 60) : 0;
             return (
               <li key={item.id}>
@@ -293,7 +323,13 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
                       </span>
                     )}
                   </div>
-                  {item.notes && <p className="sales-timeline-notes">{item.notes}</p>}
+                  {isStageChange
+                    ? lostReason && (
+                        <p className="sales-timeline-notes">
+                          {t('crmSales.activity.lostReason', { reason: lostReason })}
+                        </p>
+                      )
+                    : item.notes && <p className="sales-timeline-notes">{item.notes}</p>}
                   <div className="sales-cell-sub">{names.get(item.createdBy ?? '') ?? ''}</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
@@ -303,15 +339,17 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
                   >
                     {formatRelative(dateOf(item.occurredAt), i18n.language)}
                   </time>
-                  <button
-                    type="button"
-                    className="sales-chip"
-                    style={{ minHeight: 24, padding: 4 }}
-                    aria-label={t('crmSales.activity.delete')}
-                    onClick={() => item.id && remove.mutate(item.id)}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                  {!isStageChange && (
+                    <button
+                      type="button"
+                      className="sales-chip"
+                      style={{ minHeight: 24, padding: 4 }}
+                      aria-label={t('crmSales.activity.delete')}
+                      onClick={() => item.id && remove.mutate(item.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
                 </div>
               </li>
             );
