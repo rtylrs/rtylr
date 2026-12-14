@@ -9,6 +9,12 @@ import (
 var (
 	ErrCustomerPaymentInvalid = errors.New("customer payment is not valid")
 	ErrCustomerPaymentInvoice = errors.New("invoice cannot take this customer payment")
+	// ErrCustomerPaymentReferenceTaken is a till reference already used by a
+	// payment that is not this customer's till payment.
+	ErrCustomerPaymentReferenceTaken = errors.New("customer payment reference belongs to another payment")
+	// ErrReservedPaymentReference is a manual payment using a reference only
+	// a till may use.
+	ErrReservedPaymentReference = errors.New("payment reference is reserved for till payments")
 )
 
 // CustomerPaymentMethods are the methods a till may take against a
