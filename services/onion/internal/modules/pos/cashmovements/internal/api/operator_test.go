@@ -101,6 +101,7 @@ func newOperatorFixture(t *testing.T, now time.Time) operatorFixture {
 				suspended: map[int64]bool{},
 				elsewhere: map[int64]bool{},
 			}, roster.onRoster),
+			History: &memoryHistory{},
 		},
 		signer: signer,
 		tenant: tenant,

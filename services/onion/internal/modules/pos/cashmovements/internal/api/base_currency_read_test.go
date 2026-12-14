@@ -21,6 +21,7 @@ func TestRegisterEntryRecordsTheBaseCurrencyOrganizationGives(t *testing.T) {
 		return "LBP", nil
 	}
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, lira)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 
 	res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, fmt.Sprintf("base-%d", time.Now().UnixNano()), "drop", 12))

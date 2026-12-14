@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/tenant"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
@@ -26,6 +27,9 @@ type CashAPI struct {
 	// ReceiptLinks checks a receipt photo link is this business's CDN
 	// upload. A nil ReceiptLinks refuses every photo.
 	ReceiptLinks ReceiptLinks
+	// History records each Register write in the POS History. A nil History
+	// refuses every Register write.
+	History poshistory.Recorder
 }
 
 // ReceiptLinks reports whether a link is exactly a CDN upload of the
@@ -137,6 +141,9 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	if actorErr != nil {
 		return nil, actorErr
 	}
+	if err := a.requireHistory(); err != nil {
+		return nil, err
+	}
 	clientEntryID := strings.TrimSpace(req.GetClientEntryId())
 	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
 	if attachmentURL != "" {
@@ -163,16 +170,39 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	if createErr != nil {
 		return nil, mapCashMovementError(createErr, "Failed to record register entry")
 	}
+	// The entry's line describes it as first stored, so it is written
+	// before a retry can fill the photo slot. A retried create records it
+	// again; it lands once.
+	if err := a.record(ctx, recordedEvent(entry)); err != nil {
+		return nil, err
+	}
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
 	// the stored entry's empty slot. A photo already there is kept.
-	if duplicate && attachmentURL != "" && entry.AttachmentURL == nil {
-		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
-		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
-			return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
+	if duplicate && attachmentURL != "" {
+		photoOwed := false
+		if entry.AttachmentURL == nil {
+			attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
+			if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
+				return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
+			}
+			if attachErr == nil {
+				entry = attached
+				photoOwed = true
+			}
+		} else if *entry.AttachmentURL == attachmentURL {
+			// An earlier retry may have filled the slot and then failed to
+			// write the photo's line.
+			owed, err := a.photoLineOwed(ctx, entry)
+			if err != nil {
+				return nil, err
+			}
+			photoOwed = owed
 		}
-		if attachErr == nil {
-			entry = attached
+		if photoOwed {
+			if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
@@ -190,7 +220,11 @@ func (a *CashAPI) AttachRegisterReceipt(ctx context.Context, req *poscashv1.Atta
 	if businessErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	if _, err := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), nil); err != nil {
+	actor, actorErr := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), nil)
+	if actorErr != nil {
+		return nil, actorErr
+	}
+	if err := a.requireHistory(); err != nil {
 		return nil, err
 	}
 	attachmentURL := strings.TrimSpace(req.GetAttachmentUrl())
@@ -200,6 +234,9 @@ func (a *CashAPI) AttachRegisterReceipt(ctx context.Context, req *poscashv1.Atta
 	entry, err := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), req.GetId(), attachmentURL)
 	if err != nil {
 		return nil, mapCashMovementError(err, "Failed to attach the receipt photo")
+	}
+	if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
+		return nil, err
 	}
 	return &poscashv1.AttachRegisterReceiptResponse{Entry: cashMovementToProto(entry)}, nil
 }

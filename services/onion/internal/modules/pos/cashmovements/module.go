@@ -10,6 +10,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/application"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
 )
@@ -18,6 +19,7 @@ type Module struct {
 	service      *application.Service
 	gate         *posoperator.Gate
 	receiptLinks api.ReceiptLinks
+	history      poshistory.Recorder
 }
 
 // NewModule takes Organization's read of a business's base currency, which
@@ -28,7 +30,7 @@ func NewModule(ctx context.Context, db *sql.DB, baseCurrency func(context.Contex
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := poscashv1.RegisterCashServiceServer(
-		&api.CashAPI{Service: m.service, Gate: m.gate, ReceiptLinks: m.receiptLinks},
+		&api.CashAPI{Service: m.service, Gate: m.gate, ReceiptLinks: m.receiptLinks, History: m.history},
 		poscashv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register POS cash service: %w", err))
@@ -52,5 +54,12 @@ func (m *Module) WithOperator(gate *posoperator.Gate) *Module {
 // refused.
 func (m *Module) WithReceiptLinks(links api.ReceiptLinks) *Module {
 	m.receiptLinks = links
+	return m
+}
+
+// WithHistory records every Register write in the POS History. Without it
+// every Register write is refused.
+func (m *Module) WithHistory(history poshistory.Recorder) *Module {
+	m.history = history
 	return m
 }

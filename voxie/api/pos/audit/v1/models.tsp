@@ -35,47 +35,6 @@ model AuditLog {
   created_at: string;
 }
 
-model CreateAuditRequest {
-  @Onkt.required
-  @minValueExclusive(0)
-  @encode(string)
-  branch_id?: int64;
-
-  @Onkt.required
-  @minValueExclusive(0)
-  @encode(string)
-  terminal_id?: int64;
-
-  @Onkt.required
-  @minValueExclusive(0)
-  @encode(string)
-  employee_id?: int64;
-
-  @Onkt.required
-  action: string;
-
-  @Onkt.required
-  entity_type: string;
-
-  @Onkt.required
-  @minValueExclusive(0)
-  @encode(string)
-  entity_id?: int64;
-
-  @Onkt.required
-  details: string;
-
-  @Onkt.required
-  ip_address: string;
-}
-
-model CreateAuditResponse {
-  @encode(string)
-  audit_log_id: int64;
-
-  message: string;
-}
-
 model ListAuditRequest {
   @query("action")
   action: string;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
@@ -82,21 +83,46 @@ func (r *Repository) Create(ctx context.Context, input domain.AuditLogInput) (in
 	}
 
 	result, err := r.queries.CreateAuditLog(ctx, sqlc.CreateAuditLogParams{
-		BusinessID: input.BusinessID,
-		BranchID:   input.BranchID,
-		TerminalID: nullInt64Ptr(input.TerminalID),
-		EmployeeID: input.EmployeeID,
-		Action:     input.Action,
-		EntityType: input.EntityType,
-		EntityID:   nullInt64Ptr(input.EntityID),
-		Details:    details,
-		IpAddress:  nullStringPtr(input.IPAddress),
+		BusinessID:       input.BusinessID,
+		BranchID:         input.BranchID,
+		TerminalID:       nullInt64Ptr(input.TerminalID),
+		SessionID:        nullInt64Ptr(input.SessionID),
+		EmployeeID:       input.EmployeeID,
+		PosUserID:        nullInt64Ptr(input.PosUserID),
+		RecordedByUserID: nullInt64Ptr(input.RecordedByUserID),
+		Action:           input.Action,
+		EntityType:       input.EntityType,
+		EntityID:         nullInt64Ptr(input.EntityID),
+		Details:          details,
+		Reason:           input.Reason,
+		Note:             input.Note,
+		BeforeState:      input.BeforeState,
+		AfterState:       input.AfterState,
+		CorrectsID:       nullInt64Ptr(input.CorrectsID),
+		HistoryKey:       nullStringPtr(input.HistoryKey),
+		IpAddress:        nullStringPtr(input.IPAddress),
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to create audit log", logger.Error(err))
 		return 0, err
 	}
 	return result.LastInsertId()
+}
+
+// HistoryAfter returns the after state of the business's line with this key,
+// and whether the line exists.
+func (r *Repository) HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error) {
+	after, err := r.queries.GetHistoryLineAfter(ctx, sqlc.GetHistoryLineAfterParams{
+		BusinessID: businessID,
+		HistoryKey: sql.NullString{String: key, Valid: true},
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return after, true, nil
 }
 
 func nullStringPtr(v *string) sql.NullString {

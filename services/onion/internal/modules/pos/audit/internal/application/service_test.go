@@ -2,12 +2,14 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
 	"github.com/voxire/onion/internal/platform/cursor"
+	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
 type mockRepo struct {
@@ -15,6 +17,7 @@ type mockRepo struct {
 	createID  int64
 	listErr   error
 	createErr error
+	created   int
 }
 
 type pagedMockRepo struct {
@@ -32,7 +35,12 @@ func (m *mockRepo) List(_ context.Context, _ domain.AuditLogFilter) ([]domain.Au
 }
 
 func (m *mockRepo) Create(_ context.Context, _ domain.AuditLogInput) (int64, error) {
+	m.created++
 	return m.createID, m.createErr
+}
+
+func (m *mockRepo) HistoryAfter(_ context.Context, _ int64, _ string) (json.RawMessage, bool, error) {
+	return nil, false, nil
 }
 
 func TestList_Delegates(t *testing.T) {
@@ -43,11 +51,35 @@ func TestList_Delegates(t *testing.T) {
 	}
 }
 
-func TestCreate_PropagatesError(t *testing.T) {
+func TestRecord_PropagatesError(t *testing.T) {
 	want := errors.New("boom")
 	s := &Service{repo: &mockRepo{createErr: want}}
-	if _, err := s.Create(context.Background(), domain.AuditLogInput{}); !errors.Is(err, want) {
+	event := poshistory.Event{BusinessID: 1, BranchID: 2, EmployeeID: 3, Action: "a", EntityType: "e", Key: "k"}
+	if err := s.Record(context.Background(), event); !errors.Is(err, want) {
 		t.Errorf("expected sentinel, got %v", err)
+	}
+}
+
+func TestRecord_RefusesAnIncompleteEvent(t *testing.T) {
+	repo := &mockRepo{}
+	s := &Service{repo: repo}
+	full := poshistory.Event{BusinessID: 1, BranchID: 2, EmployeeID: 3, Action: "a", EntityType: "e", Key: "k"}
+	for name, change := range map[string]func(*poshistory.Event){
+		"no business": func(e *poshistory.Event) { e.BusinessID = 0 },
+		"no branch":   func(e *poshistory.Event) { e.BranchID = 0 },
+		"no employee": func(e *poshistory.Event) { e.EmployeeID = 0 },
+		"no action":   func(e *poshistory.Event) { e.Action = " " },
+		"no entity":   func(e *poshistory.Event) { e.EntityType = "" },
+		"no key":      func(e *poshistory.Event) { e.Key = "" },
+	} {
+		event := full
+		change(&event)
+		if err := s.Record(context.Background(), event); !errors.Is(err, poshistory.ErrInvalidEvent) {
+			t.Errorf("%s: error = %v, want ErrInvalidEvent", name, err)
+		}
+	}
+	if repo.created != 0 {
+		t.Fatalf("%d incomplete events were written", repo.created)
 	}
 }
 

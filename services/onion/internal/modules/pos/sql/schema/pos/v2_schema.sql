@@ -45,20 +45,34 @@ CREATE TABLE IF NOT EXISTS `pos_order_payments` (
 
 
 
+-- The POS History: append-only, written only by the server. Columns added
+-- after the table first shipped are brought to existing databases by
+-- zz_pos_history.sql.
 CREATE TABLE IF NOT EXISTS `pos_audit_log` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `business_id` bigint NOT NULL,
   `branch_id` bigint NOT NULL,
   `terminal_id` bigint DEFAULT NULL,
+  `session_id` bigint DEFAULT NULL,
   `employee_id` bigint NOT NULL,
+  `pos_user_id` bigint DEFAULT NULL,
+  `recorded_by_user_id` bigint DEFAULT NULL,
   `action` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `entity_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `entity_id` bigint DEFAULT NULL,
   `details` json DEFAULT (json_object()),
+  `reason` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `note` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `before_state` json DEFAULT NULL,
+  `after_state` json DEFAULT NULL,
+  `corrects_id` bigint DEFAULT NULL,
+  `history_key` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `ip_address` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pos_audit_log_history_key` (`business_id`,`history_key`),
   KEY `idx_audit_business` (`business_id`,`created_at`),
+  KEY `idx_pos_audit_log_register` (`business_id`,`branch_id`,`created_at`),
   KEY `idx_audit_action` (`action`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
