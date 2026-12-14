@@ -31,6 +31,9 @@ func TestDrawerCash(t *testing.T) {
 		{name: "an order on account keeps no cash", total: 100, method: PaymentMethodOnAccount, want: 0},
 		{name: "an order on account sent a zero cash part keeps none", total: 100, method: PaymentMethodOnAccount, cash: amount(0), want: 0},
 		{name: "an order on account with any cash part is refused", total: 100, method: PaymentMethodOnAccount, cash: amount(2), wantErr: ErrCashContradictsMethod},
+		{name: "an order on account owing nothing is refused", total: 0, method: PaymentMethodOnAccount, wantErr: ErrOnAccountNothingOwed},
+		{name: "an order on account with a negative total is refused", total: -5, method: PaymentMethodOnAccount, wantErr: ErrOnAccountNothingOwed},
+		{name: "an order on account owing one cent is taken", total: 0.01, method: PaymentMethodOnAccount, want: 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
