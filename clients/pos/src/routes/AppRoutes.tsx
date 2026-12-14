@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import type { POSFeatureKey } from '../shared/stores/settingsStore';
+import { CashDropRoute, RegisterRoute } from '../features/register/registerRoutes';
 
 const POS = React.lazy(() => import('../features/pos'));
 const Payment = React.lazy(() => import('../features/payment'));
@@ -24,7 +25,6 @@ const Tables = React.lazy(() => import('../features/tables'));
 const CloseSession = React.lazy(() => import('../features/close-session'));
 const Settings = React.lazy(() => import('../features/settings'));
 const HeldOrders = React.lazy(() => import('../features/orders/HeldOrders'));
-const CashDrop = React.lazy(() => import('../features/cash-drop'));
 const Inventory = React.lazy(() => import('../features/inventory'));
 const Staff = React.lazy(() => import('../features/staff'));
 const OfflineQueue = React.lazy(() => import('../features/offline-queue'));
@@ -59,7 +59,8 @@ const AppRoutes: AppRoute[] = [
   { path: '/close-session', element: <CloseSession /> },
   { path: '/settings', element: <Settings /> },
   { path: '/held-orders', element: <HeldOrders /> },
-  { path: '/cash-drop', element: <CashDrop />, feature: 'cashDrawer' },
+  { path: '/cash-drop', element: <CashDropRoute />, feature: 'cashDrawer' },
+  { path: '/register', element: <RegisterRoute />, feature: 'cashDrawer' },
   { path: '/inventory', element: <Inventory />, feature: 'inventory' },
   { path: '/staff', element: <Staff /> },
 ];
