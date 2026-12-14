@@ -138,3 +138,38 @@ func canViewSensitiveDetails(
 	}
 	return false
 }
+
+// canManageStaff verifies the caller may modify staff records, accepting Dash
+// hr:employees:manage (or owner/admin via HasAppPermission) and falling back
+// to the HR-internal manage_employees permission.
+func canManageStaff(
+	ctx context.Context,
+	permissions PermissionProvider,
+	businessID, userID int64,
+) bool {
+	if userID <= 0 {
+		return false
+	}
+
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil &&
+		authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:manage") {
+		return true
+	}
+
+	if permissions == nil {
+		return false
+	}
+
+	employeeID, err := permissions.GetEmployeeIDByUserID(ctx, businessID, userID)
+	if err != nil || employeeID <= 0 {
+		return false
+	}
+
+	allowed, err := permissions.HasPermission(ctx, businessID, employeeID, "manage_employees")
+	if err != nil {
+		return false
+	}
+	return allowed
+}

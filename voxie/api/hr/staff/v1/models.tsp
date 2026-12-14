@@ -199,8 +199,9 @@ model GetStaffResponse {
 }
 
 model UpdateStaffBody {
+  /** Zero clears or omits the department assignment (stored as NULL). */
   @Onkt.required
-  @minValueExclusive(0)
+  @minValue(0)
   @encode(string)
   department_id?: int64;
 

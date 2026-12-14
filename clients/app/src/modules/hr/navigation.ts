@@ -291,6 +291,8 @@ export function canAccessHrPath(user: StoredUser | null, path: string): boolean 
     return canHrPermission('hr:time_off:approve', access);
   if (path === '/hr/employees/new') return canHrPermission('hr:employees:manage', access);
   if (path.startsWith('/hr/employees')) return canHrPermission('hr:employees:view', access);
+  if (/^\/hr\/staff\/[^/]+\/edit$/.test(path))
+    return canHrPermission('hr:employees:manage', access);
   if (path.startsWith('/hr/onboarding/templates'))
     return canHrPermission('hr:employees:manage', access);
   if (path === '/hr/time-off' || path === '/hr/time-off/new')

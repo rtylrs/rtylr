@@ -163,12 +163,25 @@ func (a *StaffAPI) UpdateStaff(ctx context.Context, req *hrstaffv1.UpdateStaffRe
 	if err != nil {
 		return nil, err
 	}
+	device := authPkg.DeviceCtx(ctx)
+	if !canManageStaff(ctx, a.permissions, businessID, device.User.UserID) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
 	body := req.GetBody()
 	if body == nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, "body is required")
 	}
 
-	updateErr := a.Service.UpdateStaff(ctx, businessID, domain.StaffUpdateInput{
+	existing, getErr := a.Service.GetStaffByID(ctx, businessID, req.GetId())
+	if getErr != nil {
+		if errors.Is(getErr, domain.ErrStaffNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Staff member not found")
+		}
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load staff member")
+	}
+
+	input := domain.StaffUpdateInput{
 		ID:                    req.GetId(),
 		DepartmentID:          body.GetDepartmentId(),
 		ManagerStaffID:        body.GetManagerStaffId(),
@@ -190,7 +203,25 @@ func (a *StaffAPI) UpdateStaff(ctx context.Context, req *hrstaffv1.UpdateStaffRe
 		Notes:                 body.GetNotes(),
 		PhotoURL:              body.GetPhotoUrl(),
 		Bio:                   body.GetBio(),
-	})
+	}
+
+	// Callers without sensitive-detail access (e.g. HR Manager, even when
+	// editing their own record) must not overwrite compensation, personal
+	// contact, or HR notes; preserve stored values from the existing row.
+	if !canViewSensitiveDetails(ctx, a.permissions, businessID, device.User.UserID) {
+		input.Salary = existing.Salary
+		input.HourlyRate = existing.HourlyRate
+		input.OvertimeRate = existing.OvertimeRate
+		input.Address = existing.Address
+		input.EmergencyContactName = existing.EmergencyContactName
+		input.EmergencyContactPhone = existing.EmergencyContactPhone
+		input.Notes = existing.Notes
+	}
+	if input.Apps == "" {
+		input.Apps = existing.Apps
+	}
+
+	updateErr := a.Service.UpdateStaff(ctx, businessID, input)
 	if updateErr != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update staff member")
 	}
