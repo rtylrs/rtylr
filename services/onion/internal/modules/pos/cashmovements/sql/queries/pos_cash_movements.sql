@@ -29,10 +29,10 @@ INSERT INTO pos_cash_movements (
     business_id, branch_id, terminal_id, session_id, employee_id,
     recorded_by_user_id, pos_user_id, client_entry_id, swap_key, type, amount, currency,
     exchange_rate, server_exchange_rate, rate_flag, base_amount, base_currency, payment_method,
-    from_place, from_place_id, to_place, to_place_id,
+    from_place, from_place_id, to_place, to_place_id, customer_id,
     reference_number, receipt_name, attachment_url, description, reason, review_status,
     approved_by, occurred_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AttachRegisterReceipt :execresult
 -- Fills an empty receipt photo slot on a Register entry recorded at this
