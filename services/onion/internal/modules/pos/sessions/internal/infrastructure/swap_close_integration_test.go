@@ -69,7 +69,7 @@ func TestClose_StoresThreeCurrenciesAndKeepsThemInTheBusiness(t *testing.T) {
 	f.swap(cashBusinessID, s, "swap-close-kwd", "USD", "10.000", "KWD", "3.075")
 	cash := expectedOf(t, repo, s)
 
-	counts, err := domain.BuildCloseCounts(cash, 7950, []domain.CurrencyCount{
+	counts, err := domain.BuildCloseCounts(cash, currency.Amount(79500), []domain.CurrencyCount{
 		{Currency: "LBP", Counted: mustAmount(t, "890000")},
 		{Currency: "KWD", Counted: mustAmount(t, "3.075")},
 	})
