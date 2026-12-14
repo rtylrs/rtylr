@@ -74,6 +74,15 @@ pub struct CashPayload {
     /// RFC 3339 time the cashier made the entry.
     #[serde(default)]
     pub occurred_at: Option<String>,
+    /// The entry's currency; none means the location's own.
+    #[serde(default)]
+    pub currency: Option<String>,
+    /// The rate the till used: how much of the currency one unit of the
+    /// base buys (1 USD = 89500 LBP). Kept with a queued entry, so one
+    /// replayed later still carries the rate the till had when the cash
+    /// moved.
+    #[serde(default)]
+    pub exchange_rate: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
