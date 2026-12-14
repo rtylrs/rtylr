@@ -134,7 +134,8 @@ export function useUpdateTask() {
   });
 }
 
-export function useDeleteTask() {
+/** `failedKey` names the error toast, so a subtask row can say "subtask". */
+export function useDeleteTask(failedKey = 'flowToasts.task.deleteFailed') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => {
@@ -143,7 +144,7 @@ export function useDeleteTask() {
     onSuccess: () => {
       invalidateTaskProgress(qc);
     },
-    onError: () => toast.error(t('flowToasts.task.deleteFailed')),
+    onError: () => toast.error(t(failedKey)),
   });
 }
 

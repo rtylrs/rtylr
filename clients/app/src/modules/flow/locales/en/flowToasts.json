@@ -41,7 +41,9 @@
   },
   "subtask": {
     "addFailed": "Failed to add subtask",
-    "updateFailed": "Failed to update subtask"
+    "updateFailed": "Failed to update subtask",
+    "deleteFailed": "Failed to delete subtask",
+    "deleted": "Subtask deleted"
   },
   "time": {
     "logged": "Time logged",
