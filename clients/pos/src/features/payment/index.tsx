@@ -23,7 +23,7 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { buildReceiptFromOrder } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
@@ -384,8 +384,7 @@ const Payment: React.FC = () => {
         discountAmount: discount,
         tipAmount: appliedTip,
         total: grandTotal,
-        // The printer writes the method as it is sent, in capitals.
-        paymentMethod: method === "on_account" ? "on account" : method,
+        paymentMethod: printedPaymentMethod(method),
         amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
         changeDue: isCash ? (cashTender.change ?? 0) : 0,
         orderNumber: shortOrderNumber(fullOrderNumber),
