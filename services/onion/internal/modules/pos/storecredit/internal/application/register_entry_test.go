@@ -3,7 +3,6 @@ package application_test
 import (
 	"context"
 	"errors"
-	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -82,8 +81,10 @@ func TestRegisterEntryHook_PaymentPaysInvoicesAndKeepsTheRestAsCredit(t *testing
 			t.Fatalf("payment: %v", err)
 		}
 	}
-	if len(finance.calls) != 2 || !reflect.DeepEqual(finance.calls[0], finance.calls[1]) {
-		t.Fatalf("a retry must send Finance the same payment: %+v", finance.calls)
+	// The leftover is on the ledger after the first run, so the retry stops
+	// there and never reaches Finance again.
+	if len(finance.calls) != 1 {
+		t.Fatalf("Finance got %d calls, want only the first: %+v", len(finance.calls), finance.calls)
 	}
 	sent := finance.calls[0]
 	if sent.CustomerID != customerA || sent.Amount != "30.25" || sent.Currency != "USD" || sent.Method != "omt" ||
@@ -147,5 +148,35 @@ func TestRegisterEntryHook_IgnoresOtherEntries(t *testing.T) {
 	}
 	if len(finance.calls) != 0 {
 		t.Fatalf("Finance got %d calls for entries that are not a customer's", len(finance.calls))
+	}
+}
+
+// A payment that found nothing to pay became credit. If an invoice appears
+// before the till retries, the retry must not also pay it: the money is
+// already on the ledger.
+func TestRegisterEntryHook_RetryAfterCreditIsKeptNeverPaysTwice(t *testing.T) {
+	svc, _ := setup(t)
+	finance := &fakeFinance{unapplied: "12.00"}
+	hook := application.NewRegisterEntryHook(svc, finance)
+	ctx := context.Background()
+	entry := customerEntry(businessA, customerA, 9007, poscontract.RegisterEntryCustomerPayment, "cash", "12.00")
+	if err := hook.RegisterEntryRecorded(ctx, entry); err != nil {
+		t.Fatalf("payment: %v", err)
+	}
+
+	// Finance kept no rows for a payment that paid nothing, so a new invoice
+	// would take part of the same reference on a second call.
+	finance.mu.Lock()
+	finance.first = nil
+	finance.unapplied = "2.00"
+	finance.mu.Unlock()
+	if err := hook.RegisterEntryRecorded(ctx, entry); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if len(finance.calls) != 1 {
+		t.Fatalf("Finance got %d calls, want only the first", len(finance.calls))
+	}
+	if got := balance(t, svc, businessA, customerA, "USD"); got != amount(t, "12") {
+		t.Fatalf("credit = %s, want 12", got)
 	}
 }
