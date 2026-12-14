@@ -40,7 +40,7 @@ import PriorityIcon from './PriorityIcon';
 import { cn, getInitials } from '../lib/utils';
 import { getCurrentUserId } from '../lib/currentUser';
 import { displayUserName } from '../lib/userDisplay';
-import { EFFORT_PRESETS, formatEffortMinutes } from '../lib/effortPresets';
+import EffortPicker from './EffortPicker';
 import { useCreateTask } from '../../features/tasks/useTasks';
 import { useLabels } from '../../features/tasks/useLabels';
 import { LabelChip } from './LabelChip';
@@ -399,38 +399,7 @@ export const QuickCreate: React.FC = () => {
             </FieldRow>
 
             <FieldRow label={t('flow.taskDetail.effort')} icon={Gauge}>
-              <div className="flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEffortMinutes(undefined)}
-                  className="text-flow-meta px-2 py-1 rounded-md"
-                  style={{
-                    background: effortMinutes == null ? 'var(--flow-hover)' : 'transparent',
-                    color: 'var(--flow-text-muted)',
-                    border: '1px solid var(--flow-border)',
-                  }}
-                >
-                  {t('flow.quickCreate.noEffort')}
-                </button>
-                {EFFORT_PRESETS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setEffortMinutes(m)}
-                    className="text-flow-meta px-2 py-1 rounded-md"
-                    style={{
-                      background: effortMinutes === m ? 'var(--accent-muted)' : 'transparent',
-                      color: 'var(--flow-text)',
-                      border:
-                        effortMinutes === m
-                          ? `1px solid ${withAlpha('var(--accent)', 33)}`
-                          : '1px solid var(--flow-border)',
-                    }}
-                  >
-                    {formatEffortMinutes(m)}
-                  </button>
-                ))}
-              </div>
+              <EffortPicker value={effortMinutes} onChange={setEffortMinutes} />
             </FieldRow>
 
             <FieldRow label={t('flowCommon.dueDate')} icon={Calendar}>

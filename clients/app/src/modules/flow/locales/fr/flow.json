@@ -1860,5 +1860,13 @@
       "improved": "Améliorations",
       "fixed": "Corrections"
     }
+  },
+  "effort": {
+    "presetTitle_one": "{{count}} minute",
+    "presetTitle_many": "{{count}} minutes",
+    "presetTitle_other": "{{count}} minutes",
+    "customLabel": "Charge personnalisée",
+    "customPlaceholder": "ex. 3h, 1.5d",
+    "invalid": "Indiquez des minutes, heures ou jours, comme 90m, 3h ou 1.5d (20d maximum)."
   }
 }

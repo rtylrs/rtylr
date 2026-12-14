@@ -2010,5 +2010,16 @@
       "improved": "تحسينات",
       "fixed": "إصلاحات"
     }
+  },
+  "effort": {
+    "presetTitle_zero": "{{count}} دقيقة",
+    "presetTitle_one": "دقيقة واحدة",
+    "presetTitle_two": "دقيقتان",
+    "presetTitle_few": "{{count}} دقائق",
+    "presetTitle_many": "{{count}} دقيقة",
+    "presetTitle_other": "{{count}} دقيقة",
+    "customLabel": "جهد مخصص",
+    "customPlaceholder": "مثلاً 3h أو 1.5d",
+    "invalid": "اكتب دقائق أو ساعات أو أيام، مثل 90m أو 3h أو 1.5d (حتى 20d)."
   }
 }

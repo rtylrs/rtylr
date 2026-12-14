@@ -1822,5 +1822,12 @@
       "improved": "Improved",
       "fixed": "Fixed"
     }
+  },
+  "effort": {
+    "presetTitle_one": "{{count}} minute",
+    "presetTitle_other": "{{count}} minutes",
+    "customLabel": "Custom effort",
+    "customPlaceholder": "e.g. 3h, 1.5d",
+    "invalid": "Use minutes, hours or days, like 90m, 3h or 1.5d (up to 20d)."
   }
 }
