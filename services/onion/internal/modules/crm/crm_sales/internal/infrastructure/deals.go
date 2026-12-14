@@ -224,7 +224,8 @@ func (r *Repository) MoveDeal(ctx context.Context, businessID, actorID, id int64
 			reason = nullString(lostReason)
 		}
 		changedAt := deal.StageChangedAt
-		if deal.StageID != stage.ID {
+		stageChanged := deal.StageID != stage.ID
+		if stageChanged {
 			changedAt = now
 		}
 		if err := q.MoveDeal(ctx, sqlc.MoveDealParams{
@@ -232,6 +233,36 @@ func (r *Repository) MoveDeal(ctx context.Context, businessID, actorID, id int64
 			ClosedAt: closedAt, LostReason: reason, StageChangedAt: changedAt, ID: id, BusinessID: businessID,
 		}); err != nil {
 			return err
+		}
+		if stageChanged {
+			fromStage := ""
+			if prev, prevErr := q.GetStage(ctx, sqlc.GetStageParams{ID: deal.StageID, BusinessID: businessID}); prevErr == nil {
+				fromStage = prev.Name
+			}
+			if _, err := q.CreateActivity(ctx, sqlc.CreateActivityParams{
+				OwnerID:    actorID,
+				BusinessID: businessID,
+				DealID:     someInt64(deal.ID),
+				CustomerID: nullInt64(deal.CustomerID),
+				Type:       string(domain.ActivityStageChange),
+				Outcome:    string(stage.Kind),
+				Notes:      nullString(encodeStageChangeNotes(fromStage, stage.Name, reason.String)),
+				CreatedBy:  actorID,
+				OccurredAt: now.UTC(),
+			}); err != nil {
+				return err
+			}
+			last := now.UTC()
+			if deal.LastActivityAt != nil && deal.LastActivityAt.After(last) {
+				last = *deal.LastActivityAt
+			}
+			if err := q.RecordDealWork(ctx, sqlc.RecordDealWorkParams{
+				LastActivityAt: someTime(last),
+				ID:             deal.ID,
+				BusinessID:     businessID,
+			}); err != nil {
+				return err
+			}
 		}
 		if contract == nil {
 			return nil
