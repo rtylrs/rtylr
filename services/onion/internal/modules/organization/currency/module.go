@@ -12,6 +12,7 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/api"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	moduleinfra "github.com/voxire/onion/internal/modules/organization/currency/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/currency"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
 	"github.com/voxire/onion/internal/platform/logger"
 	hubcurrencyv1 "github.com/voxire/voxie/gen/go/hub/currency/v1"
@@ -29,7 +30,7 @@ type Module struct {
 // the business record.
 func NewModule(db *sql.DB, base BaseCurrencyReader) *Module {
 	repo := moduleinfra.NewRepository(db)
-	service := application.NewService(repo, application.BaseCurrencyReader(base))
+	service := application.NewService(repo, application.BaseCurrencyReader(base)).WithSettings(repo)
 	return &Module{
 		service:   service,
 		refresher: application.NewRefresher(service, repo, moduleinfra.NewOpenERAPI()),
@@ -52,6 +53,13 @@ func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry
 	}); err != nil {
 		logger.Global().Error("Exchange rate refresh job was not registered", logger.Error(err))
 	}
+}
+
+// Quote answers what a Register entry needs about one currency of a business:
+// its decimals, whether the business accepts it, the rate in use and the rate
+// gap threshold. It implements currency.QuoteReader for the POS.
+func (m *Module) Quote(ctx context.Context, businessID int64, code string) (currency.Quote, error) {
+	return m.service.Quote(ctx, businessID, code)
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
