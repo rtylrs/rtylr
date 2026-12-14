@@ -75,6 +75,8 @@ describe('flow locale parity', () => {
       'commandBar.groupNavigation',
       // "Minutes" is the same word in French too, same reasoning as "Date" above.
       'time.add.minutes',
+      // The effort chips' "{{count}} minute(s)" tooltip, same word.
+      'effort.presetTitle',
       // Pure placeholder with no prose to translate, same as the duration
       // placeholders above.
       'time.add.noteCounter',
