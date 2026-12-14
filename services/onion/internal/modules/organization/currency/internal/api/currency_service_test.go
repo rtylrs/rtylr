@@ -58,16 +58,13 @@ func newAPI(store *recordingStore) *CurrencyAPI {
 	return NewCurrencyAPI(application.NewService(store, func(context.Context, int64) (string, error) { return "USD", nil }))
 }
 
-func member(hubPermissions ...string) context.Context {
+// member is a staff member who is neither owner nor admin. Dash permissions
+// sit apart from app access, as the resolver builds them.
+func member(dashPermissions ...string) context.Context {
 	user := &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
-		EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
-			AppID:       authorization.AppHub,
-			Licensed:    true,
-			HasAccess:   true,
-			Permissions: hubPermissions,
-		}, {
+		EffectiveAccess: &authorization.EffectiveAccess{DashPermissions: dashPermissions, Apps: []authorization.EffectiveAppAccess{{
 			AppID:       authorization.AppPOS,
 			Licensed:    true,
 			HasAccess:   true,
@@ -119,6 +116,26 @@ func TestTheSettingsPermissionChangesTheCallersOwnBusiness(t *testing.T) {
 		}
 	}
 	if len(store.writes) != 2 {
+		t.Fatalf("writes %v", store.writes)
+	}
+}
+
+// An owner's access lists no Hub app when the business subscribes to none,
+// as for most businesses; Dash permissions must still apply.
+func TestAnOwnerManagesCurrenciesWithoutAHubSubscription(t *testing.T) {
+	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
+	store := &recordingStore{}
+	api := newAPI(store)
+	owner := authPkg.WithAuthUser(context.Background(), &authPkg.AuthUser{
+		UserID:          7,
+		BusinessID:      9,
+		EffectiveAccess: &authorization.EffectiveAccess{IsOwner: true, SubscribedApps: []authorization.AppID{authorization.AppPOS}},
+	})
+
+	if _, err := api.AddCurrency(owner, &hubcurrencyv1.AddCurrencyRequest{Code: "LBP"}); err != nil {
+		t.Fatalf("owner add: %v", err)
+	}
+	if len(store.writes) != 1 {
 		t.Fatalf("writes %v", store.writes)
 	}
 }
