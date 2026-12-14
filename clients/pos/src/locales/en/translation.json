@@ -119,7 +119,8 @@
       "cash": "Cash",
       "qr": "QR Pay",
       "giftCard": "Gift Card",
-      "other": "Other"
+      "other": "Other",
+      "onAccount": "On account"
     },
     "summary": {
       "subtotal": "Subtotal",
@@ -243,6 +244,13 @@
       "copyLink": "Copy link",
       "attestedPaid": "Attested paid",
       "checkedElsewhere": "I checked this payment elsewhere"
+    },
+    "onAccount": {
+      "needsCustomer": "Add a customer to put this order on their account.",
+      "owes": "{{amount}} goes on {{name}}'s account. Nothing is paid now.",
+      "thisCustomer": "this customer",
+      "noDrawer": "No cash moves and the drawer stays closed.",
+      "confirm": "Put {{amount}} on account"
     }
   },
   "pos": {
@@ -448,7 +456,8 @@
       "cash": "Cash",
       "card": "Card",
       "giftCard": "Gift Card",
-      "other": "Other"
+      "other": "Other",
+      "onAccount": "On account"
     },
     "printButton": {
       "label": "Print Receipt"
