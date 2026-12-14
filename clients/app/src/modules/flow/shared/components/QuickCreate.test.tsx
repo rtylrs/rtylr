@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import { initTestI18n } from '../testing/i18n';
 import { useUserStore } from '../stores/userStore';
@@ -429,8 +429,15 @@ describe('Quick task creation in Portal', () => {
 });
 
 describe('Create more (T-387)', () => {
+  // The choice is kept per business, and tenant storage reads the business
+  // from the token cookie, so the tests need one.
+  const payload = btoa(JSON.stringify({ business_id: 7 })).replace(/=+$/, '');
   beforeEach(() => {
     window.sessionStorage.clear();
+    document.cookie = `token=h.${payload}.s; path=/`;
+  });
+  afterEach(() => {
+    document.cookie = 'token=; Max-Age=0; path=/';
   });
 
   const createMoreToggle = () => screen.getByRole('checkbox', { name: 'Create more' });
@@ -471,6 +478,7 @@ describe('Create more (T-387)', () => {
   it('remembers the choice for the rest of the visit', () => {
     const { unmount } = render(<QuickCreate />);
     fireEvent.click(createMoreToggle());
+    expect(window.sessionStorage.getItem('flow.quickCreate.createMore:7')).toBe('1');
     unmount();
     render(<QuickCreate />);
     expect(createMoreToggle()).toBeChecked();
