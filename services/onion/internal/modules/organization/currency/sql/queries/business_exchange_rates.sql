@@ -12,12 +12,10 @@ WHERE business_id = ? AND code = ?
 FOR UPDATE;
 
 -- name: SetManualExchangeRate :exec
-INSERT INTO business_exchange_rates (business_id, code, manual_rate, manual_rate_by, manual_rate_at)
-VALUES (?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE
-  manual_rate = VALUES(manual_rate),
-  manual_rate_by = VALUES(manual_rate_by),
-  manual_rate_at = VALUES(manual_rate_at);
+-- The row already exists: EnsureExchangeRate created it before the lock.
+UPDATE business_exchange_rates
+SET manual_rate = ?, manual_rate_by = ?, manual_rate_at = ?
+WHERE business_id = ? AND code = ?;
 
 -- name: ClearManualExchangeRate :execrows
 UPDATE business_exchange_rates
@@ -34,3 +32,17 @@ FROM business_exchange_rate_changes
 WHERE business_id = ? AND code = ? AND id < ?
 ORDER BY id DESC
 LIMIT ?;
+
+-- name: EnsureExchangeRate :exec
+-- Creates the business's row for a currency if it is missing, so the locking
+-- read that follows always locks a real row and never a gap.
+INSERT INTO business_exchange_rates (business_id, code)
+VALUES (?, ?)
+ON DUPLICATE KEY UPDATE id = id;
+
+-- name: ResetExchangeRate :exec
+-- Forgets both rates when a business stops accepting a currency, so adding it
+-- back starts with no rate rather than an old one.
+UPDATE business_exchange_rates
+SET auto_rate = NULL, auto_rate_at = NULL, manual_rate = NULL, manual_rate_by = NULL, manual_rate_at = NULL
+WHERE business_id = ? AND code = ?;
