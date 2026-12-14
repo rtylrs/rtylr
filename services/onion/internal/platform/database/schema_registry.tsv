@@ -209,3 +209,4 @@ internal/modules/erp/sql/migration_20261209_stock_take_nullable_counts.sql	inter
 internal/modules/organization/sql/migration_20261209_user_sessions_active_business.sql	internal/modules/organization/sql/migration_20261209_user_sessions_active_business.sql
 erp/zz_assign_unassigned_stock_to_only_warehouse.sql	internal/modules/erp/sql/schema/erp/zz_assign_unassigned_stock_to_only_warehouse.sql
 erp/zz_erp_products_supply.sql	internal/modules/erp/sql/schema/erp/zz_erp_products_supply.sql
+erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql

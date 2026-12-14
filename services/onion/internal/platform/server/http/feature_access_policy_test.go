@@ -188,6 +188,8 @@ func TestERPFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 		{name: "supplier delete", method: http.MethodDelete, path: "/erp/supplier/v1/suppliers/7", permission: "erp:suppliers:edit"},
 		{name: "variant view", method: http.MethodGet, path: "/erp/variant/v1/variants", permission: "erp:products:view"},
 		{name: "variant create", method: http.MethodPost, path: "/erp/variant/v1/variants", permission: "erp:products:create"},
+		{name: "recipe view", method: http.MethodGet, path: "/erp/recipe/v1/recipes/12", permission: "erp:products:view"},
+		{name: "recipe save", method: http.MethodPut, path: "/erp/recipe/v1/recipes/12", permission: "erp:products:edit"},
 		{name: "category view", method: http.MethodGet, path: "/erp/category/v1/categories", permission: "erp:products:view"},
 		{name: "category create", method: http.MethodPost, path: "/erp/category/v1/categories", permission: "erp:products:create"},
 		{name: "category edit", method: http.MethodPut, path: "/erp/category/v1/categories/7", permission: "erp:products:edit"},
