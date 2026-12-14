@@ -306,7 +306,7 @@ func (r *Repository) publishOrderRefunded(ctx context.Context, tx *sql.Tx, busin
 func (r *Repository) publishOrderInventoryEvent(ctx context.Context, tx *sql.Tx, businessID, orderID int64, eventType string) error {
 	qtx := r.queries.WithTx(tx)
 
-	locationID, err := qtx.GetOrderLocationID(ctx, sqlc.GetOrderLocationIDParams{
+	locationID, err := qtx.GetOrderInventoryLocationID(ctx, sqlc.GetOrderInventoryLocationIDParams{
 		BusinessID: businessID,
 		ID:         orderID,
 	})

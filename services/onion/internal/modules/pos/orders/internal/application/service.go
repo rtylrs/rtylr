@@ -123,7 +123,17 @@ func (s *Service) syncOrderStock(ctx context.Context, businessID, orderID int64,
 		branchID = order.BranchID
 	}
 	if branchID == 0 && order.SessionID > 0 {
-		if session, sessErr := s.repo.GetSessionByID(ctx, businessID, order.SessionID); sessErr == nil && session != nil {
+		session, sessErr := s.repo.GetSessionByID(ctx, businessID, order.SessionID)
+		if sessErr != nil {
+			logger.Ctx(ctx).Error("POS stock sync failed to resolve session location; worker outbox will retry",
+				logger.Any("business_id", businessID),
+				logger.Any("order_id", orderID),
+				logger.Any("session_id", order.SessionID),
+				logger.String("event_type", eventType),
+				logger.Error(sessErr))
+			return
+		}
+		if session != nil {
 			branchID = session.LocationID
 		}
 	}

@@ -193,8 +193,8 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, espressoID); got != 41 {
 		t.Fatalf("Hamra Cafe Espresso stock immediately after sale = %v, want 41", got)
 	}
-	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, nullTrackID); got != 4 {
-		t.Fatalf("Hamra Cafe NULL-track product stock after sale = %v, want 4", got)
+	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, nullTrackID); got != 5 {
+		t.Fatalf("Hamra Cafe NULL-track product stock after sale = %v, want 5 (untracked, no scan error)", got)
 	}
 	if got := warehouseOnHand(testutil.BusinessID, marMikhaelStockLocID, espressoID); got != 30 {
 		t.Fatalf("Mar Mikhael Cafe Espresso stock after Hamra sale = %v, want 30", got)
@@ -267,14 +267,28 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 		t.Fatalf("Central Roastery stock after explicit-link Pop-up sale = %v, want 7", got)
 	}
 
-	// 4. Full refund of Hamra Cafe order restores Espresso stock to 42 immediately and is idempotent on replay.
+	// 4. Full refund of Hamra Cafe order restores Espresso stock to 42 immediately and is idempotent on replay,
+	// even if an order item was marked cancelled after payment and even if the branch's warehouse_id changes before refund.
+	if _, err := db.ExecContext(ctx, `UPDATE pos_order_items SET status = 'cancelled' WHERE order_id = ? AND menu_item_id = ?`, hamraOrderID, espressoID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE pos_locations SET warehouse_id = ? WHERE id = ?`, explicitWhID, hamraLocID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.ProcessRefund(ctx, testutil.BusinessID, 4101, domain.RefundInput{
 		OrderID: hamraOrderID, Amount: 9.00, Reason: "customer changed mind",
 	}); err != nil {
 		t.Fatalf("ProcessRefund Hamra: %v", err)
 	}
+	// Restore hamraLocID.warehouse_id back to NULL for subsequent assertions.
+	if _, err := db.ExecContext(ctx, `UPDATE pos_locations SET warehouse_id = NULL WHERE id = ?`, hamraLocID); err != nil {
+		t.Fatal(err)
+	}
 	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, espressoID); got != 42 {
-		t.Fatalf("Hamra Cafe Espresso stock immediately after refund = %v, want 42", got)
+		t.Fatalf("Hamra Cafe Espresso stock immediately after refund = %v, want 42 (reversed original sale warehouse)", got)
+	}
+	if got := warehouseOnHand(testutil.BusinessID, explicitStockLocID, espressoID); got != 7 {
+		t.Fatalf("Central Roastery stock must be untouched by Hamra refund = %v, want 7", got)
 	}
 	if _, err := dispatcher.DispatchBatch(ctx); err != nil {
 		t.Fatalf("DispatchBatch after Hamra refund: %v", err)
@@ -336,6 +350,36 @@ func TestPOSSaleAndRefundRouteToMatchingCafeWarehouses(t *testing.T) {
 	}
 	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, negProductID); got != -2 {
 		t.Fatalf("negative stock after +3 refund = %v, want -2", got)
+	}
+
+	// 6b. Order created with location_id = 0 falls back via session_id -> pos_sessions.location_id (Hamra Cafe).
+	sessFallbackOrderID, err := repo.CreateOrder(ctx, testutil.BusinessID, 4101, fmt.Sprintf("SESS-%d", suffix), domain.OrderInput{
+		SessionID: testSessionID, LocationID: 0, Type: domain.OrderTypeTakeaway,
+		Items: []domain.OrderItemInput{{MenuItemID: espressoID, Name: "Espresso", Quantity: 1, UnitPrice: 4.00}},
+	})
+	if err != nil {
+		t.Fatalf("CreateOrder session fallback: %v", err)
+	}
+	cleanupOrder(testutil.BusinessID, sessFallbackOrderID)
+	if err := repo.ProcessPayment(ctx, testutil.BusinessID, sessFallbackOrderID, domain.PaymentInput{
+		AmountPaid: 4.00, PaymentMethod: domain.PaymentMethodCash,
+	}); err != nil {
+		t.Fatalf("ProcessPayment session fallback: %v", err)
+	}
+	if _, err := dispatcher.DispatchBatch(ctx); err != nil {
+		t.Fatalf("DispatchBatch session fallback: %v", err)
+	}
+	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, espressoID); got != 41 {
+		t.Fatalf("Hamra Cafe stock after session-fallback sale = %v, want 41", got)
+	}
+	// Restore Hamra back to 42 via refund so final checks below stay clear.
+	if _, err := svc.ProcessRefund(ctx, testutil.BusinessID, 4101, domain.RefundInput{
+		OrderID: sessFallbackOrderID, Amount: 4.00, Reason: "cleanup",
+	}); err != nil {
+		t.Fatalf("ProcessRefund session fallback: %v", err)
+	}
+	if got := warehouseOnHand(testutil.BusinessID, hamraStockLocID, espressoID); got != 42 {
+		t.Fatalf("Hamra Cafe stock after session-fallback refund = %v, want 42", got)
 	}
 
 	// 7. Two-business isolation: another business's POS location named "Hamra Cafe" or pointing to
