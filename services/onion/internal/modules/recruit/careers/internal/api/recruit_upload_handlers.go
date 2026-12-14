@@ -274,8 +274,15 @@ func matchesResumeSignature(contentType string, head []byte) bool {
 // demand keeps each view time-boxed.
 // ─────────────────────────────────────────────
 
+// FileLinks signs legacy CDN resume links scoped to the owning business.
+type FileLinks interface {
+	IsCDNFileURL(rawURL string) bool
+	SignForBusiness(ctx context.Context, businessID int64, rawURL string) (string, error)
+}
+
 type ResumeDownloadURLHandler struct {
 	CareersService *application.Service
+	FileLinks      FileLinks
 }
 
 type ResumeDownloadURLRequest struct {
@@ -319,9 +326,23 @@ func (h *ResumeDownloadURLHandler) Serve(ctx context.Context, req *ResumeDownloa
 	}
 
 	// Legacy rows may still carry a full URL rather than an R2 key.
-	// If it looks like an absolute URL, return it as-is so HR can
-	// still click through — presigning only applies to internal keys.
+	// If it points to our CDN, sign it scoped to this business so private
+	// files open cleanly and another business's file is refused; external
+	// URLs pass through as-is.
 	if strings.HasPrefix(resumeKey, "http://") || strings.HasPrefix(resumeKey, "https://") {
+		if h.FileLinks != nil && h.FileLinks.IsCDNFileURL(resumeKey) {
+			signed, signErr := h.FileLinks.SignForBusiness(ctx, businessID, resumeKey)
+			if signErr != nil {
+				return ResumeDownloadURLResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to generate resume URL")
+			}
+			if signed == "" {
+				return ResumeDownloadURLResponse{}, onekiterrors.New(http.StatusNotFound, "Submission not found or has no resume")
+			}
+			return ResumeDownloadURLResponse{
+				URL:       signed,
+				ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+			}, nil
+		}
 		return ResumeDownloadURLResponse{
 			URL:       resumeKey,
 			ExpiresAt: time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339),

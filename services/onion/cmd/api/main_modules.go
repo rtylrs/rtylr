@@ -255,7 +255,10 @@ func initializeModules(ctx context.Context) *apiModules {
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
-	expensesModule := expenses.NewModule(ctx, dbclient.Pool())
+	fileLinks := cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL).
+		WithSigningSecret(platformConfig.GlobalConfig.CDNAPIKey)
+	workspacesModule.WithFileLinks(fileLinks)
+	expensesModule := expenses.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks)
 	webhooksModule := webhooks.NewModule(ctx, dbclient.Pool())
 	validateMenuLocation := newMenuLocationValidator(dbclient.Pool())
 	validateMenuTable := newMenuTableValidator(dbclient.Pool())
@@ -475,7 +478,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	posAuditModule := audit.NewModule(ctx, dbclient.Pool())
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
 		WithOperator(registerGate).
-		WithReceiptLinks(cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL)).
+		WithReceiptLinks(fileLinks).
 		WithHistory(posAuditModule.History())
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
@@ -611,7 +614,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Business:              businessModule,
 		Currencies:            orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency),
 		Campaigns:             campaignsModule,
-		Careers:               careers.NewModule(ctx, dbclient.Pool()),
+		Careers:               careers.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks),
 		Categories:            categoriesModule,
 		Console:               consoleModule,
 		Config:                configModule,
@@ -620,7 +623,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Customers:             customersModule,
 		FeatureSupport:        featureSupportModule,
 		Departments:           departments.NewModule(ctx, dbclient.Pool(), hrCoreModule),
-		Documents:             documents.NewModule(ctx, dbclient.Pool()),
+		Documents:             documents.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks),
 		CacheOps:              cacheops.NewModule(),
 		AIQuota:               aiQuotaModule,
 		Echo:                  echo.NewModule(ctx, memoryModule, aiQuotaModule, aiQueryModule, memoryModule, insightsModule, financeReportsModule, flowInsightsModule, bookingDashboardModule, posDaySummaryModule, kpisModule, workspacesModule, customersModule, campaignsModule, segmentsModule, loyaltyModule, reviewsModule, inventoryModule, productsModule, categoriesModule, brandsModule, suppliersModule, warehousesModule, purchaseOrdersModule, stockTransfersModule, expensesModule, posOrdersModule, posLocationsModule, posTerminalsModule, posUsersModule, posFloorsModule, posTablesModule, posModifiersModule, posSessionsModule, posCashMovementsModule, hubMenuModule, hrCoreModule, hrAttendanceModule, hrLeaveModule, hrOvertimeModule, hrPayrollModule, hrTimeModule, billsModule, quotesModule, bookingAppointmentsModule, bookingCalendarModule, bookingRemindersModule, bookingResourcesModule, bookingServicesModule, bookingWaitlistModule, bankAccountsModule, financeBankFeedsModule, financeReconciliationModule, journalModule, taxModule, invoicesModule, storeOrdersModule, storeProductsModule, storeCategoriesModule, supportTicketsModule, supportInboxModule, supportCustomersModule, supportCannedModule, supportKnowledgeModule, s1FormsExecutor, portalModule),
