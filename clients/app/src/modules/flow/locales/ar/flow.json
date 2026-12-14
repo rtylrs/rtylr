@@ -1110,7 +1110,8 @@
     "descriptionPlaceholder": "ما الذي يجب إنجازه؟",
     "creating": "جارٍ الإنشاء…",
     "createTask": "إنشاء مهمة",
-    "noLabel": "بدون تصنيف"
+    "noLabel": "بدون تصنيف",
+    "createMore": "إنشاء المزيد"
   },
   "projectList": {
     "pageTitle": "القائمة · rtylr",
