@@ -11,10 +11,12 @@ CREATE TABLE IF NOT EXISTS `pos_locations` (
   `receipt_header` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `receipt_footer` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `business_id` bigint NOT NULL DEFAULT '0',
+  `warehouse_id` bigint DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_pos_locations_owner` (`owner_id`),
-  KEY `idx_pos_locations_business_active_name` (`business_id`,`is_active`,`name`)
+  KEY `idx_pos_locations_business_active_name` (`business_id`,`is_active`,`name`),
+  KEY `idx_pos_locations_business_warehouse` (`business_id`,`warehouse_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_tables` (
