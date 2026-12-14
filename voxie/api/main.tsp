@@ -53,6 +53,8 @@ import "./erp/product/v1/models.tsp";
 import "./erp/product/v1/service.tsp";
 import "./erp/purchase_order/v1/models.tsp";
 import "./erp/purchase_order/v1/service.tsp";
+import "./erp/recipe/v1/models.tsp";
+import "./erp/recipe/v1/service.tsp";
 import "./erp/settings/v1/models.tsp";
 import "./erp/settings/v1/service.tsp";
 import "./erp/stock_take/v1/models.tsp";
