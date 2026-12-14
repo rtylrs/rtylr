@@ -164,6 +164,6 @@ export const hrApi = {
   // Payroll
 
   // Reports
-  generateReport: (request: unknown) =>
-    hrTransport.post<unknown>('/hr/reports/generate', { request }),
+  generateReport: (request: Record<string, unknown>) =>
+    hrTransport.post<unknown>('/hr/reports/generate', request),
 };

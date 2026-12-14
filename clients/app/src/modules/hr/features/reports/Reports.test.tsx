@@ -23,6 +23,14 @@ vi.mock('./useReports', () => ({
   useGenerateReport: mocks.useGenerateReport,
 }));
 
+vi.mock('../staff/useStaff', () => ({
+  useDepartmentOptions: () => ({ data: [{ id: 5, name: 'Cafe Ops' }] }),
+}));
+
+vi.mock('../../shared/hooks/queries/useAttendance', () => ({
+  useAttendanceLocations: () => ({ data: [{ id: 2, name: 'Hamra' }] }),
+}));
+
 // The label under test is the date range Reports hands to the table; the
 // table's own rendering is covered by ReportTable.test.tsx.
 vi.mock('./ReportTable', () => ({
@@ -94,7 +102,7 @@ describe('Reports generated range', () => {
     fireEvent.click(screen.getByRole('button', { name: 'hrReports.generate' }));
     expect(screen.getByTestId('report-table')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'hrReports.reportTypes.leave_balance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'hrReports.reportTypes.leave_summary' }));
 
     expect(screen.queryByTestId('report-table')).not.toBeInTheDocument();
   });
