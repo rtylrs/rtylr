@@ -149,6 +149,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/terminals"
 	"github.com/voxire/onion/internal/modules/pos/users"
 	"github.com/voxire/onion/internal/modules/recruit/careers"
+	careersadapters "github.com/voxire/onion/internal/modules/recruit/careers/adapters"
 	"github.com/voxire/onion/internal/modules/recruit/voxhire"
 	store_checkout "github.com/voxire/onion/internal/modules/store/checkout"
 	store_payments "github.com/voxire/onion/internal/modules/store/payments"
@@ -614,7 +615,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Business:              businessModule,
 		Currencies:            orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency),
 		Campaigns:             campaignsModule,
-		Careers:               careers.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks),
+		Careers:               careers.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks).WithApplicationNotifier(careersadapters.NewApplicationNotifier(notificationsModule)),
 		Categories:            categoriesModule,
 		Console:               consoleModule,
 		Config:                configModule,

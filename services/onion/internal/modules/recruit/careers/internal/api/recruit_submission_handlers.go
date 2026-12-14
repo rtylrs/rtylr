@@ -156,6 +156,9 @@ func (h *UpdateSubmissionStatusHandler) Serve(ctx context.Context, req *UpdateSu
 		}
 		return UpdateSubmissionStatusResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to update submission status")
 	}
+	if req.Status != "new" {
+		h.CareersService.ResolveApplicationNotice(ctx, businessID, req.ID)
+	}
 	return UpdateSubmissionStatusResponse{Message: "Submission updated"}, nil
 }
 
