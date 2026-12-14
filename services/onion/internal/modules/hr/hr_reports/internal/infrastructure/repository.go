@@ -128,9 +128,11 @@ func wrapReportErr(err error) error {
 // cross-schema aggregation read from hr_core — headcount by department and location.
 func (r *Repository) GenerateHeadcountReport(ctx context.Context, businessID int64, params domain.ReportParams) ([]map[string]interface{}, error) {
 	loc, dept, emp := reportFilters(params)
+	// DateTo is parsed as YYYY-MM-DD (00:00:00 UTC); advance by one day with
+	// strict `<` so employees created during the DateTo day are included.
 	rows, err := r.queries.HeadcountReport(ctx, sqlc.HeadcountReportParams{
 		BusinessID:   businessID,
-		CreatedAt:    params.DateTo,
+		CreatedAt:    params.DateTo.AddDate(0, 0, 1),
 		LocationID:   loc,
 		DepartmentID: dept,
 		EmployeeID:   emp,

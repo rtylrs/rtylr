@@ -10,7 +10,7 @@ LEFT JOIN hr_departments d ON d.id = e.department_id AND d.business_id = e.busin
 LEFT JOIN hr_locations l ON l.id = e.location_id AND l.business_id = e.business_id
 WHERE e.business_id = ?
   AND e.status = 'active'
-  AND e.created_at <= ?
+  AND e.created_at < ?
   AND (sqlc.narg('location_id') IS NULL OR e.location_id = sqlc.narg('location_id'))
   AND (sqlc.narg('department_id') IS NULL OR e.department_id = sqlc.narg('department_id'))
   AND (sqlc.narg('employee_id') IS NULL OR e.id = sqlc.narg('employee_id'))

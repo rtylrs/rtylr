@@ -3,7 +3,8 @@ package domain
 import "time"
 
 const (
-	ReportTypeHecount           = "headcount"
+	ReportTypeHeadcount         = "headcount"
+	ReportTypeHecount           = ReportTypeHeadcount
 	ReportTypeAttendanceSummary = "attendance_summary"
 	ReportTypeLeaveSummary      = "leave_summary"
 	ReportTypePayrollSummary    = "payroll_summary"
@@ -12,7 +13,7 @@ const (
 )
 
 var SupportedReportTypes = map[string]bool{
-	ReportTypeHecount:           true,
+	ReportTypeHeadcount:         true,
 	ReportTypeAttendanceSummary: true,
 	ReportTypeLeaveSummary:      true,
 	ReportTypePayrollSummary:    true,
