@@ -108,17 +108,82 @@ func (r *Repository) AdjustStock(ctx context.Context, input domain.AdjustStockIn
 	})
 }
 
-func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInput) (int64, error) {
-	return r.applySingleMovement(ctx, movementInput{
-		BusinessID:  input.BusinessID,
-		BranchID:    input.BranchID,
-		ProductID:   input.ProductID,
-		EntryType:   stock.EntryWaste,
-		DisplayType: "waste",
-		Change:      -input.Quantity,
-		Note:        stringPtrValue(input.Note),
-		EmployeeID:  input.EmployeeID,
+// RecordWaste takes wasted stock out. A product with a recipe takes out its
+// ingredients that track inventory instead of itself, all in one transaction,
+// and returns the last ingredient row's ledger id (0 when none of them track
+// inventory).
+func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInput) (id int64, err error) {
+	branch, err := r.readBranchInfo(ctx, input.BusinessID, input.BranchID)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to begin POS waste", logger.Error(err))
+		return 0, err
+	}
+	defer rollbackOnError(tx, &err)
+
+	if err = r.ensureInventoryProduct(ctx, tx, input.BusinessID, input.ProductID); err != nil {
+		return 0, err
+	}
+	wasted, err := recipeItems(ctx, tx, domain.RecordedOrderInventory{
+		BusinessID: input.BusinessID,
+		Items:      []domain.OrderInventoryItem{{ProductID: input.ProductID, Quantity: input.Quantity}},
 	})
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to expand recipe for POS waste", logger.Any("product_id", input.ProductID), logger.Error(err))
+		return 0, err
+	}
+	for _, item := range wasted {
+		if item.ProductID != input.ProductID {
+			tracked, trackErr := r.tracksInventory(ctx, tx, input.BusinessID, item.ProductID)
+			if trackErr != nil {
+				err = trackErr
+				return 0, err
+			}
+			if !tracked {
+				continue
+			}
+		}
+		id, err = r.applyMovementTx(ctx, tx, movementInput{
+			BusinessID:  input.BusinessID,
+			BranchID:    input.BranchID,
+			ProductID:   item.ProductID,
+			EntryType:   stock.EntryWaste,
+			DisplayType: "waste",
+			Change:      -item.Quantity,
+			Note:        stringPtrValue(input.Note),
+			EmployeeID:  input.EmployeeID,
+		}, branch)
+		if err != nil {
+			return 0, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		logger.Ctx(ctx).Error("Failed to commit POS waste", logger.Error(err))
+		return 0, err
+	}
+	return id, nil
+}
+
+// tracksInventory reads an ingredient's tracking flag, locking the product row
+// as the order path does.
+func (r *Repository) tracksInventory(ctx context.Context, tx *sql.Tx, businessID, productID int64) (bool, error) {
+	var tracks sql.NullBool
+	err := tx.QueryRowContext(ctx, `
+		SELECT track_inventory
+		FROM erp_products
+		WHERE business_id = ? AND id = ?
+		FOR UPDATE`, businessID, productID).Scan(&tracks)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read ingredient tracking for POS waste", logger.Any("product_id", productID), logger.Error(err))
+		return false, err
+	}
+	return tracks.Valid && tracks.Bool, nil
 }
 
 func (r *Repository) TransferStock(ctx context.Context, input domain.TransferStockInput) (int64, error) {
