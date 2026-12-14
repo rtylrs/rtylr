@@ -6,10 +6,12 @@ import (
 	"strconv"
 	"time"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/settings"
 	cacheInvalidate "github.com/voxire/onion/internal/platform/cache/invalidate"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/pagination"
 	"github.com/voxire/onion/internal/platform/wsbus"
@@ -37,6 +39,11 @@ type PaddlePaymentResult struct {
 
 // PublicOrderHook is invoked after a public menu order lands in POS (stamps, webhooks, CRM).
 type PublicOrderHook func(ctx context.Context, businessID, locationID, tableID, orderID int64, orderNumber, fulfillmentMode, customerName, customerPhone, customerEmail string, crmOptIn bool, total float64)
+
+// StockEventHook runs after a paid or refunded order commits so inventory is
+// updated immediately; failures are logged and retried asynchronously via the
+// pos_outbox eventbus worker.
+type StockEventHook func(ctx context.Context, event eventbus.Event) error
 
 // OrderObserver hears about every change that can move an order's status, after
 // it is stored. It must not fail the change, so it returns nothing.
@@ -68,6 +75,7 @@ type Service struct {
 	productStockReader          ProductStockReader
 	orderObserver               OrderObserver
 	publicOrderPager            PublicOrderPager
+	stockEventHook              StockEventHook
 }
 
 func NewService(repo repository, settings settingsReader) *Service {
@@ -87,6 +95,78 @@ func (s *Service) WithOrderObserver(fn OrderObserver) *Service {
 func (s *Service) WithPublicOrderPager(fn PublicOrderPager) *Service {
 	s.publicOrderPager = fn
 	return s
+}
+
+func (s *Service) WithStockEventHook(fn StockEventHook) *Service {
+	s.stockEventHook = fn
+	return s
+}
+
+func (s *Service) syncOrderStock(ctx context.Context, businessID, orderID int64, eventType string) {
+	if s.stockEventHook == nil || businessID <= 0 || orderID <= 0 {
+		return
+	}
+	order, err := s.repo.GetOrder(ctx, businessID, orderID)
+	if err != nil {
+		logger.Ctx(ctx).Error("POS stock sync failed to load order; worker outbox will retry",
+			logger.Any("business_id", businessID),
+			logger.Any("order_id", orderID),
+			logger.String("event_type", eventType),
+			logger.Error(err))
+		return
+	}
+	if eventType == poscontract.OrderRefundedType && order.PaymentStatus != domain.PaymentStatusRefunded {
+		return
+	}
+	branchID := order.LocationID
+	if branchID == 0 {
+		branchID = order.BranchID
+	}
+	if branchID == 0 && order.SessionID > 0 {
+		session, sessErr := s.repo.GetSessionByID(ctx, businessID, order.SessionID)
+		if sessErr != nil {
+			logger.Ctx(ctx).Error("POS stock sync failed to resolve session location; worker outbox will retry",
+				logger.Any("business_id", businessID),
+				logger.Any("order_id", orderID),
+				logger.Any("session_id", order.SessionID),
+				logger.String("event_type", eventType),
+				logger.Error(sessErr))
+			return
+		}
+		if session != nil {
+			branchID = session.LocationID
+		}
+	}
+	payload := poscontract.PaidOrder{
+		BranchID: branchID,
+		Items:    make([]poscontract.OrderItem, 0, len(order.Items)),
+	}
+	for _, item := range order.Items {
+		if item.MenuItemID <= 0 || item.Status == domain.ItemStatusCancelled || item.Quantity <= 0 {
+			continue
+		}
+		payload.Items = append(payload.Items, poscontract.OrderItem{
+			ProductID: item.MenuItemID,
+			Quantity:  item.Quantity,
+		})
+	}
+	if len(payload.Items) == 0 {
+		return
+	}
+	if err := s.stockEventHook(ctx, eventbus.Event{
+		BusinessID:  businessID,
+		Type:        eventType,
+		SubjectType: "pos_order",
+		SubjectID:   orderID,
+		Payload:     payload,
+	}); err != nil {
+		logger.Ctx(ctx).Error("POS stock sync failed after commit; worker outbox will retry",
+			logger.Any("business_id", businessID),
+			logger.Any("order_id", orderID),
+			logger.Any("branch_id", branchID),
+			logger.String("event_type", eventType),
+			logger.Error(err))
+	}
 }
 
 // observe tells the observer an order may have moved.

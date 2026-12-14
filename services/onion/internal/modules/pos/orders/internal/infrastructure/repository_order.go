@@ -296,9 +296,17 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 }
 
 func (r *Repository) publishOrderPaid(ctx context.Context, tx *sql.Tx, businessID, orderID int64) error {
+	return r.publishOrderInventoryEvent(ctx, tx, businessID, orderID, poscontract.OrderPaidType)
+}
+
+func (r *Repository) publishOrderRefunded(ctx context.Context, tx *sql.Tx, businessID, orderID int64) error {
+	return r.publishOrderInventoryEvent(ctx, tx, businessID, orderID, poscontract.OrderRefundedType)
+}
+
+func (r *Repository) publishOrderInventoryEvent(ctx context.Context, tx *sql.Tx, businessID, orderID int64, eventType string) error {
 	qtx := r.queries.WithTx(tx)
 
-	locationID, err := qtx.GetOrderLocationID(ctx, sqlc.GetOrderLocationIDParams{
+	locationID, err := qtx.GetOrderInventoryLocationID(ctx, sqlc.GetOrderInventoryLocationIDParams{
 		BusinessID: businessID,
 		ID:         orderID,
 	})
@@ -326,7 +334,7 @@ func (r *Repository) publishOrderPaid(ctx context.Context, tx *sql.Tx, businessI
 		payload.Items = append(payload.Items, poscontract.OrderItem{ProductID: row.MenuItemID.Int64, Quantity: q})
 	}
 	return outbox.Publish(ctx, tx, eventbus.Event{
-		BusinessID: businessID, Type: poscontract.OrderPaidType,
+		BusinessID: businessID, Type: eventType,
 		SubjectType: "pos_order", SubjectID: orderID, Payload: payload,
 	})
 }

@@ -43,6 +43,12 @@ func (m *Module) StockBranchExists(ctx context.Context, businessID, branchID int
 	return m.repository.StockBranchExists(ctx, businessID, branchID)
 }
 
+// StockBranchInfo reports whether branchID belongs to businessID along with its
+// name and optional explicit ERP warehouse ID for stock routing.
+func (m *Module) StockBranchInfo(ctx context.Context, businessID, branchID int64) (bool, string, int64, error) {
+	return m.repository.StockBranchInfo(ctx, businessID, branchID)
+}
+
 func (m *Module) WithLocationLimitReader(reader func(context.Context, int64) (int64, bool, error)) *Module {
 	m.repository.WithLocationLimitReader(reader)
 	return m

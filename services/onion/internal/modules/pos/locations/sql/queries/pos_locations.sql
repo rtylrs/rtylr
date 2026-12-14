@@ -21,3 +21,9 @@ WHERE id = ? AND business_id = ?;
 
 -- name: StockBranchExists :one
 SELECT COUNT(*) > 0 FROM pos_locations WHERE business_id = ? AND id = ?;
+
+-- name: GetStockBranchInfo :one
+SELECT name, COALESCE(warehouse_id, 0) AS warehouse_id
+FROM pos_locations
+WHERE business_id = ? AND id = ?
+LIMIT 1;

@@ -1,6 +1,9 @@
 package pos
 
-const OrderPaidType = "pos_order_paid"
+const (
+	OrderPaidType     = "pos_order_paid"
+	OrderRefundedType = "pos_order_refunded"
+)
 
 type PaidOrder struct {
 	BranchID int64       `json:"branch_id"`

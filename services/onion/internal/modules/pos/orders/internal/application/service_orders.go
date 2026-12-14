@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
@@ -205,6 +206,7 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 	invalidateOrderScope(ctx, ownerID)
 
 	refreshSessionTotalsAfterPayment(ctx, s.repo, ownerID, input.OrderID)
+	s.syncOrderStock(ctx, ownerID, input.OrderID, poscontract.OrderPaidType)
 	s.observe(ctx, ownerID, input.OrderID)
 	return nil
 }
@@ -264,6 +266,7 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		}
 	}
 
+	s.syncOrderStock(ctx, ownerID, input.OrderID, poscontract.OrderRefundedType)
 	s.observe(ctx, ownerID, input.OrderID)
 	return refundID, nil
 }
