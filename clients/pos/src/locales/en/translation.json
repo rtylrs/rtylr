@@ -1180,6 +1180,12 @@
       "reason": "Reason",
       "review_status": "Review"
     },
+    "reasonInline": "Reason: {{reason}}",
+    "badges": {
+      "rate": "Rate flagged",
+      "receipt": "Receipt photo",
+      "foreign": "In {{currency}}"
+    },
     "values": {
       "type": {
         "drop": "Cash drop",
