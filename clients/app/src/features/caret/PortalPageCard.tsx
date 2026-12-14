@@ -7,6 +7,7 @@ import { useUserStore } from '../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
 import { describePlace, isPortalRoute, type PortalApp } from './portalPlaces';
 import './page-card.css';
+import { useNavFlags } from '../../shell/navigation';
 
 export interface RailPreviewItem {
   id: string;
@@ -52,7 +53,8 @@ export default function PortalPageCard({ spec, rail, onOpen }: PortalPageCardPro
   const { t } = useTranslation();
   const router = useRouter();
   const user = useUserStore((state) => state.user);
-  const place = describePlace(spec.path, t);
+  const navFlags = useNavFlags();
+  const place = describePlace(spec.path, t, navFlags);
   const title = place.title ?? spec.title ?? spec.path;
   const exists = isPortalRoute(router, spec.path);
   const allowed = exists && canAccessPortalPath(user, spec.path.split(/[?#]/)[0]);

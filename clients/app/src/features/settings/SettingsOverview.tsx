@@ -5,15 +5,17 @@ import { HelmetContainer } from '@voxire/components';
 import { useUserStore } from '../../shared/stores/userStore';
 import { useAddons, isAddonEnabled } from '../../shared/hooks/queries/useAddons';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
-import { addonSettingsItems, settingsNavItems } from '../../shell/navigation';
+import { addonSettingsItems, settingsNavItems, useFlagShownItems } from '../../shell/navigation';
 
 export default function SettingsOverview() {
   const { t } = useTranslation();
   const user = useUserStore((state) => state.user);
   const { data: addons = [] } = useAddons();
 
+  const shownSettings = useFlagShownItems(settingsNavItems);
+
   const allItems = [
-    ...settingsNavItems,
+    ...shownSettings,
     ...addonSettingsItems.filter((item) => isAddonEnabled(addons, item.addonId)),
   ];
 
