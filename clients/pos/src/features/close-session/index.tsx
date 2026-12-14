@@ -18,6 +18,7 @@ import {
   NoOpenRegisterSessionError,
 } from './closeSessionWorkflow';
 import { fetchSessionCash, type SessionCashFigures } from './sessionCash';
+import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
@@ -50,6 +51,21 @@ const CloseSessionScreen: React.FC = () => {
     };
   }, []);
   const expectedCash = sessionCash ? sessionCash.expectedCash : deviceExpectedCash;
+  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
+  const tillDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  // Every amount of the session's own is in its currency, never assumed to
+  // be dollars.
+  const drawerCurrency = sessionCash?.currency ?? tillDrawerCurrency ?? undefined;
+  const money = (amount: number): string => formatCurrency(amount, drawerCurrency);
+  const [otherCounts, setOtherCounts] = useState<Record<string, string>>({});
+  const otherCurrencies = sessionCash?.otherCurrencies ?? [];
+  const minorUnitsOf = (code: string): number =>
+    tillCurrencies.find((c) => c.code === code)?.minorUnits ?? isoMinorUnits(code);
+  const countInputs = otherCurrencies.map((other) => ({
+    currency: other.currency,
+    minorUnits: minorUnitsOf(other.currency),
+    input: otherCounts[other.currency] ?? '',
+  }));
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const enqueueSessionClose = useSessionCloseQueueStore((s) => s.enqueue);
@@ -82,6 +98,7 @@ const CloseSessionScreen: React.FC = () => {
         payload: buildCloseSessionPayload({
           expected: expectedCash,
           actualInput: actualCash || '0',
+          counts: countInputs,
         }),
         closeSession: async (payload) => {
           await sessionClient.closeSession(payload);
@@ -147,17 +164,17 @@ const CloseSessionScreen: React.FC = () => {
                 ? t('closeSession.expectedCash')
                 : t('closeSession.expectedCashOffline')}
             </span>
-            <span className="text-pos-text font-semibold">{formatCurrency(expectedCash)}</span>
+            <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
           </div>
           {sessionCash && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.cashSales')}</span>
-                <span className="text-pos-text">{formatCurrency(sessionCash.cashSales)}</span>
+                <span className="text-pos-text">{money(sessionCash.cashSales)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.cashRefunds')}</span>
-                <span className="text-pos-text">{formatCurrency(sessionCash.cashRefunds)}</span>
+                <span className="text-pos-text">{money(sessionCash.cashRefunds)}</span>
               </div>
               {sessionCash.otherCurrencies.map((other) => (
                 <div key={other.currency} className="flex justify-between text-sm">
@@ -175,11 +192,11 @@ const CloseSessionScreen: React.FC = () => {
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.grossSales')}</span>
-                <span className="text-pos-text">{formatCurrency(summary.grossSales)}</span>
+                <span className="text-pos-text">{money(summary.grossSales)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.tips')}</span>
-                <span className="text-pos-text">{formatCurrency(summary.tips)}</span>
+                <span className="text-pos-text">{money(summary.tips)}</span>
               </div>
             </>
           )}
@@ -195,6 +212,45 @@ const CloseSessionScreen: React.FC = () => {
             className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25"
           />
         </div>
+        {otherCurrencies.length > 0 && (
+          <div className="space-y-3">
+            <p className="text-xs text-pos-muted">{t('closeSession.countOthersHint')}</p>
+            {otherCurrencies.map((other) => {
+              const typed = otherCounts[other.currency] ?? '';
+              const counted = Number(typed);
+              const hasCount = typed.trim() !== '' && Number.isFinite(counted) && counted >= 0;
+              return (
+                <div key={other.currency}>
+                  <label
+                    htmlFor={`count-${other.currency}`}
+                    className="text-xs text-pos-muted"
+                  >
+                    {t('closeSession.countedInCurrency', { currency: other.currency })}
+                  </label>
+                  <input
+                    id={`count-${other.currency}`}
+                    type="number"
+                    inputMode="decimal"
+                    step={10 ** -minorUnitsOf(other.currency)}
+                    value={typed}
+                    onChange={(e) =>
+                      setOtherCounts((prev) => ({ ...prev, [other.currency]: e.target.value }))
+                    }
+                    className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-white/25"
+                  />
+                  {hasCount && (
+                    <p className="mt-1 text-xs text-pos-muted">
+                      {t('closeSession.varianceInCurrency', {
+                        currency: other.currency,
+                        amount: formatCurrency(counted - other.expectedCash, other.currency),
+                      })}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div
           className={`rounded-lg p-3 text-sm font-semibold ${
             variance === 0
@@ -204,7 +260,7 @@ const CloseSessionScreen: React.FC = () => {
                 : 'bg-red-500/15 text-red-300'
           }`}
         >
-          {t('closeSession.variance', { amount: formatCurrency(variance) })}
+          {t('closeSession.variance', { amount: money(variance) })}
         </div>
         <button
           onClick={requestClose}
@@ -216,10 +272,10 @@ const CloseSessionScreen: React.FC = () => {
       </div>
       <ConfirmModal
         open={confirmZero}
-        title={t('closeSession.zeroTitle', { amount: formatCurrency(0) })}
+        title={t('closeSession.zeroTitle', { amount: money(0) })}
         message={t('closeSession.zeroMessage', {
-          zero: formatCurrency(0),
-          expected: formatCurrency(expectedCash),
+          zero: money(0),
+          expected: money(expectedCash),
         })}
         confirmText={busy ? t('closeSession.closing') : t('closeSession.closeAnyway')}
         pending={busy}

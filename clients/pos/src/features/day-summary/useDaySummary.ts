@@ -3,6 +3,7 @@ import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client
 import { useCallback, useEffect, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import type { DaySummary } from '../../shared/types/pos';
 import { buildLocalDaySummary, localDate, normalizeDaySummaryResponse } from './cashDrawerSummary';
 import { fetchSessionCash } from '../close-session/sessionCash';
@@ -15,6 +16,7 @@ export function useDaySummary(date?: string) {
   const [error, setError] = useState<string | null>(null);
   const drawerOpeningFloat = useCashDrawerStore((s) => s.openingFloat);
   const movements = useCashDrawerStore((s) => s.movements);
+  const drawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const activeSessionOpeningFloat = useRegisterSessionStore((s) => s.activeSession?.openingFloat);
   const openingFloat =
     drawerOpeningFloat > 0 ? drawerOpeningFloat : (activeSessionOpeningFloat ?? drawerOpeningFloat);
@@ -35,6 +37,7 @@ export function useDaySummary(date?: string) {
         openingFloat,
         movements,
         sessionCash,
+        currency: drawerCurrency,
       });
       setSummary(mapped);
     } catch (e) {
@@ -44,12 +47,13 @@ export function useDaySummary(date?: string) {
           date: requestDate,
           openingFloat,
           movements,
+          currency: drawerCurrency,
         })
       );
     } finally {
       setLoading(false);
     }
-  }, [date, openingFloat, movements]);
+  }, [date, openingFloat, movements, drawerCurrency]);
 
   useEffect(() => {
     void load();

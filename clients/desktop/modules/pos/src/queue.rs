@@ -57,6 +57,32 @@ pub enum CashAction {
     Drop,
     PaidOut,
     PaidIn,
+    /// One currency changed for another inside the drawer; both sides are on
+    /// the payload's `swap`.
+    Swap,
+}
+
+/// A currency swap: one currency leaves the drawer and another comes in,
+/// each at the rate the till had.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SwapPayload {
+    /// Generated once per swap so a replay is never recorded twice.
+    pub swap_key: String,
+    pub out_currency: String,
+    pub out_amount: f64,
+    #[serde(default)]
+    pub out_exchange_rate: Option<String>,
+    pub in_currency: String,
+    pub in_amount: f64,
+    #[serde(default)]
+    pub in_exchange_rate: Option<String>,
+}
+
+/// The cash counted in one of the drawer's other currencies at close.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CurrencyCount {
+    pub currency: String,
+    pub counted: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,6 +109,9 @@ pub struct CashPayload {
     /// moved.
     #[serde(default)]
     pub exchange_rate: Option<String>,
+    /// Set on, and only on, a currency swap.
+    #[serde(default)]
+    pub swap: Option<SwapPayload>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -107,6 +136,10 @@ pub struct QueuedClose {
     pub closing_float: f64,
     pub expected: f64,
     pub variance: f64,
+    /// Counted in each of the drawer's other currencies; one left out was not
+    /// counted. Closes queued before it existed have none.
+    #[serde(default)]
+    pub counts: Vec<CurrencyCount>,
     pub queued_at: String,
     pub retries: u32,
     #[serde(default)]
@@ -225,7 +258,12 @@ pub trait Replayer {
     fn create_order(&self, order: &CreateOrderRequest) -> Result<i64, ApiError>;
     fn charge(&self, order_id: i64, method: &str, amount: f64, key: &str) -> Result<(), ApiError>;
     fn cash(&self, action: CashAction, payload: &CashPayload) -> Result<(), ApiError>;
-    fn close_session(&self, session_id: i64, closing_float: f64) -> Result<(), ApiError>;
+    fn close_session(
+        &self,
+        session_id: i64,
+        closing_float: f64,
+        counts: &[CurrencyCount],
+    ) -> Result<(), ApiError>;
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -342,7 +380,7 @@ pub fn drain(
         let outcome = if entry.session_id <= 0 {
             Err("missing register session".to_string())
         } else {
-            api.close_session(entry.session_id, entry.closing_float)
+            api.close_session(entry.session_id, entry.closing_float, &entry.counts)
                 .map_err(|e| error_text(&e))
         };
         let mut q = queue.lock();
@@ -444,8 +482,8 @@ fn replay_order(queue: &SharedQueue, api: &dyn Replayer, id: &str) -> DrainResul
 #[cfg(test)]
 mod tests {
     use super::{
-        drain, is_retryable, CashAction, CashPayload, EntryStatus, OfflineTender, QueueFile,
-        QueuedClose, QueuedOrder, Replayer, SharedQueue,
+        drain, is_retryable, CashAction, CashPayload, CurrencyCount, EntryStatus, OfflineTender,
+        QueueFile, QueuedClose, QueuedOrder, Replayer, SharedQueue,
     };
     use parking_lot::Mutex;
     use rtylr_api::contracts::pos::orders::v1::{CreateOrderItemInput, CreateOrderRequest};
@@ -494,8 +532,17 @@ mod tests {
                 .push(format!("cash:{action:?}:{}", p.amount));
             Ok(())
         }
-        fn close_session(&self, session_id: i64, _: f64) -> Result<(), ApiError> {
-            self.log.lock().push(format!("close:{session_id}"));
+        fn close_session(
+            &self,
+            session_id: i64,
+            _: f64,
+            counts: &[CurrencyCount],
+        ) -> Result<(), ApiError> {
+            let mut log = self.log.lock();
+            for c in counts {
+                log.push(format!("count:{}:{}", c.currency, c.counted));
+            }
+            log.push(format!("close:{session_id}"));
             Ok(())
         }
     }
@@ -544,6 +591,7 @@ mod tests {
             closing_float: 50.0,
             expected: 50.0,
             variance: 0.0,
+            counts: Vec::new(),
             queued_at: String::new(),
             retries: 0,
             last_error: None,
@@ -647,5 +695,46 @@ mod tests {
             message: None
         }));
         assert!(!is_retryable(&ApiError::Forbidden(None)));
+    }
+
+    #[test]
+    fn a_queued_close_replays_the_count_of_each_currency() {
+        let mut q = QueueFile::in_memory();
+        q.push_close(QueuedClose {
+            id: "c1".into(),
+            business_id: 1,
+            session_id: 7,
+            closing_float: 79.5,
+            expected: 80.0,
+            variance: -0.5,
+            counts: vec![
+                CurrencyCount {
+                    currency: "LBP".into(),
+                    counted: 890000.0,
+                },
+                CurrencyCount {
+                    currency: "KWD".into(),
+                    counted: 3.075,
+                },
+            ],
+            queued_at: String::new(),
+            retries: 0,
+            last_error: None,
+            status: EntryStatus::Pending,
+        });
+        let q = shared(q);
+        let api = Fake::default();
+        assert_eq!(drain(&q, &api, 1, false).synced, 1);
+        assert_eq!(
+            api.log.lock().clone(),
+            vec!["count:LBP:890000", "count:KWD:3.075", "close:7"]
+        );
+    }
+
+    #[test]
+    fn closes_queued_before_counts_existed_still_load() {
+        let old = r#"{"id":"c1","business_id":1,"session_id":7,"closing_float":50.0,"expected":50.0,"variance":0.0,"queued_at":"","retries":0}"#;
+        let c: QueuedClose = serde_json::from_str(old).expect("old close loads");
+        assert!(c.counts.is_empty());
     }
 }

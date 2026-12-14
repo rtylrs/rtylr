@@ -10,6 +10,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	possessionv1 "github.com/voxire/voxie/gen/go/pos/session/v1"
@@ -125,19 +126,48 @@ func (a *SessionAPI) CloseSession(ctx context.Context, req *possessionv1.CloseSe
 	}
 
 	device := authPkg.DeviceCtx(ctx)
-	if closeErr := a.Service.Close(ctx, domain.CloseSessionInput{
+	counts := make([]domain.CurrencyCount, 0, len(req.GetCounts()))
+	for _, count := range req.GetCounts() {
+		if count == nil {
+			continue
+		}
+		counted, err := currency.AmountFromFloat64(count.GetCounted())
+		if err != nil {
+			return nil, onekiterrors.New(http.StatusBadRequest, "A count has more decimals than its currency takes")
+		}
+		counts = append(counts, domain.CurrencyCount{Currency: count.GetCurrency(), Counted: counted})
+	}
+	recorded, closeErr := a.Service.Close(ctx, domain.CloseSessionInput{
 		ID:           req.GetId(),
 		OwnerID:      device.User.UserID,
 		BusinessID:   businessID,
 		StaffID:      device.User.UserID,
 		ClosingFloat: req.GetClosingFloat(),
-	}); closeErr != nil {
+		Counts:       counts,
+	})
+	if closeErr != nil {
 		if errors.Is(closeErr, domain.ErrSessionNotFound) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Session not found or already closed")
 		}
+		if errors.Is(closeErr, domain.ErrInvalidClose) {
+			return nil, onekiterrors.New(http.StatusBadRequest, closeErr.Error())
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to close session")
 	}
-	return &possessionv1.CloseSessionResponse{Message: "Session closed successfully"}, nil
+	out := make([]*possessionv1.CloseCurrencyCount, 0, len(recorded))
+	for _, count := range recorded {
+		item := &possessionv1.CloseCurrencyCount{Currency: count.Currency, Expected: count.Expected.Float64()}
+		if count.Counted != nil {
+			counted := count.Counted.Float64()
+			item.Counted = &counted
+		}
+		if count.Difference != nil {
+			difference := count.Difference.Float64()
+			item.Difference = &difference
+		}
+		out = append(out, item)
+	}
+	return &possessionv1.CloseSessionResponse{Message: "Session closed successfully", Counts: out}, nil
 }
 
 // GetSessionCash returns what a session's drawer should hold. The same
@@ -164,13 +194,15 @@ func (a *SessionAPI) GetSessionCash(ctx context.Context, req *possessionv1.GetSe
 			ExpectedCash: other.Expected().Float64(),
 		})
 	}
-	currency := cash.Currency
+	sessionCurrency := cash.Currency
 	return &possessionv1.GetSessionCashResponse{Cash: &possessionv1.SessionCash{
-		Currency:        &currency,
+		Currency:        &sessionCurrency,
 		OtherCurrencies: others,
 		OpeningFloat:    cash.OpeningFloat.Float64(),
 		CashSales:       cash.CashSales.Float64(),
 		CashRefunds:     cash.CashRefunds.Float64(),
+		SwapsIn:         ptrFloat(cash.SwapsIn.Float64()),
+		SwapsOut:        ptrFloat(cash.SwapsOut.Float64()),
 		Drops:           cash.Drops.Float64(),
 		PaidIns:         cash.PaidIns.Float64(),
 		PaidOuts:        cash.PaidOuts.Float64(),
@@ -241,4 +273,8 @@ func toProtoSession(s domain.Session) *possessionv1.Session {
 		p.ClosedAt = &closedAt
 	}
 	return p
+}
+
+func ptrFloat(value float64) *float64 {
+	return &value
 }

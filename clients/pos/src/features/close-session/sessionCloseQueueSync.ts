@@ -1,7 +1,7 @@
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
-import type { SessionClosePayload } from './closeSessionWorkflow';
+import { closeSessionRequest, type SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import {
@@ -25,13 +25,11 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   }
   const sessionId = payload.sessionId;
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
+  const request = closeSessionRequest(sessionId, payload);
   if (opts) {
-    await sessionClient.closeSession(
-      { id: String(sessionId), closingFloat: payload.closingFloat },
-      opts
-    );
+    await sessionClient.closeSession(request, opts);
   } else {
-    await sessionClient.closeSession({ id: String(sessionId), closingFloat: payload.closingFloat });
+    await sessionClient.closeSession(request);
   }
 };
 

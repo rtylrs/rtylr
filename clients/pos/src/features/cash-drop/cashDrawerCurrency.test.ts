@@ -35,6 +35,16 @@ describe("entry currency", () => {
     expect(typedDecimals("10.000")).toBe(0);
   });
 
+  it("counts the decimals of exponent notation, which a number input accepts", () => {
+    expect(typedDecimals("1e-3")).toBe(3);
+    expect(typedDecimals("1.5E-2")).toBe(3);
+    expect(typedDecimals("1.25e1")).toBe(1);
+    expect(typedDecimals("1.2345e2")).toBe(2);
+    expect(typedDecimals("2e3")).toBe(0);
+    // Text that is not a number never fits a currency's decimals.
+    expect(typedDecimals("1.2.3")).toBe(Number.POSITIVE_INFINITY);
+  });
+
   it("refuses more decimals than the currency takes before anything is sent or queued", async () => {
     const syncMovement = vi.fn(async () => undefined);
     const enqueueMovement = vi.fn();

@@ -27,7 +27,22 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 	if input.Amount <= 0 {
 		return fmt.Errorf("amount must be positive")
 	}
-	if input.Type != TypeDrop && input.Type != TypeCashIn && input.Type != TypeCashOut {
+	switch input.Type {
+	case TypeDrop, TypeCashIn, TypeCashOut:
+		if input.SwapKey != nil {
+			return fmt.Errorf("only a currency swap carries a swap key")
+		}
+	case TypeSwapOut, TypeSwapIn:
+		if input.SwapKey == nil {
+			return fmt.Errorf("a currency swap leg needs its swap key")
+		}
+		if key := strings.TrimSpace(*input.SwapKey); len(key) < 8 || len(key) > 64 {
+			return fmt.Errorf("swap key must be 8 to 64 characters")
+		}
+		if input.ClientEntryID != nil {
+			return fmt.Errorf("a currency swap leg is keyed by its swap key, not a client entry id")
+		}
+	default:
 		return fmt.Errorf("invalid cash movement type %q", input.Type)
 	}
 	if _, _, err := ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID); err != nil {

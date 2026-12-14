@@ -31,6 +31,7 @@ func newCashFixture(t *testing.T) cashFixture {
 func (f cashFixture) clean() {
 	for _, q := range []string{
 		`DELETE r FROM pos_refunds r WHERE r.business_id = ?`,
+		`DELETE FROM pos_session_close_counts WHERE business_id = ?`,
 		`DELETE FROM pos_cash_movements WHERE business_id = ?`,
 		`DELETE FROM pos_orders WHERE business_id = ?`,
 		`DELETE FROM pos_sessions WHERE business_id = ?`,

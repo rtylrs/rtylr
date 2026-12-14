@@ -42,6 +42,10 @@ type CloseSessionInput struct {
 	BusinessID   int64
 	StaffID      int64
 	ClosingFloat float64
-	// ExpectedCash is set by the service from SessionCash, never by callers.
+	// Counts is the cash counted in the drawer's other currencies.
+	Counts []CurrencyCount
+	// ExpectedCash and CloseCounts are set by the service from SessionCash,
+	// never by callers.
 	ExpectedCash money.Amount
+	CloseCounts  []CloseCount
 }

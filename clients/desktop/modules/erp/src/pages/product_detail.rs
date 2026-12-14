@@ -2,6 +2,7 @@
 //! its variant matrix (web `ProductDetail.tsx`, `VariantMatrix.tsx`,
 //! `QuickStockAdjust.tsx`).
 
+use super::recipe::RecipeCard;
 use crate::common::{self, LIST_LIMIT};
 use contracts::erp::brand::v1::{BrandServiceClient, ListBrandsQuery};
 use contracts::erp::category::v1::{CategoryServiceClient, ListCategoriesQuery};
@@ -223,6 +224,7 @@ pub struct ProductDetailPage {
     product: Loadable<Detail>,
     stock: f64,
     variants: Loadable<()>,
+    recipe: Entity<RecipeCard>,
     rows: Vec<VariantRow>,
     groups: Vec<OptionGroup>,
     drafts: Vec<DraftRow>,
@@ -287,6 +289,7 @@ impl ProductDetailPage {
             product: Loadable::Loading,
             stock: 0.0,
             variants: Loadable::Loading,
+            recipe: cx.new(|cx| RecipeCard::new(id, window, cx)),
             rows: vec![],
             groups: vec![],
             drafts: vec![],
@@ -310,9 +313,11 @@ impl ProductDetailPage {
         self._load = Some(spawn_api(
             cx,
             move |c| load_detail(c, id),
-            |this, r, _| {
+            |this, r, cx| {
                 if let Ok(d) = &r {
                     this.stock = d.product.stock_quantity;
+                    let unit = d.product.unit.clone();
+                    this.recipe.update(cx, |card, cx| card.set_unit(&unit, cx));
                 }
                 this.product = r.into();
             },
@@ -1445,7 +1450,8 @@ impl Render for ProductDetailPage {
                         "erp.products.noSalesHistory",
                         cx,
                     ))
-                    .child(self.matrix(cx));
+                    .child(self.matrix(cx))
+                    .child(self.recipe.clone());
                 v_flex()
                     .gap_5()
                     .child(self.header(&d, cx))

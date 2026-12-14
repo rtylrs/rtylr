@@ -192,28 +192,40 @@ func releaseNamedLock(ctx context.Context, tx *sql.Tx, name string) error {
 	return nil
 }
 
+// Close closes an open session and stores what was counted in each of its
+// currencies, in one transaction: a close is either fully recorded or not at
+// all.
 func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) error {
 	businessID := input.BusinessID
 	if businessID == 0 {
 		businessID = input.OwnerID
 	}
 
-	closing, err := money.FromFloat64(input.ClosingFloat)
+	// The session row keeps its figures in cents; the exact count, three
+	// decimals for a dinar session, is the close count stored below.
+	counted, err := currency.AmountFromFloat64(input.ClosingFloat)
 	if err != nil {
 		return err
 	}
+	closing := toCents(counted)
 	difference := closing - input.ExpectedCash
+
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 
 	var result sql.Result
 	if input.StaffID != 0 {
-		result, err = r.pool.ExecContext(ctx, `
+		result, err = tx.ExecContext(ctx, `
 			UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, cash_difference = ?,
 				status = 'closed', closed_at = NOW()
 			WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'`,
 			closing.String(), input.ExpectedCash.String(), difference.String(),
 			input.ID, businessID, input.StaffID)
 	} else {
-		result, err = r.queries.CloseSession(ctx, sqlc.CloseSessionParams{
+		result, err = r.queries.WithTx(tx).CloseSession(ctx, sqlc.CloseSessionParams{
 			ClosingCash:    sql.NullString{String: closing.String(), Valid: true},
 			ExpectedCash:   sql.NullString{String: input.ExpectedCash.String(), Valid: true},
 			CashDifference: sql.NullString{String: difference.String(), Valid: true},
@@ -232,7 +244,73 @@ func (r *Repository) Close(ctx context.Context, input domain.CloseSessionInput) 
 	if rows == 0 {
 		return domain.ErrSessionNotFound
 	}
-	return nil
+	for _, count := range input.CloseCounts {
+		var counted, diff sql.NullString
+		if count.Counted != nil {
+			counted = sql.NullString{String: count.Counted.String(), Valid: true}
+		}
+		if count.Difference != nil {
+			diff = sql.NullString{String: count.Difference.String(), Valid: true}
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO pos_session_close_counts (business_id, session_id, currency, expected, counted, difference)
+			VALUES (?, ?, ?, ?, ?, ?)`,
+			businessID, input.ID, count.Currency, count.Expected.String(), counted, diff); err != nil {
+			logger.Ctx(ctx).Error("Failed to store session close count", logger.Error(err))
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// CloseCounts reads the per-currency counts stored when a session was closed,
+// the session's own currency first. A staff caller reads only a session they
+// opened; a session closed before counts were stored has none.
+func (r *Repository) CloseCounts(ctx context.Context, businessID, sessionID, staffID int64) ([]domain.CloseCount, error) {
+	rows, err := r.pool.QueryContext(ctx, `
+		SELECT c.currency, c.expected, c.counted, c.difference
+		FROM pos_session_close_counts c
+		JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id
+		WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed'
+		  AND (? = 0 OR s.staff_id = ?)
+		ORDER BY c.id
+		LIMIT 50`, businessID, sessionID, staffID, staffID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read session close counts", logger.Error(err))
+		return nil, err
+	}
+	defer rows.Close()
+	var counts []domain.CloseCount
+	for rows.Next() {
+		var code string
+		var expected currency.Amount
+		var counted, diff sql.NullString
+		if err := rows.Scan(&code, &expected, &counted, &diff); err != nil {
+			logger.Ctx(ctx).Error("Failed to read session close count", logger.Error(err))
+			return nil, err
+		}
+		count := domain.CloseCount{Currency: code, MinorUnits: domain.MinorUnits(code), Expected: expected}
+		if counted.Valid {
+			value, err := currency.ParseAmount(counted.String)
+			if err != nil {
+				return nil, err
+			}
+			count.Counted = &value
+		}
+		if diff.Valid {
+			value, err := currency.ParseAmount(diff.String)
+			if err != nil {
+				return nil, err
+			}
+			count.Difference = &value
+		}
+		counts = append(counts, count)
+	}
+	if err := rows.Err(); err != nil {
+		logger.Ctx(ctx).Error("Failed to read session close counts", logger.Error(err))
+		return nil, err
+	}
+	return counts, nil
 }
 
 // SessionCash totals the cash one session handled. Every query is scoped to
@@ -331,18 +409,22 @@ func (r *Repository) sessionCurrency(ctx context.Context, businessID int64, loca
 }
 
 // addDrawerMovements totals the Register entries that moved cash into or out
-// of this session's drawer, per currency, by place rather than by type.
+// of this session's drawer, per currency, by place rather than by type. A
+// currency swap's legs come from or go to the exchange, and are kept apart
+// from paid ins and paid outs.
 func (r *Repository) addDrawerMovements(ctx context.Context, businessID, sessionID int64, cash *domain.SessionCash) error {
 	rows, err := r.pool.QueryContext(ctx, `
 		SELECT UPPER(TRIM(currency)),
 			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place = 'safe' THEN amount ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? THEN amount ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place <> 'safe' THEN amount ELSE 0 END), 0)
+			COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? AND from_place <> 'exchange' THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place NOT IN ('safe', 'exchange') THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN from_place = 'exchange' AND to_place = 'drawer' AND to_place_id = ? THEN amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? AND to_place = 'exchange' THEN amount ELSE 0 END), 0)
 		FROM pos_cash_movements
 		WHERE business_id = ? AND session_id = ?
 		GROUP BY UPPER(TRIM(currency))
 		ORDER BY UPPER(TRIM(currency))
-		LIMIT 50`, sessionID, sessionID, sessionID, businessID, sessionID)
+		LIMIT 50`, sessionID, sessionID, sessionID, sessionID, sessionID, businessID, sessionID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash movements", logger.Error(err))
 		return err
@@ -350,8 +432,8 @@ func (r *Repository) addDrawerMovements(ctx context.Context, businessID, session
 	defer rows.Close()
 	for rows.Next() {
 		var code string
-		var drops, ins, outs currency.Amount
-		if err := rows.Scan(&code, &drops, &ins, &outs); err != nil {
+		var drops, ins, outs, swapsIn, swapsOut currency.Amount
+		if err := rows.Scan(&code, &drops, &ins, &outs, &swapsIn, &swapsOut); err != nil {
 			logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
 			return err
 		}
@@ -359,9 +441,10 @@ func (r *Repository) addDrawerMovements(ctx context.Context, businessID, session
 			// The session's own currency is counted with its sales, which
 			// are in cents.
 			cash.Drops, cash.PaidIns, cash.PaidOuts = toCents(drops), toCents(ins), toCents(outs)
+			cash.SwapsIn, cash.SwapsOut = toCents(swapsIn), toCents(swapsOut)
 			continue
 		}
-		cash.OtherCurrencies = append(cash.OtherCurrencies, domain.CurrencyCash{Currency: code, In: ins, Out: drops + outs})
+		cash.OtherCurrencies = append(cash.OtherCurrencies, domain.CurrencyCash{Currency: code, In: ins + swapsIn, Out: drops + outs + swapsOut})
 	}
 	if err := rows.Err(); err != nil {
 		logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
