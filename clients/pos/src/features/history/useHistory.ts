@@ -36,6 +36,7 @@ export function useHistory(filters: HistoryFilters) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Each load takes the next number; a slower earlier load never replaces a
   // newer one's lines when the filters change quickly.
@@ -76,6 +77,7 @@ export function useHistory(filters: HistoryFilters) {
     }
     setLoading(true);
     setError(null);
+    setLoadMoreFailed(false);
     try {
       const page = await request;
       if (current !== generation.current) return;
@@ -98,6 +100,7 @@ export function useHistory(filters: HistoryFilters) {
     const request = query(nextCursor);
     if (!request) return;
     setLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const page = await request;
       if (current !== generation.current) return;
@@ -106,8 +109,9 @@ export function useHistory(filters: HistoryFilters) {
         return [...existing, ...page.lines.filter((line) => !seen.has(line.id))];
       });
       setNextCursor(page.nextCursor);
-    } catch (e) {
-      if (current === generation.current) setError(getOneKitErrorMessage(e, ''));
+    } catch {
+      // The pages already loaded stay; the same page can be asked for again.
+      if (current === generation.current) setLoadMoreFailed(true);
     } finally {
       setLoadingMore(false);
     }
@@ -123,6 +127,7 @@ export function useHistory(filters: HistoryFilters) {
     hasMore: nextCursor !== null,
     loading,
     loadingMore,
+    loadMoreFailed,
     error,
     hasLocation: locationId !== null,
     reload,
