@@ -23,8 +23,10 @@
   "reportTypes": {
     "attendance_summary": "ملخص الحضور",
     "leave_balance": "رصيد الإجازات",
+    "leave_summary": "ملخص الإجازات",
     "payroll_summary": "ملخص الرواتب",
     "overtime_report": "تقرير العمل الإضافي",
+    "overtime_summary": "ملخص العمل الإضافي",
     "headcount": "عدد الموظفين",
     "turnover": "معدل الدوران",
     "timesheet_summary": "ملخص سجلات الحضور",
