@@ -955,10 +955,10 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           <EffortPicker
             value={task.effortMinutes}
             onChange={(m) =>
-              updateTask(
-                task.id,
-                m == null ? { effortMinutes: 0, estimate: 0 } : { effortMinutes: m }
-              )
+              updateTaskMut.mutateAsync({
+                id: task.id,
+                data: m == null ? { effortMinutes: 0, estimate: 0 } : { effortMinutes: m },
+              })
             }
             disabled={!canEdit}
             disabledTitle={t('flowCommon.readOnlyAccess')}
