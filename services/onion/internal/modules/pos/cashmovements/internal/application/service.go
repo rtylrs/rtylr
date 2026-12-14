@@ -153,7 +153,7 @@ func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) 
 	}
 	key := strings.TrimSpace(*input.Out.SwapKey)
 
-	if swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, key); err != nil || found {
+	if swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, input.Out.SessionID, key); err != nil || found {
 		return swap, found, err
 	}
 
@@ -184,7 +184,7 @@ func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) 
 	if !duplicate {
 		invalidatePosCashMovementsScope(ctx, input.Out.BusinessID)
 	}
-	swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, key)
+	swap, found, err := s.storedSwap(ctx, input.Out.BusinessID, input.Out.BranchID, input.Out.SessionID, key)
 	if err != nil {
 		return domain.CurrencySwap{}, false, err
 	}
@@ -196,8 +196,10 @@ func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) 
 
 // storedSwap reads a swap already recorded under key. A swap stored at another
 // location of the business stays hidden: the caller is authorized for the
-// location it sent, not for the whole business.
-func (s *Service) storedSwap(ctx context.Context, businessID, branchID int64, key string) (domain.CurrencySwap, bool, error) {
+// location it sent, not for the whole business. So does one stored in another
+// session, even at the same location: its legs count in that session's
+// drawer, so returning them as this one's would lose the retried swap.
+func (s *Service) storedSwap(ctx context.Context, businessID, branchID, sessionID int64, key string) (domain.CurrencySwap, bool, error) {
 	legs, err := s.repo.ListSwapLegs(ctx, businessID, key)
 	if err != nil {
 		return domain.CurrencySwap{}, false, err
@@ -209,7 +211,8 @@ func (s *Service) storedSwap(ctx context.Context, businessID, branchID int64, ke
 	if err != nil {
 		return domain.CurrencySwap{}, false, err
 	}
-	if swap.Out.BranchID != branchID || swap.In.BranchID != branchID {
+	if swap.Out.BranchID != branchID || swap.In.BranchID != branchID ||
+		swap.Out.SessionID != sessionID || swap.In.SessionID != sessionID {
 		return domain.CurrencySwap{}, false, domain.ErrEntryNotFound
 	}
 	return swap, true, nil
