@@ -590,13 +590,13 @@ const Payment: React.FC = () => {
           </div>
 
           {/* Method selector */}
-          <div className="flex flex-wrap gap-2">
+          <div className={methods.length > 3 ? "grid grid-cols-2 gap-2" : "flex gap-2"}>
             {methods.map((m) => {
               const Icon = m.icon;
               return (
                 <button
                   key={m.id}
-                  className={`flex-1 min-w-[5.5rem] min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
+                  className={`flex-1 min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
                     method === m.id
                       ? "bg-pos-text text-pos-bg border-transparent"
                       : "border-pos-border text-pos-muted hover:border-white/20"
