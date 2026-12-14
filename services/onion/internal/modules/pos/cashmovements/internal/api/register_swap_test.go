@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -264,5 +265,39 @@ func TestSwapsStayInTheirOwnBusinessAndLocation(t *testing.T) {
 	}
 	if n := countSwapLegs(t, db, a.businessID, reqA.GetSwapKey()); n != 2 {
 		t.Fatalf("A has %d legs, want 2", n)
+	}
+}
+
+// A second till at the same location that sends a swap key another session
+// already used gets 404, not the other session's swap as its own duplicate:
+// those legs count in the other drawer.
+func TestASwapReplayedFromAnotherSessionAtTheLocationIsNotFound(t *testing.T) {
+	cashAPI, _ := currencyAPI(t, lebanonAndKuwait())
+	db := testutil.OpenDB(t)
+	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	ctx := context.Background()
+	res, err := db.ExecContext(ctx, `INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, opening_cash, status, opened_at)
+		VALUES (?, ?, ?, ?, 50.00, 'open', NOW())`, a.userID, a.businessID, a.branchID, a.userID)
+	if err != nil {
+		t.Fatalf("seed second session: %v", err)
+	}
+	secondSession, _ := res.LastInsertId()
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM pos_cash_movements WHERE session_id = ?`, secondSession)
+		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, secondSession)
+	})
+
+	first := swapRequest(a, "USD", 10, "LBP", 895000)
+	if _, err := cashAPI.CreateCurrencySwap(registerCtx(a, "pos:register:use"), first); err != nil {
+		t.Fatal(err)
+	}
+	other := swapRequest(a, "USD", 10, "LBP", 895000)
+	other.SwapKey = first.SwapKey
+	other.SessionId = &secondSession
+	if got, err := cashAPI.CreateCurrencySwap(registerCtx(a, "pos:register:use"), other); cashStatus(err) != http.StatusNotFound {
+		t.Fatalf("a replay from another session at the location: %+v, %v, want 404", got.GetSwap(), err)
+	}
+	if n := countSwapLegs(t, db, a.businessID, first.GetSwapKey()); n != 2 {
+		t.Fatalf("legs under the key = %d, want the first session's 2", n)
 	}
 }
