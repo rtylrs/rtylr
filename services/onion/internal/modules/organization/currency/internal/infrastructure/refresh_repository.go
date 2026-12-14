@@ -20,16 +20,14 @@ func (r *Repository) BusinessesAcceptingCurrencies(ctx context.Context, afterID 
 }
 
 // SetAutoRate stores the latest automatic rate for an accepted currency, under
-// the same lock as overrides. It reports whether the stored rate changed. The
-// change log records it only while no override is set, because only then does
-// it change the rate in use. A currency the business stopped accepting is
-// refused with domain.ErrNotAccepted.
+// the same lock as overrides, and reports whether its value changed.
+// auto_rate_at is when the refresh last fetched it, so it moves on every run,
+// changed or not. The change log records a new value only while no override is
+// set, because only then does it change the rate in use. A currency the
+// business stopped accepting is refused with domain.ErrNotAccepted.
 func (r *Repository) SetAutoRate(ctx context.Context, businessID int64, code, rate string) (bool, error) {
 	changed := false
 	err := r.lockedWrite(ctx, businessID, code, func(q *sqlc.Queries, before domain.ExchangeRate, at time.Time) error {
-		if before.AutoRate == rate {
-			return nil
-		}
 		if err := q.SetAutoExchangeRate(ctx, sqlc.SetAutoExchangeRateParams{
 			AutoRate:   sql.NullString{String: rate, Valid: true},
 			AutoRateAt: sql.NullTime{Time: at, Valid: true},
@@ -37,6 +35,9 @@ func (r *Repository) SetAutoRate(ctx context.Context, businessID int64, code, ra
 			Code:       code,
 		}); err != nil {
 			return err
+		}
+		if before.AutoRate == rate {
+			return nil
 		}
 		changed = true
 		if before.ManualRate != "" {
