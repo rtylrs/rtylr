@@ -12,7 +12,12 @@ import (
 type Store interface {
 	List(ctx context.Context, businessID int64) ([]domain.AcceptedCurrency, error)
 	Accept(ctx context.Context, businessID, userID int64, currency domain.AcceptedCurrency) (domain.AcceptedCurrency, error)
-	Remove(ctx context.Context, businessID int64, code string) error
+	Remove(ctx context.Context, businessID, userID int64, code string) error
+
+	Rates(ctx context.Context, businessID int64) (map[string]domain.ExchangeRate, error)
+	SetManualRate(ctx context.Context, businessID, userID int64, code, rate string) (domain.ExchangeRate, error)
+	ClearManualRate(ctx context.Context, businessID, userID int64, code string) (domain.ExchangeRate, error)
+	RateChanges(ctx context.Context, businessID int64, code string, beforeID int64, limit int) ([]domain.RateChange, error)
 }
 
 // BaseCurrencyReader returns the business's base currency code from the
@@ -67,8 +72,9 @@ func (s *Service) Add(ctx context.Context, businessID, userID int64, code string
 	return s.store.Accept(ctx, businessID, userID, domain.AcceptedCurrency{Code: known.Code, MinorUnits: known.MinorUnits})
 }
 
-// Remove stops accepting a currency. The base currency cannot be removed.
-func (s *Service) Remove(ctx context.Context, businessID int64, code string) error {
+// Remove stops accepting a currency and forgets its rates. The base currency
+// cannot be removed.
+func (s *Service) Remove(ctx context.Context, businessID, userID int64, code string) error {
 	normalized := currency.Normalize(code)
 	base, err := s.baseCurrency(ctx, businessID)
 	if err != nil {
@@ -77,7 +83,7 @@ func (s *Service) Remove(ctx context.Context, businessID int64, code string) err
 	if normalized == base.Code {
 		return domain.ErrBaseCurrency
 	}
-	return s.store.Remove(ctx, businessID, normalized)
+	return s.store.Remove(ctx, businessID, userID, normalized)
 }
 
 func (s *Service) baseCurrency(ctx context.Context, businessID int64) (domain.AcceptedCurrency, error) {

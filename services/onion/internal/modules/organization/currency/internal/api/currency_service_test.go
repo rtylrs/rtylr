@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
@@ -48,13 +49,35 @@ func (r *recordingStore) Accept(_ context.Context, businessID, _ int64, c domain
 	return c, nil
 }
 
-func (r *recordingStore) Remove(_ context.Context, businessID int64, code string) error {
+func (r *recordingStore) Remove(_ context.Context, businessID, _ int64, code string) error {
 	r.businesses = append(r.businesses, businessID)
 	if code != "LBP" {
 		return domain.ErrNotAccepted
 	}
 	r.writes = append(r.writes, "remove "+code)
 	return nil
+}
+
+func (r *recordingStore) Rates(_ context.Context, businessID int64) (map[string]domain.ExchangeRate, error) {
+	r.businesses = append(r.businesses, businessID)
+	return map[string]domain.ExchangeRate{"LBP": {Code: "LBP", AutoRate: "89500"}}, nil
+}
+
+func (r *recordingStore) SetManualRate(_ context.Context, businessID, _ int64, code, rate string) (domain.ExchangeRate, error) {
+	r.writes = append(r.writes, "rate "+code+"="+rate)
+	r.businesses = append(r.businesses, businessID)
+	return domain.ExchangeRate{Code: code, AutoRate: "89500", ManualRate: rate, ManualRateAt: time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)}, nil
+}
+
+func (r *recordingStore) ClearManualRate(_ context.Context, businessID, _ int64, code string) (domain.ExchangeRate, error) {
+	r.writes = append(r.writes, "clear "+code)
+	r.businesses = append(r.businesses, businessID)
+	return domain.ExchangeRate{Code: code, AutoRate: "89500"}, nil
+}
+
+func (r *recordingStore) RateChanges(_ context.Context, businessID int64, _ string, _ int64, _ int) ([]domain.RateChange, error) {
+	r.businesses = append(r.businesses, businessID)
+	return nil, nil
 }
 
 func newAPI(store *recordingStore) *CurrencyAPI {

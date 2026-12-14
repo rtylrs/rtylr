@@ -74,11 +74,11 @@ func (a *CurrencyAPI) RemoveCurrency(ctx context.Context, req *hubcurrencyv1.Rem
 	if err := req.Validate(); err != nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, err.Error())
 	}
-	_, businessID, err := callerBusiness(ctx, ManagePermission)
+	userID, businessID, err := callerBusiness(ctx, ManagePermission)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.service.Remove(ctx, businessID, req.GetCode()); err != nil {
+	if err := a.service.Remove(ctx, businessID, userID, req.GetCode()); err != nil {
 		switch {
 		case errors.Is(err, domain.ErrBaseCurrency):
 			return nil, onekiterrors.New(http.StatusBadRequest, "The base currency cannot be removed")
@@ -95,11 +95,19 @@ func (a *CurrencyAPI) RemoveCurrency(ctx context.Context, req *hubcurrencyv1.Rem
 // Dash permission when one is named. Dash permissions are not tied to an app
 // subscription, so owners and admins hold them all.
 func callerBusiness(ctx context.Context, permission string) (userID, businessID int64, err error) {
+	return callerBusinessIf(ctx, func(user *authPkg.AuthUser) bool {
+		return permission == "" || authPkg.HasDashboardPermission(user, permission)
+	})
+}
+
+// callerBusinessIf resolves the signed-in user's business once allowed says
+// they may go on.
+func callerBusinessIf(ctx context.Context, allowed func(*authPkg.AuthUser) bool) (userID, businessID int64, err error) {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil {
 		return 0, 0, onekiterrors.PermissionDenied()
 	}
-	if permission != "" && !authPkg.HasDashboardPermission(authUser, permission) {
+	if !allowed(authUser) {
 		return 0, 0, onekiterrors.PermissionDenied()
 	}
 	businessID, err = tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)

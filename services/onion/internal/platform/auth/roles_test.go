@@ -140,3 +140,33 @@ func TestHasScopedAppPermissionChecksTheResource(t *testing.T) {
 		t.Fatal("an owner holds every branch")
 	}
 }
+
+func TestHasBusinessWideAppPermissionRefusesAGrantLimitedToSomeLocations(t *testing.T) {
+	user := func(scopes map[string][]authorization.Scope) *AuthUser {
+		return &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID:            authorization.AppPOS,
+			Licensed:         true,
+			HasAccess:        true,
+			Permissions:      []string{"pos:cash:approve"},
+			PermissionScopes: scopes,
+		}}}}
+	}
+	if !HasBusinessWideAppPermission(user(map[string][]authorization.Scope{"pos:cash:approve": {}}), authorization.AppPOS, "pos:cash:approve") {
+		t.Fatal("a business-wide grant was refused")
+	}
+	limited := user(map[string][]authorization.Scope{"pos:cash:approve": {{Type: "pos_location", ID: "3"}}})
+	if HasBusinessWideAppPermission(limited, authorization.AppPOS, "pos:cash:approve") {
+		t.Fatal("a grant for one location was taken as business wide")
+	}
+	if !HasAppPermission(limited, authorization.AppPOS, "pos:cash:approve") {
+		t.Fatal("the limited grant still holds the permission at its location")
+	}
+	if HasBusinessWideAppPermission(user(map[string][]authorization.Scope{}), authorization.AppPOS, "pos:cash:approve") {
+		t.Fatal("a grant with no recorded scope was taken as business wide")
+	}
+	owner := user(map[string][]authorization.Scope{"pos:cash:approve": {{Type: "pos_location", ID: "3"}}})
+	owner.EffectiveAccess.IsOwner = true
+	if !HasBusinessWideAppPermission(owner, authorization.AppPOS, "pos:cash:approve") {
+		t.Fatal("an owner was refused")
+	}
+}
