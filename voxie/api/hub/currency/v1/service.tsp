@@ -22,4 +22,26 @@ interface CurrencyService {
   @delete
   @route("/currencies/{code}")
   removeCurrency(...RemoveCurrencyRequest): RemoveCurrencyResponse;
+
+  /** Lists the rate in use for each accepted currency besides the base. */
+  @get
+  @route("/rates")
+  listExchangeRates(...ListExchangeRatesRequest): ListExchangeRatesResponse;
+
+  /** Overrides the rate for a currency. The override stays until cleared. */
+  @put
+  @route("/rates/{code}")
+  setExchangeRate(...SetExchangeRateRequest): SetExchangeRateResponse;
+
+  /** Clears an override, so the automatic rate is used again. */
+  @delete
+  @route("/rates/{code}/override")
+  clearExchangeRate(...ClearExchangeRateRequest): ClearExchangeRateResponse;
+
+  /** Lists the changes to a currency's rate, newest first. */
+  @get
+  @route("/rates/{code}/changes")
+  listExchangeRateChanges(
+    ...ListExchangeRateChangesRequest,
+  ): ListExchangeRateChangesResponse;
 }

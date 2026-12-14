@@ -47,3 +47,109 @@ model RemoveCurrencyRequest {
 model RemoveCurrencyResponse {
   message: string;
 }
+
+/**
+ * The rate a business uses for one currency it accepts. A rate is how much of
+ * the currency one unit of the base currency buys: with a USD base, LBP is
+ * 89500. Rates are decimal strings so no digit is lost.
+ */
+model ExchangeRate {
+  @Onkt.required
+  code: string;
+
+  @minValue(0)
+  @maxValue(4)
+  minor_units: int32;
+
+  /** The rate in use: the override when set, otherwise the latest automatic rate. Absent while none is known. */
+  rate?: string;
+
+  /** "manual" while an override is set, "auto" for the daily rate, "none" before any rate is known. */
+  @Onkt.required
+  source: string;
+
+  /** The latest automatic rate, kept while an override is in use. */
+  auto_rate?: string;
+
+  /** When the rate in use took effect, RFC 3339. */
+  rate_at?: string;
+}
+
+/** One change to the rate in use, as the change log keeps it. */
+model ExchangeRateChange {
+  @encode(string)
+  id: int64;
+
+  previous_rate?: string;
+  rate?: string;
+
+  /** "auto", "manual" or "manual_cleared". */
+  @Onkt.required
+  source: string;
+
+  @encode(string)
+  changed_by?: int64;
+
+  @Onkt.required
+  changed_at: string;
+}
+
+model ListExchangeRatesRequest {}
+
+model ListExchangeRatesResponse {
+  @Onkt.required
+  base_currency: string;
+
+  /** One per accepted currency besides the base, in the order they were added. */
+  @Onkt.required
+  rates: ExchangeRate[];
+}
+
+model SetExchangeRateRequest {
+  @pattern("^[A-Za-z]{3}$")
+  code: string;
+
+  @Onkt.required
+  @pattern("^[0-9]{1,14}$|^[0-9]{1,14}[.][0-9]{1,10}$")
+  rate: string;
+}
+
+model SetExchangeRateResponse {
+  @Onkt.required
+  rate: ExchangeRate;
+}
+
+model ClearExchangeRateRequest {
+  @pattern("^[A-Za-z]{3}$")
+  code: string;
+}
+
+model ClearExchangeRateResponse {
+  @Onkt.required
+  rate: ExchangeRate;
+}
+
+model ListExchangeRateChangesRequest {
+  @pattern("^[A-Za-z]{3}$")
+  code: string;
+
+  @query
+  @minValue(1)
+  @maxValue(100)
+  page_size?: int32;
+
+  /** Returns changes older than this id, for the next page. */
+  @query
+  @encode(string)
+  before_id?: int64;
+}
+
+model ListExchangeRateChangesResponse {
+  /** Newest first. */
+  @Onkt.required
+  changes: ExchangeRateChange[];
+
+  /** Pass as before_id for the next page; absent on the last page. */
+  @encode(string)
+  next_before_id?: int64;
+}
