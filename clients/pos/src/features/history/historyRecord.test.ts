@@ -206,3 +206,17 @@ describe('swaps and close counts', () => {
     });
   });
 });
+
+describe('swap legs', () => {
+  it('names each leg and says which way its money went', () => {
+    const leg = (type: string) => ({
+      action: 'register.entry.recorded',
+      before: null,
+      after: { type, amount: '100.00', currency: 'USD' },
+    });
+    expect(valueKey('type', 'swap_out')).toBe('history.values.type.swap_out');
+    expect(valueKey('type', 'swap_in')).toBe('history.values.type.swap_in');
+    expect(lineSummary(leg('swap_out')).direction).toBe('out');
+    expect(lineSummary(leg('swap_in')).direction).toBe('in');
+  });
+});
