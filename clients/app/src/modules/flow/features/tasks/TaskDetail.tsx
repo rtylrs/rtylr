@@ -176,6 +176,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const updateCommentMut = useUpdateComment();
   const addSubtaskMut = useAddSubtask();
   const toggleSubtaskMut = useToggleSubtask();
+  const deleteSubtaskMut = useDeleteTask();
   const setTaskLabelsMut = useSetTaskLabels();
 
   const { data: taskActivityData = [] } = useTaskActivity(id ?? '');
@@ -655,6 +656,13 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 subtasks={taskSubtasks}
                 onToggle={toggleSubtask}
                 onAdd={(title) => addSubtask(task.id, title)}
+                onOpen={openTask}
+                onRename={(id, title) => updateTask(id, { title })}
+                onDelete={(id) =>
+                  deleteSubtaskMut.mutate(id, {
+                    onSuccess: () => toast.success(t('flowToasts.subtask.deleted')),
+                  })
+                }
                 disabled={!canEdit}
               />
             </section>
