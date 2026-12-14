@@ -307,3 +307,26 @@ func TestABadTillRateIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAReplayFromAnotherLocationOfTheBusinessDoesNotSeeTheEntry(t *testing.T) {
+	cashAPI, _ := currencyAPI(t, lebanonAndKuwait())
+	db := testutil.OpenDB(t)
+	first := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	second := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	req := entryIn(first, "LBP", 89500, "")
+	if _, err := cashAPI.CreateRegisterEntry(registerCtx(first, "pos:register:use"), req); err != nil {
+		t.Fatal(err)
+	}
+
+	// A cashier allowed only at the second location sends the same client
+	// entry id: the entry stored at the first location stays hidden.
+	replay := entryIn(second, "LBP", 89500, "")
+	replay.ClientEntryId = req.ClientEntryId
+	res, err := cashAPI.CreateRegisterEntry(registerCtx(second, "pos:register:use"), replay)
+	if cashStatus(err) != http.StatusNotFound {
+		t.Fatalf("replay from another location: %+v, %v", res, err)
+	}
+	if n := countEntries(t, db, first.businessID, req.GetClientEntryId()); n != 1 {
+		t.Fatalf("stored %d times", n)
+	}
+}
