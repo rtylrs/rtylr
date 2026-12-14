@@ -19,8 +19,10 @@ import {
 } from './historyApi';
 import {
   lineSummary,
+  reasonKey,
   recordRows,
   valueKey,
+  withPeopleFrom,
   type LineSummary,
   type RecordField,
 } from './historyRecord';
@@ -28,6 +30,10 @@ import { defaultHistoryFilters, useHistory, type HistoryFilters } from './useHis
 
 const fieldClass =
   'h-11 min-w-0 rounded-lg border border-pos-border bg-white/8 px-3 text-base text-pos-text outline-none focus:border-white/25';
+
+function seenAsLines(people: StaffMember[]): Pick<HistoryLine, 'employeeId' | 'employeeName'>[] {
+  return people.map((member) => ({ employeeId: member.userId, employeeName: member.name }));
+}
 
 function actionKey(action: string): string {
   return `history.actions.${action.replace(/\./g, '_')}`;
@@ -64,6 +70,12 @@ function registerName(
   return names.get(line.terminalId) ?? t('history.registerNumber', { id: line.terminalId });
 }
 
+/** The reason as the reader should see it: a stored code in words, free text as written. */
+function reasonText(line: HistoryLine, reason: string, t: (key: string) => string): string {
+  const key = reasonKey(line, reason);
+  return key ? t(key) : reason;
+}
+
 const LineRow: React.FC<{
   line: HistoryLine;
   registers: Map<string, string>;
@@ -77,7 +89,7 @@ const LineRow: React.FC<{
   const details = [
     line.employeeName ?? t('history.unknownPerson', { id: line.employeeId }),
     registerName(line, registers, t),
-    reason ? t('history.reasonInline', { reason }) : null,
+    reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
   ].filter((part): part is string => part !== null);
   return (
     <button
@@ -180,7 +192,7 @@ const LineDetail: React.FC<{
         {line.reason && (
           <>
             <dt className="text-pos-muted">{t('history.reason')}</dt>
-            <dd className="text-pos-text">{line.reason}</dd>
+            <dd className="text-pos-text">{reasonText(line, line.reason, t)}</dd>
           </>
         )}
         {line.note && (
@@ -235,6 +247,16 @@ const HistoryView: React.FC = () => {
   const locationId = useTerminalContextStore((s) => s.locationId);
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const seesEveryone = history.scope === 'location' || history.scope === 'business';
+  // The staff list needs Use the Register, which a reader with History alone
+  // may lack, so people named on the lines read so far fill it in.
+  const [seen, setSeen] = useState<StaffMember[]>([]);
+  useEffect(() => {
+    setSeen((known) => withPeopleFrom(known, history.lines));
+  }, [history.lines]);
+  useEffect(() => {
+    setSeen([]);
+  }, [locationId]);
+  const people = useMemo(() => withPeopleFrom(staff, seenAsLines(seen)), [staff, seen]);
 
   useEffect(() => {
     if (!seesEveryone || !locationId) return;
@@ -344,7 +366,7 @@ const HistoryView: React.FC = () => {
                 className={fieldClass}
               >
                 <option value="">{t('history.everyone')}</option>
-                {staff.map((member) => (
+                {people.map((member) => (
                   <option key={member.userId} value={member.userId}>
                     {member.name}
                   </option>
@@ -391,6 +413,11 @@ const HistoryView: React.FC = () => {
                     </li>
                   ))}
                 </ul>
+                {history.loadMoreFailed && (
+                  <p role="alert" className="text-sm text-pos-muted">
+                    {t('history.loadMoreFailed')}
+                  </p>
+                )}
                 {history.hasMore && (
                   <button
                     type="button"
