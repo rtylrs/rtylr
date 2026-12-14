@@ -21,8 +21,10 @@ import {
   resolveOpenSessionId,
 } from '../close-session/closeSessionWorkflow';
 import { errorText } from '../../shared/utils/translatableError';
+import CurrencySwapForm from './CurrencySwapForm';
 
-type MovementType = CashDrawerAction | 'sale' | 'refund';
+type ScreenAction = CashDrawerAction | 'swap';
+type MovementType = ScreenAction | 'sale' | 'refund' | 'swap_out' | 'swap_in';
 
 const ACTIONS: readonly CashDrawerAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
 
@@ -42,7 +44,7 @@ const CashDropScreen: React.FC = () => {
   const employee = useEmployeeSessionStore((s) => s.employee);
   const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
   const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
-  const [action, setAction] = useState<CashDrawerAction>('drop');
+  const [action, setAction] = useState<ScreenAction>('drop');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +70,9 @@ const CashDropScreen: React.FC = () => {
 
   // The cashier picks a currency only when the business takes more than one;
   // otherwise the entry is in the location's own, as before.
-  const offersCurrencies = tillCurrencies.length > 1 && action !== 'float';
+  const offersCurrencies = tillCurrencies.length > 1 && action !== 'float' && action !== 'swap';
+  // A swap needs a second currency to change into.
+  const actions: readonly ScreenAction[] = tillCurrencies.length > 1 ? [...ACTIONS, 'swap'] : ACTIONS;
   const entryCurrency = useMemo<EntryCurrency | null>(() => {
     if (!offersCurrencies) return null;
     const fallback =
@@ -98,6 +102,12 @@ const CashDropScreen: React.FC = () => {
         return t('cashDrop.types.sale');
       case 'refund':
         return t('cashDrop.types.refund');
+      case 'swap':
+        return t('cashDrop.types.swap');
+      case 'swap_out':
+        return t('cashDrop.types.swapOut');
+      case 'swap_in':
+        return t('cashDrop.types.swapIn');
     }
   };
 
@@ -120,11 +130,12 @@ const CashDropScreen: React.FC = () => {
   };
 
   const submit = async () => {
-    if (submitting) return;
+    if (submitting || action === 'swap') return;
+    const recorded: CashDrawerAction = action;
     setSubmitting(true);
     try {
       const result = await processCashDrawerAction({
-        action,
+        action: recorded,
         amountInput: amount,
         reason,
         drawer: { openDrawer, cashDrop, paidOut, paidIn },
@@ -140,7 +151,7 @@ const CashDropScreen: React.FC = () => {
         enqueueMovement,
         currency: entryCurrency,
       });
-      const message = successMessage(action, result.amount);
+      const message = successMessage(recorded, result.amount);
       if (result.queued) {
         toast.warning(t('cashDrop.queued', { message }));
       } else {
@@ -169,10 +180,12 @@ const CashDropScreen: React.FC = () => {
           </div>
         </div>
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-3">
-          <div className="grid grid-cols-4 gap-2">
-            {ACTIONS.map((a) => (
+          <div className={`grid gap-2 ${actions.length > 4 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
+            {actions.map((a) => (
               <button
                 key={a}
+                type="button"
+                aria-pressed={action === a}
                 onClick={() => setAction(a)}
                 className={`h-11 rounded-lg text-xs font-semibold ${
                   action === a ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
@@ -182,6 +195,10 @@ const CashDropScreen: React.FC = () => {
               </button>
             ))}
           </div>
+          {action === 'swap' ? (
+            <CurrencySwapForm currencies={tillCurrencies} drawerCurrency={drawerCurrency} />
+          ) : (
+          <>
           {entryCurrency && (
             <div className="space-y-2">
               <div className="text-xs text-pos-muted uppercase">{t('cashDrop.currency')}</div>
@@ -233,6 +250,8 @@ const CashDropScreen: React.FC = () => {
           >
             {submitting ? t('cashDrop.recording') : t('cashDrop.record')}
           </button>
+          </>
+          )}
         </div>
         <div>
           <h2 className="text-sm font-bold text-pos-text mb-2">{t('cashDrop.recentMovements')}</h2>
