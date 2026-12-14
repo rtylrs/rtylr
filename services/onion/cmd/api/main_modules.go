@@ -482,6 +482,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	// Register entries take their accepted currencies, decimals and rates
 	// from Organization's currency module.
 	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
+	// A sale can be paid, and given change, in any currency the business
+	// accepts; its flagged rates reach the same History as Register entries.
+	posOrdersModule.WithCurrencyQuotes(currenciesModule).WithHistory(posAuditModule.History())
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
 		WithOperator(registerGate).
 		WithReceiptLinks(fileLinks).
