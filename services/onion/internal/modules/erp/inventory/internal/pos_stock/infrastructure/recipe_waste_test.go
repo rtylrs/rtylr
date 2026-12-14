@@ -51,6 +51,56 @@ func TestRecipeWasteTakesIngredientsOut(t *testing.T) {
 	}
 }
 
+func TestRecipeWasteOfAProductThatDoesNotTrackItself(t *testing.T) {
+	cafe := newRecipeCafe(t)
+	// A latte is made to order: it tracks no stock of its own, its milk does.
+	latte := cafe.product(fixtureBusinessID, "latte", false)
+	milk := cafe.product(fixtureBusinessID, "milk", true)
+	cafe.receive(milk, 10)
+	cafe.recipe(fixtureBusinessID, latte, 1, recipeLine{milk, "0.250"})
+
+	if _, err := cafe.waste(latte, 2); err != nil {
+		t.Fatalf("RecordWaste of an untracked recipe product: %v", err)
+	}
+	cafe.expect(milk, 9.5, "milk")
+}
+
+func TestWasteOfAnUntrackedProductWithoutARecipeIsStillRefused(t *testing.T) {
+	cafe := newRecipeCafe(t)
+	napkin := cafe.product(fixtureBusinessID, "napkin", false)
+	if _, err := cafe.waste(napkin, 1); !errors.Is(err, domain.ErrInventoryNotFound) {
+		t.Fatalf("RecordWaste of an untracked product = %v, want ErrInventoryNotFound", err)
+	}
+	if n := cafe.ledgerRows(napkin); n != 0 {
+		t.Fatalf("untracked napkin has %d ledger rows, want 0", n)
+	}
+}
+
+func TestRecipeWasteTakesOutADeactivatedIngredient(t *testing.T) {
+	cafe := newRecipeCafe(t)
+	latte := cafe.product(fixtureBusinessID, "latte", true)
+	milk := cafe.product(fixtureBusinessID, "milk", true)
+	cafe.receive(milk, 10)
+	cafe.recipe(fixtureBusinessID, latte, 1, recipeLine{milk, "0.250"})
+	// Deactivated but still tracked: a sale still takes it out, so waste does too.
+	if _, err := cafe.db.Exec(`UPDATE erp_products SET is_active = FALSE WHERE business_id = ? AND id = ?`, fixtureBusinessID, milk); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := cafe.waste(latte, 1); err != nil {
+		t.Fatalf("RecordWaste with a deactivated ingredient: %v", err)
+	}
+	// The branch inventory view lists active products only, so read the ledger.
+	var wasted string
+	if err := cafe.db.QueryRow(`SELECT CAST(quantity_change AS CHAR) FROM stock_ledger WHERE business_id = ? AND product_id = ? AND entry_type = 'waste'`,
+		fixtureBusinessID, milk).Scan(&wasted); err != nil {
+		t.Fatalf("milk waste row: %v", err)
+	}
+	if wasted != "-0.250" {
+		t.Fatalf("milk waste = %s, want -0.250", wasted)
+	}
+}
+
 func TestRecipeWasteIsAllOrNothing(t *testing.T) {
 	cafe := newRecipeCafe(t)
 	latte := cafe.product(fixtureBusinessID, "latte", true)
