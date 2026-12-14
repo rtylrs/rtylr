@@ -1,4 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
+import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RecipeServiceClient } from '@voxire/voxie/erp/recipe/v1/client';
 import type { Recipe, RecipeLine, SaveRecipeLine } from '@voxire/voxie/erp/recipe/v1/types';
@@ -56,8 +56,10 @@ const REFUSAL_KEYS: ReadonlyArray<[string, string]> = [
 export function recipeSaveErrorKey(error: unknown): string {
   const status = statusOf(error);
   if (status === 409) return 'erp.products.recipe.errors.conflict';
-  if (status === 400 && error instanceof Error) {
-    const message = error.message.toLowerCase();
+  if (status === 400) {
+    // The server's reason is in the JSON body; getOneKitErrorMessage reads it
+    // there and falls back to the error's own message.
+    const message = getOneKitErrorMessage(error, '').toLowerCase();
     const match = REFUSAL_KEYS.find(([reason]) => message.includes(reason));
     if (match) return match[1];
   }
