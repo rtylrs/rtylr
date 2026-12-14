@@ -8,7 +8,6 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
-	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
@@ -93,13 +92,14 @@ func (a *CurrencyAPI) RemoveCurrency(ctx context.Context, req *hubcurrencyv1.Rem
 }
 
 // callerBusiness resolves the signed-in user's business, and checks the given
-// Hub permission when one is named.
+// Dash permission when one is named. Dash permissions are not tied to an app
+// subscription, so owners and admins hold them all.
 func callerBusiness(ctx context.Context, permission string) (userID, businessID int64, err error) {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil {
 		return 0, 0, onekiterrors.PermissionDenied()
 	}
-	if permission != "" && !authPkg.HasAppPermission(authUser, authorization.AppHub, permission) {
+	if permission != "" && !authPkg.HasDashboardPermission(authUser, permission) {
 		return 0, 0, onekiterrors.PermissionDenied()
 	}
 	businessID, err = tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
