@@ -307,15 +307,16 @@ model CreateLeaveTypeRequest {
 
   /** Maximum unused days that may carry over to the next year. */
   @Onkt.required
-  @minValueExclusive(0)
+  @minValue(0)
   max_carryover_days?: int32;
 
   /** Minimum calendar days of notice required. */
   @Onkt.required
-  @minValueExclusive(0)
+  @minValue(0)
   min_notice_days?: int32;
 
   /** Consecutive days after which documentation is required; absent if never. */
+  @minValue(0)
   requires_documentation_after_days?: int32;
 }
 
@@ -343,12 +344,15 @@ model UpdateLeaveTypeBody {
   accrual_amount?: float64;
 
   /** Updated max carryover days; absent to keep current value. */
+  @minValue(0)
   max_carryover_days?: int32;
 
   /** Updated min notice days; absent to keep current value. */
+  @minValue(0)
   min_notice_days?: int32;
 
   /** Updated documentation threshold; absent to keep current value. */
+  @minValue(0)
   requires_documentation_after_days?: int32;
 
   /** Updated active status; absent to keep current value. */
