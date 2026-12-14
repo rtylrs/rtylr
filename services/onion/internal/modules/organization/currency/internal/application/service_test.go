@@ -29,7 +29,7 @@ func (m *memoryStore) Accept(_ context.Context, businessID, _ int64, c domain.Ac
 	return c, nil
 }
 
-func (m *memoryStore) Remove(_ context.Context, _ int64, code string) error {
+func (m *memoryStore) Remove(_ context.Context, _, _ int64, code string) error {
 	m.removed = append(m.removed, code)
 	return nil
 }
@@ -38,12 +38,12 @@ func (m *memoryStore) Rates(_ context.Context, businessID int64) (map[string]dom
 	return m.rates[businessID], nil
 }
 
-func (m *memoryStore) SetManualRate(_ context.Context, _, _ int64, code, rate string, at time.Time) (domain.ExchangeRate, error) {
+func (m *memoryStore) SetManualRate(_ context.Context, _, _ int64, code, rate string) (domain.ExchangeRate, error) {
 	m.set = append(m.set, code+"="+rate)
-	return domain.ExchangeRate{Code: code, ManualRate: rate, ManualRateAt: at}, nil
+	return domain.ExchangeRate{Code: code, ManualRate: rate, ManualRateAt: time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)}, nil
 }
 
-func (m *memoryStore) ClearManualRate(_ context.Context, _, _ int64, code string, _ time.Time) (domain.ExchangeRate, error) {
+func (m *memoryStore) ClearManualRate(_ context.Context, _, _ int64, code string) (domain.ExchangeRate, error) {
 	m.cleared = append(m.cleared, code)
 	return domain.ExchangeRate{Code: code}, nil
 }
@@ -145,10 +145,10 @@ func TestTheBaseCannotBeRemoved(t *testing.T) {
 	store := &memoryStore{rows: map[int64][]domain.AcceptedCurrency{}}
 	svc := NewService(store, bases(map[int64]string{1: "LBP"}))
 
-	if err := svc.Remove(context.Background(), 1, " lbp"); !errors.Is(err, domain.ErrBaseCurrency) {
+	if err := svc.Remove(context.Background(), 1, 7, " lbp"); !errors.Is(err, domain.ErrBaseCurrency) {
 		t.Fatalf("got %v, want ErrBaseCurrency", err)
 	}
-	if err := svc.Remove(context.Background(), 1, "usd"); err != nil {
+	if err := svc.Remove(context.Background(), 1, 7, "usd"); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.removed) != 1 || store.removed[0] != "USD" {
@@ -167,7 +167,7 @@ func TestABaseReadFailureStopsEveryOperation(t *testing.T) {
 	if _, err := svc.Add(context.Background(), 1, 7, "EUR"); err == nil {
 		t.Fatal("add: want error")
 	}
-	if err := svc.Remove(context.Background(), 1, "EUR"); err == nil {
+	if err := svc.Remove(context.Background(), 1, 7, "EUR"); err == nil {
 		t.Fatal("remove: want error")
 	}
 	if len(store.accepted)+len(store.removed) != 0 {
