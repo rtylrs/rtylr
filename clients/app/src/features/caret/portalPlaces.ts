@@ -15,7 +15,14 @@ import {
   RecruitIcon,
 } from '@voxire/ui';
 import { CaretIcon } from '@voxire/caret';
-import { menuNavItems, rawNavItems, settingsNavItems } from '../../shell/navigation';
+import type { FlagKey } from '@voxire/config';
+import {
+  menuNavItems,
+  rawNavItems,
+  settingsNavItems,
+  withoutFlaggedOff,
+  type NavFlags,
+} from '../../shell/navigation';
 import { crmSidebarItems } from '../../modules/crm/navigation';
 import { erpNavItems } from '../../modules/erp/navigation';
 import { financeNavItems } from '../../modules/finance/navigation';
@@ -41,6 +48,7 @@ export type PortalApp =
 interface NavEntry {
   key: string;
   path: string;
+  flag?: FlagKey;
 }
 
 const AUTOMATION_ITEMS: NavEntry[] = [
@@ -83,8 +91,8 @@ const APP_ICONS: Record<PortalApp, ComponentType<{ size?: number }>> = {
   caret: CaretIcon,
 };
 
-function entries(items: ReadonlyArray<{ key?: string; path: string }>): NavEntry[] {
-  return items.map((item) => ({ key: item.key ?? item.path, path: item.path }));
+function entries(items: ReadonlyArray<{ key?: string; path: string; flag?: FlagKey }>): NavEntry[] {
+  return items.map((item) => ({ key: item.key ?? item.path, path: item.path, flag: item.flag }));
 }
 
 export function appForPath(path: string): PortalApp {
@@ -111,17 +119,18 @@ export interface PortalPlace {
   title?: string;
 }
 
-export function describePlace(path: string, t: TFunction): PortalPlace {
+export function describePlace(path: string, t: TFunction, navFlags: NavFlags = {}): PortalPlace {
   const pathname = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
   const app = appForPath(pathname);
   const nav = APP_NAV[app];
-  const match = nav.items
+  const shown = withoutFlaggedOff(nav.items, navFlags);
+  const match = shown
     .filter(
       (item) =>
         pathname === item.path || (item.path !== '/' && pathname.startsWith(`${item.path}/`))
     )
     .sort((a, b) => b.path.length - a.path.length)[0];
-  const items = nav.items.map((item) => ({
+  const items = shown.map((item) => ({
     key: item.key,
     label: t(nav.label(item.key)),
     active: item === match,

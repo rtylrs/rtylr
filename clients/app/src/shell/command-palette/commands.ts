@@ -17,7 +17,14 @@ import { crmNavItems, crmSalesNavItems } from '../../modules/crm/navigation';
 import { flowNavItems } from '../../modules/flow/navigation';
 import { insightsNavItems } from '../../modules/insights/navigation';
 import { RenniliMark } from '../../modules/pager/shared/components/RenniliLogo';
-import { rawNavItems, menuNavItems, settingsNavItems, type PortalNavItem } from '../navigation';
+import {
+  rawNavItems,
+  menuNavItems,
+  settingsNavItems,
+  withoutFlaggedOff,
+  type NavFlags,
+  type PortalNavItem,
+} from '../navigation';
 
 const RENNILI_BOARD_URL = new URL('/board', RENNILI_URL).href;
 
@@ -56,7 +63,8 @@ export interface PortalCommand {
 export function getPortalCommands(
   user: StoredUser | null,
   t: (key: string) => string,
-  flowPreview = false
+  flowPreview = false,
+  navFlags: NavFlags = {}
 ): PortalCommand[] {
   const commands: PortalCommand[] = [];
   if (canAccessPortalPath(user, '/caret')) {
@@ -173,7 +181,7 @@ export function getPortalCommands(
       destination: { newFlowTask: true },
     });
   }
-  addPages(settingsNavItems, 'settings');
+  addPages(withoutFlaggedOff(settingsNavItems, navFlags), 'settings');
   if (canEffectiveAccess(user?.effectiveAccess, 'hub:team:invite')) {
     commands.push({
       id: 'invite-member',

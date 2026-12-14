@@ -22,6 +22,7 @@ import {
   type PortalCommand,
 } from './commands';
 import './command-palette.css';
+import { useNavFlags } from '../navigation';
 
 export default function CommandPalette() {
   const { t, i18n } = useTranslation();
@@ -31,6 +32,7 @@ export default function CommandPalette() {
   const [query, setQuery] = useState('');
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const flowPreview = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
+  const navFlags = useNavFlags();
   const flowSearch = useFlowCommands(user, open && pathname.startsWith('/flow/'), query);
   const onCaret = pathname === '/caret' || pathname.startsWith('/caret/');
   // Chats are searchable everywhere, but only listed up front inside Caret.
@@ -42,11 +44,11 @@ export default function CommandPalette() {
   const id = useId();
   const commands = useMemo(
     () => [
-      ...getPortalCommands(user, t, flowPreview),
+      ...getPortalCommands(user, t, flowPreview, navFlags),
       ...flowSearch.commands,
       ...chatSearch.commands,
     ],
-    [user, t, flowPreview, flowSearch.commands, chatSearch.commands]
+    [user, t, flowPreview, navFlags, flowSearch.commands, chatSearch.commands]
   );
   const filtered = useMemo(
     () =>
