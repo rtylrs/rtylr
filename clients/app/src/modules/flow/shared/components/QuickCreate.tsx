@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
+import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
 import {
   Dialog,
   DialogContent,
@@ -100,10 +101,16 @@ function FieldRow({
 
 const CREATE_MORE_KEY = 'flow.quickCreate.createMore';
 
-/** "Create more" lasts for the visit, like the task filters. */
+/**
+ * "Create more" lasts for the visit, like the task filters, and is kept per
+ * business through the tenant storage helpers.
+ */
+const createMoreStorage = (): { storage: Storage } | undefined =>
+  typeof window !== 'undefined' ? { storage: window.sessionStorage } : undefined;
+
 function readCreateMore(): boolean {
   try {
-    return window.sessionStorage.getItem(CREATE_MORE_KEY) === '1';
+    return readTenantItem(CREATE_MORE_KEY, createMoreStorage()) === '1';
   } catch {
     return false;
   }
@@ -111,8 +118,8 @@ function readCreateMore(): boolean {
 
 function writeCreateMore(on: boolean) {
   try {
-    if (on) window.sessionStorage.setItem(CREATE_MORE_KEY, '1');
-    else window.sessionStorage.removeItem(CREATE_MORE_KEY);
+    if (on) writeTenantItem(CREATE_MORE_KEY, '1', createMoreStorage());
+    else removeTenantItem(CREATE_MORE_KEY, createMoreStorage());
   } catch {
     // Storage can be unavailable (private mode); the toggle still works for this dialog.
   }
