@@ -143,6 +143,7 @@ pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_regist
 pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_rates.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
 pos/zz_pos_orders_on_account.sql	internal/modules/pos/sql/schema/pos/zz_pos_orders_on_account.sql
+pos/zz_pos_store_credit.sql	internal/modules/pos/sql/schema/pos/zz_pos_store_credit.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql
 hub/hub_menu_banners.sql	internal/modules/hub_menu/sql/schema/hub/hub_menu_banners.sql
