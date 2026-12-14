@@ -11,6 +11,7 @@ pub mod product_form;
 pub mod products;
 pub mod purchasing;
 pub mod receiving;
+pub mod recipe;
 pub mod reorder;
 pub mod settings;
 pub mod stock_takes;
