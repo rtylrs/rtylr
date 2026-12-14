@@ -22,9 +22,10 @@
  * Currency to assume when the payload carries none.
  *
  * The POS order contract has no currency field, so there is nothing to read per
- * order yet. Both places the backend stores one, `businesses.currency` and
- * `pos_locations.currency`, are `VARCHAR(10) DEFAULT 'USD'`, so USD is the
- * documented default rather than an invention here. Once the Order message
+ * order yet. The business base, `businesses.currency`, is
+ * `VARCHAR(10) DEFAULT 'USD'`, and a location with no currency of its own
+ * (`pos_locations.currency` NULL) uses that base, so USD is the documented
+ * default rather than an invention here. Once the Order message
  * carries a currency, pass it through and this constant becomes the fallback
  * for a missing value only.
  */

@@ -11,7 +11,16 @@ import {
   UnresolvedPriceError,
 } from "./unresolvedPriceError";
 
-export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card";
+export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card" | "on_account";
+
+/**
+ * Methods whose sale may be queued when the server is unreachable: the till
+ * already holds the cash, or the customer owes it and nothing was taken. A
+ * card or QR sale is not, because nobody can confirm the money moved.
+ */
+function queuesOffline(method: CheckoutPaymentMethod): boolean {
+  return method === "cash" || method === "on_account";
+}
 
 /**
  * One charge, identified by the user action that started it.
@@ -279,11 +288,13 @@ export async function processCheckout({
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
       }
-      if (method === "cash" && isRetryableCheckoutFailure(error)) {
+      if (queuesOffline(method) && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
         enqueueOffline(payload);
-        bookCash();
+        if (method === "cash") {
+          bookCash();
+        }
         return { status: "queued" };
       }
       throw new Error("Payment failed. Please try again.");

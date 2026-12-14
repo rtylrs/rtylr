@@ -80,6 +80,19 @@ type Service struct {
 	stockEventHook              StockEventHook
 	quotes                      currency.QuoteReader
 	history                     poshistory.Recorder
+	accountCharger              poscontract.AccountCharger
+	orderCharge                 OrderChargeReader
+}
+
+// OrderChargeReader reads what a customer owes for an order put on account.
+type OrderChargeReader func(ctx context.Context, businessID, orderID int64) (poscontract.ChargedOrder, error)
+
+// WithAccountCharger lets an order put on account reach the customer's
+// account at once, instead of with the next pass over the order's fact.
+func (s *Service) WithAccountCharger(charger poscontract.AccountCharger, read OrderChargeReader) *Service {
+	s.accountCharger = charger
+	s.orderCharge = read
+	return s
 }
 
 func NewService(repo repository, settings settingsReader) *Service {

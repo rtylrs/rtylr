@@ -2,7 +2,7 @@
 SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
-       notes, terms, created_at, updated_at
+       notes, terms, source_type, source_id, created_at, updated_at
 FROM finance_invoices
 WHERE id = ? AND business_id = ?;
 
@@ -16,7 +16,7 @@ FOR UPDATE;
 SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
-       notes, terms, created_at, updated_at
+       notes, terms, source_type, source_id, created_at, updated_at
 FROM finance_invoices
 WHERE id = ? AND business_id = ?
 FOR UPDATE;
@@ -25,8 +25,8 @@ FOR UPDATE;
 INSERT INTO finance_invoices
   (owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id,
    project_id, created_by, status, issue_date, due_date, currency, subtotal, discount_type, discount_value,
-   discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due, notes, terms)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
+   discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due, notes, terms, source_type, source_id)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
 
 -- name: UpdateInvoice :exec
 UPDATE finance_invoices SET
@@ -75,7 +75,7 @@ GROUP BY status;
 SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
-       notes, terms, created_at, updated_at
+       notes, terms, source_type, source_id, created_at, updated_at
 FROM finance_invoices
 WHERE business_id = ?
   AND status NOT IN ('paid', 'void', 'draft')
@@ -207,7 +207,7 @@ SELECT COALESCE(SUM(tax_amount),0) FROM finance_expenses WHERE business_id = ? A
 SELECT id, owner_id, business_id, invoice_number, client_name, client_email, client_address, client_tax_id, customer_id, project_id, created_by, overdue_notice_stage,
        status, issue_date, due_date, paid_date, reporting_date, currency, subtotal, discount_type,
        discount_value, discount_amount, tax_rate, tax_amount, total, amount_paid, amount_due,
-       notes, terms, created_at, updated_at
+       notes, terms, source_type, source_id, created_at, updated_at
 FROM finance_invoices
 WHERE business_id = ? AND customer_id = ?
 ORDER BY created_at DESC, id DESC
@@ -290,3 +290,9 @@ WHERE business_id = ?
   AND amount_due > 0
 ORDER BY due_date ASC, id ASC
 LIMIT ? OFFSET ?;
+
+-- name: GetInvoiceIDBySource :one
+-- The invoice another module's record created, such as a POS order put on a
+-- customer's account.
+SELECT id FROM finance_invoices
+WHERE business_id = ? AND source_type = ? AND source_id = ?;

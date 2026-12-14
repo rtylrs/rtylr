@@ -236,11 +236,16 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	}
 
 	total := sqlutil.DecimalToFloat(paymentRow.Total.String)
-	change, err := domain.ComputeChange(total, input.AmountPaid)
-	if err != nil {
-		return err
+	onAccount := input.PaymentMethod == domain.PaymentMethodOnAccount
+	// An order on account is closed with nothing paid and no change.
+	amountPaid, changeDue := 0.0, 0.0
+	if !onAccount {
+		change, err := domain.ComputeChange(total, input.AmountPaid)
+		if err != nil {
+			return err
+		}
+		amountPaid, changeDue = input.AmountPaid, change.Change
 	}
-	changeDue := change.Change
 	drawerCash, err := domain.DrawerCash(total, input.PaymentMethod, input.CashAmount)
 	if err != nil {
 		return err
@@ -259,7 +264,7 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 
 	markResult, err := qtx.MarkOrderPaid(ctx, sqlc.MarkOrderPaidParams{
 		PaymentMethod: nullPaymentMethod(input.PaymentMethod),
-		AmountPaid:    sql.NullString{String: sqlutil.FloatToDecimal(input.AmountPaid), Valid: true},
+		AmountPaid:    sql.NullString{String: sqlutil.FloatToDecimal(amountPaid), Valid: true},
 		ChangeDue:     sql.NullString{String: sqlutil.FloatToDecimal(changeDue), Valid: true},
 		CashAmount:    sql.NullString{String: sqlutil.FloatToDecimal(drawerCash), Valid: true},
 		PaidAt:        sql.NullTime{Time: now, Valid: true},
@@ -300,6 +305,14 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	if err = r.publishOrderPaid(ctx, tx, businessID, orderID); err != nil {
 		logger.Ctx(ctx).Error("Failed to record paid order fact", logger.Error(err), logger.Any("order_id", orderID))
 		return err
+	}
+	if onAccount {
+		if err = r.publishOrderCharged(ctx, tx, businessID, orderID); err != nil {
+			if !errors.Is(err, domain.ErrOnAccountNeedsCustomer) {
+				logger.Ctx(ctx).Error("Failed to record order on account fact", logger.Error(err), logger.Any("order_id", orderID))
+			}
+			return err
+		}
 	}
 
 	if err = tx.Commit(); err != nil {

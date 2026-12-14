@@ -57,6 +57,20 @@ func (m *Module) WithCustomerExistsReader(read func(context.Context, int64, int6
 	return m
 }
 
+// WithBaseCurrencyReader supplies the business base currency, which an order
+// on account is charged in when its location has none.
+func (m *Module) WithBaseCurrencyReader(read func(context.Context, int64) (string, error)) *Module {
+	m.repository.WithBaseCurrencyReader(read)
+	return m
+}
+
+// SetAccountCharger connects orders put on account to the customer's account,
+// which Finance keeps. Finance implements the port; neither module imports the
+// other.
+func (m *Module) SetAccountCharger(charger poscontract.AccountCharger) {
+	m.service.WithAccountCharger(charger, m.repository.GetOrderCharge)
+}
+
 func (m *Module) WithPublicOrderHook(fn application.PublicOrderHook) *Module {
 	m.service.WithPublicOrderHook(fn)
 	return m

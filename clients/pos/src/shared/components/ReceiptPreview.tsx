@@ -3,6 +3,7 @@ import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
 import { receiptOrderNumbers } from '../utils/orderNumber';
+import { printedPaymentMethod } from '../../features/payment/receiptArtifact';
 import RenniliQrCode from '../../features/rennili/RenniliQrCode';
 import { PRINTED_QR_CAPTION, printedRenniliLink } from '../../features/rennili/printedQr';
 
@@ -47,7 +48,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
         <div className="mt-2 space-y-1">
           {receipt.payments.map((p) => (
             <div key={p.id} className="flex justify-between text-[10px]">
-              <span>{p.method}</span>
+              <span>{printedPaymentMethod(p.method)}</span>
               <span>{formatCurrency(p.amount)}</span>
             </div>
           ))}

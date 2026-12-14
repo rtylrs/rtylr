@@ -234,6 +234,29 @@ func TestSessionCash_OtherCurrenciesStayOutOfExpectedCash(t *testing.T) {
 	}
 }
 
+// A location created the way the API creates one carries no currency of its
+// own, so its till counts in the business base. Before this, the column's
+// 'USD' default made every till count in dollars, even in an LBP business.
+func TestSessionCash_LocationWithoutCurrencyUsesTheBusinessBase(t *testing.T) {
+	f := newCashFixture(t)
+	lbpBase := func(context.Context, int64) (string, error) { return "LBP", nil }
+	repo := infrastructure.NewRepository(f.db, lbpBase)
+
+	location := f.exec(`INSERT INTO pos_locations (owner_id, business_id, name, address, phone, is_active)
+		VALUES (?, ?, 'New branch', NULL, NULL, TRUE)`, cashBusinessID, cashBusinessID)
+	s := f.exec(`INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, status, opening_cash, opened_at)
+		VALUES (?, ?, ?, 1, 'open', '500000.00', '2026-12-11 08:00:00')`, cashBusinessID, cashBusinessID, location)
+	f.entry(cashBusinessID, s, "drop", "", "LBP", "100000.00")
+
+	cash := expectedOf(t, repo, s)
+	if cash.Currency != "LBP" {
+		t.Fatalf("currency = %q, want LBP from the business base", cash.Currency)
+	}
+	if got := cash.Expected().String(); got != "400000.00" {
+		t.Errorf("LBP expected = %s, want 400000.00", got)
+	}
+}
+
 // The location's currency decides the session's, ahead of the business base.
 func TestSessionCash_LocationCurrencyDecidesTheSessionCurrency(t *testing.T) {
 	f := newCashFixture(t)

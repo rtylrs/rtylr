@@ -98,7 +98,11 @@ describe("processCheckout", () => {
       recordCashSale: vi.fn(),
     });
 
-    expect(result).toEqual({ status: "online", orderId: 555, orderNumber: "ORD-555" });
+    expect(result).toEqual({
+      status: "online",
+      orderId: 555,
+      orderNumber: "ORD-555",
+    });
     expect(chargeOrder).toHaveBeenCalledWith({
       orderId: "555",
       paymentMethod: "card",
@@ -228,6 +232,54 @@ describe("processCheckout", () => {
     expect(result).toEqual({ status: "queued" });
     expect(enqueueOffline).toHaveBeenCalledWith(basePayload);
     expect(recordCashSale).toHaveBeenCalledWith(21.6, "local-1");
+  });
+
+  it("queues an on account sale offline without crediting the drawer", async () => {
+    const order = onlineOrder();
+    const enqueueOffline = vi.fn();
+    const recordCashSale = vi.fn();
+
+    const result = await processCheckout({
+      order,
+      payload: basePayload,
+      method: "on_account",
+      createOrder: vi.fn(() => Promise.reject(new Error("Network Error"))),
+      chargeOrder: vi.fn(),
+      enqueueOffline,
+      recordCashSale,
+    });
+
+    expect(result).toEqual({ status: "queued" });
+    expect(enqueueOffline).toHaveBeenCalledWith(basePayload);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("charges an on account sale online without crediting the drawer", async () => {
+    const order = onlineOrder();
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    const recordCashSale = vi.fn();
+
+    const result = await processCheckout({
+      order,
+      payload: basePayload,
+      method: "on_account",
+      createOrder: vi.fn(() =>
+        Promise.resolve({ orderId: "42", orderNumber: "A-42" }),
+      ),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale,
+    });
+
+    expect(result).toEqual({
+      status: "online",
+      orderId: 42,
+      orderNumber: "A-42",
+    });
+    expect(chargeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: "42", paymentMethod: "on_account" }),
+    );
+    expect(recordCashSale).not.toHaveBeenCalled();
   });
 
   it("does not queue a duplicate order when charging fails after creation", async () => {
@@ -399,7 +451,9 @@ describe("idempotency key scope", () => {
   });
 
   it("mints one UUID key per action, on the charge itself", async () => {
-    const chargeOrder = vi.fn((_request: ChargeOrderRequest) => Promise.resolve());
+    const chargeOrder = vi.fn((_request: ChargeOrderRequest) =>
+      Promise.resolve(),
+    );
     await processCheckout({
       order: onlineOrder(),
       payload: basePayload,
@@ -433,7 +487,9 @@ describe("idempotency key scope", () => {
           useOfflineQueueStore
             .getState()
             .enqueue(payload, { tender: buildOfflineTender("cash", order) });
-          keys.push(useOfflineQueueStore.getState().queue[0].idempotencyKey ?? "");
+          keys.push(
+            useOfflineQueueStore.getState().queue[0].idempotencyKey ?? "",
+          );
         },
         recordCashSale: vi.fn(),
       });

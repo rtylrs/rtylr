@@ -66,6 +66,12 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		if errors.Is(err, domain.ErrCashExceedsTotal) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part is more than the order total")
 		}
+		if errors.Is(err, domain.ErrOnAccountNeedsCustomer) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "Add a customer to put this order on account")
+		}
+		if errors.Is(err, domain.ErrOnAccountNothingOwed) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "This order owes nothing, so there is nothing to put on account")
+		}
 		if errors.Is(err, domain.ErrCashContradictsMethod) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part does not match the payment method")
 		}
@@ -123,6 +129,8 @@ func (a *RefundAPI) ProcessRefund(ctx context.Context, req *posordersrefundsv1.P
 			return nil, orderAPIStatusError(http.StatusConflict, "Order has not been paid")
 		case errors.Is(err, domain.ErrRefundExceedsTotal):
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Refund exceeds order total")
+		case errors.Is(err, domain.ErrOnAccountNotRefundable):
+			return nil, orderAPIStatusError(http.StatusConflict, "This order is on the customer's account, so it is not refunded from the drawer")
 		default:
 			return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to process refund")
 		}
