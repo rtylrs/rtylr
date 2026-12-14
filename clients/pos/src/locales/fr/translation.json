@@ -1237,7 +1237,9 @@
       "type": {
         "drop": "Prélèvement",
         "cash_in": "Entrée de caisse",
-        "cash_out": "Sortie de caisse"
+        "cash_out": "Sortie de caisse",
+        "swap_out": "Devise donnée lors d’un change",
+        "swap_in": "Devise reçue lors d’un change"
       },
       "payment_method": {
         "cash": "Espèces",
