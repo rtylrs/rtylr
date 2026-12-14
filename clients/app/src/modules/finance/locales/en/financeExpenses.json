@@ -73,6 +73,7 @@
   "pendingExplainer": "Waiting for approval. Reports such as the P&L and the dashboard count this expense once it is approved.",
   "viewReceipt": "View receipt",
   "noReceipt": "No receipt attached.",
+  "receiptUnavailable": "Receipt file is unavailable.",
   "deleteTitle": "Delete expense",
   "deleteConfirm": "Delete “{{description}}”? This cannot be undone."
 }
