@@ -247,3 +247,19 @@ WHERE id = ? AND business_id = ?;
 
 -- name: GetPublicOrderNumberStatus :one
 SELECT order_number, status FROM pos_orders WHERE business_id = ? AND id = ? LIMIT 1;
+
+-- name: GetOrderCharge :one
+-- What a customer is charged for an order put on their account, in the
+-- currency of the order's location ('' when the location has none).
+SELECT o.order_number, o.customer_id, o.location_id, o.subtotal, o.discount_amount,
+       o.tax_amount, o.total, o.paid_at, COALESCE(l.currency, '') AS location_currency
+FROM pos_orders o
+LEFT JOIN pos_locations l ON l.id = o.location_id AND l.business_id = o.business_id
+WHERE o.business_id = ? AND o.id = ?;
+
+-- name: ListOrderChargeLines :many
+SELECT i.name, i.variant_name, i.quantity, i.unit_price, i.total
+FROM pos_order_items i
+JOIN pos_orders o ON o.id = i.order_id
+WHERE o.business_id = ? AND i.order_id = ? AND (i.status IS NULL OR i.status <> 'cancelled')
+ORDER BY i.id;
