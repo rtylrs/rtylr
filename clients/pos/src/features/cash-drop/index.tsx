@@ -51,7 +51,6 @@ const CashDropScreen: React.FC = () => {
   const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
   const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
-  const setDrawerCurrency = useTillCurrencyStore((s) => s.setDrawerCurrency);
   // The session's own currency as the server counts it; before the first
   // read, the business base.
   const drawerCurrency = storedDrawerCurrency ?? tillCurrencies[0]?.code ?? null;
@@ -61,12 +60,9 @@ const CashDropScreen: React.FC = () => {
     // Offline the last currencies and rates stay, so an entry made now keeps
     // the rate the till had.
     refreshTillCurrencies().catch(() => undefined);
-    fetchSessionCash()
-      .then((cash) => {
-        if (cash.currency) setDrawerCurrency(cash.currency);
-      })
-      .catch(() => undefined);
-  }, [refreshTillCurrencies, setDrawerCurrency]);
+    // Reading the session's cash remembers the drawer's currency.
+    fetchSessionCash().catch(() => undefined);
+  }, [refreshTillCurrencies]);
 
   // The cashier picks a currency only when the business takes more than one;
   // otherwise the entry is in the location's own, as before.
