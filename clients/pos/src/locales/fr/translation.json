@@ -394,7 +394,8 @@
       "inventory": "Gestion des stocks",
       "productQuickEdit": "Modification rapide des produits",
       "managerActions": "Actions du responsable",
-      "staff": "Personnel et autorisations"
+      "staff": "Personnel et autorisations",
+      "register": "Registre"
     },
     "itemTile": {
       "inStock": "{{stock}} en stock",
@@ -426,7 +427,8 @@
         "cash": "Espèces",
         "close": "Clôture",
         "offline": "Hors ligne",
-        "settings": "Paramètres"
+        "settings": "Paramètres",
+        "register": "Registre"
       }
     },
     "searchBar": {
@@ -1156,5 +1158,63 @@
     "prepNotSet": "Non défini",
     "branchPricePlaceholder": "Prix de l’établissement (par défaut {{amount}})",
     "prepInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes"
+  },
+  "register": {
+    "title": "Registre",
+    "openingFloat": "Fonds de caisse",
+    "expectedCash": "Espèces attendues dans le tiroir",
+    "groups": {
+      "out": "Sorties d’argent",
+      "in": "Entrées d’argent",
+      "drawer": "Tiroir et coffre"
+    },
+    "types": {
+      "paidOut": "Autre sortie",
+      "cashIn": "Entrée d’espèces",
+      "drop": "Dépôt au coffre",
+      "topUp": "Appoint depuis le coffre",
+      "swap": "Change de devises",
+      "float": "Fonds de caisse"
+    },
+    "hints": {
+      "paidOut": "Des espèces sortent du tiroir pour autre chose",
+      "cashIn": "Des espèces arrivent de l’extérieur",
+      "drop": "Des espèces passent du tiroir au coffre",
+      "topUp": "Des espèces passent du coffre au tiroir",
+      "swap": "Changer une devise contre une autre dans le tiroir",
+      "float": "Compter les espèces de départ du tiroir"
+    },
+    "currency": "Devise",
+    "rate": "Taux : 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "Pas encore de taux. L’opération est enregistrée et un responsable vérifiera le taux.",
+    "amount": "Montant",
+    "reason": "Motif",
+    "note": "Note (facultative)",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "recorded": {
+      "paidOut": "Sortie de {{amount}} enregistrée",
+      "cashIn": "Entrée de {{amount}} enregistrée",
+      "drop": "Dépôt de {{amount}} au coffre enregistré",
+      "topUp": "Appoint de {{amount}} depuis le coffre enregistré",
+      "swap": "Change enregistré",
+      "float": "Fonds de caisse fixé à {{amount}}"
+    },
+    "queued": "{{message}}. Conservé hors ligne et envoyé au retour de la connexion.",
+    "errors": {
+      "recordFailed": "Impossible d’enregistrer cette opération."
+    },
+    "recent": "Ce tiroir",
+    "noEntries": "Rien pour l’instant",
+    "movements": {
+      "float": "Fonds de caisse",
+      "drop": "Dépôt au coffre",
+      "paidOut": "Sortie de caisse",
+      "paidIn": "Entrée d’espèces",
+      "sale": "Vente",
+      "refund": "Remboursement",
+      "swapOut": "Change (sortie)",
+      "swapIn": "Change (entrée)"
+    }
   }
 }
