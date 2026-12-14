@@ -9,6 +9,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/sessions/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/sqlutil"
@@ -297,6 +298,18 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 	return cash, nil
 }
 
+// toCents rounds an entry total to cents, half away from zero, to add it to
+// the session's sales, which are kept in cents. Only a session whose own
+// currency takes three decimals loses anything, and orders in such a currency
+// are already rounded to cents.
+func toCents(amount currency.Amount) money.Amount {
+	thousandths := int64(amount)
+	if thousandths < 0 {
+		return money.Amount(-((-thousandths + 5) / 10))
+	}
+	return money.Amount((thousandths + 5) / 10)
+}
+
 // sessionCurrency is the location's currency, otherwise the business base
 // currency: the same rule Register entries use, so they always agree.
 func (r *Repository) sessionCurrency(ctx context.Context, businessID int64, locationCurrency string) (string, error) {
@@ -336,17 +349,19 @@ func (r *Repository) addDrawerMovements(ctx context.Context, businessID, session
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var currency string
-		var drops, ins, outs money.Amount
-		if err := rows.Scan(&currency, &drops, &ins, &outs); err != nil {
+		var code string
+		var drops, ins, outs currency.Amount
+		if err := rows.Scan(&code, &drops, &ins, &outs); err != nil {
 			logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
 			return err
 		}
-		if currency == cash.Currency {
-			cash.Drops, cash.PaidIns, cash.PaidOuts = drops, ins, outs
+		if code == cash.Currency {
+			// The session's own currency is counted with its sales, which
+			// are in cents.
+			cash.Drops, cash.PaidIns, cash.PaidOuts = toCents(drops), toCents(ins), toCents(outs)
 			continue
 		}
-		cash.OtherCurrencies = append(cash.OtherCurrencies, domain.CurrencyCash{Currency: currency, In: ins, Out: drops + outs})
+		cash.OtherCurrencies = append(cash.OtherCurrencies, domain.CurrencyCash{Currency: code, In: ins, Out: drops + outs})
 	}
 	if err := rows.Err(); err != nil {
 		logger.Ctx(ctx).Error("Failed to read session cash movements", logger.Error(err))
