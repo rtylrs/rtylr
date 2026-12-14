@@ -7,8 +7,10 @@ import { resolveApiBase } from './serviceUrls';
  * Client-side feature-flag resolver.
  *
  * Order:
- *   1. Server-side Super-Admin flag from `POST /hub/feature/v1/features`
- *      (authoritative platform kill-switch matching the Go backend)
+ *   1. Server-side Super-Admin flag (authoritative platform kill-switch
+ *      matching the Go backend): `POST /hub/feature/v1/features/me` for a
+ *      signed-in user, so flags turned on for their business or for them
+ *      apply, otherwise `POST /hub/feature/v1/features`
  *   2. PostHog flag value (live, overridable per cohort)
  *   3. VITE_APP_*_ENABLED env var from the build
  *   4. Hard-coded prod default.
@@ -26,6 +28,19 @@ let serverFlags: Record<string, boolean> | null = null;
 let serverFlagsPromise: Promise<void> | null = null;
 const serverFlagListeners = new Set<() => void>();
 
+/**
+ * How flags are read for the signed-in user. `@voxire/api` registers it, since
+ * it holds the session; this package cannot depend on it.
+ */
+export interface ServerFlagSource {
+  /** Sends a request as the signed-in user. */
+  fetch: typeof fetch;
+  /** Whether a user is signed in. */
+  signedIn: () => boolean;
+}
+
+let serverFlagSource: ServerFlagSource | null = null;
+
 function notifyServerFlagListeners(): void {
   serverFlagListeners.forEach((cb) => {
     try {
@@ -41,8 +56,44 @@ function isTestRuntime(): boolean {
 }
 
 /**
- * Fetches public Super-Admin feature flags from `/hub/feature/v1/features`
- * once per session and notifies all mounted `useFeatureFlag` subscribers.
+ * Registers how flags are read for the signed-in user. A page that already
+ * read the public flags reads again. A tab keeps one business until it
+ * reloads, so one read per page load is enough.
+ */
+export function setServerFlagSource(source: ServerFlagSource | null): void {
+  serverFlagSource = source;
+  if (serverFlagsPromise === null) return;
+  serverFlagsPromise = null;
+  if (typeof window !== 'undefined' && !isTestRuntime()) {
+    void hydrateServerFlags();
+  }
+}
+
+async function readFlags(fetchImpl: typeof fetch, endpoint: string, body: unknown): Promise<Record<string, boolean> | null> {
+  const res = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return null;
+  const payload = (await res.json()) as {
+    features?: Record<string, { enabled?: unknown } | undefined>;
+  };
+  const raw = payload?.features;
+  if (!raw || typeof raw !== 'object') return null;
+  const resolved: Record<string, boolean> = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    if (entry && typeof entry.enabled === 'boolean') {
+      resolved[key] = entry.enabled;
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Fetches Super-Admin feature flags once per page load and notifies all
+ * mounted `useFeatureFlag` subscribers: the signed-in user's flags when a
+ * source is registered, otherwise, or if that read fails, the public ones.
  * Fails open silently if offline or unreachable.
  */
 export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
@@ -50,25 +101,17 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
   const fetchImpl = customFetch ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
   if (!fetchImpl) return Promise.resolve();
 
-  const endpoint = `${resolveApiBase()}/hub/feature/v1/features`;
-  serverFlagsPromise = fetchImpl(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subject: 'web', attributes: {} }),
-  })
-    .then(async (res) => {
-      if (!res.ok) return;
-      const payload = (await res.json()) as {
-        features?: Record<string, { enabled?: unknown } | undefined>;
-      };
-      const raw = payload?.features;
-      if (!raw || typeof raw !== 'object') return;
-      const resolved: Record<string, boolean> = {};
-      for (const [key, entry] of Object.entries(raw)) {
-        if (entry && typeof entry.enabled === 'boolean') {
-          resolved[key] = entry.enabled;
-        }
-      }
+  const base = resolveApiBase();
+  const source = serverFlagSource;
+  const readMine = (): Promise<Record<string, boolean> | null> =>
+    source && source.signedIn()
+      ? readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, { attributes: {} }).catch(() => null)
+      : Promise.resolve(null);
+
+  serverFlagsPromise = readMine()
+    .then((mine) => mine ?? readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} }))
+    .then((resolved) => {
+      if (resolved === null) return;
       serverFlags = resolved;
       notifyServerFlagListeners();
     })
@@ -81,6 +124,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
 export function resetServerFlagsForTest(): void {
   serverFlags = null;
   serverFlagsPromise = null;
+  serverFlagSource = null;
 }
 
 function readServerFlag(flag: FlagKey): boolean | null {
