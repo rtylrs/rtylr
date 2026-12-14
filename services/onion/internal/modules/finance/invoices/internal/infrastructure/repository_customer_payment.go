@@ -44,7 +44,22 @@ func (r *Repository) ApplyCustomerPayment(ctx context.Context, businessID int64,
 		return domain.CustomerPaymentApplication{}, err
 	}
 	if len(existing) > 0 {
-		return replayedApplication(in.Amount, existing), nil
+		// A replay is this customer's own till payment. Anything else under
+		// the reference, such as a payment recorded by hand, is refused so
+		// it can never stand in for money the till took.
+		rows := make([]sqlc.FinancePayment, 0, len(existing))
+		for _, row := range existing {
+			if !row.Notes.Valid || row.Notes.String != customerPaymentNote ||
+				!row.InvoiceCustomerID.Valid || row.InvoiceCustomerID.Int64 != in.CustomerID {
+				return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
+			}
+			rows = append(rows, sqlc.FinancePayment{
+				ID: row.ID, OwnerID: row.OwnerID, BusinessID: row.BusinessID, InvoiceID: row.InvoiceID,
+				Amount: row.Amount, Currency: row.Currency, PaymentDate: row.PaymentDate, Method: row.Method,
+				Reference: row.Reference, Notes: row.Notes, CreatedAt: row.CreatedAt,
+			})
+		}
+		return replayedApplication(in.Amount, rows), nil
 	}
 
 	dues, err := customerPaymentDues(ctx, qtx, businessID, in)
