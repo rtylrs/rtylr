@@ -49,8 +49,11 @@ func (r *recordingStore) Accept(_ context.Context, businessID, _ int64, c domain
 }
 
 func (r *recordingStore) Remove(_ context.Context, businessID int64, code string) error {
-	r.writes = append(r.writes, "remove "+code)
 	r.businesses = append(r.businesses, businessID)
+	if code != "LBP" {
+		return domain.ErrNotAccepted
+	}
+	r.writes = append(r.writes, "remove "+code)
 	return nil
 }
 
@@ -109,6 +112,9 @@ func TestTheSettingsPermissionChangesTheCallersOwnBusiness(t *testing.T) {
 	}
 	if _, err := api.RemoveCurrency(ctx, &hubcurrencyv1.RemoveCurrencyRequest{Code: "usd"}); status(err) != http.StatusBadRequest {
 		t.Fatalf("removing the base: got %v, want bad request", err)
+	}
+	if _, err := api.RemoveCurrency(ctx, &hubcurrencyv1.RemoveCurrencyRequest{Code: "EUR"}); status(err) != http.StatusNotFound {
+		t.Fatalf("removing one not accepted: got %v, want not found", err)
 	}
 	for _, b := range store.businesses {
 		if b != 9 {
