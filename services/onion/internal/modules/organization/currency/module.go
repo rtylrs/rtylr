@@ -7,10 +7,12 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/api"
 	"github.com/voxire/onion/internal/modules/organization/currency/internal/application"
 	moduleinfra "github.com/voxire/onion/internal/modules/organization/currency/internal/infrastructure"
+	platformjobs "github.com/voxire/onion/internal/platform/jobs"
 	hubcurrencyv1 "github.com/voxire/voxie/gen/go/hub/currency/v1"
 )
 
@@ -18,13 +20,35 @@ import (
 type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
 
 type Module struct {
-	service *application.Service
+	service   *application.Service
+	refresher *application.Refresher
 }
 
 // NewModule builds the module. base reads the business's base currency from
 // the business record.
 func NewModule(db *sql.DB, base BaseCurrencyReader) *Module {
-	return &Module{service: application.NewService(moduleinfra.NewRepository(db), application.BaseCurrencyReader(base))}
+	repo := moduleinfra.NewRepository(db)
+	service := application.NewService(repo, application.BaseCurrencyReader(base))
+	return &Module{
+		service:   service,
+		refresher: application.NewRefresher(service, repo, moduleinfra.NewOpenERAPI()),
+	}
+}
+
+// RegisterJobs registers the daily exchange rate refresh, so the worker picks
+// it up through platformjobs.AutoRegister. open.er-api.com publishes once a
+// day, shortly after midnight UTC.
+func (m *Module) RegisterJobs(_ context.Context, registry *platformjobs.Registry) {
+	if registry == nil {
+		return
+	}
+	_ = registry.Register(platformjobs.Job{
+		Name:        "currency.exchange_rate_refresh",
+		Description: "Refresh each business's automatic exchange rates from open.er-api.com.",
+		Schedule:    platformjobs.ScheduleFromEnv("CURRENCY_EXCHANGE_RATE_REFRESH_SCHEDULE", "30 1 * * *"),
+		Timeout:     30 * time.Minute,
+		Handler:     m.refresher.Run,
+	})
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
