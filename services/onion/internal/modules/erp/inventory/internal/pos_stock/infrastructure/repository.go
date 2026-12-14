@@ -108,10 +108,12 @@ func (r *Repository) AdjustStock(ctx context.Context, input domain.AdjustStockIn
 	})
 }
 
-// RecordWaste takes wasted stock out. A product with a recipe takes out its
-// ingredients that track inventory instead of itself, all in one transaction,
-// and returns the last ingredient row's ledger id (0 when none of them track
-// inventory).
+// RecordWaste takes wasted stock out. A product without a recipe must be
+// active and track inventory, as before. A product with a recipe takes out its
+// ingredients that track inventory instead of itself, as a sale does: it need
+// not track stock of its own, and a deactivated ingredient still comes out.
+// Everything moves in one transaction, and the last ingredient row's ledger id
+// is returned (0 when none of them track inventory).
 func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInput) (id int64, err error) {
 	branch, err := r.readBranchInfo(ctx, input.BusinessID, input.BranchID)
 	if err != nil {
@@ -124,9 +126,6 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 	}
 	defer rollbackOnError(tx, &err)
 
-	if err = r.ensureInventoryProduct(ctx, tx, input.BusinessID, input.ProductID); err != nil {
-		return 0, err
-	}
 	wasted, err := recipeItems(ctx, tx, domain.RecordedOrderInventory{
 		BusinessID: input.BusinessID,
 		Items:      []domain.OrderInventoryItem{{ProductID: input.ProductID, Quantity: input.Quantity}},
@@ -135,18 +134,8 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 		logger.Ctx(ctx).Error("Failed to expand recipe for POS waste", logger.Any("product_id", input.ProductID), logger.Error(err))
 		return 0, err
 	}
-	for _, item := range wasted {
-		if item.ProductID != input.ProductID {
-			tracked, trackErr := r.tracksInventory(ctx, tx, input.BusinessID, item.ProductID)
-			if trackErr != nil {
-				err = trackErr
-				return 0, err
-			}
-			if !tracked {
-				continue
-			}
-		}
-		id, err = r.applyMovementTx(ctx, tx, movementInput{
+	waste := func(item domain.OrderInventoryItem) movementInput {
+		return movementInput{
 			BusinessID:  input.BusinessID,
 			BranchID:    input.BranchID,
 			ProductID:   item.ProductID,
@@ -155,9 +144,30 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 			Change:      -item.Quantity,
 			Note:        stringPtrValue(input.Note),
 			EmployeeID:  input.EmployeeID,
-		}, branch)
+		}
+	}
+	if len(wasted) == 1 && wasted[0].ProductID == input.ProductID {
+		id, err = r.applyMovementTx(ctx, tx, waste(wasted[0]), branch)
 		if err != nil {
 			return 0, err
+		}
+	} else {
+		if err = r.productExists(ctx, tx, input.BusinessID, input.ProductID); err != nil {
+			return 0, err
+		}
+		for _, item := range wasted {
+			tracked, trackErr := r.tracksInventory(ctx, tx, input.BusinessID, item.ProductID)
+			if trackErr != nil {
+				err = trackErr
+				return 0, err
+			}
+			if !tracked {
+				continue
+			}
+			id, err = r.applyBranchMovementTx(ctx, tx, waste(item), branch)
+			if err != nil {
+				return 0, err
+			}
 		}
 	}
 	if err = tx.Commit(); err != nil {
@@ -165,6 +175,24 @@ func (r *Repository) RecordWaste(ctx context.Context, input domain.WasteStockInp
 		return 0, err
 	}
 	return id, nil
+}
+
+// productExists confirms a recipe product belongs to the business, whatever
+// its own tracking or active state.
+func (r *Repository) productExists(ctx context.Context, tx *sql.Tx, businessID, productID int64) error {
+	var found int
+	err := tx.QueryRowContext(ctx, `
+		SELECT 1
+		FROM erp_products
+		WHERE business_id = ? AND id = ?`, businessID, productID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrInventoryNotFound
+	}
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to read recipe product for POS waste", logger.Any("product_id", productID), logger.Error(err))
+		return err
+	}
+	return nil
 }
 
 // tracksInventory reads an ingredient's tracking flag. It takes no lock: the
@@ -460,7 +488,12 @@ func (r *Repository) applyMovementTx(ctx context.Context, tx *sql.Tx, input move
 	if err := r.ensureInventoryProduct(ctx, tx, input.BusinessID, input.ProductID); err != nil {
 		return 0, err
 	}
+	return r.applyBranchMovementTx(ctx, tx, input, branch)
+}
 
+// applyBranchMovementTx is applyMovementTx for a product the caller has
+// already checked.
+func (r *Repository) applyBranchMovementTx(ctx context.Context, tx *sql.Tx, input movementInput, branch BranchInfo) (int64, error) {
 	locationID, err := stock.POSBranchWarehouseLocationID(ctx, tx, input.BusinessID, input.BranchID, branch.Name, branch.WarehouseID)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to resolve POS branch stock location", logger.Error(err))
