@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useShortcutStore } from '../stores/shortcutStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { POSFeatureKey } from '../stores/settingsStore';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 
 interface Command {
   id: string;
@@ -21,6 +22,7 @@ const CommandPalette: React.FC = () => {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const features = useSettingsStore((s) => s.features);
+  const registerEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const businessProfile = useSettingsStore((s) => s.businessProfile);
 
   const navigateCategory = t('shared.commandPalette.navigate');
@@ -122,9 +124,9 @@ const CommandPalette: React.FC = () => {
       },
       {
         id: 'nav-cashdrop',
-        label: t('shared.commandPalette.cashDrop'),
+        label: registerEnabled ? t('shared.commandPalette.register') : t('shared.commandPalette.cashDrop'),
         category: navigateCategory,
-        action: () => navigate('/cash-drop'),
+        action: () => navigate(registerEnabled ? '/register' : '/cash-drop'),
         feature: 'cashDrawer',
       },
       {
@@ -154,7 +156,7 @@ const CommandPalette: React.FC = () => {
         action: () => navigate('/staff'),
       },
     ],
-    [businessProfile, navigate, navigateCategory, t]
+    [businessProfile, navigate, navigateCategory, registerEnabled, t]
   );
 
   const availableCommands = commands.filter(
