@@ -51,6 +51,20 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		}
 	}
 
+	if !input.Return {
+		recorded, recErr := saleRecordedTx(ctx, tx, input)
+		if recErr != nil {
+			err = recErr
+			return err
+		}
+		if recorded {
+			if err = tx.Commit(); err != nil {
+				return fmt.Errorf("commit recorded order inventory: %w", err)
+			}
+			return nil
+		}
+	}
+
 	var locationID int64
 	switch input.LocationKind {
 	case "pos_branch":
@@ -146,6 +160,28 @@ func (r *Repository) ApplyRecordedOrderInventory(ctx context.Context, input doma
 		return fmt.Errorf("commit recorded order inventory: %w", err)
 	}
 	return nil
+}
+
+// saleRecordedTx reports whether this order's sale is already in the ledger.
+// Every sale row of one fact is written in one transaction, so any row means
+// the whole fact was applied. A redelivery then takes nothing more out, even
+// if a recipe changed since and would now expand to other ingredients.
+func saleRecordedTx(ctx context.Context, tx *sql.Tx, input domain.RecordedOrderInventory) (bool, error) {
+	var found int
+	err := tx.QueryRowContext(ctx, `
+		SELECT 1
+		FROM stock_ledger
+		WHERE owner_id = ? AND business_id = ?
+		  AND reference_type = ? AND reference_id = ?
+		  AND entry_type = 'sale'
+		LIMIT 1`, input.BusinessID, input.BusinessID, input.SourceType, input.SourceID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check recorded sale: %w", err)
+	}
+	return true, nil
 }
 
 // recipeItems adds up the order's quantities per product and replaces each
