@@ -87,6 +87,7 @@ describe('CloseSessionScreen expected cash', () => {
       paidIns: 0,
       paidOuts: 0,
       expectedCash: 117.5,
+      otherCurrencies: [],
     });
     render(<CloseSessionScreen />);
 
@@ -94,6 +95,24 @@ describe('CloseSessionScreen expected cash', () => {
     expect(screen.getByText('Expected cash in drawer').nextElementSibling?.textContent).toContain('117.50');
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '120' } });
     expect(screen.getByText(/Variance:/).textContent).toContain('2.50');
+  });
+
+  it('shows what the drawer should hold in every other currency', async () => {
+    fetchSessionCash.mockResolvedValue({
+      currency: 'USD',
+      openingFloat: 100,
+      cashSales: 0,
+      cashRefunds: 0,
+      drops: 0,
+      paidIns: 0,
+      paidOuts: 0,
+      expectedCash: 100,
+      otherCurrencies: [{ currency: 'LBP', cashIn: 500000, cashOut: 100000, expectedCash: 400000 }],
+    });
+    render(<CloseSessionScreen />);
+
+    const label = await screen.findByText('Expected in LBP');
+    expect(label.nextElementSibling?.textContent).toMatch(/LBP\s?400,000/);
   });
 
   it("labels the device's own figure when the server cannot be reached", async () => {
