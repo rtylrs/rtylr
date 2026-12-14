@@ -1054,7 +1054,8 @@
     "descriptionPlaceholder": "Que faut-il faire ?",
     "creating": "Création…",
     "createTask": "Créer la tâche",
-    "noLabel": "Aucune étiquette"
+    "noLabel": "Aucune étiquette",
+    "createMore": "Créer une autre"
   },
   "projectList": {
     "pageTitle": "Liste · rtylr",
