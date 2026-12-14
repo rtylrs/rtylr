@@ -11,18 +11,47 @@ import (
 	hubcurrencyv1 "github.com/voxire/voxie/gen/go/hub/currency/v1"
 )
 
-// posStaff is a member who holds only the given POS permissions.
+// posStaff is a member who holds only the given POS permissions, at every
+// location.
 func posStaff(permissions ...string) context.Context {
+	scopes := make(map[string][]authorization.Scope, len(permissions))
+	for _, p := range permissions {
+		scopes[p] = []authorization.Scope{}
+	}
+	return posStaffScoped(scopes, permissions...)
+}
+
+func posStaffScoped(scopes map[string][]authorization.Scope, permissions ...string) context.Context {
 	return authPkg.WithAuthUser(context.Background(), &authPkg.AuthUser{
 		UserID:     7,
 		BusinessID: 9,
 		EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
-			AppID:       authorization.AppPOS,
-			Licensed:    true,
-			HasAccess:   true,
-			Permissions: permissions,
+			AppID:            authorization.AppPOS,
+			Licensed:         true,
+			HasAccess:        true,
+			Permissions:      permissions,
+			PermissionScopes: scopes,
 		}}},
 	})
+}
+
+func TestAManagerOfOneLocationCannotChangeTheBusinessRate(t *testing.T) {
+	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
+	store := &recordingStore{}
+	api := newAPI(store)
+	ctx := posStaffScoped(map[string][]authorization.Scope{
+		RateOverridePermission: {{Type: "pos_location", ID: "3"}},
+	}, RateOverridePermission)
+
+	if _, err := api.SetExchangeRate(ctx, &hubcurrencyv1.SetExchangeRateRequest{Code: "LBP", Rate: "90000"}); status(err) != http.StatusForbidden {
+		t.Fatalf("set: got %v, want forbidden", err)
+	}
+	if _, err := api.ClearExchangeRate(ctx, &hubcurrencyv1.ClearExchangeRateRequest{Code: "LBP"}); status(err) != http.StatusForbidden {
+		t.Fatalf("clear: got %v, want forbidden", err)
+	}
+	if len(store.writes) != 0 {
+		t.Fatalf("a manager of one location changed a rate: %v", store.writes)
+	}
 }
 
 func TestACashierCannotOverrideARate(t *testing.T) {
