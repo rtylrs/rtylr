@@ -6,7 +6,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure"
-	"github.com/voxire/onion/internal/platform/money"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/testutil"
 )
 
@@ -19,7 +19,7 @@ const (
 
 func TestListCashMovementsBySession_NoError(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	_, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -30,7 +30,7 @@ func TestListCashMovementsBySession_NoError(t *testing.T) {
 
 func TestListCashMovementsBySession_UnknownSessionReturnsEmpty(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, 0)
@@ -44,7 +44,7 @@ func TestListCashMovementsBySession_UnknownSessionReturnsEmpty(t *testing.T) {
 
 func TestListCashMovementsBySession_EachHasNonZeroID(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -60,7 +60,7 @@ func TestListCashMovementsBySession_EachHasNonZeroID(t *testing.T) {
 
 func TestListCashMovementsBySession_EachSessionIDMatches(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -76,7 +76,7 @@ func TestListCashMovementsBySession_EachSessionIDMatches(t *testing.T) {
 
 func TestListCashMovementsBySession_EachBusinessIDMatches(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -92,7 +92,7 @@ func TestListCashMovementsBySession_EachBusinessIDMatches(t *testing.T) {
 
 func TestCreateCashMovement_InsertsRow(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	before, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -112,7 +112,7 @@ func TestCreateCashMovement_InsertsRow(t *testing.T) {
 		Amount:           20000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 		Reason: &reason,
 	}
-	id, err := repo.Create(ctx, input)
+	id, err := repo.Create(ctx, input, "USD", domain.RateDecision{Rate: "1"})
 	if err != nil {
 		t.Fatalf("Create error: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestCreateCashMovement_InsertsRow(t *testing.T) {
 
 func TestCreateCashMovement_TypePersisted(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	wantType := "cash_out"
@@ -148,7 +148,7 @@ func TestCreateCashMovement_TypePersisted(t *testing.T) {
 		Type:             wantType,
 		Amount:           5000, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
-	id, err := repo.Create(ctx, input)
+	id, err := repo.Create(ctx, input, "USD", domain.RateDecision{Rate: "1"})
 	if err != nil {
 		t.Fatalf("Create error: %v", err)
 	}
@@ -173,10 +173,10 @@ func TestCreateCashMovement_TypePersisted(t *testing.T) {
 
 func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	wantAmount := money.Amount(12345)
+	wantAmount := currency.Amount(12345)
 	input := domain.CreateCashMovementInput{
 		BusinessID: fixtureBusinessID,
 		BranchID:   fixtureBranchID,
@@ -187,7 +187,7 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 		Type:             "cash_in",
 		Amount:           wantAmount, PaymentMethod: domain.PaymentMethodCash, ReviewStatus: domain.ReviewNone,
 	}
-	id, err := repo.Create(ctx, input)
+	id, err := repo.Create(ctx, input, "USD", domain.RateDecision{Rate: "1"})
 	if err != nil {
 		t.Fatalf("Create error: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestCreateCashMovement_AmountPersisted(t *testing.T) {
 
 func TestListCashMovementsBySession_TwiceReturnsSameCount(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	first, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -230,7 +230,7 @@ func TestListCashMovementsBySession_TwiceReturnsSameCount(t *testing.T) {
 
 func TestListCashMovementsBySession_EachHasNonZeroEmployeeID(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, fixtureBusinessID, fixtureSessionID)
@@ -246,7 +246,7 @@ func TestListCashMovementsBySession_EachHasNonZeroEmployeeID(t *testing.T) {
 
 func TestListCashMovementsBySession_UnknownBusinessReturnsEmpty(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db, usdBase)
+	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
 	movements, err := repo.ListBySession(ctx, 0, fixtureSessionID)
