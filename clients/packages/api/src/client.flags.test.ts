@@ -77,7 +77,7 @@ describe('feature flags read as the signed-in user', () => {
     expect(res.status).toBe(200);
     await hydrateServerFlags();
 
-    expect(flagReads.at(-1)).toEqual({ url: expect.stringMatching(/\/features\/me$/), auth: `Bearer ${renewed}` });
+    expect(flagReads[flagReads.length - 1]).toEqual({ url: expect.stringMatching(/\/features\/me$/), auth: `Bearer ${renewed}` });
     expect(resolveFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE)).toBe(true);
   });
 });
