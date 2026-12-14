@@ -16,7 +16,7 @@ import {
   type HistoryLine,
   type StaffMember,
 } from './historyApi';
-import { recordRows } from './historyRecord';
+import { recordRows, valueKey, type RecordField } from './historyRecord';
 import { defaultHistoryFilters, useHistory, type HistoryFilters } from './useHistory';
 
 const fieldClass =
@@ -29,6 +29,10 @@ function actionKey(action: string): string {
 const LineDetail: React.FC<{ line: HistoryLine; onClose: () => void }> = ({ line, onClose }) => {
   const { t, i18n } = useTranslation();
   const rows = recordRows(line);
+  const shown = (field: RecordField, value: string): string => {
+    const key = valueKey(field, value);
+    return key ? t(key) : value;
+  };
   return (
     <section
       aria-labelledby="history-detail-title"
@@ -92,13 +96,17 @@ const LineDetail: React.FC<{ line: HistoryLine; onClose: () => void }> = ({ line
                 <dd className="text-pos-text break-words">
                   {row.before !== null && row.before !== row.after ? (
                     <>
-                      <span className="text-pos-muted line-through">{row.before}</span>{' '}
+                      <span className="text-pos-muted line-through">
+                        {shown(row.field, row.before)}
+                      </span>{' '}
                       <span aria-hidden="true" className="pos-directional-icon inline-block">
                         →
                       </span>{' '}
                     </>
                   ) : null}
-                  <span dir="auto">{row.after ?? t('history.removed')}</span>
+                  <span dir="auto">
+                    {row.after === null ? t('history.removed') : shown(row.field, row.after)}
+                  </span>
                 </dd>
               </React.Fragment>
             ))}
