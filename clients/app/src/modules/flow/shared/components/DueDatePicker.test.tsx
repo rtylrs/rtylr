@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DueDatePicker } from './DueDatePicker';
 
 import { I18nextProvider } from 'react-i18next';
@@ -115,5 +115,80 @@ describe('DueDatePicker clear control', () => {
     await user.click(toggleButton);
 
     expect(screen.getByText(enCommon.datePicker.today)).toBeInTheDocument();
+  });
+});
+
+describe('DueDatePicker typed date (T-348)', () => {
+  // Only Date is faked so user-event's timers stay real. Mid-December, so a
+  // yearless 20/12 lands this year and a past date is easy to name.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openPicker = async (props: Partial<React.ComponentProps<typeof DueDatePicker>> = {}) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderPicker(<DueDatePicker onChange={onChange} {...props} />);
+    const trigger = screen.getByRole('button', { name: enCommon.datePicker.setDate });
+    await user.click(trigger);
+    const input = screen.getByRole('textbox', { name: enCommon.datePicker.typeLabel });
+    return { user, onChange, trigger, input };
+  };
+
+  it('focuses the text box on open, and Enter sets the typed date', async () => {
+    const { user, onChange, trigger, input } = await openPicker();
+    expect(input).toHaveFocus();
+    await user.keyboard('20 Dec{Enter}');
+    expect(onChange).toHaveBeenCalledWith('2026-12-20');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('reads a relative date', async () => {
+    const { user, onChange } = await openPicker();
+    await user.keyboard('+3d{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-17');
+  });
+
+  it('keeps the picker open with an error for text it cannot read', async () => {
+    const { user, onChange, input } = await openPicker();
+    await user.keyboard('someday{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(enCommon.datePicker.typeInvalid);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    await user.type(input, 'x');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('refuses a past due date', async () => {
+    const due = await openPicker();
+    await due.user.keyboard('2026-12-01{Enter}');
+    expect(due.onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(enCommon.datePicker.typePast);
+  });
+
+  it('allows a past date when overdue tinting is off', async () => {
+    const { user, onChange } = await openPicker({ showOverdue: false });
+    await user.keyboard('2026-12-01{Enter}');
+    expect(onChange).toHaveBeenCalledWith('2026-12-01');
+  });
+
+  it('reads a yearless start date as this year, not next', async () => {
+    const { user, onChange } = await openPicker({ showOverdue: false });
+    await user.keyboard('10/12{Enter}');
+    expect(onChange).toHaveBeenCalledWith('2026-12-10');
+  });
+
+  it('clears a half-typed date when the picker is reopened', async () => {
+    const { user, trigger, input } = await openPicker();
+    await user.type(input, '20/1');
+    await user.keyboard('{Escape}');
+    await user.click(trigger);
+    expect(screen.getByRole('textbox', { name: enCommon.datePicker.typeLabel })).toHaveValue('');
   });
 });
