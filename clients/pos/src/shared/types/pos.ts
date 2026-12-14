@@ -103,7 +103,7 @@ export interface Order {
   notes?: string;
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'gift_card' | 'other';
+export type PaymentMethod = 'cash' | 'card' | 'gift_card' | 'other' | 'on_account';
 
 export interface PaymentEntry {
   id: string;
