@@ -16,8 +16,9 @@ import (
 )
 
 type Module struct {
-	service *application.Service
-	gate    *posoperator.Gate
+	service   *application.Service
+	gate      *posoperator.Gate
+	fileLinks api.FileLinks
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
@@ -25,8 +26,10 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
+	expensesAPI := api.NewExpensesAPI(m.service)
+	expensesAPI.FileLinks = m.fileLinks
 	if err := financeexpensesv1.RegisterExpensesServiceServer(
-		api.NewExpensesAPI(m.service),
+		expensesAPI,
 		financeexpensesv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register finance expenses service: %w", err))
@@ -44,6 +47,11 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 // token.
 func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
 	m.gate = gate
+	return m
+}
+
+func (m *Module) WithFileLinks(links api.FileLinks) *Module {
+	m.fileLinks = links
 	return m
 }
 
