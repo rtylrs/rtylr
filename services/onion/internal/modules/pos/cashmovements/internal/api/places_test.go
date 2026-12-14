@@ -28,7 +28,7 @@ func safeBalances(t *testing.T, cashAPI *CashAPI, ctx context.Context, locationI
 
 func TestRegisterEntriesMoveCashBetweenDrawerAndSafe(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctx := registerCtx(a, "pos:cash:view", "pos:register:use")
@@ -69,7 +69,7 @@ func TestRegisterEntriesMoveCashBetweenDrawerAndSafe(t *testing.T) {
 
 func TestSafeBalancesNeverCrossBusinesses(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	b := seedRegisterTenant(t, db, 991212, "USD")
@@ -102,7 +102,7 @@ func TestSafeBalancesNeverCrossBusinesses(t *testing.T) {
 
 func TestDropRefusesAnotherLocationOfTheSameBusiness(t *testing.T) {
 	db := testutil.OpenDB(t)
-	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase))
 	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	other := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
