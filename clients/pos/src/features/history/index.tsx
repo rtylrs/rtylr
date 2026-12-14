@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { History as HistoryIcon, Pointer, X } from 'lucide-react';
+import { ArrowRight, History as HistoryIcon, Pointer, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -99,9 +99,7 @@ const LineDetail: React.FC<{ line: HistoryLine; onClose: () => void }> = ({ line
                       <span className="text-pos-muted line-through">
                         {shown(row.field, row.before)}
                       </span>{' '}
-                      <span aria-hidden="true" className="pos-directional-icon inline-block">
-                        →
-                      </span>{' '}
+                      <ArrowRight aria-hidden className="pos-directional-icon inline size-4" />{' '}
                     </>
                   ) : null}
                   <span dir="auto">
