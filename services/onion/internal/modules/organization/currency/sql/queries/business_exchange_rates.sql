@@ -46,3 +46,11 @@ ON DUPLICATE KEY UPDATE id = id;
 UPDATE business_exchange_rates
 SET auto_rate = NULL, auto_rate_at = NULL, manual_rate = NULL, manual_rate_by = NULL, manual_rate_at = NULL
 WHERE business_id = ? AND code = ?;
+
+-- name: LockAcceptedCurrency :one
+-- Locks the business's row for a currency, so a rate change and a removal of
+-- the currency cannot interleave. Returns 1 while the currency is accepted.
+SELECT CAST(removed_at IS NULL AS SIGNED) AS accepted
+FROM business_currencies
+WHERE business_id = ? AND code = ?
+FOR UPDATE;
