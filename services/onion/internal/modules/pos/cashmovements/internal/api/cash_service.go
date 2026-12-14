@@ -254,6 +254,84 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	return &poscashv1.CreateRegisterEntryResponse{Entry: cashMovementToProto(entry), Duplicate: duplicate}, nil
 }
 
+// CreateCurrencySwap records a currency swap inside the drawer: two linked
+// Register entries under the PIN employee, at the same location and session.
+// Like any Register entry it needs Use the Register at the till's location.
+func (a *CashAPI) CreateCurrencySwap(ctx context.Context, req *poscashv1.CreateCurrencySwapRequest) (*poscashv1.CreateCurrencySwapResponse, error) {
+	device := authPkg.DeviceCtx(ctx).User
+	if device == nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	businessID, businessErr := tenant.ResolveBusinessID(ctx, device.BusinessID, device.UserID)
+	if businessErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	outAmount, outErr := currency.AmountFromFloat64(req.GetOutAmount())
+	inAmount, inErr := currency.AmountFromFloat64(req.GetInAmount())
+	if outErr != nil || inErr != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
+	}
+	var occurredAt *time.Time
+	if raw := strings.TrimSpace(req.GetOccurredAt()); raw != "" {
+		parsed, parseErr := time.Parse(time.RFC3339, raw)
+		if parseErr != nil {
+			return nil, onekiterrors.New(http.StatusBadRequest, "occurred_at must be an RFC 3339 time")
+		}
+		occurredAt = &parsed
+	}
+	actor, actorErr := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), occurredAt)
+	if actorErr != nil {
+		return nil, actorErr
+	}
+	if err := a.requireHistory(); err != nil {
+		return nil, err
+	}
+
+	swapKey := strings.TrimSpace(req.GetSwapKey())
+	leg := func(amount currency.Amount, code, rate string) domain.CreateCashMovementInput {
+		input := cashMovementInput(businessID, req.GetBranchId(), req.GetTerminalId(), req.GetSessionId(), actor.EmployeeID, amount, req.GetReason())
+		input.RecordedByUserID = actor.RecorderID
+		input.PosUserID = actor.PosUserID
+		input.SwapKey = &swapKey
+		input.Currency = code
+		input.TillRate = rate
+		input.OccurredAt = occurredAt
+		return input
+	}
+	swap, duplicate, err := a.Service.CreateSwap(ctx, domain.CreateSwapInput{
+		Out: leg(outAmount, req.GetOutCurrency(), req.GetOutExchangeRate()),
+		In:  leg(inAmount, req.GetInCurrency(), req.GetInExchangeRate()),
+	})
+	if err != nil {
+		return nil, mapCashMovementError(err, "Failed to record currency swap")
+	}
+	// Each leg's line and the swap's line are written after the legs are
+	// stored; a retried swap writes them again and each lands once.
+	for _, entry := range []domain.CashMovement{swap.Out, swap.In} {
+		if err := a.record(ctx, recordedEvent(entry)); err != nil {
+			return nil, err
+		}
+	}
+	if err := a.record(ctx, swappedEvent(swap)); err != nil {
+		return nil, err
+	}
+	for _, entry := range []domain.CashMovement{swap.Out, swap.In} {
+		if entry.RateFlag != "" {
+			if err := a.record(ctx, rateFlaggedEvent(entry)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return &poscashv1.CreateCurrencySwapResponse{
+		Swap: &poscashv1.CurrencySwap{
+			SwapKey: swap.Key,
+			OutLeg:  cashMovementToProto(swap.Out),
+			InLeg:   cashMovementToProto(swap.In),
+		},
+		Duplicate: duplicate,
+	}, nil
+}
+
 // AttachRegisterReceipt adds the receipt photo to a Register entry made at
 // this till that has none, such as one recorded offline. It needs Use the
 // Register at the till, for the PIN employee signed in now or the device.
@@ -365,6 +443,8 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusBadRequest, "Invalid register entry")
 	case errors.Is(err, domain.ErrCurrencyNotAccepted):
 		return onekiterrors.New(http.StatusBadRequest, "Currency not accepted at this location")
+	case errors.Is(err, domain.ErrSameCurrency):
+		return onekiterrors.New(http.StatusBadRequest, "A currency swap needs two different currencies")
 	case errors.Is(err, domain.ErrTooManyDecimals):
 		return onekiterrors.New(http.StatusBadRequest, "Amount has more decimals than its currency takes")
 	case errors.Is(err, domain.ErrLocationNotFound):
@@ -414,6 +494,7 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		RecordedByUserId: movement.RecordedByUserID,
 		PosUserId:        movement.PosUserID,
 		ClientEntryId:    movement.ClientEntryID,
+		SwapKey:          movement.SwapKey,
 		Type:             movement.Type,
 		Amount:           movement.Amount.Float64(),
 		Currency:         movement.Currency,
