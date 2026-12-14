@@ -1,10 +1,13 @@
 import { createOneKitClient } from '@voxire/api';
 import { AuditServiceClient } from '@voxire/voxie/pos/audit/v1/client';
 import type { AuditLog, ListAuditResponse } from '@voxire/voxie/pos/audit/v1/types';
+import { TerminalServiceClient } from '@voxire/voxie/pos/terminal/v1/client';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
+import { filterTerminalsForLocation } from '../login/locationSelection';
 
 const auditClient = createOneKitClient(AuditServiceClient, 'pos');
 const userClient = createOneKitClient(UserServiceClient, 'pos');
+const terminalClient = createOneKitClient(TerminalServiceClient, 'pos');
 
 /** The header a till sends its PIN employee's token in on a read. */
 export const OPERATOR_TOKEN_HEADER = 'X-POS-Operator-Token';
@@ -151,4 +154,14 @@ export async function fetchLocationStaff(
       userId: member.userId as string,
       name: (member.name as string).trim(),
     }));
+}
+
+/** The location's registers by id, so a line can name its register. */
+export async function fetchLocationTerminalNames(locationId: number): Promise<Map<string, string>> {
+  const data = await terminalClient.listTerminals({});
+  const names = new Map<string, string>();
+  for (const terminal of filterTerminalsForLocation(data.terminals ?? [], locationId)) {
+    if (terminal.name) names.set(String(terminal.id), terminal.name);
+  }
+  return names;
 }
