@@ -1,6 +1,9 @@
 package domain
 
-import "github.com/voxire/onion/internal/platform/money"
+import (
+	"github.com/voxire/onion/internal/platform/currency"
+	"github.com/voxire/onion/internal/platform/money"
+)
 
 // SessionCash is the cash one register session handled, in cents. Everything
 // is counted for the session itself, never for the business day: two
@@ -30,15 +33,16 @@ type SessionCash struct {
 	OtherCurrencies []CurrencyCash
 }
 
-// CurrencyCash is what one extra currency moved into and out of the drawer.
+// CurrencyCash is what one extra currency moved into and out of the drawer,
+// exact to three decimals so a Kuwaiti dinar keeps its fils.
 type CurrencyCash struct {
 	Currency string
-	In       money.Amount
-	Out      money.Amount
+	In       currency.Amount
+	Out      currency.Amount
 }
 
 // Expected is the cash in this currency that should be in the drawer.
-func (c CurrencyCash) Expected() money.Amount {
+func (c CurrencyCash) Expected() currency.Amount {
 	return c.In - c.Out
 }
 
