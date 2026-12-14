@@ -1197,6 +1197,12 @@
       "reason": "Motif",
       "review_status": "Validation"
     },
+    "reasonInline": "Motif : {{reason}}",
+    "badges": {
+      "rate": "Taux signalé",
+      "receipt": "Photo du reçu",
+      "foreign": "En {{currency}}"
+    },
     "values": {
       "type": {
         "drop": "Prélèvement",
