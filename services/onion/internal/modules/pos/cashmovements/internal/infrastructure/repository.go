@@ -12,31 +12,24 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/modules/pos/references"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
-	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
 const mysqlErrDuplicateEntry = 1062
 
-// BaseCurrencyReader returns a business's base currency. Organization owns
-// it; an unknown or inactive business returns sql.ErrNoRows.
-type BaseCurrencyReader func(ctx context.Context, businessID int64) (string, error)
-
 type Repository struct {
-	queries      *sqlc.Queries
-	pool         *sql.DB
-	refs         *references.Reader
-	baseCurrency BaseCurrencyReader
+	queries *sqlc.Queries
+	pool    *sql.DB
+	refs    *references.Reader
 }
 
-func NewRepository(db *sql.DB, baseCurrency BaseCurrencyReader) *Repository {
-	pool := db
+func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
-		queries:      sqlc.New(pool),
-		pool:         pool,
-		refs:         references.NewReader(pool),
-		baseCurrency: baseCurrency,
+		queries: sqlc.New(db),
+		pool:    db,
+		refs:    references.NewReader(db),
 	}
 }
 
@@ -81,24 +74,22 @@ func (r *Repository) GetByClientEntryID(ctx context.Context, businessID int64, c
 	return toDomain(row)
 }
 
-func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput) (int64, error) {
-	locationCurrency, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: input.BusinessID, ID: input.BranchID})
+// LocationCurrency returns the location's own currency in upper case, empty
+// when it has none. A location outside the business is not found.
+func (r *Repository) LocationCurrency(ctx context.Context, businessID, locationID int64) (string, error) {
+	code, err := r.queries.GetLocationCurrency(ctx, sqlc.GetLocationCurrencyParams{BusinessID: businessID, ID: locationID})
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, domain.ErrLocationNotFound
+		return "", domain.ErrLocationNotFound
 	}
 	if err != nil {
-		return 0, err
+		return "", err
 	}
-	if r.baseCurrency == nil {
-		return 0, errors.New("cash movements: base currency reader not configured")
-	}
-	baseCurrency, err := r.baseCurrency(ctx, input.BusinessID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, domain.ErrLocationNotFound
-	}
-	if err != nil {
-		return 0, err
-	}
+	return strings.ToUpper(strings.TrimSpace(code)), nil
+}
+
+// Create records an entry whose currency, rate and base amount the service
+// already decided.
+func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovementInput, baseCurrency string, decision domain.RateDecision) (int64, error) {
 	if input.TerminalID != nil && *input.TerminalID > 0 {
 		ok, err := r.refs.TerminalExists(ctx, input.BusinessID, *input.TerminalID)
 		if err != nil {
@@ -125,23 +116,18 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 		return 0, domain.ErrSessionNotFound
 	}
 
-	locationCurrency = strings.ToUpper(strings.TrimSpace(locationCurrency))
-	baseCurrency = strings.ToUpper(strings.TrimSpace(baseCurrency))
-	if baseCurrency == "" {
-		baseCurrency = "USD"
+	var rate, serverRate, flag, baseAmount sql.NullString
+	if decision.Rate != "" {
+		rate = sql.NullString{String: decision.Rate, Valid: true}
 	}
-	if locationCurrency == "" {
-		locationCurrency = baseCurrency
+	if decision.ServerRate != "" {
+		serverRate = sql.NullString{String: decision.ServerRate, Valid: true}
 	}
-	if input.Currency != "" && input.Currency != locationCurrency {
-		return 0, domain.ErrCurrencyNotAccepted
+	if decision.Flag != "" {
+		flag = sql.NullString{String: decision.Flag, Valid: true}
 	}
-	// Until rates are recorded, only an entry already in the base currency has
-	// a known base amount; any other keeps the rate and base amount unknown.
-	var rate, baseAmount sql.NullString
-	if locationCurrency == baseCurrency {
-		rate = sql.NullString{String: "1", Valid: true}
-		baseAmount = sql.NullString{String: input.Amount.String(), Valid: true}
+	if decision.BaseAmount != nil {
+		baseAmount = sql.NullString{String: decision.BaseAmount.String(), Valid: true}
 	}
 
 	from, to, err := domain.ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID)
@@ -159,33 +145,35 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 	}
 
 	result, err := r.queries.CreateCashMovement(ctx, sqlc.CreateCashMovementParams{
-		BusinessID:       input.BusinessID,
-		BranchID:         input.BranchID,
-		TerminalID:       nullInt64Ptr(input.TerminalID),
-		SessionID:        input.SessionID,
-		EmployeeID:       input.EmployeeID,
-		RecordedByUserID: sqlutil.NullInt64(input.RecordedByUserID),
-		PosUserID:        nullInt64Ptr(input.PosUserID),
-		ClientEntryID:    clientEntryID,
-		Type:             input.Type,
-		Amount:           input.Amount.String(),
-		Currency:         locationCurrency,
-		ExchangeRate:     rate,
-		BaseAmount:       baseAmount,
-		BaseCurrency:     baseCurrency,
-		PaymentMethod:    input.PaymentMethod,
-		FromPlace:        from.Kind,
-		FromPlaceID:      nullInt64Ptr(from.ID),
-		ToPlace:          to.Kind,
-		ToPlaceID:        nullInt64Ptr(to.ID),
-		ReferenceNumber:  nullStringPtr(input.ReferenceNumber),
-		ReceiptName:      nullStringPtr(input.ReceiptName),
-		AttachmentUrl:    nullStringPtr(input.AttachmentURL),
-		Description:      nullStringPtr(input.Description),
-		Reason:           nullStringPtr(input.Reason),
-		ReviewStatus:     input.ReviewStatus,
-		ApprovedBy:       nullInt64Ptr(input.ApprovedBy),
-		OccurredAt:       occurredAt,
+		BusinessID:         input.BusinessID,
+		BranchID:           input.BranchID,
+		TerminalID:         nullInt64Ptr(input.TerminalID),
+		SessionID:          input.SessionID,
+		EmployeeID:         input.EmployeeID,
+		RecordedByUserID:   sqlutil.NullInt64(input.RecordedByUserID),
+		PosUserID:          nullInt64Ptr(input.PosUserID),
+		ClientEntryID:      clientEntryID,
+		Type:               input.Type,
+		Amount:             input.Amount.String(),
+		Currency:           input.Currency,
+		ExchangeRate:       rate,
+		ServerExchangeRate: serverRate,
+		RateFlag:           flag,
+		BaseAmount:         baseAmount,
+		BaseCurrency:       baseCurrency,
+		PaymentMethod:      input.PaymentMethod,
+		FromPlace:          from.Kind,
+		FromPlaceID:        nullInt64Ptr(from.ID),
+		ToPlace:            to.Kind,
+		ToPlaceID:          nullInt64Ptr(to.ID),
+		ReferenceNumber:    nullStringPtr(input.ReferenceNumber),
+		ReceiptName:        nullStringPtr(input.ReceiptName),
+		AttachmentUrl:      nullStringPtr(input.AttachmentURL),
+		Description:        nullStringPtr(input.Description),
+		Reason:             nullStringPtr(input.Reason),
+		ReviewStatus:       input.ReviewStatus,
+		ApprovedBy:         nullInt64Ptr(input.ApprovedBy),
+		OccurredAt:         occurredAt,
 	})
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
@@ -232,7 +220,7 @@ func (r *Repository) ListSafeBalances(ctx context.Context, businessID, locationI
 	}
 	balances := make([]domain.PlaceBalance, 0, len(rows))
 	for _, row := range rows {
-		amount, err := money.FromString(row.Balance)
+		amount, err := currency.ParseAmount(row.Balance)
 		if err != nil {
 			return nil, fmt.Errorf("safe balance %s: %w", row.Currency, err)
 		}
@@ -242,7 +230,7 @@ func (r *Repository) ListSafeBalances(ctx context.Context, businessID, locationI
 }
 
 func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
-	amount, err := money.FromString(row.Amount)
+	amount, err := currency.ParseAmount(row.Amount)
 	if err != nil {
 		return domain.CashMovement{}, fmt.Errorf("cash movement %d amount: %w", row.ID, err)
 	}
@@ -259,7 +247,9 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		Type:             row.Type,
 		Amount:           amount,
 		Currency:         row.Currency,
+		MinorUnits:       minorUnits(row.Currency),
 		BaseCurrency:     row.BaseCurrency,
+		BaseMinorUnits:   minorUnits(row.BaseCurrency),
 		PaymentMethod:    row.PaymentMethod,
 		From:             domain.Place{Kind: row.FromPlace, ID: int64Ptr(row.FromPlaceID)},
 		To:               domain.Place{Kind: row.ToPlace, ID: int64Ptr(row.ToPlaceID)},
@@ -275,8 +265,14 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 	if row.ExchangeRate.Valid {
 		m.ExchangeRate = trimRate(row.ExchangeRate.String)
 	}
+	if row.ServerExchangeRate.Valid {
+		m.ServerExchangeRate = trimRate(row.ServerExchangeRate.String)
+	}
+	if row.RateFlag.Valid {
+		m.RateFlag = row.RateFlag.String
+	}
 	if row.BaseAmount.Valid {
-		base, err := money.FromString(row.BaseAmount.String)
+		base, err := currency.ParseAmount(row.BaseAmount.String)
 		if err != nil {
 			return domain.CashMovement{}, fmt.Errorf("cash movement %d base amount: %w", row.ID, err)
 		}
@@ -287,6 +283,16 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		m.OccurredAt = &occurred
 	}
 	return m, nil
+}
+
+// minorUnits is the ISO 4217 decimals of a stored currency code, the same
+// table a business's accepted currencies copy theirs from; 2 for a code ISO
+// does not know.
+func minorUnits(code string) int {
+	if known, ok := currency.Lookup(code); ok {
+		return known.MinorUnits
+	}
+	return 2
 }
 
 // trimRate drops the column's trailing zeros: "1.0000000000" reads as "1".
