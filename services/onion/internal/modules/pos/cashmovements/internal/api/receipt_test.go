@@ -182,6 +182,7 @@ func TestAttachRegisterReceiptLater(t *testing.T) {
 	// Another business's entry and a legacy drop with no client entry id are
 	// not this till's Register entries.
 	otherAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	otherAPI.History = &memoryHistory{}
 	theirs, err := otherAPI.CreateRegisterEntry(registerCtx(other, "pos:register:use"), entryRequest(other, fmt.Sprintf("later-%d", time.Now().UnixNano()), "cash_in", 3))
 	if err != nil {
 		t.Fatal(err)

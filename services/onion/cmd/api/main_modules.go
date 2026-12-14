@@ -470,9 +470,11 @@ func initializeModules(ctx context.Context) *apiModules {
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency)
+	posAuditModule := audit.NewModule(ctx, dbclient.Pool())
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
 		WithOperator(registerGate).
-		WithReceiptLinks(cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL))
+		WithReceiptLinks(cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL)).
+		WithHistory(posAuditModule.History())
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
@@ -656,7 +658,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		OneOnOnes:             oneonones.NewModule(ctx, dbclient.Pool()),
 		Pager:                 pagerModule,
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
-		PosAudit:              audit.NewModule(ctx, dbclient.Pool()),
+		PosAudit:              posAuditModule,
 		PosCashMovements:      posCashMovementsModule,
 		PosCombos:             combos.NewModule(ctx, dbclient.Pool()),
 		PosDaySummary:         posDaySummaryModule,

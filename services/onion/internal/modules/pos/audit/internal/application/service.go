@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/cursor"
+	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
 const (
@@ -21,6 +23,7 @@ const (
 type repository interface {
 	List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 	Create(ctx context.Context, input domain.AuditLogInput) (int64, error)
+	HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error)
 }
 
 type Service struct {
@@ -73,13 +76,53 @@ func (s *Service) ListPage(ctx context.Context, filter domain.AuditLogFilter) (d
 	)
 }
 
-func (s *Service) Create(ctx context.Context, input domain.AuditLogInput) (int64, error) {
-	id, err := s.repo.Create(ctx, input)
-	if err != nil {
-		return 0, err
+// After returns the after state of the business's History line with this
+// key, and whether the line exists.
+func (s *Service) After(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error) {
+	return s.repo.HistoryAfter(ctx, businessID, key)
+}
+
+// Record appends one line to the POS History. A retry of the same event
+// (same business and key) leaves the History unchanged.
+func (s *Service) Record(ctx context.Context, event poshistory.Event) error {
+	if err := event.Validate(); err != nil {
+		return err
 	}
-	invalidatePosAuditScope(ctx, input.BusinessID)
-	return id, nil
+	before, err := poshistory.State(event.Before)
+	if err != nil {
+		return fmt.Errorf("encode history before state: %w", err)
+	}
+	after, err := poshistory.State(event.After)
+	if err != nil {
+		return fmt.Errorf("encode history after state: %w", err)
+	}
+	key := event.Key
+	input := domain.AuditLogInput{
+		BusinessID:  event.BusinessID,
+		BranchID:    event.BranchID,
+		TerminalID:  event.TerminalID,
+		SessionID:   event.SessionID,
+		EmployeeID:  event.EmployeeID,
+		PosUserID:   event.PosUserID,
+		Action:      event.Action,
+		EntityType:  event.EntityType,
+		EntityID:    event.EntityID,
+		Reason:      event.Reason,
+		Note:        event.Note,
+		BeforeState: before,
+		AfterState:  after,
+		CorrectsID:  event.CorrectsID,
+		HistoryKey:  &key,
+	}
+	if event.RecordedByUserID > 0 {
+		recorder := event.RecordedByUserID
+		input.RecordedByUserID = &recorder
+	}
+	if _, err := s.repo.Create(ctx, input); err != nil {
+		return err
+	}
+	invalidatePosAuditScope(ctx, event.BusinessID)
+	return nil
 }
 
 func strOrEmpty(p *string) string {

@@ -97,6 +97,7 @@ func TestCashMovements_TwoBusinesses_RejectsForeignBranchTerminalAndSession(t *t
 	})
 
 	cashAPI := NewCashAPI(application.NewService(ctx, infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	ctxA := auth.WithAuthUser(ctx, &auth.AuthUser{
 		UserID:     staffA,
 		BusinessID: businessA,

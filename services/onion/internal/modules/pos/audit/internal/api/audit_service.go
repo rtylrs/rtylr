@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -103,66 +102,6 @@ func (a *AuditAPI) ListAudit(ctx context.Context, req *posauditv1.ListAuditReque
 		payloads[i] = toProtoAuditLog(l)
 	}
 	return &posauditv1.ListAuditResponse{Logs: payloads, NextCursor: page.NextCursor}, nil
-}
-
-func (a *AuditAPI) CreateAudit(ctx context.Context, req *posauditv1.CreateAuditRequest) (*posauditv1.CreateAuditResponse, error) {
-	user, err := requireAuditPermission(ctx, "pos:reports:view")
-	if err != nil {
-		return nil, err
-	}
-
-	action := strings.TrimSpace(req.GetAction())
-	if action == "" {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Action is required")
-	}
-	entityType := strings.TrimSpace(req.GetEntityType())
-	if entityType == "" {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Entity type is required")
-	}
-	if req.GetBranchId() <= 0 {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Branch ID is required")
-	}
-	if req.GetEmployeeId() <= 0 {
-		return nil, onekiterrors.New(http.StatusBadRequest, "Employee ID is required")
-	}
-
-	var terminalID, entityID *int64
-	if v := req.GetTerminalId(); v != 0 {
-		terminalID = &v
-	}
-	if v := req.GetEntityId(); v != 0 {
-		entityID = &v
-	}
-	var details *json.RawMessage
-	if v := req.GetDetails(); v != "" {
-		raw := json.RawMessage(v)
-		details = &raw
-	}
-	var ipAddress *string
-	if v := req.GetIpAddress(); v != "" {
-		ipAddress = &v
-	}
-
-	businessID := user.BusinessID
-	if businessID <= 0 {
-		businessID = user.UserID
-	}
-
-	id, createErr := a.Service.Create(ctx, domain.AuditLogInput{
-		BusinessID: businessID,
-		BranchID:   req.GetBranchId(),
-		TerminalID: terminalID,
-		EmployeeID: req.GetEmployeeId(),
-		Action:     action,
-		EntityType: entityType,
-		EntityID:   entityID,
-		Details:    details,
-		IPAddress:  ipAddress,
-	})
-	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create audit log")
-	}
-	return &posauditv1.CreateAuditResponse{AuditLogId: id, Message: "Audit log created successfully"}, nil
 }
 
 func requireAuditPermission(ctx context.Context, permission string) (*authPkg.AuthUser, error) {

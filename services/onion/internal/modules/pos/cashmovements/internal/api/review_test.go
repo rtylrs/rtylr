@@ -16,6 +16,7 @@ import (
 func TestRegisterEntriesWaitForReviewWithoutAnApprover(t *testing.T) {
 	db := testutil.OpenDB(t)
 	cashAPI := NewCashAPI(application.NewService(context.Background(), infrastructure.NewRepository(db, usdBase)))
+	cashAPI.History = &memoryHistory{}
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
 	ctx := registerCtx(a, "pos:register:use")
 
