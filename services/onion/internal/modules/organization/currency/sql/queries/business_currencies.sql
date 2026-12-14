@@ -40,3 +40,8 @@ FROM business_currencies
 WHERE removed_at IS NULL AND business_id > ?
 ORDER BY business_id
 LIMIT ?;
+
+-- name: GetRegisterRateGapPercent :one
+SELECT register_rate_gap_percent
+FROM business_currency_settings
+WHERE business_id = ?;
