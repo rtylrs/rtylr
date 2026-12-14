@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import { initTestI18n } from '../testing/i18n';
 import { useUserStore } from '../stores/userStore';
@@ -425,6 +425,91 @@ describe('Quick task creation in Portal', () => {
     fireEvent.change(description(), { target: { value: 'My own notes' } });
     await chooseFlowOption('Type', 'Bug');
     expect(description().value).toBe('My own notes');
+  });
+});
+
+describe('Create more (T-387)', () => {
+  // The choice is kept per business, and tenant storage reads the business
+  // from the token cookie, so the tests need one.
+  const payload = btoa(JSON.stringify({ business_id: 7 })).replace(/=+$/, '');
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    document.cookie = `token=h.${payload}.s; path=/`;
+  });
+  afterEach(() => {
+    document.cookie = 'token=; Max-Age=0; path=/';
+  });
+
+  const createMoreToggle = () => screen.getByRole('checkbox', { name: 'Create more' });
+
+  it('is off by default, so Create closes the dialog and opens the task', async () => {
+    render(<QuickCreate />);
+    expect(createMoreToggle()).not.toBeChecked();
+    fillTitle();
+    create();
+    await waitFor(() => expect(useFlowStore.getState().quickCreateOpen).toBe(false));
+  });
+
+  it('keeps the dialog open, clears the title and keeps the picks for the next task', async () => {
+    mocks.currentProjectId = '12';
+    render(<QuickCreate />);
+    await chooseFlowOption('Status', 'Doing');
+    fireEvent.click(createMoreToggle());
+    fillTitle();
+    create();
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(useFlowStore.getState().quickCreateOpen).toBe(true);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(flowSelectTrigger('Status')).toHaveAccessibleName('Status: Doing');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Ship the next thing', projectId: '12', sectionId: '4' })
+    );
+  });
+
+  it('puts custom fields back on their defaults for the next task', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [
+      field({ id: '6', name: 'Team', type: 'select', required: true, defaultValue: 'o1' }),
+    ];
+    render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    await chooseFlowOption('Team', 'High');
+    fillTitle();
+    create();
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o2' }] })
+      )
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(flowSelectTrigger('Team')).toHaveAccessibleName('Team: Low');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o1' }] })
+    );
+  });
+
+  it('remembers the choice for the rest of the visit', () => {
+    const { unmount } = render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    expect(window.sessionStorage.getItem('flow.quickCreate.createMore:7')).toBe('1');
+    unmount();
+    render(<QuickCreate />);
+    expect(createMoreToggle()).toBeChecked();
   });
 });
 

@@ -1039,7 +1039,8 @@
     "descriptionPlaceholder": "What needs to be done?",
     "creating": "Creating…",
     "createTask": "Create task",
-    "noLabel": "No label"
+    "noLabel": "No label",
+    "createMore": "Create more"
   },
   "projectList": {
     "pageTitle": "List · rtylr",
