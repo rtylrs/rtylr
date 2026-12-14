@@ -187,6 +187,32 @@ func TestAnyMemberCanListTheCurrencies(t *testing.T) {
 	}
 }
 
+func TestAnyMemberSeesTheCurrenciesTheAPIAccepts(t *testing.T) {
+	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
+	store := &recordingStore{}
+	api := newAPI(store)
+
+	got, err := api.ListSupportedCurrencies(member(), &hubcurrencyv1.ListSupportedCurrenciesRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	units := map[string]int32{}
+	for _, c := range got.GetCurrencies() {
+		units[c.GetCode()] = c.GetMinorUnits()
+	}
+	if units["LBP"] != 2 || units["KWD"] != 3 || units["JPY"] != 0 {
+		t.Fatalf("got LBP %d, KWD %d, JPY %d", units["LBP"], units["KWD"], units["JPY"])
+	}
+	for _, refused := range []string{"XAU", "XXX", "XTS", "XDR"} {
+		if _, ok := units[refused]; ok {
+			t.Fatalf("%s is offered, but AddCurrency refuses it", refused)
+		}
+	}
+	if _, err := api.ListSupportedCurrencies(context.Background(), &hubcurrencyv1.ListSupportedCurrenciesRequest{}); status(err) != http.StatusForbidden {
+		t.Fatalf("signed out: got %v, want forbidden", err)
+	}
+}
+
 func TestEveryCallNeedsASignedInUser(t *testing.T) {
 	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
 	store := &recordingStore{}
