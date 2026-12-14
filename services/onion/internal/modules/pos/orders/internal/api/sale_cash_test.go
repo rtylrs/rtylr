@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -240,6 +241,42 @@ func TestSalesAndChangeInAnyCurrency(t *testing.T) {
 		lines := storedCashLines(ctx, t, db, a.businessID, order)
 		if len(lines) != 2 || !lines[0].sessionID.Valid || lines[0].sessionID.Int64 != liraTill.sessionID {
 			t.Fatalf("lines %+v", lines)
+		}
+	})
+
+	t.Run("an order rate far from the server's is stored and flagged", func(t *testing.T) {
+		liraTill := plantSaleCashTill(ctx, t, db, a.businessID, "LBP")
+		ctxLira := auth.WithAuthUser(ctx, posUserForBusiness(a.businessID, 4195, liraTill.locationID, true, "pos:orders:create"))
+		order := liraTill.unpaidOrder(ctx, t, db, "900000.00")
+		req := cashPayment(order, []*posorderspaymentsv1.CashLine{cashLine("USD", 1)})
+		req.AmountPaid = testutil.Float64Ptr(900_000)
+		rate := "900000"
+		req.OrderExchangeRate = &rate
+		before := len(history.lines)
+		if _, err := payments.ProcessPayment(ctxLira, req); err != nil {
+			t.Fatalf("a gap never refuses a sale: %v", err)
+		}
+		var currencyCode, orderRate string
+		var serverRate, flag sql.NullString
+		if err := db.QueryRowContext(ctx, `
+			SELECT order_currency, TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM order_exchange_rate)),
+				TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM order_server_exchange_rate)), order_rate_flag
+			FROM pos_order_cash_lines WHERE business_id = ? AND order_id = ?`, a.businessID, order).
+			Scan(&currencyCode, &orderRate, &serverRate, &flag); err != nil {
+			t.Fatal(err)
+		}
+		if currencyCode != "LBP" || orderRate != "900000" || serverRate.String != "89500" || flag.String != "gap" {
+			t.Fatalf("stored order rate %s %s, server %v, flag %v", currencyCode, orderRate, serverRate, flag)
+		}
+		if len(history.lines) != before+1 {
+			t.Fatalf("history lines %d, want %d", len(history.lines), before+1)
+		}
+		after, err := json.Marshal(history.lines[len(history.lines)-1].After)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(after), `"direction":"order"`) || !strings.Contains(string(after), `"exchange_rate":"900000"`) {
+			t.Fatalf("history after %s", after)
 		}
 	})
 
