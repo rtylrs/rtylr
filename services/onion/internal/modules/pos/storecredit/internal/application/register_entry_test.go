@@ -180,3 +180,33 @@ func TestRegisterEntryHook_RetryAfterCreditIsKeptNeverPaysTwice(t *testing.T) {
 		t.Fatalf("credit = %s, want 12", got)
 	}
 }
+
+// A currency with three decimals writes a payment as 1.250. Invoices are kept
+// in cents, so Finance gets 1.25, and the leftover comes back as credit in
+// the same currency.
+func TestRegisterEntryHook_ThreeDecimalCurrencyReachesFinanceInCents(t *testing.T) {
+	svc, _ := setup(t)
+	finance := &fakeFinance{unapplied: "0.25"}
+	hook := application.NewRegisterEntryHook(svc, finance)
+	entry := customerEntry(businessA, customerA, 9008, poscontract.RegisterEntryCustomerPayment, "card", "1.250")
+	entry.Currency = "KWD"
+	if err := hook.RegisterEntryRecorded(context.Background(), entry); err != nil {
+		t.Fatalf("KWD payment: %v", err)
+	}
+	if len(finance.calls) != 1 || finance.calls[0].Amount != "1.25" || finance.calls[0].Currency != "KWD" {
+		t.Fatalf("Finance got %+v, want 1.25 KWD", finance.calls)
+	}
+	if got := balance(t, svc, businessA, customerA, "KWD"); got != amount(t, "0.25") {
+		t.Fatalf("KWD credit = %s, want 0.25", got)
+	}
+
+	// A payment that does not fit cents never reaches Finance.
+	odd := customerEntry(businessA, customerA, 9009, poscontract.RegisterEntryCustomerPayment, "cash", "1.255")
+	odd.Currency = "KWD"
+	if err := hook.RegisterEntryRecorded(context.Background(), odd); err == nil {
+		t.Fatal("1.255 KWD: want an error")
+	}
+	if len(finance.calls) != 1 {
+		t.Fatalf("Finance got %d calls, want only the first", len(finance.calls))
+	}
+}
