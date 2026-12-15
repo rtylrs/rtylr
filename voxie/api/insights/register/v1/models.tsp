@@ -140,3 +140,107 @@ model GetCashOutReportResponse {
   /** pagination holds page metadata for groups. */
   pagination: PaginationResponse;
 }
+
+/** DrawerCurrencyDifference reports exact over, short, and net drawer differences in one currency. */
+model DrawerCurrencyDifference {
+  /** ISO 4217 currency code. */
+  currency: string;
+
+  /** Number of decimal places for currency (0 for JPY, 2 for USD, 3 for KWD/BHD/OMR/JOD). */
+  @minValue(0)
+  @maxValue(3)
+  minor_units: int32;
+
+  /** Total positive (counted > expected) amount across counted closes, as an exact non-negative decimal string. */
+  over_amount: string;
+
+  /** Total negative (counted < expected) magnitude across counted closes, as an exact non-negative decimal string. */
+  short_amount: string;
+
+  /** Net difference (over_amount minus short_amount), as an exact signed decimal string. */
+  net_amount: string;
+
+  /** Number of counted currency closes that were over (difference > 0). */
+  over_count: int32;
+
+  /** Number of counted currency closes that were short (difference < 0). */
+  short_count: int32;
+
+  /** Number of counted currency closes with zero difference. */
+  exact_count: int32;
+}
+
+/** CashierDrawerDifference summarizes counted drawer differences for one cashier. */
+model CashierDrawerDifference {
+  /** Stable cashier key (e.g. "user:1002", "pos_user:50", or "unassigned"). */
+  cashier_key: string;
+
+  /** Cashier display name from POS roster or business directory; empty when unassigned. */
+  cashier_name: string;
+
+  /** True when the session had no identifiable cashier in this business. */
+  is_unassigned: boolean;
+
+  /** Number of counted closed sessions for this cashier in the range. */
+  session_count: int32;
+
+  /** Exact over, short, and net totals per currency, sorted by currency code. */
+  currencies: DrawerCurrencyDifference[];
+}
+
+/** GetDrawerDifferencesReportRequest requests drawer differences by cashier. */
+model GetDrawerDifferencesReportRequest {
+  /** Inclusive start date (YYYY-MM-DD) in the business's reporting time zone. */
+  @query("from")
+  from?: string;
+
+  /** Inclusive end date (YYYY-MM-DD) in the business's reporting time zone. */
+  @query("to")
+  to?: string;
+
+  /** Optional POS location filter; must belong to the signed-in business. */
+  @query("location_id")
+  @encode(string)
+  location_id?: int64;
+
+  /** 1-based page number. */
+  @query("page")
+  page?: int32;
+
+  /** Maximum number of cashiers per page. */
+  @query("limit")
+  limit?: int32;
+}
+
+/** GetDrawerDifferencesReportResponse returns drawer differences overall and paginated by cashier. */
+model GetDrawerDifferencesReportResponse {
+  /** Resolved inclusive start date (YYYY-MM-DD) in timezone. */
+  from: string;
+
+  /** Resolved inclusive end date (YYYY-MM-DD) in timezone. */
+  to: string;
+
+  /** Business reporting time zone used to bound the date range. */
+  timezone: string;
+
+  /** Number of closed sessions with at least one recorded close count included in this report. */
+  counted_sessions_count: int32;
+
+  /** Number of open sessions in the period excluded because they are not closed yet. */
+  open_sessions_excluded: int32;
+
+  /** Number of closed sessions in the period excluded because they have no recorded close count. */
+  uncounted_sessions_excluded: int32;
+
+  /** Number of individual currency close-count rows left out because counted was null. */
+  uncounted_currency_counts_excluded: int32;
+
+  /** Exact overall over, short, and net totals per currency across all counted closes. */
+  totals: DrawerCurrencyDifference[];
+
+  /** Paginated drawer differences grouped by cashier. */
+  cashiers: CashierDrawerDifference[];
+
+  /** pagination holds page metadata for cashiers. */
+  pagination: PaginationResponse;
+}
