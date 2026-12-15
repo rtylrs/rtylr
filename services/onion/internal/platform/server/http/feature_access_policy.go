@@ -468,6 +468,15 @@ func posFeaturePermission(method, path string) (string, bool) {
 		return "", false
 	}
 
+	// The reason lists are named for the actions they serve, so their paths
+	// contain /void, /refund and /discount. Without this they would need the
+	// permission to void, refund or discount just to read the list. Every
+	// member of the business may read a list and the handler checks who may
+	// save one, so they stay unmapped here.
+	if path == "/pos/reason/v1" || strings.HasPrefix(path, "/pos/reason/v1/") {
+		return "", false
+	}
+
 	switch {
 	case method == http.MethodGet && path == "/pos/menu-item/v1/catalog":
 		return "pos:orders:create", true
