@@ -113,5 +113,5 @@ func toProto(list domain.List) *posreasonv1.ReasonList {
 	for _, r := range list.Reasons {
 		reasons = append(reasons, &posreasonv1.Reason{Code: r.Code, Label: r.Label})
 	}
-	return &posreasonv1.ReasonList{Kind: list.Kind, Version: list.Version, Reasons: reasons}
+	return &posreasonv1.ReasonList{Kind: list.Kind, Version: list.Version, Reasons: reasons, BuiltIn: domain.BuiltIn(list.Kind)}
 }
