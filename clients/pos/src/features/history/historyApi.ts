@@ -4,13 +4,13 @@ import type { AuditLog, ListAuditResponse } from '@voxire/voxie/pos/audit/v1/typ
 import { TerminalServiceClient } from '@voxire/voxie/pos/terminal/v1/client';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
 import { filterTerminalsForLocation } from '../login/locationSelection';
+import { OPERATOR_TOKEN_HEADER } from '../../shared/services/api/operatorToken';
 
 const auditClient = createOneKitClient(AuditServiceClient, 'pos');
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 const terminalClient = createOneKitClient(TerminalServiceClient, 'pos');
 
 /** The header a till sends its PIN employee's token in on a read. */
-export const OPERATOR_TOKEN_HEADER = 'X-POS-Operator-Token';
 
 /** Kinds of event the History can be filtered by. */
 export const HISTORY_GROUPS = [

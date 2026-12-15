@@ -39,6 +39,10 @@ model CashMovement {
   swap_key?: string;
   type: string;
 
+  /** customer_id is the customer who paid or left the money, on customer_payment and customer_deposit entries; absent on every other entry. */
+  @encode(string)
+  customer_id?: int64;
+
   /** amount is in currency, exact to its minor_units decimals. */
   amount: float64;
 
@@ -69,7 +73,7 @@ model CashMovement {
 
   payment_method: string;
 
-  /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. */
+  /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
   from_place?: string;
 
   /** from_place_id is the session id for a drawer and the location id for a safe; absent for outside. */
@@ -110,9 +114,14 @@ model CreateRegisterEntryRequest {
   @maxLength(64)
   client_entry_id?: string;
 
-  /** type is drop, cash_in or cash_out. */
+  /** type is drop, cash_in, cash_out, customer_payment (a customer paying what they owe: it pays their open invoices in this currency oldest due first, and anything left over becomes their store credit) or customer_deposit (money a customer leaves to spend later, kept as store credit). */
   @Onkt.required
   type?: string;
+
+  /** customer_id is required on customer_payment and customer_deposit and refused on every other type. It must be a customer of the business. */
+  @minValueExclusive(0)
+  @encode(string)
+  customer_id?: int64;
 
   @Onkt.required
   @minValueExclusive(0)
@@ -140,7 +149,7 @@ model CreateRegisterEntryRequest {
   @maxLength(32)
   exchange_rate?: string;
 
-  /** payment_method defaults to cash. */
+  /** payment_method defaults to cash. customer_payment and customer_deposit also take card, whish or omt, which leave the drawer alone; every other type is cash only. A customer_payment must carry at most two decimals, since invoices are kept in cents. */
   @maxLength(16)
   payment_method?: string;
 

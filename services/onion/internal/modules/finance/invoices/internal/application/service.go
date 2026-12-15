@@ -82,6 +82,7 @@ type Service struct {
 	customerSnapshots CustomerSnapshotProvider
 	projectReferences ProjectReferenceReader
 	billableTime      BillableTimeReader
+	customerPayments  customerPaymentRepository
 	// notifier tells people about payments and overdue invoices; nil is silent.
 	notifier domain.InvoiceNotifier
 	now      func() time.Time

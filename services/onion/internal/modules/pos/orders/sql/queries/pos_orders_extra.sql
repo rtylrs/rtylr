@@ -88,3 +88,7 @@ SELECT last_sequence FROM pos_order_sequences WHERE business_id = ? AND prefix =
 
 -- name: AdvanceOrderSequence :exec
 UPDATE pos_order_sequences SET last_sequence = ? WHERE business_id = ? AND prefix = ?;
+
+-- name: GetTableName :one
+-- The name a History line shows for a table the order moved from or to.
+SELECT name FROM pos_tables WHERE id = ? AND business_id = ?;

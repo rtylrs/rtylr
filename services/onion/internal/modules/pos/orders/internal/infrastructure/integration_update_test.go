@@ -234,3 +234,44 @@ func TestProcessPayment_DoesNotFreeForeignTable(t *testing.T) {
 		t.Fatalf("foreign table after payment = (%q, %v), want occupied by %d", status, occupant, foreignOccupantID)
 	}
 }
+
+func TestTableName_ReadsOnlyTheBusinessOwnTable(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := configuredOrderRepository(db)
+	ctx := context.Background()
+
+	ownTableID, err := repo.CreateTable(ctx, testutil.OwnerID, domain.TableInput{
+		LocationID: 3001,
+		Name:       "History Own Table",
+		Capacity:   2,
+	})
+	if err != nil {
+		t.Fatalf("CreateTable own: %v", err)
+	}
+	t.Cleanup(func() { _ = repo.DeleteTable(ctx, testutil.OwnerID, ownTableID) })
+
+	foreignLocID, err := repo.CreateLocation(ctx, foreignBusinessID, domain.LocationInput{Name: "History Foreign Branch"})
+	if err != nil {
+		t.Fatalf("CreateLocation foreign: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM pos_locations WHERE id = ?`, foreignLocID) })
+	foreignTableID, err := repo.CreateTable(ctx, foreignBusinessID, domain.TableInput{
+		LocationID: foreignLocID,
+		Name:       "History Foreign Table",
+		Capacity:   2,
+	})
+	if err != nil {
+		t.Fatalf("CreateTable foreign: %v", err)
+	}
+	t.Cleanup(func() { _ = repo.DeleteTable(ctx, foreignBusinessID, foreignTableID) })
+
+	if name, err := repo.TableName(ctx, testutil.OwnerID, ownTableID); err != nil || name != "History Own Table" {
+		t.Fatalf("own table = %q, %v", name, err)
+	}
+	if name, err := repo.TableName(ctx, testutil.OwnerID, foreignTableID); err != nil || name != "" {
+		t.Fatalf("another business's table = %q, %v; want no name", name, err)
+	}
+	if name, err := repo.TableName(ctx, testutil.OwnerID, 0); err != nil || name != "" {
+		t.Fatalf("no table = %q, %v", name, err)
+	}
+}
