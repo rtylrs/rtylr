@@ -87,45 +87,64 @@ export async function receiptEntryRecorded(
   if (updated) await syncPendingReceiptPhotos(deps);
 }
 
+type DrainResult = { attached: number; failed: number };
+
+// Set by every trigger and cleared when a drain starts. A trigger that arrives
+// while a drain is running joins it, so the flag is still set when that drain
+// is released, and one more drain runs: a photo recorded meanwhile is not left
+// for the next reconnect.
+let drainRequested = false;
+
 /** Attaches every photo of the active business whose entry is recorded. */
 export function syncPendingReceiptPhotos(
   deps: ReceiptPhotoDeps = defaultDeps,
-): Promise<{ attached: number; failed: number }> {
-  return runExclusiveDrain("register-receipts", async () => {
-    const result = { attached: 0, failed: 0 };
-    const businessId = getActiveDrainBusinessId();
-    if (!businessId) return result;
-    const waiting = await db.registerReceipts
-      .where("businessId")
-      .equals(businessId)
-      .toArray();
-    for (const row of waiting) {
-      if (!row.entryId || row.lastError) continue;
-      try {
-        await attachOne(row, row.entryId, businessId, deps);
+): Promise<DrainResult> {
+  drainRequested = true;
+  return runExclusiveDrain("register-receipts", () => {
+    drainRequested = false;
+    return drainOnce(deps);
+  }).then(async (result) => {
+    if (!drainRequested) return result;
+    const more = await syncPendingReceiptPhotos(deps);
+    return { attached: result.attached + more.attached, failed: result.failed + more.failed };
+  });
+}
+
+async function drainOnce(deps: ReceiptPhotoDeps): Promise<DrainResult> {
+  const result: DrainResult = { attached: 0, failed: 0 };
+  const businessId = getActiveDrainBusinessId();
+  if (!businessId) return result;
+  const waiting = await db.registerReceipts
+    .where("businessId")
+    .equals(businessId)
+    .toArray();
+  for (const row of waiting) {
+    if (!row.entryId || row.lastError) continue;
+    try {
+      await attachOne(row, row.entryId, businessId, deps);
+      await db.registerReceipts.delete(row.clientEntryId);
+      result.attached += 1;
+    } catch (error) {
+      result.failed += 1;
+      const status = statusOf(error);
+      if (status === 409) {
         await db.registerReceipts.delete(row.clientEntryId);
-        result.attached += 1;
-      } catch (error) {
-        result.failed += 1;
-        if (isAlreadyAttached(error)) {
-          await db.registerReceipts.delete(row.clientEntryId);
-        } else if (needsSignIn(error)) {
-          // The PIN sign-in expired, or the person at the till cannot use the
-          // Register here. That changes with the next sign-in, so the photo
-          // waits for it, and the rest wait too: they would get the same answer.
-          break;
-        } else if (!isRetryableTransportError(error)) {
-          // A refusal that will not change on retry (a link the server does
-          // not accept, an entry it cannot find) stays on the device with its
-          // reason instead of being sent again on every reconnect.
-          await db.registerReceipts.update(row.clientEntryId, {
-            lastError: getOneKitErrorMessage(error, "Receipt photo refused"),
-          });
-        }
+      } else if (status === 401 || status === 403) {
+        // The PIN sign-in expired, or the person at the till cannot use the
+        // Register here. That changes with the next sign-in, so the photo
+        // waits for it, and the rest wait too: they would get the same answer.
+        break;
+      } else if (!isRetryableTransportError(error)) {
+        // A refusal that will not change on retry (a link the server does
+        // not accept, an entry it cannot find) stays on the device with its
+        // reason instead of being sent again on every reconnect.
+        await db.registerReceipts.update(row.clientEntryId, {
+          lastError: getOneKitErrorMessage(error, "Receipt photo refused"),
+        });
       }
     }
-    return result;
-  });
+  }
+  return result;
 }
 
 async function attachOne(
@@ -143,15 +162,6 @@ async function attachOne(
     await db.registerReceipts.update(row.clientEntryId, { uploadedUrl: url });
   }
   await deps.attach(entryId, row.branchId, url, businessId, deps.operatorToken());
-}
-
-function needsSignIn(error: unknown): boolean {
-  const status = statusOf(error);
-  return status === 401 || status === 403;
-}
-
-function isAlreadyAttached(error: unknown): boolean {
-  return statusOf(error) === 409;
 }
 
 function statusOf(error: unknown): number | undefined {
