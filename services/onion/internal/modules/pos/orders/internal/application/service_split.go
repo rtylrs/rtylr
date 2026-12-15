@@ -42,9 +42,11 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 	if err := domain.ValidateDiscountInput(input); err != nil {
 		return err
 	}
-	if err := domain.ValidateReason(input.Reason, input.Note); err != nil {
+	reason, note, err := domain.CleanReason(input.Reason, input.Note)
+	if err != nil {
 		return err
 	}
+	input.Reason, input.Note = reason, note
 	change, err := s.beginOrderChange(ctx, ownerID, input.OrderID)
 	if err != nil {
 		return err
@@ -71,7 +73,8 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 // VoidOrder voids an order for reason, with the cashier's note when they
 // gave one.
 func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason, note string) error {
-	if err := domain.ValidateReason(reason, note); err != nil {
+	reason, note, err := domain.CleanReason(reason, note)
+	if err != nil {
 		return err
 	}
 	change, err := s.beginOrderChange(ctx, ownerID, orderID)

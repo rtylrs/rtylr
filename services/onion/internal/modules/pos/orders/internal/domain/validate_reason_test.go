@@ -8,7 +8,7 @@ import (
 	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
-func TestValidateReason(t *testing.T) {
+func TestCleanReason(t *testing.T) {
 	accepted := []struct{ reason, note string }{
 		{"", ""},
 		{"customer_left", ""},
@@ -17,8 +17,8 @@ func TestValidateReason(t *testing.T) {
 		{strings.Repeat("é", MaxReasonLength), strings.Repeat("n", MaxNoteLength)},
 	}
 	for _, c := range accepted {
-		if err := ValidateReason(c.reason, c.note); err != nil {
-			t.Fatalf("ValidateReason(%q, %q) = %v, want accepted", c.reason, c.note, err)
+		if _, _, err := CleanReason(c.reason, c.note); err != nil {
+			t.Fatalf("CleanReason(%q, %q) = %v, want accepted", c.reason, c.note, err)
 		}
 	}
 	refused := []struct{ name, reason, note string }{
@@ -29,8 +29,22 @@ func TestValidateReason(t *testing.T) {
 	}
 	for _, c := range refused {
 		var reasonErr *ReasonError
-		if err := ValidateReason(c.reason, c.note); !errors.As(err, &reasonErr) {
+		if _, _, err := CleanReason(c.reason, c.note); !errors.As(err, &reasonErr) {
 			t.Fatalf("%s: err = %v, want a ReasonError", c.name, err)
+		}
+	}
+}
+
+func TestCleanReasonReturnsTheTrimmedTextThatWasChecked(t *testing.T) {
+	long := strings.Repeat("é", MaxReasonLength)
+	for _, c := range []struct{ reason, note, wantReason, wantNote string }{
+		{"  " + long + "   ", "", long, ""},
+		{" other ", " burnt toast\n", poshistory.ReasonOther, "burnt toast"},
+		{"Spilled drink", strings.Repeat("n", MaxNoteLength) + "  ", "Spilled drink", strings.Repeat("n", MaxNoteLength)},
+	} {
+		reason, note, err := CleanReason(c.reason, c.note)
+		if err != nil || reason != c.wantReason || note != c.wantNote {
+			t.Fatalf("CleanReason = %q, %q, %v; want %q, %q", reason, note, err, c.wantReason, c.wantNote)
 		}
 	}
 }

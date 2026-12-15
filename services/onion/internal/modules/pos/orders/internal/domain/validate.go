@@ -71,21 +71,23 @@ func (e *ReasonError) Error() string {
 	return e.Message
 }
 
-// ValidateReason checks the reason a void, refund or discount was given and
-// the note that came with it. Other, picked when no reason on the owner's
+// CleanReason trims the reason a void, refund or discount was given and the
+// note that came with it, checks them, and returns the text to keep. Callers
+// store what it returns: a padded reason could pass the check and still be too
+// long for the History's column, which would lose the line. Other, picked when no reason on the owner's
 // list fits, needs a note to say what happened. An empty reason is not
 // refused here: each contract says whether its action needs a reason (the
 // discount contract does), and the compat void routes pass on whatever
 // reason they were given, which may be blank.
-func ValidateReason(reason, note string) error {
-	reason = strings.TrimSpace(reason)
+func CleanReason(reason, note string) (cleanReason, cleanNote string, err error) {
+	reason, note = strings.TrimSpace(reason), strings.TrimSpace(note)
 	switch {
 	case utf8.RuneCountInString(reason) > MaxReasonLength:
-		return &ReasonError{Message: "A reason is at most 255 characters"}
+		return "", "", &ReasonError{Message: "A reason is at most 255 characters"}
 	case utf8.RuneCountInString(note) > MaxNoteLength:
-		return &ReasonError{Message: "A note is at most 1000 characters"}
-	case reason == poshistory.ReasonOther && strings.TrimSpace(note) == "":
-		return &ReasonError{Message: "A note is required when the reason is Other"}
+		return "", "", &ReasonError{Message: "A note is at most 1000 characters"}
+	case reason == poshistory.ReasonOther && note == "":
+		return "", "", &ReasonError{Message: "A note is required when the reason is Other"}
 	}
-	return nil
+	return reason, note, nil
 }
