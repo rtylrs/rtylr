@@ -536,11 +536,16 @@ func initializeModules(ctx context.Context) *apiModules {
 		// Invoices tagged with a Work project, for the project dashboard.
 		FinanceProjects: financeReportsModule,
 	}, insights.Sources{
-		Finance: financeReportsModule,
-		HR:      hrReportsModule,
-		ERP:     productsModule,
-		POS:     posOrdersModule,
-		CRM:     customersModule,
+		Finance:           financeReportsModule,
+		HR:                hrReportsModule,
+		ERP:               productsModule,
+		POS:               posOrdersModule,
+		CRM:               customersModule,
+		RegisterCash:      cashmovements.NewInsightsReader(dbclient.Pool()),
+		RegisterLocations: posLocationsModule,
+		Suppliers:         suppliers.NewInsightsReader(dbclient.Pool()),
+		ExpenseCategories: financeReportsModule,
+		Business:          businessModule,
 	})
 	accountsModule := accounts.NewModule(ctx, dbclient.Pool())
 	journalModule := journal.NewModule(ctx, dbclient.Pool())
