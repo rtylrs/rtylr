@@ -147,6 +147,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/modules/pos/storecredit"
 	"github.com/voxire/onion/internal/modules/pos/tables"
 	"github.com/voxire/onion/internal/modules/pos/terminals"
 	"github.com/voxire/onion/internal/modules/pos/users"
@@ -560,6 +561,11 @@ func initializeModules(ctx context.Context) *apiModules {
 	// A POS order put on account becomes an invoice for its customer. Port in
 	// contracts/pos; invoices implements it; neither module imports the other.
 	posOrdersModule.SetAccountCharger(invoicesModule)
+	// A customer paying or leaving money at the till: payments settle their
+	// open invoices, and deposits and what is left over become store credit.
+	posStoreCreditModule := storecredit.NewModule(dbclient.Pool()).
+		WithCustomerExistsReader(customersModule.CustomerExists)
+	posCashMovementsModule.WithCustomers(customersModule.CustomerExists, posStoreCreditModule.RegisterEntryHook(invoicesModule))
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
 	storeOrdersModule := onlineorders.NewModule(ctx, dbclient.Pool())

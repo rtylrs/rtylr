@@ -5,19 +5,24 @@ import "testing"
 func TestResolvePlaces(t *testing.T) {
 	const session, location = int64(7), int64(3)
 	cases := []struct {
-		name, entryType, source string
-		from, to                string
-		fromID, toID            int64
+		name, entryType, source, method string
+		from, to                        string
+		fromID, toID                    int64
 	}{
-		{"drop goes from the drawer to the safe", TypeDrop, "", PlaceDrawer, PlaceSafe, session, location},
-		{"cash out leaves the drawer", TypeCashOut, "", PlaceDrawer, PlaceOutside, session, 0},
-		{"cash in comes from outside by default", TypeCashIn, "", PlaceOutside, PlaceDrawer, 0, session},
-		{"cash in from outside", TypeCashIn, PlaceOutside, PlaceOutside, PlaceDrawer, 0, session},
-		{"cash in from the safe", TypeCashIn, PlaceSafe, PlaceSafe, PlaceDrawer, location, session},
+		{"drop goes from the drawer to the safe", TypeDrop, "", PaymentMethodCash, PlaceDrawer, PlaceSafe, session, location},
+		{"cash out leaves the drawer", TypeCashOut, "", PaymentMethodCash, PlaceDrawer, PlaceOutside, session, 0},
+		{"cash in comes from outside by default", TypeCashIn, "", PaymentMethodCash, PlaceOutside, PlaceDrawer, 0, session},
+		{"cash in from outside", TypeCashIn, PlaceOutside, PaymentMethodCash, PlaceOutside, PlaceDrawer, 0, session},
+		{"cash in from the safe", TypeCashIn, PlaceSafe, PaymentMethodCash, PlaceSafe, PlaceDrawer, location, session},
+		{"a customer paying cash fills the drawer", TypeCustomerPayment, "", PaymentMethodCash, PlaceOutside, PlaceDrawer, 0, session},
+		{"a customer depositing cash fills the drawer", TypeCustomerDeposit, "", PaymentMethodCash, PlaceOutside, PlaceDrawer, 0, session},
+		{"a customer paying by card leaves the drawer alone", TypeCustomerPayment, "", PaymentMethodCard, PlaceOutside, PlaceOutside, 0, 0},
+		{"a customer depositing by Whish leaves the drawer alone", TypeCustomerDeposit, "", PaymentMethodWhish, PlaceOutside, PlaceOutside, 0, 0},
+		{"a customer paying by OMT leaves the drawer alone", TypeCustomerPayment, "", PaymentMethodOMT, PlaceOutside, PlaceOutside, 0, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			from, to, err := ResolvePlaces(c.entryType, c.source, session, location)
+			from, to, err := ResolvePlaces(c.entryType, c.source, c.method, session, location)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,9 +45,11 @@ func TestResolvePlacesRefusesSourceTheTypeCannotHave(t *testing.T) {
 		{TypeCashOut, PlaceOutside},
 		{TypeCashIn, PlaceDrawer},
 		{TypeCashIn, "bank"},
+		{TypeCustomerPayment, PlaceSafe},
+		{TypeCustomerDeposit, PlaceOutside},
 		{"float", ""},
 	} {
-		if _, _, err := ResolvePlaces(c.entryType, c.source, 1, 1); err == nil {
+		if _, _, err := ResolvePlaces(c.entryType, c.source, PaymentMethodCash, 1, 1); err == nil {
 			t.Fatalf("%s from %q: want an error", c.entryType, c.source)
 		}
 	}
