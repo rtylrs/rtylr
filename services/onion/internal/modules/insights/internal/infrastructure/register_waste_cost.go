@@ -92,6 +92,7 @@ func (r *Repository) GetRegisterWasteCostReport(
 		legacyInputs = make([]erpcontract.RegisterLegacyWasteInput, 0, len(legacyRows))
 		for _, row := range legacyRows {
 			legacyInputs = append(legacyInputs, erpcontract.RegisterLegacyWasteInput{
+				ID:                  row.ID,
 				BranchID:            row.BranchID,
 				BranchName:          row.BranchName,
 				ProductID:           row.ProductID,
