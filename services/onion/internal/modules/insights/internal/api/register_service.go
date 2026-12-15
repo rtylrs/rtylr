@@ -8,23 +8,52 @@ import (
 
 	"github.com/voxire/onion/internal/modules/insights/internal/application"
 	"github.com/voxire/onion/internal/modules/insights/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	insightsregisterv1 "github.com/voxire/voxie/gen/go/insights/register/v1"
 )
 
+// RegisterFeatureGate reports whether POS Register Insights is enabled for
+// the business/user. When unset (for example in isolated unit tests), access
+// depends solely on insights:financial:view.
+type RegisterFeatureGate func(ctx context.Context, businessID, userID int64) bool
+
 type RegisterAPI struct {
-	Service *application.Service
+	Service     *application.Service
+	featureGate RegisterFeatureGate
 }
 
 func NewRegisterAPI(service *application.Service) *RegisterAPI {
 	return &RegisterAPI{Service: service}
 }
 
+func (a *RegisterAPI) WithFeatureGate(gate RegisterFeatureGate) *RegisterAPI {
+	a.featureGate = gate
+	return a
+}
+
+func (a *RegisterAPI) authorizeRegister(ctx context.Context) (int64, error) {
+	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	if err != nil {
+		return 0, err
+	}
+	if a.featureGate != nil {
+		var userID int64
+		if device := authPkg.DeviceCtx(ctx); device.User != nil {
+			userID = device.User.UserID
+		}
+		if !a.featureGate(ctx, businessID, userID) {
+			return 0, onekiterrors.PermissionDenied()
+		}
+	}
+	return businessID, nil
+}
+
 func (a *RegisterAPI) ListRegisterLocations(
 	ctx context.Context,
 	req *insightsregisterv1.ListRegisterLocationsRequest,
 ) (*insightsregisterv1.ListRegisterLocationsResponse, error) {
-	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	businessID, err := a.authorizeRegister(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +89,7 @@ func (a *RegisterAPI) GetCashOutReport(
 	ctx context.Context,
 	req *insightsregisterv1.GetCashOutReportRequest,
 ) (*insightsregisterv1.GetCashOutReportResponse, error) {
-	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	businessID, err := a.authorizeRegister(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +169,7 @@ func (a *RegisterAPI) GetDrawerDifferencesReport(
 	ctx context.Context,
 	req *insightsregisterv1.GetDrawerDifferencesReportRequest,
 ) (*insightsregisterv1.GetDrawerDifferencesReportResponse, error) {
-	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	businessID, err := a.authorizeRegister(ctx)
 	if err != nil {
 		return nil, err
 	}
