@@ -42,6 +42,13 @@ func (m *Module) IsEnabledFor(ctx context.Context, key string, businessID, userI
 	return m.service.IsEnabledFor(ctx, key, businessID, userID, defaultVal)
 }
 
+// EnabledFor is IsEnabledFor for work that must not run on a guess: a failed
+// lookup is returned as an error instead of a default, so the caller can
+// refuse and be retried.
+func (m *Module) EnabledFor(ctx context.Context, key string, businessID, userID int64) (bool, error) {
+	return m.service.EnabledFor(ctx, key, businessID, userID)
+}
+
 // GetAnonymousRoutes exposes anonymous feature resolution without auth. The
 // per-user and admin surfaces remain protected.
 func (m *Module) GetAnonymousRoutes() []string {

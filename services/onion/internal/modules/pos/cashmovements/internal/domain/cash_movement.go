@@ -155,4 +155,10 @@ type CreateCashMovementInput struct {
 	ReviewStatus    string
 	ApprovedBy      *int64
 	OccurredAt      *time.Time
+	// PostToFinance publishes, with the entry, the fact Finance posts to the
+	// journal. The service sets it while the business posts Register entries.
+	PostToFinance bool
+	// PostingTimezone is the business's reporting time zone, the day the fact
+	// posts on. Empty means UTC.
+	PostingTimezone string
 }
