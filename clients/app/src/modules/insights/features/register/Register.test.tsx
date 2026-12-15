@@ -1,11 +1,12 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testUtils/i18nTestSetup';
 import type {
   CashOutReportData,
   CashOutReportParams,
   DrawerDifferencesReportData,
+  DrawerDifferencesReportParams,
   RegisterLocationOption,
   WasteCostReportData,
   WasteCostReportParams,
@@ -461,5 +462,163 @@ describe('Register Insights page', () => {
     expect(screen.queryByText('No wasted stock in this range')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetchWaste).toHaveBeenCalledTimes(1);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('uses server business-timezone defaults initially and computes presets in the business reporting time zone', () => {
+    vi.useFakeTimers();
+    // 2026-11-30 22:30 UTC is 2026-12-01 00:30 in Asia/Beirut (new month!).
+    vi.setSystemTime(new Date('2026-11-30T22:30:00Z'));
+
+    render(<Register />);
+
+    // Initial request leaves from/to empty so the server resolves them in Asia/Beirut.
+    const firstCashOutCall = mocks.useRegisterCashOut.mock.calls[0]?.[0] as CashOutReportParams;
+    expect(firstCashOutCall.from).toBe('');
+    expect(firstCashOutCall.to).toBe('');
+    // Inputs display the server-resolved business dates.
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-12-15');
+
+    fireEvent.click(screen.getByRole('button', { name: 'This month' }));
+    const afterThisMonth = mocks.useRegisterCashOut.mock.calls.at(-1)?.[0] as CashOutReportParams;
+    expect(afterThisMonth.from).toBe('2026-12-01');
+    expect(afterThisMonth.to).toBe('2026-12-01');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    const afterLast7 = mocks.useRegisterCashOut.mock.calls.at(-1)?.[0] as CashOutReportParams;
+    expect(afterLast7.from).toBe('2026-11-25');
+    expect(afterLast7.to).toBe('2026-12-01');
+  });
+
+  it('shows a neutral prompt instead of empty states across all three sections on an inverted date range', () => {
+    mocks.useRegisterCashOut.mockImplementation(
+      (_params: CashOutReportParams, enabled: boolean) => ({
+        data: enabled ? sampleReport : undefined,
+        isLoading: false,
+        isError: false,
+        refetch: refetchCashOut,
+      })
+    );
+    mocks.useRegisterDrawerDifferences.mockImplementation(
+      (_params: DrawerDifferencesReportParams, enabled: boolean) => ({
+        data: enabled ? sampleDrawerReport : undefined,
+        isLoading: false,
+        isError: false,
+        refetch: refetchDrawer,
+      })
+    );
+    mocks.useRegisterWasteCost.mockImplementation(
+      (_params: WasteCostReportParams, enabled: boolean) => ({
+        data: enabled ? sampleWasteReport : undefined,
+        isLoading: false,
+        isError: false,
+        refetch: refetchWaste,
+      })
+    );
+
+    render(<Register />);
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-10' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Start date must be on or before the end date.'
+    );
+    expect(
+      screen.getAllByText('Select a valid date range above to view this report.')
+    ).toHaveLength(3);
+    expect(screen.queryByText('No cash out entries in this range')).not.toBeInTheDocument();
+    expect(screen.queryByText('No counted session closes in this range')).not.toBeInTheDocument();
+    expect(screen.queryByText('No wasted stock in this range')).not.toBeInTheDocument();
+  });
+
+  it('never fires a stale page-2 request when filters or grouping change across all three sections', () => {
+    const multiPagePagination = {
+      page: 1,
+      limit: 20,
+      total: 40,
+      totalPages: 2,
+      hasNext: true,
+      hasPrev: false,
+    };
+    mocks.useRegisterCashOut.mockImplementation((params: CashOutReportParams) => ({
+      data: { ...sampleReport, pagination: { ...multiPagePagination, page: params.page } },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashOut,
+    }));
+    mocks.useRegisterDrawerDifferences.mockImplementation(
+      (params: DrawerDifferencesReportParams) => ({
+        data: { ...sampleDrawerReport, pagination: { ...multiPagePagination, page: params.page } },
+        isLoading: false,
+        isError: false,
+        refetch: refetchDrawer,
+      })
+    );
+    mocks.useRegisterWasteCost.mockImplementation((params: WasteCostReportParams) => ({
+      data: { ...sampleWasteReport, pagination: { ...multiPagePagination, page: params.page } },
+      isLoading: false,
+      isError: false,
+      refetch: refetchWaste,
+    }));
+
+    render(<Register />);
+
+    // Move all three sections to page 2.
+    const nextButtons = screen.getAllByRole('button', { name: 'Next' });
+    expect(nextButtons).toHaveLength(3);
+    for (const btn of nextButtons) {
+      fireEvent.click(btn);
+    }
+
+    mocks.useRegisterCashOut.mockClear();
+    mocks.useRegisterDrawerDifferences.mockClear();
+    mocks.useRegisterWasteCost.mockClear();
+
+    // Switch Cash Out grouping -> must immediately query page 1, never page 2.
+    fireEvent.click(screen.getByRole('tab', { name: 'By supplier' }));
+    for (const [params] of mocks.useRegisterCashOut.mock.calls as [CashOutReportParams][]) {
+      if (params.groupBy === 'supplier') {
+        expect(params.page).toBe(1);
+      }
+    }
+
+    // Switch Waste Cost grouping -> must immediately query page 1, never page 2.
+    const wasteTabs = screen.getByRole('tablist', { name: 'Group waste cost' });
+    fireEvent.click(within(wasteTabs).getByRole('tab', { name: 'By location' }));
+    for (const [params] of mocks.useRegisterWasteCost.mock.calls as [WasteCostReportParams][]) {
+      if (params.groupBy === 'location') {
+        expect(params.page).toBe(1);
+      }
+    }
+
+    // Move all sections to page 2 again, then change Location filter -> ALL THREE must query page 1 immediately.
+    const nextAgain = screen.getAllByRole('button', { name: 'Next' });
+    for (const btn of nextAgain) {
+      fireEvent.click(btn);
+    }
+    mocks.useRegisterCashOut.mockClear();
+    mocks.useRegisterDrawerDifferences.mockClear();
+    mocks.useRegisterWasteCost.mockClear();
+
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: '11' } });
+    for (const [params] of mocks.useRegisterCashOut.mock.calls as [CashOutReportParams][]) {
+      expect(params.locationId).toBe('11');
+      expect(params.page).toBe(1);
+    }
+    for (const [params] of mocks.useRegisterDrawerDifferences.mock.calls as [
+      DrawerDifferencesReportParams,
+    ][]) {
+      expect(params.locationId).toBe('11');
+      expect(params.page).toBe(1);
+    }
+    for (const [params] of mocks.useRegisterWasteCost.mock.calls as [WasteCostReportParams][]) {
+      expect(params.locationId).toBe('11');
+      expect(params.page).toBe(1);
+    }
   });
 });
