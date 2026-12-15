@@ -43,6 +43,10 @@ func (m *mockRepo) HistoryAfter(_ context.Context, _ int64, _ string) (json.RawM
 	return nil, false, nil
 }
 
+func (m *mockRepo) PlacesInBusiness(_ context.Context, _, _ int64, _ *int64) (bool, error) {
+	return true, nil
+}
+
 func TestList_Delegates(t *testing.T) {
 	s := &Service{repo: &mockRepo{list: []domain.AuditLog{{}}}}
 	got, _ := s.List(context.Background(), domain.AuditLogFilter{})

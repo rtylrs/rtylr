@@ -403,7 +403,8 @@
       "inventory": "Gestion des stocks",
       "productQuickEdit": "Modification rapide des produits",
       "managerActions": "Actions du responsable",
-      "staff": "Personnel et autorisations"
+      "staff": "Personnel et autorisations",
+      "history": "Historique"
     },
     "itemTile": {
       "inStock": "{{stock}} en stock",
@@ -435,7 +436,8 @@
         "cash": "Espèces",
         "close": "Clôture",
         "offline": "Hors ligne",
-        "settings": "Paramètres"
+        "settings": "Paramètres",
+        "history": "Historique"
       }
     },
     "searchBar": {
@@ -1166,5 +1168,110 @@
     "prepNotSet": "Non défini",
     "branchPricePlaceholder": "Prix de l’établissement (par défaut {{amount}})",
     "prepInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes"
+  },
+  "history": {
+    "title": "Historique",
+    "filters": "Filtres",
+    "day": "Jour",
+    "register": "Caisse",
+    "thisRegister": "Cette caisse",
+    "allRegisters": "Toutes les caisses",
+    "kind": "Type",
+    "allKinds": "Tout",
+    "person": "Personne",
+    "everyone": "Tout le monde",
+    "groups": {
+      "order": "Commandes",
+      "register": "Opérations de caisse",
+      "cash": "Espèces et tiroir",
+      "customer": "Clients",
+      "people": "Personnel",
+      "stock": "Stock",
+      "device": "Appareils et synchronisation",
+      "print": "Impressions"
+    },
+    "scope": {
+      "own": "Vos propres actions dans ce point de vente au cours des dernières 24 heures",
+      "location": "Tout le personnel de ce point de vente",
+      "business": "Tous les points de vente"
+    },
+    "noRegister": "Cet appareil n’est pas encore configuré comme caisse",
+    "loadFailed": "Impossible de charger l’historique",
+    "retry": "Réessayer",
+    "empty": "Rien ne s’est passé ici ce jour-là",
+    "loadMore": "Afficher plus",
+    "loadMoreFailed": "Impossible d’en charger plus. Réessayez.",
+    "swapFor": "{{out}} contre {{in}}",
+    "countedOf": "{{counted}} compté sur {{expected}} {{currency}} attendu",
+    "expectedOnly": "{{expected}} {{currency}} attendu, non compté",
+    "loading": "Chargement…",
+    "selectLine": "Touchez une ligne pour voir ce qui s’est passé",
+    "closeDetail": "Fermer",
+    "who": "Qui",
+    "unknownPerson": "Membre du personnel {{id}}",
+    "registerNumber": "Caisse {{id}}",
+    "reason": "Motif",
+    "note": "Note",
+    "corrects": "Corrige",
+    "lineNumber": "Ligne {{id}}",
+    "record": "Enregistrement",
+    "removed": "Supprimé",
+    "fields": {
+      "type": "Type",
+      "amount": "Montant",
+      "base_amount": "En devise de référence",
+      "payment_method": "Payé par",
+      "exchange_rate": "Taux de change",
+      "rate_flag": "Contrôle du taux",
+      "reference_number": "Référence",
+      "receipt_name": "Nom du reçu",
+      "description": "Description",
+      "reason": "Motif",
+      "review_status": "Validation",
+      "server_exchange_rate": "Taux du serveur",
+      "gap_percent": "Écart avec le taux du serveur",
+      "flag": "Contrôle du taux",
+      "swap_out": "Donné",
+      "swap_in": "Reçu",
+      "expected": "Attendu",
+      "counted": "Compté",
+      "difference": "Écart"
+    },
+    "reasonInline": "Motif : {{reason}}",
+    "badges": {
+      "rate": "Taux signalé",
+      "receipt": "Photo du reçu",
+      "foreign": "En {{currency}}"
+    },
+    "values": {
+      "type": {
+        "drop": "Prélèvement",
+        "cash_in": "Entrée de caisse",
+        "cash_out": "Sortie de caisse",
+        "swap_out": "Devise donnée lors d’un change",
+        "swap_in": "Devise reçue lors d’un change"
+      },
+      "payment_method": {
+        "cash": "Espèces",
+        "card": "Carte",
+        "online": "En ligne",
+        "split": "Paiement partagé"
+      },
+      "review_status": {
+        "none": "Non requise",
+        "pending": "En attente de validation"
+      },
+      "rate_flag": {
+        "gap": "Éloigné du taux du serveur",
+        "no_server_rate": "Aucun taux serveur pour comparer"
+      }
+    },
+    "actions": {
+      "register_entry_recorded": "Opération de caisse enregistrée",
+      "register_entry_receipt_attached": "Photo du reçu ajoutée",
+      "register_entry_rate_flagged": "Taux de change signalé pour vérification",
+      "register_currency_swapped": "Change de devises",
+      "session_close_counted": "Caisse comptée à la clôture"
+    }
   }
 }

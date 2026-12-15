@@ -10,6 +10,7 @@ import {
   CirclePause,
   ClipboardList,
   DoorClosed,
+  History,
   Gift,
   Monitor,
   ReceiptText,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { FLAG_KEYS, useFeatureFlag, type FlagKey } from '@voxire/config';
 import { useNavOrderCounts } from '../hooks/useNavOrderCounts';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { POSBusinessProfile, POSFeatureKey } from '../stores/settingsStore';
@@ -35,6 +37,8 @@ type QuickLink = {
   label: string | ((profile: POSBusinessProfile) => string);
   icon: LucideIcon;
   feature?: POSFeatureKey;
+  /** Shown only while this server feature flag is on (the POS Register's, today). */
+  flag?: FlagKey;
   counts?: keyof NavOrderCounts;
 };
 
@@ -83,6 +87,7 @@ const SECTIONS: QuickLinkSection[] = [
     links: [
       { to: '/receipts', label: 'shared.quickAccess.links.receipts', icon: Calculator },
       { to: '/day-summary', label: 'shared.quickAccess.links.day', icon: ChartNoAxesCombined },
+      { to: '/history', label: 'shared.quickAccess.links.history', icon: History, flag: FLAG_KEYS.APP_POS_REGISTER },
       { to: '/cash-drop', label: 'shared.quickAccess.links.cash', icon: Banknote, feature: 'cashDrawer' },
       { to: '/close-session', label: 'shared.quickAccess.links.close', icon: DoorClosed },
       { to: '/offline', label: 'shared.quickAccess.links.offline', icon: WifiOff },
@@ -125,11 +130,15 @@ const QuickAccessSidebar: React.FC = () => {
   const features = useSettingsStore((s) => s.features);
   const businessProfile = useSettingsStore((s) => s.businessProfile);
   const orderCounts = useNavOrderCounts(enabled);
+  const registerEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   if (!enabled) return null;
 
   const visibleSections = SECTIONS.map((section) => ({
     ...section,
-    links: section.links.filter((l) => !l.feature || features[l.feature]),
+    links: section.links.filter(
+      (l) =>
+        (!l.feature || features[l.feature]) && (!l.flag || registerEnabled)
+    ),
   })).filter((section) => section.links.length > 0);
 
   return (

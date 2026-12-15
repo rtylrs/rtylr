@@ -1,0 +1,462 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { ArrowRight, History as HistoryIcon, Pointer, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
+import ScreenLayout from '../../layouts/ScreenLayout';
+import EmptyState from '../../shared/components/EmptyState';
+import Skeleton from '../../shared/components/Skeleton';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { formatCurrency, formatDate, formatTime } from '../../shared/utils/format';
+import {
+  HISTORY_GROUPS,
+  fetchLocationStaff,
+  fetchLocationTerminalNames,
+  type HistoryGroup,
+  type HistoryLine,
+  type StaffMember,
+} from './historyApi';
+import {
+  lineSummary,
+  reasonKey,
+  recordRows,
+  valueKey,
+  withPeopleFrom,
+  type LineSummary,
+  type RecordField,
+} from './historyRecord';
+import { defaultHistoryFilters, useHistory, type HistoryFilters } from './useHistory';
+
+const fieldClass =
+  'h-11 min-w-0 rounded-lg border border-pos-border bg-white/8 px-3 text-base text-pos-text outline-none focus:border-white/25';
+
+function seenAsLines(people: StaffMember[]): Pick<HistoryLine, 'employeeId' | 'employeeName'>[] {
+  return people.map((member) => ({ employeeId: member.userId, employeeName: member.name }));
+}
+
+function actionKey(action: string): string {
+  return `history.actions.${action.replace(/\./g, '_')}`;
+}
+
+const RECORDED = 'register.entry.recorded';
+
+/** The line's headline: the entry type for a new entry, otherwise what happened to it. */
+function headline(
+  line: HistoryLine,
+  summary: LineSummary,
+  t: (key: string, options?: Record<string, string>) => string
+): string {
+  const typeKey = line.action === RECORDED && summary.type ? valueKey('type', summary.type) : null;
+  const what = typeKey ? t(typeKey) : t(actionKey(line.action), { defaultValue: line.action });
+  let about = summary.description ?? summary.receiptName;
+  if (summary.swap) about = t('history.swapFor', { out: summary.swap.out, in: summary.swap.in });
+  if (summary.closeCount) {
+    const { expected, counted } = summary.closeCount;
+    const currency = summary.currency ?? '';
+    about = counted
+      ? t('history.countedOf', { counted, expected, currency })
+      : t('history.expectedOnly', { expected, currency });
+  }
+  return about ? `${what} · ${about}` : what;
+}
+
+function signedAmount(summary: LineSummary): string | null {
+  if (summary.amount === null) return null;
+  const amount = formatCurrency(Math.abs(summary.amount), summary.currency ?? undefined);
+  if (summary.direction === 'out') return `\u2212${amount}`;
+  if (summary.direction === 'in') return `+${amount}`;
+  return amount;
+}
+
+function registerName(
+  line: HistoryLine,
+  names: Map<string, string>,
+  t: (key: string, options: { id: string }) => string
+): string | null {
+  if (!line.terminalId) return null;
+  return names.get(line.terminalId) ?? t('history.registerNumber', { id: line.terminalId });
+}
+
+/** The reason as the reader should see it: a stored code in words, free text as written. */
+function reasonText(line: HistoryLine, reason: string, t: (key: string) => string): string {
+  const key = reasonKey(line, reason);
+  return key ? t(key) : reason;
+}
+
+const LineRow: React.FC<{
+  line: HistoryLine;
+  registers: Map<string, string>;
+  selected: boolean;
+  onSelect: () => void;
+}> = ({ line, registers, selected, onSelect }) => {
+  const { t, i18n } = useTranslation();
+  const summary = lineSummary(line);
+  const amount = signedAmount(summary);
+  const reason = line.reason ?? summary.reason;
+  const details = [
+    line.employeeName ?? t('history.unknownPerson', { id: line.employeeId }),
+    registerName(line, registers, t),
+    reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
+  ].filter((part): part is string => part !== null);
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={selected ? 'true' : undefined}
+      className={`w-full min-h-11 rounded-lg border p-3 text-start transition ${
+        selected
+          ? 'border-white/30 bg-white/10'
+          : 'border-pos-border bg-pos-card hover:border-white/20'
+      }`}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-sm font-semibold text-pos-text" dir="auto">
+          {headline(line, summary, t)}
+        </span>
+        {amount !== null && (
+          <span
+            dir="ltr"
+            className={`shrink-0 text-sm font-semibold tabular-nums ${
+              summary.direction === 'in' ? 'text-emerald-300' : 'text-pos-text'
+            }`}
+          >
+            {amount}
+          </span>
+        )}
+      </span>
+      <span className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-pos-muted">
+        {details.map((part, index) => (
+          <React.Fragment key={`${index}-${part}`}>
+            <span dir="auto">{part}</span>
+            <span aria-hidden="true">·</span>
+          </React.Fragment>
+        ))}
+        <time dateTime={line.createdAt}>{formatTime(line.createdAt, i18n.language)}</time>
+      </span>
+      {summary.badges.length > 0 && (
+        <span className="mt-2 flex flex-wrap gap-1.5">
+          {summary.badges.map((badge) => (
+            <span
+              key={badge}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                badge === 'rate' ? 'bg-amber-500/15 text-amber-300' : 'bg-white/8 text-pos-text'
+              }`}
+            >
+              {badge === 'foreign'
+                ? t('history.badges.foreign', { currency: summary.currency ?? '' })
+                : t(`history.badges.${badge}`)}
+            </span>
+          ))}
+        </span>
+      )}
+    </button>
+  );
+};
+
+const LineDetail: React.FC<{
+  line: HistoryLine;
+  registers: Map<string, string>;
+  onClose: () => void;
+}> = ({ line, registers, onClose }) => {
+  const { t, i18n } = useTranslation();
+  const rows = recordRows(line);
+  const shown = (field: RecordField, value: string): string => {
+    const key = valueKey(field, value);
+    return key ? t(key) : value;
+  };
+  return (
+    <section
+      aria-labelledby="history-detail-title"
+      className="space-y-4 rounded-lg border border-pos-border bg-pos-card p-4"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="history-detail-title" className="text-base font-semibold text-pos-text">
+            {t(actionKey(line.action), { defaultValue: line.action })}
+          </h2>
+          <p className="text-sm text-pos-muted">{formatDate(line.createdAt, i18n.language)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('history.closeDetail')}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/8 text-pos-text hover:bg-white/14"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-pos-muted">{t('history.who')}</dt>
+        <dd className="text-pos-text">
+          {line.employeeName ?? t('history.unknownPerson', { id: line.employeeId })}
+        </dd>
+        {line.terminalId && (
+          <>
+            <dt className="text-pos-muted">{t('history.register')}</dt>
+            <dd className="text-pos-text">{registerName(line, registers, t)}</dd>
+          </>
+        )}
+        {line.reason && (
+          <>
+            <dt className="text-pos-muted">{t('history.reason')}</dt>
+            <dd className="text-pos-text">{reasonText(line, line.reason, t)}</dd>
+          </>
+        )}
+        {line.note && (
+          <>
+            <dt className="text-pos-muted">{t('history.note')}</dt>
+            <dd className="text-pos-text break-words">{line.note}</dd>
+          </>
+        )}
+        {line.correctsId && (
+          <>
+            <dt className="text-pos-muted">{t('history.corrects')}</dt>
+            <dd className="text-pos-text">{t('history.lineNumber', { id: line.correctsId })}</dd>
+          </>
+        )}
+      </dl>
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-pos-text">{t('history.record')}</h3>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            {rows.map((row) => (
+              <React.Fragment key={row.field}>
+                <dt className="text-pos-muted">{t(`history.fields.${row.field}`)}</dt>
+                <dd className="text-pos-text break-words">
+                  {row.before !== null && row.before !== row.after ? (
+                    <>
+                      <span className="text-pos-muted line-through">
+                        {shown(row.field, row.before)}
+                      </span>{' '}
+                      <ArrowRight aria-hidden className="pos-directional-icon inline size-4" />{' '}
+                    </>
+                  ) : null}
+                  <span dir="auto">
+                    {row.after === null ? t('history.removed') : shown(row.field, row.after)}
+                  </span>
+                </dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
+  );
+};
+
+const HistoryView: React.FC = () => {
+  const { t } = useTranslation();
+  const [filters, setFilters] = useState<HistoryFilters>(defaultHistoryFilters);
+  const [selected, setSelected] = useState<HistoryLine | null>(null);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [registers, setRegisters] = useState<Map<string, string>>(() => new Map());
+  const history = useHistory(filters);
+  const locationId = useTerminalContextStore((s) => s.locationId);
+  const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
+  const seesEveryone = history.scope === 'location' || history.scope === 'business';
+  // The staff list needs Use the Register, which a reader with History alone
+  // may lack, so people named on the lines read so far fill it in.
+  const [seen, setSeen] = useState<StaffMember[]>([]);
+  useEffect(() => {
+    setSeen((known) => withPeopleFrom(known, history.lines));
+  }, [history.lines]);
+  useEffect(() => {
+    setSeen([]);
+  }, [locationId]);
+  const people = useMemo(() => withPeopleFrom(staff, seenAsLines(seen)), [staff, seen]);
+
+  useEffect(() => {
+    if (!seesEveryone || !locationId) return;
+    let cancelled = false;
+    // The person filter is a convenience: without the list, History still loads.
+    fetchLocationStaff(locationId, operatorToken)
+      .then((members) => {
+        if (!cancelled) setStaff(members);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [seesEveryone, locationId, operatorToken]);
+
+  useEffect(() => {
+    if (!locationId) return;
+    let cancelled = false;
+    // Register names are a convenience: without them a line shows the register's number.
+    fetchLocationTerminalNames(locationId)
+      .then((names) => {
+        if (!cancelled) setRegisters(names);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [locationId]);
+
+  const update = (patch: Partial<HistoryFilters>) => {
+    setSelected(null);
+    setFilters((current) => ({ ...current, ...patch }));
+  };
+
+  const scopeHint = useMemo(() => {
+    if (history.scope === 'own') return t('history.scope.own');
+    if (history.scope === 'location') return t('history.scope.location');
+    if (history.scope === 'business') return t('history.scope.business');
+    return null;
+  }, [history.scope, t]);
+
+  return (
+    <ScreenLayout title={t('history.title')} subtitle={scopeHint ?? undefined}>
+      <div className="space-y-4 p-4 md:p-5">
+        <div
+          role="group"
+          aria-label={t('history.filters')}
+          className="flex flex-wrap items-end gap-3"
+        >
+          <label className="flex flex-col gap-1 text-xs text-pos-muted">
+            {t('history.day')}
+            <input
+              type="date"
+              value={filters.day}
+              max={defaultHistoryFilters().day}
+              onChange={(e) => e.target.value && update({ day: e.target.value })}
+              className={fieldClass}
+            />
+          </label>
+          <div
+            role="radiogroup"
+            aria-label={t('history.register')}
+            className="flex gap-1 rounded-lg bg-white/5 p-1"
+          >
+            {[true, false].map((thisRegister) => (
+              <button
+                key={String(thisRegister)}
+                type="button"
+                role="radio"
+                aria-checked={filters.thisRegister === thisRegister}
+                onClick={() => update({ thisRegister })}
+                className={`h-11 rounded-md px-3 text-sm font-medium ${
+                  filters.thisRegister === thisRegister
+                    ? 'bg-white/14 text-pos-text'
+                    : 'text-pos-muted hover:text-pos-text'
+                }`}
+              >
+                {thisRegister ? t('history.thisRegister') : t('history.allRegisters')}
+              </button>
+            ))}
+          </div>
+          <label className="flex flex-col gap-1 text-xs text-pos-muted">
+            {t('history.kind')}
+            <select
+              value={filters.group ?? ''}
+              onChange={(e) =>
+                update({
+                  group: (e.target.value || null) as HistoryGroup | null,
+                })
+              }
+              className={fieldClass}
+            >
+              <option value="">{t('history.allKinds')}</option>
+              {HISTORY_GROUPS.map((group) => (
+                <option key={group} value={group}>
+                  {t(`history.groups.${group}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {seesEveryone && (
+            <label className="flex flex-col gap-1 text-xs text-pos-muted">
+              {t('history.person')}
+              <select
+                value={filters.employeeId ?? ''}
+                onChange={(e) => update({ employeeId: e.target.value || null })}
+                className={fieldClass}
+              >
+                <option value="">{t('history.everyone')}</option>
+                {people.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className={selected ? 'hidden lg:block' : undefined}>
+            {!history.hasLocation ? (
+              <EmptyState icon={HistoryIcon} title={t('history.noRegister')} />
+            ) : history.loading ? (
+              <Skeleton rows={8} />
+            ) : history.error !== null ? (
+              <EmptyState
+                icon={HistoryIcon}
+                title={t('history.loadFailed')}
+                message={history.error || undefined}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => void history.reload()}
+                    className="h-11 rounded-lg bg-white/10 px-5 font-semibold text-pos-text"
+                  >
+                    {t('history.retry')}
+                  </button>
+                }
+              />
+            ) : history.lines.length === 0 ? (
+              <EmptyState icon={HistoryIcon} title={t('history.empty')} />
+            ) : (
+              <div className="space-y-3">
+                <ul className="space-y-2">
+                  {history.lines.map((line) => (
+                    <li key={line.id}>
+                      <LineRow
+                        line={line}
+                        registers={registers}
+                        selected={selected?.id === line.id}
+                        onSelect={() => setSelected(line)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {history.loadMoreFailed && (
+                  <p role="alert" className="text-sm text-pos-muted">
+                    {t('history.loadMoreFailed')}
+                  </p>
+                )}
+                {history.hasMore && (
+                  <button
+                    type="button"
+                    onClick={() => void history.loadMore()}
+                    disabled={history.loadingMore}
+                    className="h-11 w-full rounded-lg bg-white/8 font-semibold text-pos-text disabled:opacity-50"
+                  >
+                    {history.loadingMore ? t('history.loading') : t('history.loadMore')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className={selected ? undefined : 'hidden lg:block'}>
+            {selected ? (
+              <LineDetail line={selected} registers={registers} onClose={() => setSelected(null)} />
+            ) : (
+              <EmptyState icon={Pointer} title={t('history.selectLine')} />
+            )}
+          </div>
+        </div>
+      </div>
+    </ScreenLayout>
+  );
+};
+
+// History ships dark behind the POS Register flag; nothing is read while it
+// is off.
+const HistoryScreen: React.FC = () => {
+  const enabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  return enabled ? <HistoryView /> : <Navigate to="/" replace />;
+};
+
+export default HistoryScreen;

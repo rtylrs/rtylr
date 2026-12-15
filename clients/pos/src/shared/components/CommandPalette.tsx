@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useShortcutStore } from '../stores/shortcutStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { POSFeatureKey } from '../stores/settingsStore';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 
 interface Command {
   id: string;
@@ -12,6 +13,8 @@ interface Command {
   action: () => void;
   category?: string;
   feature?: POSFeatureKey;
+  /** Shown only while the POS Register flag is on. */
+  register?: boolean;
 }
 
 const CommandPalette: React.FC = () => {
@@ -22,6 +25,7 @@ const CommandPalette: React.FC = () => {
   const [query, setQuery] = useState('');
   const features = useSettingsStore((s) => s.features);
   const businessProfile = useSettingsStore((s) => s.businessProfile);
+  const registerEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
 
   const navigateCategory = t('shared.commandPalette.navigate');
   const commands: Command[] = useMemo(
@@ -97,6 +101,13 @@ const CommandPalette: React.FC = () => {
         action: () => navigate('/day-summary'),
       },
       {
+        id: 'nav-history',
+        label: t('shared.commandPalette.history'),
+        category: navigateCategory,
+        action: () => navigate('/history'),
+        register: true,
+      },
+      {
         id: 'nav-close-session',
         label: t('shared.commandPalette.closeSession'),
         category: navigateCategory,
@@ -158,7 +169,7 @@ const CommandPalette: React.FC = () => {
   );
 
   const availableCommands = commands.filter(
-    (command) => !command.feature || features[command.feature]
+    (command) => (!command.feature || features[command.feature]) && (!command.register || registerEnabled)
   );
   const filtered = query
     ? availableCommands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()))
