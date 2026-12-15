@@ -21,8 +21,8 @@ interface ReasonPickerProps {
 /**
  * The owner's reasons for kind, with Other last, and a note. The cashier must
  * pick one; with Other the note is required. A list read earlier is kept when
- * a later read fails; with no list at all only Other is offered, so the change
- * is never blocked on the network.
+ * a later read fails. Other is offered even before the list has loaded or when
+ * it cannot be read, so the change is never blocked on the network.
  */
 const ReasonPicker: React.FC<ReasonPickerProps> = ({
   kind,
@@ -53,35 +53,32 @@ const ReasonPicker: React.FC<ReasonPickerProps> = ({
           <p role="status" className="text-sm text-pos-muted">
             {t("reasons.loading")}
           </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {reasonOptions(list).map((option) => {
-              const picked = value.reason === option.value;
-              return (
-                <label
-                  key={option.value}
-                  className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-4 py-2 text-base font-medium ${
-                    picked
-                      ? "bg-pos-text text-pos-bg"
-                      : "bg-white/8 text-pos-text"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name={`${id}-reason`}
-                    value={option.value}
-                    checked={picked}
-                    onChange={() =>
-                      onChange({ ...value, reason: option.value })
-                    }
-                    className="size-5 shrink-0"
-                  />
-                  <span className="min-w-0 break-words">{nameOf(option)}</span>
-                </label>
-              );
-            })}
-          </div>
-        )}
+        ) : null}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {reasonOptions(list).map((option) => {
+            const picked = value.reason === option.value;
+            return (
+              <label
+                key={option.value}
+                className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-4 py-2 text-base font-medium ${
+                  picked
+                    ? "bg-pos-text text-pos-bg"
+                    : "bg-white/8 text-pos-text"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name={`${id}-reason`}
+                  value={option.value}
+                  checked={picked}
+                  onChange={() => onChange({ ...value, reason: option.value })}
+                  className="size-5 shrink-0"
+                />
+                <span className="min-w-0 break-words">{nameOf(option)}</span>
+              </label>
+            );
+          })}
+        </div>
         {failed && !list ? (
           <p role="alert" className="text-sm text-pos-muted">
             {t("reasons.loadFailed")}
