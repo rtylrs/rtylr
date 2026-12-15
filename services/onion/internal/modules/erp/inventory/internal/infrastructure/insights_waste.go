@@ -22,18 +22,19 @@ FROM stock_locations
 WHERE business_id = ?
 ORDER BY id ASC`
 
-const insightsStockLedgerWasteSQL = `
+const insightsStockLedgerWasteBaseSQL = `
 SELECT
 	l.location_id,
 	l.product_id,
 	CAST(ABS(l.quantity_change) AS CHAR) AS quantity_str,
+	COALESCE(l.reference_type, '') AS reference_type,
+	COALESCE(l.reference_id, 0) AS reference_id,
 	l.created_at
 FROM stock_ledger l
 WHERE l.business_id = ?
   AND l.entry_type = 'waste'
   AND l.created_at >= ?
-  AND l.created_at < ?
-ORDER BY l.id ASC`
+  AND l.created_at < ?`
 
 // InsightsWasteReader serves read-only ERP waste ledger, stock location,
 // product catalog, and cost layer queries to Insights.
@@ -56,6 +57,8 @@ type ledgerWasteRow struct {
 	stockLocationID     int64
 	productID           int64
 	quantityThousandths int64
+	referenceType       string
+	referenceID         int64
 	createdAt           time.Time
 }
 
@@ -165,23 +168,51 @@ func (r *InsightsWasteReader) InsightsWasteEntries(
 		return nil, err
 	}
 
-	// Precompute preferred stock_location_id per POS branch for legacy pos_stock_movements cost layer lookups.
+	// Resolve each POS branch's preferred stock_location_id using the same
+	// warehouse precedence as live POS stock routing (LookupPOSBranchWarehouseLocationID).
 	legacyBranchStockLoc := make(map[int64]int64, len(posLocations))
+	legacyBranchAltStockLoc := make(map[int64]int64, len(posLocations))
 	for _, pl := range posLocations {
+		whLocID, err := stock.LookupPOSBranchWarehouseLocationID(ctx, tx, businessID, pl.ID, pl.Name, pl.WarehouseID)
+		if err != nil {
+			return nil, err
+		}
+		if whLocID > 0 {
+			legacyBranchStockLoc[pl.ID] = whLocID
+		}
 		for _, sl := range stockLocs {
 			if sl.sourceTable == "pos_locations" && sl.sourceID == pl.ID {
-				legacyBranchStockLoc[pl.ID] = sl.id
+				legacyBranchAltStockLoc[pl.ID] = sl.id
+				if legacyBranchStockLoc[pl.ID] == 0 {
+					legacyBranchStockLoc[pl.ID] = sl.id
+				}
 				break
 			}
 		}
-		if _, ok := legacyBranchStockLoc[pl.ID]; !ok && pl.WarehouseID > 0 {
-			for _, sl := range stockLocs {
-				if sl.sourceTable == "erp_warehouses" && sl.sourceID == pl.WarehouseID {
-					legacyBranchStockLoc[pl.ID] = sl.id
-					break
-				}
-			}
+	}
+
+	// Build dedupe indices from stock_ledger waste rows so a legacy
+	// pos_stock_movements row is never double-counted if the same event was
+	// also recorded in stock_ledger.
+	type wasteEventSig struct {
+		stockLocID int64
+		productID  int64
+		qty        int64
+		unixSec    int64
+	}
+	ledgerMovementRefIDs := make(map[int64]struct{})
+	ledgerSigCounts := make(map[wasteEventSig]int)
+	for _, lr := range ledgerRows {
+		if lr.referenceType == "pos_stock_movement" && lr.referenceID > 0 {
+			ledgerMovementRefIDs[lr.referenceID] = struct{}{}
 		}
+		sig := wasteEventSig{
+			stockLocID: lr.stockLocationID,
+			productID:  lr.productID,
+			qty:        lr.quantityThousandths,
+			unixSec:    lr.createdAt.UTC().Unix(),
+		}
+		ledgerSigCounts[sig]++
 	}
 
 	out := make([]erpcontract.RegisterWasteRow, 0, len(ledgerRows)+len(legacyRows))
@@ -202,6 +233,34 @@ func (r *InsightsWasteReader) InsightsWasteEntries(
 	}
 
 	for _, leg := range legacyRows {
+		if leg.ID > 0 {
+			if _, dupRef := ledgerMovementRefIDs[leg.ID]; dupRef {
+				continue
+			}
+		}
+		prefStockLoc := legacyBranchStockLoc[leg.BranchID]
+		altStockLoc := legacyBranchAltStockLoc[leg.BranchID]
+		dupMatched := false
+		for _, candidateLoc := range []int64{prefStockLoc, altStockLoc} {
+			if candidateLoc <= 0 {
+				continue
+			}
+			sig := wasteEventSig{
+				stockLocID: candidateLoc,
+				productID:  leg.ProductID,
+				qty:        leg.QuantityThousandths,
+				unixSec:    leg.CreatedAt.UTC().Unix(),
+			}
+			if ledgerSigCounts[sig] > 0 {
+				ledgerSigCounts[sig]--
+				dupMatched = true
+				break
+			}
+		}
+		if dupMatched {
+			continue
+		}
+
 		locKey, locName := "", ""
 		if pl, ok := posLocByID[leg.BranchID]; ok && leg.BranchID > 0 && pl.Name != "" {
 			locKey = "pos:" + strconv.FormatInt(pl.ID, 10)
@@ -212,7 +271,7 @@ func (r *InsightsWasteReader) InsightsWasteEntries(
 		}
 		out = append(out, buildWasteRow(
 			leg.ProductID,
-			legacyBranchStockLoc[leg.BranchID],
+			prefStockLoc,
 			locKey,
 			locName,
 			leg.QuantityThousandths,
@@ -344,7 +403,22 @@ func readLedgerWasteTx(
 	fromUTC, toUTC time.Time,
 	allowedStockLocs map[int64]struct{},
 ) ([]ledgerWasteRow, error) {
-	rows, err := tx.QueryContext(ctx, insightsStockLedgerWasteSQL, businessID, fromUTC, toUTC)
+	query := insightsStockLedgerWasteBaseSQL
+	args := []any{businessID, fromUTC, toUTC}
+	if allowedStockLocs != nil {
+		if len(allowedStockLocs) == 0 {
+			return nil, nil
+		}
+		placeholders := make([]string, 0, len(allowedStockLocs))
+		for locID := range allowedStockLocs {
+			placeholders = append(placeholders, "?")
+			args = append(args, locID)
+		}
+		query += "\n  AND l.location_id IN (" + strings.Join(placeholders, ",") + ")"
+	}
+	query += "\nORDER BY l.id ASC"
+
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -352,14 +426,9 @@ func readLedgerWasteTx(
 	for rows.Next() {
 		var r ledgerWasteRow
 		var qtyStr string
-		if err := rows.Scan(&r.stockLocationID, &r.productID, &qtyStr, &r.createdAt); err != nil {
+		if err := rows.Scan(&r.stockLocationID, &r.productID, &qtyStr, &r.referenceType, &r.referenceID, &r.createdAt); err != nil {
 			_ = rows.Close()
 			return nil, err
-		}
-		if allowedStockLocs != nil {
-			if _, ok := allowedStockLocs[r.stockLocationID]; !ok {
-				continue
-			}
 		}
 		qty, ok := parsePositiveDecimalScaled(qtyStr, 3)
 		if !ok || qty <= 0 {
