@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure"
 
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/api"
@@ -53,6 +54,12 @@ func (m *Module) WithFinancePosting(
 ) *Module {
 	m.service.SetFinancePosting(application.FinancePosting{Enabled: enabled, Timezone: timezone})
 	return m
+}
+
+// SetRegisterExpenses connects expenses paid at the till to Finance, which
+// turns each into a Finance expense. Without it every expense is refused.
+func (m *Module) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
+	m.service.SetRegisterExpenses(expenses)
 }
 
 // WithOperator lets a Register entry name the PIN employee: the gate checks
