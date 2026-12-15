@@ -23,19 +23,41 @@ type Service struct {
 	repo   repository
 	quotes currency.QuoteReader
 	now    func() time.Time
-	// postsToFinance reports whether a business's Register entries post to
-	// the Finance journal. Nil means none do.
-	postsToFinance func(ctx context.Context, businessID int64) bool
+	// posting decides whether a business's Register entries post to the
+	// Finance journal, and on which day. Zero means none do.
+	posting FinancePosting
 }
 
-// SetFinancePosting decides, per business, whether a Register entry publishes
-// the fact Finance posts it from.
-func (s *Service) SetFinancePosting(postsToFinance func(ctx context.Context, businessID int64) bool) {
-	s.postsToFinance = postsToFinance
+// FinancePosting decides, per business, whether a Register entry publishes
+// the fact Finance posts it from. Either lookup failing refuses the entry, so
+// the till retries it later instead of recording it without its posting.
+type FinancePosting struct {
+	Enabled func(ctx context.Context, businessID int64) (bool, error)
+	// Timezone is the business's reporting time zone: an entry posts on the
+	// day it was made there.
+	Timezone func(ctx context.Context, businessID int64) (string, error)
 }
 
-func (s *Service) financePosting(ctx context.Context, businessID int64) bool {
-	return s.postsToFinance != nil && s.postsToFinance(ctx, businessID)
+func (s *Service) SetFinancePosting(posting FinancePosting) {
+	s.posting = posting
+}
+
+func (s *Service) financePosting(ctx context.Context, businessID int64) (posts bool, timezone string, err error) {
+	if s.posting.Enabled == nil {
+		return false, "", nil
+	}
+	posts, err = s.posting.Enabled(ctx, businessID)
+	if err != nil {
+		return false, "", fmt.Errorf("decide whether business %d posts register entries: %w", businessID, err)
+	}
+	if !posts || s.posting.Timezone == nil {
+		return posts, "", nil
+	}
+	timezone, err = s.posting.Timezone(ctx, businessID)
+	if err != nil {
+		return false, "", fmt.Errorf("read the reporting time zone of business %d: %w", businessID, err)
+	}
+	return true, timezone, nil
 }
 
 // NewService takes Organization's quotes: which currencies a business
@@ -111,7 +133,11 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	}
 	input.Currency = quote.Currency.Code
 
-	input.PostToFinance = s.financePosting(ctx, input.BusinessID)
+	posts, timezone, err := s.financePosting(ctx, input.BusinessID)
+	if err != nil {
+		return domain.CashMovement{}, false, err
+	}
+	input.PostToFinance, input.PostingTimezone = posts, timezone
 	id, err := s.repo.Create(ctx, input, quote.Base.Code, decision)
 	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
 	if err != nil && !duplicate {
@@ -190,9 +216,13 @@ func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) 
 		base = quote.Base.Code
 	}
 
-	posts := s.financePosting(ctx, input.Out.BusinessID)
+	posts, timezone, err := s.financePosting(ctx, input.Out.BusinessID)
+	if err != nil {
+		return domain.CurrencySwap{}, false, err
+	}
 	input.Out.PostToFinance, input.In.PostToFinance = posts, posts
-	err := s.repo.CreateSwap(ctx, input, base, decisions[0], decisions[1])
+	input.Out.PostingTimezone, input.In.PostingTimezone = timezone, timezone
+	err = s.repo.CreateSwap(ctx, input, base, decisions[0], decisions[1])
 	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
 	if err != nil && !duplicate {
 		return domain.CurrencySwap{}, false, err
