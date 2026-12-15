@@ -34,7 +34,7 @@ interface CashOutSectionProps {
   to: string;
   locationId?: string;
   dateRangeValid: boolean;
-  onTimezoneResolved?: (timezone: string) => void;
+  onServerContextResolved?: (resolved: { from: string; to: string; timezone: string }) => void;
 }
 
 function CurrencyAmountList({
@@ -83,11 +83,13 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
   to,
   locationId,
   dateRangeValid,
-  onTimezoneResolved,
+  onServerContextResolved,
 }) => {
   const { t, i18n } = useTranslation();
   const [groupBy, setGroupBy] = useState<CashOutGroupBy>('type');
-  const [page, setPage] = useState(1);
+  const filterKey = `${from}|${to}|${locationId ?? ''}|${groupBy}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
 
   const { data, isLoading, isError, refetch } = useRegisterCashOut(
     { from, to, locationId, groupBy, page, limit: 20 },
@@ -95,14 +97,10 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
   );
 
   React.useEffect(() => {
-    setPage(1);
-  }, [from, to, locationId, groupBy]);
-
-  React.useEffect(() => {
-    if (data?.timezone && onTimezoneResolved) {
-      onTimezoneResolved(data.timezone);
+    if (data?.timezone && onServerContextResolved) {
+      onServerContextResolved({ from: data.from, to: data.to, timezone: data.timezone });
     }
-  }, [data?.timezone, onTimezoneResolved]);
+  }, [data?.from, data?.to, data?.timezone, onServerContextResolved]);
 
   const resolveGroupLabel = (group: CashOutGroupItem): string => {
     if (groupBy === 'type') {
@@ -149,7 +147,7 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
             {t('insights.register.cashOut.subtitle')}
           </p>
         </div>
-        {!isLoading && !isError && data && (
+        {dateRangeValid && !isLoading && !isError && data && (
           <span
             className="text-xs font-medium self-start sm:self-auto rounded-full px-2.5 py-1"
             style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
@@ -199,7 +197,18 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
         })}
       </div>
 
-      {isError ? (
+      {!dateRangeValid ? (
+        <div
+          className="rounded-lg px-4 py-6 text-center text-xs"
+          style={{
+            background: 'var(--hub-bg)',
+            color: 'var(--hub-text-muted)',
+            border: '1px solid var(--hub-border)',
+          }}
+        >
+          {t('insights.register.filters.invalidRangePrompt')}
+        </div>
+      ) : isError ? (
         <ErrorState
           message={t('insights.register.errors.cashOut')}
           onRetry={() => void refetch()}
@@ -337,7 +346,7 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasPrev}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPageState({ key: filterKey, page: Math.max(1, page - 1) })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
@@ -351,7 +360,7 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasNext}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPageState({ key: filterKey, page: page + 1 })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
