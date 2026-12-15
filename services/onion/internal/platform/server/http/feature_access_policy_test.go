@@ -128,6 +128,26 @@ func TestPOSRegisterEntriesLeaveUseTheRegisterToTheHandler(t *testing.T) {
 	}
 }
 
+// Reading the POS History only needs a POS device at this boundary, so a
+// cashier can read their own lines; the handler decides what the PIN employee
+// may see. Any other audit path keeps needing reports view.
+func TestPOSHistoryLeavesVisibilityToTheHandler(t *testing.T) {
+	for _, request := range []struct {
+		method, path, permission string
+	}{
+		{http.MethodGet, "/pos/audit/v1/audit", "pos:orders:view"},
+		{http.MethodPost, "/pos/audit/v1/audit", "pos:reports:view"},
+		{http.MethodGet, "/pos/audit/v1/other", "pos:reports:view"},
+	} {
+		t.Run(request.method+" "+request.path, func(t *testing.T) {
+			app, permission, ok := featurePermissionForRequest(request.method, request.path)
+			if !ok || app != authorization.AppPOS || permission != request.permission {
+				t.Fatalf("mapping = %s:%s,%t, want pos:%s,true", app, permission, ok, request.permission)
+			}
+		})
+	}
+}
+
 // A session's expected cash is drawer data: reading it needs cash view, which
 // every cashier holds, on top of the session handler's own check.
 func TestPOSSessionCashNeedsCashView(t *testing.T) {

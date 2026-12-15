@@ -11,7 +11,11 @@ namespace pos.audit.v1;
  */
 @route("/pos/audit/v1")
 interface AuditService {
-  /** Returns audit log entries filtered by action, entity, or date range. */
+  /**
+   * Returns History lines, newest first. A cashier sees their own lines at
+   * their location from the last 24 hours, a manager everyone at the
+   * location, and the owner every location.
+   */
   @get
   @route("/audit")
   listAudit(...ListAuditRequest): ListAuditResponse;

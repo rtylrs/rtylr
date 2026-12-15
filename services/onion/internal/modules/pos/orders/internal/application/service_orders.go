@@ -207,6 +207,9 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 
 	refreshSessionTotalsAfterPayment(ctx, s.repo, ownerID, input.OrderID)
 	s.syncOrderStock(ctx, ownerID, input.OrderID, poscontract.OrderPaidType)
+	if input.PaymentMethod == domain.PaymentMethodOnAccount {
+		s.chargeAccount(ctx, ownerID, input.OrderID)
+	}
 	s.observe(ctx, ownerID, input.OrderID)
 	return nil
 }
@@ -272,3 +275,20 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 }
 
 // ─── Split / Discount / Void / Hold ─────────────────────────────────────────
+
+// chargeAccount puts an order on its customer's account right after the sale.
+// A failure is only logged: the order's fact delivers the same charge again,
+// and charging is idempotent per order.
+func (s *Service) chargeAccount(ctx context.Context, businessID, orderID int64) {
+	if s.accountCharger == nil || s.orderCharge == nil {
+		return
+	}
+	charge, err := s.orderCharge(ctx, businessID, orderID)
+	if err == nil {
+		err = s.accountCharger.ChargePOSOrder(ctx, businessID, orderID, charge)
+	}
+	if err != nil {
+		logger.Ctx(ctx).Warn("order on account recorded; the account charge is left to its fact",
+			logger.Any("order_id", orderID), logger.Error(err))
+	}
+}

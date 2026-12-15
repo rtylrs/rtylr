@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
@@ -16,7 +17,7 @@ import (
 const (
 	posAuditScope         = "pos_audit"
 	posAuditTTL           = 30 * time.Second
-	defaultPageSize int32 = 100
+	defaultPageSize int32 = 50
 	maxPageSize     int32 = 100
 )
 
@@ -24,6 +25,7 @@ type repository interface {
 	List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 	Create(ctx context.Context, input domain.AuditLogInput) (int64, error)
 	HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error)
+	PlacesInBusiness(ctx context.Context, businessID, locationID int64, terminalID *int64) (bool, error)
 }
 
 type Service struct {
@@ -36,6 +38,12 @@ func NewService(_ context.Context, repo repository) *Service {
 
 func invalidatePosAuditScope(ctx context.Context, businessID int64) {
 	cacher.InvalidateScope(ctx, cacheKeys.ScopedPrefix(posAuditScope, businessID))
+}
+
+// PlacesInBusiness reports whether a location and an optional register belong
+// to the business, so a reader never learns about another business's places.
+func (s *Service) PlacesInBusiness(ctx context.Context, businessID, locationID int64, terminalID *int64) (bool, error) {
+	return s.repo.PlacesInBusiness(ctx, businessID, locationID, terminalID)
 }
 
 func (s *Service) List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error) {
@@ -52,10 +60,12 @@ func (s *Service) ListPage(ctx context.Context, filter domain.AuditLogFilter) (d
 	}
 	pageSize := filter.Limit
 
-	detail := fmt.Sprintf("list|a=%v|e=%v|et=%v|s=%v|end=%v|limit=%d|cursor=%v",
-		strOrEmpty(filter.Action), filter.EmployeeID, strOrEmpty(filter.EntityType), strOrEmpty(filter.StartDate), strOrEmpty(filter.EndDate), filter.Limit, filter.CursorID)
+	detail := fmt.Sprintf("list|from=%d|to=%d|b=%s|t=%s|e=%s|g=%s|a=%s|et=%s|limit=%d|cat=%s|cid=%s",
+		filter.From.UnixNano(), filter.To.UnixNano(), int64OrEmpty(filter.BranchID), int64OrEmpty(filter.TerminalID),
+		int64OrEmpty(filter.EmployeeID), strOrEmpty(filter.Group), strOrEmpty(filter.Action), strOrEmpty(filter.EntityType),
+		filter.Limit, timeOrEmpty(filter.CursorCreatedAt), int64OrEmpty(filter.CursorID))
 	key := cacheKeys.Scoped(posAuditScope, filter.BusinessID, detail)
-	return cacher.Of[domain.AuditLogPage]().GetOrComputeSingle(ctx, key+"|domain=v2",
+	return cacher.Of[domain.AuditLogPage]().GetOrComputeSingle(ctx, key+"|domain=v3",
 		func(ctx context.Context) (domain.AuditLogPage, error) {
 			filter.Limit = pageSize + 1
 			logs, err := s.repo.List(ctx, filter)
@@ -130,4 +140,18 @@ func strOrEmpty(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func int64OrEmpty(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatInt(*p, 10)
+}
+
+func timeOrEmpty(p *time.Time) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatInt(p.UnixNano(), 10)
 }

@@ -500,6 +500,11 @@ func posFeaturePermission(method, path string) (string, bool) {
 		// to be a till of this business here; the handler checks Use the
 		// Register at the till's location against the PIN employee.
 		return "pos:orders:view", true
+	case method == http.MethodGet && path == "/pos/audit/v1/audit":
+		// The POS History. Any till of the business may ask; the handler
+		// decides what the PIN employee sees: their own recent lines, their
+		// location with pos:history:view there, or every location.
+		return "pos:orders:view", true
 	case path == "/pos/customer/v1/customers":
 		// Looking a customer up from the till needs the same permission as
 		// seeing orders, and adding one the same as taking an order. These

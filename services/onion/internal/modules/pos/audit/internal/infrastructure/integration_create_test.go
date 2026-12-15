@@ -3,6 +3,7 @@ package infrastructure_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/infrastructure"
@@ -67,14 +68,15 @@ func TestCreateAuditLog_ReturnsPositiveID(t *testing.T) {
 	}
 }
 
-func TestListAuditLogs_EndDateIncludesRowsCreatedLaterThatDay(t *testing.T) {
+// TestListAuditLogs_RangeIncludesFromAndExcludesTo: a line written at the
+// range's first instant is in it, one written at its end is not, so a day's
+// range never repeats a line from the next.
+func TestListAuditLogs_RangeIncludesFromAndExcludesTo(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	// Insert directly so the row lands at 09:00 on the end date; a date-only
-	// upper bound parsed at midnight would drop it (B55-R06).
-	const action = "end_date_inclusive_test"
+	const action = "range_bounds_test"
 	res, err := db.ExecContext(ctx, `
 		INSERT INTO pos_audit_log (business_id, branch_id, employee_id, action, entity_type, created_at)
 		VALUES (?, ?, ?, ?, 'misc', '2026-03-15 09:00:00')`,
@@ -91,36 +93,35 @@ func TestListAuditLogs_EndDateIncludesRowsCreatedLaterThatDay(t *testing.T) {
 	})
 
 	actionFilter := action
-	end := "2026-03-15"
-	logs, err := repo.List(ctx, domain.AuditLogFilter{
-		BusinessID: fixtureBusinessID,
-		Action:     &actionFilter,
-		EndDate:    &end,
-	})
-	if err != nil {
-		t.Fatalf("List error: %v", err)
+	at := time.Date(2026, 3, 15, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name     string
+		from, to time.Time
+		want     bool
+	}{
+		{"starts at the line", at, at.Add(time.Hour), true},
+		{"ends at the line", at.Add(-time.Hour), at, false},
+		{"ends just after the line", at.Add(-time.Hour), at.Add(time.Second), true},
 	}
-	found := false
-	for _, l := range logs {
-		if l.ID == id {
-			found = true
+	for _, tc := range cases {
+		logs, err := repo.List(ctx, domain.AuditLogFilter{
+			BusinessID: fixtureBusinessID,
+			Action:     &actionFilter,
+			From:       tc.from,
+			To:         tc.to,
+		})
+		if err != nil {
+			t.Fatalf("%s: List error: %v", tc.name, err)
 		}
-	}
-	if !found {
-		t.Errorf("row created at 09:00 on end_date=%s was excluded from the audit list", end)
-	}
-
-	previousDay := "2026-03-14"
-	logs, err = repo.List(ctx, domain.AuditLogFilter{
-		BusinessID: fixtureBusinessID,
-		Action:     &actionFilter,
-		EndDate:    &previousDay,
-	})
-	if err != nil {
-		t.Fatalf("List error for previous day: %v", err)
-	}
-	if len(logs) != 0 {
-		t.Errorf("end_date=%s returned %d rows created the next day", previousDay, len(logs))
+		found := false
+		for _, l := range logs {
+			if l.ID == id {
+				found = true
+			}
+		}
+		if found != tc.want {
+			t.Errorf("%s: line found = %v, want %v", tc.name, found, tc.want)
+		}
 	}
 }
 
@@ -143,12 +144,10 @@ func TestListAuditLogs_DateRangeIncludesCreatedRow(t *testing.T) {
 		db.ExecContext(ctx, "DELETE FROM pos_audit_logs WHERE id = ?", id)
 	})
 
-	start := "2026-01-01"
-	end := "2099-12-31"
 	logs, err := repo.List(ctx, domain.AuditLogFilter{
 		BusinessID: fixtureBusinessID,
-		StartDate:  &start,
-		EndDate:    &end,
+		From:       time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		To:         time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
 	if err != nil {
 		t.Fatalf("List error: %v", err)

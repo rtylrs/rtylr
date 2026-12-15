@@ -63,30 +63,41 @@ func NewGate(signer *Signer, access EmployeeAccess, roster RosterReader) *Gate {
 // was made, so a queued entry is judged by the token's life at that time; a
 // zero value means now.
 func (g *Gate) Authorize(ctx context.Context, device *authPkg.AuthUser, businessID, locationID int64, rawToken string, occurredAt time.Time) (Actor, error) {
-	if device == nil {
+	actor, user, err := g.Identify(ctx, device, businessID, locationID, rawToken, occurredAt)
+	if err != nil {
+		return Actor{}, err
+	}
+	if !CanUseRegisterAt(user, locationID) {
 		return Actor{}, onekiterrors.PermissionDenied()
 	}
+	return actor, nil
+}
+
+// Identify resolves who is acting at a till, as Authorize does, and returns
+// their access for the caller to check; it requires no permission itself.
+// Without a token the actor is the device account.
+func (g *Gate) Identify(ctx context.Context, device *authPkg.AuthUser, businessID, locationID int64, rawToken string, occurredAt time.Time) (Actor, *authPkg.AuthUser, error) {
+	if device == nil {
+		return Actor{}, nil, onekiterrors.PermissionDenied()
+	}
 	if rawToken == "" {
-		if !CanUseRegisterAt(device, locationID) {
-			return Actor{}, onekiterrors.PermissionDenied()
-		}
-		return Actor{EmployeeID: device.UserID, RecorderID: device.UserID}, nil
+		return Actor{EmployeeID: device.UserID, RecorderID: device.UserID}, device, nil
 	}
 
 	if g == nil || g.Signer == nil || g.Access == nil || g.Roster == nil {
-		return Actor{}, onekiterrors.New(http.StatusUnauthorized, "PIN sign-in is not accepted here")
+		return Actor{}, nil, onekiterrors.New(http.StatusUnauthorized, "PIN sign-in is not accepted here")
 	}
 	identity, verifyErr := g.Signer.Verify(rawToken, occurredAt)
 	if errors.Is(verifyErr, ErrExpired) {
-		return Actor{}, onekiterrors.New(http.StatusUnauthorized, "PIN sign-in has expired: enter your PIN again")
+		return Actor{}, nil, onekiterrors.New(http.StatusUnauthorized, "PIN sign-in has expired: enter your PIN again")
 	}
 	// A token from another business or another device account is refused like
 	// a forged one, so the response says nothing about whose it was.
 	if verifyErr != nil || identity.BusinessID != businessID || identity.DeviceUserID != device.UserID {
-		return Actor{}, onekiterrors.New(http.StatusUnauthorized, "Invalid PIN sign-in")
+		return Actor{}, nil, onekiterrors.New(http.StatusUnauthorized, "Invalid PIN sign-in")
 	}
 	if identity.LocationID != locationID {
-		return Actor{}, onekiterrors.New(http.StatusForbidden, "PIN sign-in is for another location")
+		return Actor{}, nil, onekiterrors.New(http.StatusForbidden, "PIN sign-in is for another location")
 	}
 
 	onRoster, rosterErr := g.Roster(ctx, businessID, locationID, identity.UserID, identity.POSUserID)
@@ -96,10 +107,10 @@ func (g *Gate) Authorize(ctx context.Context, device *authPkg.AuthUser, business
 			logger.Any("pos_user_id", identity.POSUserID),
 			logger.Error(rosterErr),
 		)
-		return Actor{}, onekiterrors.PermissionDenied()
+		return Actor{}, nil, onekiterrors.PermissionDenied()
 	}
 	if !onRoster {
-		return Actor{}, onekiterrors.PermissionDenied()
+		return Actor{}, nil, onekiterrors.PermissionDenied()
 	}
 
 	employee, accessErr := g.employeeAuthUser(ctx, businessID, identity.UserID)
@@ -109,13 +120,10 @@ func (g *Gate) Authorize(ctx context.Context, device *authPkg.AuthUser, business
 			logger.Any("pos_user_id", identity.POSUserID),
 			logger.Error(accessErr),
 		)
-		return Actor{}, onekiterrors.PermissionDenied()
-	}
-	if !CanUseRegisterAt(employee, locationID) {
-		return Actor{}, onekiterrors.PermissionDenied()
+		return Actor{}, nil, onekiterrors.PermissionDenied()
 	}
 	posUserID := identity.POSUserID
-	return Actor{EmployeeID: identity.UserID, RecorderID: device.UserID, PosUserID: &posUserID}, nil
+	return Actor{EmployeeID: identity.UserID, RecorderID: device.UserID, PosUserID: &posUserID}, employee, nil
 }
 
 // employeeAuthUser builds the employee's access as the auth middleware would
