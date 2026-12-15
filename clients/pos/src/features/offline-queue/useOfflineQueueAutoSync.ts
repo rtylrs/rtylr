@@ -8,6 +8,7 @@ import { syncPendingOfflineOrders } from './offlineQueueSync';
 import { syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
+import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
 
 export function useOfflineQueueAutoSync(): void {
   const online = useOfflineQueueStore((s) => s.online);
@@ -28,6 +29,7 @@ export function useOfflineQueueAutoSync(): void {
       void syncPendingOfflineOrders();
       void syncPendingSessionCloses();
       void syncPendingCashMovements();
+      void syncPendingReceiptPhotos();
     };
 
     drainIfReady();
