@@ -14,6 +14,7 @@ import (
 	insightsfinancialv1 "github.com/voxire/voxie/gen/go/insights/financial/v1"
 	insightsoperationv1 "github.com/voxire/voxie/gen/go/insights/operation/v1"
 	insightsproductv1 "github.com/voxire/voxie/gen/go/insights/product/v1"
+	insightsregisterv1 "github.com/voxire/voxie/gen/go/insights/register/v1"
 	insightsreportv1 "github.com/voxire/voxie/gen/go/insights/report/v1"
 	insightsrevenuev1 "github.com/voxire/voxie/gen/go/insights/revenue/v1"
 	insightssettingv1 "github.com/voxire/voxie/gen/go/insights/setting/v1"
@@ -109,6 +110,12 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 		return insightsfinancialv1.RegisterFinancialServiceServer(
 			api.NewFinancialAPI(m.service),
 			insightsfinancialv1.WithMux(mux),
+		)
+	})
+	register("register", func() error {
+		return insightsregisterv1.RegisterRegisterServiceServer(
+			api.NewRegisterAPI(m.service),
+			insightsregisterv1.WithMux(mux),
 		)
 	})
 	register("dashboard", func() error {
