@@ -105,6 +105,7 @@ func (c *orderChange) record(ctx context.Context, line orderLine) {
 		EntityType:       poshistory.EntityOrder,
 		EntityID:         &orderID,
 		Reason:           line.reason,
+		Note:             line.note,
 		Before:           withCurrency(line.before, c.currency),
 		After:            withCurrency(line.after, c.currency),
 		Key:              line.key,
@@ -157,6 +158,7 @@ type orderLine struct {
 	action string
 	key    string
 	reason string
+	note   string
 	before any
 	after  any
 }

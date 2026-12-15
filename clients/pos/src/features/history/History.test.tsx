@@ -201,6 +201,29 @@ describe('HistoryScreen', () => {
     );
   });
 
+  it('names a built-in void reason in Arabic and keeps the note as written', async () => {
+    await switchLanguage('ar');
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'order.voided',
+          entityType: 'order',
+          reason: 'customer_left',
+          note: 'Table 6',
+          before: { order_number: 'A-12', status: 'preparing', total: 30 },
+          after: { order_number: 'A-12', status: 'voided', total: 30 },
+        }),
+      ])
+    );
+    renderScreen();
+
+    const row = await screen.findByRole('button', { name: /غادر العميل/ });
+    expect(row.textContent).not.toContain('customer_left');
+    fireEvent.click(row);
+    expect(screen.getAllByText('غادر العميل').length).toBeGreaterThan(0);
+    expect(screen.getByText('Table 6')).toBeTruthy();
+  });
+
   it('says what happened to an order on its line, without opening it', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([

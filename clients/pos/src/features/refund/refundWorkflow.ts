@@ -7,6 +7,8 @@ interface BuildRefundRequestParams {
   fullRefund: boolean;
   amountInput: string;
   reason: string;
+  /** What the cashier added to the reason; required by the server with Other. */
+  note?: string;
   /** Order total from server order data; preferred over the local receipt. */
   orderTotal?: number;
   receipt?: Receipt;
@@ -68,6 +70,7 @@ export function buildRefundRequest({
   fullRefund,
   amountInput,
   reason,
+  note,
   orderTotal,
   receipt,
   refundMethod,
@@ -80,6 +83,7 @@ export function buildRefundRequest({
       orderId: String(numericOrderId),
       amount,
       reason,
+      ...(note ? { note } : {}),
     },
     cashRefundAmount: confirmedCashPortion(amount, refundMethod),
   };

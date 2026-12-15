@@ -366,6 +366,8 @@ type RefundInput struct {
 	OrderID int64
 	Amount  float64
 	Reason  string
+	// Note is what the cashier added to the reason; required with Other.
+	Note string
 	// Approval says how a refund past the till's own limit was allowed:
 	// "approved" or "override". Empty for an ordinary refund.
 	Approval string
@@ -378,6 +380,8 @@ type DiscountInput struct {
 	DiscountType  string
 	DiscountValue float64
 	Reason        string
+	// Note is what the cashier added to the reason; required with Other.
+	Note string
 }
 
 // ─── Transfer Table ──────────────────────────────────────────────────────────

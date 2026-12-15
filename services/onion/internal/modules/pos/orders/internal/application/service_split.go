@@ -42,6 +42,11 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 	if err := domain.ValidateDiscountInput(input); err != nil {
 		return err
 	}
+	reason, note, err := domain.CleanReason(input.Reason, input.Note)
+	if err != nil {
+		return err
+	}
+	input.Reason, input.Note = reason, note
 	change, err := s.beginOrderChange(ctx, ownerID, input.OrderID)
 	if err != nil {
 		return err
@@ -54,6 +59,7 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 		action: poshistory.ActionOrderDiscounted,
 		key:    eventKey(poshistory.ActionOrderDiscounted, input.OrderID, occurrence()),
 		reason: input.Reason,
+		note:   input.Note,
 		before: stateOf(change.order),
 		after: discountState{
 			orderState:    stateAfter(ctx, change),
@@ -64,7 +70,13 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 	return nil
 }
 
-func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason string) error {
+// VoidOrder voids an order for reason, with the cashier's note when they
+// gave one.
+func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason, note string) error {
+	reason, note, err := domain.CleanReason(reason, note)
+	if err != nil {
+		return err
+	}
 	change, err := s.beginOrderChange(ctx, ownerID, orderID)
 	if err != nil {
 		return err
@@ -77,6 +89,7 @@ func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason 
 		action: poshistory.ActionOrderVoided,
 		key:    eventKey(poshistory.ActionOrderVoided, orderID, "once"),
 		reason: reason,
+		note:   note,
 		before: stateOf(change.order),
 		after:  stateAfter(ctx, change),
 	})

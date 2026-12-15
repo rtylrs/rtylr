@@ -143,6 +143,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/memberlocations"
 	"github.com/voxire/onion/internal/modules/pos/modifiers"
 	"github.com/voxire/onion/internal/modules/pos/orders"
+	"github.com/voxire/onion/internal/modules/pos/reasons"
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
@@ -699,6 +700,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		PosAudit:              posAuditModule,
 		PosCashMovements:      posCashMovementsModule,
+		PosReasons:            reasons.NewModule(ctx, dbclient.Pool()),
 		PosCombos:             combos.NewModule(ctx, dbclient.Pool()),
 		PosDaySummary:         posDaySummaryModule,
 		PosFloors:             posFloorsModule,
