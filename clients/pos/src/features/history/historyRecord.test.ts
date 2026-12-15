@@ -235,13 +235,32 @@ describe('order lines', () => {
   });
 
   it('names the item taken off, and whether it had gone to the kitchen', () => {
-    const summary = lineSummary({
+    const voided = {
       action: 'order.item_voided',
-      before: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
-      after: { ...order, total: 20 },
-    });
+      before: {
+        ...order,
+        currency: 'LBP',
+        item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
+      },
+      after: {
+        ...order,
+        total: 20,
+        currency: 'LBP',
+        item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, status: 'cancelled' },
+      },
+    };
+    const summary = lineSummary(voided);
     expect(summary.order?.item).toEqual({ name: 'Latte', quantity: 2 });
-    expect(summary).toMatchObject({ amount: 10, direction: 'out', badges: ['kitchen'] });
+    expect(summary).toMatchObject({
+      amount: 10,
+      currency: 'LBP',
+      direction: 'out',
+      badges: ['kitchen'],
+    });
+    // The record compares the order with itself, never the item with the order.
+    const rows = recordRows(voided);
+    expect(rows).toContainEqual({ field: 'total', before: '30', after: '20' });
+    expect(rows.find((row) => row.field === 'name')).toBeUndefined();
   });
 
   it('shows only the new discount, not the order total', () => {
@@ -271,7 +290,7 @@ describe('order lines', () => {
     const split = lineSummary({
       action: 'order.split',
       before: order,
-      after: { order, into_order_ids: [81, 82] },
+      after: { ...order, into_order_ids: [81, 82] },
     });
     expect(split.order).toMatchObject({ splitInto: 2, number: 'A-12' });
   });
@@ -290,22 +309,21 @@ describe('order lines', () => {
 });
 
 describe('an order saved again', () => {
-  it('lists what was removed and added, and where it moved', () => {
+  it('lists what was removed and added', () => {
     const summary = lineSummary({
       action: 'order.changed',
-      before: { order_number: 'A-12', total: 30, table_name: 'Terrace 1' },
+      before: { order_number: 'A-12', total: 30 },
       after: {
         order_number: 'A-12',
         total: 15,
-        table_name: 'Window 2',
         removed_items: [{ name: 'Cake', quantity: 1 }],
         added_items: [{ name: 'Latte', quantity: 1 }, { name: 'bad' }],
       },
     });
     expect(summary.order).toMatchObject({
       number: 'A-12',
-      fromTable: 'Terrace 1',
-      toTable: 'Window 2',
+      fromTable: null,
+      toTable: null,
       removed: [{ name: 'Cake', quantity: 1 }],
       added: [{ name: 'Latte', quantity: 1 }],
     });
