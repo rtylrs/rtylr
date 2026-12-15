@@ -136,6 +136,92 @@ func (a *RegisterAPI) GetCashOutReport(
 	}, nil
 }
 
+func (a *RegisterAPI) GetDrawerDifferencesReport(
+	ctx context.Context,
+	req *insightsregisterv1.GetDrawerDifferencesReportRequest,
+) (*insightsregisterv1.GetDrawerDifferencesReportResponse, error) {
+	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	if err != nil {
+		return nil, err
+	}
+
+	var fromStr, toStr string
+	var page, limit int32
+	var locationID *int64
+	if req != nil {
+		fromStr = req.GetFrom()
+		toStr = req.GetTo()
+		page = req.GetPage()
+		limit = req.GetLimit()
+		if req.LocationId != nil {
+			if *req.LocationId <= 0 {
+				return nil, onekiterrors.New(http.StatusBadRequest, "Invalid location_id")
+			}
+			id := *req.LocationId
+			locationID = &id
+		}
+	}
+
+	report, err := a.Service.GetRegisterDrawerDifferencesReport(ctx, businessID, domain.DrawerDifferencesQuery{
+		From:       fromStr,
+		To:         toStr,
+		LocationID: locationID,
+		Page:       page,
+		Limit:      limit,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrRegisterLocationNotFound):
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		case errors.Is(err, domain.ErrRegisterInvalidDateRange):
+			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid date range")
+		default:
+			return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load drawer differences report")
+		}
+	}
+
+	cashiers := make([]*insightsregisterv1.CashierDrawerDifference, 0, len(report.Cashiers))
+	for _, c := range report.Cashiers {
+		cashiers = append(cashiers, &insightsregisterv1.CashierDrawerDifference{
+			CashierKey:   c.CashierKey,
+			CashierName:  c.CashierName,
+			IsUnassigned: c.IsUnassigned,
+			SessionCount: clampInt32(c.SessionCount),
+			Currencies:   toProtoDrawerCurrencyDifferences(c.Currencies),
+		})
+	}
+
+	return &insightsregisterv1.GetDrawerDifferencesReportResponse{
+		From:                            report.From,
+		To:                              report.To,
+		Timezone:                        report.Timezone,
+		CountedSessionsCount:            clampInt32(report.CountedSessionsCount),
+		OpenSessionsExcluded:            clampInt32(report.OpenSessionsExcluded),
+		UncountedSessionsExcluded:       clampInt32(report.UncountedSessionsExcluded),
+		UncountedCurrencyCountsExcluded: clampInt32(report.UncountedCurrencyCountsSkipped),
+		Totals:                          toProtoDrawerCurrencyDifferences(report.Totals),
+		Cashiers:                        cashiers,
+		Pagination:                      paginationResponse(report.Page, report.Limit, report.TotalCashiers),
+	}, nil
+}
+
+func toProtoDrawerCurrencyDifferences(items []domain.DrawerCurrencyDifference) []*insightsregisterv1.DrawerCurrencyDifference {
+	out := make([]*insightsregisterv1.DrawerCurrencyDifference, 0, len(items))
+	for _, item := range items {
+		out = append(out, &insightsregisterv1.DrawerCurrencyDifference{
+			Currency:    item.Currency,
+			MinorUnits:  clampInt32(int64(item.MinorUnits)),
+			OverAmount:  item.OverAmount.Format(item.MinorUnits),
+			ShortAmount: item.ShortAmount.Format(item.MinorUnits),
+			NetAmount:   item.NetAmount.Format(item.MinorUnits),
+			OverCount:   clampInt32(item.OverCount),
+			ShortCount:  clampInt32(item.ShortCount),
+			ExactCount:  clampInt32(item.ExactCount),
+		})
+	}
+	return out
+}
+
 func toProtoCurrencyAmounts(totals []domain.CurrencyTotal) []*insightsregisterv1.CurrencyAmount {
 	out := make([]*insightsregisterv1.CurrencyAmount, 0, len(totals))
 	for _, t := range totals {
