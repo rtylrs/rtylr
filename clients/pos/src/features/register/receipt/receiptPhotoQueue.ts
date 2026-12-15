@@ -87,6 +87,22 @@ export async function receiptEntryRecorded(
   if (updated) await syncPendingReceiptPhotos(deps);
 }
 
+/**
+ * Drops the photos kept for entries that were discarded from the offline queue
+ * before the server recorded them. A photo whose entry was recorded is kept:
+ * it still belongs to that entry.
+ */
+export async function forgetUnrecordedReceiptPhotos(
+  clientEntryIds: readonly string[],
+): Promise<void> {
+  if (clientEntryIds.length === 0) return;
+  const rows = await db.registerReceipts.bulkGet([...clientEntryIds]);
+  const orphaned = rows
+    .filter((row): row is RegisterReceiptPhoto => row !== undefined && !row.entryId)
+    .map((row) => row.clientEntryId);
+  if (orphaned.length > 0) await db.registerReceipts.bulkDelete(orphaned);
+}
+
 type DrainResult = { attached: number; failed: number };
 
 // Set by every trigger and cleared when a drain starts. A trigger that arrives
