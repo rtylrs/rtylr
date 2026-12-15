@@ -203,31 +203,48 @@ func TestAnExpenseInAnotherCurrencyIsValuedAtTheEntrysRate(t *testing.T) {
 	)
 }
 
-func TestAnExpenseTakesOnlyItsOwnBusinesssCategory(t *testing.T) {
+// A category the business does not have never reaches its books, and never
+// holds up an entry whose cash has already left the drawer: it waited offline
+// while Finance deleted the category.
+func TestAnExpenseKeepsOnlyItsOwnBusinesssCategory(t *testing.T) {
 	f := newTillExpenses(t)
-	theirs := f.category(t, f.b, "Theirs")
-	mine := f.category(t, f.a, "Mine")
+	theirs, deleted := f.category(t, f.b, "Theirs"), f.category(t, f.a, "Deleted")
+	if _, err := f.db.Exec(`DELETE FROM finance_expense_categories WHERE id = ?`, deleted); err != nil {
+		t.Fatal(err)
+	}
 	ctx := registerCtx(f.a, "pos:register:use")
 
-	for name, req := range map[string]*poscashv1.CreateRegisterEntryRequest{
-		"another business's category": expenseRequest(f.a, "USD", 5, theirs),
-		"a negative category":         expenseRequest(f.a, "USD", 5, -1),
-		"a category on a cash out": func() *poscashv1.CreateRegisterEntryRequest {
-			r := expenseRequest(f.a, "USD", 5, mine)
-			kind := "cash_out"
-			r.Type = &kind
-			return r
-		}(),
-	} {
-		if _, err := f.api.CreateRegisterEntry(ctx, req); cashStatus(err) != http.StatusBadRequest {
-			t.Errorf("%s: error = %v, want 400", name, err)
+	for name, category := range map[string]int64{"another business's": theirs, "deleted": deleted, "negative": -1} {
+		res, err := f.api.CreateRegisterEntry(ctx, expenseRequest(f.a, "USD", 5, category))
+		if err != nil {
+			t.Errorf("%s category: %v", name, err)
+			continue
 		}
-		if n := countEntries(t, f.db, f.a.businessID, req.GetClientEntryId()); n != 0 {
-			t.Errorf("%s: %d entries kept", name, n)
+		if res.GetEntry().CategoryId != nil {
+			t.Errorf("%s category: the entry kept %d", name, res.GetEntry().GetCategoryId())
 		}
 	}
-	if rows := f.rows(t, f.a.businessID); len(rows) != 0 {
-		t.Fatalf("expenses %v", rows)
+	rows := f.rows(t, f.a.businessID)
+	if len(rows) != 3 {
+		t.Fatalf("expenses %v, want 3", rows)
+	}
+	for _, row := range rows {
+		if !strings.Contains(row, "|pos_register_entry|none|5.000|") || strings.Contains(row, "Theirs") {
+			t.Errorf("expense %s, want no category", row)
+		}
+	}
+}
+
+func TestOnlyAnExpenseCarriesACategory(t *testing.T) {
+	f := newTillExpenses(t)
+	req := expenseRequest(f.a, "USD", 5, f.category(t, f.a, "Mine"))
+	kind := "cash_out"
+	req.Type = &kind
+	if _, err := f.api.CreateRegisterEntry(registerCtx(f.a, "pos:register:use"), req); cashStatus(err) != http.StatusBadRequest {
+		t.Fatalf("error = %v, want 400", err)
+	}
+	if n := countEntries(t, f.db, f.a.businessID, req.GetClientEntryId()); n != 0 {
+		t.Fatalf("%d entries kept", n)
 	}
 }
 
