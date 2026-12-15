@@ -301,6 +301,8 @@ import "./pos/day_summary/v1/models.tsp";
 import "./pos/day_summary/v1/service.tsp";
 import "./pos/expense_category/v1/models.tsp";
 import "./pos/expense_category/v1/service.tsp";
+import "./pos/reason/v1/models.tsp";
+import "./pos/reason/v1/service.tsp";
 import "./pos/floor/v1/models.tsp";
 import "./pos/floor/v1/service.tsp";
 import "./pos/gift_card/v1/models.tsp";
