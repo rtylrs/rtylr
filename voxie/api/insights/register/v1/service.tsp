@@ -26,4 +26,11 @@ interface RegisterService {
   getDrawerDifferencesReport(
     ...GetDrawerDifferencesReportRequest,
   ): GetDrawerDifferencesReportResponse;
+
+  /** Returns estimated wasted stock cost grouped by product or location. */
+  @get
+  @route("/waste-cost")
+  getWasteCostReport(
+    ...GetWasteCostReportRequest,
+  ): GetWasteCostReportResponse;
 }
