@@ -676,7 +676,62 @@
     "loyaltyPoints_one": "{{count}} loyalty point",
     "loyaltyPoints_other": "{{count}} loyalty points",
     "attach": "Attach",
-    "attachedState": "Attached"
+    "attachedState": "Attached",
+    "statement": "Statement",
+    "statementOf": "Statement for {{name}}"
+  },
+  "customerStatement": {
+    "title": "Statement",
+    "from": "From",
+    "to": "To",
+    "sendWhatsApp": "Send on WhatsApp",
+    "copy": "Copy message",
+    "copied": "Message copied",
+    "copyFailed": "The message could not be copied",
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "Could not load the statement",
+    "retry": "Try again",
+    "empty": "Nothing on this customer’s account in this period",
+    "opening": "Balance before",
+    "settled": "Nothing owed",
+    "breakdown": "{{owed}} on account, less {{credit}} of store credit",
+    "paidBy": "{{what}}, {{method}}",
+    "till": {
+      "owes": "Owes {{amount}}",
+      "holds": "{{amount}} in credit"
+    },
+    "customer": {
+      "owes": "You owe {{amount}}",
+      "holds": "You have {{amount}} in credit"
+    },
+    "kinds": {
+      "order": "Order on account",
+      "orderNumbered": "Order {{number}}",
+      "invoice": "Invoice",
+      "invoiceNumbered": "Invoice {{number}}",
+      "payment": "Payment",
+      "deposit": "Deposit",
+      "credit_used": "Store credit used",
+      "reversal": "Store credit corrected",
+      "credit_change": "Store credit changed"
+    },
+    "methods": {
+      "cash": "cash",
+      "card": "card",
+      "whish": "Whish",
+      "omt": "OMT",
+      "bank_transfer": "bank transfer",
+      "cheque": "cheque",
+      "online": "online",
+      "other": "other method"
+    },
+    "message": {
+      "title": "Account statement for {{name}}",
+      "period": "From {{from}} to {{to}}",
+      "before": "Balance before: {{balance}}",
+      "line": "{{date}} · {{what}}: {{amount}}",
+      "now": "Balance: {{balance}}"
+    }
   },
   "tables": {
     "actions": {
