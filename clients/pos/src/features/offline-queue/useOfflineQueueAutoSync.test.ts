@@ -23,11 +23,25 @@ vi.mock('../../shared/services/storage/tenantHydration', () => ({
 
 import { useOfflineQueueAutoSync } from './useOfflineQueueAutoSync';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useEmployeeSessionStore, type Employee } from '../../shared/stores/employeeSessionStore';
+
+function signedIn(operatorToken: string): Employee {
+  return {
+    id: '7',
+    posUserId: '70',
+    locationId: 4,
+    name: 'Fadi',
+    role: 'cashier',
+    capabilities: { canVoid: false, canRefund: false, canOpenDrawer: false, canApplyDiscount: false, maxDiscountPct: 0 },
+    operatorToken,
+  };
+}
 
 describe('useOfflineQueueAutoSync receipt photos', () => {
   beforeEach(() => {
     activeBusiness.id = '101';
     useOfflineQueueStore.setState({ online: true });
+    useEmployeeSessionStore.setState({ employee: null });
   });
 
   afterEach(() => {
@@ -43,6 +57,23 @@ describe('useOfflineQueueAutoSync receipt photos', () => {
       window.dispatchEvent(new Event('rtylr-offline-queue-reconnected'));
     });
     expect(drains.receipts).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends waiting receipt photos again at each PIN sign-in', () => {
+    renderHook(() => useOfflineQueueAutoSync());
+    expect(drains.receipts).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useEmployeeSessionStore.setState({ employee: signedIn('first.sign.in') });
+    });
+    expect(drains.receipts).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      useEmployeeSessionStore.setState({ employee: signedIn('second.sign.in') });
+    });
+    expect(drains.receipts).toHaveBeenCalledTimes(3);
+    // Only the photos: a sign-in does not replay orders or cash movements.
+    expect(drains.cash).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing while no business is active', () => {
