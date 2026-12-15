@@ -21,6 +21,7 @@ ORDER BY id ASC`
 
 const insightsLegacyWasteSQL = `
 SELECT
+	m.id,
 	m.branch_id,
 	COALESCE(l.name, '') AS branch_name,
 	m.product_id,
@@ -95,7 +96,7 @@ func (r *InsightsWasteReader) InsightsLegacyWasteMovements(
 	for rows.Next() {
 		var row poscontract.RegisterLegacyWasteRow
 		var qtyStr string
-		if err := rows.Scan(&row.BranchID, &row.BranchName, &row.ProductID, &qtyStr, &row.CreatedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.BranchID, &row.BranchName, &row.ProductID, &qtyStr, &row.CreatedAt); err != nil {
 			return nil, err
 		}
 		qty, ok := parsePositiveDecimalThousandths(qtyStr)
