@@ -271,6 +271,8 @@ import "./insights/operation/v1/models.tsp";
 import "./insights/operation/v1/service.tsp";
 import "./insights/product/v1/models.tsp";
 import "./insights/product/v1/service.tsp";
+import "./insights/register/v1/models.tsp";
+import "./insights/register/v1/service.tsp";
 import "./insights/report/v1/models.tsp";
 import "./insights/report/v1/service.tsp";
 import "./insights/revenue/v1/models.tsp";
