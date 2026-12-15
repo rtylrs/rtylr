@@ -19,6 +19,7 @@ import (
 
 type Module struct {
 	service *application.Service
+	replay  *heldReplay
 }
 
 func (m *Module) SetPayrollAccountProvider(provider financeaccounts.PayrollAccountProvider) {
@@ -46,13 +47,22 @@ func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error 
 	if event.SubjectType != poscontract.RegisterEntrySubjectType || event.BusinessID <= 0 || event.SubjectID <= 0 {
 		return fmt.Errorf("register entry fact %d has an unexpected subject %q %d", event.ID, event.SubjectType, event.SubjectID)
 	}
-	var entry poscontract.RecordedRegisterEntry
-	if err := eventbus.DecodePayload(event.Payload, &entry); err != nil {
-		return fmt.Errorf("decode register entry fact %d: %w", event.ID, err)
+	posting, err := registerPosting(event.ID, event.BusinessID, event.SubjectID, event.Payload)
+	if err != nil {
+		return err
 	}
-	return m.service.PostRegisterEntry(ctx, domain.RegisterPosting{
-		EntryID:      event.SubjectID,
-		BusinessID:   event.BusinessID,
+	return m.service.PostRegisterEntry(ctx, posting)
+}
+
+// registerPosting reads a Register fact's payload into the posting it makes.
+func registerPosting(eventID uint64, businessID, entryID int64, payload any) (domain.RegisterPosting, error) {
+	var entry poscontract.RecordedRegisterEntry
+	if err := eventbus.DecodePayload(payload, &entry); err != nil {
+		return domain.RegisterPosting{}, fmt.Errorf("decode register entry fact %d: %w", eventID, err)
+	}
+	return domain.RegisterPosting{
+		EntryID:      entryID,
+		BusinessID:   businessID,
 		LocationID:   entry.LocationID,
 		LocationName: entry.LocationName,
 		Type:         entry.Type,
@@ -62,7 +72,7 @@ func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error 
 		Currency:     entry.Currency,
 		OccurredOn:   entry.OccurredOn,
 		Description:  entry.Description,
-	})
+	}, nil
 }
 
 // LedgerSyncer lets other modules post outstanding expenses and payments
@@ -72,7 +82,9 @@ func (m *Module) LedgerSyncer() financejournal.LedgerSyncer {
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
-	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db))}
+	service := application.NewService(ctx, moduleinfra.NewRepository(db))
+	service.SetRegisterFactReader(registerFacts{events: eventbus.NewSQLReader(db)})
+	return &Module{service: service, replay: &heldReplay{}}
 }
 
 // PayrollPoster adapts the central journal service to the payroll module's
