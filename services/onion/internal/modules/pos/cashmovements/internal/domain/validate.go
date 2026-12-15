@@ -28,7 +28,7 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 		return fmt.Errorf("amount must be positive")
 	}
 	switch input.Type {
-	case TypeDrop, TypeCashIn, TypeCashOut:
+	case TypeDrop, TypeCashIn, TypeCashOut, TypeExpense:
 		if input.SwapKey != nil {
 			return fmt.Errorf("only a currency swap carries a swap key")
 		}
@@ -44,6 +44,9 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 		}
 	default:
 		return fmt.Errorf("invalid cash movement type %q", input.Type)
+	}
+	if input.CategoryID != nil && input.Type != TypeExpense {
+		return fmt.Errorf("only an expense carries a category")
 	}
 	if _, _, err := ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID); err != nil {
 		return err
