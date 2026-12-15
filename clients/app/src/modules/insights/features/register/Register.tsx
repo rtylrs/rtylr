@@ -46,8 +46,8 @@ const Register: React.FC = (): React.JSX.Element => {
   const handleServerContextResolved = useCallback((resolved: ResolvedRegisterContext) => {
     setServerContext((prev) => {
       const nextTimezone = resolved.timezone || prev.timezone;
-      const nextFrom = prev.from || resolved.from;
-      const nextTo = prev.to || resolved.to;
+      const nextFrom = resolved.from || prev.from;
+      const nextTo = resolved.to || prev.to;
       if (prev.timezone === nextTimezone && prev.from === nextFrom && prev.to === nextTo) {
         return prev;
       }
