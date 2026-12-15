@@ -100,6 +100,13 @@ describe('lineSummary', () => {
     expect(summary.badges).toEqual([]);
   });
 
+  it('reads an expense as money out under its own name', () => {
+    expect(
+      lineSummary({ action: 'register.entry.created', before: null, after: { type: 'expense', amount: '12.50' } })
+    ).toMatchObject({ direction: 'out', amount: 12.5, type: 'expense' });
+    expect(valueKey('type', 'expense')).toBe('history.values.type.expense');
+  });
+
   it('marks a receipt photo and falls back to the record as it was', () => {
     const summary = lineSummary({
       action: 'register.entry.receipt_attached',
