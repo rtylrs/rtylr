@@ -10,14 +10,15 @@ import (
 )
 
 type mockRepo struct {
-	list        []domain.JournalEntry
-	get         domain.JournalEntry
-	getErr      error
-	createID    int64
-	createErr   error
-	createCalls int
-	postErr     error
-	payrollErr  error
+	postedEntries map[int64]map[int64]bool
+	list          []domain.JournalEntry
+	get           domain.JournalEntry
+	getErr        error
+	createID      int64
+	createErr     error
+	createCalls   int
+	postErr       error
+	payrollErr    error
 }
 
 func (m *mockRepo) List(_ context.Context, _ int64, _, _ int32) ([]domain.JournalEntry, error) {
@@ -49,6 +50,17 @@ func (m *mockRepo) ListUnpostedSources(context.Context, int64) ([]domain.Operati
 
 func (m *mockRepo) PostOperationalEntry(context.Context, domain.OperationalSource, int64, int64) (bool, error) {
 	return false, nil
+}
+
+// PostedRegisterEntries answers from m.postedEntries, by business then entry.
+func (m *mockRepo) PostedRegisterEntries(_ context.Context, businessID int64, entryIDs []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	for _, id := range entryIDs {
+		if m.postedEntries[businessID][id] {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 func TestList_Delegates(t *testing.T) {

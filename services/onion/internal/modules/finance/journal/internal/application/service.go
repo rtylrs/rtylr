@@ -26,6 +26,7 @@ type repository interface {
 	SetPayrollAccountProvider(financeaccounts.PayrollAccountProvider)
 	ListUnpostedSources(ctx context.Context, businessID int64) ([]domain.OperationalSource, error)
 	PostOperationalEntry(ctx context.Context, src domain.OperationalSource, debitAccountID, creditAccountID int64) (bool, error)
+	PostedRegisterEntries(ctx context.Context, businessID int64, entryIDs []int64) (map[int64]bool, error)
 }
 
 func (s *Service) SetPayrollAccountProvider(provider financeaccounts.PayrollAccountProvider) {
@@ -36,6 +37,7 @@ type Service struct {
 	repo             repository
 	ledgerAccounts   financeaccounts.LedgerAccountProvider
 	registerAccounts financeaccounts.RegisterAccountProvider
+	registerFacts    RegisterFactReader
 }
 
 func (s *Service) SetLedgerAccountProvider(provider financeaccounts.LedgerAccountProvider) {

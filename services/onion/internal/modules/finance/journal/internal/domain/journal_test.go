@@ -91,3 +91,29 @@ func TestTotalDebitsEqualsCredits_ForBalancedEntry(t *testing.T) {
 		t.Errorf("expected balanced entry: debits=%f credits=%f", j.TotalDebits(), j.TotalCredits())
 	}
 }
+
+func TestTotalsKeepTheThirdDecimalPlace(t *testing.T) {
+	j := &JournalEntry{
+		Lines: []JournalLine{
+			{Debit: 1.235, Credit: 0},
+			{Debit: 0.001, Credit: 0},
+			{Debit: 0, Credit: 1.236},
+		},
+	}
+	if got := j.TotalDebits(); got != 1.236 {
+		t.Errorf("TotalDebits = %v, want 1.236", got)
+	}
+	if got := j.TotalCredits(); got != 1.236 {
+		t.Errorf("TotalCredits = %v, want 1.236", got)
+	}
+}
+
+func TestTotalsOfTwoPlaceLinesAreUnchanged(t *testing.T) {
+	j := &JournalEntry{Lines: []JournalLine{{Debit: 0.1}, {Debit: 0.2}, {Credit: 12.5}}}
+	if got := j.TotalDebits(); got != 0.3 {
+		t.Errorf("TotalDebits = %v, want 0.3", got)
+	}
+	if got := j.TotalCredits(); got != 12.5 {
+		t.Errorf("TotalCredits = %v, want 12.5", got)
+	}
+}
