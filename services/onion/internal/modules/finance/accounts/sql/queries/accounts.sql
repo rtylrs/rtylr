@@ -2,12 +2,12 @@
 -- balance plus the posted lines on it.
 -- name: ListAccounts :many
 SELECT a.id, a.owner_id, a.business_id, a.name, a.code, a.type, a.currency, a.balance, a.is_active, a.created_at,
-       CAST(COALESCE(p.debit, 0) - COALESCE(p.credit, 0) AS DECIMAL(15,2)) AS posted_net_debit
+       CAST(COALESCE(p.debit, 0) - COALESCE(p.credit, 0) AS DECIMAL(20,3)) AS posted_net_debit
 FROM finance_accounts a
 LEFT JOIN (
     SELECT l.account_id,
-           SUM(CAST(l.debit AS DECIMAL(15,2))) AS debit,
-           SUM(CAST(l.credit AS DECIMAL(15,2))) AS credit
+           SUM(CAST(l.debit AS DECIMAL(18,3))) AS debit,
+           SUM(CAST(l.credit AS DECIMAL(18,3))) AS credit
     FROM finance_journal_lines l
     JOIN finance_journal_entries e ON e.id = l.entry_id
     WHERE e.business_id = sqlc.arg(business_id)

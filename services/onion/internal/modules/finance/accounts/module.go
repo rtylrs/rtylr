@@ -29,6 +29,12 @@ func (m *Module) LedgerAccountProvider() financeaccounts.LedgerAccountProvider {
 	return m.service
 }
 
+// RegisterAccountProvider gives journal the drawer, safe and clearing
+// accounts that Register entries post to.
+func (m *Module) RegisterAccountProvider() financeaccounts.RegisterAccountProvider {
+	return m.service
+}
+
 // SetLedgerSyncer makes the account list post outstanding operational entries
 // before it reads balances.
 func (m *Module) SetLedgerSyncer(ledger financejournal.LedgerSyncer) {

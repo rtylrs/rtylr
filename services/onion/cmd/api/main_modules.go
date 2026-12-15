@@ -173,6 +173,9 @@ import (
 	"github.com/voxire/onion/internal/platform/tenant"
 )
 
+// posRegisterFlag is the per-business flag that turns on the POS Register.
+const posRegisterFlag = "app.pos.register"
+
 func initializeModules(ctx context.Context) *apiModules {
 	tenant.SetScopeResolver(scopes.NewCachedReader(scopes.NewReader(dbclient.Pool()), 30*time.Second))
 	flowReferenceReader := flowreferences.NewReader(dbclient.Pool())
@@ -492,7 +495,15 @@ func initializeModules(ctx context.Context) *apiModules {
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
 		WithOperator(registerGate).
 		WithReceiptLinks(fileLinks).
-		WithHistory(posAuditModule.History())
+		WithHistory(posAuditModule.History()).
+		// Register entries post to the Finance journal only while the
+		// business has the POS Register: Finance and the Register go live
+		// together, and a Cash-only business keeps entering its own expenses.
+		// A flag lookup that fails refuses the entry for the till to retry,
+		// rather than recording it without its posting.
+		WithFinancePosting(func(ctx context.Context, businessID int64) (bool, error) {
+			return featureSupportModule.EnabledFor(ctx, posRegisterFlag, businessID, 0)
+		}, businessModule.ReportingTimezone)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
@@ -536,6 +547,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	// Approved expenses and invoice payments post to the journal against the
 	// standard ledger accounts; reports that read the ledger sync them first.
 	journalModule.SetLedgerAccountProvider(accountsModule.LedgerAccountProvider())
+	journalModule.SetRegisterAccountProvider(accountsModule.RegisterAccountProvider())
 	accountsModule.SetLedgerSyncer(journalModule.LedgerSyncer())
 	financeReportsModule.SetLedgerSyncer(journalModule.LedgerSyncer())
 	hrPayrollModule.SetFinancePoster(journalModule.PayrollPoster())
