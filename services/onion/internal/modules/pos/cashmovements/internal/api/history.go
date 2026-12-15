@@ -19,6 +19,7 @@ import (
 // a change. Amounts are exact decimal strings.
 type entryState struct {
 	Type            string  `json:"type"`
+	CustomerID      int64   `json:"customer_id,omitempty"`
 	Amount          string  `json:"amount"`
 	Currency        string  `json:"currency"`
 	ExchangeRate    string  `json:"exchange_rate,omitempty"`
@@ -45,6 +46,7 @@ type entryState struct {
 func historyState(entry domain.CashMovement) entryState {
 	state := entryState{
 		Type:            entry.Type,
+		CustomerID:      entry.CustomerID,
 		Amount:          entry.Amount.Format(entry.MinorUnits),
 		Currency:        entry.Currency,
 		ExchangeRate:    entry.ExchangeRate,

@@ -11,6 +11,7 @@ import (
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/sqlutil"
@@ -221,9 +222,10 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	// cancelled, or refunded order would be resurrected as a live sale here.
 	// The row is already locked by the read above.
 	var orderStatus string
+	var sessionID sql.NullInt64
 	if err = tx.QueryRowContext(ctx,
-		`SELECT status FROM pos_orders WHERE business_id = ? AND id = ?`,
-		businessID, orderID).Scan(&orderStatus); err != nil {
+		`SELECT status, session_id FROM pos_orders WHERE business_id = ? AND id = ?`,
+		businessID, orderID).Scan(&orderStatus, &sessionID); err != nil {
 		logger.Ctx(ctx).Error("Failed to read order status for payment", logger.Error(err))
 		return err
 	}
@@ -248,6 +250,15 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	if err != nil {
 		return err
 	}
+	if input.Cash != nil {
+		cashPart, err := currency.AmountFromFloat64(drawerCash)
+		if err != nil {
+			return err
+		}
+		if err := input.Cash.Covers(cashPart); err != nil {
+			return err
+		}
+	}
 
 	now := time.Now().UTC()
 
@@ -271,6 +282,11 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	}
 	if affected == 0 {
 		return domain.ErrOrderAlreadyPaid
+	}
+	if input.Cash != nil {
+		if err := insertSaleCashLines(ctx, tx, businessID, orderID, sessionID, input.Cash); err != nil {
+			return err
+		}
 	}
 
 	if paymentRow.TableID.Valid && paymentRow.TableID.Int64 > 0 && string(paymentRow.Type.PosOrdersType) == string(domain.OrderTypeDineIn) {

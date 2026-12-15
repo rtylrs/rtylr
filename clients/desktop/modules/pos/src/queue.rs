@@ -25,6 +25,25 @@ pub struct OfflineTender {
     pub payment_method: String,
     pub amount_paid: f64,
     pub local_order_id: String,
+    /// A cash sale taken in more than one currency keeps what was handed
+    /// over, the change and the till's rate for the drawer's currency, so the
+    /// replay is valued at the rates of the moment it was taken. Empty for a
+    /// sale in the drawer's currency alone, and for an entry queued before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cash_tendered: Vec<CashLine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub change_given: Vec<CashLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_exchange_rate: Option<String>,
+}
+
+/// One currency of a sale's cash, at the rate the till had when it was taken.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CashLine {
+    pub currency: String,
+    pub amount: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exchange_rate: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -256,7 +275,7 @@ pub fn is_already_paid(e: &ApiError) -> bool {
 /// The server calls the replayer makes, so the drain can be tested.
 pub trait Replayer {
     fn create_order(&self, order: &CreateOrderRequest) -> Result<i64, ApiError>;
-    fn charge(&self, order_id: i64, method: &str, amount: f64, key: &str) -> Result<(), ApiError>;
+    fn charge(&self, order_id: i64, tender: &OfflineTender, key: &str) -> Result<(), ApiError>;
     fn cash(&self, action: CashAction, payload: &CashPayload) -> Result<(), ApiError>;
     fn close_session(
         &self,
@@ -459,12 +478,7 @@ fn replay_order(queue: &SharedQueue, api: &dyn Replayer, id: &str) -> DrainResul
             Err(e) => return fail(error_text(&e)),
         },
     };
-    match api.charge(
-        order_id,
-        &entry.tender.payment_method,
-        entry.tender.amount_paid,
-        &entry.idempotency_key,
-    ) {
+    match api.charge(order_id, &entry.tender, &entry.idempotency_key) {
         Ok(()) => {}
         Err(e) if is_already_paid(&e) => {}
         Err(e) => return fail(error_text(&e)),
@@ -482,8 +496,8 @@ fn replay_order(queue: &SharedQueue, api: &dyn Replayer, id: &str) -> DrainResul
 #[cfg(test)]
 mod tests {
     use super::{
-        drain, is_retryable, CashAction, CashPayload, CurrencyCount, EntryStatus, OfflineTender,
-        QueueFile, QueuedClose, QueuedOrder, Replayer, SharedQueue,
+        drain, is_retryable, CashAction, CashLine, CashPayload, CurrencyCount, EntryStatus,
+        OfflineTender, QueueFile, QueuedClose, QueuedOrder, Replayer, SharedQueue,
     };
     use parking_lot::Mutex;
     use rtylr_api::contracts::pos::orders::v1::{CreateOrderItemInput, CreateOrderRequest};
@@ -503,16 +517,11 @@ mod tests {
             log.push(format!("create:{}", order.notes));
             Ok(100 + log.len() as i64)
         }
-        fn charge(
-            &self,
-            order_id: i64,
-            method: &str,
-            amount: f64,
-            key: &str,
-        ) -> Result<(), ApiError> {
-            self.log
-                .lock()
-                .push(format!("charge:{order_id}:{method}:{amount}:{key}"));
+        fn charge(&self, order_id: i64, tender: &OfflineTender, key: &str) -> Result<(), ApiError> {
+            self.log.lock().push(format!(
+                "charge:{order_id}:{}:{}:{key}",
+                tender.payment_method, tender.amount_paid
+            ));
             let mut f = self.fail_charge_once.lock();
             if *f {
                 *f = false;
@@ -571,6 +580,7 @@ mod tests {
                 payment_method: "cash".into(),
                 amount_paid: 4.0,
                 local_order_id: id.into(),
+                ..Default::default()
             },
             idempotency_key: format!("key-{id}"),
             server_order_id: None,
@@ -736,5 +746,39 @@ mod tests {
         let old = r#"{"id":"c1","business_id":1,"session_id":7,"closing_float":50.0,"expected":50.0,"variance":0.0,"queued_at":"","retries":0}"#;
         let c: QueuedClose = serde_json::from_str(old).expect("old close loads");
         assert!(c.counts.is_empty());
+    }
+
+    #[test]
+    fn a_tender_queued_before_cash_lines_still_reads() {
+        let old = r#"{"payment_method":"cash","amount_paid":4.0,"local_order_id":"local-1"}"#;
+        let tender: OfflineTender = serde_json::from_str(old).expect("old tender");
+        assert!(tender.cash_tendered.is_empty());
+        assert!(tender.change_given.is_empty());
+        assert_eq!(tender.order_exchange_rate, None);
+        // And one without lines is written as before.
+        assert_eq!(serde_json::to_string(&tender).expect("write"), old);
+    }
+
+    #[test]
+    fn a_tender_keeps_its_cash_lines_across_a_restart() {
+        let tender = OfflineTender {
+            payment_method: "cash".into(),
+            amount_paid: 10.0,
+            local_order_id: "local-3".into(),
+            cash_tendered: vec![CashLine {
+                currency: "LBP".into(),
+                amount: 1_000_000.0,
+                exchange_rate: Some("89500".into()),
+            }],
+            change_given: vec![CashLine {
+                currency: "USD".into(),
+                amount: 1.17,
+                exchange_rate: None,
+            }],
+            order_exchange_rate: None,
+        };
+        let written = serde_json::to_string(&tender).expect("write");
+        let read: OfflineTender = serde_json::from_str(&written).expect("read");
+        assert_eq!(read, tender);
     }
 }

@@ -296,3 +296,49 @@ LIMIT ? OFFSET ?;
 -- customer's account.
 SELECT id FROM finance_invoices
 WHERE business_id = ? AND source_type = ? AND source_id = ?;
+
+-- name: LockCustomerPayments :one
+-- Locks the customer's first invoice before a till payment is applied. Every
+-- payment for the customer takes the same row, so two attempts at one payment
+-- run one after the other and the second finds the first's reference.
+SELECT id FROM finance_invoices
+WHERE business_id = ? AND customer_id = ?
+ORDER BY id
+LIMIT 1
+FOR UPDATE;
+
+-- name: GetCustomerPaymentByReference :one
+-- The till payment recorded under a reference, locked while its retry is
+-- checked against it.
+SELECT customer_id, amount, currency, method
+FROM finance_customer_payments
+WHERE business_id = ? AND reference = ?
+FOR UPDATE;
+
+-- name: CreateCustomerPayment :exec
+INSERT INTO finance_customer_payments (business_id, customer_id, reference, amount, currency, method)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListPaymentsByReference :many
+-- Every invoice payment one till payment made, in the order it made them,
+-- with the customer of the invoice each one paid.
+SELECT p.id, p.owner_id, p.business_id, p.invoice_id, p.amount, p.currency, p.payment_date, p.method, p.reference, p.notes, p.created_at,
+       i.customer_id AS invoice_customer_id
+FROM finance_payments p
+JOIN finance_invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
+WHERE p.business_id = ? AND p.reference = ?
+ORDER BY p.id
+LIMIT 500;
+
+-- name: ListCustomerOpenInvoicesForPayment :many
+-- A customer's open invoices in one currency, oldest due first, as the
+-- invoices a till payment settles when the customer picked none.
+SELECT id, amount_due
+FROM finance_invoices
+WHERE business_id = ?
+  AND customer_id = ?
+  AND COALESCE(currency, 'USD') = ?
+  AND status IN ('sent', 'viewed', 'partial', 'overdue')
+  AND amount_due > 0
+ORDER BY due_date ASC, id ASC
+LIMIT 500;

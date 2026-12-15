@@ -18,11 +18,18 @@ export {
   peekPinnedBusinessId,
   readTokenBusinessId,
   resetBusinessContextForTests,
+  setRequestHeaderProvider,
   tokensHaveDifferentBusiness,
   fromOneKitJson,
   toOneKitJson,
 } from './client';
-export type { BusinessMismatchDetail, OneKitClientConstructor, OneKitClientOptions } from './client';
+export type {
+  BusinessMismatchDetail,
+  OneKitClientConstructor,
+  OneKitClientOptions,
+  OutgoingRequest,
+  RequestHeaderProvider,
+} from './client';
 export { safeFetch, oneKitResult, unwrap, ok, err, ResultAsync } from './result';
 export type { ApiError, ApiErrorCode, SafeApi } from './result';
 export { setSessionRefresh } from './session';

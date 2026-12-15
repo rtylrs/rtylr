@@ -199,4 +199,18 @@ describe('day summary currency', () => {
     // 100 - 10 out + 5 in; the lira and dinar legs are counted apart.
     expect(summary.closingCash).toBe(95);
   });
+
+  it('counts a sale paid in lira once and takes its dollar change off the sales', () => {
+    const sale: CashMovement[] = [
+      { id: 'own', type: 'sale', amount: 0, reason: 'o-1', at: '2026-05-06T10:00:00.000Z' },
+      { id: 'lbp', type: 'sale', amount: 1_000_000, currency: 'LBP', reason: 'o-1', at: '2026-05-06T10:00:00.000Z' },
+      { id: 'chg', type: 'change', amount: 1.17, reason: 'o-1', at: '2026-05-06T10:00:00.000Z' },
+      { id: 'cash', type: 'sale', amount: 12, reason: 'o-2', at: '2026-05-06T11:00:00.000Z' },
+    ];
+    const summary = buildLocalDaySummary({ date: '2026-05-06', openingFloat: 100, movements: sale });
+    expect(summary.closingCash).toBe(110.83);
+    // Two sales, not three: the lira leg is the same sale as its zero dollar leg.
+    expect(summary.orderCount).toBe(2);
+  });
 });
+

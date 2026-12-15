@@ -342,11 +342,19 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 	// cash_amount is the cash part of the payment, so a split tender adds only
 	// its cash share. An order paid before that column existed has none, and
 	// falls back to its one payment method: all of its total if cash, else none.
+	//
+	// A sale taken in more than one currency counts through its cash lines
+	// instead (addSaleCashLines), which say what really went into the drawer
+	// in each currency, so its cash_amount is left out here.
 	err = r.pool.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(COALESCE(cash_amount, CASE WHEN payment_method = 'cash' THEN total ELSE 0 END)), 0)
-		FROM pos_orders
-		WHERE business_id = ? AND session_id = ?
-		  AND payment_status IN ('paid', 'refunded')`, businessID, sessionID).Scan(&cash.CashSales)
+		SELECT COALESCE(SUM(COALESCE(o.cash_amount, CASE WHEN o.payment_method = 'cash' THEN o.total ELSE 0 END)), 0)
+		FROM pos_orders o
+		WHERE o.business_id = ? AND o.session_id = ?
+		  AND o.payment_status IN ('paid', 'refunded')
+		  AND NOT EXISTS (
+			SELECT 1 FROM pos_order_cash_lines c
+			WHERE c.business_id = o.business_id AND c.order_id = o.id
+		  )`, businessID, sessionID).Scan(&cash.CashSales)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to total session cash sales", logger.Error(err))
 		return domain.SessionCash{}, err
@@ -373,7 +381,56 @@ func (r *Repository) SessionCash(ctx context.Context, businessID, sessionID int6
 	if err := r.addDrawerMovements(ctx, businessID, sessionID, &cash); err != nil {
 		return domain.SessionCash{}, err
 	}
+	if err := r.addSaleCashLines(ctx, businessID, sessionID, &cash); err != nil {
+		return domain.SessionCash{}, err
+	}
 	return cash, nil
+}
+
+// addSaleCashLines adds the cash of sales taken in more than one currency,
+// per currency: what customers handed over less the change given back. The
+// session's own currency joins its cash sales, in cents; every other one
+// joins that currency's cash in and out, beside the Register entries. Only
+// paid and refunded sales count, as for cash_amount.
+func (r *Repository) addSaleCashLines(ctx context.Context, businessID, sessionID int64, cash *domain.SessionCash) error {
+	rows, err := r.pool.QueryContext(ctx, `
+		SELECT UPPER(TRIM(c.currency)),
+			COALESCE(SUM(CASE WHEN c.direction = 'tendered' THEN c.amount ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN c.direction = 'change' THEN c.amount ELSE 0 END), 0)
+		FROM pos_order_cash_lines c
+		JOIN pos_orders o ON o.id = c.order_id AND o.business_id = c.business_id
+		WHERE c.business_id = ? AND o.session_id = ?
+		  AND o.payment_status IN ('paid', 'refunded')
+		GROUP BY UPPER(TRIM(c.currency))
+		ORDER BY UPPER(TRIM(c.currency))
+		LIMIT 50`, businessID, sessionID)
+	if err != nil {
+		logger.Ctx(ctx).Error("Failed to total session sale cash lines", logger.Error(err))
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var code string
+		var in, out currency.Amount
+		if err := rows.Scan(&code, &in, &out); err != nil {
+			logger.Ctx(ctx).Error("Failed to read session sale cash lines", logger.Error(err))
+			return err
+		}
+		if code == cash.Currency {
+			// The session's own currency is counted in cents, as its opening
+			// float, cash sales, refunds and swaps are. The lines are summed
+			// first and rounded once, so a three decimal currency is off by
+			// at most half of its last decimal per session, never per sale.
+			cash.CashSales += toCents(in - out)
+			continue
+		}
+		cash.AddOther(code, in, out)
+	}
+	if err := rows.Err(); err != nil {
+		logger.Ctx(ctx).Error("Failed to read session sale cash lines", logger.Error(err))
+		return err
+	}
+	return nil
 }
 
 // toCents rounds an entry total to cents, half away from zero, to add it to

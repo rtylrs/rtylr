@@ -111,6 +111,8 @@ finance/schema_v4_bank_feeds.sql	internal/modules/finance/sql/schema/finance/sch
 finance/schema_v5_reconciliation.sql	internal/modules/finance/sql/schema/finance/schema_v5_reconciliation.sql
 finance/zz_finance_invoice_number_unique.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_number_unique.sql
 finance/zz_finance_invoice_source.sql	internal/modules/finance/sql/schema/finance/zz_finance_invoice_source.sql
+finance/zz_finance_customer_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_customer_payments.sql
+finance/zz_finance_payment_wallets.sql	internal/modules/finance/sql/schema/finance/zz_finance_payment_wallets.sql
 finance/zz_finance_reconciliation_constraints.sql	internal/modules/finance/sql/schema/finance/zz_finance_reconciliation_constraints.sql
 finance/zz_finance_tax_config_canonical.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_config_canonical.sql
 finance/zz_payroll_account_mappings.sql	internal/modules/finance/sql/schema/finance/zz_payroll_account_mappings.sql
@@ -144,6 +146,7 @@ pos/zz_pos_register_rates.sql	internal/modules/pos/sql/schema/pos/zz_pos_registe
 pos/zz_pos_register_swaps.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_swaps.sql
 pos/zz_pos_history.sql	internal/modules/pos/sql/schema/pos/zz_pos_history.sql
 pos/zz_pos_orders_on_account.sql	internal/modules/pos/sql/schema/pos/zz_pos_orders_on_account.sql
+pos/zz_pos_store_credit.sql	internal/modules/pos/sql/schema/pos/zz_pos_store_credit.sql
 hub/hub_api_keys.sql	internal/modules/organization/sql/schema/hub/hub_api_keys.sql
 hub/hub_integrations.sql	internal/modules/integrations/sql/schema/hub/hub_integrations.sql
 hub/hub_menu_banners.sql	internal/modules/hub_menu/sql/schema/hub/hub_menu_banners.sql
@@ -213,3 +216,4 @@ internal/modules/organization/sql/migration_20261209_user_sessions_active_busine
 erp/zz_assign_unassigned_stock_to_only_warehouse.sql	internal/modules/erp/sql/schema/erp/zz_assign_unassigned_stock_to_only_warehouse.sql
 erp/zz_erp_products_supply.sql	internal/modules/erp/sql/schema/erp/zz_erp_products_supply.sql
 erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql
+pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_cash_lines.sql

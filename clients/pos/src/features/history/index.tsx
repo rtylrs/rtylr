@@ -23,7 +23,9 @@ import {
   recordRows,
   valueKey,
   withPeopleFrom,
+  type LineBadge,
   type LineSummary,
+  type OrderDetail,
   type RecordField,
 } from './historyRecord';
 import { defaultHistoryFilters, useHistory, type HistoryFilters } from './useHistory';
@@ -58,8 +60,45 @@ function headline(
       ? t('history.countedOf', { counted, expected, currency })
       : t('history.expectedOnly', { expected, currency });
   }
+  if (summary.order) about = orderAbout(summary.order, t);
   return about ? `${what} · ${about}` : what;
 }
+
+/** What an order line is about: the item, the tables, the split, then the order. */
+function orderAbout(
+  order: OrderDetail,
+  t: (key: string, options?: Record<string, string>) => string
+): string | null {
+  const parts: string[] = [];
+  if (order.item) {
+    parts.push(
+      order.item.quantity === null
+        ? order.item.name
+        : t('history.orderItem', { quantity: String(order.item.quantity), name: order.item.name })
+    );
+  }
+  for (const item of order.removed) {
+    parts.push(t('history.removedItem', { quantity: String(item.quantity), name: item.name }));
+  }
+  for (const item of order.added) {
+    parts.push(t('history.addedItem', { quantity: String(item.quantity), name: item.name }));
+  }
+  if (order.toTable) {
+    parts.push(
+      order.fromTable
+        ? t('history.movedTables', { from: order.fromTable, to: order.toTable })
+        : t('history.movedTo', { to: order.toTable })
+    );
+  }
+  if (order.splitInto !== null) {
+    parts.push(t('history.splitInto', { count: String(order.splitInto) }));
+  }
+  if (order.number) parts.push(t('history.orderNumber', { number: order.number }));
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** Marks that ask a manager to look: a flagged rate, an override, an item already cooked. */
+const ATTENTION_BADGES: ReadonlySet<LineBadge> = new Set(['rate', 'override', 'kitchen']);
 
 function signedAmount(summary: LineSummary): string | null {
   if (summary.amount === null) return null;
@@ -140,7 +179,9 @@ const LineRow: React.FC<{
             <span
               key={badge}
               className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                badge === 'rate' ? 'bg-amber-500/15 text-amber-300' : 'bg-white/8 text-pos-text'
+                ATTENTION_BADGES.has(badge)
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'bg-white/8 text-pos-text'
               }`}
             >
               {badge === 'foreign'
