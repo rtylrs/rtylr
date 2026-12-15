@@ -549,6 +549,9 @@ func initializeModules(ctx context.Context) *apiModules {
 		Business:          businessModule,
 		Users:             insightsadapters.NewBusinessUserNamesAdapter(scopes.NewReader(dbclient.Pool())),
 	})
+	insightsModule.SetRegisterFeatureGate(func(gateCtx context.Context, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, posRegisterFlag, businessID, userID, false)
+	})
 	accountsModule := accounts.NewModule(ctx, dbclient.Pool())
 	journalModule := journal.NewModule(ctx, dbclient.Pool())
 	journalModule.SetPayrollAccountProvider(accountsModule.PayrollAccountProvider())
