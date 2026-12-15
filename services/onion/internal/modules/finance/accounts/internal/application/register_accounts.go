@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/voxire/onion/internal/platform/financeaccounts"
 )
@@ -52,9 +53,9 @@ func registerAccountSpec(account financeaccounts.RegisterAccount) (code, name, a
 		}
 		suffix := "-" + strconv.FormatInt(account.LocationID, 10)
 		if account.Kind == financeaccounts.RegisterAccountDrawer {
-			return registerDrawerCode + suffix, "Register drawer: " + location, "asset", nil
+			return registerDrawerCode + suffix, accountName("Register drawer: ", location), "asset", nil
 		}
-		return registerSafeCode + suffix, "Safe: " + location, "asset", nil
+		return registerSafeCode + suffix, accountName("Safe: ", location), "asset", nil
 	case financeaccounts.RegisterAccountExchange:
 		return registerExchangeCode, "Currency exchange clearing", "asset", nil
 	case financeaccounts.RegisterAccountCashInToClassify:
@@ -62,4 +63,19 @@ func registerAccountSpec(account financeaccounts.RegisterAccount) (code, name, a
 	default:
 		return "", "", "", fmt.Errorf("unknown Register account %q", account.Kind)
 	}
+}
+
+// maxAccountNameChars is finance_accounts.name, varchar(255): characters, not
+// bytes, so Arabic names fit as well as Latin ones.
+const maxAccountNameChars = 255
+
+// accountName joins the prefix and the location name, cutting the location
+// name so the whole fits the column. A location name may itself be 255
+// characters, and a name that does not fit would fail every posting there.
+func accountName(prefix, location string) string {
+	room := maxAccountNameChars - utf8.RuneCountInString(prefix)
+	if runes := []rune(location); len(runes) > room {
+		location = strings.TrimSpace(string(runes[:room]))
+	}
+	return prefix + location
 }
