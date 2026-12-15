@@ -129,11 +129,15 @@ async function drainOnce(deps: ReceiptPhotoDeps): Promise<DrainResult> {
       const status = statusOf(error);
       if (status === 409) {
         await db.registerReceipts.delete(row.clientEntryId);
-      } else if (status === 401 || status === 403) {
-        // The PIN sign-in expired, or the person at the till cannot use the
-        // Register here. That changes with the next sign-in, so the photo
-        // waits for it, and the rest wait too: they would get the same answer.
+      } else if (status === 401) {
+        // The sign-in expired. Every other photo would get the same answer,
+        // so they all wait for the next sign-in, which drains again.
         break;
+      } else if (status === 403) {
+        // The person at the till cannot attach at this photo's location. A
+        // photo for another location may still go through, so only this one
+        // waits for a sign-in that can.
+        continue;
       } else if (!isRetryableTransportError(error)) {
         // A refusal that will not change on retry (a link the server does
         // not accept, an entry it cannot find) stays on the device with its
