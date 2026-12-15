@@ -18,6 +18,7 @@ interface WasteCostSectionProps {
   to: string;
   locationId?: string;
   dateRangeValid: boolean;
+  onServerContextResolved?: (resolved: { from: string; to: string; timezone: string }) => void;
 }
 
 const GROUP_OPTIONS: readonly WasteCostGroupBy[] = ['product', 'location'];
@@ -40,10 +41,13 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
   to,
   locationId,
   dateRangeValid,
+  onServerContextResolved,
 }) => {
   const { t, i18n } = useTranslation();
   const [groupBy, setGroupBy] = useState<WasteCostGroupBy>('product');
-  const [page, setPage] = useState(1);
+  const filterKey = `${from}|${to}|${locationId ?? ''}|${groupBy}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
 
   const { data, isLoading, isError, refetch } = useRegisterWasteCost(
     { from, to, locationId, groupBy, page, limit: 20 },
@@ -51,8 +55,10 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
   );
 
   React.useEffect(() => {
-    setPage(1);
-  }, [from, to, locationId, groupBy]);
+    if (data?.timezone && onServerContextResolved) {
+      onServerContextResolved({ from: data.from, to: data.to, timezone: data.timezone });
+    }
+  }, [data?.from, data?.to, data?.timezone, onServerContextResolved]);
 
   const lang = i18n.language || 'en';
   const totals = data?.totals ?? [];
@@ -83,7 +89,7 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
             >
               {t('insights.register.wasteCost.title')}
             </h2>
-            {!isLoading && !isError && data && data.isEstimated && (
+            {dateRangeValid && !isLoading && !isError && data && data.isEstimated && (
               <span
                 className="text-[11px] font-medium rounded-full px-2 py-0.5"
                 style={{
@@ -101,7 +107,7 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
           </p>
         </div>
 
-        {!isLoading && !isError && data && (
+        {dateRangeValid && !isLoading && !isError && data && (
           <span
             className="text-xs font-medium self-start sm:self-auto rounded-full px-2.5 py-1"
             style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
@@ -143,47 +149,63 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
         })}
       </div>
 
-      {!isLoading && !isError && data && data.entryCount > 0 && showValuationNote && (
+      {dateRangeValid &&
+        !isLoading &&
+        !isError &&
+        data &&
+        data.entryCount > 0 &&
+        showValuationNote && (
+          <div
+            className="rounded-lg px-3.5 py-2.5 flex items-start gap-2 text-xs"
+            style={{
+              background: 'var(--hub-hover)',
+              color: 'var(--hub-text-muted)',
+              border: '1px solid var(--hub-border)',
+            }}
+          >
+            <Info size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-0.5">
+              {data.isEstimated && <p>{t('insights.register.wasteCost.estimateNotice')}</p>}
+              {costLayerCount > 0 && (
+                <p>
+                  {t('insights.register.wasteCost.costLayerCount', {
+                    count: costLayerCount,
+                    formatted: formatNumber(costLayerCount),
+                  })}
+                </p>
+              )}
+              {fallbackProductCostCount > 0 && (
+                <p>
+                  {t('insights.register.wasteCost.fallbackProductCostCount', {
+                    count: fallbackProductCostCount,
+                    formatted: formatNumber(fallbackProductCostCount),
+                  })}
+                </p>
+              )}
+              {missingCostCount > 0 && (
+                <p>
+                  {t('insights.register.wasteCost.missingCostNote', {
+                    count: missingCostCount,
+                    formatted: formatNumber(missingCostCount),
+                  })}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+      {!dateRangeValid ? (
         <div
-          className="rounded-lg px-3.5 py-2.5 flex items-start gap-2 text-xs"
+          className="rounded-lg px-4 py-6 text-center text-xs"
           style={{
-            background: 'var(--hub-hover)',
+            background: 'var(--hub-bg)',
             color: 'var(--hub-text-muted)',
             border: '1px solid var(--hub-border)',
           }}
         >
-          <Info size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="space-y-0.5">
-            {data.isEstimated && <p>{t('insights.register.wasteCost.estimateNotice')}</p>}
-            {costLayerCount > 0 && (
-              <p>
-                {t('insights.register.wasteCost.costLayerCount', {
-                  count: costLayerCount,
-                  formatted: formatNumber(costLayerCount),
-                })}
-              </p>
-            )}
-            {fallbackProductCostCount > 0 && (
-              <p>
-                {t('insights.register.wasteCost.fallbackProductCostCount', {
-                  count: fallbackProductCostCount,
-                  formatted: formatNumber(fallbackProductCostCount),
-                })}
-              </p>
-            )}
-            {missingCostCount > 0 && (
-              <p>
-                {t('insights.register.wasteCost.missingCostNote', {
-                  count: missingCostCount,
-                  formatted: formatNumber(missingCostCount),
-                })}
-              </p>
-            )}
-          </div>
+          {t('insights.register.filters.invalidRangePrompt')}
         </div>
-      )}
-
-      {isError ? (
+      ) : isError ? (
         <ErrorState
           message={t('insights.register.errors.wasteCost')}
           onRetry={() => void refetch()}
@@ -342,7 +364,7 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasPrev}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPageState({ key: filterKey, page: Math.max(1, page - 1) })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
@@ -356,7 +378,7 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasNext}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPageState({ key: filterKey, page: page + 1 })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
