@@ -15,6 +15,7 @@ import {
   Label,
 } from '../../../../../shared/components/ui';
 import {
+  isReasonListConflict,
   useReasonList,
   useSaveReasonList,
 } from '../../../../../shared/hooks/queries/useReasonLists';
@@ -67,6 +68,12 @@ const Reasons: React.FC = () => {
   );
 };
 
+/** An unsaved edit and the version it started from, which is the one it may replace. */
+interface Draft {
+  baseVersion: number;
+  reasons: EditableReason[];
+}
+
 interface ReasonListCardProps {
   kind: ReasonKind;
   canManage: boolean;
@@ -76,7 +83,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
   const { t } = useTranslation();
   const list = useReasonList(kind);
   const save = useSaveReasonList();
-  const [draft, setDraft] = useState<EditableReason[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<AddProblem | null>(null);
 
@@ -122,11 +129,18 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
   }
 
   const saved = fromList(list.data);
-  const reasons = draft ?? saved;
-  const changed = draft !== null && !sameReasons(draft, saved);
+  const version = list.data.version ?? 0;
+  const reasons = draft?.reasons ?? saved;
+  const changed = draft !== null && !sameReasons(draft.reasons, saved);
+  const saving = save.isPending;
   const putBack = removedBuiltIns(reasons, list.data.builtIn ?? []);
 
-  const edit = (next: EditableReason[]): void => setDraft(next);
+  const edit = (next: EditableReason[]): void =>
+    setDraft(
+      sameReasons(next, saved)
+        ? null
+        : { baseVersion: draft?.baseVersion ?? version, reasons: next }
+    );
 
   const submitAdd = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -140,8 +154,13 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
   const submitSave = (): void => {
     if (!draft) return;
     save.mutate(
-      { kind, baseVersion: list.data?.version ?? 0, reasons: toSave(draft) },
-      { onSettled: () => setDraft(null) }
+      { kind, baseVersion: draft.baseVersion, reasons: toSave(draft.reasons) },
+      {
+        onSuccess: () => setDraft(null),
+        onError: (error) => {
+          if (isReasonListConflict(error)) setDraft(null);
+        },
+      }
     );
   };
 
@@ -165,7 +184,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
                       size="sm"
                       className={TOUCH}
                       aria-label={t('settings.reasons.moveUp', { reason: name })}
-                      disabled={index === 0}
+                      disabled={saving || index === 0}
                       onClick={() => edit(move(reasons, index, -1))}
                     >
                       <ArrowUp aria-hidden />
@@ -175,7 +194,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
                       size="sm"
                       className={TOUCH}
                       aria-label={t('settings.reasons.moveDown', { reason: name })}
-                      disabled={index === reasons.length - 1}
+                      disabled={saving || index === reasons.length - 1}
                       onClick={() => edit(move(reasons, index, 1))}
                     >
                       <ArrowDown aria-hidden />
@@ -185,6 +204,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
                       size="sm"
                       className={TOUCH}
                       aria-label={t('settings.reasons.remove', { reason: name })}
+                      disabled={saving}
                       onClick={() => edit(removeAt(reasons, index))}
                     >
                       <X aria-hidden />
@@ -224,7 +244,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
                   }}
                 />
               </div>
-              <Button type="submit" className={TOUCH}>
+              <Button type="submit" className={TOUCH} disabled={saving}>
                 <Plus aria-hidden />
                 {t('settings.reasons.add')}
               </Button>
@@ -248,6 +268,7 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
                         size="sm"
                         className={TOUCH}
                         aria-label={t('settings.reasons.putBackReason', { reason: name })}
+                        disabled={saving}
                         onClick={() => edit(addBuiltIn(reasons, code))}
                       >
                         <RotateCcw aria-hidden />
@@ -260,14 +281,14 @@ const ReasonListCard: React.FC<ReasonListCardProps> = ({ kind, canManage }) => {
             ) : null}
 
             <div className="flex flex-wrap gap-2">
-              <Button className={TOUCH} disabled={!changed || save.isPending} onClick={submitSave}>
-                {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              <Button className={TOUCH} disabled={!changed || saving} onClick={submitSave}>
+                {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
                 {t('settings.reasons.save')}
               </Button>
               <Button
                 variant="ghost"
                 className={TOUCH}
-                disabled={!changed || save.isPending}
+                disabled={!changed || saving}
                 onClick={() => {
                   setDraft(null);
                   setProblem(null);
