@@ -1,0 +1,149 @@
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import type { CustomerStatement, StatementQuery } from './statementApi';
+
+const { flag, shell, fetchCustomerStatement } = vi.hoisted(() => ({
+  flag: { on: true },
+  shell: { tauri: false },
+  fetchCustomerStatement: vi.fn<(query: StatementQuery) => Promise<CustomerStatement>>(),
+}));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+vi.mock('../../shared/utils/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/utils/platform')>()),
+  isTauri: () => shell.tauri,
+}));
+vi.mock('./statementApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./statementApi')>()),
+  fetchCustomerStatement,
+}));
+vi.mock('../../layouts/ScreenLayout', () => ({
+  default: ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
+    <div>
+      <h1>{title}</h1>
+      <p>{subtitle}</p>
+      {children}
+    </div>
+  ),
+}));
+
+import CustomerStatementScreen, { defaultStatementPeriod } from './index';
+
+const rania: CustomerStatement = {
+  name: 'Rania Haddad',
+  phone: '+961 70 123 456',
+  statements: [
+    {
+      currency: 'USD',
+      opening: 8.88,
+      closing: 1.88,
+      owed: 4.88,
+      storeCredit: 3,
+      lines: [
+        { date: '2026-12-10', kind: 'payment', number: null, method: 'cash', amount: -4, balance: 4.88 },
+        { date: '2026-12-11', kind: 'deposit', number: null, method: 'omt', amount: -3, balance: 1.88 },
+      ],
+    },
+  ],
+};
+
+function open(path = '/customer-statement/14') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/customer-statement/:customerId" element={<CustomerStatementScreen />} />
+        <Route path="/" element={<p>Terminal screen</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe('CustomerStatementScreen', () => {
+  beforeEach(() => {
+    flag.on = true;
+    shell.tauri = false;
+    fetchCustomerStatement.mockReset().mockResolvedValue(rania);
+    useTerminalContextStore.setState({ locationId: 3 });
+    useEmployeeSessionStore.setState({ employee: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the balance, what makes it up and every line', async () => {
+    open();
+    expect(await screen.findByText('Rania Haddad')).toBeTruthy();
+    expect(screen.getAllByText('Owes $1.88')).toHaveLength(2);
+    expect(screen.getByText('$4.88 on account, less $3.00 of store credit')).toBeTruthy();
+    expect(screen.getByText('Payment, cash')).toBeTruthy();
+    expect(screen.getByText('Deposit, OMT')).toBeTruthy();
+    expect(fetchCustomerStatement).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: 3, customerId: '14', from: defaultStatementPeriod().from, to: '' })
+    );
+  });
+
+  it('sends the statement to the customer on WhatsApp', async () => {
+    open();
+    const link = await screen.findByRole('link', { name: 'Send on WhatsApp' });
+    const href = new URL(link.getAttribute('href') ?? '');
+    expect(`${href.origin}${href.pathname}`).toBe('https://wa.me/96170123456');
+    expect(href.searchParams.get('text')).toContain('Balance: You owe $1.88');
+  });
+
+  it('offers only the copy where no outside link can open', async () => {
+    shell.tauri = true;
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy message' }));
+    expect(screen.queryByRole('link', { name: 'Send on WhatsApp' })).toBeNull();
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Rania Haddad')));
+  });
+
+  it('reads again for another period', async () => {
+    open();
+    fireEvent.change(await screen.findByLabelText('To'), { target: { value: '2026-11-30' } });
+    await waitFor(() =>
+      expect(fetchCustomerStatement).toHaveBeenLastCalledWith(expect.objectContaining({ to: '2026-11-30' }))
+    );
+  });
+
+  it('keeps the newer period when an older read answers late', async () => {
+    let answerFirst: (value: CustomerStatement) => void = () => undefined;
+    fetchCustomerStatement
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ ...rania, name: 'Newer read' });
+    open();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
+    expect(await screen.findByText('Newer read')).toBeTruthy();
+    await act(async () => {
+      answerFirst({ ...rania, name: 'Older read' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText('Older read')).toBeNull();
+  });
+
+  it('says a failed read failed and tries again', async () => {
+    fetchCustomerStatement.mockRejectedValueOnce(new Error('offline'));
+    open();
+    expect(await screen.findByText('Could not load the statement')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Send on WhatsApp' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Rania Haddad')).toBeTruthy();
+  });
+
+  it('reads nothing while the flag is off', () => {
+    flag.on = false;
+    open();
+    expect(screen.getByText('Terminal screen')).toBeTruthy();
+    expect(fetchCustomerStatement).not.toHaveBeenCalled();
+  });
+});
