@@ -23,6 +23,8 @@ type Sources struct {
 	RegisterCash      RegisterCashSource
 	RegisterSessions  RegisterSessionSource
 	RegisterLocations RegisterLocationSource
+	RegisterWasteERP  RegisterWasteERPSource
+	RegisterWastePOS  RegisterWastePOSSource
 	Suppliers         SupplierNameSource
 	ExpenseCategories ExpenseCategoryNameSource
 	Business          BusinessPreferencesSource
@@ -31,6 +33,15 @@ type Sources struct {
 
 type RegisterSessionSource interface {
 	InsightsDrawerCounts(ctx context.Context, businessID int64, from, to time.Time, locationID *int64) (poscontract.RegisterDrawerCountsResult, error)
+}
+
+type RegisterWasteERPSource interface {
+	InsightsWasteEntries(ctx context.Context, businessID int64, from, to time.Time, posLocations []erpcontract.RegisterPOSLocationInput, filterLocationID *int64, legacyRows []erpcontract.RegisterLegacyWasteInput, defaultCurrency string) ([]erpcontract.RegisterWasteRow, error)
+}
+
+type RegisterWastePOSSource interface {
+	InsightsPOSLocationsMeta(ctx context.Context, businessID int64) ([]poscontract.RegisterPOSLocationMeta, error)
+	InsightsLegacyWasteMovements(ctx context.Context, businessID int64, from, to time.Time, locationID *int64) ([]poscontract.RegisterLegacyWasteRow, error)
 }
 
 type BusinessUserNameSource interface {
