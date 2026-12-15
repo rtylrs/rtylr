@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/application"
+	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
@@ -55,13 +57,18 @@ func resolveBusinessID(ctx context.Context, user *authPkg.AuthUser) (int64, erro
 	return businessID, nil
 }
 
-// actorRefusal is the refusal of a PIN sign-in that stopped an order change,
-// to answer with as it is (401 or 403) so the till asks for the PIN again; nil
-// for any other error.
-func actorRefusal(err error) error {
+// orderRefusal is what stopped an order change before anything was written,
+// as the till should see it: a refused PIN sign-in as it is (401 or 403), so
+// the till asks for the PIN again, and a missing or too long reason or note
+// as 400. Nil for any other error.
+func orderRefusal(err error) error {
 	var refused *application.ActorRefusedError
 	if errors.As(err, &refused) {
 		return refused.Err
+	}
+	var reason *domain.ReasonError
+	if errors.As(err, &reason) {
+		return onekiterrors.New(http.StatusBadRequest, reason.Message)
 	}
 	return nil
 }
