@@ -47,6 +47,9 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
   const [groupBy, setGroupBy] = useState<WasteCostGroupBy>('product');
   const filterKey = `${from}|${to}|${locationId ?? ''}|${groupBy}`;
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  if (pageState.key !== filterKey) {
+    setPageState({ key: filterKey, page: 1 });
+  }
   const page = pageState.key === filterKey ? pageState.page : 1;
 
   const { data, isLoading, isError, refetch } = useRegisterWasteCost(
