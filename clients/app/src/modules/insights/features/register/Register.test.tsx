@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testUtils/i18nTestSetup';
 import type {
@@ -7,6 +7,8 @@ import type {
   CashOutReportParams,
   DrawerDifferencesReportData,
   RegisterLocationOption,
+  WasteCostReportData,
+  WasteCostReportParams,
 } from '../../shared/hooks/queries/useInsightsRegister';
 import Register from './Register';
 
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   useRegisterLocations: vi.fn(),
   useRegisterCashOut: vi.fn(),
   useRegisterDrawerDifferences: vi.fn(),
+  useRegisterWasteCost: vi.fn(),
 }));
 
 vi.mock('@voxire/components', () => ({
@@ -26,6 +29,7 @@ vi.mock('../../shared/hooks/queries/useInsightsRegister', () => ({
   useRegisterLocations: mocks.useRegisterLocations,
   useRegisterCashOut: mocks.useRegisterCashOut,
   useRegisterDrawerDifferences: mocks.useRegisterDrawerDifferences,
+  useRegisterWasteCost: mocks.useRegisterWasteCost,
 }));
 
 const sampleLocations: RegisterLocationOption[] = [
@@ -169,7 +173,59 @@ const sampleDrawerReport: DrawerDifferencesReportData = {
 describe('Register Insights page', () => {
   const refetchCashOut = vi.fn();
   const refetchDrawer = vi.fn();
+  const refetchWaste = vi.fn();
   const refetchLocations = vi.fn();
+
+  const sampleWasteReport: WasteCostReportData = {
+    from: '2026-12-01',
+    to: '2026-12-15',
+    timezone: 'Asia/Beirut',
+    groupBy: 'product',
+    entryCount: 4,
+    totals: [
+      { currency: 'KWD', amount: '1.875', minorUnits: 3 },
+      { currency: 'USD', amount: '19.25', minorUnits: 2 },
+    ],
+    isEstimated: true,
+    costLayerEntryCount: 2,
+    fallbackProductCostEntryCount: 1,
+    missingCostEntryCount: 1,
+    groups: [
+      {
+        key: '101',
+        label: 'Arabica Beans',
+        isUnassigned: false,
+        unit: 'kg',
+        entryCount: 2,
+        quantity: '3.5',
+        totals: [{ currency: 'USD', amount: '19.25', minorUnits: 2 }],
+        missingCostEntryCount: 0,
+        estimatedEntryCount: 2,
+      },
+      {
+        key: '102',
+        label: 'Green Cardamom',
+        isUnassigned: false,
+        unit: 'kg',
+        entryCount: 1,
+        quantity: '1.5',
+        totals: [{ currency: 'KWD', amount: '1.875', minorUnits: 3 }],
+        missingCostEntryCount: 0,
+        estimatedEntryCount: 1,
+      },
+      {
+        key: 'unassigned',
+        label: '',
+        isUnassigned: true,
+        entryCount: 1,
+        quantity: '4',
+        totals: [],
+        missingCostEntryCount: 1,
+        estimatedEntryCount: 0,
+      },
+    ],
+    pagination: { page: 1, limit: 20, total: 3, totalPages: 1, hasNext: false, hasPrev: false },
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -190,6 +246,12 @@ describe('Register Insights page', () => {
       isLoading: false,
       isError: false,
       refetch: refetchDrawer,
+    });
+    mocks.useRegisterWasteCost.mockReturnValue({
+      data: sampleWasteReport,
+      isLoading: false,
+      isError: false,
+      refetch: refetchWaste,
     });
   });
 
@@ -242,7 +304,8 @@ describe('Register Insights page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'By supplier' }));
     expect(screen.getByText('No supplier')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'By location' }));
+    const cashOutTabs = screen.getByRole('tablist', { name: 'Group cash out by' });
+    fireEvent.click(within(cashOutTabs).getByRole('tab', { name: 'By location' }));
     expect(screen.getByText('No location')).toBeInTheDocument();
   });
 
@@ -330,5 +393,73 @@ describe('Register Insights page', () => {
     expect(screen.queryByText('No counted session closes in this range')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetchDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders estimated waste cost with 3-decimal KWD, cost basis notices, unassigned fallback, and grouping toggle', () => {
+    mocks.useRegisterWasteCost.mockImplementation((params: WasteCostReportParams) => ({
+      data:
+        params.groupBy === 'location'
+          ? {
+              ...sampleWasteReport,
+              groupBy: 'location',
+              groups: [
+                {
+                  key: 'unassigned',
+                  label: '',
+                  isUnassigned: true,
+                  entryCount: 1,
+                  totals: [{ currency: 'USD', amount: '19.25', minorUnits: 2 }],
+                  missingCostEntryCount: 0,
+                  estimatedEntryCount: 1,
+                },
+              ],
+            }
+          : sampleWasteReport,
+      isLoading: false,
+      isError: false,
+      refetch: refetchWaste,
+    }));
+
+    render(<Register />);
+
+    expect(screen.getByRole('heading', { name: 'Waste cost' })).toBeInTheDocument();
+    expect(screen.getByText('Estimated')).toBeInTheDocument();
+    expect(
+      screen.getByText('2 entries were estimated from historical inventory cost layers.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 entry used today's product cost price because no cost layer was recorded."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('1 waste entry has no unit cost set and is excluded from currency totals.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('KWD 1.875').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('USD 19.25').length).toBeGreaterThan(0);
+    expect(screen.getByText('Arabica Beans')).toBeInTheDocument();
+    expect(screen.getByText('3.5 kg')).toBeInTheDocument();
+    expect(screen.getByText('No product')).toBeInTheDocument();
+    expect(screen.getByText('No cost set')).toBeInTheDocument();
+
+    const wasteTabs = screen.getByRole('tablist', { name: 'Group waste cost' });
+    fireEvent.click(wasteTabs.querySelectorAll('[role="tab"]')[1]);
+    expect(screen.getByText('No location')).toBeInTheDocument();
+  });
+
+  it('shows waste cost error state distinctly from empty state', () => {
+    mocks.useRegisterWasteCost.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: refetchWaste,
+    });
+
+    render(<Register />);
+
+    expect(screen.getByText('Failed to load the waste cost report.')).toBeInTheDocument();
+    expect(screen.queryByText('No wasted stock in this range')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetchWaste).toHaveBeenCalledTimes(1);
   });
 });
