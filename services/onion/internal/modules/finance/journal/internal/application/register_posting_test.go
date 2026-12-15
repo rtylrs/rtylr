@@ -198,6 +198,12 @@ func TestPostRegisterEntryRefusesAnUnknownPlaceOrABadAmount(t *testing.T) {
 		posting("drop", "drawer", "bank", "5.000"),
 		posting("drop", "drawer", "safe", "-5.000"),
 		posting("drop", "drawer", "safe", "five"),
+		// Malformed amounts are errors, never mistaken for a held third decimal.
+		posting("drop", "drawer", "safe", "1.23.4"),
+		posting("drop", "drawer", "safe", "1.230abc"),
+		posting("drop", "drawer", "safe", "1.23x"),
+		posting("drop", "drawer", "safe", "1.2345"),
+		posting("drop", "drawer", "safe", "0.000"),
 	} {
 		s, repo, _ := newRegisterService()
 		if err := s.PostRegisterEntry(context.Background(), p); err == nil {
