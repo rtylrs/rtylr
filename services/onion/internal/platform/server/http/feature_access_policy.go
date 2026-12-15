@@ -452,6 +452,8 @@ func insightsFeaturePermission(method, path string) (string, bool) {
 		return "insights:reports:create", true
 	case strings.Contains(path, "/insights/financial"):
 		return "insights:financial:view", true
+	case strings.Contains(path, "/insights/register"):
+		return "insights:financial:view", true
 	case strings.Contains(path, "/insights/customers"):
 		return "insights:customers:view", true
 	case strings.Contains(path, "/insights/dashboard"):
