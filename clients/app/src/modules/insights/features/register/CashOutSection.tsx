@@ -89,6 +89,9 @@ const CashOutSection: React.FC<CashOutSectionProps> = ({
   const [groupBy, setGroupBy] = useState<CashOutGroupBy>('type');
   const filterKey = `${from}|${to}|${locationId ?? ''}|${groupBy}`;
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  if (pageState.key !== filterKey) {
+    setPageState({ key: filterKey, page: 1 });
+  }
   const page = pageState.key === filterKey ? pageState.page : 1;
 
   const { data, isLoading, isError, refetch } = useRegisterCashOut(
