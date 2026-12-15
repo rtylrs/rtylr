@@ -10,13 +10,8 @@ vi.mock('@voxire/api', () => ({
     Client.name === 'AuditServiceClient' ? { listAudit } : { listRegisterStaff },
 }));
 
-import {
-  OPERATOR_TOKEN_HEADER,
-  fetchHistoryPage,
-  fetchLocationStaff,
-  localDayRange,
-  toHistoryPage,
-} from './historyApi';
+import { fetchHistoryPage, fetchLocationStaff, localDayRange, toHistoryPage } from './historyApi';
+import { OPERATOR_TOKEN_HEADER } from '../../shared/services/api/operatorToken';
 
 describe('localDayRange', () => {
   it('covers the till’s own calendar day, midnight to midnight', () => {
