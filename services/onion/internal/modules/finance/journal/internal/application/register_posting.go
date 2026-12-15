@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
 	"github.com/voxire/onion/internal/platform/financeaccounts"
-	"github.com/voxire/onion/internal/platform/logger"
-	"github.com/voxire/onion/internal/platform/money"
 )
 
 // ErrRegisterPostingNotWired means the journal was started without the
@@ -43,19 +40,9 @@ func (s *Service) PostRegisterEntry(ctx context.Context, posting domain.Register
 	if posting.BusinessID <= 0 || posting.EntryID <= 0 {
 		return fmt.Errorf("register entry %d of business %d cannot be posted", posting.EntryID, posting.BusinessID)
 	}
-	amount, exact, err := registerAmount(posting.Amount)
+	amount, err := registerAmount(posting.Amount)
 	if err != nil {
 		return fmt.Errorf("register entry %d: %w", posting.EntryID, err)
-	}
-	if !exact {
-		// The journal keeps two decimal places. An amount with a third is
-		// never rounded into it: it waits until the journal can hold it.
-		logger.Ctx(ctx).Warn("register entry not posted: its amount has a third decimal place",
-			logger.Any("business_id", posting.BusinessID),
-			logger.Any("entry_id", posting.EntryID),
-			logger.String("currency", posting.Currency),
-		)
-		return nil
 	}
 	debit, err := s.registerPlaceAccount(ctx, posting, posting.To, true)
 	if err != nil {
@@ -115,32 +102,17 @@ func (s *Service) registerPlaceAccount(ctx context.Context, posting domain.Regis
 	}
 }
 
-// registerAmountPattern is the Register's amount: digits with at most three
-// decimal places, as POS writes it.
-var registerAmountPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,3})?$`)
-
-// registerAmount reads the till's three-place decimal string. exact is false
-// when the third place is not zero, since the journal keeps two. Anything that
-// is not such an amount is an error, never a held entry.
-func registerAmount(value string) (money.Amount, bool, error) {
-	s := strings.TrimSpace(value)
-	if !registerAmountPattern.MatchString(s) {
-		return 0, false, fmt.Errorf("amount %q is not a decimal with at most three places", value)
-	}
-	if dot := strings.IndexByte(s, '.'); dot >= 0 && len(s)-dot-1 == 3 {
-		if s[len(s)-1] != '0' {
-			return 0, false, nil
-		}
-		s = s[:len(s)-1]
-	}
-	amount, err := money.FromString(s)
+// registerAmount reads the till's decimal string, exact to three places.
+// Anything that is not such an amount, or is not positive, is an error.
+func registerAmount(value string) (domain.Thousandths, error) {
+	amount, err := domain.ParseThousandths(value)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	if amount <= 0 {
-		return 0, false, fmt.Errorf("amount %q is not positive", value)
+		return 0, fmt.Errorf("amount %q is not positive", value)
 	}
-	return amount, true, nil
+	return amount, nil
 }
 
 func registerDescription(posting domain.RegisterPosting) string {
