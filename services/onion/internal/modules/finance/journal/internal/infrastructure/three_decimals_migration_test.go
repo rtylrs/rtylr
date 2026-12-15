@@ -138,8 +138,19 @@ func TestAThirdDecimalWaitsUntilTheLinesKeepThreePlaces(t *testing.T) {
 	}
 
 	s.migrate(t, db, 1)
-	if err := repo.requireThreePlaces(ctx); err != nil {
-		t.Fatalf("after the migration: %v", err)
+	t.Cleanup(func() {
+		_, _ = db.Exec("DELETE l FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id = l.entry_id WHERE e.business_id = ?", src.BusinessID)
+		_, _ = db.Exec("DELETE FROM finance_journal_entries WHERE business_id = ?", src.BusinessID)
+	})
+	// The refused fact retries, and now posts.
+	posted, err := repo.PostOperationalEntry(ctx, src, 1, 2)
+	if err != nil || !posted {
+		t.Fatalf("retry after the migration: posted %v, %v", posted, err)
+	}
+	var debit string
+	if err := db.QueryRow(`SELECT l.debit FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id = l.entry_id
+		WHERE e.business_id = ? AND l.account_id = 1`, src.BusinessID).Scan(&debit); err != nil || debit != "1.235" {
+		t.Fatalf("the retried line debits %q (%v), want 1.235", debit, err)
 	}
 	if !repo.threePlaces.Load() {
 		t.Fatal("a widened table should be remembered")
