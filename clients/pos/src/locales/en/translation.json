@@ -395,7 +395,8 @@
       "inventory": "Inventory Management",
       "productQuickEdit": "Product Quick Edit",
       "managerActions": "Manager Actions",
-      "staff": "Staff & Permissions"
+      "staff": "Staff & Permissions",
+      "history": "History"
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
@@ -427,7 +428,8 @@
         "cash": "Cash",
         "close": "Close",
         "offline": "Offline",
-        "settings": "Settings"
+        "settings": "Settings",
+        "history": "History"
       }
     },
     "searchBar": {
@@ -1149,5 +1151,110 @@
     "prepNotSet": "Not set",
     "branchPricePlaceholder": "Branch price (default {{amount}})",
     "prepInvalid": "Prep time must be a whole number from 0 to {{max}} minutes"
+  },
+  "history": {
+    "title": "History",
+    "filters": "Filters",
+    "day": "Day",
+    "register": "Register",
+    "thisRegister": "This register",
+    "allRegisters": "All registers",
+    "kind": "Kind",
+    "allKinds": "Everything",
+    "person": "Person",
+    "everyone": "Everyone",
+    "groups": {
+      "order": "Orders",
+      "register": "Register entries",
+      "cash": "Cash and drawer",
+      "customer": "Customers",
+      "people": "People",
+      "stock": "Stock",
+      "device": "Devices and sync",
+      "print": "Printing"
+    },
+    "scope": {
+      "own": "Your own actions at this location from the last 24 hours",
+      "location": "Everyone at this location",
+      "business": "Every location"
+    },
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "History could not be loaded",
+    "retry": "Try again",
+    "empty": "Nothing happened here on this day",
+    "loadMore": "Show more",
+    "loadMoreFailed": "Could not load more. Try again.",
+    "swapFor": "{{out}} for {{in}}",
+    "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
+    "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
+    "loading": "Loading…",
+    "selectLine": "Tap a line to see what happened",
+    "closeDetail": "Close",
+    "who": "Who",
+    "unknownPerson": "Staff member {{id}}",
+    "registerNumber": "Register {{id}}",
+    "reason": "Reason",
+    "note": "Note",
+    "corrects": "Corrects",
+    "lineNumber": "Line {{id}}",
+    "record": "Record",
+    "removed": "Removed",
+    "fields": {
+      "type": "Type",
+      "amount": "Amount",
+      "base_amount": "In base currency",
+      "payment_method": "Paid by",
+      "exchange_rate": "Exchange rate",
+      "rate_flag": "Rate check",
+      "reference_number": "Reference",
+      "receipt_name": "Receipt name",
+      "description": "Description",
+      "reason": "Reason",
+      "review_status": "Review",
+      "server_exchange_rate": "Server rate",
+      "gap_percent": "Gap from the server rate",
+      "flag": "Rate check",
+      "swap_out": "Gave",
+      "swap_in": "Took",
+      "expected": "Expected",
+      "counted": "Counted",
+      "difference": "Difference"
+    },
+    "reasonInline": "Reason: {{reason}}",
+    "badges": {
+      "rate": "Rate flagged",
+      "receipt": "Receipt photo",
+      "foreign": "In {{currency}}"
+    },
+    "values": {
+      "type": {
+        "drop": "Cash drop",
+        "cash_in": "Paid in",
+        "cash_out": "Paid out",
+        "swap_out": "Currency given in a swap",
+        "swap_in": "Currency taken in a swap"
+      },
+      "payment_method": {
+        "cash": "Cash",
+        "card": "Card",
+        "online": "Online",
+        "split": "Split"
+      },
+      "review_status": {
+        "none": "Not needed",
+        "pending": "Waiting for review"
+      },
+      "rate_flag": {
+        "gap": "Far from the server rate",
+        "no_server_rate": "No server rate to compare"
+      }
+    },
+    "actions": {
+      "register_entry_recorded": "Register entry recorded",
+      "register_entry_receipt_attached": "Receipt photo added",
+      "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_currency_swapped": "Currency swapped",
+      "session_close_counted": "Drawer counted at close"
+    }
   }
 }

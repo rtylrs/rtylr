@@ -47,6 +47,7 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppPOS, "pos:cash:pickup"},
 	{authorization.AppPOS, "pos:cash:approve"},
 	{authorization.AppPOS, "pos:register:use"},
+	{authorization.AppPOS, "pos:history:view"},
 	{authorization.AppPOS, "pos:employees:manage"},
 	{authorization.AppPOS, "pos:terminals:manage"},
 	{authorization.AppPOS, "pos:reports:view"},
@@ -147,9 +148,9 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppRecruit, "recruit:candidates:export"},
 }
 
-func TestFeatureMatrixContainsExactly132UniquePermissions(t *testing.T) {
-	if len(featureMatrixPermissions) != 132 {
-		t.Fatalf("feature matrix permissions = %d, want 132", len(featureMatrixPermissions))
+func TestFeatureMatrixContainsExactly133UniquePermissions(t *testing.T) {
+	if len(featureMatrixPermissions) != 133 {
+		t.Fatalf("feature matrix permissions = %d, want 133", len(featureMatrixPermissions))
 	}
 	seen := make(map[string]struct{}, len(featureMatrixPermissions))
 	for _, entry := range featureMatrixPermissions {

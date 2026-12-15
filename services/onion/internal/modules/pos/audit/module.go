@@ -16,15 +16,23 @@ import (
 
 type Module struct {
 	service *application.Service
+	till    api.TillIdentifier
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
 	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db))}
 }
 
+// WithTill sets how a History read from a till learns who is reading: the
+// Register gate, which checks the PIN employee's token.
+func (m *Module) WithTill(till api.TillIdentifier) *Module {
+	m.till = till
+	return m
+}
+
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := posauditv1.RegisterAuditServiceServer(
-		api.NewAuditAPI(m.service),
+		api.NewAuditAPI(m.service, m.till),
 		posauditv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register POS audit service: %w", err))
