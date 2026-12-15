@@ -112,7 +112,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 	if err != nil {
 		return 0, err
 	}
-	if err := publishRegisterEntry(ctx, tx, q, params, id, input.OccurredAt, input.PostingTimezone); err != nil {
+	if err := publishRegisterEntry(ctx, tx, q, input.BusinessID, id, input.PostingTimezone); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
@@ -171,7 +171,7 @@ func (r *Repository) CreateSwap(ctx context.Context, input domain.CreateSwapInpu
 		if err != nil {
 			return err
 		}
-		if err := publishRegisterEntry(ctx, tx, q, leg.params, id, leg.input.OccurredAt, leg.input.PostingTimezone); err != nil {
+		if err := publishRegisterEntry(ctx, tx, q, leg.input.BusinessID, id, leg.input.PostingTimezone); err != nil {
 			return err
 		}
 	}
@@ -286,6 +286,7 @@ func movementParams(input domain.CreateCashMovementInput, baseCurrency string, d
 		BaseAmount:         baseAmount,
 		BaseCurrency:       baseCurrency,
 		PaymentMethod:      input.PaymentMethod,
+		CategoryID:         nullInt64Ptr(input.CategoryID),
 		FromPlace:          from.Kind,
 		FromPlaceID:        nullInt64Ptr(from.ID),
 		ToPlace:            to.Kind,
@@ -367,6 +368,7 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		BaseCurrency:     row.BaseCurrency,
 		BaseMinorUnits:   minorUnits(row.BaseCurrency),
 		PaymentMethod:    row.PaymentMethod,
+		CategoryID:       int64Ptr(row.CategoryID),
 		From:             domain.Place{Kind: row.FromPlace, ID: int64Ptr(row.FromPlaceID)},
 		To:               domain.Place{Kind: row.ToPlace, ID: int64Ptr(row.ToPlaceID)},
 		ReferenceNumber:  stringPtr(row.ReferenceNumber),
