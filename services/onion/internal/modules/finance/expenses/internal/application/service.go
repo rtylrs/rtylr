@@ -26,6 +26,8 @@ type repository interface {
 	ListPaginated(ctx context.Context, businessID int64, limit, offset int32) ([]domain.Expense, error)
 	GetByID(ctx context.Context, businessID, id int64) (domain.Expense, error)
 	Create(ctx context.Context, input domain.ExpenseInput) (int64, error)
+	CreateRegisterExpense(ctx context.Context, expense domain.RegisterExpense) error
+	FillRegisterExpenseReceipt(ctx context.Context, businessID, entryID int64, receiptURL string) error
 	Update(ctx context.Context, input domain.ExpenseUpdateInput) error
 	UpdateStatus(ctx context.Context, businessID, id int64, status string) error
 	Delete(ctx context.Context, businessID, id int64) error
