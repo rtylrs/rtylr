@@ -68,6 +68,11 @@ function summarizeDateMovements(movements: CashMovement[], date: string): DateMo
         sales += movement.amount;
         saleCount += 1;
         break;
+      case 'change':
+        // Change given back from a sale paid in another currency: the cash
+        // the sales left in the drawer is less by it.
+        sales -= movement.amount;
+        break;
       case 'refund':
         refunds += movement.amount;
         break;

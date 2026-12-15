@@ -11,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/settings"
 	cacheInvalidate "github.com/voxire/onion/internal/platform/cache/invalidate"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/pagination"
@@ -77,6 +78,7 @@ type Service struct {
 	orderObserver               OrderObserver
 	publicOrderPager            PublicOrderPager
 	stockEventHook              StockEventHook
+	quotes                      currency.QuoteReader
 	accountCharger              poscontract.AccountCharger
 	orderCharge                 OrderChargeReader
 	history                     poshistory.Recorder

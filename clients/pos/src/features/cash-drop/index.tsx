@@ -24,7 +24,7 @@ import { errorText } from '../../shared/utils/translatableError';
 import CurrencySwapForm from './CurrencySwapForm';
 
 type ScreenAction = CashDrawerAction | 'swap';
-type MovementType = ScreenAction | 'sale' | 'refund' | 'swap_out' | 'swap_in';
+type MovementType = ScreenAction | 'sale' | 'change' | 'refund' | 'swap_out' | 'swap_in';
 
 const ACTIONS: readonly CashDrawerAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
 
@@ -96,6 +96,8 @@ const CashDropScreen: React.FC = () => {
         return t('cashDrop.types.paidIn');
       case 'sale':
         return t('cashDrop.types.sale');
+      case 'change':
+        return t('cashDrop.types.change');
       case 'refund':
         return t('cashDrop.types.refund');
       case 'swap':

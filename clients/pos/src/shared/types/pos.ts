@@ -167,11 +167,26 @@ export interface DaySummary {
  * entry existed with no tender, which is what the old payload-fingerprint
  * matching heuristic existed to paper over.
  */
+/** One currency of a sale's cash, at the rate the till had when it was taken. */
+export interface OfflineCashLine {
+  currency: string;
+  amount: number;
+  exchangeRate?: string;
+}
+
 export interface OfflineTender {
   paymentMethod: string;
   amountPaid: number;
   /** Local order id the tender was taken against; shown on the queue screen. */
   localOrderId: string;
+  /**
+   * A sale taken in more than one currency keeps its cash lines and the
+   * till's rate for the drawer's currency, so the replay is valued at the
+   * rates of the moment it was taken, not at today's.
+   */
+  cashTendered?: OfflineCashLine[];
+  changeGiven?: OfflineCashLine[];
+  orderExchangeRate?: string;
 }
 
 export interface OfflineQueuedOrder {

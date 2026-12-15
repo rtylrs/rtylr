@@ -26,8 +26,9 @@ type Actor struct {
 // token that is expired, forged or for another place is an error.
 type ActorResolver func(ctx context.Context, businessID, locationID int64) (Actor, error)
 
-// WithHistory makes order changes write History lines, naming who made them.
-func (s *Service) WithHistory(recorder poshistory.Recorder, resolve ActorResolver) *Service {
+// WithOrderHistory makes order changes write History lines, naming who made
+// them. It shares the History recorder WithHistory sets for sale cash.
+func (s *Service) WithOrderHistory(recorder poshistory.Recorder, resolve ActorResolver) *Service {
 	s.history = recorder
 	s.resolveActor = resolve
 	return s

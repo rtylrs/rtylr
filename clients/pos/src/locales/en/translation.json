@@ -248,6 +248,17 @@
       "attestedPaid": "Attested paid",
       "checkedElsewhere": "I checked this payment elsewhere"
     },
+    "saleCash": {
+      "paidIn": "Paid in",
+      "amountIn": "Amount in {{currency}}",
+      "remove": "Remove {{currency}}",
+      "dueIn": "Total in this currency: {{amount}}",
+      "addCurrency": "Add another currency",
+      "changeIn": "Change in",
+      "tooManyDecimals": "This currency does not take that many decimals.",
+      "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
+      "stillDue": "Still due: {{amount}}"
+    },
     "onAccount": {
       "needsCustomer": "Add a customer to put this order on their account.",
       "nothingOwed": "This order owes nothing, so there is nothing to put on account.",
@@ -762,7 +773,8 @@
       "refund": "Refund",
       "swap": "Swap",
       "swapOut": "Swapped out",
-      "swapIn": "Swapped in"
+      "swapIn": "Swapped in",
+      "change": "Change given"
     },
     "recorded": {
       "float": "Opening float set to {{amount}}",

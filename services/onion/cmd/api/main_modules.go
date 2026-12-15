@@ -479,12 +479,15 @@ func initializeModules(ctx context.Context) *apiModules {
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posAuditModule := audit.NewModule(ctx, dbclient.Pool()).WithTill(registerGate)
 	// Voids, refunds, discounts, splits, moves and reopens write History lines.
-	posOrdersModule.WithHistory(posAuditModule.History(), registerGate)
+	posOrdersModule.WithOrderHistory(posAuditModule.History(), registerGate)
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
 		WithHistory(posAuditModule.History())
 	// Register entries take their accepted currencies, decimals and rates
 	// from Organization's currency module.
 	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
+	// A sale can be paid, and given change, in any currency the business
+	// accepts; its flagged rates reach the same History as Register entries.
+	posOrdersModule.WithCurrencyQuotes(currenciesModule).WithHistory(posAuditModule.History())
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
 		WithOperator(registerGate).
 		WithReceiptLinks(fileLinks).

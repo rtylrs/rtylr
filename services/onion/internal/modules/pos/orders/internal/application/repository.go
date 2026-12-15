@@ -51,6 +51,7 @@ type repository interface {
 	UpdateOrderStatus(ctx context.Context, businessID, orderID int64, status domain.OrderStatus) error
 	UpdateOrderItemStatus(ctx context.Context, orderID, itemID int64, status domain.ItemStatus) error
 	ProcessPayment(ctx context.Context, businessID, orderID int64, input domain.PaymentInput) error
+	OrderTill(ctx context.Context, businessID, orderID int64) (domain.OrderTill, error)
 }
 
 type settingsReader interface {

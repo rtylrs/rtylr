@@ -39,6 +39,9 @@ const (
 	// ActionOrderChanged is an unpaid order saved again with other items or
 	// at another table: what was removed, what was added, and where it moved.
 	ActionOrderChanged = "order.changed"
+	// ActionSaleCashRateFlagged marks one currency of a sale's cash whose
+	// exchange rate a manager should look at, as for a Register entry.
+	ActionSaleCashRateFlagged = "sale.cash.rate_flagged"
 )
 
 // Entity types a line can point at.

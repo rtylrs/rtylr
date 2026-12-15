@@ -155,7 +155,7 @@ func int64Ptr(v int64) *int64 { return &v }
 // employee at the order's own location and refuses anywhere else.
 func historyService(repo *historyRepo, history *fakeHistory) (*Service, *[]int64) {
 	var asked []int64
-	svc := NewService(repo, nil).WithHistory(history, func(_ context.Context, businessID, locationID int64) (Actor, error) {
+	svc := NewService(repo, nil).WithOrderHistory(history, func(_ context.Context, businessID, locationID int64) (Actor, error) {
 		asked = append(asked, locationID)
 		if businessID != 7 || locationID != 3 {
 			return Actor{}, errors.New("PIN sign-in is for another location")
