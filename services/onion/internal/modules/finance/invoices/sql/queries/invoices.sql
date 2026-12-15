@@ -307,6 +307,18 @@ ORDER BY id
 LIMIT 1
 FOR UPDATE;
 
+-- name: GetCustomerPaymentByReference :one
+-- The till payment recorded under a reference, locked while its retry is
+-- checked against it.
+SELECT customer_id, amount, currency, method
+FROM finance_customer_payments
+WHERE business_id = ? AND reference = ?
+FOR UPDATE;
+
+-- name: CreateCustomerPayment :exec
+INSERT INTO finance_customer_payments (business_id, customer_id, reference, amount, currency, method)
+VALUES (?, ?, ?, ?, ?, ?);
+
 -- name: ListPaymentsByReference :many
 -- Every invoice payment one till payment made, in the order it made them,
 -- with the customer of the invoice each one paid.
