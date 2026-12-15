@@ -265,8 +265,8 @@ CREATE TABLE IF NOT EXISTS `finance_journal_lines` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `entry_id` bigint NOT NULL,
   `account_id` bigint NOT NULL,
-  `debit` decimal(15,2) DEFAULT '0.00',
-  `credit` decimal(15,2) DEFAULT '0.00',
+  `debit` decimal(18,3) DEFAULT '0.000',
+  `credit` decimal(18,3) DEFAULT '0.000',
   PRIMARY KEY (`id`),
   KEY `idx_finance_journal_lines_entry` (`entry_id`),
   KEY `idx_finance_journal_lines_account` (`account_id`)
