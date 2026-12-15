@@ -26,6 +26,7 @@ func cleanPayments(t *testing.T, db *sql.DB) {
 	for _, businessID := range []int64{payBusinessID, payOtherBusinessID} {
 		for _, q := range []string{
 			`DELETE FROM finance_payments WHERE business_id = ?`,
+			`DELETE FROM finance_customer_payments WHERE business_id = ?`,
 			`DELETE it FROM finance_invoice_items it JOIN finance_invoices i ON i.id = it.invoice_id WHERE i.business_id = ?`,
 			`DELETE FROM finance_invoices WHERE business_id = ?`,
 		} {
@@ -326,8 +327,9 @@ func TestApplyCustomerPayment_ReferenceHeldByAnotherPaymentIsRefused(t *testing.
 	}
 }
 
-// A replay must repeat the payment: the same method, currency and at least
-// what it already applied. Anything else under the reference is refused.
+// A replay must repeat the payment: the same method, currency and amount.
+// Anything else under the reference is refused, a larger amount included,
+// which the invoice rows alone could not tell apart from a true retry.
 func TestApplyCustomerPayment_ReplayMustRepeatThePayment(t *testing.T) {
 	db, module := setupPayments(t)
 	ctx := context.Background()
@@ -339,7 +341,26 @@ func TestApplyCustomerPayment_ReplayMustRepeatThePayment(t *testing.T) {
 		t.Fatalf("another method: got %v", err)
 	}
 	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("5.00", "card", "pos-register-77101")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
-		t.Fatalf("less than already applied: got %v", err)
+		t.Fatalf("a smaller amount: got %v", err)
+	}
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("9.00", "card", "pos-register-77101")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("a larger amount: got %v", err)
+	}
+	// A customer with no invoices records the payment too, so its retry is
+	// held to the same amount.
+	quiet := usd("3.00", "cash", "pos-register-77102")
+	quiet.CustomerID = payQuietCustomerID
+	if got, err := module.ApplyCustomerPayment(ctx, payBusinessID, quiet); err != nil || got.Unapplied != "3.00" {
+		t.Fatalf("no invoices = %+v, %v; want 3.00 unapplied", got, err)
+	}
+	quiet.Amount = "4.00"
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, quiet); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("no invoices, a larger retry: got %v", err)
+	}
+	// Nor may another customer take it over: with no invoice rows behind it,
+	// only the record says whose payment it was.
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("3.00", "cash", "pos-register-77102")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("another customer's retry: got %v", err)
 	}
 	lira := usd("6.00", "card", "pos-register-77101")
 	lira.Currency = "LBP"
