@@ -5,6 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 
 const searchCustomersMock = vi.hoisted(() => vi.fn());
 const createCustomerMock = vi.hoisted(() => vi.fn());
+const flag = vi.hoisted(() => ({ on: false }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({
@@ -39,6 +45,7 @@ describe('CustomerLookupScreen', () => {
   beforeEach(() => {
     searchCustomersMock.mockReset();
     createCustomerMock.mockReset();
+    flag.on = false;
     useCartStore.getState().clearCart();
   });
 
@@ -129,5 +136,30 @@ describe('CustomerLookupScreen', () => {
     expect(screen.getByRole('button', { name: 'ربط' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'عميل جديد' }));
     expect(screen.getByLabelText('الاسم الأول')).toBeTruthy();
+  });
+
+  it('links each customer to their statement only while the Register is on', async () => {
+    searchCustomersMock.mockResolvedValue({
+      customers: [{ id: '14', firstName: 'Nadia', lastName: 'Khoury' }],
+    });
+    const search = async () => {
+      render(
+        <MemoryRouter>
+          <CustomerLookupScreen />
+        </MemoryRouter>
+      );
+      fireEvent.change(screen.getByPlaceholderText('Search by name, phone, or email...'), {
+        target: { value: 'Nadia' },
+      });
+      await screen.findByText('Nadia Khoury');
+    };
+    await search();
+    expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    flag.on = true;
+    await search();
+    expect(screen.getByRole('link', { name: 'Statement for Nadia Khoury' }).getAttribute('href')).toBe(
+      '/customer-statement/14'
+    );
   });
 });
