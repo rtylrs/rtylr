@@ -1,6 +1,6 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Banknote, CreditCard, Ellipsis, Gift } from 'lucide-react';
+import { Banknote, BookUser, CreditCard, Ellipsis, Gift } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PaymentMethod } from '../types/pos';
 
@@ -16,6 +16,7 @@ const ICON: Record<PaymentMethod, LucideIcon> = {
   card: CreditCard,
   gift_card: Gift,
   other: Ellipsis,
+  on_account: BookUser,
 };
 
 const LABEL_KEY: Record<PaymentMethod, string> = {
@@ -23,6 +24,7 @@ const LABEL_KEY: Record<PaymentMethod, string> = {
   card: 'shared.paymentMethod.card',
   gift_card: 'shared.paymentMethod.giftCard',
   other: 'shared.paymentMethod.other',
+  on_account: 'shared.paymentMethod.onAccount',
 };
 
 const PaymentMethodTile: React.FC<PaymentMethodTileProps> = ({

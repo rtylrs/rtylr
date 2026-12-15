@@ -40,6 +40,7 @@ const METHOD_LABEL_KEY: Record<PaymentMethod, string> = {
   card: 'payment.method.card',
   gift_card: 'payment.method.giftCard',
   other: 'payment.method.other',
+  on_account: 'payment.method.onAccount',
 };
 
 const MultiPaymentScreen: React.FC = () => {

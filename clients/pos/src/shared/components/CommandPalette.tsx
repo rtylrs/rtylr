@@ -13,6 +13,8 @@ interface Command {
   action: () => void;
   category?: string;
   feature?: POSFeatureKey;
+  /** Shown only while the POS Register flag is on. */
+  register?: boolean;
 }
 
 const CommandPalette: React.FC = () => {
@@ -99,6 +101,13 @@ const CommandPalette: React.FC = () => {
         action: () => navigate('/day-summary'),
       },
       {
+        id: 'nav-history',
+        label: t('shared.commandPalette.history'),
+        category: navigateCategory,
+        action: () => navigate('/history'),
+        register: true,
+      },
+      {
         id: 'nav-close-session',
         label: t('shared.commandPalette.closeSession'),
         category: navigateCategory,
@@ -160,7 +169,7 @@ const CommandPalette: React.FC = () => {
   );
 
   const availableCommands = commands.filter(
-    (command) => !command.feature || features[command.feature]
+    (command) => (!command.feature || features[command.feature]) && (!command.register || registerEnabled)
   );
   const filtered = query
     ? availableCommands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()))

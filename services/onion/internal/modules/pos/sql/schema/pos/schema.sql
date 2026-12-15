@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS `pos_orders` (
   `discount_amount` decimal(10,2) DEFAULT '0.00',
   `tax_amount` decimal(10,2) DEFAULT '0.00',
   `total` decimal(10,2) DEFAULT '0.00',
-  `payment_method` enum('cash','card','online','split') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'cash',
+  `payment_method` enum('cash','card','online','split','on_account') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'cash',
   `payment_status` enum('unpaid','partial','paid','refunded') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'unpaid',
   `amount_paid` decimal(10,2) DEFAULT '0.00',
   `change_due` decimal(10,2) DEFAULT '0.00',

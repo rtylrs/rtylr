@@ -208,6 +208,9 @@ const (
 	PaymentMethodCard   PaymentMethod = "card"
 	PaymentMethodOnline PaymentMethod = "online"
 	PaymentMethodSplit  PaymentMethod = "split"
+	// PaymentMethodOnAccount closes the sale with nothing paid: the customer
+	// owes it, and Finance holds the debt as an invoice for them.
+	PaymentMethodOnAccount PaymentMethod = "on_account"
 )
 
 type PaymentStatus string

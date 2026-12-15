@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/audit/internal/infrastructure"
@@ -237,15 +238,14 @@ func TestListAuditLogs_UnknownEmployeeReturnsEmpty(t *testing.T) {
 	}
 }
 
-func TestListAuditLogs_StartDateFilterExcludesOldRows(t *testing.T) {
+func TestListAuditLogs_FromExcludesOldRows(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	futureDate := "2099-01-01"
 	logs, err := repo.List(ctx, domain.AuditLogFilter{
 		BusinessID: fixtureBusinessID,
-		StartDate:  &futureDate,
+		From:       time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
 	if err != nil {
 		t.Fatalf("List error: %v", err)
@@ -255,15 +255,14 @@ func TestListAuditLogs_StartDateFilterExcludesOldRows(t *testing.T) {
 	}
 }
 
-func TestListAuditLogs_EndDateFilterExcludesFutureRows(t *testing.T) {
+func TestListAuditLogs_ToExcludesLaterRows(t *testing.T) {
 	db := testutil.OpenDB(t)
 	repo := infrastructure.NewRepository(db)
 	ctx := context.Background()
 
-	pastDate := "2000-01-01"
 	logs, err := repo.List(ctx, domain.AuditLogFilter{
 		BusinessID: fixtureBusinessID,
-		EndDate:    &pastDate,
+		To:         time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
 	if err != nil {
 		t.Fatalf("List error: %v", err)

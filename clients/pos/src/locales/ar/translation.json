@@ -122,7 +122,8 @@
       "cash": "نقدًا",
       "qr": "الدفع عبر QR",
       "giftCard": "بطاقة هدية",
-      "other": "أخرى"
+      "other": "أخرى",
+      "onAccount": "على الحساب"
     },
     "summary": {
       "subtotal": "المجموع الفرعي",
@@ -258,6 +259,14 @@
       "copyLink": "نسخ الرابط",
       "attestedPaid": "تم تأكيد الدفع",
       "checkedElsewhere": "تحققتُ من هذا الدفع في مكان آخر"
+    },
+    "onAccount": {
+      "needsCustomer": "أضف عميلًا لتسجيل هذا الطلب على حسابه.",
+      "nothingOwed": "لا مبلغ مستحقًا على هذا الطلب، فلا شيء يُسجَّل على الحساب.",
+      "owes": "سيُسجَّل ⁨{{amount}}⁩ على حساب ⁨{{name}}⁩. لا يُدفع شيء الآن.",
+      "thisCustomer": "هذا العميل",
+      "noDrawer": "لا حركة نقدية ويبقى الدرج مغلقًا.",
+      "confirm": "سجّل ⁨{{amount}}⁩ على الحساب"
     }
   },
   "pos": {
@@ -419,6 +428,7 @@
       "productQuickEdit": "تعديل سريع للمنتجات",
       "managerActions": "إجراءات المدير",
       "staff": "الموظفون والصلاحيات",
+      "history": "السجل",
       "register": "الصندوق"
     },
     "itemTile": {
@@ -452,6 +462,7 @@
         "close": "الإغلاق",
         "offline": "دون اتصال",
         "settings": "الإعدادات",
+        "history": "السجل",
         "register": "الصندوق"
       }
     },
@@ -485,7 +496,8 @@
       "cash": "نقدًا",
       "card": "بطاقة",
       "giftCard": "بطاقة هدية",
-      "other": "أخرى"
+      "other": "أخرى",
+      "onAccount": "على الحساب"
     },
     "printButton": {
       "label": "طباعة الإيصال"
@@ -1279,6 +1291,111 @@
       "tooLarge": "حجم هذه الصورة أكبر من 10 ميغابايت. اختر صورة أصغر.",
       "notAnImage": "اختر ملف صورة.",
       "queuedWithPhoto": "⁨{{message}}⁩. حُفظت العملية وصورتها دون اتصال، وتُرسلان عند عودة الاتصال."
+    }
+  },
+  "history": {
+    "title": "السجل",
+    "filters": "عوامل التصفية",
+    "day": "اليوم",
+    "register": "نقطة البيع",
+    "thisRegister": "نقطة البيع هذه",
+    "allRegisters": "كل نقاط البيع",
+    "kind": "النوع",
+    "allKinds": "الكل",
+    "person": "الشخص",
+    "everyone": "الجميع",
+    "groups": {
+      "order": "الطلبات",
+      "register": "عمليات الصندوق",
+      "cash": "النقد والدرج",
+      "customer": "العملاء",
+      "people": "الموظفون",
+      "stock": "المخزون",
+      "device": "الأجهزة والمزامنة",
+      "print": "الطباعة"
+    },
+    "scope": {
+      "own": "إجراءاتك أنت في هذا الفرع خلال آخر 24 ساعة",
+      "location": "كل الموظفين في هذا الفرع",
+      "business": "كل الفروع"
+    },
+    "noRegister": "هذا الجهاز غير مُعدّ كنقطة بيع بعد",
+    "loadFailed": "تعذّر تحميل السجل",
+    "retry": "أعد المحاولة",
+    "empty": "لم يحدث شيء هنا في هذا اليوم",
+    "loadMore": "عرض المزيد",
+    "loadMoreFailed": "تعذّر تحميل المزيد. حاول مرة أخرى.",
+    "swapFor": "⁨{{out}}⁩ مقابل ⁨{{in}}⁩",
+    "countedOf": "عُدّ ⁨{{counted}}⁩ من ⁨{{expected}}⁩ ⁨{{currency}}⁩",
+    "expectedOnly": "المتوقع ⁨{{expected}}⁩ ⁨{{currency}}⁩، لم يُعدّ",
+    "loading": "جارٍ التحميل…",
+    "selectLine": "اضغط على سطر لترى ما حدث",
+    "closeDetail": "إغلاق",
+    "who": "مَن",
+    "unknownPerson": "الموظف ⁨{{id}}⁩",
+    "registerNumber": "نقطة البيع ⁨{{id}}⁩",
+    "reason": "السبب",
+    "note": "ملاحظة",
+    "corrects": "يصحّح",
+    "lineNumber": "السطر ⁨{{id}}⁩",
+    "record": "السجل المرتبط",
+    "removed": "أُزيل",
+    "fields": {
+      "type": "النوع",
+      "amount": "المبلغ",
+      "base_amount": "بالعملة الأساسية",
+      "payment_method": "طريقة الدفع",
+      "exchange_rate": "سعر الصرف",
+      "rate_flag": "التحقق من السعر",
+      "reference_number": "المرجع",
+      "receipt_name": "اسم الإيصال",
+      "description": "الوصف",
+      "reason": "السبب",
+      "review_status": "المراجعة",
+      "server_exchange_rate": "سعر الخادم",
+      "gap_percent": "الفرق عن سعر الخادم",
+      "flag": "التحقق من السعر",
+      "swap_out": "المدفوع",
+      "swap_in": "المستلم",
+      "expected": "المتوقع",
+      "counted": "المعدود",
+      "difference": "الفرق"
+    },
+    "reasonInline": "السبب: ⁨{{reason}}⁩",
+    "badges": {
+      "rate": "سعر صرف مُعلَّم",
+      "receipt": "صورة الإيصال",
+      "foreign": "بعملة ⁨{{currency}}⁩"
+    },
+    "values": {
+      "type": {
+        "drop": "سحب نقدي",
+        "cash_in": "إيداع نقدي",
+        "cash_out": "صرف نقدي",
+        "swap_out": "عملة مدفوعة في تبديل",
+        "swap_in": "عملة مستلمة في تبديل"
+      },
+      "payment_method": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "online": "عبر الإنترنت",
+        "split": "دفع مقسّم"
+      },
+      "review_status": {
+        "none": "غير مطلوبة",
+        "pending": "بانتظار المراجعة"
+      },
+      "rate_flag": {
+        "gap": "بعيد عن سعر الخادم",
+        "no_server_rate": "لا يوجد سعر خادم للمقارنة"
+      }
+    },
+    "actions": {
+      "register_entry_recorded": "سُجّلت عملية في الصندوق",
+      "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
+      "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",
+      "register_currency_swapped": "تبديل عملة",
+      "session_close_counted": "عدّ الصندوق عند الإغلاق"
     }
   }
 }

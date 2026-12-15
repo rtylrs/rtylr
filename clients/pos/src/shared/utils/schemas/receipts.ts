@@ -21,7 +21,7 @@ function number(value: unknown): number {
 
 const paymentEntrySchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
-  method: z.enum(['cash', 'card', 'gift_card', 'other']).catch('other'),
+  method: z.enum(['cash', 'card', 'gift_card', 'on_account', 'other']).catch('other'),
   amount: z.coerce.number().catch(0),
   reference: z.string().optional().nullable(),
   tipAmount: z.coerce.number().optional().nullable(),

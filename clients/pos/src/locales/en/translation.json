@@ -122,7 +122,8 @@
       "cash": "Cash",
       "qr": "QR Pay",
       "giftCard": "Gift Card",
-      "other": "Other"
+      "other": "Other",
+      "onAccount": "On account"
     },
     "summary": {
       "subtotal": "Subtotal",
@@ -246,6 +247,14 @@
       "copyLink": "Copy link",
       "attestedPaid": "Attested paid",
       "checkedElsewhere": "I checked this payment elsewhere"
+    },
+    "onAccount": {
+      "needsCustomer": "Add a customer to put this order on their account.",
+      "nothingOwed": "This order owes nothing, so there is nothing to put on account.",
+      "owes": "{{amount}} goes on {{name}}'s account. Nothing is paid now.",
+      "thisCustomer": "this customer",
+      "noDrawer": "No cash moves and the drawer stays closed.",
+      "confirm": "Put {{amount}} on account"
     }
   },
   "pos": {
@@ -387,6 +396,7 @@
       "productQuickEdit": "Product Quick Edit",
       "managerActions": "Manager Actions",
       "staff": "Staff & Permissions",
+      "history": "History",
       "register": "Register"
     },
     "itemTile": {
@@ -420,6 +430,7 @@
         "close": "Close",
         "offline": "Offline",
         "settings": "Settings",
+        "history": "History",
         "register": "Register"
       }
     },
@@ -453,7 +464,8 @@
       "cash": "Cash",
       "card": "Card",
       "giftCard": "Gift Card",
-      "other": "Other"
+      "other": "Other",
+      "onAccount": "On account"
     },
     "printButton": {
       "label": "Print Receipt"
@@ -1211,6 +1223,111 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    }
+  },
+  "history": {
+    "title": "History",
+    "filters": "Filters",
+    "day": "Day",
+    "register": "Register",
+    "thisRegister": "This register",
+    "allRegisters": "All registers",
+    "kind": "Kind",
+    "allKinds": "Everything",
+    "person": "Person",
+    "everyone": "Everyone",
+    "groups": {
+      "order": "Orders",
+      "register": "Register entries",
+      "cash": "Cash and drawer",
+      "customer": "Customers",
+      "people": "People",
+      "stock": "Stock",
+      "device": "Devices and sync",
+      "print": "Printing"
+    },
+    "scope": {
+      "own": "Your own actions at this location from the last 24 hours",
+      "location": "Everyone at this location",
+      "business": "Every location"
+    },
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "History could not be loaded",
+    "retry": "Try again",
+    "empty": "Nothing happened here on this day",
+    "loadMore": "Show more",
+    "loadMoreFailed": "Could not load more. Try again.",
+    "swapFor": "{{out}} for {{in}}",
+    "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
+    "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
+    "loading": "Loading…",
+    "selectLine": "Tap a line to see what happened",
+    "closeDetail": "Close",
+    "who": "Who",
+    "unknownPerson": "Staff member {{id}}",
+    "registerNumber": "Register {{id}}",
+    "reason": "Reason",
+    "note": "Note",
+    "corrects": "Corrects",
+    "lineNumber": "Line {{id}}",
+    "record": "Record",
+    "removed": "Removed",
+    "fields": {
+      "type": "Type",
+      "amount": "Amount",
+      "base_amount": "In base currency",
+      "payment_method": "Paid by",
+      "exchange_rate": "Exchange rate",
+      "rate_flag": "Rate check",
+      "reference_number": "Reference",
+      "receipt_name": "Receipt name",
+      "description": "Description",
+      "reason": "Reason",
+      "review_status": "Review",
+      "server_exchange_rate": "Server rate",
+      "gap_percent": "Gap from the server rate",
+      "flag": "Rate check",
+      "swap_out": "Gave",
+      "swap_in": "Took",
+      "expected": "Expected",
+      "counted": "Counted",
+      "difference": "Difference"
+    },
+    "reasonInline": "Reason: {{reason}}",
+    "badges": {
+      "rate": "Rate flagged",
+      "receipt": "Receipt photo",
+      "foreign": "In {{currency}}"
+    },
+    "values": {
+      "type": {
+        "drop": "Cash drop",
+        "cash_in": "Paid in",
+        "cash_out": "Paid out",
+        "swap_out": "Currency given in a swap",
+        "swap_in": "Currency taken in a swap"
+      },
+      "payment_method": {
+        "cash": "Cash",
+        "card": "Card",
+        "online": "Online",
+        "split": "Split"
+      },
+      "review_status": {
+        "none": "Not needed",
+        "pending": "Waiting for review"
+      },
+      "rate_flag": {
+        "gap": "Far from the server rate",
+        "no_server_rate": "No server rate to compare"
+      }
+    },
+    "actions": {
+      "register_entry_recorded": "Register entry recorded",
+      "register_entry_receipt_attached": "Receipt photo added",
+      "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_currency_swapped": "Currency swapped",
+      "session_close_counted": "Drawer counted at close"
     }
   }
 }

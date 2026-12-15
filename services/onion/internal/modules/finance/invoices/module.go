@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/application"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/email"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	financedashboardv1 "github.com/voxire/voxie/gen/go/finance/dashboard/v1"
@@ -21,9 +23,10 @@ import (
 )
 
 type Module struct {
-	service  *application.Service
-	register *application.RegisterService
-	gate     *posoperator.Gate
+	service   *application.Service
+	register  *application.RegisterService
+	posCharge *application.POSChargeService
+	gate      *posoperator.Gate
 }
 
 type BillableTimeEntry = domain.BillableTimeEntry
@@ -74,8 +77,9 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 	}
 	repo := moduleinfra.NewRepository(db)
 	return &Module{
-		service:  application.NewService(repo, sendInvoiceEmail),
-		register: application.NewRegisterService(repo),
+		service:   application.NewService(repo, sendInvoiceEmail),
+		register:  application.NewRegisterService(repo),
+		posCharge: application.NewPOSChargeService(repo),
 	}
 }
 
@@ -133,6 +137,29 @@ func (m *Module) GetAnonymousRoutes() []string {
 // package imports the other.
 func (m *Module) SetCustomerSnapshotProvider(p application.CustomerSnapshotProvider) {
 	m.service.SetCustomerSnapshotProvider(p)
+	m.posCharge.SetCustomerSnapshotProvider(p)
+}
+
+// ChargePOSOrder records what a customer owes for a POS order put on their
+// account, as an invoice for them. It is idempotent per order.
+func (m *Module) ChargePOSOrder(ctx context.Context, businessID, orderID int64, charge poscontract.ChargedOrder) error {
+	return m.posCharge.ChargePOSOrder(ctx, businessID, orderID, charge)
+}
+
+// DispatchEvent turns a POS order put on a customer's account into its
+// invoice, for any order the POS could not charge at the time of the sale.
+func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
+	if event.Type != poscontract.OrderChargedToAccountType {
+		return nil
+	}
+	if event.SubjectType != "pos_order" || event.BusinessID <= 0 || event.SubjectID <= 0 {
+		return fmt.Errorf("POS account charge %d has an unexpected subject %q %d", event.ID, event.SubjectType, event.SubjectID)
+	}
+	var charge poscontract.ChargedOrder
+	if err := eventbus.DecodePayload(event.Payload, &charge); err != nil {
+		return fmt.Errorf("decode POS account charge %d: %w", event.ID, err)
+	}
+	return m.posCharge.ChargePOSOrder(ctx, event.BusinessID, event.SubjectID, charge)
 }
 
 // SetProjectReferenceReader connects invoice project tags to the flow module
