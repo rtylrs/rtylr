@@ -1227,6 +1227,7 @@
       "paidOut": "Paid out",
       "paidIn": "Cash in",
       "sale": "Sale",
+      "change": "Change given",
       "refund": "Refund",
       "swapOut": "Swapped out",
       "swapIn": "Swapped in"

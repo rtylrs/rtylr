@@ -130,6 +130,16 @@ describe('RegisterScreen', () => {
     expect(shown).not.toContain('$');
   });
 
+  it('names the change given from a sale in the drawer list', () => {
+    useCashDrawerStore.setState({
+      movements: [{ id: 'm1', type: 'change', amount: 3, at: '2026-12-15T08:00:00.000Z' }],
+    });
+    render(<RegisterScreen />);
+
+    const recent = screen.getByRole('region', { name: 'This drawer' });
+    expect(within(recent).getByText('Change given')).toBeTruthy();
+  });
+
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     render(<RegisterScreen />);
