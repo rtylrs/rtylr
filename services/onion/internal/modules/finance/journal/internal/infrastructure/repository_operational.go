@@ -9,6 +9,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/money"
 )
 
@@ -41,12 +42,11 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 			_ = expenses.Close()
 			return nil, err
 		}
-		cents, err := money.FromString(amount)
+		src.Amount, err = expenseAmount(amount)
 		if err != nil {
 			_ = expenses.Close()
 			return nil, fmt.Errorf("expense %d amount %q: %w", src.ID, amount, err)
 		}
-		src.Amount = domain.ThousandthsFromCents(cents)
 		src.Date = date.Format("2006-01-02")
 		src.Description = "Expense: " + description
 		src.PaidInCash = method == "cash"
@@ -93,6 +93,13 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 		out = append(out, src)
 	}
 	return out, payments.Err()
+}
+
+// expenseAmount reads an expense's amount column exactly, whether the column
+// keeps two decimal places or three.
+func expenseAmount(value string) (domain.Thousandths, error) {
+	amount, err := currency.ParseAmount(value)
+	return domain.Thousandths(amount), err
 }
 
 // PostOperationalEntry writes one posted, balanced two-line entry for the
