@@ -342,3 +342,50 @@ WHERE business_id = ?
   AND amount_due > 0
 ORDER BY due_date ASC, id ASC
 LIMIT 500;
+
+-- name: ListCustomerAccountCharges :many
+-- What a customer was charged in a period, for their statement: every invoice
+-- that was sent and not cancelled, whether or not it is paid by now.
+SELECT id, invoice_number, issue_date, COALESCE(currency, 'USD') AS currency,
+       COALESCE(total, 0) AS total, source_type, source_id, created_at
+FROM finance_invoices
+WHERE business_id = sqlc.arg(business_id) AND customer_id = sqlc.arg(customer_id)
+  AND status IN ('sent', 'viewed', 'partial', 'paid', 'overdue')
+  AND issue_date >= sqlc.arg(from_date) AND issue_date <= sqlc.arg(to_date)
+ORDER BY issue_date, id
+LIMIT ?;
+
+-- name: ListCustomerAccountPayments :many
+-- What a customer paid on those invoices in a period. A payment settles its
+-- invoice in the invoice's currency, so that is the currency it is listed in.
+SELECT p.id, p.reference, p.method, p.payment_date, p.amount,
+       COALESCE(i.currency, 'USD') AS currency, i.invoice_number, p.created_at
+FROM finance_payments p
+JOIN finance_invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
+WHERE p.business_id = sqlc.arg(business_id) AND i.customer_id = sqlc.arg(customer_id)
+  AND i.status IN ('sent', 'viewed', 'partial', 'paid', 'overdue')
+  AND p.payment_date >= sqlc.arg(from_date) AND p.payment_date <= sqlc.arg(to_date)
+ORDER BY p.payment_date, p.id
+LIMIT ?;
+
+-- name: SumCustomerAccountCharges :many
+-- What a customer was charged before a statement's first day, per currency,
+-- and what every one of their invoices still has due today.
+SELECT COALESCE(currency, 'USD') AS currency,
+       CAST(COALESCE(SUM(CASE WHEN issue_date < sqlc.arg(before_date) THEN total ELSE 0 END), 0) AS DECIMAL(19,2)) AS charged,
+       CAST(COALESCE(SUM(amount_due), 0) AS DECIMAL(19,2)) AS due
+FROM finance_invoices
+WHERE business_id = sqlc.arg(business_id) AND customer_id = sqlc.arg(customer_id)
+  AND status IN ('sent', 'viewed', 'partial', 'paid', 'overdue')
+GROUP BY COALESCE(currency, 'USD');
+
+-- name: SumCustomerAccountPayments :many
+-- What a customer paid before a statement's first day, per currency.
+SELECT COALESCE(i.currency, 'USD') AS currency,
+       CAST(COALESCE(SUM(p.amount), 0) AS DECIMAL(19,2)) AS paid
+FROM finance_payments p
+JOIN finance_invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
+WHERE p.business_id = sqlc.arg(business_id) AND i.customer_id = sqlc.arg(customer_id)
+  AND i.status IN ('sent', 'viewed', 'partial', 'paid', 'overdue')
+  AND p.payment_date < sqlc.arg(before_date)
+GROUP BY COALESCE(i.currency, 'USD');
