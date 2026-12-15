@@ -190,10 +190,10 @@
         "kitchen_problem": "Problème en cuisine"
       },
       "refund": {
-        "customer_complaint": "Réclamation du client",
+        "customer_complaint": "Réclamation client",
         "wrong_item": "Mauvais article",
         "quality_issue": "Problème de qualité",
-        "service_delay": "Service trop lent",
+        "service_delay": "Retard de service",
         "manager_decision": "Décision du responsable"
       },
       "discount": {
