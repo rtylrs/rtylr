@@ -97,7 +97,29 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 	if err != nil {
 		return 0, err
 	}
-	result, err := r.queries.CreateCashMovement(ctx, params)
+	if !input.PostToFinance {
+		return r.insertMovement(ctx, r.queries, params)
+	}
+	// The entry and the fact Finance posts from are one write: an entry is
+	// never kept without the fact, and a refused entry publishes nothing.
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.queries.WithTx(tx)
+	id, err := r.insertMovement(ctx, q, params)
+	if err != nil {
+		return 0, err
+	}
+	if err := publishRegisterEntry(ctx, tx, q, params, id, input.OccurredAt); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func (r *Repository) insertMovement(ctx context.Context, q *sqlc.Queries, params sqlc.CreateCashMovementParams) (int64, error) {
+	result, err := q.CreateCashMovement(ctx, params)
 	if err != nil {
 		if isDuplicate(err) && params.ClientEntryID.Valid {
 			return 0, domain.ErrDuplicateEntry
@@ -129,12 +151,27 @@ func (r *Repository) CreateSwap(ctx context.Context, input domain.CreateSwapInpu
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := r.queries.WithTx(tx)
-	for _, params := range []sqlc.CreateCashMovementParams{outParams, inParams} {
-		if _, err := q.CreateCashMovement(ctx, params); err != nil {
+	legs := []struct {
+		params sqlc.CreateCashMovementParams
+		input  domain.CreateCashMovementInput
+	}{{outParams, input.Out}, {inParams, input.In}}
+	for _, leg := range legs {
+		result, err := q.CreateCashMovement(ctx, leg.params)
+		if err != nil {
 			if isDuplicate(err) {
 				return domain.ErrDuplicateEntry
 			}
 			logger.Ctx(ctx).Error("Failed to create currency swap leg", logger.Error(err))
+			return err
+		}
+		if !leg.input.PostToFinance {
+			continue
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if err := publishRegisterEntry(ctx, tx, q, leg.params, id, leg.input.OccurredAt); err != nil {
 			return err
 		}
 	}
