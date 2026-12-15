@@ -25,8 +25,15 @@ import (
 // HR; settings endpoints also persist insights preferences such as scheduled
 // reports.
 type Module struct {
-	service *application.Service
-	flow    api.FlowReader
+	service             *application.Service
+	flow                api.FlowReader
+	registerFeatureGate api.RegisterFeatureGate
+}
+
+// SetRegisterFeatureGate gates /insights/register/v1/* behind the business's
+// POS Register rollout flag in addition to insights:financial:view.
+func (m *Module) SetRegisterFeatureGate(gate api.RegisterFeatureGate) {
+	m.registerFeatureGate = gate
 }
 
 // FlowReader is re-exported so a caller can name the dependency this module
@@ -114,7 +121,7 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	})
 	register("register", func() error {
 		return insightsregisterv1.RegisterRegisterServiceServer(
-			api.NewRegisterAPI(m.service),
+			api.NewRegisterAPI(m.service).WithFeatureGate(m.registerFeatureGate),
 			insightsregisterv1.WithMux(mux),
 		)
 	})
