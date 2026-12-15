@@ -4,8 +4,10 @@ import {
   clearTestBusinessToken,
   setTestBusinessToken,
 } from "../../../test/tokenHelper";
+import { UploadError } from "@voxire/api";
 import {
   forgetReceiptPhoto,
+  forgetUnrecordedReceiptPhotos,
   keepReceiptPhoto,
   receiptEntryRecorded,
   syncPendingReceiptPhotos,
@@ -181,6 +183,94 @@ describe("receipt photo queue", () => {
 
     expect(d.upload).toHaveBeenCalledTimes(2);
     expect(await db.registerReceipts.count()).toBe(0);
+  });
+
+  it("lets a photo through when another location's photo is refused for the person at the till", async () => {
+    const d = deps({
+      attach: vi.fn<ReceiptPhotoDeps["attach"]>(async (_entryId, branchId) => {
+        if (branchId === 9) throw httpError(403);
+      }),
+    });
+    await keepReceiptPhoto({ clientEntryId: "entry-0010", businessId: "101", branchId: 9, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: "entry-0011", businessId: "101", branchId: 4, photo: photo() });
+    await db.registerReceipts.update("entry-0010", { entryId: "570" });
+    await db.registerReceipts.update("entry-0011", { entryId: "571" });
+
+    await syncPendingReceiptPhotos(d);
+
+    expect(await db.registerReceipts.get("entry-0011")).toBeUndefined();
+    // The refused one waits for a sign-in that can attach there.
+    const waiting = await db.registerReceipts.get("entry-0010");
+    expect(waiting?.lastError).toBeUndefined();
+  });
+
+  it("keeps the reason when the file store refuses an upload for good", async () => {
+    const d = deps({
+      upload: vi.fn<ReceiptPhotoDeps["upload"]>(async () => {
+        throw new UploadError("File too large", 413);
+      }),
+    });
+    await keepReceiptPhoto({ clientEntryId: "entry-0012", businessId: "101", branchId: 4, photo: photo() });
+    await receiptEntryRecorded("entry-0012", "572", d);
+
+    expect((await db.registerReceipts.get("entry-0012"))?.lastError).toBe("File too large");
+    await syncPendingReceiptPhotos(d);
+    expect(d.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a sign-in when the file store needs one, and tries no other photo meanwhile", async () => {
+    const d = deps({
+      upload: vi.fn<ReceiptPhotoDeps["upload"]>(async () => {
+        throw new UploadError("You need to sign in before uploading files.", 401);
+      }),
+    });
+    await keepReceiptPhoto({ clientEntryId: "entry-0013", businessId: "101", branchId: 4, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: "entry-0014", businessId: "101", branchId: 4, photo: photo() });
+    await db.registerReceipts.update("entry-0013", { entryId: "573" });
+    await db.registerReceipts.update("entry-0014", { entryId: "574" });
+
+    await syncPendingReceiptPhotos(d);
+
+    expect(d.upload).toHaveBeenCalledTimes(1);
+    expect((await db.registerReceipts.get("entry-0013"))?.lastError).toBeUndefined();
+    expect(await db.registerReceipts.count()).toBe(2);
+  });
+
+  it("sends a photo recorded while another photo is still uploading", async () => {
+    let release = (): void => undefined;
+    const firstUpload = new Promise<string>((resolve) => {
+      release = () => resolve("https://api.test/files/first");
+    });
+    const d = deps({
+      upload: vi
+        .fn<ReceiptPhotoDeps["upload"]>()
+        .mockReturnValueOnce(firstUpload)
+        .mockResolvedValue("https://api.test/files/second"),
+    });
+    await keepReceiptPhoto({ clientEntryId: "entry-0015", businessId: "101", branchId: 4, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: "entry-0016", businessId: "101", branchId: 4, photo: photo() });
+
+    const first = receiptEntryRecorded("entry-0015", "575", d);
+    await vi.waitFor(() => expect(d.upload).toHaveBeenCalledTimes(1));
+    const second = receiptEntryRecorded("entry-0016", "576", d);
+    release();
+    await Promise.all([first, second]);
+
+    expect(d.attach).toHaveBeenCalledWith("576", 4, "https://api.test/files/second", "101", "signed.employee.token");
+    expect(await db.registerReceipts.count()).toBe(0);
+  });
+
+  it("drops the photos of discarded entries the server never recorded, and only those", async () => {
+    await keepReceiptPhoto({ clientEntryId: "entry-0017", businessId: "101", branchId: 4, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: "entry-0018", businessId: "101", branchId: 4, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: "entry-0019", businessId: "101", branchId: 4, photo: photo() });
+    await db.registerReceipts.update("entry-0018", { entryId: "578" });
+
+    await forgetUnrecordedReceiptPhotos(["entry-0017", "entry-0018", "entry-missing"]);
+
+    expect(await db.registerReceipts.get("entry-0017")).toBeUndefined();
+    expect(await db.registerReceipts.get("entry-0018")).toBeDefined();
+    expect(await db.registerReceipts.get("entry-0019")).toBeDefined();
   });
 
   it("forgets the photo of an entry that was refused", async () => {
