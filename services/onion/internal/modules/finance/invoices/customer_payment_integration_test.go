@@ -325,3 +325,32 @@ func TestApplyCustomerPayment_ReferenceHeldByAnotherPaymentIsRefused(t *testing.
 		t.Errorf("neighbour's invoice = %+v, want paid by their own payment", s)
 	}
 }
+
+// A replay must repeat the payment: the same method, currency and at least
+// what it already applied. Anything else under the reference is refused.
+func TestApplyCustomerPayment_ReplayMustRepeatThePayment(t *testing.T) {
+	db, module := setupPayments(t)
+	ctx := context.Background()
+	invoice := tab(t, db, module, payBusinessID, payCustomerID, 7700401, "2026-12-01", "USD", "10.00")
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("6.00", "card", "pos-register-77101")); err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("6.00", "omt", "pos-register-77101")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("another method: got %v", err)
+	}
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("5.00", "card", "pos-register-77101")); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("less than already applied: got %v", err)
+	}
+	lira := usd("6.00", "card", "pos-register-77101")
+	lira.Currency = "LBP"
+	if _, err := module.ApplyCustomerPayment(ctx, payBusinessID, lira); !errors.Is(err, poscontract.ErrCustomerPaymentReferenceTaken) {
+		t.Fatalf("another currency: got %v", err)
+	}
+	again, err := module.ApplyCustomerPayment(ctx, payBusinessID, usd("6.00", "card", "pos-register-77101"))
+	if err != nil || again.Applied != "6.00" || again.Unapplied != "0.00" {
+		t.Fatalf("a true replay = %+v, %v; want 6.00 applied", again, err)
+	}
+	if s := readState(t, db, invoice); s.paid != "6.00" || s.due != "4.00" {
+		t.Errorf("invoice = %+v, want only the first payment on it", s)
+	}
+}
