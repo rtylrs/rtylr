@@ -225,6 +225,9 @@ func (h *ResumeOrderHandler) Serve(ctx context.Context, req *ResumeOrderRequest)
 }
 
 func mapOrderCompatError(err error) error {
+	if refused := actorRefusal(err); refused != nil {
+		return refused
+	}
 	switch {
 	case errors.Is(err, domain.ErrSessionNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Session not found")

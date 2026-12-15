@@ -366,6 +366,9 @@ type RefundInput struct {
 	OrderID int64
 	Amount  float64
 	Reason  string
+	// Approval says how a refund past the till's own limit was allowed:
+	// "approved" or "override". Empty for an ordinary refund.
+	Approval string
 }
 
 // ─── Discount ───────────────────────────────────────────────────────────────

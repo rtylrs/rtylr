@@ -79,9 +79,10 @@ type Service struct {
 	publicOrderPager            PublicOrderPager
 	stockEventHook              StockEventHook
 	quotes                      currency.QuoteReader
-	history                     poshistory.Recorder
 	accountCharger              poscontract.AccountCharger
 	orderCharge                 OrderChargeReader
+	history                     poshistory.Recorder
+	resolveActor                ActorResolver
 }
 
 // OrderChargeReader reads what a customer owes for an order put on account.

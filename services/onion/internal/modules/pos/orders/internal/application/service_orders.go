@@ -10,6 +10,7 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
@@ -84,10 +85,17 @@ func (s *Service) CreateOrder(ctx context.Context, businessID, ownerID, staffID 
 // and returns it to the pending workflow. Paid, refunded, voided, and
 // kitchen-started orders are rejected by the repository before any write.
 func (s *Service) ResumeOrder(ctx context.Context, ownerID, staffID, orderID int64, input domain.OrderInput) error {
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.ResumeOrder(ctx, ownerID, staffID, orderID, input); err != nil {
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	if line, changed := s.orderChangedLine(ctx, change); changed {
+		change.record(ctx, line)
+	}
 	wsbus.Publish(wsbus.Event{
 		Topic:    businessTopic(ownerID),
 		Type:     "pos:order:resumed",
@@ -250,7 +258,8 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 	// Confirm the order is this owner's before refunding — GetOrderSessionID and
 	// UpdateSessionRefundTotals below act on the order/session by id with no
 	// owner scope, so without this a refund could bump another tenant's session.
-	if _, err := s.repo.GetOrder(ctx, ownerID, input.OrderID); err != nil {
+	change, err := s.beginOrderChange(ctx, ownerID, input.OrderID)
+	if err != nil {
 		return 0, err
 	}
 
@@ -263,6 +272,18 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 	if err != nil {
 		return 0, err
 	}
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderRefunded,
+		key:    eventKey(poshistory.ActionOrderRefunded, input.OrderID, refundID),
+		reason: input.Reason,
+		before: stateOf(change.order),
+		after: refundState{
+			orderState: stateAfter(ctx, change),
+			RefundID:   refundID,
+			Amount:     input.Amount,
+			Approval:   input.Approval,
+		},
+	})
 
 	invalidateOrderScope(ctx, ownerID)
 

@@ -122,6 +122,9 @@ func (a *RefundAPI) ProcessRefund(ctx context.Context, req *posordersrefundsv1.P
 		Reason:  req.GetReason(),
 	})
 	if err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		switch {
 		case errors.Is(err, domain.ErrOrderNotFound):
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
@@ -221,6 +224,9 @@ func (a *SplitAPI) SplitOrder(ctx context.Context, req *posorderssplitv1.SplitOr
 
 	orderIDs, err := a.Service.SplitOrder(ctx, businessID, orderID, splitGroups)
 	if err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
 		}
@@ -265,6 +271,9 @@ func (a *DiscountAPI) DiscountOrder(ctx context.Context, req *posordersdiscounts
 		DiscountValue: req.GetDiscountValue(),
 		Reason:        req.GetReason(),
 	}); err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
 		}
@@ -402,6 +411,9 @@ func (a *ItemAPI) VoidOrderItem(ctx context.Context, req *posordersitemsv1.VoidO
 	}
 
 	if err := a.Service.VoidOrderItem(ctx, businessID, orderID, itemID); err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order item not found")
 		}

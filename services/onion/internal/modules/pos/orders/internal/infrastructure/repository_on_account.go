@@ -97,3 +97,22 @@ func (r *Repository) publishOrderCharged(ctx context.Context, tx *sql.Tx, busine
 		SubjectType: "pos_order", SubjectID: orderID, Payload: charge,
 	})
 }
+
+// OrderCurrency is what an order's amounts are in: its location's currency,
+// else the business base, by the same rule as a charge to an account.
+func (r *Repository) OrderCurrency(ctx context.Context, businessID, orderID int64) (string, error) {
+	row, err := r.queries.GetOrderCharge(ctx, sqlc.GetOrderChargeParams{BusinessID: businessID, ID: orderID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", domain.ErrOrderNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if currency := strings.ToUpper(strings.TrimSpace(row.LocationCurrency)); currency != "" {
+		return currency, nil
+	}
+	if r.baseCurrency == nil {
+		return "", errors.New("pos orders: base currency reader is not configured")
+	}
+	return r.baseCurrency(ctx, businessID)
+}

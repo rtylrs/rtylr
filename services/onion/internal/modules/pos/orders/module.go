@@ -14,9 +14,11 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/poshistory"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	posdashboardv1 "github.com/voxire/voxie/gen/go/pos/dashboard/v1"
 	posordersdiscountsv1 "github.com/voxire/voxie/gen/go/pos/orders/discounts/v1"
@@ -40,6 +42,20 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 		service:    application.NewService(repository, settings),
 		repository: repository,
 	}
+}
+
+// WithOrderHistory makes order changes (voids, refunds, discounts, splits, moves
+// and reopens) write History lines naming the PIN employee who made them, or
+// the device account when the request carries no PIN token.
+func (m *Module) WithOrderHistory(recorder poshistory.Recorder, gate *posoperator.Gate) *Module {
+	m.service.WithOrderHistory(recorder, func(ctx context.Context, businessID, locationID int64) (application.Actor, error) {
+		actor, _, err := gate.Identify(ctx, authPkg.DeviceCtx(ctx).User, businessID, locationID, posoperator.TokenFrom(ctx), time.Time{})
+		if err != nil {
+			return application.Actor{}, err
+		}
+		return application.Actor{EmployeeID: actor.EmployeeID, RecorderID: actor.RecorderID, PosUserID: actor.PosUserID}, nil
+	})
+	return m
 }
 
 func (m *Module) WithSalesProductReader(read func(context.Context, int64, int64) (string, string, string, string, error)) *Module {
