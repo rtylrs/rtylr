@@ -122,3 +122,20 @@ func TestReplayRefusesWithoutItsReader(t *testing.T) {
 		t.Fatalf("got %v, want ErrRegisterFactsNotWired", err)
 	}
 }
+
+// Money from a customer never has a journal entry of its own, so it is not
+// held: the replay reports only what it posted.
+func TestReplayLeavesMoneyFromACustomerAlone(t *testing.T) {
+	s, repo, _ := newRegisterService()
+	s.SetRegisterFactReader(&fakeFacts{facts: dispatchedFacts(3, 7, replayStart)})
+	types := map[uint64]string{1: "customer_payment", 2: "customer_deposit", 3: "drop"}
+
+	result, err := s.ReplayHeldRegisterFacts(context.Background(), replayStart, func(f domain.DispatchedRegisterFact) (domain.RegisterPosting, error) {
+		p, err := decodeAs("5.000")(f)
+		p.Type = types[f.EventID]
+		return p, err
+	})
+	if err != nil || result.Posted != 1 || len(repo.posted) != 1 || repo.posted[0].src.ID != 102 {
+		t.Fatalf("result %+v err %v posted %+v, want the drop alone", result, err, repo.posted)
+	}
+}
