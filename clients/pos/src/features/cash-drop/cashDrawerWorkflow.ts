@@ -256,7 +256,7 @@ export async function processCashDrawerAction({
     operator_token: context.operatorToken ?? null,
     ...(source ? { source } : {}),
     ...trimmedReceipt(receipt),
-    ...(categoryId && action === "expense" ? { category_id: categoryId } : {}),
+    ...(categoryId ? { category_id: categoryId } : {}),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,
