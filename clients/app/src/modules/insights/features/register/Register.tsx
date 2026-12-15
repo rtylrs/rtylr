@@ -6,6 +6,7 @@ import { resolveDateRange } from '../../shared/utils/dateRange';
 import { useRegisterLocations } from '../../shared/hooks/queries/useInsightsRegister';
 import CashOutSection from './CashOutSection';
 import DrawerDifferencesSection from './DrawerDifferencesSection';
+import WasteCostSection from './WasteCostSection';
 
 function localISODate(d: Date): string {
   const y = d.getFullYear();
@@ -216,6 +217,13 @@ const Register: React.FC = (): React.JSX.Element => {
       />
 
       <DrawerDifferencesSection
+        from={from}
+        to={to}
+        locationId={locationId || undefined}
+        dateRangeValid={dateRangeValid}
+      />
+
+      <WasteCostSection
         from={from}
         to={to}
         locationId={locationId || undefined}
