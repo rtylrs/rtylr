@@ -41,10 +41,12 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 			_ = expenses.Close()
 			return nil, err
 		}
-		if src.Amount, err = money.FromString(amount); err != nil {
+		cents, err := money.FromString(amount)
+		if err != nil {
 			_ = expenses.Close()
 			return nil, fmt.Errorf("expense %d amount %q: %w", src.ID, amount, err)
 		}
+		src.Amount = domain.ThousandthsFromCents(cents)
 		src.Date = date.Format("2006-01-02")
 		src.Description = "Expense: " + description
 		src.PaidInCash = method == "cash"
@@ -80,9 +82,11 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 		if err := payments.Scan(&src.ID, &src.OwnerID, &date, &invoiceNumber, &client, &amount, &src.Currency, &method); err != nil {
 			return nil, err
 		}
-		if src.Amount, err = money.FromString(amount); err != nil {
+		cents, err := money.FromString(amount)
+		if err != nil {
 			return nil, fmt.Errorf("payment %d amount %q: %w", src.ID, amount, err)
 		}
+		src.Amount = domain.ThousandthsFromCents(cents)
 		src.Date = date.Format("2006-01-02")
 		src.Description = fmt.Sprintf("Payment for %s · %s", invoiceNumber, client)
 		src.PaidInCash = method == "cash"
@@ -98,6 +102,11 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 func (r *Repository) PostOperationalEntry(ctx context.Context, src domain.OperationalSource, debitAccountID, creditAccountID int64) (bool, error) {
 	if src.Amount <= 0 {
 		return false, nil
+	}
+	if src.Amount.HasThirdPlace() {
+		if err := r.requireThreePlaces(ctx); err != nil {
+			return false, err
+		}
 	}
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
@@ -123,7 +132,7 @@ func (r *Repository) PostOperationalEntry(ctx context.Context, src domain.Operat
 	}
 	for _, line := range []struct {
 		accountID     int64
-		debit, credit money.Amount
+		debit, credit domain.Thousandths
 	}{
 		{accountID: debitAccountID, debit: src.Amount},
 		{accountID: creditAccountID, credit: src.Amount},
