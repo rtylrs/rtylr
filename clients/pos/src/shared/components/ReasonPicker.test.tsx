@@ -102,10 +102,23 @@ describe("reason picker", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows nothing to pick while the list loads", () => {
+  it("offers Other while the list loads and keeps the pick once it arrives", () => {
     answer.current = { list: undefined, loading: true, failed: false };
-    render(<Harness />);
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    const { rerender } = render(<Harness />);
     expect(screen.getByRole("status").textContent).toBe("Loading reasons");
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+
+    answer.current = {
+      list: { reasons: [{ code: "customer_left" }] },
+      loading: false,
+      failed: false,
+    };
+    rerender(<Harness />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "Other" }).checked,
+    ).toBe(true);
   });
 });
