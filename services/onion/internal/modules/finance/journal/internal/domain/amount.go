@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,8 +38,7 @@ func ParseThousandths(value string) (Thousandths, error) {
 	if err != nil {
 		return 0, fmt.Errorf("amount %q: %w", value, err)
 	}
-	const maxUnits = (1<<63 - 1) / 1000
-	if units > maxUnits {
+	if units > math.MaxInt64/1000 || units*1000 > math.MaxInt64-parts {
 		return 0, fmt.Errorf("amount %q is too large", value)
 	}
 	return Thousandths(units*1000 + parts), nil
