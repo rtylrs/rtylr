@@ -291,5 +291,85 @@
     "revenueByApp": "مخطط الإيرادات حسب التطبيق",
     "revenueSparkline": "مخطط مصغر للإيرادات",
     "topCustomers": "مخطط أفضل العملاء"
+  },
+  "register": {
+    "title": "الصندوق",
+    "subtitle": "متابعة المبالغ المتداولة في صندوق نقاط البيع عبر جميع الفروع.",
+    "metaTitle": "الصندوق · rtylr",
+    "filters": {
+      "from": "من تاريخ",
+      "to": "إلى تاريخ",
+      "location": "الفرع",
+      "allLocations": "جميع الفروع",
+      "timezone": "المنطقة الزمنية: {{timezone}}",
+      "invalidRange": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساوياً له.",
+      "presets": {
+        "last7Days": "آخر 7 أيام",
+        "last30Days": "آخر 30 يوماً",
+        "thisMonth": "هذا الشهر"
+      }
+    },
+    "cashOut": {
+      "title": "المبالغ الخارجة",
+      "subtitle": "المبالغ التي خرجت من النشاط عبر الصندوق، باستثناء التحويل إلى الخزنة وتبديل العملات ومدفوعات العملاء.",
+      "groupByLabel": "تجميع المبالغ الخارجة",
+      "groupBy": {
+        "type": "حسب النوع",
+        "category": "حسب الفئة",
+        "supplier": "حسب المورّد",
+        "location": "حسب الفرع"
+      },
+      "totalsByCurrency": "الإجمالي لكل عملة",
+      "baseTotalTitle": "الإجمالي بالعملة الأساسية (المسجّلة)",
+      "baseShort": "بالعملة الأساسية:",
+      "noBaseAmounts": "لا توجد مبالغ مسجّلة بالعملة الأساسية خلال هذه الفترة.",
+      "entriesCount_zero": "لا توجد حركات",
+      "entriesCount_one": "حركة واحدة",
+      "entriesCount_two": "حركتان",
+      "entriesCount_few": "{{formatted}} حركات",
+      "entriesCount_many": "{{formatted}} حركة",
+      "entriesCount_other": "{{formatted}} حركة",
+      "missingBaseAmountNote_zero": "لا توجد حركات بلا مبلغ بالعملة الأساسية.",
+      "missingBaseAmountNote_one": "توجد حركة واحدة بلا مبلغ مسجّل بالعملة الأساسية، ولم تُحتسب في هذا الإجمالي.",
+      "missingBaseAmountNote_two": "توجد حركتان بلا مبلغ مسجّل بالعملة الأساسية، ولم تُحتسبا في هذا الإجمالي.",
+      "missingBaseAmountNote_few": "توجد {{formatted}} حركات بلا مبلغ مسجّل بالعملة الأساسية، ولم تُحتسب في هذا الإجمالي.",
+      "missingBaseAmountNote_many": "توجد {{formatted}} حركة بلا مبلغ مسجّل بالعملة الأساسية، ولم تُحتسب في هذا الإجمالي.",
+      "missingBaseAmountNote_other": "توجد {{formatted}} حركة بلا مبلغ مسجّل بالعملة الأساسية، ولم تُحتسب في هذا الإجمالي.",
+      "groupMissingBase_zero": "بلا حركات ناقصة",
+      "groupMissingBase_one": "حركة واحدة بلا عملة أساسية",
+      "groupMissingBase_two": "حركتان بلا عملة أساسية",
+      "groupMissingBase_few": "{{formatted}} حركات بلا عملة أساسية",
+      "groupMissingBase_many": "{{formatted}} حركة بلا عملة أساسية",
+      "groupMissingBase_other": "{{formatted}} حركة بلا عملة أساسية",
+      "types": {
+        "cash_out": "صرف نقدي",
+        "expense": "مصروف",
+        "supplier_payment": "دفعة لمورّد",
+        "bill_payment": "سداد فاتورة",
+        "staff_tip": "إكرامية موظف",
+        "staff_advance": "سلفة موظف",
+        "owner_draw": "سحب للمالك"
+      },
+      "unassigned": {
+        "type": "نوع غير مصنّف",
+        "category": "بلا فئة",
+        "supplier": "بلا مورّد",
+        "location": "بلا فرع"
+      },
+      "empty": {
+        "title": "لا توجد مبالغ خارجة في هذه الفترة",
+        "description": "ستظهر المبالغ الخارجة المسجّلة في صندوق نقطة البيع هنا عند تطابقها مع الفترة والفرع المحددين."
+      }
+    },
+    "pagination": {
+      "label": "صفحات التقرير",
+      "summary": "صفحة {{page}} من {{totalPages}} ({{total}} مجموعات)",
+      "previous": "السابق",
+      "next": "التالي"
+    },
+    "errors": {
+      "cashOut": "تعذّر تحميل تقرير المبالغ الخارجة من الصندوق.",
+      "locationsRetry": "تعذّر تحميل الفروع. أعد المحاولة"
+    }
   }
 }
