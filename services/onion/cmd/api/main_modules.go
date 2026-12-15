@@ -493,9 +493,11 @@ func initializeModules(ctx context.Context) *apiModules {
 		// Register entries post to the Finance journal only while the
 		// business has the POS Register: Finance and the Register go live
 		// together, and a Cash-only business keeps entering its own expenses.
-		WithFinancePosting(func(ctx context.Context, businessID int64) bool {
-			return featureSupportModule.IsEnabledFor(ctx, posRegisterFlag, businessID, 0, false)
-		})
+		// A flag lookup that fails refuses the entry for the till to retry,
+		// rather than recording it without its posting.
+		WithFinancePosting(func(ctx context.Context, businessID int64) (bool, error) {
+			return featureSupportModule.EnabledFor(ctx, posRegisterFlag, businessID, 0)
+		}, businessModule.ReportingTimezone)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
