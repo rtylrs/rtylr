@@ -44,6 +44,10 @@ const (
 	ActionSaleCashRateFlagged = "sale.cash.rate_flagged"
 )
 
+// ReasonOther is the reason a cashier picks when none on the owner's list
+// fits. A line with it always carries the cashier's note.
+const ReasonOther = "other"
+
 // Entity types a line can point at.
 const (
 	EntityRegisterEntry = "register_entry"
