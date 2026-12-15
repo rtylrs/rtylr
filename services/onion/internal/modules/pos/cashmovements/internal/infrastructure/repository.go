@@ -112,7 +112,7 @@ func (r *Repository) Create(ctx context.Context, input domain.CreateCashMovement
 	if err != nil {
 		return 0, err
 	}
-	if err := publishRegisterEntry(ctx, tx, q, params, id, input.OccurredAt); err != nil {
+	if err := publishRegisterEntry(ctx, tx, q, params, id, input.OccurredAt, input.PostingTimezone); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
@@ -171,7 +171,7 @@ func (r *Repository) CreateSwap(ctx context.Context, input domain.CreateSwapInpu
 		if err != nil {
 			return err
 		}
-		if err := publishRegisterEntry(ctx, tx, q, leg.params, id, leg.input.OccurredAt); err != nil {
+		if err := publishRegisterEntry(ctx, tx, q, leg.params, id, leg.input.OccurredAt, leg.input.PostingTimezone); err != nil {
 			return err
 		}
 	}
