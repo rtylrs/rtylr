@@ -40,9 +40,11 @@ func (s *Service) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
 	s.expenses = expenses
 }
 
-// checkExpense refuses an expense that would not reach Finance, and one filed
-// under a category that is not the business's.
-func (s *Service) checkExpense(ctx context.Context, input domain.CreateCashMovementInput) error {
+// checkExpense refuses an expense that would not reach Finance. A category the
+// business does not have is left out rather than refused: the till only offers
+// the business's own, so it was deleted while the entry waited offline, and
+// the cash has already left the drawer. A manager files it at review.
+func (s *Service) checkExpense(ctx context.Context, input *domain.CreateCashMovementInput) error {
 	if input.Type != domain.TypeExpense {
 		return nil
 	}
@@ -57,7 +59,9 @@ func (s *Service) checkExpense(ctx context.Context, input domain.CreateCashMovem
 		return fmt.Errorf("check expense category %d: %w", *input.CategoryID, err)
 	}
 	if !exists {
-		return domain.ErrCategoryNotFound
+		logger.Ctx(ctx).Warn("register expense category not found, left out",
+			logger.Any("business_id", input.BusinessID), logger.Any("category_id", *input.CategoryID))
+		input.CategoryID = nil
 	}
 	return nil
 }
@@ -213,7 +217,7 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 		return domain.CashMovement{}, false, err
 	}
 	input.PostToFinance, input.PostingTimezone = posts, timezone
-	if err := s.checkExpense(ctx, input); err != nil {
+	if err := s.checkExpense(ctx, &input); err != nil {
 		return domain.CashMovement{}, false, err
 	}
 	id, err := s.repo.Create(ctx, input, quote.Base.Code, decision)
