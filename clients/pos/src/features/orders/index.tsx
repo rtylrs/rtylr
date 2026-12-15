@@ -5,7 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useDebounce } from '@voxire/utils';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import ConfirmModal from '../../shared/components/ConfirmModal';
+import ReasonPicker from '../../shared/components/ReasonPicker';
+import {
+  NO_CHOICE,
+  choicePayload,
+  choiceReady,
+  type ReasonChoice,
+} from '../../shared/services/reasons/reasonChoice';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import SearchBar from '../../shared/components/SearchBar';
 import EmptyState from '../../shared/components/EmptyState';
@@ -116,6 +125,10 @@ const OrdersScreen: React.FC = () => {
   const [reopening, setReopening] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
+  // With the Register on, a void asks for a reason from the owner's list.
+  const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  const [voidTarget, setVoidTarget] = useState<Order | null>(null);
+  const [voidChoice, setVoidChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [noSession, setNoSession] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<Receipt | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
@@ -300,25 +313,44 @@ const OrdersScreen: React.FC = () => {
     }
   };
 
-  const handleVoid = async (e: React.MouseEvent, order: Order) => {
-    e.stopPropagation();
-    // The full number too: "#4" repeats every day.
-    const question = t('orders.voidConfirm', { order: orderLabel(order), number: fullOrderNumber(order) });
-    if (!window.confirm(question)) return;
+  // The full number too: "#4" repeats every day.
+  const voidQuestion = (order: Order): string =>
+    t('orders.voidConfirm', { order: orderLabel(order), number: fullOrderNumber(order) });
+
+  const voidOrder = async (order: Order, reason: { reason: string; note?: string }): Promise<boolean> => {
     setVoiding(String(order.id));
     try {
-      await orderClient.voidOrder({ orderId: String(order.id), reason: 'Manager void' });
+      await orderClient.voidOrder({ orderId: String(order.id), ...reason });
       applyStatusChange(order, 'voided');
       toast.success(t('orders.toast.voided', { order: orderLabel(order) }));
+      return true;
     } catch (err) {
       const e = err as {
         response?: { data?: { message?: string } };
         message?: string;
       };
       toast.error(e?.response?.data?.message ?? t('orders.toast.voidFailed'));
+      return false;
     } finally {
       setVoiding(null);
     }
+  };
+
+  const handleVoid = async (e: React.MouseEvent, order: Order) => {
+    e.stopPropagation();
+    if (reasonLists) {
+      setVoidChoice(NO_CHOICE);
+      setVoidTarget(order);
+      return;
+    }
+    if (!window.confirm(voidQuestion(order))) return;
+    await voidOrder(order, { reason: 'Manager void' });
+  };
+
+  const confirmVoid = async () => {
+    if (!voidTarget || !choiceReady(voidChoice)) return;
+    // The dialog stays open on a refusal, so the cashier keeps their reason.
+    if (await voidOrder(voidTarget, choicePayload(voidChoice))) setVoidTarget(null);
   };
 
   const handleOpenReceipt = async (e: React.MouseEvent, order: Order) => {
@@ -667,6 +699,25 @@ const OrdersScreen: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={voidTarget !== null}
+        title={voidTarget ? voidQuestion(voidTarget) : ''}
+        confirmText={t('orders.void')}
+        danger
+        pending={voidTarget !== null && voiding === String(voidTarget.id)}
+        confirmDisabled={!choiceReady(voidChoice)}
+        onConfirm={() => void confirmVoid()}
+        onCancel={() => setVoidTarget(null)}
+      >
+        {voidTarget ? (
+          <ReasonPicker
+            kind="void"
+            value={voidChoice}
+            onChange={setVoidChoice}
+            disabled={voiding === String(voidTarget.id)}
+          />
+        ) : null}
+      </ConfirmModal>
     </ScreenLayout>
   );
 };
