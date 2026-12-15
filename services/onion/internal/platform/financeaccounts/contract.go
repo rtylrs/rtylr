@@ -41,3 +41,33 @@ type LedgerAccounts struct {
 type LedgerAccountProvider interface {
 	EnsureLedgerAccounts(ctx context.Context, ownerID, businessID int64, currency string) (LedgerAccounts, error)
 }
+
+// RegisterAccount names an account Register postings use. A drawer or a safe
+// has one account per location (LocationID set); the others have one per
+// business and currency.
+type RegisterAccount struct {
+	Kind         string
+	LocationID   int64
+	LocationName string
+}
+
+// Register account kinds.
+const (
+	// RegisterAccountDrawer is the cash in a location's tills.
+	RegisterAccountDrawer = "drawer"
+	// RegisterAccountSafe is the cash in a location's safe.
+	RegisterAccountSafe = "safe"
+	// RegisterAccountExchange clears a currency swap: the currency a swap
+	// gives out and the currency it brings in each pass through it.
+	RegisterAccountExchange = "exchange"
+	// RegisterAccountCashInToClassify holds cash that came into a drawer from
+	// outside with only a reason, until someone records what it was.
+	RegisterAccountCashInToClassify = "cash_in_to_classify"
+)
+
+// RegisterAccountProvider finds the account a Register posting uses in a
+// currency, creating it when the business does not have it yet. It is
+// implemented by the accounts module and consumed by journal.
+type RegisterAccountProvider interface {
+	EnsureRegisterAccount(ctx context.Context, ownerID, businessID int64, currency string, account RegisterAccount) (int64, error)
+}
