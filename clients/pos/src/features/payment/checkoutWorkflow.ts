@@ -1,5 +1,5 @@
 import type { CartItem } from "../../shared/stores/cartStore";
-import type { Order, OfflineTender } from "../../shared/types/pos";
+import type { Order, OfflineCashLine, OfflineTender } from "../../shared/types/pos";
 import type {
   CreateOrderRequest,
   CreateOrderResponse,
@@ -42,8 +42,37 @@ export type ChargeOrderRequest = ProcessPaymentRequest & { idempotencyKey: strin
 export function buildOfflineTender(
   method: CheckoutPaymentMethod,
   order: Order,
+  saleCash?: SaleCashLines,
 ): OfflineTender {
-  return { paymentMethod: method, amountPaid: order.total, localOrderId: order.id };
+  return {
+    paymentMethod: method,
+    amountPaid: order.total,
+    localOrderId: order.id,
+    ...(saleCash ? saleCashFields(saleCash) : {}),
+  };
+}
+
+/**
+ * The cash of a sale taken in more than one currency, sent with its charge:
+ * what was handed over, the change, and the till's rate for the drawer's
+ * currency when it is not the base.
+ */
+export interface SaleCashLines {
+  tendered: OfflineCashLine[];
+  change: OfflineCashLine[];
+  orderExchangeRate?: string;
+}
+
+function saleCashFields(saleCash: SaleCashLines): {
+  cashTendered: OfflineCashLine[];
+  changeGiven?: OfflineCashLine[];
+  orderExchangeRate?: string;
+} {
+  return {
+    cashTendered: saleCash.tendered,
+    ...(saleCash.change.length > 0 ? { changeGiven: saleCash.change } : {}),
+    ...(saleCash.orderExchangeRate ? { orderExchangeRate: saleCash.orderExchangeRate } : {}),
+  };
 }
 
 interface CashTender {
@@ -88,6 +117,13 @@ interface ProcessCheckoutParams {
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
   recordCashSale: (amount: number, orderId: string) => void;
+  /**
+   * Set for a cash sale taken in more than one currency. Its lines go with
+   * the charge, and recordSaleCash books them in the drawer per currency in
+   * place of recordCashSale.
+   */
+  saleCash?: SaleCashLines;
+  recordSaleCash?: () => void;
   onOrderCreated?: (orderId: number) => void;
 }
 
@@ -221,8 +257,18 @@ export async function processCheckout({
   persistExistingOrder,
   enqueueOffline,
   recordCashSale,
+  saleCash,
+  recordSaleCash,
   onOrderCreated,
 }: ProcessCheckoutParams): Promise<ProcessCheckoutResult> {
+  const bookCash = (): void => {
+    if (saleCash && recordSaleCash) {
+      recordSaleCash();
+    } else {
+      recordCashSale(order.total, order.id);
+    }
+  };
+
   // Minted ONCE, above every retry. Generating it per attempt would give a
   // double-tap or a retried drain two keys, so both would execute and the
   // server's fingerprint check could not tell them apart from two real sales.
@@ -247,7 +293,7 @@ export async function processCheckout({
         // drain can never find a queued sale it cannot charge.
         enqueueOffline(payload);
         if (method === "cash") {
-          recordCashSale(order.total, order.id);
+          bookCash();
         }
         return { status: "queued" };
       }
@@ -301,6 +347,7 @@ export async function processCheckout({
       orderId: String(orderId),
       paymentMethod: method,
       amountPaid: order.total,
+      ...(method === "cash" && saleCash ? saleCashFields(saleCash) : {}),
       idempotencyKey,
     });
   } catch {
@@ -308,7 +355,7 @@ export async function processCheckout({
   }
 
   if (method === "cash") {
-    recordCashSale(order.total, order.id);
+    bookCash();
   }
 
   return { status: "online", orderId, orderNumber };

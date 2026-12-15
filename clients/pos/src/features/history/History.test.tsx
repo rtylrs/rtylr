@@ -201,6 +201,78 @@ describe('HistoryScreen', () => {
     );
   });
 
+  it('says what happened to an order on its line, without opening it', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'order.item_voided',
+          entityType: 'order',
+          reason: 'Customer changed their mind',
+          before: {
+            order_number: 'A-12',
+            status: 'preparing',
+            total: 30,
+            item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
+          },
+          after: {
+            order_number: 'A-12',
+            status: 'preparing',
+            total: 20,
+            item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, status: 'cancelled' },
+          },
+        }),
+        line({
+          id: '2',
+          action: 'order.moved',
+          entityType: 'order',
+          before: { order_number: 'A-12', total: 20, table_name: 'Terrace 1' },
+          after: { order_number: 'A-12', total: 20, table_name: 'Window 2' },
+        }),
+        line({
+          id: '4',
+          action: 'order.changed',
+          entityType: 'order',
+          before: { order_number: 'C-7', total: 30 },
+          after: {
+            order_number: 'C-7',
+            total: 20,
+            removed_items: [{ name: 'Cake', quantity: 1 }],
+            added_items: [{ name: 'Latte', quantity: 2 }],
+          },
+        }),
+        line({
+          id: '3',
+          action: 'order.refunded',
+          entityType: 'order',
+          before: { order_number: 'B-3', total: 30 },
+          after: { order_number: 'B-3', total: 30, amount: 4.5, approval: 'override' },
+        }),
+      ])
+    );
+    renderScreen();
+
+    const removed = await screen.findByRole('button', {
+      name: /Item removed · 2 × Latte · Order A-12/,
+    });
+    expect(within(removed).getByText('After kitchen')).toBeTruthy();
+    expect(within(removed).getByText('Reason: Customer changed their mind')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Order moved · Terrace 1 to Window 2 · Order A-12/ })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: /Order changed · Removed 1 × Cake · Added 2 × Latte · Order C-7/,
+      })
+    ).toBeTruthy();
+    const refund = screen.getByRole('button', { name: /Refund · Order B-3/ });
+    expect(within(refund).getByText('Override')).toBeTruthy();
+    expect(within(refund).getByText(/^\u2212.*4\.50/)).toBeTruthy();
+
+    fireEvent.click(refund);
+    const detail = screen.getByRole('region', { name: 'Refund' });
+    expect(within(detail).getByText('Manager override')).toBeTruthy();
+  });
+
   it('names a flagged rate on its line and in its record', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([

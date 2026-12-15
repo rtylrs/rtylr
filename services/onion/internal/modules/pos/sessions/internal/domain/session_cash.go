@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"sort"
+
 	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/money"
 )
@@ -49,6 +51,21 @@ type CurrencyCash struct {
 // Expected is the cash in this currency that should be in the drawer.
 func (c CurrencyCash) Expected() currency.Amount {
 	return c.In - c.Out
+}
+
+// AddOther adds cash that came in and went out in a currency other than the
+// session's own: to that currency's figures when the drawer already holds
+// some, otherwise as a new currency, keeping OtherCurrencies sorted.
+func (c *SessionCash) AddOther(code string, in, out currency.Amount) {
+	at := sort.Search(len(c.OtherCurrencies), func(i int) bool { return c.OtherCurrencies[i].Currency >= code })
+	if at < len(c.OtherCurrencies) && c.OtherCurrencies[at].Currency == code {
+		c.OtherCurrencies[at].In += in
+		c.OtherCurrencies[at].Out += out
+		return
+	}
+	c.OtherCurrencies = append(c.OtherCurrencies, CurrencyCash{})
+	copy(c.OtherCurrencies[at+1:], c.OtherCurrencies[at:])
+	c.OtherCurrencies[at] = CurrencyCash{Currency: code, In: in, Out: out}
 }
 
 // Expected is the cash that should be in the drawer. Close Session and Day

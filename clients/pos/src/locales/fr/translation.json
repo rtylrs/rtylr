@@ -251,6 +251,17 @@
       "attestedPaid": "Paiement attesté",
       "checkedElsewhere": "J’ai vérifié ce paiement ailleurs"
     },
+    "saleCash": {
+      "paidIn": "Payé en",
+      "amountIn": "Montant en {{currency}}",
+      "remove": "Retirer {{currency}}",
+      "dueIn": "Total dans cette devise : {{amount}}",
+      "addCurrency": "Ajouter une autre devise",
+      "changeIn": "Monnaie rendue en",
+      "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
+      "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
+      "stillDue": "Reste à payer : {{amount}}"
+    },
     "onAccount": {
       "needsCustomer": "Ajoutez un client pour porter cette commande sur son compte.",
       "nothingOwed": "Cette commande ne coûte rien, il n’y a donc rien à porter sur le compte.",
@@ -773,7 +784,8 @@
       "refund": "Remboursement",
       "swap": "Change",
       "swapOut": "Change (sortie)",
-      "swapIn": "Change (entrée)"
+      "swapIn": "Change (entrée)",
+      "change": "Monnaie rendue"
     },
     "recorded": {
       "float": "Fonds de caisse fixé à {{amount}}",
@@ -1235,13 +1247,25 @@
       "swap_in": "Reçu",
       "expected": "Attendu",
       "counted": "Compté",
-      "difference": "Écart"
+      "difference": "Écart",
+      "order_number": "Commande",
+      "name": "Article",
+      "quantity": "Quantité",
+      "status": "Statut",
+      "table_name": "Table",
+      "total": "Total",
+      "discount_type": "Type de remise",
+      "discount_value": "Remise",
+      "discount_amount": "Montant de la remise",
+      "approval": "Autorisé par"
     },
     "reasonInline": "Motif : {{reason}}",
     "badges": {
       "rate": "Taux signalé",
       "receipt": "Photo du reçu",
-      "foreign": "En {{currency}}"
+      "foreign": "En {{currency}}",
+      "kitchen": "Après la cuisine",
+      "override": "Dérogation"
     },
     "values": {
       "type": {
@@ -1264,6 +1288,26 @@
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
         "no_server_rate": "Aucun taux serveur pour comparer"
+      },
+      "status": {
+        "pending": "Ouverte",
+        "confirmed": "Confirmée",
+        "preparing": "En cuisine",
+        "ready": "Prête",
+        "served": "Servie",
+        "paid": "Payée",
+        "cancelled": "Annulée",
+        "refunded": "Remboursée",
+        "voided": "Annulée",
+        "held": "En attente"
+      },
+      "discount_type": {
+        "percentage": "Pourcentage",
+        "fixed": "Montant fixe"
+      },
+      "approval": {
+        "approved": "Accord du responsable",
+        "override": "Dérogation du responsable"
       }
     },
     "actions": {
@@ -1271,7 +1315,21 @@
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
       "register_currency_swapped": "Change de devises",
-      "session_close_counted": "Caisse comptée à la clôture"
-    }
+      "session_close_counted": "Caisse comptée à la clôture",
+      "order_voided": "Commande annulée",
+      "order_item_voided": "Article retiré",
+      "order_refunded": "Remboursement",
+      "order_discounted": "Remise",
+      "order_split": "Commande divisée",
+      "order_moved": "Commande déplacée",
+      "order_changed": "Commande modifiée"
+    },
+    "orderItem": "{{quantity}} × {{name}}",
+    "movedTables": "{{from}} vers {{to}}",
+    "movedTo": "Vers {{to}}",
+    "splitInto": "En {{count}} commandes",
+    "orderNumber": "Commande {{number}}",
+    "removedItem": "Retrait de {{quantity}} × {{name}}",
+    "addedItem": "Ajout de {{quantity}} × {{name}}"
   }
 }

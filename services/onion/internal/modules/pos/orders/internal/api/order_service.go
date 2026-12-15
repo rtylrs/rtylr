@@ -489,6 +489,9 @@ func (a *OrderAPI) TransferTable(ctx context.Context, req *posordersv1.TransferT
 	}
 
 	if err := a.Service.TransferTable(ctx, businessID, orderID, newTableID); err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Order not found")
 		}

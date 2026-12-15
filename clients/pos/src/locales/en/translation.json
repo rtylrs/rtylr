@@ -248,6 +248,17 @@
       "attestedPaid": "Attested paid",
       "checkedElsewhere": "I checked this payment elsewhere"
     },
+    "saleCash": {
+      "paidIn": "Paid in",
+      "amountIn": "Amount in {{currency}}",
+      "remove": "Remove {{currency}}",
+      "dueIn": "Total in this currency: {{amount}}",
+      "addCurrency": "Add another currency",
+      "changeIn": "Change in",
+      "tooManyDecimals": "This currency does not take that many decimals.",
+      "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
+      "stillDue": "Still due: {{amount}}"
+    },
     "onAccount": {
       "needsCustomer": "Add a customer to put this order on their account.",
       "nothingOwed": "This order owes nothing, so there is nothing to put on account.",
@@ -762,7 +773,8 @@
       "refund": "Refund",
       "swap": "Swap",
       "swapOut": "Swapped out",
-      "swapIn": "Swapped in"
+      "swapIn": "Swapped in",
+      "change": "Change given"
     },
     "recorded": {
       "float": "Opening float set to {{amount}}",
@@ -1218,13 +1230,25 @@
       "swap_in": "Took",
       "expected": "Expected",
       "counted": "Counted",
-      "difference": "Difference"
+      "difference": "Difference",
+      "order_number": "Order",
+      "name": "Item",
+      "quantity": "Quantity",
+      "status": "Status",
+      "table_name": "Table",
+      "total": "Total",
+      "discount_type": "Discount type",
+      "discount_value": "Discount",
+      "discount_amount": "Discount amount",
+      "approval": "Allowed by"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
       "rate": "Rate flagged",
       "receipt": "Receipt photo",
-      "foreign": "In {{currency}}"
+      "foreign": "In {{currency}}",
+      "kitchen": "After kitchen",
+      "override": "Override"
     },
     "values": {
       "type": {
@@ -1247,6 +1271,26 @@
       "rate_flag": {
         "gap": "Far from the server rate",
         "no_server_rate": "No server rate to compare"
+      },
+      "status": {
+        "pending": "Open",
+        "confirmed": "Confirmed",
+        "preparing": "In the kitchen",
+        "ready": "Ready",
+        "served": "Served",
+        "paid": "Paid",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded",
+        "voided": "Voided",
+        "held": "On hold"
+      },
+      "discount_type": {
+        "percentage": "Percent",
+        "fixed": "Fixed amount"
+      },
+      "approval": {
+        "approved": "Manager approval",
+        "override": "Manager override"
       }
     },
     "actions": {
@@ -1254,7 +1298,21 @@
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
       "register_currency_swapped": "Currency swapped",
-      "session_close_counted": "Drawer counted at close"
-    }
+      "session_close_counted": "Drawer counted at close",
+      "order_voided": "Order voided",
+      "order_item_voided": "Item removed",
+      "order_refunded": "Refund",
+      "order_discounted": "Discount",
+      "order_split": "Order split",
+      "order_moved": "Order moved",
+      "order_changed": "Order changed"
+    },
+    "orderItem": "{{quantity}} × {{name}}",
+    "movedTables": "{{from}} to {{to}}",
+    "movedTo": "To {{to}}",
+    "splitInto": "Into {{count}} orders",
+    "orderNumber": "Order {{number}}",
+    "removedItem": "Removed {{quantity}} × {{name}}",
+    "addedItem": "Added {{quantity}} × {{name}}"
   }
 }

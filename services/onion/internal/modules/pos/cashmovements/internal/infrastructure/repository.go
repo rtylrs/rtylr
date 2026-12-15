@@ -250,7 +250,7 @@ func movementParams(input domain.CreateCashMovementInput, baseCurrency string, d
 		baseAmount = sql.NullString{String: decision.BaseAmount.String(), Valid: true}
 	}
 
-	from, to, err := domain.ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID)
+	from, to, err := domain.ResolvePlaces(input.Type, input.Source, input.PaymentMethod, input.SessionID, input.BranchID)
 	if err != nil {
 		return sqlc.CreateCashMovementParams{}, fmt.Errorf("%w: %w", domain.ErrInvalidEntry, err)
 	}
@@ -278,6 +278,7 @@ func movementParams(input domain.CreateCashMovementInput, baseCurrency string, d
 		ClientEntryID:      clientEntryID,
 		SwapKey:            swapKey,
 		Type:               input.Type,
+		CustomerID:         sqlutil.NullInt64(input.CustomerID),
 		Amount:             input.Amount.String(),
 		Currency:           input.Currency,
 		ExchangeRate:       rate,
@@ -361,6 +362,7 @@ func toDomain(row sqlc.PosCashMovement) (domain.CashMovement, error) {
 		ClientEntryID:    stringPtr(row.ClientEntryID),
 		SwapKey:          stringPtr(row.SwapKey),
 		Type:             row.Type,
+		CustomerID:       row.CustomerID.Int64,
 		Amount:           amount,
 		Currency:         row.Currency,
 		MinorUnits:       minorUnits(row.Currency),

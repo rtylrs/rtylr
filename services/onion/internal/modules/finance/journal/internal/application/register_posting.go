@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
 	"github.com/voxire/onion/internal/platform/financeaccounts"
 )
@@ -31,6 +32,11 @@ func (s *Service) SetRegisterAccountProvider(provider financeaccounts.RegisterAc
 //	swap out:              Dr Exchange clearing    Cr Drawer
 //	swap in:               Dr Drawer               Cr Exchange clearing
 //
+// Money from a customer is not posted here. Finance records the invoice
+// payments it makes and posts those, so posting the Register entry too would
+// count the same cash twice, and what is left over is money the business
+// owes the customer, not money to classify.
+//
 // Each currency has its own accounts, so nothing is converted. An entry posts
 // at most once: a second delivery finds the entry already in the journal.
 func (s *Service) PostRegisterEntry(ctx context.Context, posting domain.RegisterPosting) error {
@@ -39,6 +45,9 @@ func (s *Service) PostRegisterEntry(ctx context.Context, posting domain.Register
 	}
 	if posting.BusinessID <= 0 || posting.EntryID <= 0 {
 		return fmt.Errorf("register entry %d of business %d cannot be posted", posting.EntryID, posting.BusinessID)
+	}
+	if posting.Type == poscontract.RegisterEntryCustomerPayment || posting.Type == poscontract.RegisterEntryCustomerDeposit {
+		return nil
 	}
 	amount, err := registerAmount(posting.Amount)
 	if err != nil {
