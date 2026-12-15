@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -53,14 +54,19 @@ func financeFacts(t *testing.T, db *sql.DB, businessID int64, entryIDs ...int64)
 	return facts
 }
 
-func postingFor(businesses ...int64) func(context.Context, int64) bool {
-	return func(_ context.Context, businessID int64) bool {
-		for _, b := range businesses {
-			if b == businessID {
-				return true
+// postingFor posts the Register entries of the given businesses, whose
+// reporting time zone is Beirut.
+func postingFor(businesses ...int64) application.FinancePosting {
+	return application.FinancePosting{
+		Enabled: func(_ context.Context, businessID int64) (bool, error) {
+			for _, b := range businesses {
+				if b == businessID {
+					return true, nil
+				}
 			}
-		}
-		return false
+			return false, nil
+		},
+		Timezone: func(context.Context, int64) (string, error) { return "Asia/Beirut", nil },
 	}
 }
 
@@ -156,6 +162,57 @@ func TestOnlyABusinessThatPostsRegisterEntriesPublishesFacts(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("%d facts name business B's session", n)
+	}
+}
+
+func TestAnEntryJustAfterLocalMidnightPostsOnTheLocalDay(t *testing.T) {
+	db := testutil.OpenDB(t)
+	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	service := application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase)
+	service.SetFinancePosting(postingFor(a.businessID))
+	cashAPI := NewCashAPI(service)
+	cashAPI.History = &memoryHistory{}
+	// 22:30 UTC on 14 December is 00:30 on 15 December in Beirut.
+	req := entryRequest(a, fmt.Sprintf("midnight-%d", time.Now().UnixNano()), "drop", 3)
+	madeAt := "2026-12-14T22:30:00Z"
+	req.OccurredAt = &madeAt
+
+	res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), req)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	facts := financeFacts(t, db, a.businessID, res.GetEntry().GetId())
+	if len(facts) != 1 || facts[0].entry.OccurredOn != "2026-12-15" {
+		t.Fatalf("facts %+v, want one dated 2026-12-15", facts)
+	}
+}
+
+func TestAFailedPostingLookupRefusesTheEntryForTheTillToRetry(t *testing.T) {
+	db := testutil.OpenDB(t)
+	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	lookupDown := errors.New("feature store unavailable")
+	for name, posting := range map[string]application.FinancePosting{
+		"flag": {Enabled: func(context.Context, int64) (bool, error) { return false, lookupDown }},
+		"time zone": {
+			Enabled:  func(context.Context, int64) (bool, error) { return true, nil },
+			Timezone: func(context.Context, int64) (string, error) { return "", lookupDown },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase)
+			service.SetFinancePosting(posting)
+			cashAPI := NewCashAPI(service)
+			cashAPI.History = &memoryHistory{}
+			clientEntryID := fmt.Sprintf("lookup-%d", time.Now().UnixNano())
+
+			_, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), entryRequest(a, clientEntryID, "drop", 2))
+			if status := cashStatus(err); status < 500 {
+				t.Fatalf("got %v (status %d), want a server error the till retries", err, status)
+			}
+			if n := countEntries(t, db, a.businessID, clientEntryID); n != 0 {
+				t.Fatalf("stored %d entries without their posting", n)
+			}
+		})
 	}
 }
 
