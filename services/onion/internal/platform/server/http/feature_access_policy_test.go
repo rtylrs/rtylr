@@ -200,6 +200,18 @@ func TestInsightsSettingsSeparateReadAndWritePermissions(t *testing.T) {
 	}
 }
 
+func TestInsightsRegisterRoutesRequireFinancialView(t *testing.T) {
+	for _, path := range []string{
+		"/insights/register/v1/locations",
+		"/insights/register/v1/cash-out",
+	} {
+		appID, permission, ok := featurePermissionForRequest(http.MethodGet, path)
+		if !ok || appID != authorization.AppInsights || permission != "insights:financial:view" {
+			t.Fatalf("register mapping for %s = %s:%s,%t, want insights:insights:financial:view,true", path, appID, permission, ok)
+		}
+	}
+}
+
 func TestERPFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 	tests := []struct {
 		name       string
