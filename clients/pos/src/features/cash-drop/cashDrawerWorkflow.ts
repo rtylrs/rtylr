@@ -38,6 +38,10 @@ interface RecordCashDrawerActionParams {
   drawer: CashDrawerActions;
   /** Set when the business takes more than one currency; absent means the location's own. */
   currency?: EntryCurrency | null;
+  /** Cash in from the safe (a top-up) instead of from outside the business. */
+  source?: "safe" | null;
+  /** False where the type itself says why, as a drop to the safe does. Defaults to true. */
+  requireReason?: boolean;
 }
 
 interface RecordCashDrawerActionResult {
@@ -102,6 +106,7 @@ function prepareCashDrawerAction({
   amountInput,
   reason,
   currency,
+  requireReason = true,
 }: Omit<RecordCashDrawerActionParams, "drawer">): PreparedCashDrawerAction {
   const amount = Number(amountInput);
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -117,7 +122,7 @@ function prepareCashDrawerAction({
   }
 
   const trimmedReason = reason.trim();
-  if (action !== "float" && !trimmedReason) {
+  if (action !== "float" && requireReason && !trimmedReason) {
     throw new TranslatableError("Enter a reason for this cash movement.", "cashDrop.errors.reasonRequired");
   }
 
@@ -184,6 +189,8 @@ export async function processCashDrawerAction({
   syncMovement,
   enqueueMovement,
   currency,
+  source,
+  requireReason,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") {
     const floatResult = recordCashDrawerAction({
@@ -198,7 +205,10 @@ export async function processCashDrawerAction({
   // Validate before syncing or mutating so a rejected movement never leaves an
   // unsynced entry in the local drawer.
   const { branchId, employeeId } = requireMovementContext(context);
-  const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency });
+  if (source && action !== "paid_in") {
+    throw new Error("Only cash in can come from the safe.");
+  }
+  const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency, requireReason });
   let queued = false;
 
   let resolvedSessionId: number | null = positiveSessionId(
@@ -220,6 +230,7 @@ export async function processCashDrawerAction({
     client_entry_id: clientEntryId,
     occurred_at: occurredAt,
     operator_token: context.operatorToken ?? null,
+    ...(source ? { source } : {}),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,

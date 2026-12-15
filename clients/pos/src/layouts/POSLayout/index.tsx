@@ -49,6 +49,7 @@ const POS_ROUTE_LABELS: Record<string, string> = {
   '/settings': 'Settings',
   '/held-orders': 'Held Orders',
   '/cash-drop': 'Cash Drop',
+  '/register': 'Register',
   '/inventory': 'Inventory',
   '/staff': 'Staff',
 };
@@ -77,6 +78,7 @@ const POS_ROUTE_MODULES: Record<string, string> = {
   '/settings': 'settings',
   '/held-orders': 'orders',
   '/cash-drop': 'cash',
+  '/register': 'cash',
   '/inventory': 'inventory',
   '/staff': 'staff',
 };
