@@ -49,13 +49,12 @@ func TestRegisterEntriesReachTheJournalThroughTheOutboxAndTheDispatcher(t *testi
 	if err != nil {
 		t.Fatalf("swap: %v", err)
 	}
-	// A dinar amount with fils in the third place is held: it never posts
-	// rounded, and it does not block the others.
-	held, err := cashAPI.CreateRegisterEntry(rctx, entryIn(a, "KWD", 1.235, ""))
+	// A dinar amount with fils in the third place posts exactly.
+	dinars, err := cashAPI.CreateRegisterEntry(rctx, entryIn(a, "KWD", 1.235, ""))
 	if err != nil {
-		t.Fatalf("held: %v", err)
+		t.Fatalf("dinars: %v", err)
 	}
-	dropID, outID, inID, heldID := drop.GetEntry().GetId(), swap.GetSwap().GetOutLeg().GetId(), swap.GetSwap().GetInLeg().GetId(), held.GetEntry().GetId()
+	dropID, outID, inID, kwdID := drop.GetEntry().GetId(), swap.GetSwap().GetOutLeg().GetId(), swap.GetSwap().GetInLeg().GetId(), dinars.GetEntry().GetId()
 
 	accountsModule := accounts.NewModule(ctx, db)
 	journalModule := journal.NewModule(ctx, db)
@@ -79,29 +78,26 @@ func TestRegisterEntriesReachTheJournalThroughTheOutboxAndTheDispatcher(t *testi
 	got := journalLines(t, db, business)
 	loc := a.branchID
 	want := []journalLine{
-		{dropID, fmt.Sprintf("1060-%d", loc), "USD", "40.25", "0.00"},
-		{dropID, fmt.Sprintf("1050-%d", loc), "USD", "0.00", "40.25"},
-		{outID, "1090", "USD", "10.00", "0.00"},
-		{outID, fmt.Sprintf("1050-%d", loc), "USD", "0.00", "10.00"},
-		{inID, fmt.Sprintf("1050-%d", loc), "LBP", "895000.00", "0.00"},
-		{inID, "1090", "LBP", "0.00", "895000.00"},
+		{dropID, fmt.Sprintf("1060-%d", loc), "USD", "40.250", "0.000"},
+		{dropID, fmt.Sprintf("1050-%d", loc), "USD", "0.000", "40.250"},
+		{outID, "1090", "USD", "10.000", "0.000"},
+		{outID, fmt.Sprintf("1050-%d", loc), "USD", "0.000", "10.000"},
+		{inID, fmt.Sprintf("1050-%d", loc), "LBP", "895000.000", "0.000"},
+		{inID, "1090", "LBP", "0.000", "895000.000"},
+		{kwdID, "6000", "KWD", "1.235", "0.000"},
+		{kwdID, fmt.Sprintf("1050-%d", loc), "KWD", "0.000", "1.235"},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("journal lines\n got %v\nwant %v", got, want)
 	}
-	for _, line := range got {
-		if line.entry == heldID {
-			t.Fatalf("the held dinar entry %d was posted: %v", heldID, line)
-		}
-	}
 
-	// The drawer in dollars and the drawer in lira are two accounts.
+	// The drawer in dollars, lira and dinars are three accounts.
 	var drawers int
 	if err := db.QueryRow(`SELECT COUNT(DISTINCT id) FROM finance_accounts WHERE business_id = ? AND code = ?`,
 		business, fmt.Sprintf("1050-%d", loc)).Scan(&drawers); err != nil {
 		t.Fatal(err)
 	}
-	if drawers != 2 {
+	if drawers != 3 {
 		t.Fatalf("%d drawer accounts, want one per currency", drawers)
 	}
 }
