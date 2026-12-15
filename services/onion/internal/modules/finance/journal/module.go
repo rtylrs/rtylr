@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 
-	moduleinfra "github.com/voxire/onion/internal/modules/finance/journal/internal/infrastructure"
-
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/application"
+	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
+	moduleinfra "github.com/voxire/onion/internal/modules/finance/journal/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/financeaccounts"
 	"github.com/voxire/onion/internal/platform/financejournal"
 	financejournalv1 "github.com/voxire/voxie/gen/go/finance/journal/v1"
@@ -26,6 +28,41 @@ func (m *Module) SetPayrollAccountProvider(provider financeaccounts.PayrollAccou
 // SetLedgerAccountProvider supplies the accounts operational postings use.
 func (m *Module) SetLedgerAccountProvider(provider financeaccounts.LedgerAccountProvider) {
 	m.service.SetLedgerAccountProvider(provider)
+}
+
+// SetRegisterAccountProvider supplies the drawer, safe and clearing accounts
+// Register entries post to.
+func (m *Module) SetRegisterAccountProvider(provider financeaccounts.RegisterAccountProvider) {
+	m.service.SetRegisterAccountProvider(provider)
+}
+
+// DispatchEvent posts a POS Register entry to the journal. The POS publishes
+// the fact with the entry, so every entry recorded while the business posts
+// Register entries reaches the journal once, however late it is delivered.
+func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
+	if event.Type != poscontract.RegisterEntryRecordedType {
+		return nil
+	}
+	if event.SubjectType != poscontract.RegisterEntrySubjectType || event.BusinessID <= 0 || event.SubjectID <= 0 {
+		return fmt.Errorf("register entry fact %d has an unexpected subject %q %d", event.ID, event.SubjectType, event.SubjectID)
+	}
+	var entry poscontract.RecordedRegisterEntry
+	if err := eventbus.DecodePayload(event.Payload, &entry); err != nil {
+		return fmt.Errorf("decode register entry fact %d: %w", event.ID, err)
+	}
+	return m.service.PostRegisterEntry(ctx, domain.RegisterPosting{
+		EntryID:      event.SubjectID,
+		BusinessID:   event.BusinessID,
+		LocationID:   entry.LocationID,
+		LocationName: entry.LocationName,
+		Type:         entry.Type,
+		From:         entry.From,
+		To:           entry.To,
+		Amount:       entry.Amount,
+		Currency:     entry.Currency,
+		OccurredOn:   entry.OccurredOn,
+		Description:  entry.Description,
+	})
 }
 
 // LedgerSyncer lets other modules post outstanding expenses and payments

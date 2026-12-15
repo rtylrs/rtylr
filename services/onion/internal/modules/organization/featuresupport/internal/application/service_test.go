@@ -2,15 +2,18 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/organization/featuresupport/internal/domain"
 )
 
 type mockRepo struct {
-	flags   []domain.Flag
-	targets map[int64][]domain.Target
-	rules   []domain.Rule
+	flags      []domain.Flag
+	targets    map[int64][]domain.Target
+	rules      []domain.Rule
+	targetsErr error
+	rulesErr   error
 }
 
 func (m *mockRepo) GetFlag(_ context.Context, key string) (domain.Flag, error) {
@@ -29,15 +32,18 @@ func (m *mockRepo) GetUserEmail(_ context.Context, _ int64) (string, error) {
 }
 
 func (m *mockRepo) ListTargetsByOwner(_ context.Context, ownerID int64) ([]domain.Target, error) {
-	return m.targets[ownerID], nil
+	return m.targets[ownerID], m.targetsErr
 }
 
 func (m *mockRepo) ListTargetsByKey(_ context.Context, _ string) ([]domain.Target, error) {
 	return nil, nil
 }
-func (m *mockRepo) UpsertTarget(_ context.Context, _ domain.Target) error     { return nil }
-func (m *mockRepo) DeleteTarget(_ context.Context, _ string, _ int64) error   { return nil }
-func (m *mockRepo) ListEnabledRules(_ context.Context) ([]domain.Rule, error) { return m.rules, nil }
+func (m *mockRepo) UpsertTarget(_ context.Context, _ domain.Target) error   { return nil }
+func (m *mockRepo) DeleteTarget(_ context.Context, _ string, _ int64) error { return nil }
+func (m *mockRepo) ListEnabledRules(_ context.Context) ([]domain.Rule, error) {
+	return m.rules, m.rulesErr
+}
+
 func (m *mockRepo) ListRulesByKey(_ context.Context, _ string) ([]domain.Rule, error) {
 	return m.rules, nil
 }
@@ -166,5 +172,51 @@ func TestIsEnabledFor(t *testing.T) {
 	}
 	if s.IsEnabledFor(ctx, "app.flow.previews", 6, 8, false) {
 		t.Fatal("a business rule must not reach another business")
+	}
+}
+
+func TestEnabledForReportsALookupItCouldNotMake(t *testing.T) {
+	ctx := context.Background()
+	repo := &mockRepo{
+		flags: []domain.Flag{{Key: "app.pos.register", Enabled: true, RolloutPercentage: 0}},
+		rules: []domain.Rule{{
+			ID: 1, FeatureKey: "app.pos.register", RolloutPercentage: 100, Enabled: true,
+			Conditions: []domain.Condition{{Attribute: "business_id", Operator: "eq", Value: "5"}},
+		}},
+	}
+	s := &Service{repo: repo}
+
+	if on, err := s.EnabledFor(ctx, "app.pos.register", 5, 0); err != nil || !on {
+		t.Fatalf("business 5: on %v err %v, want on", on, err)
+	}
+	if on, err := s.EnabledFor(ctx, "app.pos.register", 6, 0); err != nil || on {
+		t.Fatalf("business 6: on %v err %v, want off", on, err)
+	}
+	if on, err := s.EnabledFor(ctx, "app.pos.unknown", 5, 0); err != nil || on {
+		t.Fatalf("a key with no row: on %v err %v, want off without an error", on, err)
+	}
+
+	// The rules cannot be read: the business's rule would turn the flag on, so
+	// "off" would be a guess. IsEnabledFor still degrades to the rollout.
+	repo.rulesErr = errors.New("rules unavailable")
+	s = &Service{repo: repo}
+	if _, err := s.EnabledFor(ctx, "app.pos.register", 7, 0); err == nil {
+		t.Fatal("unreadable rules must be an error")
+	}
+	// With the flag rolled out to everyone, degrading reads "on"; failing
+	// would fall back to the default, "off".
+	repo.flags = []domain.Flag{{Key: "app.pos.register", Enabled: true, RolloutPercentage: 100}}
+	s = &Service{repo: repo}
+	if !s.IsEnabledFor(ctx, "app.pos.register", 8, 0, false) {
+		t.Fatal("IsEnabledFor must keep degrading to the flag rollout")
+	}
+
+	repo.rulesErr, repo.targetsErr = nil, errors.New("targets unavailable")
+	s = &Service{repo: repo}
+	if _, err := s.EnabledFor(ctx, "app.pos.register", 9, 3); err == nil {
+		t.Fatal("unreadable targets must be an error")
+	}
+	if !s.IsEnabledFor(ctx, "app.pos.register", 9, 3, false) {
+		t.Fatal("IsEnabledFor must keep degrading when targets are unreadable")
 	}
 }

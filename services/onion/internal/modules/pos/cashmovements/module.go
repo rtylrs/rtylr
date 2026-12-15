@@ -44,6 +44,18 @@ func (m *Module) GetAnonymousRoutes() []string {
 	return []string{}
 }
 
+// WithFinancePosting makes the Register entries of a business post to the
+// Finance journal while enabled reports true for it, on the day the entry was
+// made in the business's reporting time zone. A failed lookup refuses the
+// entry, so the till retries it.
+func (m *Module) WithFinancePosting(
+	enabled func(ctx context.Context, businessID int64) (bool, error),
+	timezone func(ctx context.Context, businessID int64) (string, error),
+) *Module {
+	m.service.SetFinancePosting(application.FinancePosting{Enabled: enabled, Timezone: timezone})
+	return m
+}
+
 // WithOperator lets a Register entry name the PIN employee: the gate checks
 // the token verify-pin issued, that employee's permissions and their POS
 // roster row.

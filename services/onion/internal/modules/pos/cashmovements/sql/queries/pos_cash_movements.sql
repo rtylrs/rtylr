@@ -62,3 +62,8 @@ WHERE business_id = sqlc.arg(business_id)
 GROUP BY currency
 ORDER BY currency
 LIMIT 50;
+
+-- name: GetLocationNameForPosting :one
+SELECT name
+FROM pos_locations
+WHERE business_id = ? AND id = ?;

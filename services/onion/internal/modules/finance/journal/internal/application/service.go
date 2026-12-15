@@ -33,8 +33,9 @@ func (s *Service) SetPayrollAccountProvider(provider financeaccounts.PayrollAcco
 }
 
 type Service struct {
-	repo           repository
-	ledgerAccounts financeaccounts.LedgerAccountProvider
+	repo             repository
+	ledgerAccounts   financeaccounts.LedgerAccountProvider
+	registerAccounts financeaccounts.RegisterAccountProvider
 }
 
 func (s *Service) SetLedgerAccountProvider(provider financeaccounts.LedgerAccountProvider) {
