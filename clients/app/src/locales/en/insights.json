@@ -340,6 +340,39 @@
         "description": "Drawer differences appear here once cashiers close sessions with counted drawer balances."
       }
     },
+    "wasteCost": {
+      "title": "Waste cost",
+      "subtitle": "Estimated cost of wasted stock grouped by product or location.",
+      "estimatedBadge": "Estimated",
+      "estimateNotice": "Waste costs are estimates based on inventory cost layers at the time of waste or current product cost prices.",
+      "groupByLabel": "Group waste cost",
+      "groupBy": {
+        "product": "By product",
+        "location": "By location"
+      },
+      "totalsByCurrency": "Estimated totals by currency",
+      "noCostedEntries": "No wasted entries in this range have a unit cost set.",
+      "noCostSet": "No cost set",
+      "entriesCount_one": "{{formatted}} waste entry",
+      "entriesCount_other": "{{formatted}} waste entries",
+      "costLayerCount_one": "{{formatted}} entry was estimated from historical inventory cost layers.",
+      "costLayerCount_other": "{{formatted}} entries were estimated from historical inventory cost layers.",
+      "fallbackProductCostCount_one": "{{formatted}} entry used today's product cost price because no cost layer was recorded.",
+      "fallbackProductCostCount_other": "{{formatted}} entries used today's product cost price because no cost layer was recorded.",
+      "missingCostNote_one": "{{formatted}} waste entry has no unit cost set and is excluded from currency totals.",
+      "missingCostNote_other": "{{formatted}} waste entries have no unit cost set and are excluded from currency totals.",
+      "groupMissingCost_one": "{{formatted}} without cost",
+      "groupMissingCost_other": "{{formatted}} without cost",
+      "unassigned": {
+        "product": "No product",
+        "location": "No location"
+      },
+      "paginationLabel": "Waste cost pages",
+      "empty": {
+        "title": "No wasted stock in this range",
+        "description": "Stock waste recorded at the POS or in inventory will appear here with estimated costs."
+      }
+    },
     "pagination": {
       "label": "Report pages",
       "summary": "Page {{page}} of {{totalPages}} ({{total}} groups)",
@@ -349,6 +382,7 @@
     "errors": {
       "cashOut": "Failed to load the register cash out report.",
       "drawerDifferences": "Failed to load the drawer differences report.",
+      "wasteCost": "Failed to load the waste cost report.",
       "locationsRetry": "Could not load locations. Retry"
     }
   }
