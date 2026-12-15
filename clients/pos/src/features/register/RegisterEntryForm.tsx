@@ -95,7 +95,9 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
         currency: entryCurrency,
       });
       const message = t(RECORDED_KEY[type.id], {
-        amount: entryCurrency ? formatCurrency(result.amount, entryCurrency.code) : formatCurrency(result.amount),
+        // With one currency (or the float) no entry currency is picked, and the
+        // amount is in the drawer's own currency, which need not be USD.
+        amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
       });
       if (result.queued) {
         toast.warning(t('register.queued', { message }));
