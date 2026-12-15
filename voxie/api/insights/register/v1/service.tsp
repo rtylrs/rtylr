@@ -19,4 +19,11 @@ interface RegisterService {
   @get
   @route("/cash-out")
   getCashOutReport(...GetCashOutReportRequest): GetCashOutReportResponse;
+
+  /** Returns drawer differences (counted minus expected at session close) grouped by cashier. */
+  @get
+  @route("/drawer-differences")
+  getDrawerDifferencesReport(
+    ...GetDrawerDifferencesReportRequest,
+  ): GetDrawerDifferencesReportResponse;
 }
