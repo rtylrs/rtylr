@@ -55,6 +55,7 @@ const MOVEMENT_LABEL: Record<CashMovement['type'], string> = {
   paid_out: 'register.movements.paidOut',
   paid_in: 'register.movements.paidIn',
   sale: 'register.movements.sale',
+  change: 'register.movements.change',
   refund: 'register.movements.refund',
   swap_out: 'register.movements.swapOut',
   swap_in: 'register.movements.swapIn',
