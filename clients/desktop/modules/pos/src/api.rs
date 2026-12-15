@@ -460,6 +460,8 @@ pub fn register_entry_request(
         branch_id: Int64(p.branch_id),
         client_entry_id: client_entry_id.to_string(),
         currency: p.currency.clone().filter(|c| !c.trim().is_empty()),
+        // The native Register records no customer payments or deposits yet.
+        customer_id: None,
         description: None,
         exchange_rate: p.exchange_rate.clone().filter(|r| !r.trim().is_empty()),
         occurred_at: p.occurred_at.clone(),
