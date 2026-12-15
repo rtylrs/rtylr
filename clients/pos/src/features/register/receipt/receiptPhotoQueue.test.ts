@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { db } from "../../../shared/services/db";
 import {
   clearTestBusinessToken,
@@ -16,15 +16,19 @@ function photo(name = "receipt.jpg"): File {
   return new File([new Uint8Array([1, 2, 3])], name, { type: "image/jpeg" });
 }
 
-function deps(overrides: Partial<ReceiptPhotoDeps> = {}): ReceiptPhotoDeps & {
-  upload: ReturnType<typeof vi.fn>;
-  attach: ReturnType<typeof vi.fn>;
-} {
+interface TestDeps extends ReceiptPhotoDeps {
+  upload: Mock<ReceiptPhotoDeps["upload"]>;
+  attach: Mock<ReceiptPhotoDeps["attach"]>;
+  operatorToken: Mock<ReceiptPhotoDeps["operatorToken"]>;
+}
+
+function deps(overrides: Partial<TestDeps> = {}): TestDeps {
   return {
-    upload: vi.fn(async () => "https://api.test/files/abc"),
-    attach: vi.fn(async () => undefined),
+    upload: vi.fn<ReceiptPhotoDeps["upload"]>(async () => "https://api.test/files/abc"),
+    attach: vi.fn<ReceiptPhotoDeps["attach"]>(async () => undefined),
+    operatorToken: vi.fn<ReceiptPhotoDeps["operatorToken"]>(() => "signed.employee.token"),
     ...overrides,
-  } as never;
+  };
 }
 
 function httpError(statusCode: number): Error & { statusCode: number } {
@@ -60,6 +64,7 @@ describe("receipt photo queue", () => {
       4,
       "https://api.test/files/abc",
       "101",
+      "signed.employee.token",
     );
     expect(await db.registerReceipts.get("entry-0001")).toBeUndefined();
   });
@@ -89,7 +94,7 @@ describe("receipt photo queue", () => {
 
   it("keeps the photo for the next drain when the network fails", async () => {
     const d = deps({
-      upload: vi.fn(async () =>
+      upload: vi.fn<ReceiptPhotoDeps["upload"]>(async () =>
         Promise.reject(new TypeError("Failed to fetch")),
       ),
     });
@@ -109,7 +114,7 @@ describe("receipt photo queue", () => {
 
   it("drops the photo when the entry already has one", async () => {
     const d = deps({
-      attach: vi.fn(async () => Promise.reject(httpError(409))),
+      attach: vi.fn<ReceiptPhotoDeps["attach"]>(async () => Promise.reject(httpError(409))),
     });
     await keepReceiptPhoto({
       clientEntryId: "entry-0003",
@@ -125,7 +130,7 @@ describe("receipt photo queue", () => {
 
   it("stops sending a photo the server refuses for good, and keeps it with the reason", async () => {
     const d = deps({
-      attach: vi.fn(async () => Promise.reject(httpError(400))),
+      attach: vi.fn<ReceiptPhotoDeps["attach"]>(async () => Promise.reject(httpError(400))),
     });
     await keepReceiptPhoto({
       clientEntryId: "entry-0004",
@@ -141,6 +146,41 @@ describe("receipt photo queue", () => {
     expect(
       (await db.registerReceipts.get("entry-0004"))?.lastError,
     ).toBeTruthy();
+  });
+
+  it("waits for a valid sign-in, without uploading the photo again", async () => {
+    const d = deps({
+      attach: vi
+        .fn<ReceiptPhotoDeps["attach"]>()
+        .mockRejectedValueOnce(httpError(401))
+        .mockResolvedValueOnce(undefined),
+    });
+    await keepReceiptPhoto({
+      clientEntryId: "entry-0006",
+      businessId: "101",
+      branchId: 4,
+      photo: photo(),
+    });
+    await keepReceiptPhoto({
+      clientEntryId: "entry-0007",
+      businessId: "101",
+      branchId: 4,
+      photo: photo(),
+    });
+    await db.registerReceipts.update("entry-0007", { entryId: "561" });
+
+    await receiptEntryRecorded("entry-0006", "560", d);
+
+    const waiting = await db.registerReceipts.get("entry-0006");
+    expect(waiting?.lastError).toBeUndefined();
+    expect(waiting?.uploadedUrl).toBe("https://api.test/files/abc");
+    // The other photo would get the same answer, so it is not tried yet.
+    expect(d.attach).toHaveBeenCalledTimes(1);
+
+    await syncPendingReceiptPhotos(d);
+
+    expect(d.upload).toHaveBeenCalledTimes(2);
+    expect(await db.registerReceipts.count()).toBe(0);
   });
 
   it("forgets the photo of an entry that was refused", async () => {
