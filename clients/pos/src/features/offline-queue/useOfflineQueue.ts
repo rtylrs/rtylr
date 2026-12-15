@@ -10,6 +10,7 @@ import {
 } from '../close-session/sessionCloseQueueSync';
 import { retryCashMovement, syncAllCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
+import { forgetUnrecordedReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
 
 export function useOfflineQueue() {
   const store = useOfflineQueueStore();
@@ -74,9 +75,14 @@ export function useOfflineQueue() {
     // Discarding the orders discards the tenders and keys that would have
     // settled them, in the same write.
     clear: () => {
+      // Photos kept for entries that never reached the server go with them.
+      const discardedEntryIds = useCashMovementQueueStore.getState().queue.flatMap((item) =>
+        item.payload.client_entry_id ? [item.payload.client_entry_id] : []
+      );
       store.clear();
       sessionCloseStore.clear();
       cashMovementStore.clear();
+      void forgetUnrecordedReceiptPhotos(discardedEntryIds).catch(() => undefined);
     },
   };
 }
