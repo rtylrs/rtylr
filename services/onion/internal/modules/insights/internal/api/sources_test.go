@@ -8,12 +8,16 @@ import (
 	crmsales "github.com/voxire/onion/internal/modules/crm/crm_sales"
 	"github.com/voxire/onion/internal/modules/crm/customers"
 	"github.com/voxire/onion/internal/modules/erp/products"
+	"github.com/voxire/onion/internal/modules/erp/suppliers"
 	financereports "github.com/voxire/onion/internal/modules/finance/finance_reports"
 	flowinsights "github.com/voxire/onion/internal/modules/flow/insights"
 	"github.com/voxire/onion/internal/modules/hr/hr_reports"
 	"github.com/voxire/onion/internal/modules/insights/internal/application"
 	"github.com/voxire/onion/internal/modules/insights/internal/domain"
 	"github.com/voxire/onion/internal/modules/insights/internal/infrastructure"
+	"github.com/voxire/onion/internal/modules/organization/business"
+	"github.com/voxire/onion/internal/modules/pos/cashmovements"
+	poslocations "github.com/voxire/onion/internal/modules/pos/locations"
 	posorders "github.com/voxire/onion/internal/modules/pos/orders"
 )
 
@@ -21,12 +25,18 @@ import (
 // owners' reads as well as how Insights combines them.
 func testRepository(db *sql.DB) *infrastructure.Repository {
 	ctx := context.Background()
+	financeReports := financereports.NewModule(ctx, db)
 	return infrastructure.NewRepository(db, infrastructure.Sources{
-		Finance: financereports.NewModule(ctx, db),
-		HR:      hr_reports.NewModule(ctx, db),
-		ERP:     products.NewModule(ctx, db),
-		POS:     posorders.NewModule(ctx, db),
-		CRM:     customers.NewModule(ctx, db),
+		Finance:           financeReports,
+		HR:                hr_reports.NewModule(ctx, db),
+		ERP:               products.NewModule(ctx, db),
+		POS:               posorders.NewModule(ctx, db),
+		CRM:               customers.NewModule(ctx, db),
+		RegisterCash:      cashmovements.NewInsightsReader(db),
+		RegisterLocations: poslocations.NewModule(ctx, db),
+		Suppliers:         suppliers.NewInsightsReader(db),
+		ExpenseCategories: financeReports,
+		Business:          business.NewModule(ctx, db),
 	})
 }
 
