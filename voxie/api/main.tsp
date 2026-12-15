@@ -295,6 +295,8 @@ import "./pos/compat/v1/models.tsp";
 import "./pos/compat/v1/service.tsp";
 import "./pos/customer/v1/models.tsp";
 import "./pos/customer/v1/service.tsp";
+import "./pos/customer_statement/v1/models.tsp";
+import "./pos/customer_statement/v1/service.tsp";
 import "./pos/dashboard/v1/models.tsp";
 import "./pos/dashboard/v1/service.tsp";
 import "./pos/day_summary/v1/models.tsp";
