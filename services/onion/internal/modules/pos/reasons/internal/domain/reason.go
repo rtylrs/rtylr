@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
 // The kinds of action a list is for.
@@ -40,9 +42,6 @@ var builtIn = map[string][]string{
 	KindRefund:   {"customer_complaint", "wrong_item", "quality_issue", "service_delay", "manager_decision"},
 	KindDiscount: {"regular_customer", "service_recovery", "promotion", "manager_offer"},
 }
-
-// otherCode is the reason the till always adds last, which needs a note.
-const otherCode = "other"
 
 // Reason is one reason: a built-in code, or the owner's own label.
 type Reason struct {
@@ -115,7 +114,7 @@ func Normalize(kind string, reasons []Reason) ([]Reason, error) {
 			if utf8.RuneCountInString(label) > MaxLabelLength {
 				return nil, ErrLabelLength
 			}
-			if strings.EqualFold(label, otherCode) {
+			if strings.EqualFold(label, poshistory.ReasonOther) {
 				return nil, ErrReservedReason
 			}
 			key = "label:" + strings.ToLower(label)
