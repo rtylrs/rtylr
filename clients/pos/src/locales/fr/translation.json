@@ -687,7 +687,62 @@
     "loyaltyPoints_many": "{{count}} points de fidélité",
     "loyaltyPoints_other": "{{count}} points de fidélité",
     "attach": "Associer",
-    "attachedState": "Associé"
+    "attachedState": "Associé",
+    "statement": "Relevé",
+    "statementOf": "Relevé de {{name}}"
+  },
+  "customerStatement": {
+    "title": "Relevé de compte",
+    "from": "Du",
+    "to": "Au",
+    "sendWhatsApp": "Envoyer par WhatsApp",
+    "copy": "Copier le message",
+    "copied": "Message copié",
+    "copyFailed": "Impossible de copier le message",
+    "noRegister": "Cet appareil n’est pas encore configuré comme caisse",
+    "loadFailed": "Impossible de charger le relevé",
+    "retry": "Réessayer",
+    "empty": "Aucun mouvement sur le compte de ce client pendant cette période",
+    "opening": "Solde précédent",
+    "settled": "Rien à payer",
+    "breakdown": "{{owed}} en compte, moins {{credit}} d’avoir",
+    "paidBy": "{{what}}, {{method}}",
+    "till": {
+      "owes": "Doit {{amount}}",
+      "holds": "{{amount}} d’avoir"
+    },
+    "customer": {
+      "owes": "Vous devez {{amount}}",
+      "holds": "Vous avez {{amount}} d’avoir"
+    },
+    "kinds": {
+      "order": "Commande en compte",
+      "orderNumbered": "Commande {{number}}",
+      "invoice": "Facture",
+      "invoiceNumbered": "Facture {{number}}",
+      "payment": "Paiement",
+      "deposit": "Acompte",
+      "credit_used": "Avoir utilisé",
+      "reversal": "Avoir corrigé",
+      "credit_change": "Avoir modifié"
+    },
+    "methods": {
+      "cash": "espèces",
+      "card": "carte",
+      "whish": "Whish",
+      "omt": "OMT",
+      "bank_transfer": "virement",
+      "cheque": "chèque",
+      "online": "en ligne",
+      "other": "autre moyen"
+    },
+    "message": {
+      "title": "Relevé de compte de {{name}}",
+      "period": "Du {{from}} au {{to}}",
+      "before": "Solde précédent : {{balance}}",
+      "line": "{{date}} · {{what}} : {{amount}}",
+      "now": "Solde : {{balance}}"
+    }
   },
   "tables": {
     "actions": {
