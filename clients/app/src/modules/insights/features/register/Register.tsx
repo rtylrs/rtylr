@@ -2,26 +2,30 @@ import React, { useCallback, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Calendar, Globe, MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { resolveDateRange } from '../../shared/utils/dateRange';
 import { useRegisterLocations } from '../../shared/hooks/queries/useInsightsRegister';
+import { presetRangeInTimeZone, type RegisterDatePreset } from './registerDateRange';
 import CashOutSection from './CashOutSection';
 import DrawerDifferencesSection from './DrawerDifferencesSection';
 import WasteCostSection from './WasteCostSection';
 
-function localISODate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+export interface ResolvedRegisterContext {
+  from: string;
+  to: string;
+  timezone: string;
 }
 
 const Register: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
-  const defaults = resolveDateRange(undefined);
-  const [from, setFrom] = useState(defaults.from);
-  const [to, setTo] = useState(defaults.to);
+  // Keep customRange null until the user picks dates or a preset so the initial
+  // requests let the server resolve the default 30-day window in the business's
+  // reporting time zone without an extra round-trip.
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [serverContext, setServerContext] = useState<ResolvedRegisterContext>({
+    from: '',
+    to: '',
+    timezone: '',
+  });
   const [locationId, setLocationId] = useState<string>('');
-  const [timezone, setTimezone] = useState<string>('');
 
   const {
     data: locations = [],
@@ -30,30 +34,37 @@ const Register: React.FC = (): React.JSX.Element => {
     refetch: refetchLocations,
   } = useRegisterLocations();
 
-  const dateRangeValid = Boolean(from && to && from <= to);
+  const displayedFrom = customRange ? customRange.from : serverContext.from;
+  const displayedTo = customRange ? customRange.to : serverContext.to;
+  const queryFrom = customRange ? customRange.from : '';
+  const queryTo = customRange ? customRange.to : '';
 
-  const handleTimezoneResolved = useCallback((tz: string) => {
-    setTimezone(tz);
+  const dateRangeValid =
+    customRange === null ||
+    Boolean(customRange.from && customRange.to && customRange.from <= customRange.to);
+
+  const handleServerContextResolved = useCallback((resolved: ResolvedRegisterContext) => {
+    setServerContext((prev) => {
+      const nextTimezone = resolved.timezone || prev.timezone;
+      const nextFrom = prev.from || resolved.from;
+      const nextTo = prev.to || resolved.to;
+      if (prev.timezone === nextTimezone && prev.from === nextFrom && prev.to === nextTo) {
+        return prev;
+      }
+      return { from: nextFrom, to: nextTo, timezone: nextTimezone };
+    });
   }, []);
 
-  const applyPreset = (preset: '7d' | '30d' | 'month') => {
-    const now = new Date();
-    const end = localISODate(now);
-    if (preset === '7d') {
-      const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-      setFrom(localISODate(start));
-      setTo(end);
-      return;
-    }
-    if (preset === '30d') {
-      const start = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
-      setFrom(localISODate(start));
-      setTo(end);
-      return;
-    }
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    setFrom(localISODate(startOfMonth));
-    setTo(end);
+  const handleFromChange = (nextFrom: string) => {
+    setCustomRange({ from: nextFrom, to: displayedTo });
+  };
+
+  const handleToChange = (nextTo: string) => {
+    setCustomRange({ from: displayedFrom, to: nextTo });
+  };
+
+  const applyPreset = (preset: RegisterDatePreset) => {
+    setCustomRange(presetRangeInTimeZone(preset, serverContext.timezone));
   };
 
   return (
@@ -69,7 +80,7 @@ const Register: React.FC = (): React.JSX.Element => {
             {t('insights.register.subtitle')}
           </p>
         </div>
-        {timezone && (
+        {serverContext.timezone && (
           <div
             className="inline-flex items-center gap-1.5 text-xs self-start sm:self-auto rounded-full px-2.5 py-1"
             style={{
@@ -79,7 +90,9 @@ const Register: React.FC = (): React.JSX.Element => {
             }}
           >
             <Globe size={13} aria-hidden="true" />
-            <span>{t('insights.register.filters.timezone', { timezone })}</span>
+            <span>
+              {t('insights.register.filters.timezone', { timezone: serverContext.timezone })}
+            </span>
           </div>
         )}
       </div>
@@ -100,8 +113,8 @@ const Register: React.FC = (): React.JSX.Element => {
             </span>
             <input
               type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              value={displayedFrom}
+              onChange={(e) => handleFromChange(e.target.value)}
               className="min-h-[44px] w-full rounded-lg px-3 py-2 text-sm"
               style={{
                 background: 'var(--hub-bg)',
@@ -121,8 +134,8 @@ const Register: React.FC = (): React.JSX.Element => {
             </span>
             <input
               type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
+              value={displayedTo}
+              onChange={(e) => handleToChange(e.target.value)}
               className="min-h-[44px] w-full rounded-lg px-3 py-2 text-sm"
               style={{
                 background: 'var(--hub-bg)',
@@ -209,25 +222,27 @@ const Register: React.FC = (): React.JSX.Element => {
       </div>
 
       <CashOutSection
-        from={from}
-        to={to}
+        from={queryFrom}
+        to={queryTo}
         locationId={locationId || undefined}
         dateRangeValid={dateRangeValid}
-        onTimezoneResolved={handleTimezoneResolved}
+        onServerContextResolved={handleServerContextResolved}
       />
 
       <DrawerDifferencesSection
-        from={from}
-        to={to}
+        from={queryFrom}
+        to={queryTo}
         locationId={locationId || undefined}
         dateRangeValid={dateRangeValid}
+        onServerContextResolved={handleServerContextResolved}
       />
 
       <WasteCostSection
-        from={from}
-        to={to}
+        from={queryFrom}
+        to={queryTo}
         locationId={locationId || undefined}
         dateRangeValid={dateRangeValid}
+        onServerContextResolved={handleServerContextResolved}
       />
     </div>
   );
