@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"math"
 	"net/http"
 	"testing"
 	"time"
@@ -336,5 +338,153 @@ func TestRegisterDrawerDifferencesFollowsBusinessBeirutTimezone(t *testing.T) {
 	}
 	if dec12.GetCountedSessionsCount() != 1 || len(dec12.GetTotals()) != 1 || dec12.GetTotals()[0].GetShortAmount() != "2.00" {
 		t.Fatalf("dec 12 = counted %d totals %+v, want 1 session short 2.00", dec12.GetCountedSessionsCount(), dec12.GetTotals())
+	}
+}
+
+func TestRegisterDrawerDifferencesResolvesStaffIDFromBusinessUsers(t *testing.T) {
+	db := testutil.OpenDB(t)
+	api := NewRegisterAPI(application.NewService(testRepository(db), testDashboardReaders(db)))
+
+	bizA := seedRegisterInsightsTenant(t, db, "drawer-staff-a", "USD", "UTC")
+	bizB := seedRegisterInsightsTenant(t, db, "drawer-staff-b", "USD", "UTC")
+	cleanupDrawerSessions(t, db, bizA.businessID, bizB.businessID)
+
+	bg := context.Background()
+	resA, err := db.ExecContext(bg, `
+		INSERT INTO users (business_id, email, password_hash, full_name, onboarded)
+		VALUES (?, ?, 'test-hash', 'Layla Mansour', TRUE)`,
+		bizA.businessID, fmt.Sprintf("layla-%d@test.local", bizA.businessID),
+	)
+	if err != nil {
+		t.Fatalf("insert bizA user: %v", err)
+	}
+	userAID, _ := resA.LastInsertId()
+
+	resB, err := db.ExecContext(bg, `
+		INSERT INTO users (business_id, email, password_hash, full_name, onboarded)
+		VALUES (?, ?, 'test-hash', 'Foreign Biz B Staff', TRUE)`,
+		bizB.businessID, fmt.Sprintf("foreign-%d@test.local", bizB.businessID),
+	)
+	if err != nil {
+		t.Fatalf("insert bizB user: %v", err)
+	}
+	userBID, _ := resB.LastInsertId()
+
+	if _, err := db.ExecContext(bg, `
+		INSERT INTO authorization_business_members (business_id, user_id, member_type, status)
+		VALUES (?, ?, 'member', 'active'), (?, ?, 'member', 'active')`,
+		bizA.businessID, userAID, bizB.businessID, userBID,
+	); err != nil {
+		t.Fatalf("insert business members: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(bg, `DELETE FROM authorization_business_members WHERE user_id IN (?, ?)`, userAID, userBID)
+		_, _ = db.ExecContext(bg, `DELETE FROM users WHERE id IN (?, ?)`, userAID, userBID)
+	})
+
+	ts := time.Date(2026, 12, 10, 16, 0, 0, 0, time.UTC)
+	// Production open-session path: pos_user_id is NULL, staff_id holds the user ID.
+	sessMember := insertDrawerSession(t, db, bizA.businessID, bizA.locationID, userAID, nil, "closed", nil, ts.Add(-time.Hour), &ts)
+	insertCloseCountRow(t, db, bizA.businessID, sessMember, "USD", "100.000", strPtr("104.500"), strPtr("4.500"))
+
+	// Foreign user ID stored in staff_id must never resolve across businesses.
+	sessForeign := insertDrawerSession(t, db, bizA.businessID, bizA.locationID, userBID, nil, "closed", nil, ts.Add(-2*time.Hour), &ts)
+	insertCloseCountRow(t, db, bizA.businessID, sessForeign, "USD", "80.000", strPtr("78.000"), strPtr("-2.000"))
+
+	ctxA := registerUserCtx(bizA.businessID, testutil.OwnerID, "insights:financial:view")
+	rep, err := api.GetDrawerDifferencesReport(ctxA, &insightsregisterv1.GetDrawerDifferencesReportRequest{
+		From: strPtr("2026-12-10"), To: strPtr("2026-12-10"),
+	})
+	if err != nil {
+		t.Fatalf("drawer report: %v", err)
+	}
+	if len(rep.GetCashiers()) != 2 {
+		t.Fatalf("cashiers = %+v, want 2", rep.GetCashiers())
+	}
+
+	var foundMember, foundUnassigned bool
+	for _, c := range rep.GetCashiers() {
+		if c.GetCashierName() == "Foreign Biz B Staff" {
+			t.Fatalf("cross-tenant staff name leaked: %+v", c)
+		}
+		if c.GetCashierKey() == fmt.Sprintf("user:%d", userAID) {
+			foundMember = true
+			if c.GetCashierName() != "Layla Mansour" || c.GetIsUnassigned() {
+				t.Fatalf("member cashier = %+v, want Layla Mansour (assigned)", c)
+			}
+		}
+		if c.GetIsUnassigned() {
+			foundUnassigned = true
+			if c.GetCashierName() != "" {
+				t.Fatalf("unassigned cashier should have empty name, got %q", c.GetCashierName())
+			}
+		}
+	}
+	if !foundMember || !foundUnassigned {
+		t.Fatalf("expected both resolved staff member and unassigned foreign fallback, got %+v", rep.GetCashiers())
+	}
+}
+
+func TestRegisterPaginationLargePageDoesNotOverflow(t *testing.T) {
+	db := testutil.OpenDB(t)
+	api := NewRegisterAPI(application.NewService(testRepository(db), testDashboardReaders(db)))
+
+	biz := seedRegisterInsightsTenant(t, db, "drawer-overflow", "USD", "UTC")
+	cleanupDrawerSessions(t, db, biz.businessID)
+	ctx := registerUserCtx(biz.businessID, testutil.OwnerID, "insights:financial:view")
+
+	ts := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	sessID := insertDrawerSession(t, db, biz.businessID, biz.locationID, 0, nil, "closed", nil, ts.Add(-time.Hour), &ts)
+	insertCloseCountRow(t, db, biz.businessID, sessID, "USD", "50.000", strPtr("51.000"), strPtr("1.000"))
+
+	maxPage := int32(math.MaxInt32)
+	limit := int32(2)
+
+	drawerRep, err := api.GetDrawerDifferencesReport(ctx, &insightsregisterv1.GetDrawerDifferencesReportRequest{
+		From: strPtr("2026-12-10"), To: strPtr("2026-12-10"), Page: &maxPage, Limit: &limit,
+	})
+	if err != nil {
+		t.Fatalf("drawer large page err = %v", err)
+	}
+	if len(drawerRep.GetCashiers()) != 0 || drawerRep.GetPagination().GetTotal() != 1 {
+		t.Fatalf("drawer large page = %+v pagination=%+v, want 0 items total 1", drawerRep.GetCashiers(), drawerRep.GetPagination())
+	}
+
+	cashOutRep, err := api.GetCashOutReport(ctx, &insightsregisterv1.GetCashOutReportRequest{
+		From: strPtr("2026-12-10"), To: strPtr("2026-12-10"), Page: &maxPage, Limit: &limit,
+	})
+	if err != nil {
+		t.Fatalf("cash out large page err = %v", err)
+	}
+	if len(cashOutRep.GetGroups()) != 0 {
+		t.Fatalf("cash out large page groups = %+v, want 0", cashOutRep.GetGroups())
+	}
+}
+
+func TestRegisterEndpointsEnforceFeatureGate(t *testing.T) {
+	db := testutil.OpenDB(t)
+	biz := seedRegisterInsightsTenant(t, db, "drawer-flag-gate", "USD", "UTC")
+	cleanupDrawerSessions(t, db, biz.businessID)
+	ctx := registerUserCtx(biz.businessID, testutil.OwnerID, "insights:financial:view")
+
+	disabledAPI := NewRegisterAPI(application.NewService(testRepository(db), testDashboardReaders(db))).
+		WithFeatureGate(func(_ context.Context, _, _ int64) bool { return false })
+
+	if _, err := disabledAPI.ListRegisterLocations(ctx, &insightsregisterv1.ListRegisterLocationsRequest{}); insightsStatus(err) != http.StatusForbidden {
+		t.Fatalf("ListRegisterLocations status = %d (err=%v), want 403", insightsStatus(err), err)
+	}
+	if _, err := disabledAPI.GetCashOutReport(ctx, &insightsregisterv1.GetCashOutReportRequest{}); insightsStatus(err) != http.StatusForbidden {
+		t.Fatalf("GetCashOutReport status = %d (err=%v), want 403", insightsStatus(err), err)
+	}
+	if _, err := disabledAPI.GetDrawerDifferencesReport(ctx, &insightsregisterv1.GetDrawerDifferencesReportRequest{}); insightsStatus(err) != http.StatusForbidden {
+		t.Fatalf("GetDrawerDifferencesReport status = %d (err=%v), want 403", insightsStatus(err), err)
+	}
+
+	enabledAPI := NewRegisterAPI(application.NewService(testRepository(db), testDashboardReaders(db))).
+		WithFeatureGate(func(_ context.Context, businessID, _ int64) bool { return businessID == biz.businessID })
+	if _, err := enabledAPI.GetDrawerDifferencesReport(ctx, &insightsregisterv1.GetDrawerDifferencesReportRequest{
+		From: strPtr("2026-12-10"), To: strPtr("2026-12-10"),
+	}); err != nil {
+		t.Fatalf("enabled feature gate err = %v, want nil", err)
 	}
 }
