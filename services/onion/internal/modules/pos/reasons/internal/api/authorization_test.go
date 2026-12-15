@@ -89,6 +89,9 @@ func TestEveryMemberReadsTheirBusinessReasons(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a member with no settings permission reads: %v", err)
 	}
+	if builtIn := got.GetList().GetBuiltIn(); len(builtIn) != 5 || builtIn[0] != "customer_complaint" {
+		t.Fatalf("built-in refund reasons = %v, want all five in order", builtIn)
+	}
 	if repo.readBusiness != callerBusinessID || got.GetList().GetVersion() != 0 || len(got.GetList().GetReasons()) == 0 {
 		t.Fatalf("read business %d = %+v, want business %d's built-in reasons", repo.readBusiness, got.GetList(), callerBusinessID)
 	}
