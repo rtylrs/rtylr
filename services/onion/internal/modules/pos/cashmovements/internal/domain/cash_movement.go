@@ -26,6 +26,11 @@ var (
 	ErrEntryNotFound = errors.New("register entry not found")
 	// ErrReceiptAttached is a Register entry that already has another photo.
 	ErrReceiptAttached = errors.New("register entry already has a receipt photo")
+	// ErrCategoryNotFound is an expense category that is not this business's.
+	ErrCategoryNotFound = errors.New("expense category not found")
+	// ErrExpensesUnavailable is an expense at a business whose Register
+	// entries do not reach Finance: recording it would lose the expense.
+	ErrExpensesUnavailable = errors.New("expenses are not available at this till")
 )
 
 // Register entry types. Paid out and paid in were stored as pickup and
@@ -34,6 +39,8 @@ const (
 	TypeDrop    = "drop"
 	TypeCashIn  = "cash_in"
 	TypeCashOut = "cash_out"
+	// TypeExpense is cash out that also becomes a Finance expense.
+	TypeExpense = "expense"
 	// TypeSwapOut and TypeSwapIn are the two legs of a currency swap: one
 	// currency leaves the drawer and another comes in. They share a swap key
 	// and are only ever recorded together.
@@ -76,10 +83,12 @@ type CashMovement struct {
 	// RateFlag is RateFlagGap, RateFlagNoServerRate or empty.
 	RateFlag string
 	// BaseAmount is nil when the rate used was never recorded.
-	BaseAmount      *currency.Amount
-	BaseCurrency    string
-	BaseMinorUnits  int
-	PaymentMethod   string
+	BaseAmount     *currency.Amount
+	BaseCurrency   string
+	BaseMinorUnits int
+	PaymentMethod  string
+	// CategoryID is the Finance expense category of an expense.
+	CategoryID      *int64
 	From            Place
 	To              Place
 	ReferenceNumber *string
@@ -114,6 +123,8 @@ type CreateCashMovementInput struct {
 	// the server's rate in use.
 	TillRate      string
 	PaymentMethod string
+	// CategoryID files an expense under a Finance expense category.
+	CategoryID *int64
 	// Source is where cash in comes from: empty or PlaceOutside, or PlaceSafe.
 	// The drawer and the safe themselves come from the session and location.
 	Source          string
