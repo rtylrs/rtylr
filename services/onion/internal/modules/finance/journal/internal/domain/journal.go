@@ -2,10 +2,10 @@ package domain
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"github.com/voxire/onion/internal/platform/financejournal"
-	"github.com/voxire/onion/internal/platform/money"
 )
 
 var (
@@ -62,20 +62,28 @@ func (j *JournalEntry) IsDraft() bool {
 	return j.Status == "draft" || j.Status == ""
 }
 
-// TotalDebits returns the sum of all debit amounts across the entry's lines.
+// TotalDebits returns the sum of all debit amounts across the entry's lines,
+// exact to the journal's three decimal places.
 func (j *JournalEntry) TotalDebits() float64 {
-	var totalCents int64
+	var total int64
 	for _, l := range j.Lines {
-		totalCents += money.DollarsToCents(l.Debit)
+		total += toThousandths(l.Debit)
 	}
-	return money.CentsToDollars(totalCents)
+	return float64(total) / 1000
 }
 
-// TotalCredits returns the sum of all credit amounts across the entry's lines.
+// TotalCredits returns the sum of all credit amounts across the entry's lines,
+// exact to the journal's three decimal places.
 func (j *JournalEntry) TotalCredits() float64 {
-	var totalCents int64
+	var total int64
 	for _, l := range j.Lines {
-		totalCents += money.DollarsToCents(l.Credit)
+		total += toThousandths(l.Credit)
 	}
-	return money.CentsToDollars(totalCents)
+	return float64(total) / 1000
+}
+
+// toThousandths reads a line amount, which the journal stores with three
+// decimal places, as an integer so the sum does not drift.
+func toThousandths(amount float64) int64 {
+	return int64(math.Round(amount * 1000))
 }
