@@ -7,7 +7,7 @@
 //! bearer token and pinned business, one refresh-and-retry on 401.
 
 use crate::model::Cart;
-use crate::queue::{CashAction, CashPayload, CurrencyCount, Replayer, SwapPayload};
+use crate::queue::{CashAction, CashPayload, CurrencyCount, OfflineTender, Replayer, SwapPayload};
 use rtylr_api::contracts::pos::cash::v1::{
     CashAdjustRequest, CashDropRequest, CashPickupRequest, CashServiceClient,
     CreateCurrencySwapRequest, CreateRegisterEntryRequest,
@@ -108,15 +108,35 @@ pub fn send_raw(
     Err(RawFailure { error, body: bytes })
 }
 
+/// The `ProcessPayment` body for a tender. A cash sale taken in more than
+/// one currency carries its lines and the till's rate for the drawer's
+/// currency; any other sale is paid exactly as before.
+pub fn payment_body(order_id: i64, tender: &OfflineTender) -> Value {
+    let mut body = json!({
+        "order_id": order_id.to_string(),
+        "payment_method": tender.payment_method,
+        "amount_paid": tender.amount_paid,
+    });
+    if !tender.cash_tendered.is_empty() {
+        body["cash_tendered"] = json!(tender.cash_tendered);
+        if !tender.change_given.is_empty() {
+            body["change_given"] = json!(tender.change_given);
+        }
+        if let Some(rate) = &tender.order_exchange_rate {
+            body["order_exchange_rate"] = json!(rate);
+        }
+    }
+    body
+}
+
 /// `ProcessPayment` under an idempotency key minted once per user action.
 pub fn charge(
     client: &Client,
     order_id: i64,
-    method: &str,
-    amount: f64,
+    tender: &OfflineTender,
     key: &str,
 ) -> Result<(), ApiError> {
-    let body = json!({ "order_id": order_id.to_string(), "payment_method": method, "amount_paid": amount });
+    let body = payment_body(order_id, tender);
     send_raw(
         client,
         &format!("/pos/orders/payments/v1/orders/{order_id}/payment"),
@@ -358,8 +378,8 @@ impl Replayer for LiveReplayer {
         }
     }
 
-    fn charge(&self, order_id: i64, method: &str, amount: f64, key: &str) -> Result<(), ApiError> {
-        charge(&self.0, order_id, method, amount, key)
+    fn charge(&self, order_id: i64, tender: &OfflineTender, key: &str) -> Result<(), ApiError> {
+        charge(&self.0, order_id, tender, key)
     }
 
     fn cash(&self, action: CashAction, p: &CashPayload) -> Result<(), ApiError> {
@@ -536,8 +556,9 @@ pub fn counter_ticket_url(client: &Client, order_id: i64) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compat_body, create_order_request, OrderContext, Unpriced};
+    use super::{compat_body, create_order_request, payment_body, OrderContext, Unpriced};
     use crate::model::{Cart, LineModifier, ProductInput};
+    use crate::queue::{CashLine, OfflineTender};
 
     #[test]
     fn unpriced_ids_map_back_to_cart_lines() {
@@ -701,5 +722,50 @@ mod tests {
         assert_eq!(body["counts"][0]["counted"], 890000.0);
         let uncounted = super::close_session_body(7, 80.0, &[]);
         assert!(uncounted.get("counts").is_none());
+    }
+
+    #[test]
+    fn a_sale_in_the_drawer_currency_is_paid_as_before() {
+        let tender = OfflineTender {
+            payment_method: "cash".into(),
+            amount_paid: 21.6,
+            local_order_id: "local-1".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            payment_body(55, &tender),
+            serde_json::json!({ "order_id": "55", "payment_method": "cash", "amount_paid": 21.6 })
+        );
+    }
+
+    #[test]
+    fn a_sale_in_another_currency_sends_its_lines_and_the_tills_rate() {
+        let tender = OfflineTender {
+            payment_method: "cash".into(),
+            amount_paid: 900000.0,
+            local_order_id: "local-2".into(),
+            cash_tendered: vec![CashLine {
+                currency: "USD".into(),
+                amount: 20.0,
+                exchange_rate: None,
+            }],
+            change_given: vec![CashLine {
+                currency: "KWD".into(),
+                amount: 3.075,
+                exchange_rate: Some("0.3075".into()),
+            }],
+            order_exchange_rate: Some("90000".into()),
+        };
+        assert_eq!(
+            payment_body(56, &tender),
+            serde_json::json!({
+                "order_id": "56",
+                "payment_method": "cash",
+                "amount_paid": 900000.0,
+                "cash_tendered": [{ "currency": "USD", "amount": 20.0 }],
+                "change_given": [{ "currency": "KWD", "amount": 3.075, "exchange_rate": "0.3075" }],
+                "order_exchange_rate": "90000"
+            })
+        );
     }
 }

@@ -254,3 +254,24 @@ describe('currencySwap', () => {
     expect(getState().expectedCash()).toBe(95);
   });
 });
+
+describe('recordSaleCash', () => {
+  it('books lira handed over apart and takes dollar change out of the drawer', () => {
+    getState().openDrawer(100);
+    getState().recordSaleCash('order-1', [{ amount: 1_000_000, currency: 'LBP' }], [{ amount: 1.17 }]);
+    const sales = getState().movements.filter((m) => m.type === 'sale');
+    // The drawer's own sale movement is there at zero, so the day counts the sale once.
+    expect(sales).toHaveLength(2);
+    expect(sales.find((m) => !m.currency)).toMatchObject({ amount: 0, reason: 'order-1' });
+    expect(sales.find((m) => m.currency === 'LBP')).toMatchObject({ amount: 1_000_000 });
+    expect(getState().movements.find((m) => m.type === 'change')).toMatchObject({ amount: 1.17, reason: 'order-1' });
+    expect(getState().expectedCash()).toBe(98.83);
+  });
+
+  it('adds dollars handed over and leaves lira change out of the dollar count', () => {
+    getState().openDrawer(100);
+    getState().recordSaleCash('order-2', [{ amount: 20 }], [{ amount: 895_000, currency: 'LBP' }]);
+    expect(getState().movements.find((m) => m.type === 'change')).toMatchObject({ currency: 'LBP' });
+    expect(getState().expectedCash()).toBe(120);
+  });
+});

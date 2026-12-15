@@ -28,12 +28,16 @@ const (
 	// ActionSessionCloseCounted is one currency of a register close: what
 	// the drawer should have held, what was counted and the difference.
 	ActionSessionCloseCounted = "session.close.counted"
+	// ActionSaleCashRateFlagged marks one currency of a sale's cash whose
+	// exchange rate a manager should look at, as for a Register entry.
+	ActionSaleCashRateFlagged = "sale.cash.rate_flagged"
 )
 
 // Entity types a line can point at.
 const (
 	EntityRegisterEntry = "register_entry"
 	EntitySession       = "session"
+	EntityOrder         = "order"
 )
 
 // Event is one line of the History. BusinessID, BranchID, EmployeeID,

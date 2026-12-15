@@ -193,9 +193,18 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 		return errors.New("order id is required")
 	}
 
+	var till domain.OrderTill
+	if len(input.Tendered) > 0 || len(input.Change) > 0 {
+		var err error
+		if till, input.Cash, err = s.decideSaleCash(ctx, ownerID, input); err != nil {
+			return err
+		}
+	}
+
 	if err := s.repo.ProcessPayment(ctx, ownerID, input.OrderID, input); err != nil {
 		return err
 	}
+	s.recordSaleCashFlags(ctx, ownerID, input, till)
 
 	wsbus.Publish(wsbus.Event{
 		Topic:    businessTopic(ownerID),
