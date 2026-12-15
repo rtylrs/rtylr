@@ -302,7 +302,7 @@ func (a *OrderAPI) VoidOrder(ctx context.Context, req *posordersv1.VoidOrderRequ
 		return nil, orderAPIError(bizErr)
 	}
 
-	if err := a.Service.VoidOrder(ctx, businessID, req.GetOrderId(), req.GetReason()); err != nil {
+	if err := a.Service.VoidOrder(ctx, businessID, req.GetOrderId(), req.GetReason(), req.GetNote()); err != nil {
 		return nil, voidOrderError(err)
 	}
 
@@ -489,7 +489,7 @@ func (a *OrderAPI) TransferTable(ctx context.Context, req *posordersv1.TransferT
 	}
 
 	if err := a.Service.TransferTable(ctx, businessID, orderID, newTableID); err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return nil, refused
 		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
