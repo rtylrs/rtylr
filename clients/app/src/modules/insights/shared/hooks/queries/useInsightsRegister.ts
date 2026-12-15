@@ -10,6 +10,7 @@ import type { ExactCurrencyAmount } from '../../utils/exactMoney';
 const registerClient = createOneKitClient(RegisterServiceClient, 'insights');
 
 export type CashOutGroupBy = 'type' | 'category' | 'supplier' | 'location';
+export type WasteCostGroupBy = 'product' | 'location';
 
 export interface RegisterLocationOption {
   id: string;
@@ -95,6 +96,42 @@ export interface DrawerDifferencesReportParams {
   from: string;
   to: string;
   locationId?: string;
+  page: number;
+  limit?: number;
+}
+
+export interface WasteCostGroupItem {
+  key: string;
+  label: string;
+  isUnassigned: boolean;
+  unit?: string;
+  entryCount: number;
+  quantity?: string;
+  totals: ExactCurrencyAmount[];
+  missingCostEntryCount: number;
+  estimatedEntryCount: number;
+}
+
+export interface WasteCostReportData {
+  from: string;
+  to: string;
+  timezone: string;
+  groupBy: WasteCostGroupBy;
+  entryCount: number;
+  totals: ExactCurrencyAmount[];
+  isEstimated: boolean;
+  costLayerEntryCount: number;
+  fallbackProductCostEntryCount: number;
+  missingCostEntryCount: number;
+  groups: WasteCostGroupItem[];
+  pagination: RegisterPagination;
+}
+
+export interface WasteCostReportParams {
+  from: string;
+  to: string;
+  locationId?: string;
+  groupBy: WasteCostGroupBy;
   page: number;
   limit?: number;
 }
@@ -248,6 +285,69 @@ export function useRegisterDrawerDifferences(
           isUnassigned: Boolean(cashier.isUnassigned),
           sessionCount: cashier.sessionCount ?? 0,
           currencies: mapDrawerCurrencyDifferences(cashier.currencies),
+        })),
+        pagination: {
+          page: pag?.page ?? params.page,
+          limit: pag?.limit ?? limit,
+          total: pag?.total ?? 0,
+          totalPages: pag?.totalPages ?? 0,
+          hasNext: Boolean(pag?.hasNext),
+          hasPrev: Boolean(pag?.hasPrev),
+        },
+      };
+    },
+  });
+}
+
+export function useRegisterWasteCost(
+  params: WasteCostReportParams,
+  enabled = true
+): UseQueryResult<WasteCostReportData> {
+  const limit = params.limit ?? 20;
+  return useQuery<WasteCostReportData>({
+    queryKey: [
+      'insights-register-waste-cost',
+      {
+        from: params.from,
+        to: params.to,
+        locationId: params.locationId ?? '',
+        groupBy: params.groupBy,
+        page: params.page,
+        limit,
+      },
+    ],
+    enabled,
+    queryFn: async (): Promise<WasteCostReportData> => {
+      const res = await registerClient.getWasteCostReport({
+        from: params.from || undefined,
+        to: params.to || undefined,
+        locationId: params.locationId ? params.locationId : undefined,
+        groupBy: params.groupBy,
+        page: params.page,
+        limit,
+      });
+      const pag = res.pagination;
+      return {
+        from: res.from ?? params.from,
+        to: res.to ?? params.to,
+        timezone: res.timezone ?? 'UTC',
+        groupBy: (res.groupBy as WasteCostGroupBy) || params.groupBy,
+        entryCount: res.entryCount ?? 0,
+        totals: mapCurrencyAmounts(res.totals),
+        isEstimated: Boolean(res.isEstimated),
+        costLayerEntryCount: res.costLayerEntryCount ?? 0,
+        fallbackProductCostEntryCount: res.fallbackProductCostEntryCount ?? 0,
+        missingCostEntryCount: res.missingCostEntryCount ?? 0,
+        groups: (res.groups ?? []).map((group) => ({
+          key: group.key ?? '',
+          label: group.label ?? '',
+          isUnassigned: Boolean(group.isUnassigned),
+          unit: group.unit ?? undefined,
+          entryCount: group.entryCount ?? 0,
+          quantity: group.quantity ?? undefined,
+          totals: mapCurrencyAmounts(group.totals),
+          missingCostEntryCount: group.missingCostEntryCount ?? 0,
+          estimatedEntryCount: group.estimatedEntryCount ?? 0,
         })),
         pagination: {
           page: pag?.page ?? params.page,
