@@ -2,7 +2,9 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -39,6 +41,9 @@ type orderChange struct {
 	order   *domain.Order
 	actor   Actor
 	enabled bool
+	// currency is what the order's amounts are in: its location's currency,
+	// else the business base. Empty when it could not be read.
+	currency string
 }
 
 // beginOrderChange loads the business's order and resolves the actor. With no
@@ -64,6 +69,12 @@ func (s *Service) beginOrderChange(ctx context.Context, businessID, orderID int6
 	}
 	change.actor = actor
 	change.enabled = true
+	currency, err := s.repo.OrderCurrency(ctx, businessID, orderID)
+	if err != nil {
+		logger.Ctx(ctx).Warn("Could not read an order's currency for the History",
+			logger.Any("order_id", orderID), logger.Error(err))
+	}
+	change.currency = currency
 	return change, nil
 }
 
@@ -93,8 +104,8 @@ func (c *orderChange) record(ctx context.Context, line orderLine) {
 		EntityType:       poshistory.EntityOrder,
 		EntityID:         &orderID,
 		Reason:           line.reason,
-		Before:           line.before,
-		After:            line.after,
+		Before:           withCurrency(line.before, c.currency),
+		After:            withCurrency(line.after, c.currency),
 		Key:              line.key,
 	}
 	if order.TerminalID > 0 {
@@ -111,6 +122,26 @@ func (c *orderChange) record(ctx context.Context, line orderLine) {
 			logger.Any("action", line.action),
 			logger.Error(err))
 	}
+}
+
+// withCurrency adds the order's currency to a state, so every line's amounts
+// say what they are in whatever the state's shape.
+func withCurrency(state any, currency string) any {
+	if state == nil || currency == "" {
+		return state
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return state
+	}
+	fields := map[string]any{}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return state
+	}
+	if _, set := fields["currency"]; !set {
+		fields["currency"] = currency
+	}
+	return fields
 }
 
 func businessOf(order *domain.Order) int64 {
@@ -185,9 +216,21 @@ func stateAfter(ctx context.Context, c *orderChange) orderState {
 	return stateOf(c.order)
 }
 
+// splitState keeps the order's own fields at the top, as every order line
+// does, beside the orders it was split into.
 type splitState struct {
-	Order        orderState `json:"order"`
-	IntoOrderIDs []int64    `json:"into_order_ids"`
+	orderState
+	IntoOrderIDs []int64 `json:"into_order_ids"`
+}
+
+// discountType is the kind of a discount as the History names it: the server
+// also takes "percent" and "pct" for a percentage, and the POS sends "percent".
+func discountType(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "percent", "pct", "percentage":
+		return "percentage"
+	}
+	return kind
 }
 
 type discountState struct {
@@ -207,6 +250,13 @@ type itemState struct {
 	AfterKitchen bool `json:"after_kitchen,omitempty"`
 }
 
+// itemVoidState is the order around an item taken off it: the order's own
+// fields stay at the top, as on every order line, and the item has its key.
+type itemVoidState struct {
+	orderState
+	Item itemState `json:"item"`
+}
+
 // itemVoidedLine is the line for an item taken off an order, keyed by the
 // item so a repeated void writes it once.
 func itemVoidedLine(ctx context.Context, c *orderChange, itemID int64) orderLine {
@@ -220,11 +270,13 @@ func itemVoidedLine(ctx context.Context, c *orderChange, itemID int64) orderLine
 			item.AfterKitchen = wentToKitchen(c.order.Status, candidate.Status)
 		}
 	}
+	voided := item
+	voided.Status = string(domain.ItemStatusCancelled)
 	return orderLine{
 		action: poshistory.ActionOrderItemVoided,
 		key:    eventKey(poshistory.ActionOrderItemVoided, c.order.ID, itemID),
-		before: item,
-		after:  stateAfter(ctx, c),
+		before: itemVoidState{orderState: stateOf(c.order), Item: item},
+		after:  itemVoidState{orderState: stateAfter(ctx, c), Item: voided},
 	}
 }
 
@@ -280,65 +332,74 @@ type itemCount struct {
 
 type changedState struct {
 	orderState
-	TableName string      `json:"table_name,omitempty"`
-	Items     []itemCount `json:"items,omitempty"`
-	Removed   []itemCount `json:"removed_items,omitempty"`
-	Added     []itemCount `json:"added_items,omitempty"`
+	Items   []itemCount `json:"items,omitempty"`
+	Removed []itemCount `json:"removed_items,omitempty"`
+	Added   []itemCount `json:"added_items,omitempty"`
 }
 
-// countItems adds up an order's live items by menu item and name, in the
-// order they first appear. Cancelled items no longer count.
-func countItems(items []domain.OrderItem) []itemCount {
-	type key struct {
-		menuItemID int64
-		name       string
-	}
-	index := map[key]int{}
-	var counts []itemCount
+// itemLine is what makes two items on an order the same: the product, its
+// name, its unit price (which its modifiers change) and its note. Two
+// products that share a name are still different items.
+type itemLine struct {
+	menuItemID int64
+	name       string
+	unitPrice  float64
+	notes      string
+}
+
+func lineOf(item domain.OrderItem) itemLine {
+	return itemLine{item.MenuItemID, item.Name, item.UnitPrice, item.Notes}
+}
+
+// countItems adds up an order's live items by item line, in the order they
+// first appear. Cancelled items no longer count.
+func countItems(items []domain.OrderItem) ([]itemLine, map[itemLine]float64) {
+	var order []itemLine
+	counts := map[itemLine]float64{}
 	for _, item := range items {
 		if item.Status == domain.ItemStatusCancelled {
 			continue
 		}
-		k := key{item.MenuItemID, item.Name}
-		if i, ok := index[k]; ok {
-			counts[i].Quantity += item.Quantity
-			continue
+		line := lineOf(item)
+		if _, seen := counts[line]; !seen {
+			order = append(order, line)
 		}
-		index[k] = len(counts)
-		counts = append(counts, itemCount{Name: item.Name, Quantity: item.Quantity})
+		counts[line] += item.Quantity
 	}
-	return counts
+	return order, counts
 }
 
-// itemChanges is what an order lost and gained between two saves.
-func itemChanges(before, after []itemCount) (removed, added []itemCount) {
-	had := map[string]float64{}
-	for _, item := range before {
-		had[item.Name] += item.Quantity
+func namedCounts(order []itemLine, counts map[itemLine]float64) []itemCount {
+	named := make([]itemCount, 0, len(order))
+	for _, line := range order {
+		named = append(named, itemCount{Name: line.name, Quantity: counts[line]})
 	}
-	has := map[string]float64{}
-	for _, item := range after {
-		has[item.Name] += item.Quantity
-	}
-	for _, item := range before {
-		if gone := had[item.Name] - has[item.Name]; gone > 0 {
-			removed = append(removed, itemCount{Name: item.Name, Quantity: gone})
-			had[item.Name] = has[item.Name]
+	return named
+}
+
+// itemChanges is what an order lost and gained between two saves, item line
+// by item line.
+func itemChanges(before, after []domain.OrderItem) (removed, added []itemCount) {
+	beforeOrder, had := countItems(before)
+	afterOrder, has := countItems(after)
+	for _, line := range beforeOrder {
+		if gone := had[line] - has[line]; gone > 0 {
+			removed = append(removed, itemCount{Name: line.name, Quantity: gone})
 		}
 	}
-	for _, item := range after {
-		if extra := has[item.Name] - had[item.Name]; extra > 0 {
-			added = append(added, itemCount{Name: item.Name, Quantity: extra})
-			has[item.Name] = had[item.Name]
+	for _, line := range afterOrder {
+		if extra := has[line] - had[line]; extra > 0 {
+			added = append(added, itemCount{Name: line.name, Quantity: extra})
 		}
 	}
 	return removed, added
 }
 
-// orderChangedLine is the line for an unpaid order saved again. A save that
-// changed no item and no table writes nothing: the till saves an order again
-// before taking payment, and those saves are not events.
-func (s *Service) orderChangedLine(ctx context.Context, businessID int64, c *orderChange) (orderLine, bool) {
+// orderChangedLine is the line for an unpaid order saved again with other
+// items. It records what was removed and added; a save that changed no item
+// writes nothing, since the till saves an order again before taking payment.
+// Changes to the order's type, customer or notes are not History events.
+func (s *Service) orderChangedLine(ctx context.Context, c *orderChange) (orderLine, bool) {
 	if !c.enabled {
 		return orderLine{}, false
 	}
@@ -346,23 +407,20 @@ func (s *Service) orderChangedLine(ctx context.Context, businessID int64, c *ord
 	if now == nil {
 		return orderLine{}, false
 	}
-	beforeItems, afterItems := countItems(c.order.Items), countItems(now.Items)
-	removed, added := itemChanges(beforeItems, afterItems)
-	moved := now.TableID != c.order.TableID
-	if len(removed) == 0 && len(added) == 0 && !moved {
+	removed, added := itemChanges(c.order.Items, now.Items)
+	if len(removed) == 0 && len(added) == 0 {
 		return orderLine{}, false
-	}
-	before := changedState{orderState: stateOf(c.order), Items: beforeItems}
-	after := changedState{orderState: stateOf(now), Items: afterItems, Removed: removed, Added: added}
-	if moved {
-		before.TableName = s.tableState(ctx, businessID, c.order, c.order.TableID).TableName
-		after.TableName = s.tableState(ctx, businessID, now, now.TableID).TableName
 	}
 	return orderLine{
 		action: poshistory.ActionOrderChanged,
 		key:    eventKey(poshistory.ActionOrderChanged, c.order.ID, occurrence()),
-		before: before,
-		after:  after,
+		before: changedState{orderState: stateOf(c.order), Items: namedCounts(countItems(c.order.Items))},
+		after: changedState{
+			orderState: stateOf(now),
+			Items:      namedCounts(countItems(now.Items)),
+			Removed:    removed,
+			Added:      added,
+		},
 	}, true
 }
 
