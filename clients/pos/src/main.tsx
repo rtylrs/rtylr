@@ -11,6 +11,7 @@ import '@voxire/ui/toast.css';
 import { bootObservability } from '@voxire/observability';
 import './globals.css';
 import { useThemeStore } from './shared/stores/themeStore';
+import { sendOperatorTokenOnOrderChanges } from './shared/services/api/operatorToken';
 
 const POSNotifications = () => {
   const theme = useThemeStore((state) => state.theme);
@@ -68,6 +69,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+sendOperatorTokenOnOrderChanges();
 
 if (rootElement) {
   ReactDOM.createRoot(rootElement).render(

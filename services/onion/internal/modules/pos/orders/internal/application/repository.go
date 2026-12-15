@@ -37,6 +37,10 @@ type repository interface {
 	CreateRefund(ctx context.Context, businessID, orderID, refundedBy, sessionID int64, amount float64, reason string) (int64, error)
 	VoidOrderItem(ctx context.Context, businessID, orderID, itemID int64) error
 	TransferTable(ctx context.Context, businessID, orderID, oldTableID, newTableID int64) error
+	TableName(ctx context.Context, businessID, tableID int64) (string, error)
+	// OrderCurrency is what an order's amounts are in: its location's
+	// currency, else the business base.
+	OrderCurrency(ctx context.Context, businessID, orderID int64) (string, error)
 	SplitOrder(ctx context.Context, businessID, orderID int64, splits [][]int64) ([]int64, error)
 	ResumeOrder(ctx context.Context, businessID, staffID, orderID int64, input domain.OrderInput) error
 	GetDashboardStats(ctx context.Context, businessID int64) (domain.DashboardStats, error)
@@ -47,6 +51,7 @@ type repository interface {
 	UpdateOrderStatus(ctx context.Context, businessID, orderID int64, status domain.OrderStatus) error
 	UpdateOrderItemStatus(ctx context.Context, orderID, itemID int64, status domain.ItemStatus) error
 	ProcessPayment(ctx context.Context, businessID, orderID int64, input domain.PaymentInput) error
+	OrderTill(ctx context.Context, businessID, orderID int64) (domain.OrderTill, error)
 }
 
 type settingsReader interface {

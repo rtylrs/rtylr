@@ -165,6 +165,9 @@ describe('401 handling: 401s that are not about the session', () => {
     'Invalid email or password',
     'Current password is incorrect',
     'Google code is invalid or expired',
+    'PIN sign-in is not accepted here',
+    'PIN sign-in has expired: enter your PIN again',
+    'Invalid PIN sign-in',
   ])('keeps the shared session for "%s"', async (message) => {
     setTokenCookie(TOKEN_A);
     const client = createApiClient('dash');
@@ -187,6 +190,24 @@ describe('401 handling: 401s that are not about the session', () => {
     await createOneKitFetch('auth')('https://api.test.com/common/auth/v1/login', { method: 'POST' });
 
     expect(fetchSpy).toHaveBeenCalled();
+    expect(readTokenCookie()).toBe(TOKEN_A);
+  });
+
+  it('keeps the shared session when a POS order change is refused for its PIN sign-in', async () => {
+    setTokenCookie(TOKEN_A);
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ message: 'Invalid PIN sign-in' }), { status: 401 })
+      );
+
+    const received = await createOneKitFetch('pos')(
+      'https://api.test.com/pos/orders/v1/orders/12/void',
+      { method: 'POST' }
+    );
+
+    expect(received.status).toBe(401);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(readTokenCookie()).toBe(TOKEN_A);
   });
 

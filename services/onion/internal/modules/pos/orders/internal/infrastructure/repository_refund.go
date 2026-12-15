@@ -249,6 +249,19 @@ func (r *Repository) VoidOrderItem(ctx context.Context, businessID, orderID, ite
 	return nil
 }
 
+// TableName returns the name of the business's table, or "" when the business
+// has no such table.
+func (r *Repository) TableName(ctx context.Context, businessID, tableID int64) (string, error) {
+	if tableID <= 0 {
+		return "", nil
+	}
+	name, err := r.queries.GetTableName(ctx, sqlc.GetTableNameParams{ID: tableID, BusinessID: businessID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
 func (r *Repository) TransferTable(ctx context.Context, businessID, orderID, oldTableID, newTableID int64) error {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {

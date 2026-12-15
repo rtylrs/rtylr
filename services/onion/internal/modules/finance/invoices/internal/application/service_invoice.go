@@ -3,8 +3,10 @@ package application
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
@@ -217,6 +219,11 @@ func (s *Service) RecordPayment(ctx context.Context, businessID int64, input dom
 
 	if input.Amount <= 0 {
 		return nil, domain.ErrInvalidPaymentAmount
+	}
+	// Till payments are found by their reference, so no payment recorded by
+	// hand may take one.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(input.Reference)), poscontract.CustomerPaymentReferencePrefix) {
+		return nil, domain.ErrReservedPaymentReference
 	}
 
 	if _, err := time.Parse("2006-01-02", input.PaymentDate); err != nil {
