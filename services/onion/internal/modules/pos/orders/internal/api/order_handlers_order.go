@@ -89,7 +89,7 @@ func (h *ApproveRefundOrderHandler) Serve(ctx context.Context, req *ProcessRefun
 		Approval: "approved",
 	})
 	if err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return ProcessRefundResponse{}, refused
 		}
 		return ProcessRefundResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to process refund")
@@ -131,7 +131,7 @@ func (h *OverrideRefundOrderHandler) Serve(ctx context.Context, req *ProcessRefu
 		Approval: "override",
 	})
 	if err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return ProcessRefundResponse{}, refused
 		}
 		return ProcessRefundResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to process refund")
