@@ -46,7 +46,7 @@ func (s *Service) PostRegisterEntry(ctx context.Context, posting domain.Register
 	if posting.BusinessID <= 0 || posting.EntryID <= 0 {
 		return fmt.Errorf("register entry %d of business %d cannot be posted", posting.EntryID, posting.BusinessID)
 	}
-	if posting.Type == poscontract.RegisterEntryCustomerPayment || posting.Type == poscontract.RegisterEntryCustomerDeposit {
+	if moneyFromCustomer(posting) {
 		return nil
 	}
 	amount, err := registerAmount(posting.Amount)
@@ -79,6 +79,12 @@ func (s *Service) PostRegisterEntry(ctx context.Context, posting domain.Register
 		invalidateJournalScope(ctx, posting.BusinessID)
 	}
 	return nil
+}
+
+// moneyFromCustomer reports an entry the journal leaves to the invoice payment
+// Finance makes from it.
+func moneyFromCustomer(posting domain.RegisterPosting) bool {
+	return posting.Type == poscontract.RegisterEntryCustomerPayment || posting.Type == poscontract.RegisterEntryCustomerDeposit
 }
 
 // registerPlaceAccount is the account of one side of a Register entry. The
