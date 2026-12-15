@@ -14,10 +14,10 @@ import (
 )
 
 // publishRegisterEntry records, in the entry's own transaction, the fact
-// Finance posts the entry from. The posting date is the day the cash moved at
-// the location, in the location's own time zone.
-func publishRegisterEntry(ctx context.Context, tx *sql.Tx, q *sqlc.Queries, params sqlc.CreateCashMovementParams, entryID int64, occurredAt *time.Time) error {
-	location, err := q.GetLocationForPosting(ctx, sqlc.GetLocationForPostingParams{BusinessID: params.BusinessID, ID: params.BranchID})
+// Finance posts the entry from. The posting date is the day the cash moved, in
+// the business's reporting time zone.
+func publishRegisterEntry(ctx context.Context, tx *sql.Tx, q *sqlc.Queries, params sqlc.CreateCashMovementParams, entryID int64, occurredAt *time.Time, timezone string) error {
+	locationName, err := q.GetLocationNameForPosting(ctx, sqlc.GetLocationNameForPostingParams{BusinessID: params.BusinessID, ID: params.BranchID})
 	if err != nil {
 		return fmt.Errorf("read the location of register entry %d: %w", entryID, err)
 	}
@@ -32,21 +32,21 @@ func publishRegisterEntry(ctx context.Context, tx *sql.Tx, q *sqlc.Queries, para
 		SubjectID:   entryID,
 		Payload: poscontract.RecordedRegisterEntry{
 			LocationID:   params.BranchID,
-			LocationName: location.Name,
+			LocationName: locationName,
 			SessionID:    params.SessionID,
 			Type:         params.Type,
 			From:         params.FromPlace,
 			To:           params.ToPlace,
 			Amount:       params.Amount,
 			Currency:     params.Currency,
-			OccurredOn:   localDate(when, location.Timezone),
+			OccurredOn:   localDate(when, timezone),
 			Description:  entryNote(params),
 		},
 	})
 }
 
-// localDate is the calendar day of t at the location. An unknown time zone
-// falls back to UTC rather than refusing the entry.
+// localDate is the calendar day of t in the given time zone. An unknown or
+// empty time zone falls back to UTC rather than refusing the entry.
 func localDate(t time.Time, timezone string) string {
 	zone, err := time.LoadLocation(strings.TrimSpace(timezone))
 	if err != nil || strings.TrimSpace(timezone) == "" {
