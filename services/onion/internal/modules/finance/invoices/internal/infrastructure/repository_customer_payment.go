@@ -27,17 +27,25 @@ func (r *Repository) ApplyCustomerPayment(ctx context.Context, businessID int64,
 	qtx := r.queries.WithTx(tx)
 
 	customer := sql.NullInt64{Int64: in.CustomerID, Valid: true}
+	hasInvoices := true
 	if _, err := qtx.LockCustomerPayments(ctx, sqlc.LockCustomerPaymentsParams{BusinessID: businessID, CustomerID: customer}); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return domain.CustomerPaymentApplication{}, err
 		}
-		// No invoices at all: nothing to pay, unless the customer picked some.
-		if len(in.InvoiceIDs) > 0 {
-			return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentInvoice
-		}
-		return domain.CustomerPaymentApplication{Unapplied: in.Amount}, nil
+		hasInvoices = false
 	}
 
+	recorded, err := qtx.GetCustomerPaymentByReference(ctx, sqlc.GetCustomerPaymentByReferenceParams{
+		BusinessID: businessID, Reference: in.Reference,
+	})
+	switch {
+	case err == nil:
+		return replayCustomerPayment(ctx, qtx, businessID, in, recorded)
+	case !errors.Is(err, sql.ErrNoRows):
+		return domain.CustomerPaymentApplication{}, err
+	}
+	// A reference no till payment holds yet must be free: a payment recorded
+	// by hand under it can never stand in for money the till took.
 	existing, err := qtx.ListPaymentsByReference(ctx, sqlc.ListPaymentsByReferenceParams{
 		BusinessID: businessID, Reference: sqlNullString(in.Reference),
 	})
@@ -45,34 +53,23 @@ func (r *Repository) ApplyCustomerPayment(ctx context.Context, businessID int64,
 		return domain.CustomerPaymentApplication{}, err
 	}
 	if len(existing) > 0 {
-		// A replay is this customer's own till payment, in the same currency
-		// and method, for at least what it already applied. Anything else
-		// under the reference, such as a payment recorded by hand, is refused
-		// so it can never stand in for money the till took. The amount itself
-		// is not stored apart from its invoice rows; the till derives the
-		// reference from its immutable entry, so a replay always repeats it.
-		rows := make([]sqlc.FinancePayment, 0, len(existing))
-		for _, row := range existing {
-			if !row.Notes.Valid || row.Notes.String != customerPaymentNote ||
-				!row.InvoiceCustomerID.Valid || row.InvoiceCustomerID.Int64 != in.CustomerID ||
-				!strings.EqualFold(row.Currency.String, in.Currency) || string(row.Method) != in.Method {
-				return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
-			}
-			rows = append(rows, sqlc.FinancePayment{
-				ID: row.ID, OwnerID: row.OwnerID, BusinessID: row.BusinessID, InvoiceID: row.InvoiceID,
-				Amount: row.Amount, Currency: row.Currency, PaymentDate: row.PaymentDate, Method: row.Method,
-				Reference: row.Reference, Notes: row.Notes, CreatedAt: row.CreatedAt,
-			})
+		return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
+	}
+	if err := qtx.CreateCustomerPayment(ctx, sqlc.CreateCustomerPaymentParams{
+		BusinessID: businessID, CustomerID: in.CustomerID, Reference: in.Reference,
+		Amount: in.Amount.String(), Currency: in.Currency, Method: in.Method,
+	}); err != nil {
+		return domain.CustomerPaymentApplication{}, err
+	}
+	if !hasInvoices {
+		// No invoices at all: nothing to pay, unless the customer picked some.
+		if len(in.InvoiceIDs) > 0 {
+			return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentInvoice
 		}
-		app := replayedApplication(in.Amount, rows)
-		var applied money.Amount
-		for _, share := range app.Shares {
-			applied += share.Amount
+		if err := tx.Commit(); err != nil {
+			return domain.CustomerPaymentApplication{}, err
 		}
-		if applied > in.Amount {
-			return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
-		}
-		return app, nil
+		return domain.CustomerPaymentApplication{Unapplied: in.Amount}, nil
 	}
 
 	dues, err := customerPaymentDues(ctx, qtx, businessID, in)
@@ -140,6 +137,41 @@ func customerPaymentDues(ctx context.Context, qtx *sqlc.Queries, businessID int6
 		dues = append(dues, domain.OpenDue{InvoiceID: id, Due: due})
 	}
 	return dues, nil
+}
+
+// replayCustomerPayment answers a retry of a till payment with what the first
+// attempt recorded, and records nothing. The retry must repeat the payment:
+// the same customer, currency, method and amount. Anything else under the
+// reference is refused, as is an invoice payment under it that is not this
+// customer's till payment.
+func replayCustomerPayment(ctx context.Context, qtx *sqlc.Queries, businessID int64, in domain.CustomerPaymentInput, recorded sqlc.GetCustomerPaymentByReferenceRow) (domain.CustomerPaymentApplication, error) {
+	amount, err := money.FromString(recorded.Amount)
+	if err != nil {
+		return domain.CustomerPaymentApplication{}, err
+	}
+	if recorded.CustomerID != in.CustomerID || !strings.EqualFold(recorded.Currency, in.Currency) ||
+		recorded.Method != in.Method || amount != in.Amount {
+		return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
+	}
+	existing, err := qtx.ListPaymentsByReference(ctx, sqlc.ListPaymentsByReferenceParams{
+		BusinessID: businessID, Reference: sqlNullString(in.Reference),
+	})
+	if err != nil {
+		return domain.CustomerPaymentApplication{}, err
+	}
+	rows := make([]sqlc.FinancePayment, 0, len(existing))
+	for _, row := range existing {
+		if !row.Notes.Valid || row.Notes.String != customerPaymentNote ||
+			!row.InvoiceCustomerID.Valid || row.InvoiceCustomerID.Int64 != in.CustomerID {
+			return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
+		}
+		rows = append(rows, sqlc.FinancePayment{
+			ID: row.ID, OwnerID: row.OwnerID, BusinessID: row.BusinessID, InvoiceID: row.InvoiceID,
+			Amount: row.Amount, Currency: row.Currency, PaymentDate: row.PaymentDate, Method: row.Method,
+			Reference: row.Reference, Notes: row.Notes, CreatedAt: row.CreatedAt,
+		})
+	}
+	return replayedApplication(amount, rows), nil
 }
 
 // replayedApplication rebuilds a payment's application from what it recorded.
