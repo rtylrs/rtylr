@@ -151,6 +151,24 @@ export interface ApiRequestLog {
   updatedAt: number;
 }
 
+/**
+ * A receipt photo taken at the Register, kept on the device until it is on
+ * the CDN and attached to its entry. entryId is set once the server has
+ * recorded the entry, which may be long after the photo was taken offline.
+ */
+export interface RegisterReceiptPhoto {
+  clientEntryId: string;
+  businessId: string;
+  branchId: number;
+  photo: Blob;
+  fileName: string;
+  entryId?: string;
+  /** The private link once uploaded, so a retried attach never uploads again. */
+  uploadedUrl?: string;
+  createdAt: number;
+  lastError?: string;
+}
+
 // ── Dexie database ─────────────────────────────────────────────────
 
 const db = new Dexie('rtylr-pos') as Dexie & {
@@ -162,6 +180,7 @@ const db = new Dexie('rtylr-pos') as Dexie & {
   apiSnapshots: EntityTable<ApiSnapshot, 'key'>;
   apiMutations: EntityTable<ApiMutation, 'id'>;
   apiRequestLog: EntityTable<ApiRequestLog, 'id'>;
+  registerReceipts: EntityTable<RegisterReceiptPhoto, 'clientEntryId'>;
 };
 
 db.version(1).stores({
@@ -181,6 +200,18 @@ db.version(2).stores({
   apiSnapshots: 'key, method, url, updatedAt',
   apiMutations: 'id, status, createdAt, url',
   apiRequestLog: 'id, method, url, status, createdAt',
+});
+
+db.version(3).stores({
+  products: 'id, sku, barcode, categoryId, [categoryId+available]',
+  modifiers: 'id, groupName',
+  combos: 'id',
+  customers: 'id, phone, email',
+  offlineOrders: 'localId, synced, createdAt',
+  apiSnapshots: 'key, method, url, updatedAt',
+  apiMutations: 'id, status, createdAt, url',
+  apiRequestLog: 'id, method, url, status, createdAt',
+  registerReceipts: 'clientEntryId, businessId, createdAt',
 });
 
 export { db };

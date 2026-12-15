@@ -38,6 +38,14 @@ interface RecordCashDrawerActionParams {
   drawer: CashDrawerActions;
   /** Set when the business takes more than one currency; absent means the location's own. */
   currency?: EntryCurrency | null;
+  /** Cash in from the safe (a top-up) instead of from outside the business. */
+  source?: "safe" | null;
+  /** False where the type itself says why, as a drop to the safe does. Defaults to true. */
+  requireReason?: boolean;
+  /** The paper receipt's reference, issuer and what it was for. */
+  receipt?: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description">;
+  /** Set by a caller that keeps something under the entry's id (a receipt photo) before it is sent. */
+  clientEntryId?: string;
 }
 
 interface RecordCashDrawerActionResult {
@@ -102,6 +110,7 @@ function prepareCashDrawerAction({
   amountInput,
   reason,
   currency,
+  requireReason = true,
 }: Omit<RecordCashDrawerActionParams, "drawer">): PreparedCashDrawerAction {
   const amount = Number(amountInput);
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -117,7 +126,7 @@ function prepareCashDrawerAction({
   }
 
   const trimmedReason = reason.trim();
-  if (action !== "float" && !trimmedReason) {
+  if (action !== "float" && requireReason && !trimmedReason) {
     throw new TranslatableError("Enter a reason for this cash movement.", "cashDrop.errors.reasonRequired");
   }
 
@@ -175,6 +184,19 @@ export function entryCurrencyFields(
   return { currency: currency.code, exchange_rate: currency.rate };
 }
 
+function trimmedReceipt(
+  receipt: ProcessCashDrawerActionParams["receipt"],
+): Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description"> {
+  const out: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description"> = {};
+  const reference = receipt?.reference_number?.trim();
+  const name = receipt?.receipt_name?.trim();
+  const description = receipt?.description?.trim();
+  if (reference) out.reference_number = reference;
+  if (name) out.receipt_name = name;
+  if (description) out.description = description;
+  return out;
+}
+
 export async function processCashDrawerAction({
   action,
   amountInput,
@@ -184,6 +206,10 @@ export async function processCashDrawerAction({
   syncMovement,
   enqueueMovement,
   currency,
+  source,
+  requireReason,
+  receipt,
+  clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") {
     const floatResult = recordCashDrawerAction({
@@ -198,7 +224,10 @@ export async function processCashDrawerAction({
   // Validate before syncing or mutating so a rejected movement never leaves an
   // unsynced entry in the local drawer.
   const { branchId, employeeId } = requireMovementContext(context);
-  const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency });
+  if (source && action !== "paid_in") {
+    throw new Error("Only cash in can come from the safe.");
+  }
+  const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency, requireReason });
   let queued = false;
 
   let resolvedSessionId: number | null = positiveSessionId(
@@ -207,7 +236,7 @@ export async function processCashDrawerAction({
   // One id and timestamp per entry: the online attempt and any queued retry
   // carry the same ones, so a request that landed before timing out is not
   // recorded a second time when the queue replays it.
-  const clientEntryId = crypto.randomUUID();
+  const clientEntryId = givenClientEntryId ?? crypto.randomUUID();
   const occurredAt = new Date().toISOString();
   const currencyFields = entryCurrencyFields(currency);
   const buildPayload = (sessionId: number): CashMovementPayload => ({
@@ -220,6 +249,8 @@ export async function processCashDrawerAction({
     client_entry_id: clientEntryId,
     occurred_at: occurredAt,
     operator_token: context.operatorToken ?? null,
+    ...(source ? { source } : {}),
+    ...trimmedReceipt(receipt),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,

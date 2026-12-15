@@ -52,6 +52,21 @@ const getToken = (): string | null => {
   return token;
 };
 
+/**
+ * A refused upload. The message is what the CDN said, as before; statusCode is
+ * the HTTP status, so a caller can tell a sign-in it has to wait for (401)
+ * from a refusal that will never change. Missing sign-in counts as 401.
+ */
+export class UploadError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.name = 'UploadError';
+    this.statusCode = statusCode;
+  }
+}
+
 const uploadErrorMessage = async (response: Response): Promise<string> => {
   const fallback = `Upload failed (${response.status})`;
   try {
@@ -69,7 +84,7 @@ const fetchWithAuthRetry = async (
 ): Promise<Response> => {
   const token = getToken();
   if (!token) {
-    throw new Error(missingTokenMessage);
+    throw new UploadError(missingTokenMessage, 401);
   }
 
   const response = await fetch(endpoint, buildInit(token));
@@ -112,7 +127,7 @@ export const uploadAsset = async (
   );
 
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response));
+    throw new UploadError(await uploadErrorMessage(response), response.status);
   }
 
   return (await response.json()) as UploadedAsset;

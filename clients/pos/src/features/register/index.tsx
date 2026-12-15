@@ -1,0 +1,203 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, HandCoins, Vault } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import ScreenLayout from '../../layouts/ScreenLayout';
+import { useCashDrawerStore, type CashMovement } from '../../shared/stores/cashDrawerStore';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
+import { formatCurrency, formatDate } from '../../shared/utils/format';
+import { fetchSessionCash } from '../close-session/sessionCash';
+import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
+import RegisterEntryForm from './RegisterEntryForm';
+import {
+  REGISTER_GROUPS,
+  availableRegisterTypes,
+  type RegisterGroup,
+  type RegisterTypeId,
+} from './registerTypes';
+
+const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
+  paid_out: ArrowUpFromLine,
+  cash_in: ArrowDownToLine,
+  drop: Vault,
+  top_up: HandCoins,
+  swap: ArrowLeftRight,
+  float: Banknote,
+};
+
+const TYPE_LABEL: Record<RegisterTypeId, string> = {
+  paid_out: 'register.types.paidOut',
+  cash_in: 'register.types.cashIn',
+  drop: 'register.types.drop',
+  top_up: 'register.types.topUp',
+  swap: 'register.types.swap',
+  float: 'register.types.float',
+};
+
+const TYPE_HINT: Record<RegisterTypeId, string> = {
+  paid_out: 'register.hints.paidOut',
+  cash_in: 'register.hints.cashIn',
+  drop: 'register.hints.drop',
+  top_up: 'register.hints.topUp',
+  swap: 'register.hints.swap',
+  float: 'register.hints.float',
+};
+
+const GROUP_TITLE: Record<RegisterGroup, string> = {
+  out: 'register.groups.out',
+  in: 'register.groups.in',
+  drawer: 'register.groups.drawer',
+};
+
+const MOVEMENT_LABEL: Record<CashMovement['type'], string> = {
+  float: 'register.movements.float',
+  drop: 'register.movements.drop',
+  paid_out: 'register.movements.paidOut',
+  paid_in: 'register.movements.paidIn',
+  sale: 'register.movements.sale',
+  refund: 'register.movements.refund',
+  swap_out: 'register.movements.swapOut',
+  swap_in: 'register.movements.swapIn',
+};
+
+const RegisterScreen: React.FC = () => {
+  const { t, i18n } = useTranslation();
+  const movements = useCashDrawerStore((s) => s.movements);
+  const openingFloat = useCashDrawerStore((s) => s.openingFloat);
+  const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
+  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
+  const currencies = useTillCurrencyStore((s) => s.currencies);
+  const refreshCurrencies = useTillCurrencyStore((s) => s.refresh);
+  const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
+  const types = availableRegisterTypes(currencies.length);
+  const [selected, setSelected] = useState<RegisterTypeId | null>(null);
+  const current = types.find((type) => type.id === selected) ?? null;
+  const formRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // On a phone the form opens below the picker; bring it into view.
+    if (selected) formRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [selected]);
+
+  useEffect(() => {
+    // Offline the last currencies and rates stay, so an entry made now keeps
+    // the rate the till had. Reading the session's cash remembers its currency.
+    refreshCurrencies().catch(() => undefined);
+    fetchSessionCash().catch(() => undefined);
+  }, [refreshCurrencies]);
+
+  const money = (value: number) =>
+    drawerCurrency ? formatCurrency(value, drawerCurrency) : formatCurrency(value);
+
+  return (
+    <ScreenLayout title={t('register.title')}>
+      <div className="p-4 md:p-5 max-w-4xl space-y-5">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+            <div className="text-xs text-pos-muted uppercase">{t('register.openingFloat')}</div>
+            <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
+              {money(openingFloat)}
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+            <div className="text-xs text-pos-muted uppercase">{t('register.expectedCash')}</div>
+            <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
+              {money(expectedCash)}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          {REGISTER_GROUPS.map((group) => {
+            const groupTypes = types.filter((type) => type.group === group);
+            if (groupTypes.length === 0) return null;
+            const titleId = `register-group-${group}`;
+            return (
+              <section key={group} aria-labelledby={titleId} className="space-y-2">
+                <h2 id={titleId} className="text-xs font-bold uppercase text-pos-muted">
+                  {t(GROUP_TITLE[group])}
+                </h2>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {groupTypes.map((type) => {
+                    const Icon = TYPE_ICON[type.id];
+                    const active = selected === type.id;
+                    return (
+                      <button
+                        key={type.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelected(active ? null : type.id)}
+                        className={`flex min-h-[4.5rem] items-start gap-3 rounded-xl border p-3 text-start transition ${
+                          active
+                            ? 'bg-pos-text text-pos-bg border-pos-text'
+                            : 'bg-pos-card text-pos-text border-pos-border hover:border-white/25'
+                        }`}
+                      >
+                        <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">{t(TYPE_LABEL[type.id])}</span>
+                          <span className={`block text-xs ${active ? 'opacity-80' : 'text-pos-muted'}`}>
+                            {t(TYPE_HINT[type.id])}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {current && (
+          <section
+            ref={formRef}
+            aria-labelledby="register-form-title"
+            className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-4"
+          >
+            <h2 id="register-form-title" className="text-base font-bold text-pos-text">
+              {t(TYPE_LABEL[current.id])}
+            </h2>
+            {current.action ? (
+              <RegisterEntryForm
+                key={current.id}
+                type={{ ...current, action: current.action }}
+                currencies={currencies}
+                drawerCurrency={drawerCurrency}
+              />
+            ) : (
+              <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />
+            )}
+          </section>
+        )}
+
+        <section aria-labelledby="register-recent-title">
+          <h2 id="register-recent-title" className="text-sm font-bold text-pos-text mb-2">
+            {t('register.recent')}
+          </h2>
+          {movements.length === 0 ? (
+            <p className="text-sm text-pos-muted">{t('register.noEntries')}</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {movements.slice(0, 20).map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
+                >
+                  <span className="text-pos-muted">{t(MOVEMENT_LABEL[m.type])}</span>
+                  <span className="text-pos-text font-semibold" dir="ltr">
+                    {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
+                  </span>
+                  <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </ScreenLayout>
+  );
+};
+
+export default RegisterScreen;
