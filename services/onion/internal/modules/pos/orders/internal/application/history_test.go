@@ -579,11 +579,11 @@ func TestRefundAndDiscountLinesKeepTheNote(t *testing.T) {
 	}
 }
 
-func TestADiscountFromAnOlderTillNeedsNoReason(t *testing.T) {
+func TestTheServiceLeavesRequiringAReasonToTheContract(t *testing.T) {
 	repo, history := newHistoryRepo(), &fakeHistory{}
 	svc, _ := historyService(repo, history)
 	if err := svc.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1}); err != nil {
-		t.Fatalf("a discount with no reason, as tills before the reason lists send it: %v", err)
+		t.Fatalf("a discount with no reason, which only the contract may refuse: %v", err)
 	}
 	if line := onlyLine(t, history); line.Reason != "" || line.Note != "" {
 		t.Fatalf("line = %q / %q, want neither", line.Reason, line.Note)
