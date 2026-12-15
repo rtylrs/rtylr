@@ -63,7 +63,7 @@ GROUP BY currency
 ORDER BY currency
 LIMIT 50;
 
--- name: GetLocationForPosting :one
-SELECT name, COALESCE(timezone, 'UTC') AS timezone
+-- name: GetLocationNameForPosting :one
+SELECT name
 FROM pos_locations
 WHERE business_id = ? AND id = ?;
