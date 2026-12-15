@@ -208,8 +208,18 @@ describe('HistoryScreen', () => {
           action: 'order.item_voided',
           entityType: 'order',
           reason: 'Customer changed their mind',
-          before: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
-          after: { order_number: 'A-12', status: 'preparing', total: 20 },
+          before: {
+            order_number: 'A-12',
+            status: 'preparing',
+            total: 30,
+            item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
+          },
+          after: {
+            order_number: 'A-12',
+            status: 'preparing',
+            total: 20,
+            item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, status: 'cancelled' },
+          },
         }),
         line({
           id: '2',
