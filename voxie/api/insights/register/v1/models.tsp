@@ -244,3 +244,100 @@ model GetDrawerDifferencesReportResponse {
   /** pagination holds page metadata for cashiers. */
   pagination: PaginationResponse;
 }
+
+/** WasteCostGroup summarizes wasted stock cost for one product or location. */
+model WasteCostGroup {
+  /** Stable group key (product id, location key, or "unassigned"). */
+  key: string;
+
+  /** Display label resolved from this business's catalog or locations; empty when unassigned. */
+  label: string;
+
+  /** True when the wasted row had no matching product or location in this business. */
+  is_unassigned: boolean;
+
+  /** Unit label for product-grouped rows (for example "kg", "L", "unit"); omitted when grouped by location. */
+  unit?: string;
+
+  /** Number of waste entries in this group. */
+  entry_count: int32;
+
+  /** Exact wasted quantity as a decimal string (populated when grouped by product). */
+  quantity?: string;
+
+  /** Exact waste cost totals per currency, sorted by currency code. */
+  totals: CurrencyAmount[];
+
+  /** Number of waste entries in this group with no available unit cost. */
+  missing_cost_entry_count: int32;
+
+  /** Number of waste entries in this group valued from an estimate (cost layer snapshot or current cost_price). */
+  estimated_entry_count: int32;
+}
+
+/** GetWasteCostReportRequest requests wasted stock cost grouped by product or location. */
+model GetWasteCostReportRequest {
+  /** Inclusive start date (YYYY-MM-DD) in the business's reporting time zone. */
+  @query("from")
+  from?: string;
+
+  /** Inclusive end date (YYYY-MM-DD) in the business's reporting time zone. */
+  @query("to")
+  to?: string;
+
+  /** Optional POS location filter; must belong to the signed-in business. */
+  @query("location_id")
+  @encode(string)
+  location_id?: int64;
+
+  /** Grouping dimension: "product" (default) or "location". */
+  @query("group_by")
+  group_by?: string;
+
+  /** 1-based page number. */
+  @query("page")
+  page?: int32;
+
+  /** Maximum number of groups per page. */
+  @query("limit")
+  limit?: int32;
+}
+
+/** GetWasteCostReportResponse returns estimated wasted stock cost overall and paginated by group. */
+model GetWasteCostReportResponse {
+  /** Resolved inclusive start date (YYYY-MM-DD) in timezone. */
+  from: string;
+
+  /** Resolved inclusive end date (YYYY-MM-DD) in timezone. */
+  to: string;
+
+  /** Business reporting time zone used to bound the date range. */
+  timezone: string;
+
+  /** Applied grouping dimension ("product" or "location"). */
+  group_by: string;
+
+  /** Total number of waste entries in the filtered range. */
+  entry_count: int32;
+
+  /** Exact overall waste cost totals per currency across all costed entries. */
+  totals: CurrencyAmount[];
+
+  /** True when cost figures are estimated (no cost column exists on waste rows). */
+  is_estimated: boolean;
+
+  /** Number of waste entries valued from historical inventory_cost_layers at or before the waste timestamp. */
+  cost_layer_entry_count: int32;
+
+  /** Number of waste entries valued from today's erp_products.cost_price because no cost layer was available. */
+  fallback_product_cost_entry_count: int32;
+
+  /** Number of waste entries with no available unit cost (neither cost layer nor product cost_price). */
+  missing_cost_entry_count: int32;
+
+  /** Paginated waste cost groups sorted by largest cost / entry count. */
+  groups: WasteCostGroup[];
+
+  /** pagination holds page metadata for groups. */
+  pagination: PaginationResponse;
+}
