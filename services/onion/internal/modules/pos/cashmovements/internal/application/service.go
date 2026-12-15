@@ -23,6 +23,19 @@ type Service struct {
 	repo   repository
 	quotes currency.QuoteReader
 	now    func() time.Time
+	// postsToFinance reports whether a business's Register entries post to
+	// the Finance journal. Nil means none do.
+	postsToFinance func(ctx context.Context, businessID int64) bool
+}
+
+// SetFinancePosting decides, per business, whether a Register entry publishes
+// the fact Finance posts it from.
+func (s *Service) SetFinancePosting(postsToFinance func(ctx context.Context, businessID int64) bool) {
+	s.postsToFinance = postsToFinance
+}
+
+func (s *Service) financePosting(ctx context.Context, businessID int64) bool {
+	return s.postsToFinance != nil && s.postsToFinance(ctx, businessID)
 }
 
 // NewService takes Organization's quotes: which currencies a business
@@ -98,6 +111,7 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	}
 	input.Currency = quote.Currency.Code
 
+	input.PostToFinance = s.financePosting(ctx, input.BusinessID)
 	id, err := s.repo.Create(ctx, input, quote.Base.Code, decision)
 	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
 	if err != nil && !duplicate {
@@ -176,6 +190,8 @@ func (s *Service) CreateSwap(ctx context.Context, input domain.CreateSwapInput) 
 		base = quote.Base.Code
 	}
 
+	posts := s.financePosting(ctx, input.Out.BusinessID)
+	input.Out.PostToFinance, input.In.PostToFinance = posts, posts
 	err := s.repo.CreateSwap(ctx, input, base, decisions[0], decisions[1])
 	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
 	if err != nil && !duplicate {
