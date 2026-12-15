@@ -542,10 +542,12 @@ func initializeModules(ctx context.Context) *apiModules {
 		POS:               posOrdersModule,
 		CRM:               customersModule,
 		RegisterCash:      cashmovements.NewInsightsReader(dbclient.Pool()),
+		RegisterSessions:  sessions.NewInsightsReader(dbclient.Pool()),
 		RegisterLocations: posLocationsModule,
 		Suppliers:         suppliers.NewInsightsReader(dbclient.Pool()),
 		ExpenseCategories: financeReportsModule,
 		Business:          businessModule,
+		Users:             insightsadapters.NewBusinessUserNamesAdapter(scopes.NewReader(dbclient.Pool())),
 	})
 	accountsModule := accounts.NewModule(ctx, dbclient.Pool())
 	journalModule := journal.NewModule(ctx, dbclient.Pool())
