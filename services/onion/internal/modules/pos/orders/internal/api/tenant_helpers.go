@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
 
+	"github.com/voxire/onion/internal/modules/pos/orders/internal/application"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
@@ -51,4 +53,15 @@ func resolveBusinessID(ctx context.Context, user *authPkg.AuthUser) (int64, erro
 		return 0, onekiterrors.PermissionDenied()
 	}
 	return businessID, nil
+}
+
+// actorRefusal is the refusal of a PIN sign-in that stopped an order change,
+// to answer with as it is (401 or 403) so the till asks for the PIN again; nil
+// for any other error.
+func actorRefusal(err error) error {
+	var refused *application.ActorRefusedError
+	if errors.As(err, &refused) {
+		return refused.Err
+	}
+	return nil
 }
