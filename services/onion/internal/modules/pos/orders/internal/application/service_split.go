@@ -33,7 +33,7 @@ func (s *Service) SplitOrder(ctx context.Context, ownerID, orderID int64, splits
 		action: poshistory.ActionOrderSplit,
 		key:    eventKey(poshistory.ActionOrderSplit, orderID, ids),
 		before: stateOf(change.order),
-		after:  splitState{Order: stateAfter(ctx, change), IntoOrderIDs: ids},
+		after:  splitState{orderState: stateAfter(ctx, change), IntoOrderIDs: ids},
 	})
 	return ids, nil
 }
@@ -57,7 +57,7 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 		before: stateOf(change.order),
 		after: discountState{
 			orderState:    stateAfter(ctx, change),
-			DiscountType:  input.DiscountType,
+			DiscountType:  discountType(input.DiscountType),
 			DiscountValue: input.DiscountValue,
 		},
 	})
