@@ -41,7 +41,7 @@ export type RecordField = (typeof RECORD_FIELDS)[number];
 
 /** Fields that store a code rather than words, with the codes the server writes. */
 const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
-  type: ['drop', 'cash_in', 'cash_out', 'swap_out', 'swap_in'],
+  type: ['drop', 'cash_in', 'cash_out', 'expense', 'swap_out', 'swap_in'],
   payment_method: ['cash', 'card', 'online', 'split'],
   review_status: ['none', 'pending'],
   rate_flag: ['gap', 'no_server_rate'],
@@ -266,7 +266,7 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
   };
 }
 
-const OUT_TYPES = new Set(['cash_out', 'drop', 'swap_out']);
+const OUT_TYPES = new Set(['cash_out', 'expense', 'drop', 'swap_out']);
 const IN_TYPES = new Set(['cash_in', 'swap_in']);
 
 function word(state: Record<string, unknown>, key: string): string | null {
