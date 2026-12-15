@@ -8,6 +8,8 @@ interface BuildDiscountRequestParams {
   mode: DiscountMode;
   valueInput: string;
   reason?: string;
+  /** What the cashier added to the reason; required by the server with Other. */
+  note?: string;
 }
 
 interface DiscountRequest {
@@ -38,6 +40,7 @@ export function buildDiscountRequest({
   mode,
   valueInput,
   reason = '',
+  note = '',
 }: BuildDiscountRequestParams): DiscountRequest {
   const normalizedOrderId = positiveInteger(orderId);
   if (!normalizedOrderId) {
@@ -50,6 +53,7 @@ export function buildDiscountRequest({
       discountType: mode,
       discountValue: discountValue(mode, valueInput),
       reason: reason.trim(),
+      ...(note.trim() ? { note: note.trim() } : {}),
     },
   };
 }
