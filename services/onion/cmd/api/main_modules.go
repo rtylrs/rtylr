@@ -498,6 +498,9 @@ func initializeModules(ctx context.Context) *apiModules {
 		WithFinancePosting(func(ctx context.Context, businessID int64) (bool, error) {
 			return featureSupportModule.EnabledFor(ctx, posRegisterFlag, businessID, 0)
 		}, businessModule.ReportingTimezone)
+	// An expense paid at the till becomes a Finance expense. Port in
+	// contracts/pos; expenses implements it; neither module imports the other.
+	posCashMovementsModule.SetRegisterExpenses(expensesModule)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
