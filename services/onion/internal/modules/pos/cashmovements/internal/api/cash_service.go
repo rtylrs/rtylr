@@ -467,8 +467,6 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusNotFound, "Session not found")
 	case errors.Is(err, domain.ErrEntryNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Register entry not found")
-	case errors.Is(err, domain.ErrCategoryNotFound):
-		return onekiterrors.New(http.StatusBadRequest, "Expense category not found")
 	case errors.Is(err, domain.ErrExpensesUnavailable):
 		return onekiterrors.New(http.StatusConflict, "Expenses are not available at this till")
 	case errors.Is(err, domain.ErrReceiptAttached):
