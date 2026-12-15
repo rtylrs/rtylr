@@ -1,10 +1,11 @@
 import { createOneKitClient } from '@voxire/api';
 import { CustomerServiceClient } from '@voxire/voxie/pos/customer/v1/client';
 import React, { useState } from 'react';
-import { AlertTriangle, Search, User, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, ReceiptText, Search, User, UserPlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import SearchBar from '../../shared/components/SearchBar';
 import EmptyState from '../../shared/components/EmptyState';
@@ -18,6 +19,8 @@ const customerClient = createOneKitClient(CustomerServiceClient, 'pos');
 const CustomerLookupScreen: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // Statements are part of the POS Register and ship dark with it.
+  const statementsEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const { query, setQuery, results, loading, error } = useCustomerLookup();
   const setCustomer = useCartStore((s) => s.setCustomer);
   const currentCustomerId = useCartStore((s) => s.customerId);
@@ -188,7 +191,7 @@ const CustomerLookupScreen: React.FC = () => {
             {results.map((c) => (
               <li
                 key={c.id}
-                className="p-4 rounded-xl bg-pos-card border border-pos-border flex items-center justify-between gap-3"
+                className="p-4 rounded-xl bg-pos-card border border-pos-border flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-pos-text truncate">{c.name}</div>
@@ -203,13 +206,25 @@ const CustomerLookupScreen: React.FC = () => {
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => attach(c.id, c.name)}
-                  className="h-11 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold shrink-0"
-                >
-                  {String(currentCustomerId ?? '') === c.id ? t('customerLookup.attachedState') : t('customerLookup.attach')}
-                </button>
+                <div className="flex shrink-0 gap-2">
+                  {statementsEnabled && c.id && (
+                    <Link
+                      to={`/customer-statement/${c.id}`}
+                      aria-label={t('customerLookup.statementOf', { name: c.name })}
+                      className="h-11 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-sm font-semibold inline-flex items-center gap-2"
+                    >
+                      <ReceiptText className="h-4 w-4" aria-hidden="true" />
+                      {t('customerLookup.statement')}
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => attach(c.id, c.name)}
+                    className="h-11 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold"
+                  >
+                    {String(currentCustomerId ?? '') === c.id ? t('customerLookup.attachedState') : t('customerLookup.attach')}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
