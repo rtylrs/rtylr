@@ -73,9 +73,10 @@ func (e *ReasonError) Error() string {
 
 // ValidateReason checks the reason a void, refund or discount was given and
 // the note that came with it. Other, picked when no reason on the owner's
-// list fits, needs a note to say what happened. An empty reason is still
-// accepted: tills from before the reason lists send one with a discount, and
-// the till of today makes the cashier pick.
+// list fits, needs a note to say what happened. An empty reason is not
+// refused here: each contract says whether its action needs a reason (the
+// discount contract does), and the compat void routes pass on whatever
+// reason they were given, which may be blank.
 func ValidateReason(reason, note string) error {
 	reason = strings.TrimSpace(reason)
 	switch {
