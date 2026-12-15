@@ -163,6 +163,8 @@ export interface RegisterReceiptPhoto {
   photo: Blob;
   fileName: string;
   entryId?: string;
+  /** The private link once uploaded, so a retried attach never uploads again. */
+  uploadedUrl?: string;
   createdAt: number;
   lastError?: string;
 }
