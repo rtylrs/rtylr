@@ -17,6 +17,7 @@ interface DrawerDifferencesSectionProps {
   to: string;
   locationId?: string;
   dateRangeValid: boolean;
+  onServerContextResolved?: (resolved: { from: string; to: string; timezone: string }) => void;
 }
 
 function isZeroAmount(raw: string): boolean {
@@ -140,9 +141,12 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
   to,
   locationId,
   dateRangeValid,
+  onServerContextResolved,
 }) => {
   const { t, i18n } = useTranslation();
-  const [page, setPage] = useState(1);
+  const filterKey = `${from}|${to}|${locationId ?? ''}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
 
   const { data, isLoading, isError, refetch } = useRegisterDrawerDifferences(
     { from, to, locationId, page, limit: 20 },
@@ -150,8 +154,10 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
   );
 
   React.useEffect(() => {
-    setPage(1);
-  }, [from, to, locationId]);
+    if (data?.timezone && onServerContextResolved) {
+      onServerContextResolved({ from: data.from, to: data.to, timezone: data.timezone });
+    }
+  }, [data?.from, data?.to, data?.timezone, onServerContextResolved]);
 
   const lang = i18n.language || 'en';
   const totals = data?.totals ?? [];
@@ -182,7 +188,7 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
             {t('insights.register.drawerDifferences.subtitle')}
           </p>
         </div>
-        {!isLoading && !isError && data && (
+        {dateRangeValid && !isLoading && !isError && data && (
           <span
             className="text-xs font-medium self-start sm:self-auto rounded-full px-2.5 py-1"
             style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
@@ -195,7 +201,7 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
         )}
       </div>
 
-      {!isLoading && !isError && hasExclusions && (
+      {dateRangeValid && !isLoading && !isError && hasExclusions && (
         <div
           className="rounded-lg px-3.5 py-2.5 flex items-start gap-2 text-xs"
           style={{
@@ -234,7 +240,18 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
         </div>
       )}
 
-      {isError ? (
+      {!dateRangeValid ? (
+        <div
+          className="rounded-lg px-4 py-6 text-center text-xs"
+          style={{
+            background: 'var(--hub-bg)',
+            color: 'var(--hub-text-muted)',
+            border: '1px solid var(--hub-border)',
+          }}
+        >
+          {t('insights.register.filters.invalidRangePrompt')}
+        </div>
+      ) : isError ? (
         <ErrorState
           message={t('insights.register.errors.drawerDifferences')}
           onRetry={() => void refetch()}
@@ -328,7 +345,7 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasPrev}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPageState({ key: filterKey, page: Math.max(1, page - 1) })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
@@ -342,7 +359,7 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
                 <button
                   type="button"
                   disabled={!pagination.hasNext}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPageState({ key: filterKey, page: page + 1 })}
                   className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-40"
                   style={{
                     background: 'var(--hub-hover)',
