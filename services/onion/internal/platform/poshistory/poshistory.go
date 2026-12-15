@@ -28,12 +28,24 @@ const (
 	// ActionSessionCloseCounted is one currency of a register close: what
 	// the drawer should have held, what was counted and the difference.
 	ActionSessionCloseCounted = "session.close.counted"
+
+	// Order events: what was done to an order after it was taken.
+	ActionOrderVoided     = "order.voided"
+	ActionOrderItemVoided = "order.item_voided"
+	ActionOrderRefunded   = "order.refunded"
+	ActionOrderDiscounted = "order.discounted"
+	ActionOrderSplit      = "order.split"
+	ActionOrderMoved      = "order.moved"
+	// ActionOrderChanged is an unpaid order saved again with other items or
+	// at another table: what was removed, what was added, and where it moved.
+	ActionOrderChanged = "order.changed"
 )
 
 // Entity types a line can point at.
 const (
 	EntityRegisterEntry = "register_entry"
 	EntitySession       = "session"
+	EntityOrder         = "order"
 )
 
 // Event is one line of the History. BusinessID, BranchID, EmployeeID,
