@@ -72,6 +72,11 @@ func KnownKind(kind string) bool {
 	return ok
 }
 
+// BuiltIn is every built-in reason code of kind, in order.
+func BuiltIn(kind string) []string {
+	return append([]string(nil), builtIn[kind]...)
+}
+
 // Defaults is kind's list before the owner first saves it.
 func Defaults(kind string) List {
 	codes := builtIn[kind]
