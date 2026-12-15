@@ -38,13 +38,18 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl bg-pos-card border border-pos-border p-5 space-y-4">
-        <div>
+      <div className="flex max-h-full w-full max-w-md flex-col rounded-2xl bg-pos-card border border-pos-border p-5 space-y-4">
+        <div className="shrink-0">
           <h2 className="text-lg font-bold text-pos-text">{title}</h2>
           {message && <p className="text-sm text-pos-muted mt-1">{message}</p>}
         </div>
-        {children}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Only the contents scroll, so the buttons stay in reach however long they are. */}
+        {children ? (
+          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain">
+            {children}
+          </div>
+        ) : null}
+        <div className="grid shrink-0 grid-cols-2 gap-2">
           <button
             className="h-12 rounded-lg bg-white/10 text-pos-text font-semibold hover:bg-white/20 transition disabled:opacity-50"
             onClick={onCancel}
