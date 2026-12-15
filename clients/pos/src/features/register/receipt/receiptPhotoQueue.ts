@@ -9,6 +9,7 @@ import { db, type RegisterReceiptPhoto } from "../../../shared/services/db";
 import { isRetryableTransportError } from "../../../shared/utils/errorClassify";
 import { runExclusiveDrain } from "../../offline-queue/drainGuard";
 import { getActiveDrainBusinessId } from "../../offline-queue/queueBusinessGuard";
+import { useEmployeeSessionStore } from "../../../shared/stores/employeeSessionStore";
 
 /**
  * A receipt photo always goes through the device first: it is kept here under
@@ -27,18 +28,28 @@ export interface ReceiptPhotoDeps {
     branchId: number,
     url: string,
     businessId: string,
+    operatorToken: string | null,
   ) => Promise<void>;
+  /** The PIN sign-in of whoever is at the till now, if anyone. */
+  operatorToken: () => string | null;
 }
 
 const defaultDeps: ReceiptPhotoDeps = {
   upload: async (photo) =>
     (await uploadAsset(photo, { visibility: "private" })).url,
-  attach: async (entryId, branchId, url, businessId) => {
+  attach: async (entryId, branchId, url, businessId, operatorToken) => {
     await cashClient.attachRegisterReceipt(
-      { id: entryId, branchId: String(branchId), attachmentUrl: url },
+      {
+        id: entryId,
+        branchId: String(branchId),
+        attachmentUrl: url,
+        ...(operatorToken ? { operatorToken } : {}),
+      },
       { headers: { [BUSINESS_ID_HEADER]: businessId } },
     );
   },
+  operatorToken: () =>
+    useEmployeeSessionStore.getState().employee?.operatorToken ?? null,
 };
 
 /** Keeps the photo for an entry that is about to be recorded. */
@@ -98,6 +109,11 @@ export function syncPendingReceiptPhotos(
         result.failed += 1;
         if (isAlreadyAttached(error)) {
           await db.registerReceipts.delete(row.clientEntryId);
+        } else if (needsSignIn(error)) {
+          // The PIN sign-in expired, or the person at the till cannot use the
+          // Register here. That changes with the next sign-in, so the photo
+          // waits for it, and the rest wait too: they would get the same answer.
+          break;
         } else if (!isRetryableTransportError(error)) {
           // A refusal that will not change on retry (a link the server does
           // not accept, an entry it cannot find) stays on the device with its
@@ -118,18 +134,28 @@ async function attachOne(
   businessId: string,
   deps: ReceiptPhotoDeps,
 ): Promise<void> {
-  const file = new File([row.photo], row.fileName, {
-    type: row.photo.type || "image/jpeg",
-  });
-  const url = await deps.upload(file);
-  await deps.attach(entryId, row.branchId, url, businessId);
+  let url = row.uploadedUrl;
+  if (!url) {
+    const file = new File([row.photo], row.fileName, {
+      type: row.photo.type || "image/jpeg",
+    });
+    url = await deps.upload(file);
+    await db.registerReceipts.update(row.clientEntryId, { uploadedUrl: url });
+  }
+  await deps.attach(entryId, row.branchId, url, businessId, deps.operatorToken());
+}
+
+function needsSignIn(error: unknown): boolean {
+  const status = statusOf(error);
+  return status === 401 || status === 403;
 }
 
 function isAlreadyAttached(error: unknown): boolean {
-  return (
-    !!error &&
-    typeof error === "object" &&
-    "statusCode" in error &&
-    (error as { statusCode?: unknown }).statusCode === 409
-  );
+  return statusOf(error) === 409;
+}
+
+function statusOf(error: unknown): number | undefined {
+  if (!error || typeof error !== "object" || !("statusCode" in error)) return undefined;
+  const status = (error as { statusCode?: unknown }).statusCode;
+  return typeof status === "number" ? status : undefined;
 }
