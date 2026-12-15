@@ -22,6 +22,11 @@ func TestDefaultsAreTheBuiltInCodesInOrder(t *testing.T) {
 			t.Fatalf("%s has no built-in reasons", kind)
 		}
 	}
+	copied := BuiltIn(KindRefund)
+	copied[0] = "changed"
+	if BuiltIn(KindRefund)[0] != "customer_complaint" {
+		t.Fatal("BuiltIn hands out the list itself, so a caller can change it")
+	}
 	if KnownKind("waste") {
 		t.Fatal("waste has no list yet")
 	}
