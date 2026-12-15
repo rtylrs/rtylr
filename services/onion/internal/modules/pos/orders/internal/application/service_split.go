@@ -15,15 +15,26 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/paddle"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
 func (s *Service) SplitOrder(ctx context.Context, ownerID, orderID int64, splits [][]int64) ([]int64, error) {
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
+	if err != nil {
+		return nil, err
+	}
 	ids, err := s.repo.SplitOrder(ctx, ownerID, orderID, splits)
 	if err != nil {
 		return nil, err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderSplit,
+		key:    eventKey(poshistory.ActionOrderSplit, orderID, ids),
+		before: stateOf(change.order),
+		after:  splitState{Order: stateAfter(ctx, change), IntoOrderIDs: ids},
+	})
 	return ids, nil
 }
 
@@ -31,17 +42,44 @@ func (s *Service) ApplyDiscount(ctx context.Context, ownerID, staffID int64, inp
 	if err := domain.ValidateDiscountInput(input); err != nil {
 		return err
 	}
+	change, err := s.beginOrderChange(ctx, ownerID, input.OrderID)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.ApplyDiscount(ctx, ownerID, staffID, input); err != nil {
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderDiscounted,
+		key:    eventKey(poshistory.ActionOrderDiscounted, input.OrderID, occurrence()),
+		reason: input.Reason,
+		before: stateOf(change.order),
+		after: discountState{
+			orderState:    stateAfter(ctx, change),
+			DiscountType:  input.DiscountType,
+			DiscountValue: input.DiscountValue,
+		},
+	})
 	return nil
 }
 
 func (s *Service) VoidOrder(ctx context.Context, ownerID, orderID int64, reason string) error {
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.VoidOrder(ctx, ownerID, orderID, reason); err != nil {
 		return err
 	}
+	// An order voids once: a repeated void writes no second line.
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderVoided,
+		key:    eventKey(poshistory.ActionOrderVoided, orderID, "once"),
+		reason: reason,
+		before: stateOf(change.order),
+		after:  stateAfter(ctx, change),
+	})
 
 	wsbus.Publish(wsbus.Event{
 		Topic:    businessTopic(ownerID),
@@ -103,22 +141,25 @@ func (s *Service) VoidOrderItem(ctx context.Context, ownerID, orderID, itemID in
 	// Verify the order belongs to this owner before touching its items — the
 	// item-level cancel isn't owner-scoped, so without this a caller could void
 	// an item on another tenant's order. Mirrors TransferTable's guard.
-	if _, err := s.repo.GetOrder(ctx, ownerID, orderID); err != nil {
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
+	if err != nil {
 		return err
 	}
 	if err := s.repo.VoidOrderItem(ctx, ownerID, orderID, itemID); err != nil {
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	change.record(ctx, itemVoidedLine(ctx, change, itemID))
 	s.observe(ctx, ownerID, orderID)
 	return nil
 }
 
 func (s *Service) TransferTable(ctx context.Context, ownerID, orderID, newTableID int64) error {
-	order, err := s.repo.GetOrder(ctx, ownerID, orderID)
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
 	if err != nil {
 		return err
 	}
+	order := change.order
 	if order.Status == domain.OrderStatusPaid || order.Status == domain.OrderStatusVoided || order.Status == domain.OrderStatusCancelled {
 		return domain.ErrOrderCannotBeTransferred
 	}
@@ -126,6 +167,12 @@ func (s *Service) TransferTable(ctx context.Context, ownerID, orderID, newTableI
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderMoved,
+		key:    eventKey(poshistory.ActionOrderMoved, orderID, occurrence()),
+		before: s.tableState(ctx, ownerID, order, order.TableID),
+		after:  s.tableState(ctx, ownerID, order, newTableID),
+	})
 	return nil
 }
 
