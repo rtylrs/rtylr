@@ -69,6 +69,10 @@ model CashMovement {
 
   payment_method: string;
 
+  /** category_id is the Finance expense category of an expense; absent when it has none and on every other type. */
+  @encode(string)
+  category_id?: int64;
+
   /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. */
   from_place?: string;
 
@@ -110,7 +114,7 @@ model CreateRegisterEntryRequest {
   @maxLength(64)
   client_entry_id?: string;
 
-  /** type is drop, cash_in or cash_out. */
+  /** type is drop, cash_in, cash_out or expense. An expense leaves the drawer like cash_out and also becomes a Finance expense; it is refused while the business does not have the Register. */
   @Onkt.required
   type?: string;
 
@@ -143,6 +147,10 @@ model CreateRegisterEntryRequest {
   /** payment_method defaults to cash. */
   @maxLength(16)
   payment_method?: string;
+
+  /** category_id files an expense under one of the business's Finance expense categories. Omitted, the expense has none. Only an expense takes it. */
+  @encode(string)
+  category_id?: int64;
 
   /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
   @maxLength(16)
