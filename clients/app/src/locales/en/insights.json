@@ -255,5 +255,73 @@
     "revenueByApp": "Revenue by app chart",
     "revenueSparkline": "Revenue sparkline",
     "topCustomers": "Top customers chart"
+  },
+  "register": {
+    "title": "Register",
+    "subtitle": "Money handled at the POS till across your locations.",
+    "metaTitle": "Register · rtylr",
+    "filters": {
+      "from": "From",
+      "to": "To",
+      "location": "Location",
+      "allLocations": "All locations",
+      "timezone": "Time zone: {{timezone}}",
+      "invalidRange": "Start date must be on or before the end date.",
+      "presets": {
+        "last7Days": "Last 7 days",
+        "last30Days": "Last 30 days",
+        "thisMonth": "This month"
+      }
+    },
+    "cashOut": {
+      "title": "Cash out",
+      "subtitle": "Money that left the business from the till, excluding drops to the safe, swaps, and customer payments.",
+      "groupByLabel": "Group cash out by",
+      "groupBy": {
+        "type": "By type",
+        "category": "By category",
+        "supplier": "By supplier",
+        "location": "By location"
+      },
+      "totalsByCurrency": "Totals by currency",
+      "baseTotalTitle": "Base currency total (recorded)",
+      "baseShort": "Base:",
+      "noBaseAmounts": "No recorded base currency amounts in this period.",
+      "entriesCount_one": "{{formatted}} entry",
+      "entriesCount_other": "{{formatted}} entries",
+      "missingBaseAmountNote_one": "{{formatted}} entry has no recorded base amount and is excluded from the base total.",
+      "missingBaseAmountNote_other": "{{formatted}} entries have no recorded base amount and are excluded from the base total.",
+      "groupMissingBase_one": "{{formatted}} without base amount",
+      "groupMissingBase_other": "{{formatted}} without base amount",
+      "types": {
+        "cash_out": "Cash out",
+        "expense": "Expense",
+        "supplier_payment": "Supplier payment",
+        "bill_payment": "Bill payment",
+        "staff_tip": "Staff tip",
+        "staff_advance": "Staff advance",
+        "owner_draw": "Owner draw"
+      },
+      "unassigned": {
+        "type": "Uncategorized type",
+        "category": "No category",
+        "supplier": "No supplier",
+        "location": "No location"
+      },
+      "empty": {
+        "title": "No cash out entries in this range",
+        "description": "Cash out recorded at the POS till will appear here once entries match your date range and location."
+      }
+    },
+    "pagination": {
+      "label": "Report pages",
+      "summary": "Page {{page}} of {{totalPages}} ({{total}} groups)",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "errors": {
+      "cashOut": "Failed to load the register cash out report.",
+      "locationsRetry": "Could not load locations. Retry"
+    }
   }
 }
