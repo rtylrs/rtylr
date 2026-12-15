@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
@@ -114,16 +115,23 @@ func (s *Service) registerPlaceAccount(ctx context.Context, posting domain.Regis
 	}
 }
 
+// registerAmountPattern is the Register's amount: digits with at most three
+// decimal places, as POS writes it.
+var registerAmountPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,3})?$`)
+
 // registerAmount reads the till's three-place decimal string. exact is false
-// when the third place is not zero, since the journal keeps two.
+// when the third place is not zero, since the journal keeps two. Anything that
+// is not such an amount is an error, never a held entry.
 func registerAmount(value string) (money.Amount, bool, error) {
 	s := strings.TrimSpace(value)
-	if dot := strings.IndexByte(s, '.'); dot >= 0 && len(s)-dot-1 > 2 {
-		extra := s[dot+3:]
-		if strings.Trim(extra, "0") != "" {
+	if !registerAmountPattern.MatchString(s) {
+		return 0, false, fmt.Errorf("amount %q is not a decimal with at most three places", value)
+	}
+	if dot := strings.IndexByte(s, '.'); dot >= 0 && len(s)-dot-1 == 3 {
+		if s[len(s)-1] != '0' {
 			return 0, false, nil
 		}
-		s = s[:dot+3]
+		s = s[:len(s)-1]
 	}
 	amount, err := money.FromString(s)
 	if err != nil {
