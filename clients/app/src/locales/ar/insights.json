@@ -361,6 +361,53 @@
         "description": "ستظهر المبالغ الخارجة المسجّلة في صندوق نقطة البيع هنا عند تطابقها مع الفترة والفرع المحددين."
       }
     },
+    "drawerDifferences": {
+      "title": "فروقات الصندوق حسب أمين الصندوق",
+      "subtitle": "المبلغ المعدود مطروحاً منه المتوقع عند إغلاق الجلسة، مع عرض الزيادة والعجز بشكل منفصل إلى جانب الصافي.",
+      "overallTotals": "الإجمالي العام لكل عملة",
+      "byCashier": "حسب أمين الصندوق",
+      "over": "زيادة",
+      "short": "عجز",
+      "net": "الصافي",
+      "closeCounts": "{{over}} زيادة، {{short}} عجز، {{exact}} مطابق",
+      "countedSessions_zero": "لا توجد جلسات معدودة",
+      "countedSessions_one": "جلسة واحدة معدودة",
+      "countedSessions_two": "جلستان معدودتان",
+      "countedSessions_few": "{{formatted}} جلسات معدودة",
+      "countedSessions_many": "{{formatted}} جلسة معدودة",
+      "countedSessions_other": "{{formatted}} جلسة معدودة",
+      "sessionsCount_zero": "لا توجد جلسات",
+      "sessionsCount_one": "جلسة واحدة",
+      "sessionsCount_two": "جلستان",
+      "sessionsCount_few": "{{formatted}} جلسات",
+      "sessionsCount_many": "{{formatted}} جلسة",
+      "sessionsCount_other": "{{formatted}} جلسة",
+      "excludedOpen_zero": "لا توجد جلسات مفتوحة مستبعدة.",
+      "excludedOpen_one": "استُبعدت جلسة مفتوحة واحدة لم تُغلق بعد.",
+      "excludedOpen_two": "استُبعدت جلستان مفتوحتان لم تُغلقا بعد.",
+      "excludedOpen_few": "استُبعدت {{formatted}} جلسات مفتوحة لم تُغلق بعد.",
+      "excludedOpen_many": "استُبعدت {{formatted}} جلسة مفتوحة لم تُغلق بعد.",
+      "excludedOpen_other": "استُبعدت {{formatted}} جلسة مفتوحة لم تُغلق بعد.",
+      "excludedUncounted_zero": "لا توجد جلسات مغلقة بلا جرد.",
+      "excludedUncounted_one": "استُبعدت جلسة مغلقة واحدة بلا جرد نقدي.",
+      "excludedUncounted_two": "استُبعدت جلستان مغلقتان بلا جرد نقدي.",
+      "excludedUncounted_few": "استُبعدت {{formatted}} جلسات مغلقة بلا جرد نقدي.",
+      "excludedUncounted_many": "استُبعدت {{formatted}} جلسة مغلقة بلا جرد نقدي.",
+      "excludedUncounted_other": "استُبعدت {{formatted}} جلسة مغلقة بلا جرد نقدي.",
+      "excludedUncountedCurrencies_zero": "لا توجد عملات غير مجرودة.",
+      "excludedUncountedCurrencies_one": "استُبعد سطر عملة واحد غير مجرود عند الإغلاق.",
+      "excludedUncountedCurrencies_two": "استُبعد سطرا عملة غير مجرودين عند الإغلاق.",
+      "excludedUncountedCurrencies_few": "استُبعدت {{formatted}} أسطر عملات غير مجرودة عند الإغلاق.",
+      "excludedUncountedCurrencies_many": "استُبعد {{formatted}} سطراً لعملات غير مجرودة عند الإغلاق.",
+      "excludedUncountedCurrencies_other": "استُبعد {{formatted}} سطر لعملات غير مجرودة عند الإغلاق.",
+      "unknownCashier": "أمين صندوق غير معرّف",
+      "paginationLabel": "صفحات فروقات الصندوق",
+      "paginationSummary": "صفحة {{page}} من {{totalPages}} ({{total}} أمناء صندوق)",
+      "empty": {
+        "title": "لا توجد إغلاقات مجرودة في هذه الفترة",
+        "description": "ستظهر فروقات الصندوق هنا بعد إغلاق الجلسات وتسجيل جرد الصندوق."
+      }
+    },
     "pagination": {
       "label": "صفحات التقرير",
       "summary": "صفحة {{page}} من {{totalPages}} ({{total}} مجموعات)",
@@ -369,6 +416,7 @@
     },
     "errors": {
       "cashOut": "تعذّر تحميل تقرير المبالغ الخارجة من الصندوق.",
+      "drawerDifferences": "تعذّر تحميل تقرير فروقات الصندوق.",
       "locationsRetry": "تعذّر تحميل الفروع. أعد المحاولة"
     }
   }

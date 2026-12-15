@@ -78,6 +78,10 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetCashOutReport(ctx, &insightsregister.GetCashOutReportRequest{})
 			return response, err
 		}},
+		{Name: "insights register drawer differences", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
+			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetDrawerDifferencesReport(ctx, &insightsregister.GetDrawerDifferencesReportRequest{})
+			return response, err
+		}},
 		{Name: "insights customers endpoint boundary", App: authorization.AppInsights, Permission: "insights:customers:view", Call: func(ctx context.Context) (any, error) {
 			response, err := NewCustomerAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetChurnAnalysis(ctx, &insightscustomer.GetChurnAnalysisRequest{})
 			return response, err

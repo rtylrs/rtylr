@@ -322,6 +322,33 @@
         "description": "Les sorties enregistrées en caisse apparaîtront ici dès qu'elles correspondront à la période et à l'emplacement sélectionnés."
       }
     },
+    "drawerDifferences": {
+      "title": "Écarts de tiroir par caissier",
+      "subtitle": "Montant compté moins montant attendu à la clôture, avec excédents et manquants séparés ainsi que le solde net.",
+      "overallTotals": "Totaux globaux par devise",
+      "byCashier": "Par caissier",
+      "over": "Excédent",
+      "short": "Manquant",
+      "net": "Net",
+      "closeCounts": "{{over}} exc., {{short}} manq., {{exact}} exacts",
+      "countedSessions_one": "{{formatted}} session comptée",
+      "countedSessions_other": "{{formatted}} sessions comptées",
+      "sessionsCount_one": "{{formatted}} session",
+      "sessionsCount_other": "{{formatted}} sessions",
+      "excludedOpen_one": "{{formatted}} session ouverte n'est pas encore clôturée et a été exclue.",
+      "excludedOpen_other": "{{formatted}} sessions ouvertes ne sont pas encore clôturées et ont été exclues.",
+      "excludedUncounted_one": "{{formatted}} session clôturée sans comptage a été exclue.",
+      "excludedUncounted_other": "{{formatted}} sessions clôturées sans comptage ont été exclues.",
+      "excludedUncountedCurrencies_one": "{{formatted}} ligne de devise non comptée à la clôture a été exclue.",
+      "excludedUncountedCurrencies_other": "{{formatted}} lignes de devises non comptées à la clôture ont été exclues.",
+      "unknownCashier": "Caissier non identifié",
+      "paginationLabel": "Pages des écarts de tiroir",
+      "paginationSummary": "Page {{page}} sur {{totalPages}} ({{total}} caissiers)",
+      "empty": {
+        "title": "Aucune clôture comptée sur cette période",
+        "description": "Les écarts de tiroir apparaîtront ici dès que des sessions seront clôturées avec un comptage de caisse."
+      }
+    },
     "pagination": {
       "label": "Pages du rapport",
       "summary": "Page {{page}} sur {{totalPages}} ({{total}} groupes)",
@@ -330,6 +357,7 @@
     },
     "errors": {
       "cashOut": "Impossible de charger le rapport des sorties de caisse.",
+      "drawerDifferences": "Impossible de charger le rapport des écarts de tiroir.",
       "locationsRetry": "Impossible de charger les emplacements. Réessayer"
     }
   }

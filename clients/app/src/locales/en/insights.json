@@ -313,6 +313,33 @@
         "description": "Cash out recorded at the POS till will appear here once entries match your date range and location."
       }
     },
+    "drawerDifferences": {
+      "title": "Drawer differences by cashier",
+      "subtitle": "Counted minus expected at session close, showing over and short separately alongside net.",
+      "overallTotals": "Overall totals by currency",
+      "byCashier": "By cashier",
+      "over": "Over",
+      "short": "Short",
+      "net": "Net",
+      "closeCounts": "{{over}} over, {{short}} short, {{exact}} exact",
+      "countedSessions_one": "{{formatted}} counted session",
+      "countedSessions_other": "{{formatted}} counted sessions",
+      "sessionsCount_one": "{{formatted}} session",
+      "sessionsCount_other": "{{formatted}} sessions",
+      "excludedOpen_one": "{{formatted}} open session is not closed yet and was left out.",
+      "excludedOpen_other": "{{formatted}} open sessions are not closed yet and were left out.",
+      "excludedUncounted_one": "{{formatted}} closed session had no cash count and was left out.",
+      "excludedUncounted_other": "{{formatted}} closed sessions had no cash count and were left out.",
+      "excludedUncountedCurrencies_one": "{{formatted}} currency close row was not counted and was left out.",
+      "excludedUncountedCurrencies_other": "{{formatted}} currency close rows were not counted and were left out.",
+      "unknownCashier": "Unknown cashier",
+      "paginationLabel": "Drawer difference pages",
+      "paginationSummary": "Page {{page}} of {{totalPages}} ({{total}} cashiers)",
+      "empty": {
+        "title": "No counted session closes in this range",
+        "description": "Drawer differences appear here once cashiers close sessions with counted drawer balances."
+      }
+    },
     "pagination": {
       "label": "Report pages",
       "summary": "Page {{page}} of {{totalPages}} ({{total}} groups)",
@@ -321,6 +348,7 @@
     },
     "errors": {
       "cashOut": "Failed to load the register cash out report.",
+      "drawerDifferences": "Failed to load the drawer differences report.",
       "locationsRetry": "Could not load locations. Retry"
     }
   }

@@ -5,6 +5,7 @@ import { initTestI18n } from '../../shared/testUtils/i18nTestSetup';
 import type {
   CashOutReportData,
   CashOutReportParams,
+  DrawerDifferencesReportData,
   RegisterLocationOption,
 } from '../../shared/hooks/queries/useInsightsRegister';
 import Register from './Register';
@@ -14,6 +15,7 @@ initTestI18n();
 const mocks = vi.hoisted(() => ({
   useRegisterLocations: vi.fn(),
   useRegisterCashOut: vi.fn(),
+  useRegisterDrawerDifferences: vi.fn(),
 }));
 
 vi.mock('@voxire/components', () => ({
@@ -23,6 +25,7 @@ vi.mock('@voxire/components', () => ({
 vi.mock('../../shared/hooks/queries/useInsightsRegister', () => ({
   useRegisterLocations: mocks.useRegisterLocations,
   useRegisterCashOut: mocks.useRegisterCashOut,
+  useRegisterDrawerDifferences: mocks.useRegisterDrawerDifferences,
 }));
 
 const sampleLocations: RegisterLocationOption[] = [
@@ -75,8 +78,97 @@ const sampleReport: CashOutReportData = {
   },
 };
 
+const sampleDrawerReport: DrawerDifferencesReportData = {
+  from: '2026-12-01',
+  to: '2026-12-15',
+  timezone: 'Asia/Beirut',
+  countedSessionsCount: 4,
+  openSessionsExcluded: 1,
+  uncountedSessionsExcluded: 2,
+  uncountedCurrencyCountsExcluded: 1,
+  totals: [
+    {
+      currency: 'KWD',
+      minorUnits: 3,
+      overAmount: '0.000',
+      shortAmount: '0.375',
+      netAmount: '-0.375',
+      overCount: 0,
+      shortCount: 1,
+      exactCount: 1,
+    },
+    {
+      currency: 'USD',
+      minorUnits: 2,
+      overAmount: '10.00',
+      shortAmount: '6.75',
+      netAmount: '3.25',
+      overCount: 1,
+      shortCount: 2,
+      exactCount: 0,
+    },
+  ],
+  cashiers: [
+    {
+      cashierKey: 'user:881001',
+      cashierName: 'Rania Khoury',
+      isUnassigned: false,
+      sessionCount: 2,
+      currencies: [
+        {
+          currency: 'KWD',
+          minorUnits: 3,
+          overAmount: '0.000',
+          shortAmount: '0.375',
+          netAmount: '-0.375',
+          overCount: 0,
+          shortCount: 1,
+          exactCount: 0,
+        },
+        {
+          currency: 'USD',
+          minorUnits: 2,
+          overAmount: '10.00',
+          shortAmount: '4.50',
+          netAmount: '5.50',
+          overCount: 1,
+          shortCount: 1,
+          exactCount: 0,
+        },
+      ],
+    },
+    {
+      cashierKey: 'unassigned',
+      cashierName: '',
+      isUnassigned: true,
+      sessionCount: 1,
+      currencies: [
+        {
+          currency: 'USD',
+          minorUnits: 2,
+          overAmount: '0.00',
+          shortAmount: '2.25',
+          netAmount: '-2.25',
+          overCount: 0,
+          shortCount: 1,
+          exactCount: 0,
+        },
+      ],
+    },
+  ],
+  pagination: {
+    page: 1,
+    limit: 20,
+    total: 2,
+    totalPages: 1,
+    hasNext: false,
+    hasPrev: false,
+  },
+};
+
 describe('Register Insights page', () => {
   const refetchCashOut = vi.fn();
+  const refetchDrawer = vi.fn();
   const refetchLocations = vi.fn();
 
   beforeEach(() => {
@@ -92,6 +184,12 @@ describe('Register Insights page', () => {
       isLoading: false,
       isError: false,
       refetch: refetchCashOut,
+    });
+    mocks.useRegisterDrawerDifferences.mockReturnValue({
+      data: sampleDrawerReport,
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrawer,
     });
   });
 
@@ -195,5 +293,42 @@ describe('Register Insights page', () => {
     render(<Register />);
 
     expect(screen.getByText('No cash out entries in this range')).toBeInTheDocument();
+  });
+
+  it('renders drawer differences with separate over, short, net, 3-decimal KWD, exclusions, and unknown cashier fallback', () => {
+    render(<Register />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Drawer differences by cashier' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('4 counted sessions')).toBeInTheDocument();
+    expect(
+      screen.getByText('1 open session is not closed yet and was left out.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('2 closed sessions had no cash count and were left out.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('-KWD 0.375').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+USD 10.00').length).toBeGreaterThan(0);
+    expect(screen.getByText('-USD 6.75')).toBeInTheDocument();
+    expect(screen.getByText('+USD 3.25')).toBeInTheDocument();
+    expect(screen.getByText('Rania Khoury')).toBeInTheDocument();
+    expect(screen.getByText('Unknown cashier')).toBeInTheDocument();
+  });
+
+  it('shows drawer differences error state distinctly from empty state', () => {
+    mocks.useRegisterDrawerDifferences.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: refetchDrawer,
+    });
+
+    render(<Register />);
+
+    expect(screen.getByText('Failed to load the drawer differences report.')).toBeInTheDocument();
+    expect(screen.queryByText('No counted session closes in this range')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetchDrawer).toHaveBeenCalledTimes(1);
   });
 });

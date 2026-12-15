@@ -8,23 +8,52 @@ import (
 
 	"github.com/voxire/onion/internal/modules/insights/internal/application"
 	"github.com/voxire/onion/internal/modules/insights/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	insightsregisterv1 "github.com/voxire/voxie/gen/go/insights/register/v1"
 )
 
+// RegisterFeatureGate reports whether POS Register Insights is enabled for
+// the business/user. When unset (for example in isolated unit tests), access
+// depends solely on insights:financial:view.
+type RegisterFeatureGate func(ctx context.Context, businessID, userID int64) bool
+
 type RegisterAPI struct {
-	Service *application.Service
+	Service     *application.Service
+	featureGate RegisterFeatureGate
 }
 
 func NewRegisterAPI(service *application.Service) *RegisterAPI {
 	return &RegisterAPI{Service: service}
 }
 
+func (a *RegisterAPI) WithFeatureGate(gate RegisterFeatureGate) *RegisterAPI {
+	a.featureGate = gate
+	return a
+}
+
+func (a *RegisterAPI) authorizeRegister(ctx context.Context) (int64, error) {
+	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	if err != nil {
+		return 0, err
+	}
+	if a.featureGate != nil {
+		var userID int64
+		if device := authPkg.DeviceCtx(ctx); device.User != nil {
+			userID = device.User.UserID
+		}
+		if !a.featureGate(ctx, businessID, userID) {
+			return 0, onekiterrors.PermissionDenied()
+		}
+	}
+	return businessID, nil
+}
+
 func (a *RegisterAPI) ListRegisterLocations(
 	ctx context.Context,
 	req *insightsregisterv1.ListRegisterLocationsRequest,
 ) (*insightsregisterv1.ListRegisterLocationsResponse, error) {
-	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	businessID, err := a.authorizeRegister(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +89,7 @@ func (a *RegisterAPI) GetCashOutReport(
 	ctx context.Context,
 	req *insightsregisterv1.GetCashOutReportRequest,
 ) (*insightsregisterv1.GetCashOutReportResponse, error) {
-	businessID, err := resolveBusinessIDFor(ctx, "insights:financial:view")
+	businessID, err := a.authorizeRegister(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +163,92 @@ func (a *RegisterAPI) GetCashOutReport(
 		Groups:                 groups,
 		Pagination:             paginationResponse(report.Page, report.Limit, report.TotalGroups),
 	}, nil
+}
+
+func (a *RegisterAPI) GetDrawerDifferencesReport(
+	ctx context.Context,
+	req *insightsregisterv1.GetDrawerDifferencesReportRequest,
+) (*insightsregisterv1.GetDrawerDifferencesReportResponse, error) {
+	businessID, err := a.authorizeRegister(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var fromStr, toStr string
+	var page, limit int32
+	var locationID *int64
+	if req != nil {
+		fromStr = req.GetFrom()
+		toStr = req.GetTo()
+		page = req.GetPage()
+		limit = req.GetLimit()
+		if req.LocationId != nil {
+			if *req.LocationId <= 0 {
+				return nil, onekiterrors.New(http.StatusBadRequest, "Invalid location_id")
+			}
+			id := *req.LocationId
+			locationID = &id
+		}
+	}
+
+	report, err := a.Service.GetRegisterDrawerDifferencesReport(ctx, businessID, domain.DrawerDifferencesQuery{
+		From:       fromStr,
+		To:         toStr,
+		LocationID: locationID,
+		Page:       page,
+		Limit:      limit,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrRegisterLocationNotFound):
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		case errors.Is(err, domain.ErrRegisterInvalidDateRange):
+			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid date range")
+		default:
+			return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load drawer differences report")
+		}
+	}
+
+	cashiers := make([]*insightsregisterv1.CashierDrawerDifference, 0, len(report.Cashiers))
+	for _, c := range report.Cashiers {
+		cashiers = append(cashiers, &insightsregisterv1.CashierDrawerDifference{
+			CashierKey:   c.CashierKey,
+			CashierName:  c.CashierName,
+			IsUnassigned: c.IsUnassigned,
+			SessionCount: clampInt32(c.SessionCount),
+			Currencies:   toProtoDrawerCurrencyDifferences(c.Currencies),
+		})
+	}
+
+	return &insightsregisterv1.GetDrawerDifferencesReportResponse{
+		From:                            report.From,
+		To:                              report.To,
+		Timezone:                        report.Timezone,
+		CountedSessionsCount:            clampInt32(report.CountedSessionsCount),
+		OpenSessionsExcluded:            clampInt32(report.OpenSessionsExcluded),
+		UncountedSessionsExcluded:       clampInt32(report.UncountedSessionsExcluded),
+		UncountedCurrencyCountsExcluded: clampInt32(report.UncountedCurrencyCountsSkipped),
+		Totals:                          toProtoDrawerCurrencyDifferences(report.Totals),
+		Cashiers:                        cashiers,
+		Pagination:                      paginationResponse(report.Page, report.Limit, report.TotalCashiers),
+	}, nil
+}
+
+func toProtoDrawerCurrencyDifferences(items []domain.DrawerCurrencyDifference) []*insightsregisterv1.DrawerCurrencyDifference {
+	out := make([]*insightsregisterv1.DrawerCurrencyDifference, 0, len(items))
+	for _, item := range items {
+		out = append(out, &insightsregisterv1.DrawerCurrencyDifference{
+			Currency:    item.Currency,
+			MinorUnits:  clampInt32(int64(item.MinorUnits)),
+			OverAmount:  item.OverAmount.Format(item.MinorUnits),
+			ShortAmount: item.ShortAmount.Format(item.MinorUnits),
+			NetAmount:   item.NetAmount.Format(item.MinorUnits),
+			OverCount:   clampInt32(item.OverCount),
+			ShortCount:  clampInt32(item.ShortCount),
+			ExactCount:  clampInt32(item.ExactCount),
+		})
+	}
+	return out
 }
 
 func toProtoCurrencyAmounts(totals []domain.CurrencyTotal) []*insightsregisterv1.CurrencyAmount {

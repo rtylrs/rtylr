@@ -21,10 +21,20 @@ type Sources struct {
 	POS               POSSource
 	CRM               CRMSource
 	RegisterCash      RegisterCashSource
+	RegisterSessions  RegisterSessionSource
 	RegisterLocations RegisterLocationSource
 	Suppliers         SupplierNameSource
 	ExpenseCategories ExpenseCategoryNameSource
 	Business          BusinessPreferencesSource
+	Users             BusinessUserNameSource
+}
+
+type RegisterSessionSource interface {
+	InsightsDrawerCounts(ctx context.Context, businessID int64, from, to time.Time, locationID *int64) (poscontract.RegisterDrawerCountsResult, error)
+}
+
+type BusinessUserNameSource interface {
+	InsightsBusinessUserNames(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error)
 }
 
 type RegisterCashSource interface {

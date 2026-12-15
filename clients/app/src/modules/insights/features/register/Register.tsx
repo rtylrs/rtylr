@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { resolveDateRange } from '../../shared/utils/dateRange';
 import { useRegisterLocations } from '../../shared/hooks/queries/useInsightsRegister';
 import CashOutSection from './CashOutSection';
+import DrawerDifferencesSection from './DrawerDifferencesSection';
 
 function localISODate(d: Date): string {
   const y = d.getFullYear();
@@ -212,6 +213,13 @@ const Register: React.FC = (): React.JSX.Element => {
         locationId={locationId || undefined}
         dateRangeValid={dateRangeValid}
         onTimezoneResolved={handleTimezoneResolved}
+      />
+
+      <DrawerDifferencesSection
+        from={from}
+        to={to}
+        locationId={locationId || undefined}
+        dateRangeValid={dateRangeValid}
       />
     </div>
   );

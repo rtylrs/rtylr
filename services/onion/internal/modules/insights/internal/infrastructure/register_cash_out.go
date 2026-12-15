@@ -185,14 +185,15 @@ func (r *Repository) GetRegisterCashOutReport(ctx context.Context, businessID in
 	if limit > 100 {
 		limit = 100
 	}
-	start := int((page - 1) * limit)
+	start64 := int64(page-1) * int64(limit)
 	var paged []domain.CashOutGroup
-	if start < len(allGroups) {
-		end := start + int(limit)
-		if end > len(allGroups) {
-			end = len(allGroups)
+	if start64 >= 0 && start64 < int64(len(allGroups)) {
+		start := int(start64)
+		end64 := start64 + int64(limit)
+		if end64 > int64(len(allGroups)) {
+			end64 = int64(len(allGroups))
 		}
-		paged = allGroups[start:end]
+		paged = allGroups[start:int(end64)]
 	} else {
 		paged = []domain.CashOutGroup{}
 	}
