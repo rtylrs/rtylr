@@ -264,5 +264,73 @@
     "revenueByApp": "Graphique du chiffre d'affaires par application",
     "revenueSparkline": "Courbe du chiffre d'affaires",
     "topCustomers": "Graphique des meilleurs clients"
+  },
+  "register": {
+    "title": "Caisse",
+    "subtitle": "Suivi des sommes manipulées en caisse sur l'ensemble de vos emplacements.",
+    "metaTitle": "Caisse · rtylr",
+    "filters": {
+      "from": "Du",
+      "to": "Au",
+      "location": "Emplacement",
+      "allLocations": "Tous les emplacements",
+      "timezone": "Fuseau horaire\u00a0: {{timezone}}",
+      "invalidRange": "La date de début doit être antérieure ou égale à la date de fin.",
+      "presets": {
+        "last7Days": "7 derniers jours",
+        "last30Days": "30 derniers jours",
+        "thisMonth": "Ce mois-ci"
+      }
+    },
+    "cashOut": {
+      "title": "Sorties de caisse",
+      "subtitle": "Sommes sorties de l'entreprise depuis le tiroir, hors dépôts au coffre, échanges de devises et règlements clients.",
+      "groupByLabel": "Regrouper les sorties de caisse",
+      "groupBy": {
+        "type": "Par type",
+        "category": "Par catégorie",
+        "supplier": "Par fournisseur",
+        "location": "Par emplacement"
+      },
+      "totalsByCurrency": "Totaux par devise",
+      "baseTotalTitle": "Total en devise de référence (enregistré)",
+      "baseShort": "Référence\u00a0:",
+      "noBaseAmounts": "Aucun montant en devise de référence enregistré sur cette période.",
+      "entriesCount_one": "{{formatted}} mouvement",
+      "entriesCount_other": "{{formatted}} mouvements",
+      "missingBaseAmountNote_one": "{{formatted}} mouvement n'a pas de montant de référence enregistré et n'est pas inclus dans ce total.",
+      "missingBaseAmountNote_other": "{{formatted}} mouvements n'ont pas de montant de référence enregistré et ne sont pas inclus dans ce total.",
+      "groupMissingBase_one": "{{formatted}} sans montant de référence",
+      "groupMissingBase_other": "{{formatted}} sans montant de référence",
+      "types": {
+        "cash_out": "Sortie de caisse",
+        "expense": "Dépense",
+        "supplier_payment": "Paiement fournisseur",
+        "bill_payment": "Règlement de facture",
+        "staff_tip": "Pourboire versé",
+        "staff_advance": "Avance au personnel",
+        "owner_draw": "Prélèvement du propriétaire"
+      },
+      "unassigned": {
+        "type": "Type non renseigné",
+        "category": "Sans catégorie",
+        "supplier": "Sans fournisseur",
+        "location": "Sans emplacement"
+      },
+      "empty": {
+        "title": "Aucune sortie de caisse sur cette période",
+        "description": "Les sorties enregistrées en caisse apparaîtront ici dès qu'elles correspondront à la période et à l'emplacement sélectionnés."
+      }
+    },
+    "pagination": {
+      "label": "Pages du rapport",
+      "summary": "Page {{page}} sur {{totalPages}} ({{total}} groupes)",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "errors": {
+      "cashOut": "Impossible de charger le rapport des sorties de caisse.",
+      "locationsRetry": "Impossible de charger les emplacements. Réessayer"
+    }
   }
 }

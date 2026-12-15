@@ -98,6 +98,8 @@ type repository interface {
 	GetScheduledReport(context.Context, int64, int64) (domain.ScheduledReportRow, error)
 	GetSettings(context.Context, int64) (domain.SettingsRow, error)
 	UpsertSettings(context.Context, domain.SettingsRow) error
+	ListRegisterLocations(context.Context, int64, int32, int32) ([]domain.RegisterLocation, int64, error)
+	GetRegisterCashOutReport(context.Context, int64, domain.CashOutQuery) (domain.CashOutReport, error)
 }
 
 func NewService(repo repository, dashboard DashboardReaders) *Service {
