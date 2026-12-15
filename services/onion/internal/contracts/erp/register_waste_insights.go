@@ -23,6 +23,7 @@ type RegisterPOSLocationInput struct {
 // RegisterLegacyWasteInput carries one legacy pos_stock_movements waste row
 // into the ERP waste reader for tenant-scoped product and cost resolution.
 type RegisterLegacyWasteInput struct {
+	ID                  int64
 	BranchID            int64
 	BranchName          string
 	ProductID           int64
