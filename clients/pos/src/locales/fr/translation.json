@@ -1240,6 +1240,19 @@
       "refund": "Remboursement",
       "swapOut": "Change (sortie)",
       "swapIn": "Change (entrée)"
+    },
+    "receipt": {
+      "title": "Reçu (facultatif)",
+      "addPhoto": "Prendre ou choisir une photo",
+      "photoAlt": "Photo du reçu",
+      "removePhoto": "Retirer la photo",
+      "photoHint": "Pas de photo ? Saisissez le numéro du reçu, qui l’a émis et ce qu’il concerne.",
+      "referenceNumber": "Numéro du reçu",
+      "receiptName": "Émis par",
+      "description": "Objet",
+      "tooLarge": "Cette photo dépasse 10 Mo. Choisissez-en une plus légère.",
+      "notAnImage": "Choisissez une photo (un fichier image).",
+      "queuedWithPhoto": "{{message}}. Saisie et photo conservées hors ligne, envoyées au retour de la connexion."
     }
   },
   "history": {

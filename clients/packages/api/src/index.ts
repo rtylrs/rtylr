@@ -36,7 +36,7 @@ export { setSessionRefresh } from './session';
 export type { SessionRefresh } from './session';
 export { RealtimeClient, getRealtimeClient } from './realtime';
 export type { RealtimeEvent, RealtimeStatus, RealtimeDiagnosticEvent } from './realtime';
-export { uploadAsset, signAssetUrl } from './upload';
+export { uploadAsset, signAssetUrl, UploadError } from './upload';
 export type {
   UploadedAsset,
   UploadAssetOptions,

@@ -1223,6 +1223,19 @@
       "refund": "Refund",
       "swapOut": "Swapped out",
       "swapIn": "Swapped in"
+    },
+    "receipt": {
+      "title": "Receipt (optional)",
+      "addPhoto": "Take or choose a photo",
+      "photoAlt": "Receipt photo",
+      "removePhoto": "Remove the photo",
+      "photoHint": "No photo? Type the receipt number, who issued it and what it was for.",
+      "referenceNumber": "Receipt number",
+      "receiptName": "Issued by",
+      "description": "What it was for",
+      "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
+      "notAnImage": "Choose a photo (an image file).",
+      "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
     }
   },
   "history": {

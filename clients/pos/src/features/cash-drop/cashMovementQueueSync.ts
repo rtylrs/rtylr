@@ -19,6 +19,7 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
+import { receiptEntryRecorded } from '../register/receipt/receiptPhotoQueue';
 
 type SyncMovement = (
   action: QueuedCashMovementAction,
@@ -69,6 +70,9 @@ export function buildRegisterEntryRequest(
   if (payload.currency) request.currency = payload.currency;
   if (payload.exchange_rate) request.exchangeRate = payload.exchange_rate;
   if (payload.source) request.source = payload.source;
+  if (payload.reference_number) request.referenceNumber = payload.reference_number;
+  if (payload.receipt_name) request.receiptName = payload.receipt_name;
+  if (payload.description) request.description = payload.description;
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }
@@ -118,12 +122,16 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
   // Entries queued before this version carry no id; they keep the endpoints
   // they were made for, which now store the same types.
   if (payload.client_entry_id) {
-    const entry = buildRegisterEntryRequest(action, { ...payload, client_entry_id: payload.client_entry_id });
-    if (opts) {
-      await cashClient.createRegisterEntry(entry, opts);
-    } else {
-      await cashClient.createRegisterEntry(entry);
-    }
+    const clientEntryId = payload.client_entry_id;
+    const entry = buildRegisterEntryRequest(action, { ...payload, client_entry_id: clientEntryId });
+    const response = opts
+      ? await cashClient.createRegisterEntry(entry, opts)
+      : await cashClient.createRegisterEntry(entry);
+    // A receipt photo kept for this entry can be attached now that it has an
+    // id. A failed attach stays on the device for the next drain; it never
+    // fails the entry, which is already recorded.
+    const entryId = response.entry?.id;
+    if (entryId) void receiptEntryRecorded(clientEntryId, String(entryId)).catch(() => undefined);
     return;
   }
 

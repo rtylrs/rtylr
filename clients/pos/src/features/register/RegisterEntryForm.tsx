@@ -12,7 +12,11 @@ import { errorText } from '../../shared/utils/translatableError';
 import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
+import { resolveTenantBusinessId } from '@voxire/api';
 import type { RegisterType, RegisterTypeId } from './registerTypes';
+import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
+import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
   type: RegisterType & { action: NonNullable<RegisterType['action']> };
@@ -50,6 +54,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
   const [reason, setReason] = useState('');
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
 
   // The opening float is the drawer's own count, always in its own currency.
   const offersCurrencies = currencies.length > 1 && type.id !== 'float';
@@ -74,8 +79,31 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
     event.preventDefault();
     if (submitting) return;
     setSubmitting(true);
+    // The photo is kept under the entry's own id before the entry is sent, so
+    // it can be attached once the server has the entry, now or after a sync.
+    const clientEntryId = crypto.randomUUID();
+    let keptPhoto = false;
     try {
+      if (type.receipt && receipt.photo) {
+        const businessId = resolveTenantBusinessId();
+        if (!businessId || !branchId) {
+          throw new TranslatableError(
+            'Select a terminal and sign in before recording cash movements.',
+            'cashDrop.errors.notSignedIn',
+          );
+        }
+        await keepReceiptPhoto({ clientEntryId, businessId, branchId, photo: receipt.photo });
+        keptPhoto = true;
+      }
       const result = await processCashDrawerAction({
+        clientEntryId,
+        receipt: type.receipt
+          ? {
+              reference_number: receipt.referenceNumber,
+              receipt_name: receipt.receiptName,
+              description: receipt.description,
+            }
+          : undefined,
         action: type.action,
         amountInput: amount,
         reason,
@@ -100,13 +128,17 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
       });
       if (result.queued) {
-        toast.warning(t('register.queued', { message }));
+        toast.warning(
+          t(keptPhoto ? 'register.receipt.queuedWithPhoto' : 'register.queued', { message }),
+        );
       } else {
         toast.success(message);
       }
       setAmount('');
       setReason('');
+      setReceipt(EMPTY_RECEIPT);
     } catch (error) {
+      if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
       toast.error(
         error instanceof NoOpenRegisterSessionError
           ? t('closeSession.noOpenSession')
@@ -176,6 +208,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
             className={inputClass}
           />
         </div>
+      )}
+      {type.receipt && (
+        <ReceiptFields
+          value={receipt}
+          onChange={setReceipt}
+          onPhotoRefused={(why) =>
+            toast.error(t(why === 'size' ? 'register.receipt.tooLarge' : 'register.receipt.notAnImage'))
+          }
+        />
       )}
       <button
         type="submit"

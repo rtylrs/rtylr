@@ -68,6 +68,12 @@ export interface CashMovementPayload {
   swap?: CurrencySwapPayload | null;
   /** Where cash in came from: the safe for a top-up; absent means outside the business. */
   source?: 'safe' | null;
+  /** The paper receipt's number, when there is no photo or as well as one. */
+  reference_number?: string | null;
+  /** Who issued the receipt: the shop or person named on it. */
+  receipt_name?: string | null;
+  /** What was bought or paid for. */
+  description?: string | null;
 }
 
 export interface QueuedCashMovement {
