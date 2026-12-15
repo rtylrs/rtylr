@@ -14,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/pagination"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
@@ -78,6 +79,8 @@ type Service struct {
 	stockEventHook              StockEventHook
 	accountCharger              poscontract.AccountCharger
 	orderCharge                 OrderChargeReader
+	history                     poshistory.Recorder
+	resolveActor                ActorResolver
 }
 
 // OrderChargeReader reads what a customer owes for an order put on account.
