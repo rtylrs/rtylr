@@ -101,6 +101,7 @@ type repository interface {
 	ListRegisterLocations(context.Context, int64, int32, int32) ([]domain.RegisterLocation, int64, error)
 	GetRegisterCashOutReport(context.Context, int64, domain.CashOutQuery) (domain.CashOutReport, error)
 	GetRegisterDrawerDifferencesReport(context.Context, int64, domain.DrawerDifferencesQuery) (domain.DrawerDifferencesReport, error)
+	GetRegisterWasteCostReport(context.Context, int64, domain.WasteCostQuery) (domain.WasteCostReport, error)
 }
 
 func NewService(repo repository, dashboard DashboardReaders) *Service {
