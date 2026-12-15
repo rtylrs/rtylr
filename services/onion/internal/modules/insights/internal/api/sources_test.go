@@ -7,6 +7,7 @@ import (
 
 	crmsales "github.com/voxire/onion/internal/modules/crm/crm_sales"
 	"github.com/voxire/onion/internal/modules/crm/customers"
+	"github.com/voxire/onion/internal/modules/erp/inventory"
 	"github.com/voxire/onion/internal/modules/erp/products"
 	"github.com/voxire/onion/internal/modules/erp/suppliers"
 	financereports "github.com/voxire/onion/internal/modules/finance/finance_reports"
@@ -37,6 +38,8 @@ func testRepository(db *sql.DB) *infrastructure.Repository {
 		RegisterCash:      cashmovements.NewInsightsReader(db),
 		RegisterSessions:  possessions.NewInsightsReader(db),
 		RegisterLocations: poslocations.NewModule(ctx, db),
+		RegisterWasteERP:  inventory.NewInsightsWasteReader(db),
+		RegisterWastePOS:  poslocations.NewInsightsWasteReader(db),
 		Suppliers:         suppliers.NewInsightsReader(db),
 		ExpenseCategories: financeReports,
 		Business:          business.NewModule(ctx, db),

@@ -408,6 +408,59 @@
         "description": "ستظهر فروقات الصندوق هنا بعد إغلاق الجلسات وتسجيل جرد الصندوق."
       }
     },
+    "wasteCost": {
+      "title": "تكلفة الهدر",
+      "subtitle": "التكلفة التقديرية للمخزون المهدر مجمّعة حسب المنتج أو حسب الفرع.",
+      "estimatedBadge": "تقديري",
+      "estimateNotice": "تكاليف الهدر تقديرية وتعتمد على طبقات تكلفة المخزون وقت الهدر أو سعر تكلفة المنتج الحالي.",
+      "groupByLabel": "تجميع تكلفة الهدر",
+      "groupBy": {
+        "product": "حسب المنتج",
+        "location": "حسب الفرع"
+      },
+      "totalsByCurrency": "الإجمالي التقديري لكل عملة",
+      "noCostedEntries": "لا توجد حركات هدر محدّدة التكلفة خلال هذه الفترة.",
+      "noCostSet": "بلا تكلفة محدّدة",
+      "entriesCount_zero": "لا توجد حركات هدر",
+      "entriesCount_one": "حركة هدر واحدة",
+      "entriesCount_two": "حركتا هدر",
+      "entriesCount_few": "{{formatted}} حركات هدر",
+      "entriesCount_many": "{{formatted}} حركة هدر",
+      "entriesCount_other": "{{formatted}} حركة هدر",
+      "costLayerCount_zero": "لا توجد حركات مُقدّرة من طبقات التكلفة.",
+      "costLayerCount_one": "قُدّرت حركة واحدة من طبقات تكلفة المخزون السابقة.",
+      "costLayerCount_two": "قُدّرت حركتان من طبقات تكلفة المخزون السابقة.",
+      "costLayerCount_few": "قُدّرت {{formatted}} حركات من طبقات تكلفة المخزون السابقة.",
+      "costLayerCount_many": "قُدّرت {{formatted}} حركة من طبقات تكلفة المخزون السابقة.",
+      "costLayerCount_other": "قُدّرت {{formatted}} حركة من طبقات تكلفة المخزون السابقة.",
+      "fallbackProductCostCount_zero": "لا توجد حركات تعتمد على سعر التكلفة الحالي.",
+      "fallbackProductCostCount_one": "اعتمدت حركة واحدة على سعر تكلفة المنتج الحالي لعدم توفر طبقة تكلفة مسجّلة.",
+      "fallbackProductCostCount_two": "اعتمدت حركتان على سعر تكلفة المنتج الحالي لعدم توفر طبقة تكلفة مسجّلة.",
+      "fallbackProductCostCount_few": "اعتمدت {{formatted}} حركات على سعر تكلفة المنتج الحالي لعدم توفر طبقة تكلفة مسجّلة.",
+      "fallbackProductCostCount_many": "اعتمدت {{formatted}} حركة على سعر تكلفة المنتج الحالي لعدم توفر طبقة تكلفة مسجّلة.",
+      "fallbackProductCostCount_other": "اعتمدت {{formatted}} حركة على سعر تكلفة المنتج الحالي لعدم توفر طبقة تكلفة مسجّلة.",
+      "missingCostNote_zero": "لا توجد حركات هدر بلا تكلفة محدّدة.",
+      "missingCostNote_one": "توجد حركة هدر واحدة بلا تكلفة وحدة محدّدة، ولم تُحتسب في الإجمالي.",
+      "missingCostNote_two": "توجد حركتا هدر بلا تكلفة وحدة محدّدة، ولم تُحتسبا في الإجمالي.",
+      "missingCostNote_few": "توجد {{formatted}} حركات هدر بلا تكلفة وحدة محدّدة، ولم تُحتسب في الإجمالي.",
+      "missingCostNote_many": "توجد {{formatted}} حركة هدر بلا تكلفة وحدة محدّدة، ولم تُحتسب في الإجمالي.",
+      "missingCostNote_other": "توجد {{formatted}} حركة هدر بلا تكلفة وحدة محدّدة، ولم تُحتسب في الإجمالي.",
+      "groupMissingCost_zero": "بلا حركات ناقصة التكلفة",
+      "groupMissingCost_one": "حركة واحدة بلا تكلفة",
+      "groupMissingCost_two": "حركتان بلا تكلفة",
+      "groupMissingCost_few": "{{formatted}} حركات بلا تكلفة",
+      "groupMissingCost_many": "{{formatted}} حركة بلا تكلفة",
+      "groupMissingCost_other": "{{formatted}} حركة بلا تكلفة",
+      "unassigned": {
+        "product": "بلا منتج",
+        "location": "بلا فرع"
+      },
+      "paginationLabel": "صفحات تكلفة الهدر",
+      "empty": {
+        "title": "لا يوجد مخزون مهدر في هذه الفترة",
+        "description": "سيظهر المخزون المهدر المسجّل في نقطة البيع أو المخزون هنا مع تكلفته التقديرية."
+      }
+    },
     "pagination": {
       "label": "صفحات التقرير",
       "summary": "صفحة {{page}} من {{totalPages}} ({{total}} مجموعات)",
@@ -417,6 +470,7 @@
     "errors": {
       "cashOut": "تعذّر تحميل تقرير المبالغ الخارجة من الصندوق.",
       "drawerDifferences": "تعذّر تحميل تقرير فروقات الصندوق.",
+      "wasteCost": "تعذّر تحميل تقرير تكلفة الهدر.",
       "locationsRetry": "تعذّر تحميل الفروع. أعد المحاولة"
     }
   }

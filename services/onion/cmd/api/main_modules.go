@@ -544,6 +544,8 @@ func initializeModules(ctx context.Context) *apiModules {
 		RegisterCash:      cashmovements.NewInsightsReader(dbclient.Pool()),
 		RegisterSessions:  sessions.NewInsightsReader(dbclient.Pool()),
 		RegisterLocations: posLocationsModule,
+		RegisterWasteERP:  inventory.NewInsightsWasteReader(dbclient.Pool()),
+		RegisterWastePOS:  locations.NewInsightsWasteReader(dbclient.Pool()),
 		Suppliers:         suppliers.NewInsightsReader(dbclient.Pool()),
 		ExpenseCategories: financeReportsModule,
 		Business:          businessModule,

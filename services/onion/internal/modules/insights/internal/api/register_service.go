@@ -234,6 +234,97 @@ func (a *RegisterAPI) GetDrawerDifferencesReport(
 	}, nil
 }
 
+func (a *RegisterAPI) GetWasteCostReport(
+	ctx context.Context,
+	req *insightsregisterv1.GetWasteCostReportRequest,
+) (*insightsregisterv1.GetWasteCostReportResponse, error) {
+	businessID, err := a.authorizeRegister(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var fromStr, toStr, groupByRaw string
+	var page, limit int32
+	var locationID *int64
+	if req != nil {
+		fromStr = req.GetFrom()
+		toStr = req.GetTo()
+		groupByRaw = req.GetGroupBy()
+		page = req.GetPage()
+		limit = req.GetLimit()
+		if req.LocationId != nil {
+			if *req.LocationId <= 0 {
+				return nil, onekiterrors.New(http.StatusBadRequest, "Invalid location_id")
+			}
+			id := *req.LocationId
+			locationID = &id
+		}
+	}
+
+	groupBy, err := domain.ParseRegisterWasteGroupBy(groupByRaw)
+	if err != nil {
+		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid group_by; expected product or location")
+	}
+
+	report, err := a.Service.GetRegisterWasteCostReport(ctx, businessID, domain.WasteCostQuery{
+		From:       fromStr,
+		To:         toStr,
+		LocationID: locationID,
+		GroupBy:    groupBy,
+		Page:       page,
+		Limit:      limit,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrRegisterLocationNotFound):
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		case errors.Is(err, domain.ErrRegisterInvalidDateRange):
+			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid date range")
+		case errors.Is(err, domain.ErrRegisterInvalidGroupBy):
+			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid group_by")
+		default:
+			return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load waste cost report")
+		}
+	}
+
+	groups := make([]*insightsregisterv1.WasteCostGroup, 0, len(report.Groups))
+	for _, g := range report.Groups {
+		item := &insightsregisterv1.WasteCostGroup{
+			Key:                   g.Key,
+			Label:                 g.Label,
+			IsUnassigned:          g.IsUnassigned,
+			EntryCount:            clampInt32(g.EntryCount),
+			Totals:                toProtoCurrencyAmounts(g.Totals),
+			MissingCostEntryCount: clampInt32(g.MissingCostEntryCount),
+			EstimatedEntryCount:   clampInt32(g.EstimatedEntryCount),
+		}
+		if g.Unit != "" {
+			u := g.Unit
+			item.Unit = &u
+		}
+		if g.HasQuantity {
+			q := g.FormattedQuantity()
+			item.Quantity = &q
+		}
+		groups = append(groups, item)
+	}
+
+	return &insightsregisterv1.GetWasteCostReportResponse{
+		From:                          report.From,
+		To:                            report.To,
+		Timezone:                      report.Timezone,
+		GroupBy:                       string(report.GroupBy),
+		EntryCount:                    clampInt32(report.EntryCount),
+		Totals:                        toProtoCurrencyAmounts(report.Totals),
+		IsEstimated:                   report.IsEstimated,
+		CostLayerEntryCount:           clampInt32(report.CostLayerEntryCount),
+		FallbackProductCostEntryCount: clampInt32(report.FallbackProductCostCount),
+		MissingCostEntryCount:         clampInt32(report.MissingCostEntryCount),
+		Groups:                        groups,
+		Pagination:                    paginationResponse(report.Page, report.Limit, report.TotalGroups),
+	}, nil
+}
+
 func toProtoDrawerCurrencyDifferences(items []domain.DrawerCurrencyDifference) []*insightsregisterv1.DrawerCurrencyDifference {
 	out := make([]*insightsregisterv1.DrawerCurrencyDifference, 0, len(items))
 	for _, item := range items {

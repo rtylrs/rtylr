@@ -205,6 +205,7 @@ func TestInsightsRegisterRoutesRequireFinancialView(t *testing.T) {
 		"/insights/register/v1/locations",
 		"/insights/register/v1/cash-out",
 		"/insights/register/v1/drawer-differences",
+		"/insights/register/v1/waste-cost",
 	} {
 		appID, permission, ok := featurePermissionForRequest(http.MethodGet, path)
 		if !ok || appID != authorization.AppInsights || permission != "insights:financial:view" {
