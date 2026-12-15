@@ -27,6 +27,7 @@ type entryState struct {
 	BaseAmount      *string `json:"base_amount,omitempty"`
 	BaseCurrency    string  `json:"base_currency,omitempty"`
 	PaymentMethod   string  `json:"payment_method,omitempty"`
+	CategoryID      *int64  `json:"category_id,omitempty"`
 	From            string  `json:"from,omitempty"`
 	FromID          *int64  `json:"from_id,omitempty"`
 	To              string  `json:"to,omitempty"`
@@ -52,6 +53,7 @@ func historyState(entry domain.CashMovement) entryState {
 		RateFlag:        entry.RateFlag,
 		BaseCurrency:    entry.BaseCurrency,
 		PaymentMethod:   entry.PaymentMethod,
+		CategoryID:      entry.CategoryID,
 		From:            entry.From.Kind,
 		FromID:          entry.From.ID,
 		To:              entry.To.Kind,
