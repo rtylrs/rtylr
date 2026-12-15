@@ -579,15 +579,22 @@ describe('Register Insights page', () => {
     mocks.useRegisterDrawerDifferences.mockClear();
     mocks.useRegisterWasteCost.mockClear();
 
-    // Switch Cash Out grouping -> must immediately query page 1, never page 2.
+    // Switch Cash Out grouping A -> B -> A without clicking pagination -> must always query page 1.
     fireEvent.click(screen.getByRole('tab', { name: 'By supplier' }));
     for (const [params] of mocks.useRegisterCashOut.mock.calls as [CashOutReportParams][]) {
       if (params.groupBy === 'supplier') {
         expect(params.page).toBe(1);
       }
     }
+    mocks.useRegisterCashOut.mockClear();
+    fireEvent.click(screen.getByRole('tab', { name: 'By type' }));
+    expect(mocks.useRegisterCashOut).toHaveBeenCalled();
+    for (const [params] of mocks.useRegisterCashOut.mock.calls as [CashOutReportParams][]) {
+      expect(params.groupBy).toBe('type');
+      expect(params.page).toBe(1);
+    }
 
-    // Switch Waste Cost grouping -> must immediately query page 1, never page 2.
+    // Switch Waste Cost grouping A -> B -> A without clicking pagination -> must always query page 1.
     const wasteTabs = screen.getByRole('tablist', { name: 'Group waste cost' });
     fireEvent.click(within(wasteTabs).getByRole('tab', { name: 'By location' }));
     for (const [params] of mocks.useRegisterWasteCost.mock.calls as [WasteCostReportParams][]) {
@@ -595,8 +602,15 @@ describe('Register Insights page', () => {
         expect(params.page).toBe(1);
       }
     }
+    mocks.useRegisterWasteCost.mockClear();
+    fireEvent.click(within(wasteTabs).getByRole('tab', { name: 'By product' }));
+    expect(mocks.useRegisterWasteCost).toHaveBeenCalled();
+    for (const [params] of mocks.useRegisterWasteCost.mock.calls as [WasteCostReportParams][]) {
+      expect(params.groupBy).toBe('product');
+      expect(params.page).toBe(1);
+    }
 
-    // Move all sections to page 2 again, then change Location filter -> ALL THREE must query page 1 immediately.
+    // Move all sections to page 2 again, then change Location filter A -> B -> A -> ALL THREE must query page 1.
     const nextAgain = screen.getAllByRole('button', { name: 'Next' });
     for (const btn of nextAgain) {
       fireEvent.click(btn);
@@ -620,5 +634,49 @@ describe('Register Insights page', () => {
       expect(params.locationId).toBe('11');
       expect(params.page).toBe(1);
     }
+
+    mocks.useRegisterCashOut.mockClear();
+    mocks.useRegisterDrawerDifferences.mockClear();
+    mocks.useRegisterWasteCost.mockClear();
+
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: '' } });
+    expect(mocks.useRegisterCashOut).toHaveBeenCalled();
+    expect(mocks.useRegisterDrawerDifferences).toHaveBeenCalled();
+    expect(mocks.useRegisterWasteCost).toHaveBeenCalled();
+    for (const [params] of mocks.useRegisterCashOut.mock.calls as [CashOutReportParams][]) {
+      expect(params.locationId).toBeUndefined();
+      expect(params.page).toBe(1);
+    }
+    for (const [params] of mocks.useRegisterDrawerDifferences.mock.calls as [
+      DrawerDifferencesReportParams,
+    ][]) {
+      expect(params.locationId).toBeUndefined();
+      expect(params.page).toBe(1);
+    }
+    for (const [params] of mocks.useRegisterWasteCost.mock.calls as [WasteCostReportParams][]) {
+      expect(params.locationId).toBeUndefined();
+      expect(params.page).toBe(1);
+    }
+  });
+
+  it('updates displayed default dates when a later server response resolves a newer range', () => {
+    mocks.useRegisterCashOut.mockImplementation((params: CashOutReportParams) => ({
+      data: {
+        ...sampleReport,
+        from: params.locationId === '11' ? '2026-12-02' : '2026-12-01',
+        to: params.locationId === '11' ? '2026-12-16' : '2026-12-15',
+      },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashOut,
+    }));
+
+    render(<Register />);
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-12-15');
+
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: '11' } });
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-02');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-12-16');
   });
 });
