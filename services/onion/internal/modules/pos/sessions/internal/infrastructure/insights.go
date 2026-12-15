@@ -137,36 +137,51 @@ func (r *InsightsReader) InsightsDrawerCounts(
 
 	result := poscontract.RegisterDrawerCountsResult{}
 
-	// 1. Primary source: pos_session_close_counts where counted IS NOT NULL.
-	ccRows, err := r.pool.QueryContext(ctx, countedCloseCountsSQL, businessID, businessID, fromUTC, toUTC, locID, locID)
+	// Read all five queries under one read-only REPEATABLE READ snapshot so
+	// totals and exclusion counts always describe the same point in time.
+	tx, err := r.pool.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
 	if err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
-	defer ccRows.Close()
+	defer func() { _ = tx.Rollback() }()
+
+	// 1. Primary source: pos_session_close_counts where counted IS NOT NULL.
+	ccRows, err := tx.QueryContext(ctx, countedCloseCountsSQL, businessID, businessID, fromUTC, toUTC, locID, locID)
+	if err != nil {
+		return poscontract.RegisterDrawerCountsResult{}, err
+	}
 
 	seenSessions := make(map[int64]struct{})
 	for ccRows.Next() {
 		row, err := scanDrawerCountRow(ccRows)
 		if err != nil {
+			_ = ccRows.Close()
 			return poscontract.RegisterDrawerCountsResult{}, err
 		}
 		seenSessions[row.SessionID] = struct{}{}
 		result.Rows = append(result.Rows, row)
 	}
 	if err := ccRows.Err(); err != nil {
+		_ = ccRows.Close()
+		return poscontract.RegisterDrawerCountsResult{}, err
+	}
+	if err := ccRows.Close(); err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
 
 	// 2. Legacy fallback: pos_sessions with NO row in pos_session_close_counts.
-	legacyRows, err := r.pool.QueryContext(ctx, legacySessionDifferencesSQL, businessID, fromUTC, toUTC, locID, locID)
+	legacyRows, err := tx.QueryContext(ctx, legacySessionDifferencesSQL, businessID, fromUTC, toUTC, locID, locID)
 	if err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
-	defer legacyRows.Close()
 
 	for legacyRows.Next() {
 		row, err := scanDrawerCountRow(legacyRows)
 		if err != nil {
+			_ = legacyRows.Close()
 			return poscontract.RegisterDrawerCountsResult{}, err
 		}
 		if _, dup := seenSessions[row.SessionID]; dup {
@@ -176,17 +191,21 @@ func (r *InsightsReader) InsightsDrawerCounts(
 		result.Rows = append(result.Rows, row)
 	}
 	if err := legacyRows.Err(); err != nil {
+		_ = legacyRows.Close()
+		return poscontract.RegisterDrawerCountsResult{}, err
+	}
+	if err := legacyRows.Close(); err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
 
 	// 3. Excluded counts (open sessions, closed-without-count sessions, and null currency counts).
-	if err := r.pool.QueryRowContext(ctx, openSessionsExcludedSQL, businessID, fromUTC, toUTC, locID, locID).Scan(&result.OpenSessionsExcluded); err != nil {
+	if err := tx.QueryRowContext(ctx, openSessionsExcludedSQL, businessID, fromUTC, toUTC, locID, locID).Scan(&result.OpenSessionsExcluded); err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
-	if err := r.pool.QueryRowContext(ctx, uncountedClosedSessionsSQL, businessID, fromUTC, toUTC, locID, locID).Scan(&result.UncountedSessionsExcluded); err != nil {
+	if err := tx.QueryRowContext(ctx, uncountedClosedSessionsSQL, businessID, fromUTC, toUTC, locID, locID).Scan(&result.UncountedSessionsExcluded); err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
-	if err := r.pool.QueryRowContext(ctx, uncountedCurrencyCountsSQL, businessID, businessID, fromUTC, toUTC, locID, locID).Scan(&result.UncountedCurrencyCountsSkipped); err != nil {
+	if err := tx.QueryRowContext(ctx, uncountedCurrencyCountsSQL, businessID, businessID, fromUTC, toUTC, locID, locID).Scan(&result.UncountedCurrencyCountsSkipped); err != nil {
 		return poscontract.RegisterDrawerCountsResult{}, err
 	}
 
