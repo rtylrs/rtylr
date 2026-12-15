@@ -214,6 +214,11 @@ const NON_SESSION_401_MESSAGES = new Set([
   'google code is invalid or expired',
   'current password is incorrect',
   'internal authority token required',
+  // A refused POS PIN sign-in (X-POS-Operator-Token): the till asks for the
+  // PIN again, while the device's own session stays good.
+  'pin sign-in is not accepted here',
+  'pin sign-in has expired: enter your pin again',
+  'invalid pin sign-in',
 ]);
 
 /** Pull a message out of a JSON or plain-text error body. */
