@@ -1,7 +1,5 @@
 package domain
 
-import "github.com/voxire/onion/internal/platform/money"
-
 // Source types for journal entries posted from operational records.
 const (
 	SourceExpense        = "expense"
@@ -17,8 +15,9 @@ type OperationalSource struct {
 	BusinessID  int64
 	Date        string
 	Description string
-	Amount      money.Amount
-	Currency    string
+	// Amount is exact to the journal's three places.
+	Amount   Thousandths
+	Currency string
 	// PaidInCash routes the money side to Cash instead of Bank.
 	PaidInCash bool
 }
