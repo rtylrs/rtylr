@@ -100,6 +100,7 @@ type repository interface {
 	UpsertSettings(context.Context, domain.SettingsRow) error
 	ListRegisterLocations(context.Context, int64, int32, int32) ([]domain.RegisterLocation, int64, error)
 	GetRegisterCashOutReport(context.Context, int64, domain.CashOutQuery) (domain.CashOutReport, error)
+	GetRegisterDrawerDifferencesReport(context.Context, int64, domain.DrawerDifferencesQuery) (domain.DrawerDifferencesReport, error)
 }
 
 func NewService(repo repository, dashboard DashboardReaders) *Service {
