@@ -22,6 +22,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTerminalContextStore } from '../../stores/terminalContextStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
+import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../stores/registerSessionStore';
 import { useEmployeeSessionStore } from '../../stores/employeeSessionStore';
@@ -140,6 +141,20 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     expect(useHeldOrdersStore.getState().orders.map((o) => o.label)).toEqual(['Table A1']);
     expect(useCashDrawerStore.getState().openingFloat).toBe(100);
     expect(useReceiptsStore.getState().receipts.map((r) => r.id)).toEqual(['rcpt-a1']);
+  });
+
+  it('keeps the expense categories of each business to itself and reads them back offline', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useExpenseCategoryStore.setState({ categories: [{ id: '31', name: 'Cleaning A' }] });
+
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useExpenseCategoryStore.getState().categories).toEqual([]);
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
   });
 
   it('records business, location, session, and user on queued items and refuses to drain before token business is known', async () => {
