@@ -378,6 +378,9 @@ export function createApiClient(appId: string): AxiosInstance {
           }
         }
       }
+      for (const [name, value] of Object.entries(appHeaders(appId, config.method, config.url ?? ''))) {
+        if (!readAxiosHeader(config.headers, name)) config.headers[name] = value;
+      }
       // Convert request body keys from camelCase to snake_case
       if (config.data && typeof config.data === 'object' && !(config.data instanceof FormData)) {
         config.data = convertKeysToSnake(config.data);
@@ -503,6 +506,57 @@ async function readUnauthorizedBody(response: Response): Promise<unknown> {
   }
 }
 
+/** A request as an app's header provider sees it. */
+export interface OutgoingRequest {
+  /** Upper case, such as "POST". */
+  method: string;
+  /** The path on the API, such as "/pos/orders/v1/orders/7/void". */
+  path: string;
+}
+
+/** Extra headers an app sends on some of its own requests. */
+export type RequestHeaderProvider = (
+  request: OutgoingRequest
+) => Record<string, string> | undefined;
+
+const requestHeaderProviders = new Map<string, RequestHeaderProvider>();
+
+/**
+ * Sets the headers an app adds to its own requests, chosen per request, or
+ * removes them with null. A header the caller already set is kept.
+ */
+export function setRequestHeaderProvider(
+  appId: string,
+  provider: RequestHeaderProvider | null
+): void {
+  if (provider) requestHeaderProviders.set(appId, provider);
+  else requestHeaderProviders.delete(appId);
+}
+
+function requestPath(url: string): string {
+  try {
+    return new URL(url, getBaseUrl()).pathname;
+  } catch {
+    return url;
+  }
+}
+
+function appHeaders(
+  appId: string,
+  method: string | undefined,
+  url: string
+): Record<string, string> {
+  const provider = requestHeaderProviders.get(appId);
+  if (!provider) return {};
+  return provider({ method: (method ?? 'GET').toUpperCase(), path: requestPath(url) }) ?? {};
+}
+
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
 /**
  * Adds the session's token and the tab's business to the headers, unless the
  * caller named a business. Returns the token sent, if any.
@@ -535,6 +589,10 @@ export function createOneKitFetch(appId: string): typeof fetch {
     const headers = new Headers(init?.headers);
     const explicitBusinessId = headers.get(BUSINESS_ID_HEADER);
     const token = applySessionHeaders(headers, getToken());
+    const method = init?.method ?? (input instanceof Request ? input.method : undefined);
+    for (const [name, value] of Object.entries(appHeaders(appId, method, urlOf(input)))) {
+      if (!headers.has(name)) headers.set(name, value);
+    }
 
     const response = await fetch(input, {
       ...init,
