@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,12 +45,13 @@ function neverSaved(kind: string): ReasonList {
   };
 }
 
-function renderPage(): void {
+function renderPage(): QueryClient {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }): ReactNode => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   render(<Reasons />, { wrapper });
+  return queryClient;
 }
 
 function signIn(options: Parameters<typeof createEffectiveAccess>[1]): void {
@@ -164,18 +165,79 @@ describe('Reason lists in Dash', () => {
 
   it('reads the list again when someone else saved first', async () => {
     signIn({ isOwner: true });
-    client.saveReasonList.mockRejectedValue(new Error('conflict'));
+    client.saveReasonList.mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }));
     const user = userEvent.setup();
     renderPage();
     const card = await voidCard();
     expect(client.getReasonList).toHaveBeenCalledTimes(3);
+    client.getReasonList.mockResolvedValue({
+      list: { ...neverSaved('void'), version: 1, reasons: [{ label: 'Spilled drink' }] },
+    });
 
     await user.click(within(card).getByRole('button', { name: 'Remove Customer left' }));
     await user.click(within(card).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(client.getReasonList).toHaveBeenCalledTimes(4));
     expect(client.getReasonList).toHaveBeenLastCalledWith({ kind: 'void' });
-    await waitFor(() => expect(within(card).getByText('Customer left')).toBeTruthy());
+    expect(await within(card).findByRole('button', { name: 'Remove Spilled drink' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
+
+  it('saves from the version the edit started at when a newer one arrives meanwhile', async () => {
+    signIn({ isOwner: true });
+    client.saveReasonList.mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }));
+    const user = userEvent.setup();
+    const queryClient = renderPage();
+    const card = await voidCard();
+
+    await user.click(within(card).getByRole('button', { name: 'Remove Customer left' }));
+    act(() => {
+      queryClient.setQueryData(['reason-lists', 'void'], {
+        ...neverSaved('void'),
+        version: 2,
+        reasons: [{ label: 'Spilled drink' }],
+      });
+    });
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(client.saveReasonList).toHaveBeenCalledTimes(1));
+    expect(client.saveReasonList.mock.calls[0]?.[0].body.baseVersion).toBe(0);
+  });
+
+  it('keeps the edit when a save fails for any other reason, so it can be saved again', async () => {
+    signIn({ isOwner: true });
+    client.saveReasonList.mockRejectedValue(Object.assign(new Error('down'), { status: 500 }));
+    const user = userEvent.setup();
+    renderPage();
+    const card = await voidCard();
+    const reads = client.getReasonList.mock.calls.length;
+
+    await user.click(within(card).getByRole('button', { name: 'Remove Customer left' }));
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(client.saveReasonList).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(within(card).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false)
+    );
+    expect(within(card).queryByRole('button', { name: 'Remove Customer left' })).toBeNull();
+    expect(client.getReasonList).toHaveBeenCalledTimes(reads);
+
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(client.saveReasonList).toHaveBeenCalledTimes(2));
+    expect(client.saveReasonList.mock.calls[1]).toEqual(client.saveReasonList.mock.calls[0]);
+  });
+
+  it('takes no edits while a save is on its way', async () => {
+    signIn({ isOwner: true });
+    client.saveReasonList.mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    renderPage();
+    const card = await voidCard();
+    await user.click(within(card).getByRole('button', { name: 'Remove Customer left' }));
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(client.saveReasonList).toHaveBeenCalledTimes(1));
+    for (const button of within(card).getAllByRole('button')) {
+      expect(button).toHaveProperty('disabled', true);
+    }
   });
 
   it('shows the lists without controls to someone who cannot manage settings', async () => {
