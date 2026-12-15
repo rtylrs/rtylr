@@ -43,6 +43,13 @@ func (m *Module) GetAnonymousRoutes() []string {
 	return []string{}
 }
 
+// WithFinancePosting makes the Register entries of a business post to the
+// Finance journal while postsToFinance reports true for it.
+func (m *Module) WithFinancePosting(postsToFinance func(ctx context.Context, businessID int64) bool) *Module {
+	m.service.SetFinancePosting(postsToFinance)
+	return m
+}
+
 // WithOperator lets a Register entry name the PIN employee: the gate checks
 // the token verify-pin issued, that employee's permissions and their POS
 // roster row.
