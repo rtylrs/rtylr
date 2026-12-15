@@ -11,16 +11,20 @@ import (
 	"github.com/voxire/onion/internal/platform/currency"
 )
 
-const cashOutFilterSQL = `
+const cashOutBaseFilterSQL = `
 FROM pos_cash_movements m
 LEFT JOIN pos_locations l ON l.id = m.branch_id AND l.business_id = m.business_id
 WHERE m.business_id = ?
-  AND COALESCE(m.occurred_at, m.created_at) >= ?
-  AND COALESCE(m.occurred_at, m.created_at) < ?
-  AND (? = 0 OR m.branch_id = ?)
-  AND LOWER(TRIM(m.type)) NOT IN ('drop', 'cash_in', 'swap_out', 'swap_in', 'customer_payment', 'customer_deposit', 'adjustment')
-  AND LOWER(TRIM(m.to_place)) NOT IN ('drawer', 'safe', 'exchange', 'bank')
-  AND LOWER(TRIM(m.review_status)) NOT IN ('voided', 'rejected')`
+  AND (
+      (m.occurred_at IS NOT NULL AND m.occurred_at >= ? AND m.occurred_at < ?)
+      OR (m.occurred_at IS NULL AND m.created_at >= ? AND m.created_at < ?)
+  )
+  AND (
+      m.to_place = 'outside'
+      OR (m.to_place = '' AND m.type = 'cash_out')
+  )
+  AND m.type NOT IN ('drop', 'cash_in', 'swap_out', 'swap_in', 'customer_payment', 'customer_deposit', 'adjustment')
+  AND m.review_status NOT IN ('voided', 'rejected')`
 
 const cashOutMetricsSQL = `
     UPPER(TRIM(COALESCE(NULLIF(TRIM(m.currency), ''), NULLIF(TRIM(l.currency), ''), ''))) AS effective_currency,
@@ -30,26 +34,6 @@ const cashOutMetricsSQL = `
     CAST(COALESCE(SUM(CASE WHEN m.base_amount IS NOT NULL THEN m.base_amount ELSE 0 END), 0) AS DECIMAL(19,3)) AS total_base_amount,
     SUM(CASE WHEN m.base_amount IS NOT NULL THEN 1 ELSE 0 END) AS base_amount_count,
     SUM(CASE WHEN m.base_amount IS NULL THEN 1 ELSE 0 END) AS missing_base_amount_count`
-
-const cashOutByTypeSQL = `SELECT LOWER(TRIM(m.type)) AS group_key, 0 AS group_id, '' AS location_name,` +
-	cashOutMetricsSQL + cashOutFilterSQL + `
-GROUP BY LOWER(TRIM(m.type)), effective_currency, effective_base_currency
-ORDER BY group_key ASC, effective_currency ASC, effective_base_currency ASC`
-
-const cashOutByCategorySQL = `SELECT '' AS group_key, COALESCE(m.category_id, 0) AS group_id, '' AS location_name,` +
-	cashOutMetricsSQL + cashOutFilterSQL + `
-GROUP BY COALESCE(m.category_id, 0), effective_currency, effective_base_currency
-ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`
-
-const cashOutBySupplierSQL = `SELECT '' AS group_key, COALESCE(m.supplier_id, 0) AS group_id, '' AS location_name,` +
-	cashOutMetricsSQL + cashOutFilterSQL + `
-GROUP BY COALESCE(m.supplier_id, 0), effective_currency, effective_base_currency
-ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`
-
-const cashOutByLocationSQL = `SELECT '' AS group_key, COALESCE(l.id, 0) AS group_id, COALESCE(l.name, '') AS location_name,` +
-	cashOutMetricsSQL + cashOutFilterSQL + `
-GROUP BY COALESCE(l.id, 0), COALESCE(l.name, ''), effective_currency, effective_base_currency
-ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`
 
 // InsightsReader exposes read-only register cash queries for Insights without
 // touching the cash movement write paths.
@@ -61,6 +45,37 @@ func NewInsightsReader(db *sql.DB) *InsightsReader {
 	return &InsightsReader{pool: db}
 }
 
+func buildCashOutQuery(groupBy poscontract.RegisterCashOutGroupBy, hasLocationFilter bool) (string, error) {
+	where := cashOutBaseFilterSQL
+	if hasLocationFilter {
+		where += "\n  AND m.branch_id = ?"
+	}
+	switch groupBy {
+	case poscontract.RegisterCashOutGroupByType:
+		return `SELECT LOWER(TRIM(m.type)) AS group_key, 0 AS group_id, '' AS location_name,` +
+			cashOutMetricsSQL + where + `
+GROUP BY LOWER(TRIM(m.type)), effective_currency, effective_base_currency
+ORDER BY group_key ASC, effective_currency ASC, effective_base_currency ASC`, nil
+	case poscontract.RegisterCashOutGroupByCategory:
+		return `SELECT '' AS group_key, COALESCE(m.category_id, 0) AS group_id, '' AS location_name,` +
+			cashOutMetricsSQL + where + `
+GROUP BY COALESCE(m.category_id, 0), effective_currency, effective_base_currency
+ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`, nil
+	case poscontract.RegisterCashOutGroupBySupplier:
+		return `SELECT '' AS group_key, COALESCE(m.supplier_id, 0) AS group_id, '' AS location_name,` +
+			cashOutMetricsSQL + where + `
+GROUP BY COALESCE(m.supplier_id, 0), effective_currency, effective_base_currency
+ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`, nil
+	case poscontract.RegisterCashOutGroupByLocation:
+		return `SELECT '' AS group_key, COALESCE(l.id, 0) AS group_id, COALESCE(l.name, '') AS location_name,` +
+			cashOutMetricsSQL + where + `
+GROUP BY COALESCE(l.id, 0), COALESCE(l.name, ''), effective_currency, effective_base_currency
+ORDER BY group_id ASC, effective_currency ASC, effective_base_currency ASC`, nil
+	default:
+		return "", fmt.Errorf("unsupported cash out group_by %q", groupBy)
+	}
+}
+
 func (r *InsightsReader) InsightsCashOutBuckets(
 	ctx context.Context,
 	businessID int64,
@@ -68,26 +83,19 @@ func (r *InsightsReader) InsightsCashOutBuckets(
 	locationID *int64,
 	groupBy poscontract.RegisterCashOutGroupBy,
 ) ([]poscontract.RegisterCashOutBucket, error) {
-	var query string
-	switch groupBy {
-	case poscontract.RegisterCashOutGroupByType:
-		query = cashOutByTypeSQL
-	case poscontract.RegisterCashOutGroupByCategory:
-		query = cashOutByCategorySQL
-	case poscontract.RegisterCashOutGroupBySupplier:
-		query = cashOutBySupplierSQL
-	case poscontract.RegisterCashOutGroupByLocation:
-		query = cashOutByLocationSQL
-	default:
-		return nil, fmt.Errorf("unsupported cash out group_by %q", groupBy)
+	hasLocationFilter := locationID != nil && *locationID > 0
+	query, err := buildCashOutQuery(groupBy, hasLocationFilter)
+	if err != nil {
+		return nil, err
 	}
 
-	var locID int64
-	if locationID != nil && *locationID > 0 {
-		locID = *locationID
+	fromUTC, toUTC := from.UTC(), to.UTC()
+	args := []any{businessID, fromUTC, toUTC, fromUTC, toUTC}
+	if hasLocationFilter {
+		args = append(args, *locationID)
 	}
 
-	rows, err := r.pool.QueryContext(ctx, query, businessID, from.UTC(), to.UTC(), locID, locID)
+	rows, err := r.pool.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
