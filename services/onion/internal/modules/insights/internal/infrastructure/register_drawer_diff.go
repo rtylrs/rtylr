@@ -228,14 +228,15 @@ func (r *Repository) GetRegisterDrawerDifferencesReport(
 	if limit > 100 {
 		limit = 100
 	}
-	start := int((page - 1) * limit)
+	start64 := int64(page-1) * int64(limit)
 	var paged []domain.CashierDrawerDifference
-	if start < len(allCashiers) {
-		end := start + int(limit)
-		if end > len(allCashiers) {
-			end = len(allCashiers)
+	if start64 >= 0 && start64 < int64(len(allCashiers)) {
+		start := int(start64)
+		end64 := start64 + int64(limit)
+		if end64 > int64(len(allCashiers)) {
+			end64 = int64(len(allCashiers))
 		}
-		paged = allCashiers[start:end]
+		paged = allCashiers[start:int(end64)]
 	} else {
 		paged = []domain.CashierDrawerDifference{}
 	}
