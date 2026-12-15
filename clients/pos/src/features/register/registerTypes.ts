@@ -20,10 +20,12 @@ export interface RegisterType {
   needsReason: boolean;
   /** Offered only when the business takes more than one currency. */
   needsSecondCurrency?: boolean;
+  /** Asks for the receipt: a photo, or its reference, issuer and what it was for. */
+  receipt?: boolean;
 }
 
 export const REGISTER_TYPES: readonly RegisterType[] = [
-  { id: 'paid_out', group: 'out', action: 'paid_out', needsReason: true },
+  { id: 'paid_out', group: 'out', action: 'paid_out', needsReason: true, receipt: true },
   { id: 'cash_in', group: 'in', action: 'paid_in', needsReason: true },
   { id: 'drop', group: 'drawer', action: 'drop', needsReason: false },
   { id: 'top_up', group: 'drawer', action: 'paid_in', source: 'safe', needsReason: false },
