@@ -146,6 +146,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/modules/pos/storecredit"
 	"github.com/voxire/onion/internal/modules/pos/tables"
 	"github.com/voxire/onion/internal/modules/pos/terminals"
 	"github.com/voxire/onion/internal/modules/pos/users"
@@ -481,11 +482,16 @@ func initializeModules(ctx context.Context) *apiModules {
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
 	posAuditModule := audit.NewModule(ctx, dbclient.Pool()).WithTill(registerGate)
+	// Voids, refunds, discounts, splits, moves and reopens write History lines.
+	posOrdersModule.WithOrderHistory(posAuditModule.History(), registerGate)
 	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
 		WithHistory(posAuditModule.History())
 	// Register entries take their accepted currencies, decimals and rates
 	// from Organization's currency module.
 	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
+	// A sale can be paid, and given change, in any currency the business
+	// accepts; its flagged rates reach the same History as Register entries.
+	posOrdersModule.WithCurrencyQuotes(currenciesModule).WithHistory(posAuditModule.History())
 	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
 		WithOperator(registerGate).
 		WithReceiptLinks(fileLinks).
@@ -569,6 +575,11 @@ func initializeModules(ctx context.Context) *apiModules {
 	// A POS order put on account becomes an invoice for its customer. Port in
 	// contracts/pos; invoices implements it; neither module imports the other.
 	posOrdersModule.SetAccountCharger(invoicesModule)
+	// A customer paying or leaving money at the till: payments settle their
+	// open invoices, and deposits and what is left over become store credit.
+	posStoreCreditModule := storecredit.NewModule(dbclient.Pool()).
+		WithCustomerExistsReader(customersModule.CustomerExists)
+	posCashMovementsModule.WithCustomers(customersModule.CustomerExists, posStoreCreditModule.RegisterEntryHook(invoicesModule))
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
 	storeOrdersModule := onlineorders.NewModule(ctx, dbclient.Pool())

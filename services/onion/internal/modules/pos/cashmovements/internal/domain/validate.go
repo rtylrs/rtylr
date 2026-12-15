@@ -27,8 +27,14 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 	if input.Amount <= 0 {
 		return fmt.Errorf("amount must be positive")
 	}
+	if IsCustomerType(input.Type) != (input.CustomerID != 0) {
+		return fmt.Errorf("a customer is required on, and only on, a customer payment or deposit")
+	}
+	if input.CustomerID < 0 {
+		return fmt.Errorf("invalid customer id")
+	}
 	switch input.Type {
-	case TypeDrop, TypeCashIn, TypeCashOut, TypeExpense:
+	case TypeDrop, TypeCashIn, TypeCashOut, TypeExpense, TypeCustomerPayment, TypeCustomerDeposit:
 		if input.SwapKey != nil {
 			return fmt.Errorf("only a currency swap carries a swap key")
 		}
@@ -48,13 +54,28 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 	if input.CategoryID != nil && input.Type != TypeExpense {
 		return fmt.Errorf("only an expense carries a category")
 	}
-	if _, _, err := ResolvePlaces(input.Type, input.Source, input.SessionID, input.BranchID); err != nil {
+	if _, _, err := ResolvePlaces(input.Type, input.Source, input.PaymentMethod, input.SessionID, input.BranchID); err != nil {
 		return err
 	}
-	// Card, Whish and OMT leave the drawer alone, and nothing that totals the
-	// drawer filters on the method yet, so only cash is accepted for now.
-	if input.PaymentMethod != PaymentMethodCash {
+	// Card, Whish and OMT are taken only from customers: their entries go
+	// from outside to outside, so the drawer, which is totalled by place,
+	// never counts them. Every other entry moves cash.
+	switch input.PaymentMethod {
+	case PaymentMethodCash:
+	case PaymentMethodCard, PaymentMethodWhish, PaymentMethodOMT:
+		if !IsCustomerType(input.Type) {
+			return fmt.Errorf("only a customer payment or deposit takes %s", input.PaymentMethod)
+		}
+	default:
 		return fmt.Errorf("invalid payment method %q", input.PaymentMethod)
+	}
+	// Invoices are kept in cents, so a payment towards them carries at most
+	// two decimals.
+	if input.Type == TypeCustomerPayment && !input.Amount.Fits(2) {
+		return fmt.Errorf("a customer payment carries at most two decimals")
+	}
+	if IsCustomerType(input.Type) && input.ClientEntryID == nil {
+		return fmt.Errorf("a customer payment or deposit needs its client entry id")
 	}
 	if input.ClientEntryID != nil {
 		id := strings.TrimSpace(*input.ClientEntryID)

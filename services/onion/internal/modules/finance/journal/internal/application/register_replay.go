@@ -67,6 +67,9 @@ func (s *Service) ReplayHeldRegisterFacts(ctx context.Context, since time.Time, 
 				continue
 			}
 			posting, err := decode(fact)
+			if err == nil && moneyFromCustomer(posting) {
+				continue
+			}
 			if err == nil {
 				err = s.PostRegisterEntry(ctx, posting)
 			}

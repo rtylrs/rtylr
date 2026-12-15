@@ -32,8 +32,10 @@ type Place struct {
 // ResolvePlaces works out where an entry's cash moves. The server decides the
 // drawer and the safe from the session and its location, so a client cannot
 // name another session's drawer or another location's safe. source picks
-// where cash in comes from: empty or "outside", or "safe".
-func ResolvePlaces(entryType, source string, sessionID, locationID int64) (from Place, to Place, err error) {
+// where cash in comes from: empty or "outside", or "safe". method matters
+// only for money from a customer: cash goes into the drawer, while card,
+// Whish and OMT never touch it and go from outside to outside.
+func ResolvePlaces(entryType, source, method string, sessionID, locationID int64) (from Place, to Place, err error) {
 	drawer := Place{Kind: PlaceDrawer, ID: &sessionID}
 	safe := Place{Kind: PlaceSafe, ID: &locationID}
 	outside := Place{Kind: PlaceOutside}
@@ -58,6 +60,14 @@ func ResolvePlaces(entryType, source string, sessionID, locationID int64) (from 
 		default:
 			return Place{}, Place{}, fmt.Errorf("invalid cash in source %q", source)
 		}
+	case TypeCustomerPayment, TypeCustomerDeposit:
+		if source != "" {
+			return Place{}, Place{}, fmt.Errorf("money from a customer always comes from outside")
+		}
+		if method == PaymentMethodCash {
+			return outside, drawer, nil
+		}
+		return outside, outside, nil
 	case TypeSwapOut, TypeSwapIn:
 		if source != "" {
 			return Place{}, Place{}, fmt.Errorf("a currency swap always stays in the drawer")

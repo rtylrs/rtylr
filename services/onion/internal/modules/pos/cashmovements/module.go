@@ -84,3 +84,12 @@ func (m *Module) WithHistory(history poshistory.Recorder) *Module {
 	m.history = history
 	return m
 }
+
+// WithCustomers lets the Register take money from a customer: exists checks
+// the customer belongs to the business, and every hook acts on each entry once
+// it is recorded. Without exists every customer entry is refused.
+func (m *Module) WithCustomers(exists func(ctx context.Context, businessID, customerID int64) (bool, error), hooks ...poscontract.RegisterEntryHook) *Module {
+	m.service.SetCustomerExistsReader(exists)
+	m.service.AddEntryHooks(hooks...)
+	return m
+}

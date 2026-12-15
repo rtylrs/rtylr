@@ -1,24 +1,22 @@
-package domain
+package currency
 
 import (
 	"errors"
 	"testing"
-
-	"github.com/voxire/onion/internal/platform/currency"
 )
 
 var (
-	usd = currency.Currency{Code: "USD", MinorUnits: 2}
-	lbp = currency.Currency{Code: "LBP", MinorUnits: 2}
-	kwd = currency.Currency{Code: "KWD", MinorUnits: 3}
+	usdCode = Currency{Code: "USD", MinorUnits: 2}
+	lbpCode = Currency{Code: "LBP", MinorUnits: 2}
+	kwdCode = Currency{Code: "KWD", MinorUnits: 3}
 )
 
-func quote(c currency.Currency, rate string) currency.Quote {
-	return currency.Quote{Base: usd, Currency: c, Accepted: true, Rate: rate, RateGapReviewPercent: "5"}
+func rateQuote(c Currency, rate string) Quote {
+	return Quote{Base: usdCode, Currency: c, Accepted: true, Rate: rate, RateGapReviewPercent: "5"}
 }
 
 func TestDecideRateUsesTheServerRateWhenTheTillSendsNone(t *testing.T) {
-	d, err := DecideRate(100_000_000, quote(lbp, "89500"), "")
+	d, err := DecideRate(100_000_000, rateQuote(lbpCode, "89500"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +26,7 @@ func TestDecideRateUsesTheServerRateWhenTheTillSendsNone(t *testing.T) {
 }
 
 func TestDecideRateKeepsTheTillRateAndFlagsAGapAboveTheThreshold(t *testing.T) {
-	d, err := DecideRate(800_000_000, quote(lbp, "89500"), "80000")
+	d, err := DecideRate(800_000_000, rateQuote(lbpCode, "89500"), "80000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +37,7 @@ func TestDecideRateKeepsTheTillRateAndFlagsAGapAboveTheThreshold(t *testing.T) {
 
 func TestDecideRateDoesNotFlagAGapExactlyAtTheThreshold(t *testing.T) {
 	// 0.3 against 0.31578947... is not round; use 105 against 100: exactly 5%.
-	q := quote(kwd, "100")
+	q := rateQuote(kwdCode, "100")
 	d, err := DecideRate(105_000, q, "105")
 	if err != nil {
 		t.Fatal(err)
@@ -59,21 +57,21 @@ func TestDecideRateDoesNotFlagAGapExactlyAtTheThreshold(t *testing.T) {
 }
 
 func TestDecideRateFlagsATillRateWithNothingToCompare(t *testing.T) {
-	d, err := DecideRate(2_900, quote(kwd, ""), "0.29")
+	d, err := DecideRate(2_900, rateQuote(kwdCode, ""), "0.29")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if d.Rate != "0.29" || d.Flag != RateFlagNoServerRate || d.BaseAmount == nil || *d.BaseAmount != 10_000 {
 		t.Fatalf("decision %+v", d)
 	}
-	d, _ = DecideRate(2_900, quote(kwd, ""), "")
+	d, _ = DecideRate(2_900, rateQuote(kwdCode, ""), "")
 	if d.Rate != "" || d.BaseAmount != nil || d.Flag != RateFlagNoServerRate {
 		t.Fatalf("no rate anywhere: %+v", d)
 	}
 }
 
 func TestDecideRateRecordsTheBaseAtRateOneWhateverTheTillSays(t *testing.T) {
-	d, err := DecideRate(12_340, quote(usd, "1"), "1.5")
+	d, err := DecideRate(12_340, rateQuote(usdCode, "1"), "1.5")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +81,7 @@ func TestDecideRateRecordsTheBaseAtRateOneWhateverTheTillSays(t *testing.T) {
 }
 
 func TestDecideRateRoundsTheBaseToAThreeDecimalBase(t *testing.T) {
-	q := currency.Quote{Base: kwd, Currency: usd, Accepted: true, Rate: "3.25", RateGapReviewPercent: "5"}
+	q := Quote{Base: kwdCode, Currency: usdCode, Accepted: true, Rate: "3.25", RateGapReviewPercent: "5"}
 	d, err := DecideRate(10_000, q, "")
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +92,7 @@ func TestDecideRateRoundsTheBaseToAThreeDecimalBase(t *testing.T) {
 }
 
 func TestDecideRateFallsBackToTheDefaultThreshold(t *testing.T) {
-	q := quote(lbp, "89500")
+	q := rateQuote(lbpCode, "89500")
 	q.RateGapReviewPercent = "not a number"
 	// 6% gap, over the 5% default.
 	d, _ := DecideRate(1_000, q, "94870")

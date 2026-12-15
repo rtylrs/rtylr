@@ -102,6 +102,62 @@ func TestRegisterEntriesReachTheJournalThroughTheOutboxAndTheDispatcher(t *testi
 	}
 }
 
+// A customer's payment reaches Finance as an invoice payment, which Finance
+// posts itself. Its Register entry is delivered and posts nothing: posting it
+// too would count the cash twice, and book a card payment, which goes from
+// outside to outside, as an expense.
+func TestMoneyFromACustomerIsNotPostedByItsRegisterEntry(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	business := int64(991_500_000) + time.Now().UnixNano()%100_000
+	a := seedRegisterTenant(t, db, business, "USD")
+	t.Cleanup(func() { cleanupFinance(db, business) })
+
+	service := application.NewService(ctx, infrastructure.NewRepository(db), lebanonAndKuwait())
+	service.SetFinancePosting(postingFor(business))
+	service.SetCustomerExistsReader(func(context.Context, int64, int64) (bool, error) { return true, nil })
+	cashAPI := NewCashAPI(service)
+	cashAPI.History = &memoryHistory{}
+
+	customer := int64(7)
+	for i, sent := range []struct{ kind, method string }{
+		{"customer_payment", "cash"}, {"customer_payment", "card"}, {"customer_deposit", "cash"}, {"customer_deposit", "whish"},
+	} {
+		req := entryRequest(a, fmt.Sprintf("e2e-customer-%d-%d", i, time.Now().UnixNano()), sent.kind, 25)
+		req.CustomerId, req.PaymentMethod = &customer, &sent.method
+		if _, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), req); err != nil {
+			t.Fatalf("%s by %s: %v", sent.kind, sent.method, err)
+		}
+	}
+	var published int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pos_outbox WHERE business_id = ?`, business).Scan(&published); err != nil {
+		t.Fatal(err)
+	}
+	if published != 4 {
+		t.Fatalf("%d facts published, want all four for Finance to act on later", published)
+	}
+
+	accountsModule := accounts.NewModule(ctx, db)
+	journalModule := journal.NewModule(ctx, db)
+	journalModule.SetLedgerAccountProvider(accountsModule.LedgerAccountProvider())
+	journalModule.SetRegisterAccountProvider(accountsModule.RegisterAccountProvider())
+	dispatcher := eventbus.NewDispatcher(db, journalModule).WithSources(pos.Facts(db))
+	for range 50 {
+		if pending(t, db, business) == 0 {
+			break
+		}
+		if _, err := dispatcher.DispatchBatch(ctx); err != nil {
+			t.Logf("dispatch batch: %v", err)
+		}
+	}
+	if n := pending(t, db, business); n != 0 {
+		t.Fatalf("%d facts were not dispatched", n)
+	}
+	if lines := journalLines(t, db, business); len(lines) != 0 {
+		t.Fatalf("money from a customer posted %v", lines)
+	}
+}
+
 // pending counts this business's Register facts not yet through both hops.
 func pending(t *testing.T, db *sql.DB, business int64) int {
 	t.Helper()

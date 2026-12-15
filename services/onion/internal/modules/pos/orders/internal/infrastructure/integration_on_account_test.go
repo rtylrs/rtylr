@@ -349,3 +349,26 @@ func TestProcessPayment_OnAccountStaysInsideTheBusiness(t *testing.T) {
 		t.Errorf("payment_status = %s, want unpaid", status)
 	}
 }
+
+// An order's History lines say what its amounts are in: its location's
+// currency, else its own business's base, and never another business's order.
+func TestOrderCurrency_LocationThenTheBusinessBase(t *testing.T) {
+	db := testutil.OpenDB(t)
+	cleanOnAccount(t, db)
+	t.Cleanup(func() { cleanOnAccount(t, db) })
+	repo := onAccountRepository(db)
+	ctx := context.Background()
+
+	withCurrency := plantTabOrder(t, db, onAccountBusinessID, plantOnAccountFixture(t, db, onAccountBusinessID, "usd"), onAccountCustomerID)
+	withoutCurrency := plantTabOrder(t, db, onAccountOtherBusinessID, plantOnAccountFixture(t, db, onAccountOtherBusinessID, ""), 0)
+
+	if got, err := repo.OrderCurrency(ctx, onAccountBusinessID, withCurrency); err != nil || got != "USD" {
+		t.Fatalf("location currency = %q, %v; want USD", got, err)
+	}
+	if got, err := repo.OrderCurrency(ctx, onAccountOtherBusinessID, withoutCurrency); err != nil || got != "LBP" {
+		t.Fatalf("no location currency = %q, %v; want the business base LBP", got, err)
+	}
+	if _, err := repo.OrderCurrency(ctx, onAccountBusinessID, withoutCurrency); !errors.Is(err, domain.ErrOrderNotFound) {
+		t.Fatalf("another business's order: err = %v, want not found", err)
+	}
+}

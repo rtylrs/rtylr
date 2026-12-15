@@ -3,6 +3,7 @@ package invoices
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/voxire/onion/internal/platform/email"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	platformjobs "github.com/voxire/onion/internal/platform/jobs"
+	"github.com/voxire/onion/internal/platform/money"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	financedashboardv1 "github.com/voxire/voxie/gen/go/finance/dashboard/v1"
 	financeinvoicespaymentsv1 "github.com/voxire/voxie/gen/go/finance/invoices/payments/v1"
@@ -77,7 +79,7 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 	}
 	repo := moduleinfra.NewRepository(db)
 	return &Module{
-		service:   application.NewService(repo, sendInvoiceEmail),
+		service:   application.NewService(repo, sendInvoiceEmail).WithCustomerPayments(repo),
 		register:  application.NewRegisterService(repo),
 		posCharge: application.NewPOSChargeService(repo),
 	}
@@ -144,6 +146,35 @@ func (m *Module) SetCustomerSnapshotProvider(p application.CustomerSnapshotProvi
 // account, as an invoice for them. It is idempotent per order.
 func (m *Module) ChargePOSOrder(ctx context.Context, businessID, orderID int64, charge poscontract.ChargedOrder) error {
 	return m.posCharge.ChargePOSOrder(ctx, businessID, orderID, charge)
+}
+
+var _ poscontract.CustomerPaymentApplier = (*Module)(nil)
+
+// ApplyCustomerPayment applies money a customer paid at a till to their
+// invoices. It is Finance's side of a Register customer payment.
+func (m *Module) ApplyCustomerPayment(ctx context.Context, businessID int64, p poscontract.CustomerPayment) (poscontract.CustomerPaymentResult, error) {
+	app, err := m.service.ApplyCustomerPayment(ctx, businessID, application.CustomerPaymentRequest{
+		CustomerID: p.CustomerID, Amount: p.Amount, Currency: p.Currency, Method: p.Method,
+		Reference: p.Reference, PaidOn: p.PaidOn, InvoiceIDs: p.InvoiceIDs, RecordedBy: p.RecordedBy,
+	})
+	switch {
+	case errors.Is(err, domain.ErrCustomerPaymentInvalid):
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvalid
+	case errors.Is(err, domain.ErrCustomerPaymentInvoice):
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentInvoice
+	case errors.Is(err, domain.ErrCustomerPaymentReferenceTaken):
+		return poscontract.CustomerPaymentResult{}, poscontract.ErrCustomerPaymentReferenceTaken
+	case err != nil:
+		return poscontract.CustomerPaymentResult{}, err
+	}
+	result := poscontract.CustomerPaymentResult{Unapplied: app.Unapplied.String()}
+	var applied money.Amount
+	for _, share := range app.Shares {
+		applied += share.Amount
+		result.Lines = append(result.Lines, poscontract.CustomerPaymentLine{InvoiceID: share.InvoiceID, Amount: share.Amount.String()})
+	}
+	result.Applied = applied.String()
+	return result, nil
 }
 
 // DispatchEvent turns a POS order put on a customer's account into its

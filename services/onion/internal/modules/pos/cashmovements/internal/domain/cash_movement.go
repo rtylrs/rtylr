@@ -31,6 +31,13 @@ var (
 	// ErrExpensesUnavailable is an expense at a business whose Register
 	// entries do not reach Finance: recording it would lose the expense.
 	ErrExpensesUnavailable = errors.New("expenses are not available at this till")
+	// ErrCustomerNotFound is a customer payment or deposit for a customer the
+	// business does not have.
+	ErrCustomerNotFound = errors.New("customer not found")
+	// ErrEntryNotApplied is a customer entry that was recorded but could not
+	// yet be applied to the customer's account. The till retries the same
+	// entry, which applies it then.
+	ErrEntryNotApplied = errors.New("register entry recorded but not yet applied to the customer")
 )
 
 // Register entry types. Paid out and paid in were stored as pickup and
@@ -46,9 +53,27 @@ const (
 	// and are only ever recorded together.
 	TypeSwapOut = "swap_out"
 	TypeSwapIn  = "swap_in"
+	// TypeCustomerPayment is a customer paying what they owe: it pays their
+	// open invoices, and what is left over becomes their store credit.
+	TypeCustomerPayment = "customer_payment"
+	// TypeCustomerDeposit is money a customer leaves to spend later, kept as
+	// their store credit.
+	TypeCustomerDeposit = "customer_deposit"
 )
 
-const PaymentMethodCash = "cash"
+// IsCustomerType reports whether an entry type is money from a customer.
+func IsCustomerType(entryType string) bool {
+	return entryType == TypeCustomerPayment || entryType == TypeCustomerDeposit
+}
+
+// Payment methods. Card, Whish and OMT are only taken from customers, and
+// leave the drawer alone.
+const (
+	PaymentMethodCash  = "cash"
+	PaymentMethodCard  = "card"
+	PaymentMethodWhish = "whish"
+	PaymentMethodOMT   = "omt"
+)
 
 // Review states. Entries take effect at once; review happens afterwards.
 // ReviewNone marks rows that predate review.
@@ -68,10 +93,13 @@ type CashMovement struct {
 	PosUserID        *int64
 	ClientEntryID    *string
 	// SwapKey links the two legs of a currency swap; nil on other entries.
-	SwapKey  *string
-	Type     string
-	Amount   currency.Amount
-	Currency string
+	SwapKey *string
+	Type    string
+	// CustomerID is the customer on a customer payment or deposit; zero on
+	// every other entry.
+	CustomerID int64
+	Amount     currency.Amount
+	Currency   string
 	// MinorUnits is how many decimals the currency's amounts carry.
 	MinorUnits int
 	// ExchangeRate is how much of Currency one unit of the base buys. Empty
@@ -116,7 +144,9 @@ type CreateCashMovementInput struct {
 	// SwapKey is set on, and only on, the legs of a currency swap.
 	SwapKey *string
 	Type    string
-	Amount  currency.Amount
+	// CustomerID is set on, and only on, customer payments and deposits.
+	CustomerID int64
+	Amount     currency.Amount
 	// Currency is the location's currency when empty.
 	Currency string
 	// TillRate is the rate the till used, from ParseTillRate. Empty means use

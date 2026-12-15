@@ -144,10 +144,12 @@ func (a *CashAPI) ListSafeBalances(ctx context.Context, req *poscashv1.ListSafeB
 
 // registerEntryTypes are the entry types the Register records.
 var registerEntryTypes = map[string]bool{
-	domain.TypeDrop:    true,
-	domain.TypeCashOut: true,
-	domain.TypeCashIn:  true,
-	domain.TypeExpense: true,
+	domain.TypeDrop:            true,
+	domain.TypeCashOut:         true,
+	domain.TypeCashIn:          true,
+	domain.TypeCustomerPayment: true,
+	domain.TypeCustomerDeposit: true,
+	domain.TypeExpense:         true,
 }
 
 func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
@@ -194,6 +196,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.RecordedByUserID = actor.RecorderID
 	input.PosUserID = actor.PosUserID
 	input.Type = entryType
+	input.CustomerID = req.GetCustomerId()
 	input.ClientEntryID = &clientEntryID
 	input.Currency = req.GetCurrency()
 	input.TillRate = req.GetExchangeRate()
@@ -207,7 +210,11 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.OccurredAt = occurredAt
 
 	entry, duplicate, createErr := a.Service.CreateEntry(ctx, input)
-	if createErr != nil {
+	// A customer entry that is recorded but not yet applied to the customer
+	// is still in the drawer, so its History lines are written before the
+	// till is told to send it again.
+	notApplied := errors.Is(createErr, domain.ErrEntryNotApplied)
+	if createErr != nil && !notApplied {
 		return nil, mapCashMovementError(createErr, "Failed to record register entry")
 	}
 	// The entry's line describes it as first stored, so it is written
@@ -222,6 +229,9 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 		if err := a.record(ctx, rateFlaggedEvent(entry)); err != nil {
 			return nil, err
 		}
+	}
+	if notApplied {
+		return nil, mapCashMovementError(createErr, "Failed to record register entry")
 	}
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
@@ -463,6 +473,10 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusConflict, "Expenses are not available at this till")
 	case errors.Is(err, domain.ErrReceiptAttached):
 		return onekiterrors.New(http.StatusConflict, "This entry already has a receipt photo")
+	case errors.Is(err, domain.ErrCustomerNotFound):
+		return onekiterrors.New(http.StatusNotFound, "Customer not found")
+	case errors.Is(err, domain.ErrEntryNotApplied):
+		return onekiterrors.New(http.StatusServiceUnavailable, "The entry is recorded but not yet applied to the customer; send it again")
 	default:
 		return onekiterrors.New(http.StatusInternalServerError, fallback)
 	}
@@ -502,6 +516,7 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		ClientEntryId:    movement.ClientEntryID,
 		SwapKey:          movement.SwapKey,
 		Type:             movement.Type,
+		CustomerId:       optionalID(movement.CustomerID),
 		Amount:           movement.Amount.Float64(),
 		Currency:         movement.Currency,
 		MinorUnits:       int32(movement.MinorUnits),
@@ -557,4 +572,12 @@ func ptrString(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+// optionalID is nil for zero, so an entry with no customer sends none.
+func optionalID(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
 }

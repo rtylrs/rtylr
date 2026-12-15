@@ -22,9 +22,11 @@ const (
 )
 
 type Service struct {
-	repo   repository
-	quotes currency.QuoteReader
-	now    func() time.Time
+	repo      repository
+	quotes    currency.QuoteReader
+	customers CustomerExistsReader
+	hooks     []poscontract.RegisterEntryHook
+	now       func() time.Time
 	// posting decides whether a business's Register entries post to the
 	// Finance journal, and on which day. Zero means none do.
 	posting FinancePosting
@@ -112,6 +114,21 @@ func (s *Service) financePosting(ctx context.Context, businessID int64) (posts b
 	return true, timezone, nil
 }
 
+// CustomerExistsReader answers whether a customer belongs to the business.
+// CRM owns customers, so the Register takes it injected.
+type CustomerExistsReader func(ctx context.Context, businessID, customerID int64) (bool, error)
+
+// SetCustomerExistsReader sets how a customer payment or deposit checks its
+// customer. Without it every customer entry is refused.
+func (s *Service) SetCustomerExistsReader(read CustomerExistsReader) {
+	s.customers = read
+}
+
+// AddEntryHooks adds hooks that act on every Register entry once recorded.
+func (s *Service) AddEntryHooks(hooks ...poscontract.RegisterEntryHook) {
+	s.hooks = append(s.hooks, hooks...)
+}
+
 // NewService takes Organization's quotes: which currencies a business
 // accepts, their decimals and rates, and the rate gap threshold.
 func NewService(_ context.Context, repo repository, quotes currency.QuoteReader) *Service {
@@ -165,10 +182,16 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 			if existing.BranchID != input.BranchID {
 				return domain.CashMovement{}, false, domain.ErrEntryNotFound
 			}
-			return existing, true, nil
+			return existing, true, s.runHooks(ctx, existing)
 		}
 		if !errors.Is(findErr, sql.ErrNoRows) {
 			return domain.CashMovement{}, false, findErr
+		}
+	}
+
+	if domain.IsCustomerType(input.Type) {
+		if err := s.requireCustomer(ctx, input.BusinessID, input.CustomerID); err != nil {
+			return domain.CashMovement{}, false, err
 		}
 	}
 
@@ -203,7 +226,7 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 		if findErr != nil {
 			return domain.CashMovement{}, false, findErr
 		}
-		return entry, true, nil
+		return entry, true, s.runHooks(ctx, entry)
 	}
 	invalidatePosCashMovementsScope(ctx, input.BusinessID)
 	entry, err := s.repo.Get(ctx, input.BusinessID, id)
@@ -216,7 +239,58 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 		logger.Ctx(ctx).Warn("register expense left to its fact",
 			logger.Any("business_id", entry.BusinessID), logger.Any("entry_id", entry.ID), logger.Error(err))
 	}
-	return entry, false, nil
+	return entry, false, s.runHooks(ctx, entry)
+}
+
+func (s *Service) requireCustomer(ctx context.Context, businessID, customerID int64) error {
+	if s.customers == nil {
+		return domain.ErrCustomerNotFound
+	}
+	ok, err := s.customers(ctx, businessID, customerID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrCustomerNotFound
+	}
+	return nil
+}
+
+// runHooks hands a recorded entry to every hook. It runs for a first write
+// and for every retry of the same entry, so a hook that failed before gets
+// another go; each hook is idempotent by the entry's id. A failure leaves the
+// entry recorded and reports ErrEntryNotApplied, so the till retries.
+func (s *Service) runHooks(ctx context.Context, entry domain.CashMovement) error {
+	if len(s.hooks) == 0 {
+		return nil
+	}
+	occurredAt := entry.CreatedAt
+	if entry.OccurredAt != nil {
+		occurredAt = *entry.OccurredAt
+	}
+	recorded := poscontract.RegisterEntry{
+		BusinessID:    entry.BusinessID,
+		ID:            entry.ID,
+		LocationID:    entry.BranchID,
+		SessionID:     entry.SessionID,
+		EmployeeID:    entry.EmployeeID,
+		RecordedBy:    derefID(entry.RecordedByUserID),
+		CustomerID:    entry.CustomerID,
+		Type:          entry.Type,
+		Currency:      entry.Currency,
+		Amount:        entry.Amount.Format(entry.MinorUnits),
+		PaymentMethod: entry.PaymentMethod,
+		OccurredAt:    occurredAt.UTC(),
+	}
+	if entry.ClientEntryID != nil {
+		recorded.ClientEntryID = *entry.ClientEntryID
+	}
+	for _, hook := range s.hooks {
+		if err := hook.RegisterEntryRecorded(ctx, recorded); err != nil {
+			return fmt.Errorf("%w: %w", domain.ErrEntryNotApplied, err)
+		}
+	}
+	return nil
 }
 
 // CreateSwap records a currency swap: the Out leg leaves the drawer and the
@@ -439,4 +513,11 @@ type repository interface {
 	ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error)
 	AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (bool, error)
 	RecordedEntry(ctx context.Context, businessID, entryID int64, timezone string) (poscontract.RecordedRegisterEntry, error)
+}
+
+func derefID(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
 }

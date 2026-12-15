@@ -260,6 +260,17 @@
       "attestedPaid": "تم تأكيد الدفع",
       "checkedElsewhere": "تحققتُ من هذا الدفع في مكان آخر"
     },
+    "saleCash": {
+      "paidIn": "الدفع بـ",
+      "amountIn": "المبلغ بـ ⁨{{currency}}⁩",
+      "remove": "إزالة ⁨{{currency}}⁩",
+      "dueIn": "المجموع بهذه العملة: ⁨{{amount}}⁩",
+      "addCurrency": "إضافة عملة أخرى",
+      "changeIn": "الباقي بـ",
+      "tooManyDecimals": "لا تقبل هذه العملة هذا العدد من الخانات العشرية.",
+      "noRate": "لا يوجد سعر صرف لهذه العملة بعد. اطلب من المدير تحديده.",
+      "stillDue": "المتبقي: ⁨{{amount}}⁩"
+    },
     "onAccount": {
       "needsCustomer": "أضف عميلًا لتسجيل هذا الطلب على حسابه.",
       "nothingOwed": "لا مبلغ مستحقًا على هذا الطلب، فلا شيء يُسجَّل على الحساب.",
@@ -806,7 +817,8 @@
       "refund": "استرداد",
       "swap": "تبديل عملة",
       "swapOut": "تبديل (خارج)",
-      "swapIn": "تبديل (داخل)"
+      "swapIn": "تبديل (داخل)",
+      "change": "الباقي المدفوع"
     },
     "recorded": {
       "float": "عُيّن الرصيد الافتتاحي على ⁨{{amount}}⁩",
@@ -1286,13 +1298,25 @@
       "swap_in": "المستلم",
       "expected": "المتوقع",
       "counted": "المعدود",
-      "difference": "الفرق"
+      "difference": "الفرق",
+      "order_number": "الطلب",
+      "name": "الصنف",
+      "quantity": "الكمية",
+      "status": "الحالة",
+      "table_name": "الطاولة",
+      "total": "الإجمالي",
+      "discount_type": "نوع الخصم",
+      "discount_value": "الخصم",
+      "discount_amount": "قيمة الخصم",
+      "approval": "سمح به"
     },
     "reasonInline": "السبب: ⁨{{reason}}⁩",
     "badges": {
       "rate": "سعر صرف مُعلَّم",
       "receipt": "صورة الإيصال",
-      "foreign": "بعملة ⁨{{currency}}⁩"
+      "foreign": "بعملة ⁨{{currency}}⁩",
+      "kitchen": "بعد المطبخ",
+      "override": "تجاوز"
     },
     "values": {
       "type": {
@@ -1315,6 +1339,26 @@
       "rate_flag": {
         "gap": "بعيد عن سعر الخادم",
         "no_server_rate": "لا يوجد سعر خادم للمقارنة"
+      },
+      "status": {
+        "pending": "مفتوح",
+        "confirmed": "مؤكد",
+        "preparing": "في المطبخ",
+        "ready": "جاهز",
+        "served": "تم التقديم",
+        "paid": "مدفوع",
+        "cancelled": "ملغى",
+        "refunded": "مسترد",
+        "voided": "ملغى",
+        "held": "معلّق"
+      },
+      "discount_type": {
+        "percentage": "نسبة مئوية",
+        "fixed": "مبلغ ثابت"
+      },
+      "approval": {
+        "approved": "موافقة المدير",
+        "override": "تجاوز من المدير"
       }
     },
     "actions": {
@@ -1322,7 +1366,21 @@
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
       "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",
       "register_currency_swapped": "تبديل عملة",
-      "session_close_counted": "عدّ الصندوق عند الإغلاق"
-    }
+      "session_close_counted": "عدّ الصندوق عند الإغلاق",
+      "order_voided": "إلغاء طلب",
+      "order_item_voided": "إزالة صنف",
+      "order_refunded": "استرداد",
+      "order_discounted": "خصم",
+      "order_split": "تقسيم طلب",
+      "order_moved": "نقل طلب",
+      "order_changed": "تعديل طلب"
+    },
+    "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
+    "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
+    "movedTo": "إلى ⁨{{to}}⁩",
+    "splitInto": "إلى ⁨{{count}}⁩ طلبات",
+    "orderNumber": "الطلب ⁨{{number}}⁩",
+    "removedItem": "إزالة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
+    "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩"
   }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
@@ -48,6 +49,10 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		PaymentMethod: domain.PaymentMethod(req.GetPaymentMethod()),
 		AmountPaid:    req.GetAmountPaid(),
 		CashAmount:    req.CashAmount,
+		Tendered:      saleCashInputs(req.GetCashTendered()),
+		Change:        saleCashInputs(req.GetChangeGiven()),
+		OrderRate:     req.GetOrderExchangeRate(),
+		RecordedBy:    user.UserID,
 	}); err != nil {
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
@@ -69,6 +74,15 @@ func (a *PaymentAPI) ProcessPayment(ctx context.Context, req *posorderspaymentsv
 		}
 		if errors.Is(err, domain.ErrCashContradictsMethod) {
 			return nil, orderAPIStatusError(http.StatusBadRequest, "Cash part does not match the payment method")
+		}
+		if errors.Is(err, domain.ErrSaleCashNotAccepted) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "This business does not take that currency at the till")
+		}
+		if errors.Is(err, domain.ErrSaleCashShort) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, "The cash less change does not cover the cash part")
+		}
+		if errors.Is(err, domain.ErrSaleCashInvalid) {
+			return nil, orderAPIStatusError(http.StatusBadRequest, saleCashMessage(err))
 		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to process payment")
 	}
@@ -108,6 +122,9 @@ func (a *RefundAPI) ProcessRefund(ctx context.Context, req *posordersrefundsv1.P
 		Reason:  req.GetReason(),
 	})
 	if err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		switch {
 		case errors.Is(err, domain.ErrOrderNotFound):
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
@@ -207,6 +224,9 @@ func (a *SplitAPI) SplitOrder(ctx context.Context, req *posorderssplitv1.SplitOr
 
 	orderIDs, err := a.Service.SplitOrder(ctx, businessID, orderID, splitGroups)
 	if err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
 		}
@@ -251,6 +271,9 @@ func (a *DiscountAPI) DiscountOrder(ctx context.Context, req *posordersdiscounts
 		DiscountValue: req.GetDiscountValue(),
 		Reason:        req.GetReason(),
 	}); err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order not found")
 		}
@@ -388,6 +411,9 @@ func (a *ItemAPI) VoidOrderItem(ctx context.Context, req *posordersitemsv1.VoidO
 	}
 
 	if err := a.Service.VoidOrderItem(ctx, businessID, orderID, itemID); err != nil {
+		if refused := actorRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, orderAPIStatusError(http.StatusNotFound, "Order item not found")
 		}
@@ -398,4 +424,29 @@ func (a *ItemAPI) VoidOrderItem(ctx context.Context, req *posordersitemsv1.VoidO
 	}
 
 	return &posordersitemsv1.VoidOrderItemResponse{Success: true}, nil
+}
+
+// saleCashInputs turns the contract's cash lines into the domain's.
+func saleCashInputs(lines []*posorderspaymentsv1.CashLine) []domain.SaleCashInput {
+	if len(lines) == 0 {
+		return nil
+	}
+	out := make([]domain.SaleCashInput, 0, len(lines))
+	for _, line := range lines {
+		if line == nil {
+			continue
+		}
+		out = append(out, domain.SaleCashInput{
+			Currency:     line.GetCurrency(),
+			Amount:       line.GetAmount(),
+			ExchangeRate: line.GetExchangeRate(),
+		})
+	}
+	return out
+}
+
+// saleCashMessage is the reason a cash line was refused, which names the
+// currency and what was wrong with it and nothing else.
+func saleCashMessage(err error) string {
+	return "Invalid cash line: " + strings.TrimPrefix(err.Error(), domain.ErrSaleCashInvalid.Error()+": ")
 }

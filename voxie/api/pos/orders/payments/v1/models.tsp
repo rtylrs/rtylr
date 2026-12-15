@@ -24,6 +24,33 @@ model ProcessPaymentRequest {
   // order paid by cash counts its whole total and any other method none.
   @minValue(0)
   cash_amount?: float64;
+
+  /** cash_tendered is the cash the customer handed over, one line per currency, when the business takes more than one currency. Omitted, the cash part is in the order's own currency as before. Together with change_given it must cover the cash part at the lines' rates. */
+  @maxItems(10)
+  cash_tendered?: CashLine[];
+
+  /** change_given is the change handed back, one line per currency; it may be in a currency the customer did not pay in. Sent only with cash_tendered. */
+  @maxItems(10)
+  change_given?: CashLine[];
+
+  /** order_exchange_rate is the till's rate for the order's own currency (1 base = X), as a decimal string, used to value the cash part against cash_tendered and change_given. Sent with cash_tendered when the order's currency is not the base, so a sale made offline is valued at the rates the till had. Omitted, the rate of a line in the order's currency is used, otherwise the server's rate in use. */
+  @maxLength(32)
+  order_exchange_rate?: string;
+}
+
+/** CashLine is cash in one currency that went into or out of the drawer for a sale. */
+model CashLine {
+  /** currency is any currency the business accepts at the till: its base, the ones it added, or the location's own. */
+  @maxLength(10)
+  currency: string;
+
+  /** amount may carry no more decimals than the currency takes. */
+  @minValueExclusive(0)
+  amount: float64;
+
+  /** exchange_rate is the rate the till used: how much of currency one unit of the base currency buys (1 USD = 89500 LBP), as a decimal string. A sale made offline sends the rate the till had then, and it is kept; a big gap from the server's rate marks the line for review but never refuses the sale. Omitted, the server's rate in use is recorded. */
+  @maxLength(32)
+  exchange_rate?: string;
 }
 
 model ProcessPaymentResponse {

@@ -220,3 +220,112 @@ describe('swap legs', () => {
     expect(lineSummary(leg('swap_in')).direction).toBe('in');
   });
 });
+
+describe('order lines', () => {
+  const order = { order_number: 'A-12', status: 'preparing', total: 30, table_id: 11 };
+
+  it('says what was refunded, and marks an override', () => {
+    const summary = lineSummary({
+      action: 'order.refunded',
+      before: order,
+      after: { ...order, refund_id: 55, amount: 4.5, approval: 'override' },
+    });
+    expect(summary).toMatchObject({ amount: 4.5, direction: 'out', badges: ['override'] });
+    expect(summary.order?.number).toBe('A-12');
+  });
+
+  it('names the item taken off, and whether it had gone to the kitchen', () => {
+    const voided = {
+      action: 'order.item_voided',
+      before: {
+        ...order,
+        currency: 'LBP',
+        item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, after_kitchen: true },
+      },
+      after: {
+        ...order,
+        total: 20,
+        currency: 'LBP',
+        item: { item_id: 701, name: 'Latte', quantity: 2, total: 10, status: 'cancelled' },
+      },
+    };
+    const summary = lineSummary(voided);
+    expect(summary.order?.item).toEqual({ name: 'Latte', quantity: 2 });
+    expect(summary).toMatchObject({
+      amount: 10,
+      currency: 'LBP',
+      direction: 'out',
+      badges: ['kitchen'],
+    });
+    // The record compares the order with itself, never the item with the order.
+    const rows = recordRows(voided);
+    expect(rows).toContainEqual({ field: 'total', before: '30', after: '20' });
+    expect(rows.find((row) => row.field === 'name')).toBeUndefined();
+  });
+
+  it('shows only the new discount, not the order total', () => {
+    const summary = lineSummary({
+      action: 'order.discounted',
+      before: { ...order, discount_amount: 2 },
+      after: { ...order, discount_amount: 5, total: 25 },
+    });
+    expect(summary.amount).toBe(3);
+    const none = lineSummary({ action: 'order.discounted', before: order, after: order });
+    expect(none).toMatchObject({ amount: null, direction: null });
+  });
+
+  it('reads a move by the table names, and a split by its new orders', () => {
+    const moved = lineSummary({
+      action: 'order.moved',
+      before: { ...order, table_name: 'Terrace 1' },
+      after: { ...order, table_id: 12, table_name: 'Window 2' },
+    });
+    expect(moved.order).toMatchObject({
+      fromTable: 'Terrace 1',
+      toTable: 'Window 2',
+      number: 'A-12',
+    });
+    expect(moved.amount).toBeNull();
+
+    const split = lineSummary({
+      action: 'order.split',
+      before: order,
+      after: { ...order, into_order_ids: [81, 82] },
+    });
+    expect(split.order).toMatchObject({ splitInto: 2, number: 'A-12' });
+  });
+
+  it('shows the total of a voided order as money not kept', () => {
+    expect(
+      lineSummary({ action: 'order.voided', before: order, after: { ...order, status: 'voided' } })
+    ).toMatchObject({ amount: 30, direction: 'out' });
+  });
+
+  it('names order codes in the record', () => {
+    expect(valueKey('status', 'voided')).toBe('history.values.status.voided');
+    expect(valueKey('approval', 'override')).toBe('history.values.approval.override');
+    expect(valueKey('discount_type', 'percentage')).toBe('history.values.discount_type.percentage');
+  });
+});
+
+describe('an order saved again', () => {
+  it('lists what was removed and added', () => {
+    const summary = lineSummary({
+      action: 'order.changed',
+      before: { order_number: 'A-12', total: 30 },
+      after: {
+        order_number: 'A-12',
+        total: 15,
+        removed_items: [{ name: 'Cake', quantity: 1 }],
+        added_items: [{ name: 'Latte', quantity: 1 }, { name: 'bad' }],
+      },
+    });
+    expect(summary.order).toMatchObject({
+      number: 'A-12',
+      fromTable: null,
+      toTable: null,
+      removed: [{ name: 'Cake', quantity: 1 }],
+      added: [{ name: 'Latte', quantity: 1 }],
+    });
+  });
+});

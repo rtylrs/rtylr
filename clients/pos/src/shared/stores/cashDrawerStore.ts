@@ -4,7 +4,7 @@ import { posLocationStorage } from '../services/storage/posTenantStorage';
 
 export interface CashMovement {
   id: string;
-  type: 'float' | 'drop' | 'paid_out' | 'paid_in' | 'sale' | 'refund' | 'swap_out' | 'swap_in';
+  type: 'float' | 'drop' | 'paid_out' | 'paid_in' | 'sale' | 'change' | 'refund' | 'swap_out' | 'swap_in';
   amount: number;
   /**
    * Set only for an entry in another currency than the drawer's. Such an
@@ -43,6 +43,13 @@ interface CashDrawerActions {
    */
   currencySwap: (out: SwapSide, into: SwapSide, reason?: string) => void;
   recordCashSale: (amount: number, orderId: string) => void;
+  /**
+   * Records a sale taken in more than one currency: a sale movement per
+   * currency handed over and a change movement per currency given back. The
+   * drawer's own currency has no currency set, and always gets its sale
+   * movement, even at zero, so the day counts the sale once.
+   */
+  recordSaleCash: (orderId: string, tendered: SwapSide[], change: SwapSide[]) => void;
   recordCashRefund: (amount: number, orderId: string) => void;
   expectedCash: () => number;
 }
@@ -137,6 +144,22 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       recordCashSale: (amount, orderId) => {
         get().addMovement({ type: 'sale', amount, reason: orderId });
       },
+      recordSaleCash: (orderId, tendered, change) => {
+        const own = tendered.find((side) => !side.currency);
+        get().addMovement({ type: 'sale', amount: own?.amount ?? 0, reason: orderId });
+        for (const side of tendered) {
+          if (!side.currency) continue;
+          get().addMovement({ type: 'sale', amount: side.amount, reason: orderId, currency: side.currency });
+        }
+        for (const side of change) {
+          get().addMovement({
+            type: 'change',
+            amount: side.amount,
+            reason: orderId,
+            ...(side.currency ? { currency: side.currency } : {}),
+          });
+        }
+      },
       recordCashRefund: (amount, orderId) => {
         get().addMovement({ type: 'refund', amount, reason: orderId });
       },
@@ -146,7 +169,13 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
           // Cash in another currency is kept apart from the drawer's own.
           if (m.currency) return sum;
           if (m.type === 'paid_in' || m.type === 'sale' || m.type === 'swap_in') return sum + m.amount;
-          if (m.type === 'paid_out' || m.type === 'drop' || m.type === 'refund' || m.type === 'swap_out') {
+          if (
+            m.type === 'paid_out' ||
+            m.type === 'drop' ||
+            m.type === 'refund' ||
+            m.type === 'swap_out' ||
+            m.type === 'change'
+          ) {
             return sum - m.amount;
           }
           return sum;
