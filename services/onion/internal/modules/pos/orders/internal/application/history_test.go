@@ -589,3 +589,32 @@ func TestTheServiceLeavesRequiringAReasonToTheContract(t *testing.T) {
 		t.Fatalf("line = %q / %q, want neither", line.Reason, line.Note)
 	}
 }
+
+func TestAPaddedReasonIsKeptTrimmedEverywhere(t *testing.T) {
+	long := strings.Repeat("é", domain.MaxReasonLength)
+	padded := "  " + long + "   "
+	changes := map[string]func(*Service) error{
+		"void": func(s *Service) error {
+			return s.VoidOrder(context.Background(), 7, 70, padded, " table 4 ")
+		},
+		"refund": func(s *Service) error {
+			_, err := s.ProcessRefund(context.Background(), 7, 5, domain.RefundInput{OrderID: 70, Amount: 4, Reason: padded, Note: " table 4 "})
+			return err
+		},
+		"discount": func(s *Service) error {
+			return s.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1, Reason: padded, Note: " table 4 "})
+		},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			repo, history := newHistoryRepo(), &fakeHistory{}
+			svc, _ := historyService(repo, history)
+			if err := change(svc); err != nil {
+				t.Fatal(err)
+			}
+			if line := onlyLine(t, history); line.Reason != long || line.Note != "table 4" {
+				t.Fatalf("line = %q / %q, want both trimmed", line.Reason, line.Note)
+			}
+		})
+	}
+}
