@@ -78,35 +78,15 @@ func isComment(stmt string) bool {
 	return true
 }
 
-func TestThreeDecimalsMigrationWidensTheLinesAndReplaysHeldFacts(t *testing.T) {
+func TestThreeDecimalsMigrationWidensTheLinesAndKeepsTheirValues(t *testing.T) {
 	db := testutil.OpenDB(t)
 	s := newScratchJournal(t, db)
-	const businessA, businessB = int64(991_500_001), int64(991_500_002)
 
 	mustExec(t, db, "INSERT INTO "+s.lines+" (entry_id, account_id, debit, credit) VALUES (1, 1, '12.50', '0.00'), (1, 2, '0.00', '9999999999999.99')")
-	// A held fact of business A, one already posted, another kind of fact, and
-	// a held fact of business B whose entry id business A happens to have posted.
-	mustExec(t, db, "INSERT INTO "+s.entries+" (owner_id, business_id, date, description, status, source_type, source_id) VALUES (?, ?, '2026-12-15', 'posted', 'posted', 'pos_register_entry', 702)", businessA, businessA)
-	events := []struct {
-		id         int64
-		business   int64
-		kind       string
-		subject    int64
-		wantReplay bool
-	}{
-		{1, businessA, "pos_register_entry_recorded", 701, true},
-		{2, businessA, "pos_register_entry_recorded", 702, false},
-		{3, businessA, "pos_order_completed", 703, false},
-		{4, businessB, "pos_register_entry_recorded", 702, true},
-	}
-	for _, e := range events {
-		subjectType := "pos_register_entry"
-		if e.kind != "pos_register_entry_recorded" {
-			subjectType = "pos_order"
-		}
-		mustExec(t, db, "INSERT INTO "+s.events+" (id, business_id, event_type, subject_type, subject_id, payload, dedupe_key, dispatched_at) VALUES (?, ?, ?, ?, ?, '{}', ?, CURRENT_TIMESTAMP)",
-			e.id, e.business, e.kind, subjectType, e.subject, fmt.Sprintf("k-%d", e.id))
-	}
+	// A fact acknowledged without a journal entry stays as it is: the new
+	// worker replays it, not the migration, which runs while the old worker
+	// is still live.
+	mustExec(t, db, "INSERT INTO "+s.events+" (id, business_id, event_type, subject_type, subject_id, payload, dedupe_key, dispatched_at) VALUES (1, 991500001, 'pos_register_entry_recorded', 'pos_register_entry', 701, '{}', 'k-1', CURRENT_TIMESTAMP)")
 
 	s.migrate(t, db, 1)
 	s.migrate(t, db, 2)
@@ -122,6 +102,9 @@ func TestThreeDecimalsMigrationWidensTheLinesAndReplaysHeldFacts(t *testing.T) {
 		}
 	}
 	var debit, credit string
+	if err := db.QueryRow("SELECT debit, credit FROM "+s.lines+" WHERE account_id = 1").Scan(&debit, &credit); err != nil || debit != "12.500" {
+		t.Fatalf("12.50 became %q (%v)", debit, err)
+	}
 	if err := db.QueryRow("SELECT debit, credit FROM "+s.lines+" WHERE account_id = 2").Scan(&debit, &credit); err != nil {
 		t.Fatal(err)
 	}
@@ -132,15 +115,9 @@ func TestThreeDecimalsMigrationWidensTheLinesAndReplaysHeldFacts(t *testing.T) {
 	if err := db.QueryRow("SELECT debit FROM " + s.lines + " WHERE entry_id = 2").Scan(&debit); err != nil || debit != "1.235" {
 		t.Fatalf("a dinar amount is stored as %q (%v), want 1.235", debit, err)
 	}
-
-	for _, e := range events {
-		var dispatched sql.NullTime
-		if err := db.QueryRow("SELECT dispatched_at FROM "+s.events+" WHERE id = ?", e.id).Scan(&dispatched); err != nil {
-			t.Fatal(err)
-		}
-		if replayed := !dispatched.Valid; replayed != e.wantReplay {
-			t.Errorf("event %d replayed = %v, want %v", e.id, replayed, e.wantReplay)
-		}
+	var dispatched sql.NullTime
+	if err := db.QueryRow("SELECT dispatched_at FROM " + s.events + " WHERE id = 1").Scan(&dispatched); err != nil || !dispatched.Valid {
+		t.Fatalf("the migration touched an acknowledged fact (%v)", err)
 	}
 }
 
