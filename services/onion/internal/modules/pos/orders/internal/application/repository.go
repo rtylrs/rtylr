@@ -38,6 +38,9 @@ type repository interface {
 	VoidOrderItem(ctx context.Context, businessID, orderID, itemID int64) error
 	TransferTable(ctx context.Context, businessID, orderID, oldTableID, newTableID int64) error
 	TableName(ctx context.Context, businessID, tableID int64) (string, error)
+	// OrderCurrency is what an order's amounts are in: its location's
+	// currency, else the business base.
+	OrderCurrency(ctx context.Context, businessID, orderID int64) (string, error)
 	SplitOrder(ctx context.Context, businessID, orderID int64, splits [][]int64) ([]int64, error)
 	ResumeOrder(ctx context.Context, businessID, staffID, orderID int64, input domain.OrderInput) error
 	GetDashboardStats(ctx context.Context, businessID int64) (domain.DashboardStats, error)
