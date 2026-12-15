@@ -112,6 +112,24 @@ describe('RegisterScreen', () => {
     expect(payload.reason).toBe('Change from the bank');
   });
 
+  it('names the drawer currency in the toast of a business that takes one currency', async () => {
+    useTillCurrencyStore.setState({
+      base: { code: 'LBP', minorUnits: 2, rate: '1' },
+      currencies: [{ code: 'LBP', minorUnits: 2, rate: '1' }],
+      drawerCurrency: 'LBP',
+    });
+    render(<RegisterScreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Top up from safe/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '500000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+    const shown = String((toastMock.success.mock.calls[0] as unknown[])[0]);
+    expect(shown).toMatch(/LBP|ل\.ل/);
+    expect(shown).not.toContain('$');
+  });
+
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     render(<RegisterScreen />);
