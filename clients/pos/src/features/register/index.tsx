@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, HandCoins, Vault } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, HandCoins, ReceiptText, Vault } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useCashDrawerStore, type CashMovement } from '../../shared/stores/cashDrawerStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { fetchSessionCash } from '../close-session/sessionCash';
 import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
@@ -17,6 +20,7 @@ import {
 } from './registerTypes';
 
 const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
+  expense: ReceiptText,
   paid_out: ArrowUpFromLine,
   cash_in: ArrowDownToLine,
   drop: Vault,
@@ -26,6 +30,7 @@ const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
 };
 
 const TYPE_LABEL: Record<RegisterTypeId, string> = {
+  expense: 'register.types.expense',
   paid_out: 'register.types.paidOut',
   cash_in: 'register.types.cashIn',
   drop: 'register.types.drop',
@@ -35,6 +40,7 @@ const TYPE_LABEL: Record<RegisterTypeId, string> = {
 };
 
 const TYPE_HINT: Record<RegisterTypeId, string> = {
+  expense: 'register.hints.expense',
   paid_out: 'register.hints.paidOut',
   cash_in: 'register.hints.cashIn',
   drop: 'register.hints.drop',
@@ -68,6 +74,9 @@ const RegisterScreen: React.FC = () => {
   const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
   const currencies = useTillCurrencyStore((s) => s.currencies);
   const refreshCurrencies = useTillCurrencyStore((s) => s.refresh);
+  const locationId = useTerminalContextStore((s) => s.locationId);
+  const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
+  const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
   const types = availableRegisterTypes(currencies.length);
@@ -86,6 +95,12 @@ const RegisterScreen: React.FC = () => {
     refreshCurrencies().catch(() => undefined);
     fetchSessionCash().catch(() => undefined);
   }, [refreshCurrencies]);
+
+  useEffect(() => {
+    // Read when the screen opens, not the form, so an expense made offline
+    // later still has the list. Who may read it is the PIN employee.
+    if (locationId) refreshCategories(locationId).catch(() => undefined);
+  }, [refreshCategories, locationId, operatorToken]);
 
   const money = (value: number) =>
     drawerCurrency ? formatCurrency(value, drawerCurrency) : formatCurrency(value);
