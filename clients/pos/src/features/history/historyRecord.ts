@@ -25,6 +25,16 @@ export const RECORD_FIELDS = [
   'description',
   'reason',
   'review_status',
+  'order_number',
+  'name',
+  'quantity',
+  'status',
+  'table_name',
+  'total',
+  'discount_type',
+  'discount_value',
+  'discount_amount',
+  'approval',
 ] as const;
 
 export type RecordField = (typeof RECORD_FIELDS)[number];
@@ -36,6 +46,20 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   review_status: ['none', 'pending'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
+  status: [
+    'pending',
+    'confirmed',
+    'preparing',
+    'ready',
+    'served',
+    'paid',
+    'cancelled',
+    'refunded',
+    'voided',
+    'held',
+  ],
+  discount_type: ['percentage', 'fixed'],
+  approval: ['approved', 'override'],
 };
 
 /** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
@@ -101,9 +125,42 @@ export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordR
 }
 
 /** A mark shown on a History line when the record needs attention or differs from usual. */
-export type LineBadge = 'rate' | 'receipt' | 'foreign';
+export type LineBadge = 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
 
 /** What a History line says in the list, read from its record. */
+/** What a line about an order says beyond its action. */
+export interface OrderDetail {
+  number: string | null;
+  /** The item taken off the order. */
+  item: { name: string; quantity: number | null } | null;
+  /** The tables an order moved between, by the names they had then. */
+  fromTable: string | null;
+  toTable: string | null;
+  /** How many orders an order was split into. */
+  splitInto: number | null;
+  /** Items an order lost or gained when it was saved again. */
+  removed: ItemCount[];
+  added: ItemCount[];
+}
+
+export interface ItemCount {
+  name: string;
+  quantity: number;
+}
+
+function itemCounts(state: Record<string, unknown>, key: string): ItemCount[] {
+  const raw = state[key];
+  if (!Array.isArray(raw)) return [];
+  const counts: ItemCount[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const name = word(entry, 'name');
+    const quantity = numberIn(entry, 'quantity');
+    if (name && quantity !== null) counts.push({ name, quantity });
+  }
+  return counts;
+}
+
 export interface LineSummary {
   /** The entry type code (drop, cash_in, cash_out) when the record has one. */
   type: string | null;
@@ -120,7 +177,91 @@ export interface LineSummary {
   swap: { out: string; in: string } | null;
   /** A close count in its currency: what was expected and what was counted, if anything. */
   closeCount: { expected: string; counted: string | null } | null;
+  /** What an order line is about, or null for a line that is not about an order. */
+  order: OrderDetail | null;
   badges: LineBadge[];
+}
+
+const ORDER_PREFIX = 'order.';
+
+/** Lines that can move an order to another table. */
+const MOVES: ReadonlySet<string> = new Set(['order.moved', 'order.changed']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function numberIn(state: Record<string, unknown>, key: string): number | null {
+  const raw = state[key];
+  const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * The money an order line is about, always money the business does not keep:
+ * a refund, a voided order's total, the item taken off, or the new discount.
+ */
+function orderAmount(
+  action: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): number | null {
+  switch (action) {
+    case 'order.refunded':
+      return numberIn(after, 'amount');
+    case 'order.voided':
+    case 'order.item_voided':
+      return numberIn(before, 'total');
+    case 'order.discounted': {
+      const now = numberIn(after, 'discount_amount') ?? 0;
+      const was = numberIn(before, 'discount_amount') ?? 0;
+      return now > was ? now - was : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function orderDetail(
+  action: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): OrderDetail {
+  const into = after.into_order_ids;
+  const name = action === 'order.item_voided' ? word(before, 'name') : null;
+  // A split's line keeps the order inside its own key, beside the new orders.
+  const order = isRecord(after.order) ? after.order : after;
+  return {
+    number: word(order, 'order_number') ?? word(before, 'order_number'),
+    item: name ? { name, quantity: numberIn(before, 'quantity') } : null,
+    fromTable: MOVES.has(action) ? word(before, 'table_name') : null,
+    toTable: MOVES.has(action) ? word(after, 'table_name') : null,
+    splitInto: Array.isArray(into) ? into.length : null,
+    removed: itemCounts(after, 'removed_items'),
+    added: itemCounts(after, 'added_items'),
+  };
+}
+
+function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
+  const before = line.before ?? {};
+  const after = line.after ?? {};
+  const amount = orderAmount(line.action, before, after);
+  const badges: LineBadge[] = [];
+  if (before.after_kitchen === true) badges.push('kitchen');
+  if (word(after, 'approval') === 'override') badges.push('override');
+  return {
+    type: null,
+    description: null,
+    reason: null,
+    receiptName: null,
+    amount,
+    currency: word(after, 'currency'),
+    direction: amount === null ? null : 'out',
+    swap: null,
+    closeCount: null,
+    order: orderDetail(line.action, before, after),
+    badges,
+  };
 }
 
 const OUT_TYPES = new Set(['cash_out', 'drop', 'swap_out']);
@@ -133,6 +274,7 @@ function word(state: Record<string, unknown>, key: string): string | null {
 
 /** Summarise a line from its record as it became, or as it was when it was removed. */
 export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
+  if (line.action.startsWith(ORDER_PREFIX)) return orderSummary(line);
   const state = line.after ?? line.before ?? {};
   const type = word(state, 'type');
   const closing = line.action === 'session.close.counted';
@@ -179,6 +321,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     direction,
     swap: swapOut !== null && swapIn !== null ? { out: swapOut, in: swapIn } : null,
     closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
+    order: null,
     badges,
   };
 }
