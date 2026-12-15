@@ -10,6 +10,8 @@ interface ConfirmModalProps {
   danger?: boolean;
   /** Set while the confirmed action's request is in flight. */
   pending?: boolean;
+  /** Set while the dialog is missing something the action needs, such as a reason. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: React.ReactNode;
@@ -23,6 +25,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelText,
   danger,
   pending = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
   children,
@@ -56,7 +59,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
                 : 'bg-pos-text text-pos-bg hover:opacity-90'
             }`}
             onClick={onConfirm}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             aria-busy={pending || undefined}
           >
             {confirmText ?? t('common.confirm')}
