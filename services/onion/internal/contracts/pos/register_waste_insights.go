@@ -12,6 +12,7 @@ type RegisterPOSLocationMeta struct {
 
 // RegisterLegacyWasteRow represents one historical waste row from pos_stock_movements.
 type RegisterLegacyWasteRow struct {
+	ID                  int64
 	BranchID            int64
 	BranchName          string
 	ProductID           int64
