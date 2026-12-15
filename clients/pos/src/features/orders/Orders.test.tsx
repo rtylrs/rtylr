@@ -156,6 +156,16 @@ describe('POS OrdersScreen', () => {
     expect(voidOrderMock).toHaveBeenLastCalledWith({ orderId: '4', reason: 'customer_left', note: 'table 6' });
   });
 
+  it('never splits the full order number in the void dialog', async () => {
+    flag.on = true;
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    const title = within(screen.getByRole('dialog')).getByRole('heading').textContent ?? '';
+    expect(title).toContain('ORD\u201120261202\u20110004');
+    expect(title).not.toContain('ORD-');
+  });
+
   it('keeps the plain confirm while the Register is off', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true));
     voidOrderMock.mockResolvedValue({});
