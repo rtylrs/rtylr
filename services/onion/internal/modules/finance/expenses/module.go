@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	moduleinfra "github.com/voxire/onion/internal/modules/finance/expenses/internal/infrastructure"
 
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/application"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	financeexpensesv1 "github.com/voxire/voxie/gen/go/finance/expenses/v1"
 	posexpensecategoryv1 "github.com/voxire/voxie/gen/go/pos/expense_category/v1"
@@ -53,6 +55,34 @@ func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
 func (m *Module) WithFileLinks(links api.FileLinks) *Module {
 	m.fileLinks = links
 	return m
+}
+
+// ExpenseCategoryExists reports whether the category is the business's, for
+// the POS Register to check before it records an expense under it.
+func (m *Module) ExpenseCategoryExists(ctx context.Context, businessID, categoryID int64) (bool, error) {
+	return m.service.ExpenseCategoryExists(ctx, businessID, categoryID)
+}
+
+// RecordRegisterExpense turns an expense paid at the till into a Finance
+// expense, once per Register entry.
+func (m *Module) RecordRegisterExpense(ctx context.Context, businessID, entryID int64, entry poscontract.RecordedRegisterEntry) error {
+	return m.service.RecordRegisterExpense(ctx, businessID, entryID, entry)
+}
+
+// DispatchEvent creates the Finance expense of a Register entry from its fact,
+// when the till could not when the entry was recorded.
+func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
+	if event.Type != poscontract.RegisterEntryRecordedType {
+		return nil
+	}
+	var entry poscontract.RecordedRegisterEntry
+	if err := eventbus.DecodePayload(event.Payload, &entry); err != nil {
+		return fmt.Errorf("register entry fact %d: %w", event.ID, err)
+	}
+	if entry.Type != poscontract.RegisterEntryExpense {
+		return nil
+	}
+	return m.service.RecordRegisterExpense(ctx, event.BusinessID, event.SubjectID, entry)
 }
 
 func (m *Module) GetAnonymousRoutes() []string {
