@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure/persistence/sqlc"
@@ -44,13 +45,17 @@ func (r *Repository) ApplyCustomerPayment(ctx context.Context, businessID int64,
 		return domain.CustomerPaymentApplication{}, err
 	}
 	if len(existing) > 0 {
-		// A replay is this customer's own till payment. Anything else under
-		// the reference, such as a payment recorded by hand, is refused so
-		// it can never stand in for money the till took.
+		// A replay is this customer's own till payment, in the same currency
+		// and method, for at least what it already applied. Anything else
+		// under the reference, such as a payment recorded by hand, is refused
+		// so it can never stand in for money the till took. The amount itself
+		// is not stored apart from its invoice rows; the till derives the
+		// reference from its immutable entry, so a replay always repeats it.
 		rows := make([]sqlc.FinancePayment, 0, len(existing))
 		for _, row := range existing {
 			if !row.Notes.Valid || row.Notes.String != customerPaymentNote ||
-				!row.InvoiceCustomerID.Valid || row.InvoiceCustomerID.Int64 != in.CustomerID {
+				!row.InvoiceCustomerID.Valid || row.InvoiceCustomerID.Int64 != in.CustomerID ||
+				!strings.EqualFold(row.Currency.String, in.Currency) || string(row.Method) != in.Method {
 				return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
 			}
 			rows = append(rows, sqlc.FinancePayment{
@@ -59,7 +64,15 @@ func (r *Repository) ApplyCustomerPayment(ctx context.Context, businessID int64,
 				Reference: row.Reference, Notes: row.Notes, CreatedAt: row.CreatedAt,
 			})
 		}
-		return replayedApplication(in.Amount, rows), nil
+		app := replayedApplication(in.Amount, rows)
+		var applied money.Amount
+		for _, share := range app.Shares {
+			applied += share.Amount
+		}
+		if applied > in.Amount {
+			return domain.CustomerPaymentApplication{}, domain.ErrCustomerPaymentReferenceTaken
+		}
+		return app, nil
 	}
 
 	dues, err := customerPaymentDues(ctx, qtx, businessID, in)
