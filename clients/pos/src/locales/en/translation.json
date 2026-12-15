@@ -832,6 +832,7 @@
       "drop": "cash drop",
       "paidOut": "paid out",
       "paidIn": "paid in",
+      "expense": "expense",
       "swap": "currency swap"
     },
     "confirmTitle": "Clear the offline queue?",
@@ -1176,6 +1177,7 @@
       "drawer": "Drawer and safe"
     },
     "types": {
+      "expense": "Expense",
       "paidOut": "Other payout",
       "cashIn": "Cash in",
       "drop": "Drop to safe",
@@ -1184,6 +1186,7 @@
       "float": "Opening float"
     },
     "hints": {
+      "expense": "Pay a small expense in cash from the drawer",
       "paidOut": "Cash leaves the drawer for anything else",
       "cashIn": "Cash comes in from outside the business",
       "drop": "Cash goes from the drawer to the safe",
@@ -1195,11 +1198,14 @@
     "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
     "noRate": "No rate yet. The entry is saved and a manager checks the rate.",
     "amount": "Amount",
+    "category": "Category",
+    "chooseCategory": "Choose a category",
     "reason": "Reason",
     "note": "Note (optional)",
     "save": "Save",
     "saving": "Saving…",
     "recorded": {
+      "expense": "Expense of {{amount}} saved",
       "paidOut": "Payout of {{amount}} saved",
       "cashIn": "Cash in of {{amount}} saved",
       "drop": "Drop of {{amount}} to the safe saved",
@@ -1209,6 +1215,8 @@
     },
     "queued": "{{message}}. Kept offline and sent when the connection returns.",
     "errors": {
+      "categoryOrDescription": "Choose a category or say what it was for.",
+      "descriptionRequired": "Say what it was for.",
       "recordFailed": "Could not save this entry."
     },
     "recent": "This drawer",
@@ -1328,6 +1336,7 @@
         "drop": "Cash drop",
         "cash_in": "Paid in",
         "cash_out": "Paid out",
+        "expense": "Expense",
         "swap_out": "Currency given in a swap",
         "swap_in": "Currency taken in a swap"
       },
