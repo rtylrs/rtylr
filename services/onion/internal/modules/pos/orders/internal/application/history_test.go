@@ -31,9 +31,10 @@ func (h *fakeHistory) After(context.Context, int64, string) (json.RawMessage, bo
 // historyRepo is one order of business 7 at location 3, changed in memory.
 type historyRepo struct {
 	fakePublicOrderRepo
-	order   domain.Order
-	writes  int
-	failure error
+	order    domain.Order
+	writes   int
+	failure  error
+	currency string
 }
 
 func newHistoryRepo() *historyRepo {
@@ -41,8 +42,8 @@ func newHistoryRepo() *historyRepo {
 		ID: 70, OwnerID: 7, BusinessID: 7, LocationID: 3, TerminalID: 4, SessionID: 9, TableID: 11,
 		OrderNumber: "A-12", Status: domain.OrderStatusPreparing, Total: 30,
 		Items: []domain.OrderItem{
-			{ID: 701, Name: "Latte", Quantity: 2, Total: 10, Status: domain.ItemStatusPending},
-			{ID: 702, Name: "Cake", Quantity: 1, Total: 20, Status: domain.ItemStatusPending},
+			{ID: 701, MenuItemID: 1, Name: "Latte", Quantity: 2, UnitPrice: 5, Total: 10, Status: domain.ItemStatusPending},
+			{ID: 702, MenuItemID: 2, Name: "Cake", Quantity: 1, UnitPrice: 20, Total: 20, Status: domain.ItemStatusPending},
 		},
 	}}
 }
@@ -118,6 +119,13 @@ func (r *historyRepo) TransferTable(_ context.Context, _, _, _, newTableID int64
 	return nil
 }
 
+func (r *historyRepo) OrderCurrency(_ context.Context, businessID, _ int64) (string, error) {
+	if businessID != 7 {
+		return "", domain.ErrOrderNotFound
+	}
+	return r.currency, nil
+}
+
 func (r *historyRepo) TableName(_ context.Context, businessID, tableID int64) (string, error) {
 	if businessID != 7 {
 		return "", nil
@@ -125,20 +133,17 @@ func (r *historyRepo) TableName(_ context.Context, businessID, tableID int64) (s
 	return map[int64]string{11: "Terrace 1", 12: "Window 2"}[tableID], nil
 }
 
-// ResumeOrder saves the order with the input's items, as names and
-// quantities, and moves it to the input's table when one is given.
+// ResumeOrder saves the order with the input's items. Like the real
+// repository, it leaves the order's table as it was.
 func (r *historyRepo) ResumeOrder(_ context.Context, _, _, _ int64, input domain.OrderInput) error {
 	if err := r.write(); err != nil {
 		return err
 	}
 	items := make([]domain.OrderItem, 0, len(input.Items))
 	for i, item := range input.Items {
-		items = append(items, domain.OrderItem{ID: int64(800 + i), MenuItemID: item.MenuItemID, Name: item.Name, Quantity: item.Quantity, Status: domain.ItemStatusPending})
+		items = append(items, domain.OrderItem{ID: int64(800 + i), MenuItemID: item.MenuItemID, Name: item.Name, Quantity: item.Quantity, UnitPrice: item.UnitPrice, Notes: item.Notes, Status: domain.ItemStatusPending})
 	}
 	r.order.Items = items
-	if input.TableID > 0 {
-		r.order.TableID = input.TableID
-	}
 	return nil
 }
 
@@ -297,12 +302,20 @@ func TestItemVoidSaysWhetherItHadGoneToTheKitchen(t *testing.T) {
 			}
 			line := onlyLine(t, history)
 			raw, _ := poshistory.State(line.Before)
-			var item map[string]any
-			if err := json.Unmarshal(raw, &item); err != nil {
+			var before map[string]any
+			if err := json.Unmarshal(raw, &before); err != nil {
 				t.Fatal(err)
 			}
-			if item["name"] != "Latte" || item["quantity"] != float64(2) || item["total"] != float64(10) {
-				t.Fatalf("item = %v", item)
+			// The order's own fields stay at the top, as on every order line,
+			// and the item has its own key in both states.
+			item, _ := before["item"].(map[string]any)
+			if before["order_number"] != "A-12" || before["total"] != float64(30) ||
+				item["name"] != "Latte" || item["quantity"] != float64(2) || item["total"] != float64(10) {
+				t.Fatalf("before = %v", before)
+			}
+			voided, _ := after(t, line)["item"].(map[string]any)
+			if voided["status"] != "cancelled" || voided["name"] != "Latte" {
+				t.Fatalf("after item = %v", voided)
 			}
 			if got := item["after_kitchen"] == true; got != tc.kitchn {
 				t.Fatalf("after_kitchen = %v, want %v", got, tc.kitchn)
@@ -322,7 +335,8 @@ func TestEveryOrderChangeWritesItsLine(t *testing.T) {
 		check  func(*testing.T, poshistory.Event)
 	}{
 		{poshistory.ActionOrderDiscounted, func(s *Service) error {
-			return s.ApplyDiscount(ctx, 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "percentage", DiscountValue: 10, Reason: "regular"})
+			// The POS sends "percent"; the History names it "percentage".
+			return s.ApplyDiscount(ctx, 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "percent", DiscountValue: 10, Reason: "regular"})
 		}, func(t *testing.T, line poshistory.Event) {
 			state := after(t, line)
 			if line.Reason != "regular" || state["discount_amount"] != float64(3) || state["total"] != float64(27) || state["discount_type"] != "percentage" {
@@ -333,8 +347,12 @@ func TestEveryOrderChangeWritesItsLine(t *testing.T) {
 			_, err := s.SplitOrder(ctx, 7, 70, [][]int64{{701}, {702}})
 			return err
 		}, func(t *testing.T, line poshistory.Event) {
-			if ids := after(t, line)["into_order_ids"].([]any); len(ids) != 2 || ids[0] != float64(81) {
-				t.Fatalf("into = %v", ids)
+			state := after(t, line)
+			if ids, _ := state["into_order_ids"].([]any); len(ids) != 2 || ids[0] != float64(81) {
+				t.Fatalf("into = %v", state)
+			}
+			if state["order_number"] != "A-12" {
+				t.Fatalf("a split keeps the order's own fields at the top: %v", state)
 			}
 		}},
 		{poshistory.ActionOrderMoved, func(s *Service) error {
@@ -350,8 +368,8 @@ func TestEveryOrderChangeWritesItsLine(t *testing.T) {
 			}
 		}},
 		{poshistory.ActionOrderChanged, func(s *Service) error {
-			return s.ResumeOrder(ctx, 7, 5, 70, domain.OrderInput{TableID: 12, Items: []domain.OrderItemInput{
-				{MenuItemID: 1, Name: "Latte", Quantity: 3},
+			return s.ResumeOrder(ctx, 7, 5, 70, domain.OrderInput{Items: []domain.OrderItemInput{
+				{MenuItemID: 1, Name: "Latte", Quantity: 3, UnitPrice: 5},
 			}})
 		}, func(t *testing.T, line poshistory.Event) {
 			state := after(t, line)
@@ -359,9 +377,6 @@ func TestEveryOrderChangeWritesItsLine(t *testing.T) {
 			added, _ := json.Marshal(state["added_items"])
 			if string(removed) != `[{"name":"Cake","quantity":1}]` || string(added) != `[{"name":"Latte","quantity":1}]` {
 				t.Fatalf("removed = %s, added = %s", removed, added)
-			}
-			if state["table_name"] != "Window 2" {
-				t.Fatalf("after = %v", state)
 			}
 		}},
 	}
@@ -423,12 +438,12 @@ func TestWithoutHistoryOrdersChangeAsBefore(t *testing.T) {
 
 func TestSavingAnOrderUnchangedWritesNoLine(t *testing.T) {
 	repo, history := newHistoryRepo(), &fakeHistory{}
-	repo.order.Items[0].MenuItemID, repo.order.Items[1].MenuItemID = 1, 2
 	svc, _ := historyService(repo, history)
 
 	err := svc.ResumeOrder(context.Background(), 7, 5, 70, domain.OrderInput{Items: []domain.OrderItemInput{
-		{MenuItemID: 2, Name: "Cake", Quantity: 1},
-		{MenuItemID: 1, Name: "Latte", Quantity: 2},
+		{MenuItemID: 2, Name: "Cake", Quantity: 1, UnitPrice: 20},
+		{MenuItemID: 1, Name: "Latte", Quantity: 1, UnitPrice: 5},
+		{MenuItemID: 1, Name: "Latte", Quantity: 1, UnitPrice: 5},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -439,18 +454,69 @@ func TestSavingAnOrderUnchangedWritesNoLine(t *testing.T) {
 }
 
 func TestItemChangesCountQuantitiesNotLines(t *testing.T) {
-	before := countItems([]domain.OrderItem{
-		{MenuItemID: 1, Name: "Latte", Quantity: 1},
-		{MenuItemID: 1, Name: "Latte", Quantity: 1},
+	before := []domain.OrderItem{
+		{MenuItemID: 1, Name: "Latte", Quantity: 1, UnitPrice: 5},
+		{MenuItemID: 1, Name: "Latte", Quantity: 1, UnitPrice: 5},
 		{MenuItemID: 2, Name: "Cake", Quantity: 1, Status: domain.ItemStatusCancelled},
 		{MenuItemID: 3, Name: "Tea", Quantity: 2},
-	})
-	after := countItems([]domain.OrderItem{{MenuItemID: 1, Name: "Latte", Quantity: 1}, {MenuItemID: 4, Name: "Juice", Quantity: 1}})
+	}
+	after := []domain.OrderItem{{MenuItemID: 1, Name: "Latte", Quantity: 1, UnitPrice: 5}, {MenuItemID: 4, Name: "Juice", Quantity: 1}}
+	assertChanges(t, before, after, `[{"name":"Latte","quantity":1},{"name":"Tea","quantity":2}] [{"name":"Juice","quantity":1}]`)
+}
+
+func TestItemChangesKeepItemsThatShareANameApart(t *testing.T) {
+	// Two products called "Coffee", and the same latte with an extra shot
+	// (another unit price) or another note: each swap is a change.
+	before := []domain.OrderItem{
+		{MenuItemID: 1, Name: "Coffee", Quantity: 1, UnitPrice: 3},
+		{MenuItemID: 5, Name: "Latte", Quantity: 1, UnitPrice: 5},
+		{MenuItemID: 6, Name: "Tea", Quantity: 1, UnitPrice: 2},
+	}
+	after := []domain.OrderItem{
+		{MenuItemID: 9, Name: "Coffee", Quantity: 1, UnitPrice: 3},
+		{MenuItemID: 5, Name: "Latte", Quantity: 1, UnitPrice: 5.5},
+		{MenuItemID: 6, Name: "Tea", Quantity: 1, UnitPrice: 2, Notes: "no sugar"},
+	}
+	assertChanges(t, before, after,
+		`[{"name":"Coffee","quantity":1},{"name":"Latte","quantity":1},{"name":"Tea","quantity":1}] `+
+			`[{"name":"Coffee","quantity":1},{"name":"Latte","quantity":1},{"name":"Tea","quantity":1}]`)
+}
+
+func assertChanges(t *testing.T, before, after []domain.OrderItem, want string) {
+	t.Helper()
 	removed, added := itemChanges(before, after)
-	want := `[{"name":"Latte","quantity":1},{"name":"Tea","quantity":2}] [{"name":"Juice","quantity":1}]`
 	gotRemoved, _ := json.Marshal(removed)
 	gotAdded, _ := json.Marshal(added)
 	if got := string(gotRemoved) + " " + string(gotAdded); got != want {
 		t.Fatalf("changes = %s, want %s", got, want)
+	}
+}
+
+func TestEveryOrderLineSaysItsCurrency(t *testing.T) {
+	repo, history := newHistoryRepo(), &fakeHistory{}
+	repo.currency = "LBP"
+	svc, _ := historyService(repo, history)
+
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+		t.Fatal(err)
+	}
+	line := onlyLine(t, history)
+	raw, _ := poshistory.State(line.Before)
+	var before map[string]any
+	_ = json.Unmarshal(raw, &before)
+	if before["currency"] != "LBP" || after(t, line)["currency"] != "LBP" {
+		t.Fatalf("before = %v, after = %v", before, after(t, line))
+	}
+}
+
+func TestAnUnreadableCurrencyStillWritesTheLine(t *testing.T) {
+	repo, history := newHistoryRepo(), &fakeHistory{}
+	svc, _ := historyService(repo, history)
+
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, set := after(t, onlyLine(t, history))["currency"]; set {
+		t.Fatal("a line with no currency read must not claim one")
 	}
 }
