@@ -56,9 +56,16 @@ func (h *RegisterEntryHook) pay(ctx context.Context, entry poscontract.RegisterE
 	} else if kept {
 		return nil
 	}
+	// Invoices are kept in cents. The Register only takes a customer payment
+	// that fits cents, but a currency with three decimals writes it as
+	// 1.250, so Finance is sent the same amount at two decimals.
+	paid, err := currency.ParseAmount(entry.Amount)
+	if err != nil || !paid.Fits(2) {
+		return fmt.Errorf("customer payment %q does not fit cents", entry.Amount)
+	}
 	result, err := h.payments.ApplyCustomerPayment(ctx, entry.BusinessID, poscontract.CustomerPayment{
 		CustomerID: entry.CustomerID,
-		Amount:     entry.Amount,
+		Amount:     paid.Format(2),
 		Currency:   entry.Currency,
 		Method:     entry.PaymentMethod,
 		Reference:  entryReference(entry.ID),
