@@ -18,6 +18,9 @@ model ReasonList {
 
   version: int64;
   reasons: Reason[];
+
+  /** Every built-in reason of this kind, in their own order, so an editor can offer back one the owner removed. */
+  built_in: string[];
 }
 
 model GetReasonListRequest {
