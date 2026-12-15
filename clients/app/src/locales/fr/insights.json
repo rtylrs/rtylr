@@ -276,6 +276,7 @@
       "allLocations": "Tous les emplacements",
       "timezone": "Fuseau horaire\u00a0: {{timezone}}",
       "invalidRange": "La date de début doit être antérieure ou égale à la date de fin.",
+      "invalidRangePrompt": "Sélectionnez une période valide ci-dessus pour afficher ce rapport.",
       "presets": {
         "last7Days": "7 derniers jours",
         "last30Days": "30 derniers jours",
