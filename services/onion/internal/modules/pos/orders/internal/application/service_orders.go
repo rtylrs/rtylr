@@ -93,7 +93,7 @@ func (s *Service) ResumeOrder(ctx context.Context, ownerID, staffID, orderID int
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
-	if line, changed := s.orderChangedLine(ctx, ownerID, change); changed {
+	if line, changed := s.orderChangedLine(ctx, change); changed {
 		change.record(ctx, line)
 	}
 	wsbus.Publish(wsbus.Event{
