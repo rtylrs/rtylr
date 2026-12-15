@@ -313,9 +313,13 @@ const OrdersScreen: React.FC = () => {
     }
   };
 
-  // The full number too: "#4" repeats every day.
+  // The full number too: "#4" repeats every day. Its hyphens do not break, so a
+  // narrow dialog never splits it, which in Arabic reorders its pieces.
   const voidQuestion = (order: Order): string =>
-    t('orders.voidConfirm', { order: orderLabel(order), number: fullOrderNumber(order) });
+    t('orders.voidConfirm', {
+      order: orderLabel(order),
+      number: fullOrderNumber(order).replace(/-/g, '\u2011'),
+    });
 
   const voidOrder = async (order: Order, reason: { reason: string; note?: string }): Promise<boolean> => {
     setVoiding(String(order.id));
