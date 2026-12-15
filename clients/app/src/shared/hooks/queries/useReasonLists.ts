@@ -26,8 +26,13 @@ export const useReasonList = (kind: string): UseQueryResult<ReasonList> =>
     queryFn: async (): Promise<ReasonList> => listOf(await reasonClient.getReasonList({ kind })),
   });
 
+/** Whether a save was refused because someone else saved first (HTTP 409). */
+export const isReasonListConflict = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+
 export interface SaveReasonListInput {
   kind: string;
+  /** The version the edit started from, not the newest one read since. */
   baseVersion: number;
   reasons: SaveReason[];
 }
@@ -35,7 +40,8 @@ export interface SaveReasonListInput {
 /**
  * Saves a whole list as its next version. When someone else saved since the
  * list was opened, the server refuses, and the list is read again so the
- * owner starts from their changes.
+ * owner starts from their changes. Any other failure leaves the list alone, so
+ * the same edit can be saved again.
  */
 export const useSaveReasonList = (): UseMutationResult<
   ReasonList,
@@ -52,7 +58,9 @@ export const useSaveReasonList = (): UseMutationResult<
     },
     onError: (error, { kind }): void => {
       toast.error(getOneKitErrorMessage(error, i18next.t('settings.reasons.saveFailed')));
-      void queryClient.invalidateQueries({ queryKey: reasonListKey(kind) });
+      if (isReasonListConflict(error)) {
+        void queryClient.invalidateQueries({ queryKey: reasonListKey(kind) });
+      }
     },
   });
 };
