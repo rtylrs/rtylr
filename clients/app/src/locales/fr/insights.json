@@ -349,6 +349,39 @@
         "description": "Les écarts de tiroir apparaîtront ici dès que des sessions seront clôturées avec un comptage de caisse."
       }
     },
+    "wasteCost": {
+      "title": "Coût des pertes",
+      "subtitle": "Coût estimé du stock perdu regroupé par produit ou par emplacement.",
+      "estimatedBadge": "Estimation",
+      "estimateNotice": "Les coûts des pertes sont des estimations basées sur les couches de coût du stock au moment de la perte ou sur le prix de revient actuel du produit.",
+      "groupByLabel": "Regrouper le coût des pertes",
+      "groupBy": {
+        "product": "Par produit",
+        "location": "Par emplacement"
+      },
+      "totalsByCurrency": "Totaux estimés par devise",
+      "noCostedEntries": "Aucune perte sur cette période ne dispose d'un coût unitaire défini.",
+      "noCostSet": "Aucun coût défini",
+      "entriesCount_one": "{{formatted}} perte",
+      "entriesCount_other": "{{formatted}} pertes",
+      "costLayerCount_one": "{{formatted}} perte a été estimée à partir des couches de coût historiques du stock.",
+      "costLayerCount_other": "{{formatted}} pertes ont été estimées à partir des couches de coût historiques du stock.",
+      "fallbackProductCostCount_one": "{{formatted}} perte utilise le prix de revient actuel du produit faute de couche de coût enregistrée.",
+      "fallbackProductCostCount_other": "{{formatted}} pertes utilisent le prix de revient actuel du produit faute de couche de coût enregistrée.",
+      "missingCostNote_one": "{{formatted}} perte n'a pas de coût unitaire défini et est exclue des totaux par devise.",
+      "missingCostNote_other": "{{formatted}} pertes n'ont pas de coût unitaire défini et sont exclues des totaux par devise.",
+      "groupMissingCost_one": "{{formatted}} sans coût",
+      "groupMissingCost_other": "{{formatted}} sans coût",
+      "unassigned": {
+        "product": "Aucun produit",
+        "location": "Aucun emplacement"
+      },
+      "paginationLabel": "Pages du coût des pertes",
+      "empty": {
+        "title": "Aucune perte de stock sur cette période",
+        "description": "Les pertes de stock enregistrées à la caisse ou dans l'inventaire apparaîtront ici avec leur coût estimé."
+      }
+    },
     "pagination": {
       "label": "Pages du rapport",
       "summary": "Page {{page}} sur {{totalPages}} ({{total}} groupes)",
@@ -358,6 +391,7 @@
     "errors": {
       "cashOut": "Impossible de charger le rapport des sorties de caisse.",
       "drawerDifferences": "Impossible de charger le rapport des écarts de tiroir.",
+      "wasteCost": "Impossible de charger le rapport du coût des pertes.",
       "locationsRetry": "Impossible de charger les emplacements. Réessayer"
     }
   }
