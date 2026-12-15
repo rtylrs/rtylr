@@ -267,6 +267,7 @@
       "allLocations": "All locations",
       "timezone": "Time zone: {{timezone}}",
       "invalidRange": "Start date must be on or before the end date.",
+      "invalidRangePrompt": "Select a valid date range above to view this report.",
       "presets": {
         "last7Days": "Last 7 days",
         "last30Days": "Last 30 days",

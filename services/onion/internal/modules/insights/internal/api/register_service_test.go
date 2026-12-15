@@ -516,3 +516,35 @@ func TestRegisterCashOutRejectsInvalidParameters(t *testing.T) {
 		t.Fatalf("dashboard-only user listing locations got %v, want 403", err)
 	}
 }
+
+func TestRegisterCashOutPositiveDirectionAndLegacyNullOccurredAt(t *testing.T) {
+	db := testutil.OpenDB(t)
+	api := NewRegisterAPI(application.NewService(testRepository(db), testDashboardReaders(db)))
+	biz := seedRegisterInsightsTenant(t, db, "pos-dir", "USD", "UTC")
+	ctx := registerUserCtx(biz.businessID, testutil.OwnerID, "insights:financial:view")
+
+	ts := time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC)
+
+	// 1. Legacy cash_out with occurred_at = NULL (falls back to created_at) and blank to_place -> MUST be included.
+	insertCashMovementRow(t, db, biz.businessID, biz.locationID, biz.sessionID,
+		"cash_out", "14.250", "USD", strPtr("14.250"), "USD", "", "", nil, nil, "none", nil, ts)
+	// 2. Future unknown outflow type with to_place = 'outside' -> MUST be included.
+	insertCashMovementRow(t, db, biz.businessID, biz.locationID, biz.sessionID,
+		"courier_payout", "5.750", "USD", strPtr("5.750"), "USD", "drawer", "outside", nil, nil, "pending", &ts, ts)
+	// 3. Future non-outflow movement to a newly named internal place ('vault') -> MUST NOT be counted as cash out.
+	insertCashMovementRow(t, db, biz.businessID, biz.locationID, biz.sessionID,
+		"vault_transfer", "250.000", "USD", strPtr("250.000"), "USD", "drawer", "vault", nil, nil, "none", &ts, ts)
+	// 4. Future non-cash-out row with blank to_place -> MUST NOT be counted as cash out.
+	insertCashMovementRow(t, db, biz.businessID, biz.locationID, biz.sessionID,
+		"internal_memo", "99.000", "USD", strPtr("99.000"), "USD", "", "", nil, nil, "none", &ts, ts)
+
+	rep, err := api.GetCashOutReport(ctx, &insightsregisterv1.GetCashOutReportRequest{
+		From: strPtr("2026-12-10"), To: strPtr("2026-12-10"), GroupBy: strPtr("type"),
+	})
+	if err != nil {
+		t.Fatalf("cash out report: %v", err)
+	}
+	if rep.GetEntryCount() != 2 || len(rep.GetTotals()) != 1 || rep.GetTotals()[0].GetAmount() != "20.00" {
+		t.Fatalf("report = count %d totals %+v, want 2 entries totaling USD 20.00", rep.GetEntryCount(), rep.GetTotals())
+	}
+}
