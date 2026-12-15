@@ -184,8 +184,10 @@ export interface LineSummary {
 
 const ORDER_PREFIX = 'order.';
 
-/** Lines that can move an order to another table. */
-const MOVES: ReadonlySet<string> = new Set(['order.moved', 'order.changed']);
+/** The item an item-voided line is about, kept under its own key beside the order. */
+function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
+  return isRecord(state.item) ? state.item : {};
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -210,8 +212,9 @@ function orderAmount(
     case 'order.refunded':
       return numberIn(after, 'amount');
     case 'order.voided':
-    case 'order.item_voided':
       return numberIn(before, 'total');
+    case 'order.item_voided':
+      return numberIn(voidedItem(before), 'total');
     case 'order.discounted': {
       const now = numberIn(after, 'discount_amount') ?? 0;
       const was = numberIn(before, 'discount_amount') ?? 0;
@@ -228,14 +231,13 @@ function orderDetail(
   after: Record<string, unknown>
 ): OrderDetail {
   const into = after.into_order_ids;
-  const name = action === 'order.item_voided' ? word(before, 'name') : null;
-  // A split's line keeps the order inside its own key, beside the new orders.
-  const order = isRecord(after.order) ? after.order : after;
+  const item = action === 'order.item_voided' ? voidedItem(before) : {};
+  const name = word(item, 'name');
   return {
-    number: word(order, 'order_number') ?? word(before, 'order_number'),
-    item: name ? { name, quantity: numberIn(before, 'quantity') } : null,
-    fromTable: MOVES.has(action) ? word(before, 'table_name') : null,
-    toTable: MOVES.has(action) ? word(after, 'table_name') : null,
+    number: word(after, 'order_number') ?? word(before, 'order_number'),
+    item: name ? { name, quantity: numberIn(item, 'quantity') } : null,
+    fromTable: action === 'order.moved' ? word(before, 'table_name') : null,
+    toTable: action === 'order.moved' ? word(after, 'table_name') : null,
     splitInto: Array.isArray(into) ? into.length : null,
     removed: itemCounts(after, 'removed_items'),
     added: itemCounts(after, 'added_items'),
@@ -247,7 +249,7 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
   const after = line.after ?? {};
   const amount = orderAmount(line.action, before, after);
   const badges: LineBadge[] = [];
-  if (before.after_kitchen === true) badges.push('kitchen');
+  if (voidedItem(before).after_kitchen === true) badges.push('kitchen');
   if (word(after, 'approval') === 'override') badges.push('override');
   return {
     type: null,
