@@ -164,6 +164,10 @@ func TestInsightsAPIsRequireExactPermissionsBeforeServiceAccess(t *testing.T) {
 			_, err := (&RegisterAPI{}).GetCashOutReport(ctx, &insightsregisterv1.GetCashOutReportRequest{})
 			return err
 		}},
+		{"register drawer differences", "insights:financial:view", func(ctx context.Context) error {
+			_, err := (&RegisterAPI{}).GetDrawerDifferencesReport(ctx, &insightsregisterv1.GetDrawerDifferencesReportRequest{})
+			return err
+		}},
 		{"customer analytics", "insights:customers:view", func(ctx context.Context) error {
 			_, err := (&CustomerAPI{}).GetCustomerAnalytics(ctx, &insightscustomerv1.GetCustomerAnalyticsRequest{})
 			return err
