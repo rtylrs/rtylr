@@ -309,3 +309,149 @@ func TestRegisterEntryRefusesATokenWithoutARosterReader(t *testing.T) {
 		t.Fatalf("error = %v, want 401", err)
 	}
 }
+
+// deviceCtxWith is the till's account with its access changed.
+func deviceCtxWith(tenant registerTenant, change func(*authorization.EffectiveAccess)) context.Context {
+	device, _ := auth.GetAuthUser(registerCtx(tenant, "pos:orders:view"))
+	change(device.EffectiveAccess)
+	return auth.WithAuthUser(context.Background(), device)
+}
+
+// A till records under a PIN employee only at a location its own account can
+// reach. The account needs no Register permission of its own.
+func TestRegisterEntryWithAPINTokenNeedsTheDeviceAtTheLocation(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	token := f.token(t, f.cashier())
+	elsewhere := []authorization.Scope{{Type: "pos_location", ID: fmt.Sprintf("%d", f.tenant.branchID+1)}}
+	for _, tc := range []struct {
+		name   string
+		change func(*authorization.EffectiveAccess)
+		want   int
+	}{
+		{"owner", func(a *authorization.EffectiveAccess) {
+			a.IsOwner, a.Apps[0].PermissionScopes["pos:orders:view"] = true, elsewhere
+		}, http.StatusOK},
+		{"admin", func(a *authorization.EffectiveAccess) {
+			a.IsAdmin, a.Apps[0].PermissionScopes["pos:orders:view"] = true, elsewhere
+		}, http.StatusOK},
+		{"business-wide member", func(a *authorization.EffectiveAccess) {
+			a.Apps[0].PermissionScopes["pos:orders:view"] = []authorization.Scope{}
+		}, http.StatusOK},
+		{"member at this location", func(*authorization.EffectiveAccess) {}, http.StatusOK},
+		{"member at another location", func(a *authorization.EffectiveAccess) {
+			a.Apps[0].PermissionScopes["pos:orders:view"] = elsewhere
+		}, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clientEntryID := fmt.Sprintf("pin-%d", time.Now().UnixNano())
+			req := entryRequest(f.tenant, clientEntryID, "drop", 4)
+			req.OperatorToken = &token
+			_, err := f.api.CreateRegisterEntry(deviceCtxWith(f.tenant, tc.change), req)
+			wantEntries := 1
+			if tc.want == http.StatusOK {
+				if err != nil {
+					t.Fatalf("create: %v", err)
+				}
+			} else {
+				wantEntries = 0
+				if cashStatus(err) != tc.want {
+					t.Fatalf("error = %v, want %d", err, tc.want)
+				}
+			}
+			if n := countEntries(t, testutil.OpenDB(t), f.tenant.businessID, clientEntryID); n != wantEntries {
+				t.Fatalf("%d entries recorded, want %d", n, wantEntries)
+			}
+		})
+	}
+}
+
+// The time an entry claims and the time the server receives it are both
+// bounded: a claimed time inside the shift never revives a token whose sync
+// window has closed.
+func TestRegisterEntryPINTokenTimeBounds(t *testing.T) {
+	window := posoperator.Lifetime + posoperator.Grace
+	for _, tc := range []struct {
+		name string
+		// signedIn is how long ago the employee entered their PIN, and made
+		// how long after that the entry says it was made.
+		signedIn, made time.Duration
+		want           int
+	}{
+		{"made in the shift, synced just inside the window", window - time.Minute, 2 * time.Hour, http.StatusOK},
+		{"made in the shift, synced just after the window", window + time.Minute, 2 * time.Hour, http.StatusUnauthorized},
+		{"made in the shift, synced a month later", 30 * 24 * time.Hour, 2 * time.Hour, http.StatusUnauthorized},
+		{"made before the PIN sign-in", time.Hour, -time.Hour, http.StatusUnauthorized},
+		{"made in the future", time.Hour, 2 * time.Hour, http.StatusUnauthorized},
+		{"made after the token expired", 24 * time.Hour, posoperator.Lifetime + time.Minute, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			signedInAt := time.Now().Add(-tc.signedIn)
+			f := newOperatorFixture(t, signedInAt)
+			token := f.token(t, f.cashier())
+			f.api.Gate.Signer = f.signer.WithClock(time.Now)
+			f.expectEntryAt(t, token, signedInAt.Add(tc.made).UTC().Format(time.RFC3339), tc.want)
+		})
+	}
+}
+
+// The zero time, in any time zone, is a malformed time and not a missing one.
+// It is refused for good, so a till does not keep sending the entry.
+func TestRegisterEntryRefusesTheZeroTime(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	for _, occurredAt := range []string{"0001-01-01T00:00:00Z", "0001-01-01T00:00:00+02:00"} {
+		for name, token := range map[string]string{"with a PIN sign-in": f.token(t, f.cashier()), "without one": ""} {
+			t.Run(occurredAt+" "+name, func(t *testing.T) {
+				f.expectEntryAt(t, token, occurredAt, http.StatusBadRequest)
+			})
+		}
+	}
+}
+
+// expectEntryAt sends one entry and one currency swap made at occurredAt and
+// checks both get the same answer, and that a refused entry is not stored.
+func (f operatorFixture) expectEntryAt(t *testing.T, token, occurredAt string, want int) {
+	t.Helper()
+	clientEntryID := fmt.Sprintf("pin-%d", time.Now().UnixNano())
+	req := entryRequest(f.tenant, clientEntryID, "drop", 7)
+	req.OccurredAt = &occurredAt
+	if token != "" {
+		req.OperatorToken = &token
+	}
+	_, err := f.api.CreateRegisterEntry(registerCtx(f.tenant, "pos:register:use"), req)
+	wantEntries := 0
+	if want == http.StatusOK {
+		wantEntries = 1
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+	} else if cashStatus(err) != want {
+		t.Fatalf("entry error = %v, want %d", err, want)
+	}
+	if n := countEntries(t, testutil.OpenDB(t), f.tenant.businessID, clientEntryID); n != wantEntries {
+		t.Fatalf("%d entries recorded, want %d", n, wantEntries)
+	}
+	if want == http.StatusOK {
+		return
+	}
+	swap := swapRequest(f.tenant, "USD", 1, "EUR", 1)
+	swap.OperatorToken, swap.OccurredAt = req.OperatorToken, &occurredAt
+	if _, err := f.api.CreateCurrencySwap(registerCtx(f.tenant, "pos:register:use"), swap); cashStatus(err) != want {
+		t.Fatalf("swap error = %v, want %d", err, want)
+	}
+}
+
+// A queued entry with no PIN token is still recorded under the till's account
+// with no PIN employee, weeks after it was made.
+func TestQueuedRegisterEntryWithoutATokenIsStillAccepted(t *testing.T) {
+	f := newOperatorFixture(t, time.Now())
+	occurredAt := time.Now().Add(-29 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	req := entryRequest(f.tenant, fmt.Sprintf("pin-%d", time.Now().UnixNano()), "drop", 2)
+	req.OccurredAt = &occurredAt
+	response, err := f.api.CreateRegisterEntry(registerCtx(f.tenant, "pos:register:use"), req)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if entry := response.GetEntry(); entry.GetEmployeeId() != f.tenant.userID || entry.PosUserId != nil {
+		t.Fatalf("employee %d pos_user %v, want %d and none", entry.GetEmployeeId(), entry.PosUserId, f.tenant.userID)
+	}
+}
