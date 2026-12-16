@@ -250,7 +250,7 @@ func TestTaskRelations_RelatesIsSymmetricAndStoredOnce(t *testing.T) {
 		t.Fatalf("second relates = %v, want ErrRelationExists", err)
 	}
 
-	if _, err := f.svc.RemoveTaskRelation(f.ctx, high, relationID, testutil.BusinessID); err != nil {
+	if _, err := f.svc.RemoveTaskRelation(f.ctx, high, relationID, relationOwner, testutil.BusinessID); err != nil {
 		t.Fatalf("RemoveTaskRelation from the other end: %v", err)
 	}
 	if got := f.groups(low); len(got) != 0 {
@@ -536,7 +536,7 @@ func TestTaskRelations_DoNotCrossBusinesses(t *testing.T) {
 	if _, err := f.svc.ListTaskRelations(f.ctx, mine, relationOwner, testutil.OtherBusinessID); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatalf("ListTaskRelations from another business = %v, want ErrUnauthorized", err)
 	}
-	if _, err := f.svc.RemoveTaskRelation(f.ctx, mine, relationID, testutil.OtherBusinessID); !errors.Is(err, domain.ErrRelationNotFound) {
+	if _, err := f.svc.RemoveTaskRelation(f.ctx, mine, relationID, relationOwner, testutil.OtherBusinessID); !errors.Is(err, domain.ErrRelationNotFound) {
 		t.Fatalf("RemoveTaskRelation from another business = %v, want ErrRelationNotFound", err)
 	}
 	if counts, err := f.repo.CountOpenBlockers(f.ctx, []int64{alsoMine}, testutil.OtherBusinessID); err != nil || len(counts) != 0 {
