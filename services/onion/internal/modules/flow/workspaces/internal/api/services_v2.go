@@ -231,6 +231,9 @@ func (a *LabelAPIV2) SetTaskLabels(ctx context.Context, req *flowlabelv2.SetTask
 		return nil, onekiterrors.PermissionDenied()
 	}
 
+	if err := requireTaskLabels(ctx, a.Service, businessID, req.GetTaskId(), req.GetLabelIds()); err != nil {
+		return nil, err
+	}
 	if err := a.Service.SetTaskLabels(ctx, req.GetTaskId(), caller.UserID, req.GetLabelIds()); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to set task labels")
 	}

@@ -199,6 +199,24 @@ func (s *Service) RequireLabelsInBusiness(ctx context.Context, businessID int64,
 	return nil
 }
 
+// RequireTaskLabels confirms the labels a task is being given belong to the
+// business. Those already on the task may stay: deleting a label leaves its id
+// behind, and clients send the whole list back. taskID is 0 for a new task.
+func (s *Service) RequireTaskLabels(ctx context.Context, businessID, taskID int64, labelIDs []int64) error {
+	if len(labelIDs) == 0 {
+		return nil
+	}
+	added := labelIDs
+	if taskID != 0 {
+		task, err := s.repo.GetTaskByID(ctx, taskID)
+		if err != nil {
+			return err
+		}
+		added = slices.DeleteFunc(slices.Clone(labelIDs), func(id int64) bool { return slices.Contains(task.Labels, id) })
+	}
+	return s.RequireLabelsInBusiness(ctx, businessID, added)
+}
+
 func (s *Service) CreateLabelV2(ctx context.Context, businessID int64, name, color string) (domain.Label, error) {
 	id, err := s.repo.CreateLabelV2(ctx, businessID, name, color)
 	if err != nil {
