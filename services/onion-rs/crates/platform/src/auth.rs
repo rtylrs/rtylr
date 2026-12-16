@@ -4,6 +4,8 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
+use crate::authorization::{EffectiveAccess, ProvisioningState, ProvisioningStatus};
+
 pub const PRODUCT_PLATFORM_HEADER: &str = "X-Product-Platform";
 pub const PRODUCT_PLATFORM_RTYLR: &str = "rtylr";
 pub const PRODUCT_PLATFORM_VOXIRE: &str = "voxire";
@@ -23,6 +25,112 @@ pub struct AuthUser {
     pub ip: String,
     pub oauth_client_id: String,
     pub oauth_scopes: Vec<String>,
+    pub effective_access: Option<EffectiveAccess>,
+    pub provisioning_status: Option<ProvisioningStatus>,
+}
+
+impl AuthUser {
+    pub fn is_console_admin(&self) -> bool {
+        self.is_console_admin
+    }
+
+    pub fn is_oauth_token(&self) -> bool {
+        !self.oauth_client_id.is_empty()
+    }
+
+    pub fn has_oauth_scope(&self, required: &str) -> bool {
+        let Some((app, access)) = required.split_once(':') else {
+            return false;
+        };
+        for granted in &self.oauth_scopes {
+            if granted == required {
+                return true;
+            }
+            if access == "read" && granted == &format!("{app}:write") {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn has_active_provisioning(&self) -> bool {
+        match &self.provisioning_status {
+            Some(status) => status.state.is_active_state(),
+            None => true,
+        }
+    }
+
+    pub fn is_business_admin(&self) -> bool {
+        if !self.has_active_provisioning() {
+            return false;
+        }
+        self.effective_access
+            .as_ref()
+            .map(|access| access.is_owner || access.is_admin)
+            .unwrap_or(false)
+    }
+
+    pub fn has_dashboard_permission(&self, permission: &str) -> bool {
+        if !self.has_active_provisioning() {
+            return false;
+        }
+        let Some(access) = &self.effective_access else {
+            return false;
+        };
+        if access.is_owner || access.is_admin {
+            return true;
+        }
+        access
+            .dash_permissions
+            .iter()
+            .any(|granted| granted == permission)
+    }
+
+    pub fn has_app_access(&self, app_id: &str) -> bool {
+        if !self.has_active_provisioning() {
+            return false;
+        }
+        let Some(access) = &self.effective_access else {
+            return false;
+        };
+        access
+            .apps
+            .iter()
+            .any(|app| app.app_id == app_id && app.licensed && app.has_access)
+    }
+
+    pub fn has_app_permission(&self, app_id: &str, permission: &str) -> bool {
+        if !self.has_active_provisioning() {
+            return false;
+        }
+        let Some(access) = &self.effective_access else {
+            return false;
+        };
+        for app in &access.apps {
+            if app.app_id == app_id
+                && app.licensed
+                && app.has_access
+                && (access.is_owner || access.is_admin)
+            {
+                return true;
+            }
+        }
+        for app in &access.apps {
+            if app.app_id != app_id || !app.licensed || !app.has_access {
+                continue;
+            }
+            if app.permissions.iter().any(|granted| granted == permission) {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn provisioning_state(&self) -> Option<&ProvisioningState> {
+        self.provisioning_status
+            .as_ref()
+            .map(|status| &status.state)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -54,6 +162,7 @@ pub struct TokenClaims {
     pub oauth_client_id: String,
     pub scope: String,
     pub expires_at: i64,
+    pub token_epoch: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -187,6 +296,7 @@ fn token_claims_from_value(value: &serde_json::Value) -> Result<TokenClaims, Jwt
             .get("exp")
             .and_then(serde_json::Value::as_i64)
             .unwrap_or(0),
+        token_epoch: parse_flexible_i64(get("token_epoch"), "token_epoch")?,
     })
 }
 

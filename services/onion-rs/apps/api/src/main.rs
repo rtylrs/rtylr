@@ -1,3 +1,4 @@
+mod auth;
 mod probe;
 
 use std::net::SocketAddr;
@@ -5,10 +6,14 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
+use onion_activity::application::{ActivityService, TenantResolver as ActivityTenantResolver};
+use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
+use onion_identity::application::IdentityService;
+use onion_identity::infrastructure::IdentityRepository;
 use onion_platform::config::{self, AppConfig};
 use onion_platform::database::Database;
 use onion_platform::http::{
@@ -23,6 +28,22 @@ const GO_RUNTIME_VERSION: &str = "go1.27.3";
 struct AppState {
     config: Arc<AppConfig>,
     database: Database,
+}
+
+struct IdentityAdapter(Arc<IdentityService>);
+
+#[async_trait::async_trait]
+impl ActorNameReader for IdentityAdapter {
+    async fn business_user_name(&self, business_id: i64, user_id: i64) -> Result<String, String> {
+        self.0.business_user_name(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ActivityTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
 }
 
 fn build_version() -> &'static str {
@@ -94,6 +115,18 @@ async fn run_server() -> Result<(), String> {
         Arc::new(onion_websitelead::application::NoopLeadNotifier),
     ));
     let websitelead_router = onion_websitelead::api::router(websitelead_service);
+    let identity_service = Arc::new(IdentityService::new(
+        IdentityRepository::new(state.database.pool().clone()),
+        config.jwt_secret.clone(),
+        config.jwt_duration,
+    ));
+    let identity_adapter = Arc::new(IdentityAdapter(identity_service.clone()));
+    let activity_repo = Arc::new(
+        SqlxActivityRepository::new(state.database.pool().clone())
+            .with_actor_names(identity_adapter.clone()),
+    );
+    let activity_service = Arc::new(ActivityService::new(activity_repo, identity_adapter));
+    let activity_router = onion_activity::api::router(activity_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -103,6 +136,8 @@ async fn run_server() -> Result<(), String> {
         .with_state(state)
         .merge(cache_router)
         .merge(websitelead_router)
+        .merge(activity_router)
+        .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

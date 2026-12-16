@@ -1,6 +1,7 @@
 //! Shared platform primitives for the Onion Rust backend.
 
 pub mod auth;
+pub mod authorization;
 pub mod config;
 pub mod database;
 pub mod errors;

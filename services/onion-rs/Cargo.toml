@@ -5,6 +5,8 @@ members = [
     "crates/platform",
     "contexts/cache",
     "contexts/websitelead",
+    "contexts/identity",
+    "contexts/activity",
     "apps/api",
 ]
 

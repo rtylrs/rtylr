@@ -42,6 +42,7 @@ fn patch_types_file(path: &Path) {
         "skip_serializing_if = \"Option::is_none\", skip_serializing_if = \"Vec::is_empty\"",
         "skip_serializing_if = \"Vec::is_empty\"",
     );
+    patched = patch_serde_omissions(&patched);
 
     let struct_pattern = Regex::new(r"(?s)pub struct (\w+) \{(.*?)\n\}").expect("struct regex");
     let field_pattern = Regex::new(r"(?m)pub (\w+): ([^,\n]+),").expect("field regex");
@@ -98,4 +99,90 @@ fn patch_types_file(path: &Path) {
             panic!("failed to patch {}: {error}", path.display());
         }
     }
+}
+
+fn skip_function_for_type(type_name: &str) -> Option<&'static str> {
+    match type_name {
+        "String" => Some("String::is_empty"),
+        "bool" => Some("__onk_is_false"),
+        "i8" => Some("__onk_is_zero_i8"),
+        "i16" => Some("__onk_is_zero_i16"),
+        "i32" => Some("__onk_is_zero_i32"),
+        "i64" => Some("__onk_is_zero_i64"),
+        "u8" => Some("__onk_is_zero_u8"),
+        "u16" => Some("__onk_is_zero_u16"),
+        "u32" => Some("__onk_is_zero_u32"),
+        "u64" => Some("__onk_is_zero_u64"),
+        "usize" => Some("__onk_is_zero_usize"),
+        "isize" => Some("__onk_is_zero_isize"),
+        "f32" => Some("__onk_is_zero_f32"),
+        "f64" => Some("__onk_is_zero_f64"),
+        _ => None,
+    }
+}
+
+fn patch_serde_omissions(content: &str) -> String {
+    let field_attribute =
+        Regex::new(r"(?m)^    #\[serde\(([^\n]*)\)\]\n    pub (\w+): ([^,\n]+),\n")
+            .expect("serde field regex");
+    let mut output = String::with_capacity(content.len() + 1024);
+    let mut last = 0;
+    let mut helpers = HashSet::new();
+    for captures in field_attribute.captures_iter(content) {
+        let whole = captures.get(0).expect("whole match");
+        let attr = captures.get(1).expect("attr").as_str();
+        let type_name = captures.get(3).expect("type").as_str().trim();
+        output.push_str(&content[last..whole.start()]);
+        last = whole.end();
+
+        let should_skip = !attr.contains("skip_serializing_if")
+            && !attr.contains("with = \"serde_i64_string\"")
+            && !attr.contains("with = \"serde_u64_string\"")
+            && !type_name.starts_with("Option<")
+            && !type_name.starts_with("Vec<")
+            && !type_name.starts_with("std::collections::HashMap")
+            && !type_name.starts_with("std::collections::BTreeMap")
+            && !type_name.starts_with("Box<");
+        if should_skip {
+            if let Some(skip_fn) = skip_function_for_type(type_name) {
+                output.push_str(&format!(
+                    "    #[serde({attr}, skip_serializing_if = \"{skip_fn}\")]\n    pub {}: {},\n",
+                    captures.get(2).expect("pub field").as_str(),
+                    captures.get(3).expect("type").as_str()
+                ));
+                helpers.insert(skip_fn);
+                continue;
+            }
+        }
+        output.push_str(&content[whole.start()..whole.end()]);
+    }
+    output.push_str(&content[last..]);
+
+    if !helpers.is_empty() {
+        output.push_str(
+            "\n#[allow(dead_code)]\nfn __onk_is_false(value: &bool) -> bool {\n    !*value\n}\n",
+        );
+        for (suffix, type_name) in [
+            ("i8", "i8"),
+            ("i16", "i16"),
+            ("i32", "i32"),
+            ("i64", "i64"),
+            ("u8", "u8"),
+            ("u16", "u16"),
+            ("u32", "u32"),
+            ("u64", "u64"),
+            ("usize", "usize"),
+            ("isize", "isize"),
+            ("f32", "f32"),
+            ("f64", "f64"),
+        ] {
+            let helper = format!("__onk_is_zero_{suffix}");
+            if helpers.contains(helper.as_str()) {
+                output.push_str(&format!(
+                    "#[allow(dead_code)]\nfn {helper}(value: &{type_name}) -> bool {{\n    *value == 0 as {type_name}\n}}\n"
+                ));
+            }
+        }
+    }
+    output
 }
