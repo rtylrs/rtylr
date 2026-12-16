@@ -67,7 +67,7 @@ func invalidateWorkspacesScope(ctx context.Context, businessID int64) {
 }
 
 // invalidateUserScope clears the per-user cache bucket, `cache:user:<id>:*`.
-// GetMyTasks caches there because the list is scoped to the person reading it
+// GetMyTasksForBusiness caches there because the list is scoped to the person reading it
 // rather than to the business that owns the task, which puts it out of reach of
 // invalidateWorkspacesScope: the two patterns share no segment.
 //
@@ -402,7 +402,6 @@ type repository interface {
 	GetInsights(ctx context.Context, workspaceID int64) (domain.Insights, error)
 	ListInsightsTaskIDs(ctx context.Context, workspaceID, afterID int64, limit int32) ([]int64, error)
 	GetLabelsByWorkspace(ctx context.Context, workspaceID, limit, offset int64) ([]domain.Label, int64, error)
-	GetMyTasks(ctx context.Context, userID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksForBusiness(ctx context.Context, userID, businessID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksProject(ctx context.Context, userID, workspaceID int64) (int64, string)
 	GetProjectMemberRole(ctx context.Context, projectID, userID int64) (string, error)

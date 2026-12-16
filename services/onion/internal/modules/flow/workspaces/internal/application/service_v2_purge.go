@@ -173,7 +173,7 @@ func (s *Service) GetDashboardV2(ctx context.Context, businessID, userID int64) 
 	if err != nil {
 		return domain.DashboardStats{}, err
 	}
-	myTasks, _, err := s.repo.GetMyTasks(ctx, userID, 0, internalListCap, 0)
+	myTasks, _, err := s.repo.GetMyTasksForBusiness(ctx, userID, businessID, 0, internalListCap, 0)
 	if err != nil {
 		return domain.DashboardStats{}, err
 	}
