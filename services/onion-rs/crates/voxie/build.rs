@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,30 +45,52 @@ fn patch_types_file(path: &Path) {
 
     let struct_pattern = Regex::new(r"(?s)pub struct (\w+) \{(.*?)\n\}").expect("struct regex");
     let field_pattern = Regex::new(r"(?m)pub (\w+): ([^,\n]+),").expect("field regex");
-    let mut vec_fields = HashSet::new();
+    let mut vec_fields_by_struct: HashMap<String, HashSet<String>> = HashMap::new();
     for struct_match in struct_pattern.captures_iter(&original) {
+        let struct_name = struct_match
+            .get(1)
+            .expect("struct name")
+            .as_str()
+            .to_string();
         let body = struct_match
             .get(2)
             .map(|value| value.as_str())
             .unwrap_or("");
+        let mut fields = HashSet::new();
         for field_match in field_pattern.captures_iter(body) {
             let field_name = field_match.get(1).expect("field name").as_str();
             let field_type = field_match.get(2).expect("field type").as_str();
             if field_type.trim_start().starts_with("Vec<") {
-                vec_fields.insert(field_name.to_string());
+                fields.insert(field_name.to_string());
             }
+        }
+        if !fields.is_empty() {
+            vec_fields_by_struct.insert(struct_name, fields);
         }
     }
 
-    for field in &vec_fields {
-        patched = patched.replace(
-            &format!("if self.{field}.is_none() {{"),
-            &format!("if self.{field}.is_empty() {{"),
-        );
-        patched = patched.replace(
-            &format!("if let Some(value) = &self.{field} {{"),
-            &format!("{{ let value = &self.{field};"),
-        );
+    for (struct_name, fields) in vec_fields_by_struct {
+        let validate_pattern = Regex::new(&format!(
+            r"(?s)impl {struct_name} \{{\n    pub fn validate\(&self\) -> Result<\(\), ValidationError> \{{.*?\n    \}}\n\}}"
+        ))
+        .expect("validate regex");
+        let Some(found) = validate_pattern.find(&patched) else {
+            continue;
+        };
+        let start = found.start();
+        let end = found.end();
+        let mut block = patched[start..end].to_string();
+        for field in fields {
+            block = block.replace(
+                &format!("if self.{field}.is_none() {{"),
+                &format!("if self.{field}.is_empty() {{"),
+            );
+            block = block.replace(
+                &format!("if let Some(value) = &self.{field} {{"),
+                &format!("{{ let value = &self.{field};"),
+            );
+        }
+        patched.replace_range(start..end, &block);
     }
 
     if patched != original {
