@@ -704,6 +704,8 @@
     "copyFailed": "Impossible de copier le message",
     "noRegister": "Cet appareil n’est pas encore configuré comme caisse",
     "loadFailed": "Impossible de charger le relevé",
+    "tooLong": "Trop de mouvements pour un seul relevé",
+    "tooLongHint": "Choisissez une période plus courte : une date « Du » plus récente ou une date « Au » plus ancienne.",
     "retry": "Réessayer",
     "empty": "Aucun mouvement sur le compte de ce client pendant cette période",
     "opening": "Solde précédent",
