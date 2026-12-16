@@ -227,6 +227,11 @@ func TestStatement_OnlyInvoicesTheCustomerOwes(t *testing.T) {
 		t.Fatalf("statements = %+v", got)
 	}
 	wantLines(t, got[0], []string{`2026-12-02 invoice "INV-overdue" "" 45.00 45.00`})
+
+	later := s.read(businessA, customerA, "2026-12-03", "")
+	if len(later) != 1 || later[0].Opening != amount(t, "45") || later[0].Closing != amount(t, "45") {
+		t.Fatalf("the day after = %+v, want 45 owed from before and nothing since", later)
+	}
 }
 
 // Two businesses never see each other's customers, even where a record of
