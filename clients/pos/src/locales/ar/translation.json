@@ -744,7 +744,7 @@
     "opening": "الرصيد السابق",
     "settled": "لا شيء مستحق",
     "breakdown": "⁨{{owed}}⁩ على الحساب، ناقص ⁨{{credit}}⁩ من رصيد العميل",
-    "paidBy": "⁨{{what}}⁩، ⁨{{method}}⁩",
+    "paidBy": "‏⁨{{what}}⁩، ⁨{{method}}⁩",
     "till": {
       "owes": "عليه ⁨{{amount}}⁩",
       "holds": "له رصيد ⁨{{amount}}⁩"

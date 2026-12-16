@@ -92,6 +92,9 @@ describe('statement message', () => {
     const lines = message([usd()]).split('\n');
     expect(lines.filter((one) => one !== '' && !one.startsWith('\u200F'))).toEqual([]);
     expect(lines.filter((one) => one === '')).toHaveLength(1);
+    // A payment and its method sit in an isolate of their own, which takes its
+    // direction from what it opens on.
+    expect(lines.find((one) => one.includes('بالبطاقة'))).toContain('\u2068\u200F\u2068دفعة');
   });
 });
 
