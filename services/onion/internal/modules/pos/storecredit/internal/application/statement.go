@@ -19,7 +19,9 @@ import (
 const maxStatementLines = 500
 
 // openEnd is the last day of a period with no end, so everything recorded up
-// to now is in it whatever the business's timezone.
+// to now is in it whatever the business's timezone, and so is an invoice dated
+// later, which the till already collects. No period runs past it: the database
+// holds no date after the year 9999.
 var openEnd = time.Date(9000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type statementRepository interface {
@@ -60,7 +62,11 @@ type CustomerStatement struct {
 // Statement reads the customer's account from one day to another, both
 // included. A zero to means up to now.
 func (s *StatementService) Statement(ctx context.Context, businessID, customerID int64, from, to time.Time) (CustomerStatement, error) {
-	if customerID <= 0 || from.IsZero() || (!to.IsZero() && to.Before(from)) {
+	upToNow := to.IsZero()
+	if upToNow {
+		to = openEnd
+	}
+	if customerID <= 0 || from.IsZero() || to.Before(from) || to.After(openEnd) {
 		return CustomerStatement{}, domain.ErrInvalid
 	}
 	if s.accounts == nil || s.contacts == nil {
@@ -72,10 +78,6 @@ func (s *StatementService) Statement(ctx context.Context, businessID, customerID
 	name, phone, err := s.contacts(ctx, businessID, customerID)
 	if err != nil {
 		return CustomerStatement{}, fmt.Errorf("read customer contact: %w", err)
-	}
-	upToNow := to.IsZero()
-	if upToNow {
-		to = openEnd
 	}
 
 	openings, changes, err := s.repo.StatementCredit(ctx, businessID, customerID, from, to.AddDate(0, 0, 1), maxStatementLines)

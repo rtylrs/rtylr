@@ -41,7 +41,7 @@ func (a *StatementAPI) GetCustomerStatement(ctx context.Context, req *posstateme
 	statement, err := a.Service.Statement(ctx, businessID, req.GetCustomerId(), from, to)
 	switch {
 	case errors.Is(err, domain.ErrInvalid):
-		return nil, onekiterrors.New(http.StatusBadRequest, "The period must start before it ends")
+		return nil, onekiterrors.New(http.StatusBadRequest, "The period must start before it ends, and end before the year 9000")
 	case errors.Is(err, domain.ErrCustomerNotFound):
 		return nil, onekiterrors.New(http.StatusNotFound, "Customer not found")
 	case errors.Is(err, domain.ErrStatementTooLong):

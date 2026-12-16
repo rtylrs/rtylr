@@ -72,6 +72,7 @@ func TestGetCustomerStatement_Answers(t *testing.T) {
 	})
 	to := "2026-11-30"
 	badTo := "soon"
+	lastDay := "9999-12-31"
 	for _, tc := range []struct {
 		name     string
 		req      *posstatementv1.GetCustomerStatementRequest
@@ -83,6 +84,9 @@ func TestGetCustomerStatement_Answers(t *testing.T) {
 		{"from is not a date", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "1 December"}, http.StatusBadRequest},
 		{"to is not a date", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "2026-12-01", To: &badTo}, http.StatusBadRequest},
 		{"ends before it starts", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "2026-12-01", To: &to}, http.StatusBadRequest},
+		{"ends past what the database can hold", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "2026-12-01", To: &lastDay}, http.StatusBadRequest},
+		{"starts past what the database can hold", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: lastDay}, http.StatusBadRequest},
+		{"starts before anything was recorded", &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "0001-01-02"}, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := api.GetCustomerStatement(ctx, tc.req)
