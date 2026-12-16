@@ -4,7 +4,15 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import ReasonPicker from '../../shared/components/ReasonPicker';
+import {
+  NO_CHOICE,
+  choicePayload,
+  choiceReady,
+  type ReasonChoice,
+} from '../../shared/services/reasons/reasonChoice';
 import ManagerRequired from '../../shared/components/ManagerRequired';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import { formatCurrency } from '../../shared/utils/format';
@@ -21,13 +29,21 @@ const DiscountScreen: React.FC = () => {
   const [mode, setMode] = useState<DiscountMode>('percent');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
+  // With the Register on, the reason comes from the owner's list, with a note.
+  const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const request = buildDiscountRequest({ orderId, mode, valueInput: value, reason });
+      const request = buildDiscountRequest({
+        orderId,
+        mode,
+        valueInput: value,
+        ...(reasonLists ? choicePayload(choice) : { reason }),
+      });
       // Enforce the operator's discount ceiling for percent discounts.
       if (
         mode === 'percent' &&
@@ -94,23 +110,32 @@ const DiscountScreen: React.FC = () => {
                 className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
               />
             </div>
-            <div>
-              <label htmlFor="discount-reason" className="text-xs text-pos-muted">
-                {t('discount.reason')}
-              </label>
-              <input
-                id="discount-reason"
-                type="text"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={t('discount.reasonPlaceholder')}
-                maxLength={200}
-                className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
-              />
-            </div>
+            {reasonLists ? (
+              <ReasonPicker kind="discount" value={choice} onChange={setChoice} disabled={submitting} />
+            ) : (
+              <div>
+                <label htmlFor="discount-reason" className="text-xs text-pos-muted">
+                  {t('discount.reason')}
+                </label>
+                <input
+                  id="discount-reason"
+                  type="text"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder={t('discount.reasonPlaceholder')}
+                  maxLength={200}
+                  className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
+                />
+              </div>
+            )}
             <button
               onClick={() => void submit()}
-              disabled={!canSubmit || submitting || (mode === 'percent' && discountPreview > 100)}
+              disabled={
+                !canSubmit ||
+                submitting ||
+                (mode === 'percent' && discountPreview > 100) ||
+                (reasonLists && !choiceReady(choice))
+              }
               className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
             >
               {submitting

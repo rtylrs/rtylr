@@ -1,11 +1,23 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { switchLanguage } from '../../test/i18n';
 
 const capabilities = vi.hoisted(() => ({ canApplyDiscount: true, maxDiscountPct: 0 }));
+const { flag, discountOrder } = vi.hoisted(() => ({ flag: { on: false }, discountOrder: vi.fn() }));
 
-vi.mock('@voxire/api', () => ({ createOneKitClient: () => ({ discountOrder: vi.fn() }) }));
+vi.mock('@voxire/api', () => ({ createOneKitClient: () => ({ discountOrder }) }));
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'discount', reasons: [{ code: 'regular_customer' }, { code: 'promotion' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ orderId: '7' }),
   useNavigate: () => vi.fn(),
@@ -35,6 +47,8 @@ import DiscountScreen from './index';
 afterEach(() => {
   cleanup();
   capabilities.canApplyDiscount = true;
+  flag.on = false;
+  discountOrder.mockReset();
 });
 
 describe('discount screen', () => {
@@ -55,5 +69,36 @@ describe('discount screen', () => {
     render(<DiscountScreen />);
 
     expect(screen.getByText(/ليست لديك صلاحية ⁨تطبيق الخصومات⁩/)).toBeTruthy();
+  });
+
+  it("sends the owner's reason and the note when the Register is on", async () => {
+    flag.on = true;
+    discountOrder.mockResolvedValue({});
+    render(<DiscountScreen />);
+    fireEvent.change(screen.getByLabelText('Discount %'), { target: { value: '10' } });
+    const apply = screen.getByRole('button', { name: 'Apply 10%' });
+    expect(apply).toHaveProperty('disabled', true);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(apply).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: ' Birthday ' } });
+    expect(apply).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Promotion' }));
+    fireEvent.click(apply);
+
+    await waitFor(() => expect(discountOrder).toHaveBeenCalledTimes(1));
+    expect(discountOrder).toHaveBeenCalledWith({
+      orderId: '7',
+      discountType: 'percent',
+      discountValue: 10,
+      reason: 'promotion',
+      note: 'Birthday',
+    });
+  });
+
+  it('keeps the free text reason while the Register is off', () => {
+    render(<DiscountScreen />);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByLabelText('Reason')).toBeTruthy();
   });
 });

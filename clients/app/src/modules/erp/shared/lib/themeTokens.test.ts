@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const sourceRoot = join(import.meta.dirname, '../..');
 const screenRoots = ['features', 'shared/components'];
@@ -52,7 +52,7 @@ describe('ERP theme tokens', () => {
   it('keeps raw colors out of screen components', () => {
     const violations = screenRoots
       .flatMap((root) => sourceFiles(join(sourceRoot, root)))
-      .filter((file) => !fixedOutputFiles.has(file.slice(`${sourceRoot}/`.length)))
+      .filter((file) => !fixedOutputFiles.has(relative(sourceRoot, file).replaceAll(sep, '/')))
       .flatMap((file) => {
         const source = withoutComments(readFileSync(file, 'utf8'));
         return source.match(rawColorPattern)

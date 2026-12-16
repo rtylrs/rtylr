@@ -94,7 +94,9 @@ export function getPortalCommands(
       destination: { path: '/automations/webhooks' },
     });
   }
-  const insightsPages = insightsNavItems.filter((page) => canAccessPortalPath(user, page.path));
+  const insightsPages = withoutFlaggedOff(insightsNavItems, navFlags).filter((page) =>
+    canAccessPortalPath(user, page.path)
+  );
   for (const id of WORKSPACE_APP_IDS) {
     if (!hasEffectiveAppAccess(user?.effectiveAccess, id)) continue;
     if (id === 'insights' && !insightsPages.length) continue;

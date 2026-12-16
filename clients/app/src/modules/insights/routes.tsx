@@ -31,6 +31,7 @@ const Customers = lazy(() => import('./features/customers/Customers'));
 const Products = lazy(() => import('./features/products/Products'));
 const Operations = lazy(() => import('./features/operations/Operations'));
 const Financial = lazy(() => import('./features/financial/Financial'));
+const Register = lazy(() => import('./features/register/Register'));
 const Reports = lazy(() => import('./features/reports/Reports'));
 const ProjectDashboard = lazy(() => import('./features/projects/ProjectDashboardPage'));
 
@@ -59,6 +60,15 @@ export function createInsightsRoutes<TParent extends AnyRoute>(parent: TParent) 
     createRoute({ getParentRoute: () => insights, path: 'products', component: Products }),
     createRoute({ getParentRoute: () => insights, path: 'operations', component: Operations }),
     createRoute({ getParentRoute: () => insights, path: 'financial', component: Financial }),
+    createRoute({
+      getParentRoute: () => insights,
+      path: 'register',
+      component: () => (
+        <AppFlagGuard flag={FLAG_KEYS.APP_POS_REGISTER}>
+          <Register />
+        </AppFlagGuard>
+      ),
+    }),
     createRoute({ getParentRoute: () => insights, path: 'reports', component: Reports }),
     // One Work project's dashboard; the bare path opens the first project.
     createRoute({ getParentRoute: () => insights, path: 'projects', component: ProjectDashboard }),

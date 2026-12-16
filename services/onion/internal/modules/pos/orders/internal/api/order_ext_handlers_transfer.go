@@ -225,7 +225,7 @@ func (h *ResumeOrderHandler) Serve(ctx context.Context, req *ResumeOrderRequest)
 }
 
 func mapOrderCompatError(err error) error {
-	if refused := actorRefusal(err); refused != nil {
+	if refused := orderRefusal(err); refused != nil {
 		return refused
 	}
 	switch {

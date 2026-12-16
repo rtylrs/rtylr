@@ -18,6 +18,7 @@ import { OnboardingServiceClient } from '@voxire/voxie/hub/team/onboarding/v1/cl
 import { UserServiceClient } from '@voxire/voxie/hub/user/v1/client';
 import { LocationServiceClient } from '@voxire/voxie/pos/location/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
+import { ReasonServiceClient } from '@voxire/voxie/pos/reason/v1/client';
 import { TableServiceClient } from '@voxire/voxie/pos/table/v1/client';
 
 export const aiClient = createOneKitClient(AiServiceClient, 'dash');
@@ -39,6 +40,7 @@ export const onboardingClient = createOneKitClient(OnboardingServiceClient, 'das
 export const userClient = createOneKitClient(UserServiceClient, 'dash');
 export const posLocationClient = createOneKitClient(LocationServiceClient, 'dash');
 export const orderClient = createOneKitClient(OrderServiceClient, 'dash');
+export const reasonClient = createOneKitClient(ReasonServiceClient, 'dash');
 export const tableClient = createOneKitClient(TableServiceClient, 'dash');
 export const rest = createRestRouteClient('dash');
 

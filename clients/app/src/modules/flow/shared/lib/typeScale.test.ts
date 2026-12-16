@@ -36,7 +36,8 @@ function offenders(pattern: RegExp): string[] {
     const lines = fs.readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, index) => {
       for (const match of line.matchAll(pattern)) {
-        found.push(`${path.relative(SRC, file)}:${index + 1}  ${match[0]}`);
+        const relative = path.relative(SRC, file).replaceAll(path.sep, '/');
+        found.push(`${relative}:${index + 1}  ${match[0]}`);
       }
     });
   }

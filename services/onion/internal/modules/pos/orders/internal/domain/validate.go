@@ -1,6 +1,12 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/voxire/onion/internal/platform/poshistory"
+)
 
 // ValidateOrderInput returns an error if the order input is structurally invalid.
 func ValidateOrderInput(input OrderInput) error {
@@ -47,4 +53,41 @@ func ValidateDiscountInput(input DiscountInput) error {
 		return fmt.Errorf("discount type must be fixed or percentage")
 	}
 	return nil
+}
+
+// The longest reason and note an order change keeps, in characters: the
+// History's reason and note columns.
+const (
+	MaxReasonLength = 255
+	MaxNoteLength   = 1000
+)
+
+// ReasonError is a reason or note an order change was refused for.
+type ReasonError struct {
+	Message string
+}
+
+func (e *ReasonError) Error() string {
+	return e.Message
+}
+
+// CleanReason trims the reason a void, refund or discount was given and the
+// note that came with it, checks them, and returns the text to keep. Callers
+// store what it returns: a padded reason could pass the check and still be too
+// long for the History's column, which would lose the line. Other, picked when no reason on the owner's
+// list fits, needs a note to say what happened. An empty reason is not
+// refused here: each contract says whether its action needs a reason (the
+// discount contract does), and the compat void routes pass on whatever
+// reason they were given, which may be blank.
+func CleanReason(reason, note string) (cleanReason, cleanNote string, err error) {
+	reason, note = strings.TrimSpace(reason), strings.TrimSpace(note)
+	switch {
+	case utf8.RuneCountInString(reason) > MaxReasonLength:
+		return "", "", &ReasonError{Message: "A reason is at most 255 characters"}
+	case utf8.RuneCountInString(note) > MaxNoteLength:
+		return "", "", &ReasonError{Message: "A note is at most 1000 characters"}
+	case reason == poshistory.ReasonOther && note == "":
+		return "", "", &ReasonError{Message: "A note is required when the reason is Other"}
+	}
+	return reason, note, nil
 }

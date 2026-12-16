@@ -1,3 +1,4 @@
+import { builtInReasonKey, type ReasonKind } from '../../shared/services/reasons/reasonChoice';
 import type { HistoryLine, StaffMember } from './historyApi';
 
 /**
@@ -328,9 +329,22 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   };
 }
 
-/** A line's reason in words: a flagged rate's line gives its flag code as the reason. */
+/** The reason list each order change picks from. */
+const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
+  'order.voided': 'void',
+  'order.refunded': 'refund',
+  'order.discounted': 'discount',
+};
+
+/**
+ * A line's reason in words: a flagged rate's line gives its flag code as the
+ * reason, and an order change gives a built-in reason's code. Anything else is
+ * free text and is shown as written.
+ */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
-  return line.action === 'register.entry.rate_flagged' ? valueKey('rate_flag', reason) : null;
+  if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
+  const kind = REASON_LISTS[line.action];
+  return kind ? builtInReasonKey(kind, reason) : null;
 }
 
 /**

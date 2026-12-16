@@ -1414,5 +1414,34 @@
     "orderNumber": "Commande {{number}}",
     "removedItem": "Retrait de {{quantity}} × {{name}}",
     "addedItem": "Ajout de {{quantity}} × {{name}}"
+  },
+  "reasons": {
+    "pick": "Motif",
+    "loading": "Chargement des motifs",
+    "loadFailed": "Impossible de charger les motifs. Choisissez « Autre » et expliquez ce qui s’est passé dans la note.",
+    "other": "Autre",
+    "note": "Note (facultative)",
+    "noteRequired": "Note (obligatoire)",
+    "noteHint": "Conservée avec le motif sur la ligne de l’historique.",
+    "otherHint": "« Autre » demande une note qui explique ce qui s’est passé.",
+    "void": {
+      "entered_by_mistake": "Saisie par erreur",
+      "customer_changed_mind": "Le client a changé d’avis",
+      "customer_left": "Le client est parti",
+      "kitchen_problem": "Problème en cuisine"
+    },
+    "refund": {
+      "customer_complaint": "Réclamation client",
+      "wrong_item": "Mauvais article",
+      "quality_issue": "Problème de qualité",
+      "service_delay": "Retard de service",
+      "manager_decision": "Décision du responsable"
+    },
+    "discount": {
+      "regular_customer": "Client fidèle",
+      "service_recovery": "Geste commercial",
+      "promotion": "Promotion",
+      "manager_offer": "Offre du responsable"
+    }
   }
 }

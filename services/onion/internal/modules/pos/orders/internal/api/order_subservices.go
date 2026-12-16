@@ -120,9 +120,10 @@ func (a *RefundAPI) ProcessRefund(ctx context.Context, req *posordersrefundsv1.P
 		OrderID: orderID,
 		Amount:  req.GetAmount(),
 		Reason:  req.GetReason(),
+		Note:    req.GetNote(),
 	})
 	if err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return nil, refused
 		}
 		switch {
@@ -224,7 +225,7 @@ func (a *SplitAPI) SplitOrder(ctx context.Context, req *posorderssplitv1.SplitOr
 
 	orderIDs, err := a.Service.SplitOrder(ctx, businessID, orderID, splitGroups)
 	if err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return nil, refused
 		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
@@ -270,8 +271,9 @@ func (a *DiscountAPI) DiscountOrder(ctx context.Context, req *posordersdiscounts
 		DiscountType:  req.GetDiscountType(),
 		DiscountValue: req.GetDiscountValue(),
 		Reason:        req.GetReason(),
+		Note:          req.GetNote(),
 	}); err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return nil, refused
 		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
@@ -411,7 +413,7 @@ func (a *ItemAPI) VoidOrderItem(ctx context.Context, req *posordersitemsv1.VoidO
 	}
 
 	if err := a.Service.VoidOrderItem(ctx, businessID, orderID, itemID); err != nil {
-		if refused := actorRefusal(err); refused != nil {
+		if refused := orderRefusal(err); refused != nil {
 			return nil, refused
 		}
 		if errors.Is(err, domain.ErrOrderNotFound) {

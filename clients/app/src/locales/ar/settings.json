@@ -141,6 +141,69 @@
     "rateFailed": "تعذّر حفظ السعر.",
     "overrideCleared": "عادت {{code}} إلى السعر التلقائي"
   },
+  "reasons": {
+    "description": "الأسباب التي يختار منها الكاشير عند إلغاء طلب أو استرداد قيمته أو منحه خصمًا. يظهر كل اختيار في سطر الطلب في السجل.",
+    "loading": "جارٍ تحميل الأسباب",
+    "loadFailed": "تعذّر تحميل هذه الأسباب.",
+    "retry": "إعادة المحاولة",
+    "readOnly": "لا يستطيع تغيير الأسباب إلا من يدير إعدادات النشاط التجاري.",
+    "kinds": {
+      "void": {
+        "title": "إلغاء طلب",
+        "description": "تُعرض عندما يلغي الكاشير طلبًا كاملًا."
+      },
+      "refund": {
+        "title": "استرداد قيمة طلب",
+        "description": "تُعرض عندما يستردّ الكاشير قيمة طلب مدفوع."
+      },
+      "discount": {
+        "title": "خصم على طلب",
+        "description": "تُعرض عندما يمنح الكاشير خصمًا على طلب."
+      }
+    },
+    "other": "أخرى",
+    "otherHint": "تُعرض دائمًا في الأخير، وعلى الكاشير أن يضيف ملاحظة.",
+    "moveUp": "نقل {{reason}} إلى الأعلى",
+    "moveDown": "نقل {{reason}} إلى الأسفل",
+    "remove": "إزالة {{reason}}",
+    "addLabel": "إضافة سبب",
+    "addPlaceholder": "مثلًا: طاولة خاطئة",
+    "add": "إضافة",
+    "problems": {
+      "empty": "اكتب سببًا أولًا.",
+      "tooLong": "لا يتجاوز السبب 120 حرفًا.",
+      "duplicate": "هذا السبب موجود في القائمة.",
+      "reserved": "«أخرى» معروضة دائمًا، فلا داعي لإضافتها.",
+      "full": "لا تتسع القائمة لأكثر من 50 سببًا."
+    },
+    "putBack": "إعادة سبب جاهز",
+    "putBackReason": "إعادة {{reason}}",
+    "save": "حفظ",
+    "discard": "تجاهل التغييرات",
+    "saved": "حُفظت الأسباب",
+    "saveFailed": "تعذّر حفظ الأسباب.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "أُدخل بالخطأ",
+        "customer_changed_mind": "غيّر العميل رأيه",
+        "customer_left": "غادر العميل",
+        "kitchen_problem": "مشكلة في المطبخ"
+      },
+      "refund": {
+        "customer_complaint": "شكوى العميل",
+        "wrong_item": "صنف خاطئ",
+        "quality_issue": "مشكلة في الجودة",
+        "service_delay": "تأخر الخدمة",
+        "manager_decision": "قرار المدير"
+      },
+      "discount": {
+        "regular_customer": "عميل دائم",
+        "service_recovery": "تعويض عن مشكلة",
+        "promotion": "عرض ترويجي",
+        "manager_offer": "عرض من المدير"
+      }
+    }
+  },
   "accountPage": {
     "pageTitle": "الحساب",
     "heading": "الحساب",

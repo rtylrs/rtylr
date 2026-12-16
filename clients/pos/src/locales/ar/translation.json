@@ -1465,5 +1465,34 @@
     "orderNumber": "الطلب ⁨{{number}}⁩",
     "removedItem": "إزالة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩"
+  },
+  "reasons": {
+    "pick": "السبب",
+    "loading": "جارٍ تحميل الأسباب",
+    "loadFailed": "تعذّر تحميل الأسباب. اختر «أخرى» واكتب ما حدث في الملاحظة.",
+    "other": "أخرى",
+    "note": "ملاحظة (اختيارية)",
+    "noteRequired": "ملاحظة (مطلوبة)",
+    "noteHint": "تُحفظ مع السبب في سطر السجل.",
+    "otherHint": "يتطلّب «أخرى» ملاحظة توضّح ما حدث.",
+    "void": {
+      "entered_by_mistake": "أُدخل بالخطأ",
+      "customer_changed_mind": "غيّر العميل رأيه",
+      "customer_left": "غادر العميل",
+      "kitchen_problem": "مشكلة في المطبخ"
+    },
+    "refund": {
+      "customer_complaint": "شكوى العميل",
+      "wrong_item": "صنف خاطئ",
+      "quality_issue": "مشكلة في الجودة",
+      "service_delay": "تأخر الخدمة",
+      "manager_decision": "قرار المدير"
+    },
+    "discount": {
+      "regular_customer": "عميل دائم",
+      "service_recovery": "تعويض عن مشكلة",
+      "promotion": "عرض ترويجي",
+      "manager_offer": "عرض من المدير"
+    }
   }
 }

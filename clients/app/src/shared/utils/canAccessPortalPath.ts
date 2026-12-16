@@ -117,7 +117,7 @@ export function canAccessPortalPath(user: StoredUser | null, pathname: string): 
       );
     }
     const permission =
-      pathname === '/insights/financial'
+      pathname === '/insights/financial' || pathname === '/insights/register'
         ? 'insights:financial:view'
         : pathname === '/insights/customers'
           ? 'insights:customers:view'

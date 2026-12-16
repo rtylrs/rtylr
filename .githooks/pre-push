@@ -4,5 +4,7 @@ echo "Running tests, typecheck and build before push..."
 set -e
 GIT_WORK_TREE="$(git rev-parse --show-toplevel)"
 export GIT_WORK_TREE
-cd "$GIT_WORK_TREE/clients/app"
+# Git starts hooks at the top of the work tree. A relative path also works in
+# the POSIX shell of Git for Windows, which cannot enter a C:/ path.
+cd clients/app
 pnpm test && pnpm build

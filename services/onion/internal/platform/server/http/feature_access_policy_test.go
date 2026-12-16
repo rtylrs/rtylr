@@ -148,6 +148,32 @@ func TestPOSHistoryLeavesVisibilityToTheHandler(t *testing.T) {
 	}
 }
 
+// The reason lists carry the action they serve in their path. They must not
+// pick up the permission to void, refund or discount: a cashier without the
+// right to refund still reads the refund reasons, and the handler checks who
+// may save a list. The order actions themselves keep their permissions.
+func TestPOSReasonListsLeaveAccessToTheHandler(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		for _, kind := range []string{"void", "refund", "discount", "waste"} {
+			path := "/pos/reason/v1/lists/" + kind
+			if app, permission, ok := featurePermissionForRequest(method, path); ok {
+				t.Fatalf("%s %s maps to %s:%s, want unmapped", method, path, app, permission)
+			}
+		}
+	}
+	for _, request := range []struct{ path, permission string }{
+		{"/pos/orders/v1/orders/7/void", "pos:orders:void"},
+		{"/pos/orders/refunds/v1/orders/7/refund", "pos:orders:refund"},
+		{"/pos/orders/discounts/v1/orders/7/discount", "pos:orders:discount"},
+		{"/pos/reasons/void", "pos:orders:void"},
+	} {
+		app, permission, ok := featurePermissionForRequest(http.MethodPost, request.path)
+		if !ok || app != authorization.AppPOS || permission != request.permission {
+			t.Fatalf("%s maps to %s:%s,%t, want pos:%s", request.path, app, permission, ok, request.permission)
+		}
+	}
+}
+
 // A session's expected cash is drawer data: reading it needs cash view, which
 // every cashier holds, on top of the session handler's own check.
 func TestPOSSessionCashNeedsCashView(t *testing.T) {
@@ -171,6 +197,20 @@ func TestInsightsSettingsSeparateReadAndWritePermissions(t *testing.T) {
 				t.Fatalf("settings mapping = %s:%s,%t, want insights:%s,true", appID, permission, ok, request.permission)
 			}
 		})
+	}
+}
+
+func TestInsightsRegisterRoutesRequireFinancialView(t *testing.T) {
+	for _, path := range []string{
+		"/insights/register/v1/locations",
+		"/insights/register/v1/cash-out",
+		"/insights/register/v1/drawer-differences",
+		"/insights/register/v1/waste-cost",
+	} {
+		appID, permission, ok := featurePermissionForRequest(http.MethodGet, path)
+		if !ok || appID != authorization.AppInsights || permission != "insights:financial:view" {
+			t.Fatalf("register mapping for %s = %s:%s,%t, want insights:insights:financial:view,true", path, appID, permission, ok)
+		}
 	}
 }
 

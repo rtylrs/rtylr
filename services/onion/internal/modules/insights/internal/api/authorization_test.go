@@ -15,6 +15,7 @@ import (
 	insightsfinancialv1 "github.com/voxire/voxie/gen/go/insights/financial/v1"
 	insightsoperationv1 "github.com/voxire/voxie/gen/go/insights/operation/v1"
 	insightsproductv1 "github.com/voxire/voxie/gen/go/insights/product/v1"
+	insightsregisterv1 "github.com/voxire/voxie/gen/go/insights/register/v1"
 	insightsreportv1 "github.com/voxire/voxie/gen/go/insights/report/v1"
 	insightsrevenuev1 "github.com/voxire/voxie/gen/go/insights/revenue/v1"
 	insightssettingv1 "github.com/voxire/voxie/gen/go/insights/setting/v1"
@@ -153,6 +154,22 @@ func TestInsightsAPIsRequireExactPermissionsBeforeServiceAccess(t *testing.T) {
 		}},
 		{"invoice aging", "insights:financial:view", func(ctx context.Context) error {
 			_, err := (&FinancialAPI{}).GetInvoiceAging(ctx, &insightsfinancialv1.GetInvoiceAgingRequest{})
+			return err
+		}},
+		{"register locations", "insights:financial:view", func(ctx context.Context) error {
+			_, err := (&RegisterAPI{}).ListRegisterLocations(ctx, &insightsregisterv1.ListRegisterLocationsRequest{})
+			return err
+		}},
+		{"register cash out", "insights:financial:view", func(ctx context.Context) error {
+			_, err := (&RegisterAPI{}).GetCashOutReport(ctx, &insightsregisterv1.GetCashOutReportRequest{})
+			return err
+		}},
+		{"register drawer differences", "insights:financial:view", func(ctx context.Context) error {
+			_, err := (&RegisterAPI{}).GetDrawerDifferencesReport(ctx, &insightsregisterv1.GetDrawerDifferencesReportRequest{})
+			return err
+		}},
+		{"register waste cost", "insights:financial:view", func(ctx context.Context) error {
+			_, err := (&RegisterAPI{}).GetWasteCostReport(ctx, &insightsregisterv1.GetWasteCostReportRequest{})
 			return err
 		}},
 		{"customer analytics", "insights:customers:view", func(ctx context.Context) error {

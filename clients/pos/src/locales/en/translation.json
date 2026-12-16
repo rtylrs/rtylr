@@ -1397,5 +1397,34 @@
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
     "addedItem": "Added {{quantity}} × {{name}}"
+  },
+  "reasons": {
+    "pick": "Reason",
+    "loading": "Loading reasons",
+    "loadFailed": "The reasons could not be loaded. Pick Other and say what happened in the note.",
+    "other": "Other",
+    "note": "Note (optional)",
+    "noteRequired": "Note (required)",
+    "noteHint": "Kept with the reason on the History line.",
+    "otherHint": "Other needs a note that says what happened.",
+    "void": {
+      "entered_by_mistake": "Entered by mistake",
+      "customer_changed_mind": "Customer changed their mind",
+      "customer_left": "Customer left",
+      "kitchen_problem": "Problem in the kitchen"
+    },
+    "refund": {
+      "customer_complaint": "Customer complaint",
+      "wrong_item": "Wrong item",
+      "quality_issue": "Quality issue",
+      "service_delay": "Service delay",
+      "manager_decision": "Manager decision"
+    },
+    "discount": {
+      "regular_customer": "Regular customer",
+      "service_recovery": "Making up for a problem",
+      "promotion": "Promotion",
+      "manager_offer": "Manager's offer"
+    }
   }
 }

@@ -162,3 +162,20 @@ describe('pager staff board', () => {
     expect(canAccessPortalPath(null, '/pager/display')).toBe(false);
   });
 });
+
+describe('Insights register route access', () => {
+  it('requires insights:financial:view for /insights/register', () => {
+    const financialViewer = {
+      effectiveAccess: createEffectiveAccess('insights', {
+        permissions: ['insights:financial:view'],
+      }),
+    };
+    const dashboardOnly = {
+      effectiveAccess: createEffectiveAccess('insights', {
+        permissions: ['insights:dashboard:view'],
+      }),
+    };
+    expect(canAccessPortalPath(financialViewer, '/insights/register')).toBe(true);
+    expect(canAccessPortalPath(dashboardOnly, '/insights/register')).toBe(false);
+  });
+});

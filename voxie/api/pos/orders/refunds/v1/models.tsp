@@ -17,6 +17,10 @@ model ProcessRefundRequest {
 
   @Onkt.required
   reason: string;
+
+  /** note is what the cashier added to the reason; required when the reason is other. It is kept on the History line. */
+  @maxLength(1000)
+  note?: string;
 }
 
 model ProcessRefundResponse {

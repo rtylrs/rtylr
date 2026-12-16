@@ -3,6 +3,7 @@ package cdn
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -40,6 +41,9 @@ func TestCheckMediaEngine(t *testing.T) {
 	})
 
 	t.Run("executable", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows has no executable file mode")
+		}
 		f := filepath.Join(t.TempDir(), "bin")
 		if err := os.WriteFile(f, []byte("#!/bin/sh\n"), 0o600); err != nil {
 			t.Fatal(err)
