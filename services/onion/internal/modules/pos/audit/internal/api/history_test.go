@@ -173,11 +173,18 @@ func (f historyFixture) token(t *testing.T, tenant readTenant, userID, posUserID
 	return token
 }
 
+// tillAccess is a till's account: it can take orders at its location and holds
+// neither the Register nor History.
+func tillAccess(locationID int64) *authorization.EffectiveAccess {
+	return &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+		AppID: authorization.AppPOS, Licensed: true, HasAccess: true, Permissions: []string{"pos:orders:view"},
+		PermissionScopes: map[string][]authorization.Scope{"pos:orders:view": {{Type: "pos_location", ID: fmt.Sprintf("%d", locationID)}}},
+	}}}
+}
+
 func deviceCtx(tenant readTenant, access *authorization.EffectiveAccess, token string) context.Context {
 	if access == nil {
-		access = &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
-			AppID: authorization.AppPOS, Licensed: true, HasAccess: true, Permissions: []string{"pos:orders:view"},
-		}}}
+		access = tillAccess(tenant.locationA)
 	}
 	ctx := auth.WithAuthUser(context.Background(), &auth.AuthUser{UserID: tenant.device, BusinessID: tenant.businessID, EffectiveAccess: access})
 	if token != "" {
@@ -332,6 +339,7 @@ func TestListAudit_RefusesWhoeverMayNotRead(t *testing.T) {
 		{"a PIN employee without the Register or History", deviceCtx(f.a, nil, f.token(t, f.a, f.colleague, 1)), f.a.locationA, http.StatusForbidden},
 		{"a PIN token from another business", deviceCtx(f.a, nil, f.token(t, f.b, f.cashier, f.posCashier)), f.a.locationA, http.StatusUnauthorized},
 		{"a PIN token for another location", deviceCtx(f.a, nil, f.token(t, f.a, f.cashier, f.posCashier)), f.a.locationB, http.StatusForbidden},
+		{"a PIN employee on an account of another location", deviceCtx(f.a, tillAccess(f.a.locationB), f.token(t, f.a, f.cashier, f.posCashier)), f.a.locationA, http.StatusForbidden},
 		{"a device without the Register and no PIN", deviceCtx(f.a, nil, ""), f.a.locationA, http.StatusForbidden},
 		{"a PIN employee on the owner's device asking for every location", deviceCtx(f.a, ownerAccess(), f.token(t, f.a, f.cashier, f.posCashier)), 0, http.StatusBadRequest},
 	}
