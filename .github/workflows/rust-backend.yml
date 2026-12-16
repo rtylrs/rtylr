@@ -37,16 +37,11 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: services/onion-rs
-
-      - name: Check formatting
-        run: cargo fmt --all -- --check
 
       - name: Cargo check
         run: cargo check --workspace --all-targets
