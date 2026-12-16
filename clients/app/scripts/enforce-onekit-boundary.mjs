@@ -86,7 +86,7 @@ function gitOrNull(args) {
   }
 }
 
-const repoRoot = git(['rev-parse', '--show-toplevel']).trim();
+const repoRoot = resolve(git(['rev-parse', '--show-toplevel']).trim());
 const appsDirectory = root;
 if (!appsDirectory.startsWith(`${repoRoot}${sep}`)) {
   fatal(

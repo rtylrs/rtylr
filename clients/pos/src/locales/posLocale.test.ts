@@ -223,7 +223,8 @@ function hardcodedEnglish(source: ts.SourceFile): string[] {
 }
 
 const files = sourceFiles();
-const relative = (file: string): string => path.relative(SRC, file);
+const relative = (file: string): string =>
+  path.relative(SRC, file).split(path.sep).join("/");
 
 describe("POS translations", () => {
   it("ships a translation file in every language", () => {

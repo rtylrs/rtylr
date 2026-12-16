@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,11 +24,15 @@ const (
 	notificationLimit int32 = 50
 )
 
+// appSequence keeps app values distinct when the clock has not moved between
+// two calls, which happens on Windows.
+var appSequence atomic.Int64
+
 // testApp gives each test its own app value, so rows from other tests or
 // earlier runs never leak into the counts, and cleans them up afterwards.
 func testApp(t *testing.T, db *sql.DB) string {
 	t.Helper()
-	app := fmt.Sprintf("t%d", time.Now().UnixNano()%1_000_000_000_000)
+	app := fmt.Sprintf("t%d", (time.Now().UnixNano()+appSequence.Add(1))%1_000_000_000_000)
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM hub_notifications WHERE app = ?", app)
 	})
