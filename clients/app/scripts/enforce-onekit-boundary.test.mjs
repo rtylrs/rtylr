@@ -283,7 +283,7 @@ test('the guard the package script invokes exists at the expected path', () => {
       'node',
       [
         '-e',
-        `process.stdout.write(require('node:fs').readFileSync('${join(packageRoot, 'package.json')}', 'utf8'))`,
+        `process.stdout.write(require('node:fs').readFileSync(${JSON.stringify(join(packageRoot, 'package.json'))}, 'utf8'))`,
       ],
       {
         encoding: 'utf8',
