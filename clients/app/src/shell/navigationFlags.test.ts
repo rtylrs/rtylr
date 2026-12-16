@@ -57,4 +57,10 @@ describe('flagged settings items', () => {
     expect(paletteHas('/settings/currencies')).toBe(true);
     expect(caretSidebar()).toContain('currencies');
   });
+
+  it('keeps /insights/register hidden in the command palette while the POS flag is off', () => {
+    expect(paletteHas('/insights/register')).toBe(false);
+    flags.on.add(FLAG_KEYS.APP_POS_REGISTER);
+    expect(paletteHas('/insights/register')).toBe(true);
+  });
 });

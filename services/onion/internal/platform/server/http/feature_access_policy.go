@@ -452,6 +452,8 @@ func insightsFeaturePermission(method, path string) (string, bool) {
 		return "insights:reports:create", true
 	case strings.Contains(path, "/insights/financial"):
 		return "insights:financial:view", true
+	case strings.Contains(path, "/insights/register"):
+		return "insights:financial:view", true
 	case strings.Contains(path, "/insights/customers"):
 		return "insights:customers:view", true
 	case strings.Contains(path, "/insights/dashboard"):
@@ -465,6 +467,15 @@ func posFeaturePermission(method, path string) (string, bool) {
 	// substrings such as "/employees" and "/reports" otherwise classify
 	// unmapped HR/Finance routes as POS features and deny legitimate users.
 	if path != "/pos" && !strings.HasPrefix(path, "/pos/") {
+		return "", false
+	}
+
+	// The reason lists are named for the actions they serve, so their paths
+	// contain /void, /refund and /discount. Without this they would need the
+	// permission to void, refund or discount just to read the list. Every
+	// member of the business may read a list and the handler checks who may
+	// save one, so they stay unmapped here.
+	if path == "/pos/reason/v1" || strings.HasPrefix(path, "/pos/reason/v1/") {
 		return "", false
 	}
 

@@ -39,10 +39,19 @@ const VITEST_BIN = arg('--vitest', '');
 const VITEST_CONFIG = arg('--config', '');
 const REPORT = arg('--report', '.vitest-report.json');
 
+// node_modules/.bin holds shell scripts, which Windows cannot start directly. This runs from one
+// (scripts/test-with-file-check.sh), so bash is always there to start them.
+function runVitest(args) {
+  const options = { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 };
+  return process.platform === 'win32'
+    ? execFileSync('bash', [VITEST_BIN, ...args], options)
+    : execFileSync(VITEST_BIN, args, options);
+}
+
 function collectedFileCount() {
   const vitestArgs = [...(VITEST_CONFIG ? ['--config', VITEST_CONFIG] : []), 'list', '--filesOnly'];
   const out = VITEST_BIN
-    ? execFileSync(VITEST_BIN, vitestArgs, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+    ? runVitest(vitestArgs)
     : execFileSync('npx', ['vitest', ...vitestArgs], {
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,

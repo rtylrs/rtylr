@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
@@ -190,11 +191,11 @@ func TestVoidWritesALineNamingThePINEmployee(t *testing.T) {
 	repo, history := newHistoryRepo(), &fakeHistory{}
 	svc, asked := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "customer left"); err != nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "customer_left", "table 4 walked out"); err != nil {
 		t.Fatal(err)
 	}
 	line := onlyLine(t, history)
-	if line.Action != poshistory.ActionOrderVoided || line.Reason != "customer left" {
+	if line.Action != poshistory.ActionOrderVoided || line.Reason != "customer_left" || line.Note != "table 4 walked out" {
 		t.Fatalf("line = %+v", line)
 	}
 	if line.BusinessID != 7 || line.BranchID != 3 || *line.TerminalID != 4 || *line.SessionID != 9 || *line.EntityID != 70 {
@@ -219,7 +220,7 @@ func TestARefusedPINChangesNothing(t *testing.T) {
 	repo.order.LocationID = 8
 	svc, _ := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err == nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x", ""); err == nil {
 		t.Fatal("void with a PIN sign-in for another location succeeded")
 	}
 	if repo.writes != 0 || len(history.events) != 0 {
@@ -231,7 +232,7 @@ func TestAnotherBusinessOrderIsNotFoundAndWritesNothing(t *testing.T) {
 	repo, history := newHistoryRepo(), &fakeHistory{}
 	svc, asked := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 8, 70, "x"); !errors.Is(err, domain.ErrOrderNotFound) {
+	if err := svc.VoidOrder(context.Background(), 8, 70, "x", ""); !errors.Is(err, domain.ErrOrderNotFound) {
 		t.Fatalf("err = %v, want not found", err)
 	}
 	if repo.writes != 0 || len(history.events) != 0 || len(*asked) != 0 {
@@ -244,7 +245,7 @@ func TestAFailedChangeWritesNoLine(t *testing.T) {
 	repo.failure = errors.New("db down")
 	svc, _ := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err == nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x", ""); err == nil {
 		t.Fatal("void succeeded")
 	}
 	if len(history.events) != 0 {
@@ -418,7 +419,7 @@ func TestAnOrderWithNoLocationChangesWithoutALine(t *testing.T) {
 	repo.order.LocationID = 0
 	svc, asked := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x", ""); err != nil {
 		t.Fatal(err)
 	}
 	if repo.writes != 1 || len(history.events) != 0 || len(*asked) != 0 {
@@ -428,7 +429,7 @@ func TestAnOrderWithNoLocationChangesWithoutALine(t *testing.T) {
 
 func TestWithoutHistoryOrdersChangeAsBefore(t *testing.T) {
 	repo := newHistoryRepo()
-	if err := NewService(repo, nil).VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+	if err := NewService(repo, nil).VoidOrder(context.Background(), 7, 70, "x", ""); err != nil {
 		t.Fatal(err)
 	}
 	if repo.writes != 1 {
@@ -497,7 +498,7 @@ func TestEveryOrderLineSaysItsCurrency(t *testing.T) {
 	repo.currency = "LBP"
 	svc, _ := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x", ""); err != nil {
 		t.Fatal(err)
 	}
 	line := onlyLine(t, history)
@@ -513,10 +514,107 @@ func TestAnUnreadableCurrencyStillWritesTheLine(t *testing.T) {
 	repo, history := newHistoryRepo(), &fakeHistory{}
 	svc, _ := historyService(repo, history)
 
-	if err := svc.VoidOrder(context.Background(), 7, 70, "x"); err != nil {
+	if err := svc.VoidOrder(context.Background(), 7, 70, "x", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, set := after(t, onlyLine(t, history))["currency"]; set {
 		t.Fatal("a line with no currency read must not claim one")
+	}
+}
+
+func TestOtherWithoutANoteIsRefusedBeforeAnythingHappens(t *testing.T) {
+	long := strings.Repeat("é", domain.MaxReasonLength+1)
+	cases := map[string]func(*Service) error{
+		"void, other, no note": func(s *Service) error {
+			return s.VoidOrder(context.Background(), 7, 70, poshistory.ReasonOther, "   ")
+		},
+		"refund, other, no note": func(s *Service) error {
+			_, err := s.ProcessRefund(context.Background(), 7, 5, domain.RefundInput{OrderID: 70, Amount: 4, Reason: poshistory.ReasonOther})
+			return err
+		},
+		"refund, reason too long": func(s *Service) error {
+			_, err := s.ProcessRefund(context.Background(), 7, 5, domain.RefundInput{OrderID: 70, Amount: 4, Reason: long})
+			return err
+		},
+		"discount, other, no note": func(s *Service) error {
+			return s.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1, Reason: poshistory.ReasonOther})
+		},
+		"discount, note too long": func(s *Service) error {
+			return s.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1, Reason: "promotion", Note: strings.Repeat("n", domain.MaxNoteLength+1)})
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			repo, history := newHistoryRepo(), &fakeHistory{}
+			svc, asked := historyService(repo, history)
+			var refused *domain.ReasonError
+			if err := change(svc); !errors.As(err, &refused) {
+				t.Fatalf("err = %v, want a reason refusal", err)
+			}
+			if repo.writes != 0 || len(history.events) != 0 || len(*asked) != 0 {
+				t.Fatalf("writes = %d, lines = %d, actor asked = %v; want nothing", repo.writes, len(history.events), *asked)
+			}
+		})
+	}
+}
+
+func TestRefundAndDiscountLinesKeepTheNote(t *testing.T) {
+	repo, history := newHistoryRepo(), &fakeHistory{}
+	svc, _ := historyService(repo, history)
+	if _, err := svc.ProcessRefund(context.Background(), 7, 5, domain.RefundInput{OrderID: 70, Amount: 4, Reason: poshistory.ReasonOther, Note: "burnt toast"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1, Reason: "regular_customer", Note: "Sami"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(history.events) != 2 {
+		t.Fatalf("lines = %d, want 2", len(history.events))
+	}
+	refund, discount := history.events[0], history.events[1]
+	if refund.Reason != poshistory.ReasonOther || refund.Note != "burnt toast" {
+		t.Fatalf("refund line = %q / %q", refund.Reason, refund.Note)
+	}
+	if discount.Reason != "regular_customer" || discount.Note != "Sami" {
+		t.Fatalf("discount line = %q / %q", discount.Reason, discount.Note)
+	}
+}
+
+func TestTheServiceLeavesRequiringAReasonToTheContract(t *testing.T) {
+	repo, history := newHistoryRepo(), &fakeHistory{}
+	svc, _ := historyService(repo, history)
+	if err := svc.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1}); err != nil {
+		t.Fatalf("a discount with no reason, which only the contract may refuse: %v", err)
+	}
+	if line := onlyLine(t, history); line.Reason != "" || line.Note != "" {
+		t.Fatalf("line = %q / %q, want neither", line.Reason, line.Note)
+	}
+}
+
+func TestAPaddedReasonIsKeptTrimmedEverywhere(t *testing.T) {
+	long := strings.Repeat("é", domain.MaxReasonLength)
+	padded := "  " + long + "   "
+	changes := map[string]func(*Service) error{
+		"void": func(s *Service) error {
+			return s.VoidOrder(context.Background(), 7, 70, padded, " table 4 ")
+		},
+		"refund": func(s *Service) error {
+			_, err := s.ProcessRefund(context.Background(), 7, 5, domain.RefundInput{OrderID: 70, Amount: 4, Reason: padded, Note: " table 4 "})
+			return err
+		},
+		"discount": func(s *Service) error {
+			return s.ApplyDiscount(context.Background(), 7, 5, domain.DiscountInput{OrderID: 70, DiscountType: "fixed", DiscountValue: 1, Reason: padded, Note: " table 4 "})
+		},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			repo, history := newHistoryRepo(), &fakeHistory{}
+			svc, _ := historyService(repo, history)
+			if err := change(svc); err != nil {
+				t.Fatal(err)
+			}
+			if line := onlyLine(t, history); line.Reason != long || line.Note != "table 4" {
+				t.Fatalf("line = %q / %q, want both trimmed", line.Reason, line.Note)
+			}
+		})
 	}
 }

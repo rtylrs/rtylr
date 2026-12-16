@@ -6,7 +6,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import ReasonPicker from '../../shared/components/ReasonPicker';
+import {
+  NO_CHOICE,
+  choicePayload,
+  choiceReady,
+  type ReasonChoice,
+} from '../../shared/services/reasons/reasonChoice';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import ManagerRequired from '../../shared/components/ManagerRequired';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
@@ -36,6 +44,9 @@ const RefundScreen: React.FC = () => {
   const navigate = useNavigate();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState<string>(REASONS[0].value);
+  // With the Register on, the reason comes from the owner's list, with a note.
+  const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,7 +94,7 @@ const RefundScreen: React.FC = () => {
         orderId,
         fullRefund,
         amountInput: amount,
-        reason,
+        ...(reasonLists ? choicePayload(choice) : { reason }),
         orderTotal: order?.total,
         receipt,
         refundMethod,
@@ -157,20 +168,24 @@ const RefundScreen: React.FC = () => {
             />
           </div>
         )}
-        <div className="space-y-1">
-          <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
-          <select
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
-          >
-            {REASONS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {reasonLabels[r.key]}
-              </option>
-            ))}
-          </select>
-        </div>
+        {reasonLists ? (
+          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={busy} />
+        ) : (
+          <div className="space-y-1">
+            <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
+            >
+              {REASONS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {reasonLabels[r.key]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="space-y-1">
           <label className="text-xs text-pos-muted">{t('refund.method')}</label>
           <div className="grid grid-cols-2 gap-2">
@@ -201,7 +216,7 @@ const RefundScreen: React.FC = () => {
         </div>
         <button
           onClick={() => setConfirm(true)}
-          disabled={!fullRefund && !Number(amount)}
+          disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund

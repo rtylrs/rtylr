@@ -30,6 +30,7 @@ const RESERVED = ['small-business', 'mid-size', 'enterprise', 'vision', 'tag', '
 const TAGS = JSON.parse(readFileSync(path.join(APP, 'content/blog/tags.json'), 'utf8'));
 
 const posts = globSync('*/*.json', { cwd: POSTS })
+  .map((rel) => rel.replaceAll(path.sep, '/'))
   .sort()
   .map((rel) => ({ rel, post: JSON.parse(readFileSync(path.join(POSTS, rel), 'utf8')) }));
 

@@ -3,6 +3,12 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const routerState = vi.hoisted(() => ({ pathname: '/insights' }));
+const flags = vi.hoisted(() => ({ on: new Set<string>() }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: (flag: string): boolean => flags.on.has(flag),
+}));
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -22,7 +28,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@voxire/ui', () => ({
+vi.mock('@voxire/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/ui')>()),
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -39,6 +46,7 @@ vi.mock('../../shared/utils/canAccessPortalPath', () => ({
 
 vi.mock('../../shared/components/RtylrLogo', () => ({ default: () => null }));
 
+import { FLAG_KEYS } from '@voxire/config';
 import InsightsHeader from './InsightsHeader';
 
 function brand(): string {
@@ -48,6 +56,7 @@ function brand(): string {
 describe('InsightsHeader', () => {
   beforeEach(() => {
     routerState.pathname = '/insights';
+    flags.on.clear();
   });
 
   it('lists Projects among the Insights pages', () => {
@@ -64,5 +73,14 @@ describe('InsightsHeader', () => {
   it('keeps Overview for the Insights root', () => {
     render(<InsightsHeader actions={null} />);
     expect(brand()).toContain('insightsNav.overview');
+  });
+
+  it('hides Register when app.pos.register is off and shows it when on', () => {
+    const { rerender } = render(<InsightsHeader actions={null} />);
+    expect(screen.queryByText('insightsNav.register')).not.toBeInTheDocument();
+
+    flags.on.add(FLAG_KEYS.APP_POS_REGISTER);
+    rerender(<InsightsHeader actions={null} />);
+    expect(screen.getByText('insightsNav.register')).toBeInTheDocument();
   });
 });

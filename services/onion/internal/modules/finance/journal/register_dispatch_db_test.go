@@ -94,14 +94,14 @@ func TestRegisterFactsPostOncePerEntryIntoEachBusinessesOwnAccounts(t *testing.T
 
 	gotA := lines(businessA, entryA)
 	wantA := []postedRegisterLine{
-		{code: fmt.Sprintf("1060-%d", locationA), debit: "40.25", credit: "0.00"},
-		{code: fmt.Sprintf("1050-%d", locationA), debit: "0.00", credit: "40.25"},
+		{code: fmt.Sprintf("1060-%d", locationA), debit: "40.250", credit: "0.000"},
+		{code: fmt.Sprintf("1050-%d", locationA), debit: "0.000", credit: "40.250"},
 	}
 	if fmt.Sprint(gotA) != fmt.Sprint(wantA) {
 		t.Fatalf("business A posted %v, want %v (one entry, even when delivered twice)", gotA, wantA)
 	}
 	gotB := lines(businessB, entryB)
-	if len(gotB) != 2 || gotB[0].code != fmt.Sprintf("1060-%d", locationB) || gotB[0].debit != "7.00" {
+	if len(gotB) != 2 || gotB[0].code != fmt.Sprintf("1060-%d", locationB) || gotB[0].debit != "7.000" {
 		t.Fatalf("business B posted %v", gotB)
 	}
 	// B's entry id is not posted under A, and A's accounts were not used by B.

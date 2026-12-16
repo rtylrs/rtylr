@@ -8,7 +8,6 @@ import (
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
 	"github.com/voxire/onion/internal/platform/financeaccounts"
-	"github.com/voxire/onion/internal/platform/money"
 )
 
 type postedLine struct {
@@ -106,8 +105,8 @@ func TestPostRegisterEntryDebitsWhereTheCashWentAndCreditsWhereItCameFrom(t *tes
 			if got.debit == got.credit {
 				t.Fatal("debit and credit are the same account")
 			}
-			if got.src.Amount != money.Amount(1250) {
-				t.Fatalf("amount %d cents, want 1250", got.src.Amount)
+			if got.src.Amount != domain.Thousandths(12500) {
+				t.Fatalf("amount %s, want 12.500", got.src.Amount)
 			}
 			if got.src.Kind != domain.SourceRegisterEntry || got.src.ID != 501 || got.src.BusinessID != 101 || got.src.OwnerID != 101 {
 				t.Fatalf("source %+v does not name entry 501 of business 101", got.src)
@@ -161,27 +160,25 @@ func TestPostRegisterEntryKeepsEachCurrencyAndBusinessInItsOwnAccounts(t *testin
 	}
 }
 
-func TestPostRegisterEntryNeverRoundsAThirdDecimalIntoTheJournal(t *testing.T) {
+func TestPostRegisterEntryPostsAThirdDecimalExactly(t *testing.T) {
 	s, repo, _ := newRegisterService()
 	p := posting("drop", "drawer", "safe", "1.235")
 	p.Currency = "KWD"
 	if err := s.PostRegisterEntry(context.Background(), p); err != nil {
-		t.Fatalf("a held entry must not fail its fact: %v", err)
+		t.Fatal(err)
 	}
-	if len(repo.posted) != 0 {
-		t.Fatalf("posted %+v, want nothing", repo.posted)
+	if len(repo.posted) != 1 || repo.posted[0].src.Amount != domain.Thousandths(1235) {
+		t.Fatalf("posted %+v, want 1.235 exactly", repo.posted)
 	}
 }
 
-func TestPostRegisterEntryPostsAThreePlaceAmountWhoseThirdPlaceIsZero(t *testing.T) {
+func TestPostRegisterEntryKeepsATwoPlaceAmountAsItIs(t *testing.T) {
 	s, repo, _ := newRegisterService()
-	p := posting("drop", "drawer", "safe", "1.230")
-	p.Currency = "KWD"
-	if err := s.PostRegisterEntry(context.Background(), p); err != nil {
+	if err := s.PostRegisterEntry(context.Background(), posting("drop", "drawer", "safe", "1.230")); err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.posted) != 1 || repo.posted[0].src.Amount != money.Amount(123) {
-		t.Fatalf("posted %+v, want 1.23", repo.posted)
+	if len(repo.posted) != 1 || repo.posted[0].src.Amount != domain.Thousandths(1230) || repo.posted[0].src.Amount.String() != "1.230" {
+		t.Fatalf("posted %+v, want 1.230", repo.posted)
 	}
 }
 

@@ -10,6 +10,7 @@ import {
 } from '@voxire/ui';
 import { useUserStore } from '../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
+import { useFlagShownItems } from '../../shell/navigation';
 import { insightsNavItems } from './navigation';
 import './insights.css';
 import RtylrLogo from '../../shared/components/RtylrLogo';
@@ -18,7 +19,8 @@ export default function InsightsHeader({ actions }: { actions: ReactNode }) {
   const { t } = useTranslation();
   const user = useUserStore((state) => state.user);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const pages = insightsNavItems.filter((page) => canAccessPortalPath(user, page.path));
+  const visibleItems = useFlagShownItems(insightsNavItems);
+  const pages = visibleItems.filter((page) => canAccessPortalPath(user, page.path));
   // Nested pages such as /insights/projects/4 take their parent's name; the
   // Overview root only matches itself.
   const currentPage =

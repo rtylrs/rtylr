@@ -264,5 +264,136 @@
     "revenueByApp": "Graphique du chiffre d'affaires par application",
     "revenueSparkline": "Courbe du chiffre d'affaires",
     "topCustomers": "Graphique des meilleurs clients"
+  },
+  "register": {
+    "title": "Caisse",
+    "subtitle": "Suivi des sommes manipulées en caisse sur l'ensemble de vos emplacements.",
+    "metaTitle": "Caisse · rtylr",
+    "filters": {
+      "from": "Du",
+      "to": "Au",
+      "location": "Emplacement",
+      "allLocations": "Tous les emplacements",
+      "timezone": "Fuseau horaire\u00a0: {{timezone}}",
+      "invalidRange": "La date de début doit être antérieure ou égale à la date de fin.",
+      "invalidRangePrompt": "Sélectionnez une période valide ci-dessus pour afficher ce rapport.",
+      "presets": {
+        "last7Days": "7 derniers jours",
+        "last30Days": "30 derniers jours",
+        "thisMonth": "Ce mois-ci"
+      }
+    },
+    "cashOut": {
+      "title": "Sorties de caisse",
+      "subtitle": "Sommes sorties de l'entreprise depuis le tiroir, hors dépôts au coffre, échanges de devises et règlements clients.",
+      "groupByLabel": "Regrouper les sorties de caisse",
+      "groupBy": {
+        "type": "Par type",
+        "category": "Par catégorie",
+        "supplier": "Par fournisseur",
+        "location": "Par emplacement"
+      },
+      "totalsByCurrency": "Totaux par devise",
+      "baseTotalTitle": "Total en devise de référence (enregistré)",
+      "baseShort": "Référence\u00a0:",
+      "noBaseAmounts": "Aucun montant en devise de référence enregistré sur cette période.",
+      "entriesCount_one": "{{formatted}} mouvement",
+      "entriesCount_other": "{{formatted}} mouvements",
+      "missingBaseAmountNote_one": "{{formatted}} mouvement n'a pas de montant de référence enregistré et n'est pas inclus dans ce total.",
+      "missingBaseAmountNote_other": "{{formatted}} mouvements n'ont pas de montant de référence enregistré et ne sont pas inclus dans ce total.",
+      "groupMissingBase_one": "{{formatted}} sans montant de référence",
+      "groupMissingBase_other": "{{formatted}} sans montant de référence",
+      "types": {
+        "cash_out": "Sortie de caisse",
+        "expense": "Dépense",
+        "supplier_payment": "Paiement fournisseur",
+        "bill_payment": "Règlement de facture",
+        "staff_tip": "Pourboire versé",
+        "staff_advance": "Avance au personnel",
+        "owner_draw": "Prélèvement du propriétaire"
+      },
+      "unassigned": {
+        "type": "Type non renseigné",
+        "category": "Sans catégorie",
+        "supplier": "Sans fournisseur",
+        "location": "Sans emplacement"
+      },
+      "empty": {
+        "title": "Aucune sortie de caisse sur cette période",
+        "description": "Les sorties enregistrées en caisse apparaîtront ici dès qu'elles correspondront à la période et à l'emplacement sélectionnés."
+      }
+    },
+    "drawerDifferences": {
+      "title": "Écarts de tiroir par caissier",
+      "subtitle": "Montant compté moins montant attendu à la clôture, avec excédents et manquants séparés ainsi que le solde net.",
+      "overallTotals": "Totaux globaux par devise",
+      "byCashier": "Par caissier",
+      "over": "Excédent",
+      "short": "Manquant",
+      "net": "Net",
+      "closeCounts": "{{over}} exc., {{short}} manq., {{exact}} exacts",
+      "countedSessions_one": "{{formatted}} session comptée",
+      "countedSessions_other": "{{formatted}} sessions comptées",
+      "sessionsCount_one": "{{formatted}} session",
+      "sessionsCount_other": "{{formatted}} sessions",
+      "excludedOpen_one": "{{formatted}} session ouverte n'est pas encore clôturée et a été exclue.",
+      "excludedOpen_other": "{{formatted}} sessions ouvertes ne sont pas encore clôturées et ont été exclues.",
+      "excludedUncounted_one": "{{formatted}} session clôturée sans comptage a été exclue.",
+      "excludedUncounted_other": "{{formatted}} sessions clôturées sans comptage ont été exclues.",
+      "excludedUncountedCurrencies_one": "{{formatted}} ligne de devise non comptée à la clôture a été exclue.",
+      "excludedUncountedCurrencies_other": "{{formatted}} lignes de devises non comptées à la clôture ont été exclues.",
+      "unknownCashier": "Caissier non identifié",
+      "paginationLabel": "Pages des écarts de tiroir",
+      "paginationSummary": "Page {{page}} sur {{totalPages}} ({{total}} caissiers)",
+      "empty": {
+        "title": "Aucune clôture comptée sur cette période",
+        "description": "Les écarts de tiroir apparaîtront ici dès que des sessions seront clôturées avec un comptage de caisse."
+      }
+    },
+    "wasteCost": {
+      "title": "Coût des pertes",
+      "subtitle": "Coût estimé du stock perdu regroupé par produit ou par emplacement.",
+      "estimatedBadge": "Estimation",
+      "estimateNotice": "Les coûts des pertes sont des estimations basées sur les couches de coût du stock au moment de la perte ou sur le prix de revient actuel du produit.",
+      "groupByLabel": "Regrouper le coût des pertes",
+      "groupBy": {
+        "product": "Par produit",
+        "location": "Par emplacement"
+      },
+      "totalsByCurrency": "Totaux estimés par devise",
+      "noCostedEntries": "Aucune perte sur cette période ne dispose d'un coût unitaire défini.",
+      "noCostSet": "Aucun coût défini",
+      "entriesCount_one": "{{formatted}} perte",
+      "entriesCount_other": "{{formatted}} pertes",
+      "costLayerCount_one": "{{formatted}} perte a été estimée à partir des couches de coût historiques du stock.",
+      "costLayerCount_other": "{{formatted}} pertes ont été estimées à partir des couches de coût historiques du stock.",
+      "fallbackProductCostCount_one": "{{formatted}} perte utilise le prix de revient actuel du produit faute de couche de coût enregistrée.",
+      "fallbackProductCostCount_other": "{{formatted}} pertes utilisent le prix de revient actuel du produit faute de couche de coût enregistrée.",
+      "missingCostNote_one": "{{formatted}} perte n'a pas de coût unitaire défini et est exclue des totaux par devise.",
+      "missingCostNote_other": "{{formatted}} pertes n'ont pas de coût unitaire défini et sont exclues des totaux par devise.",
+      "groupMissingCost_one": "{{formatted}} sans coût",
+      "groupMissingCost_other": "{{formatted}} sans coût",
+      "unassigned": {
+        "product": "Aucun produit",
+        "location": "Aucun emplacement"
+      },
+      "paginationLabel": "Pages du coût des pertes",
+      "empty": {
+        "title": "Aucune perte de stock sur cette période",
+        "description": "Les pertes de stock enregistrées à la caisse ou dans l'inventaire apparaîtront ici avec leur coût estimé."
+      }
+    },
+    "pagination": {
+      "label": "Pages du rapport",
+      "summary": "Page {{page}} sur {{totalPages}} ({{total}} groupes)",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "errors": {
+      "cashOut": "Impossible de charger le rapport des sorties de caisse.",
+      "drawerDifferences": "Impossible de charger le rapport des écarts de tiroir.",
+      "wasteCost": "Impossible de charger le rapport du coût des pertes.",
+      "locationsRetry": "Impossible de charger les emplacements. Réessayer"
+    }
   }
 }

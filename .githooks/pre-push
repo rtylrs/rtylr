@@ -4,5 +4,6 @@ echo "Running tests, typecheck and build before push..."
 set -e
 GIT_WORK_TREE="$(git rev-parse --show-toplevel)"
 export GIT_WORK_TREE
-cd "$GIT_WORK_TREE/clients/app"
+# -P: in sh a plain cd fails when a parent folder is only a mount point, as it can be on Windows.
+cd -P "$GIT_WORK_TREE/clients/app"
 pnpm test && pnpm build

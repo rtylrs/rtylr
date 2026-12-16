@@ -95,7 +95,7 @@ describe('Flow assigns tones from tokens, not raw hex', () => {
   ])('leaves no %s as a semantic value', (_name, hex, token) => {
     const offenders: string[] = [];
     for (const file of sourceFiles(SRC)) {
-      const relative = path.relative(SRC, file);
+      const relative = path.relative(SRC, file).replaceAll(path.sep, '/');
       if (PALETTES.includes(relative)) continue;
       if (fs.readFileSync(file, 'utf8').includes(hex)) offenders.push(relative);
     }

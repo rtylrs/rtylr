@@ -119,6 +119,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/memberlocations"
 	"github.com/voxire/onion/internal/modules/pos/modifiers"
 	"github.com/voxire/onion/internal/modules/pos/orders"
+	"github.com/voxire/onion/internal/modules/pos/reasons"
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
@@ -418,6 +419,7 @@ type apiModules struct {
 	PosModifiers          *modifiers.Module
 	PosOrders             *orders.Module
 	PosReceipts           *receipts.Module
+	PosReasons            *reasons.Module
 	PosSessions           *sessions.Module
 	PosSettings           *settings.Module
 	PosStoreCredit        *storecredit.Module

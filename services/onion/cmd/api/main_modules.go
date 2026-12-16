@@ -143,6 +143,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/memberlocations"
 	"github.com/voxire/onion/internal/modules/pos/modifiers"
 	"github.com/voxire/onion/internal/modules/pos/orders"
+	"github.com/voxire/onion/internal/modules/pos/reasons"
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
@@ -535,11 +536,23 @@ func initializeModules(ctx context.Context) *apiModules {
 		// Invoices tagged with a Work project, for the project dashboard.
 		FinanceProjects: financeReportsModule,
 	}, insights.Sources{
-		Finance: financeReportsModule,
-		HR:      hrReportsModule,
-		ERP:     productsModule,
-		POS:     posOrdersModule,
-		CRM:     customersModule,
+		Finance:           financeReportsModule,
+		HR:                hrReportsModule,
+		ERP:               productsModule,
+		POS:               posOrdersModule,
+		CRM:               customersModule,
+		RegisterCash:      cashmovements.NewInsightsReader(dbclient.Pool()),
+		RegisterSessions:  sessions.NewInsightsReader(dbclient.Pool()),
+		RegisterLocations: posLocationsModule,
+		RegisterWasteERP:  inventory.NewInsightsWasteReader(dbclient.Pool()),
+		RegisterWastePOS:  locations.NewInsightsWasteReader(dbclient.Pool()),
+		Suppliers:         suppliers.NewInsightsReader(dbclient.Pool()),
+		ExpenseCategories: financeReportsModule,
+		Business:          businessModule,
+		Users:             insightsadapters.NewBusinessUserNamesAdapter(scopes.NewReader(dbclient.Pool())),
+	})
+	insightsModule.SetRegisterFeatureGate(func(gateCtx context.Context, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, posRegisterFlag, businessID, userID, false)
 	})
 	accountsModule := accounts.NewModule(ctx, dbclient.Pool())
 	journalModule := journal.NewModule(ctx, dbclient.Pool())
@@ -701,6 +714,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		PosAudit:              posAuditModule,
 		PosCashMovements:      posCashMovementsModule,
+		PosReasons:            reasons.NewModule(ctx, dbclient.Pool()),
 		PosCombos:             combos.NewModule(ctx, dbclient.Pool()),
 		PosDaySummary:         posDaySummaryModule,
 		PosFloors:             posFloorsModule,

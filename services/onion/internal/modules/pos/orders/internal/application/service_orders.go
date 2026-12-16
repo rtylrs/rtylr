@@ -254,6 +254,11 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 	if input.Amount <= 0 {
 		return 0, errors.New("refund amount must be positive")
 	}
+	reason, note, err := domain.CleanReason(input.Reason, input.Note)
+	if err != nil {
+		return 0, err
+	}
+	input.Reason, input.Note = reason, note
 
 	// Confirm the order is this owner's before refunding — GetOrderSessionID and
 	// UpdateSessionRefundTotals below act on the order/session by id with no
@@ -276,6 +281,7 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		action: poshistory.ActionOrderRefunded,
 		key:    eventKey(poshistory.ActionOrderRefunded, input.OrderID, refundID),
 		reason: input.Reason,
+		note:   input.Note,
 		before: stateOf(change.order),
 		after: refundState{
 			orderState: stateAfter(ctx, change),

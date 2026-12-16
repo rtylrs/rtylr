@@ -145,3 +145,25 @@ describe('signAssetUrl options', () => {
     });
   });
 });
+
+describe('uploadAsset refusals', () => {
+  it('keeps the HTTP status of a refused upload, with the message the CDN sent', async () => {
+    document.cookie = `token=${JWT}`;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 413, json: async () => ({}), text: async () => 'File too large' }))
+    );
+    const file = new File(['x'], 'a.png', { type: 'image/png' });
+
+    await expect(uploadAsset(file)).rejects.toMatchObject({ statusCode: 413, message: 'File too large' });
+  });
+
+  it('reports an upload with nobody signed in as a 401', async () => {
+    const file = new File(['x'], 'a.png', { type: 'image/png' });
+
+    await expect(uploadAsset(file)).rejects.toMatchObject({
+      statusCode: 401,
+      message: 'You need to sign in before uploading files.',
+    });
+  });
+});

@@ -39,7 +39,7 @@ func TestStatusChangesTellTheObserverOnlyOnceStored(t *testing.T) {
 	if err := svc.UpdateOrderStatus(ctx, 7, 70, domain.OrderStatusReady); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.VoidOrder(ctx, 7, 71, "mistake"); err != nil {
+	if err := svc.VoidOrder(ctx, 7, 71, "mistake", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.SendToKitchen(ctx, 7, 72); err != nil {

@@ -40,6 +40,8 @@ type QuickLink = {
   /** Shown only while this server feature flag is on (the POS Register's, today). */
   flag?: FlagKey;
   counts?: keyof NavOrderCounts;
+  /** Where the link goes instead while the POS Register flag is on. */
+  register?: { to: string; label: string };
 };
 
 type QuickLinkSection = {
@@ -88,7 +90,13 @@ const SECTIONS: QuickLinkSection[] = [
       { to: '/receipts', label: 'shared.quickAccess.links.receipts', icon: Calculator },
       { to: '/day-summary', label: 'shared.quickAccess.links.day', icon: ChartNoAxesCombined },
       { to: '/history', label: 'shared.quickAccess.links.history', icon: History, flag: FLAG_KEYS.APP_POS_REGISTER },
-      { to: '/cash-drop', label: 'shared.quickAccess.links.cash', icon: Banknote, feature: 'cashDrawer' },
+      {
+        to: '/cash-drop',
+        label: 'shared.quickAccess.links.cash',
+        icon: Banknote,
+        feature: 'cashDrawer',
+        register: { to: '/register', label: 'shared.quickAccess.links.register' },
+      },
       { to: '/close-session', label: 'shared.quickAccess.links.close', icon: DoorClosed },
       { to: '/offline', label: 'shared.quickAccess.links.offline', icon: WifiOff },
       { to: '/settings', label: 'shared.quickAccess.links.settings', icon: Settings },
@@ -135,10 +143,9 @@ const QuickAccessSidebar: React.FC = () => {
 
   const visibleSections = SECTIONS.map((section) => ({
     ...section,
-    links: section.links.filter(
-      (l) =>
-        (!l.feature || features[l.feature]) && (!l.flag || registerEnabled)
-    ),
+    links: section.links
+      .filter((l) => (!l.feature || features[l.feature]) && (!l.flag || registerEnabled))
+      .map((l) => (registerEnabled && l.register ? { ...l, ...l.register } : l)),
   })).filter((section) => section.links.length > 0);
 
   return (

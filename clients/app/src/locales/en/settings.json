@@ -141,6 +141,69 @@
     "rateFailed": "The rate could not be saved.",
     "overrideCleared": "{{code}} uses the automatic rate again"
   },
+  "reasons": {
+    "description": "The reasons a cashier picks from when voiding, refunding or discounting an order. Each pick is kept on the order's History line.",
+    "loading": "Loading reasons",
+    "loadFailed": "These reasons could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change the reasons.",
+    "kinds": {
+      "void": {
+        "title": "Voiding an order",
+        "description": "Offered when a cashier voids a whole order."
+      },
+      "refund": {
+        "title": "Refunding an order",
+        "description": "Offered when a cashier refunds a paid order."
+      },
+      "discount": {
+        "title": "Discounting an order",
+        "description": "Offered when a cashier gives an order a discount."
+      }
+    },
+    "other": "Other",
+    "otherHint": "Always offered last. The cashier has to add a note.",
+    "moveUp": "Move {{reason}} up",
+    "moveDown": "Move {{reason}} down",
+    "remove": "Remove {{reason}}",
+    "addLabel": "Add a reason",
+    "addPlaceholder": "For example: Wrong table",
+    "add": "Add",
+    "problems": {
+      "empty": "Type a reason first.",
+      "tooLong": "A reason is at most 120 characters.",
+      "duplicate": "That reason is already on the list.",
+      "reserved": "Other is always offered, so it needs no entry.",
+      "full": "A list holds at most 50 reasons."
+    },
+    "putBack": "Put back a built-in reason",
+    "putBackReason": "Put back {{reason}}",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Reasons saved",
+    "saveFailed": "The reasons could not be saved.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "Entered by mistake",
+        "customer_changed_mind": "Customer changed their mind",
+        "customer_left": "Customer left",
+        "kitchen_problem": "Problem in the kitchen"
+      },
+      "refund": {
+        "customer_complaint": "Customer complaint",
+        "wrong_item": "Wrong item",
+        "quality_issue": "Quality issue",
+        "service_delay": "Service delay",
+        "manager_decision": "Manager decision"
+      },
+      "discount": {
+        "regular_customer": "Regular customer",
+        "service_recovery": "Making up for a problem",
+        "promotion": "Promotion",
+        "manager_offer": "Manager's offer"
+      }
+    }
+  },
   "accountPage": {
     "pageTitle": "Account",
     "heading": "Account",

@@ -8,8 +8,8 @@ SELECT COALESCE(SUM(
 FROM finance_accounts a
 LEFT JOIN (
     SELECT l.account_id,
-           SUM(CAST(l.debit AS DECIMAL(15,2))) AS debit,
-           SUM(CAST(l.credit AS DECIMAL(15,2))) AS credit
+           SUM(CAST(l.debit AS DECIMAL(18,3))) AS debit,
+           SUM(CAST(l.credit AS DECIMAL(18,3))) AS credit
     FROM finance_journal_lines l
     JOIN finance_journal_entries e ON e.id = l.entry_id
     WHERE e.business_id = sqlc.arg(business_id)
@@ -24,8 +24,8 @@ WHERE a.business_id = sqlc.arg(business_id)
 -- name: SumPostedNetIncome :one
 SELECT COALESCE(SUM(
     CASE
-        WHEN a.type = 'revenue' THEN CAST(l.credit AS DECIMAL(15,2)) - CAST(l.debit AS DECIMAL(15,2))
-        WHEN a.type = 'expense' THEN CAST(l.credit AS DECIMAL(15,2)) - CAST(l.debit AS DECIMAL(15,2))
+        WHEN a.type = 'revenue' THEN CAST(l.credit AS DECIMAL(18,3)) - CAST(l.debit AS DECIMAL(18,3))
+        WHEN a.type = 'expense' THEN CAST(l.credit AS DECIMAL(18,3)) - CAST(l.debit AS DECIMAL(18,3))
         ELSE 0
     END
 ), 0)
@@ -80,12 +80,12 @@ SELECT a.id, COALESCE(a.code, '') AS code, a.name, a.type,
        CAST(COALESCE(a.balance, 0) + CASE
            WHEN a.type = 'asset' THEN COALESCE(p.debit, 0) - COALESCE(p.credit, 0)
            ELSE COALESCE(p.credit, 0) - COALESCE(p.debit, 0)
-       END AS DECIMAL(15,2)) AS amount
+       END AS DECIMAL(20,3)) AS amount
 FROM finance_accounts a
 LEFT JOIN (
     SELECT l.account_id,
-           SUM(CAST(l.debit AS DECIMAL(15,2))) AS debit,
-           SUM(CAST(l.credit AS DECIMAL(15,2))) AS credit
+           SUM(CAST(l.debit AS DECIMAL(18,3))) AS debit,
+           SUM(CAST(l.credit AS DECIMAL(18,3))) AS credit
     FROM finance_journal_lines l
     JOIN finance_journal_entries e ON e.id = l.entry_id
     WHERE e.business_id = sqlc.arg(business_id)
@@ -102,7 +102,7 @@ ORDER BY a.type ASC, a.code ASC, a.name ASC;
 -- cross-schema read from accounts and journal — revenue less expenses posted on
 -- or before a date.
 -- name: SumPostedNetIncomeAsOf :one
-SELECT COALESCE(SUM(CAST(l.credit AS DECIMAL(15,2)) - CAST(l.debit AS DECIMAL(15,2))), 0)
+SELECT COALESCE(SUM(CAST(l.credit AS DECIMAL(18,3)) - CAST(l.debit AS DECIMAL(18,3))), 0)
 FROM finance_journal_lines l
 JOIN finance_journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
 JOIN finance_accounts a ON a.id = l.account_id AND a.business_id = e.business_id

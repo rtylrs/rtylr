@@ -141,6 +141,69 @@
     "rateFailed": "Impossible d’enregistrer le taux.",
     "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
   },
+  "reasons": {
+    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse ou y applique une remise. Chaque choix figure sur la ligne de la commande dans l’historique.",
+    "loading": "Chargement des motifs",
+    "loadFailed": "Impossible de charger ces motifs.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier les motifs.",
+    "kinds": {
+      "void": {
+        "title": "Annulation d’une commande",
+        "description": "Proposés lorsqu’un caissier annule une commande entière."
+      },
+      "refund": {
+        "title": "Remboursement d’une commande",
+        "description": "Proposés lorsqu’un caissier rembourse une commande payée."
+      },
+      "discount": {
+        "title": "Remise sur une commande",
+        "description": "Proposés lorsqu’un caissier accorde une remise sur une commande."
+      }
+    },
+    "other": "Autre",
+    "otherHint": "Toujours proposé en dernier. Le caissier doit ajouter une note.",
+    "moveUp": "Monter {{reason}}",
+    "moveDown": "Descendre {{reason}}",
+    "remove": "Retirer {{reason}}",
+    "addLabel": "Ajouter un motif",
+    "addPlaceholder": "Par exemple\u00a0: Mauvaise table",
+    "add": "Ajouter",
+    "problems": {
+      "empty": "Saisissez d’abord un motif.",
+      "tooLong": "Un motif compte au plus 120\u00a0caractères.",
+      "duplicate": "Ce motif figure déjà dans la liste.",
+      "reserved": "«\u00a0Autre\u00a0» est toujours proposé\u00a0: inutile de l’ajouter.",
+      "full": "Une liste compte au plus 50\u00a0motifs."
+    },
+    "putBack": "Rétablir un motif prédéfini",
+    "putBackReason": "Rétablir {{reason}}",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Motifs enregistrés",
+    "saveFailed": "Impossible d’enregistrer les motifs.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "Saisie par erreur",
+        "customer_changed_mind": "Le client a changé d’avis",
+        "customer_left": "Le client est parti",
+        "kitchen_problem": "Problème en cuisine"
+      },
+      "refund": {
+        "customer_complaint": "Réclamation client",
+        "wrong_item": "Mauvais article",
+        "quality_issue": "Problème de qualité",
+        "service_delay": "Retard de service",
+        "manager_decision": "Décision du responsable"
+      },
+      "discount": {
+        "regular_customer": "Client fidèle",
+        "service_recovery": "Geste commercial",
+        "promotion": "Promotion",
+        "manager_offer": "Offre du responsable"
+      }
+    }
+  },
   "accountPage": {
     "pageTitle": "Compte",
     "heading": "Compte",

@@ -141,6 +141,16 @@ describe('a flagged rate line', () => {
     expect(reasonKey({ action: 'register.entry.recorded' }, 'gap')).toBeNull();
     expect(reasonKey(flagged, 'typed by hand')).toBeNull();
   });
+
+  it("names an order change's built-in reason from its own list only", () => {
+    expect(reasonKey({ action: 'order.voided' }, 'customer_left')).toBe('reasons.void.customer_left');
+    expect(reasonKey({ action: 'order.refunded' }, 'wrong_item')).toBe('reasons.refund.wrong_item');
+    expect(reasonKey({ action: 'order.discounted' }, 'other')).toBe('reasons.other');
+    // A refund code on a void, and an owner's own words, are shown as written.
+    expect(reasonKey({ action: 'order.voided' }, 'wrong_item')).toBeNull();
+    expect(reasonKey({ action: 'order.discounted' }, 'Spilled drink')).toBeNull();
+    expect(reasonKey({ action: 'order.item_voided' }, 'customer_left')).toBeNull();
+  });
 });
 
 describe('withPeopleFrom', () => {

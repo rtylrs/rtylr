@@ -1,6 +1,6 @@
 package domain
 
-import "github.com/voxire/onion/internal/platform/money"
+import "time"
 
 // Source types for journal entries posted from operational records.
 const (
@@ -17,8 +17,9 @@ type OperationalSource struct {
 	BusinessID  int64
 	Date        string
 	Description string
-	Amount      money.Amount
-	Currency    string
+	// Amount is exact to the journal's three places.
+	Amount   Thousandths
+	Currency string
 	// PaidInCash routes the money side to Cash instead of Bank.
 	PaidInCash bool
 }
@@ -50,4 +51,15 @@ type RegisterPosting struct {
 	Currency     string
 	OccurredOn   string
 	Description  string
+}
+
+// DispatchedRegisterFact is a Register fact the dispatcher marked dispatched.
+// One without a journal entry was held: #1883's journal acknowledged amounts
+// with a third decimal place without posting them while the lines kept two.
+type DispatchedRegisterFact struct {
+	EventID      uint64
+	BusinessID   int64
+	EntryID      int64
+	Payload      []byte
+	DispatchedAt time.Time
 }

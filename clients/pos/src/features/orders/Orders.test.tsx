@@ -11,6 +11,20 @@ const updateOrderStatusMock = vi.hoisted(() => vi.fn());
 const voidOrderMock = vi.hoisted(() => vi.fn());
 const emailReceiptMock = vi.hoisted(() => vi.fn());
 const resolveOpenSessionIdMock = vi.hoisted(() => vi.fn());
+const flag = vi.hoisted(() => ({ on: false }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'void', reasons: [{ code: 'entered_by_mistake' }, { code: 'customer_left' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({
@@ -109,6 +123,58 @@ describe('POS OrdersScreen', () => {
 
   afterEach(() => {
     cleanup();
+    flag.on = false;
+    vi.unstubAllGlobals();
+  });
+
+  it('asks for a reason from the owner list before voiding, with the Register on', async () => {
+    flag.on = true;
+    const confirm = vi.fn();
+    vi.stubGlobal('confirm', confirm);
+    voidOrderMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    const dialog = screen.getByRole('dialog');
+    expect(confirm).not.toHaveBeenCalled();
+    const voidButton = within(dialog).getByRole('button', { name: 'Void' });
+    expect(voidButton).toHaveProperty('disabled', true);
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Customer left' }));
+    fireEvent.change(within(dialog).getByLabelText('Note (optional)'), { target: { value: ' table 6 ' } });
+    fireEvent.click(voidButton);
+    await waitFor(() => expect(voidOrderMock).toHaveBeenCalledTimes(1));
+    // A refusal keeps the dialog and the cashier's reason, so a retry sends it again.
+    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Customer left' })).toHaveProperty(
+      'checked',
+      true
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Void' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(voidOrderMock).toHaveBeenLastCalledWith({ orderId: '4', reason: 'customer_left', note: 'table 6' });
+  });
+
+  it('never splits the full order number in the void dialog', async () => {
+    flag.on = true;
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    const title = within(screen.getByRole('dialog')).getByRole('heading').textContent ?? '';
+    expect(title).toContain('ORD\u201120261202\u20110004');
+    expect(title).not.toContain('ORD-');
+  });
+
+  it('keeps the plain confirm while the Register is off', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    voidOrderMock.mockResolvedValue({});
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    await waitFor(() => expect(voidOrderMock).toHaveBeenCalledWith({ orderId: '4', reason: 'Manager void' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens on Active, keeps finished orders out of it and counts both views like the sidebar', async () => {
