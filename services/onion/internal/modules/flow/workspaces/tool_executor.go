@@ -212,6 +212,9 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	if err != nil {
 		return nil, fmt.Errorf("invalid labels: %w", err)
 	}
+	if labelErr := m.service.RequireLabelsInBusiness(ctx, businessID, labels); labelErr != nil {
+		return nil, errors.New("one or more labels were not found")
+	}
 
 	task, err := m.service.CreateTask(ctx, domain.TaskInput{
 		ProjectID:      projectID,

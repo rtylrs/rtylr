@@ -351,6 +351,7 @@ type repository interface {
 	CreateCycle(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateCycleV2(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateLabel(ctx context.Context, input domain.LabelInput) (int64, error)
+	CountLabelsInBusiness(ctx context.Context, businessID int64, labelIDs []int64) (int64, error)
 	CreateLabelV2(ctx context.Context, businessID int64, name, color string) (int64, error)
 	CreateMilestone(ctx context.Context, input domain.MilestoneInput) (int64, error)
 	CreateMilestoneV2(ctx context.Context, input domain.MilestoneInput) (int64, error)

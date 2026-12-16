@@ -179,6 +179,14 @@ ORDER BY name ASC LIMIT ? OFFSET ?;
 -- name: CountLabelsV2 :one
 SELECT COUNT(*) FROM flow_labels WHERE business_id = ?;
 
+-- name: CountLabelsInBusiness :one
+-- A label from before labels carried a business takes its workspace's.
+SELECT COUNT(*) FROM flow_labels l
+LEFT JOIN flow_workspaces w ON w.id = l.workspace_id
+WHERE l.id IN (sqlc.slice('label_ids'))
+  AND (l.business_id = sqlc.arg('business_id')
+       OR (l.business_id = 0 AND w.business_id = sqlc.arg('business_id')));
+
 -- name: CreateLabelV2 :execresult
 INSERT INTO flow_labels (workspace_id, business_id, name, color) VALUES (0, ?, ?, ?);
 
