@@ -240,7 +240,7 @@ func TestCustomFields_FilterAndSortTasks(t *testing.T) {
 func TestCustomFields_AccessMatrix(t *testing.T) {
 	svc, ctx, _ := v2Svc(t)
 	p := createV2Project(ctx, t, svc, "fields-access", "", v2UserA)
-	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: p.ID, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
+	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: p.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 	field := createField(ctx, t, svc, domain.CustomFieldInput{ProjectID: p.ID, Name: "Note", Type: domain.FieldTypeText})

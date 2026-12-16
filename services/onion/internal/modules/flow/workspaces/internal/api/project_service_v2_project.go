@@ -113,10 +113,11 @@ func (a *ProjectAPIV2) AddProjectMember(ctx context.Context, req *flowprojectv2.
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
 	if err := a.Service.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      canonicalRole,
-		AddedBy:   authUser.UserID,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       canonicalRole,
+		AddedBy:    authUser.UserID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add project member")
 	}
@@ -136,8 +137,9 @@ func (a *ProjectAPIV2) RemoveProjectMember(ctx context.Context, req *flowproject
 	}
 
 	if err := a.Service.RemoveProjectMember(ctx, domain.RemoveProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove project member")
 	}
@@ -161,9 +163,10 @@ func (a *ProjectAPIV2) UpdateProjectMemberRole(ctx context.Context, req *flowpro
 	}
 
 	if err := a.Service.UpdateProjectMemberRole(ctx, domain.UpdateProjectMemberRoleInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      role,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       role,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
 	}
@@ -187,7 +190,7 @@ func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowproject
 	if !ok {
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
-	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), req.GetEmail(), canonicalRole, authUser.UserID)
+	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), businessID, req.GetEmail(), canonicalRole, authUser.UserID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to invite member")
 	}

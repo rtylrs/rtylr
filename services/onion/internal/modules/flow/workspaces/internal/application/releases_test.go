@@ -207,7 +207,7 @@ func TestMarkReleasedUndoAndPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
-	if err := f.svc.AddProjectMember(f.ctx, domain.AddProjectMemberInput{ProjectID: f.project.ID, UserID: v2UserB, Role: domain.FlowRoleViewer, AddedBy: v2UserA}); err != nil {
+	if err := f.svc.AddProjectMember(f.ctx, domain.AddProjectMemberInput{ProjectID: f.project.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleViewer, AddedBy: v2UserA}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 
@@ -318,7 +318,7 @@ func TestReleaseChangelogAndInternalOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRelease: %v", err)
 	}
-	if err := f.svc.AddProjectMember(f.ctx, domain.AddProjectMemberInput{ProjectID: f.project.ID, UserID: v2UserB, Role: domain.FlowRoleViewer, AddedBy: v2UserA}); err != nil {
+	if err := f.svc.AddProjectMember(f.ctx, domain.AddProjectMemberInput{ProjectID: f.project.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleViewer, AddedBy: v2UserA}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 	if cl, err := f.svc.ReleaseChangelog(f.ctx, v2UserA, v2Business, rel.ID); err != nil || cl.UpdatedAt != nil || cl.Language != "en" {

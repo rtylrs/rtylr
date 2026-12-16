@@ -105,9 +105,10 @@ func (s *Service) EnsureAssigneeMembership(ctx context.Context, projectID, busin
 		return nil
 	}
 	return s.repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: p.ID,
-		UserID:    assigneeID,
-		Role:      domain.FlowRoleMember,
+		ProjectID:  p.ID,
+		BusinessID: businessID,
+		UserID:     assigneeID,
+		Role:       domain.FlowRoleMember,
 	})
 }
 

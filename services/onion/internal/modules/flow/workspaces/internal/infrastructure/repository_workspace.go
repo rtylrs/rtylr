@@ -159,21 +159,32 @@ func (r *Repository) AddProjectMember(ctx context.Context, input domain.AddProje
 	if role == "" {
 		role = "member"
 	}
-	err := r.queries.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
-		Role:      sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(role), Valid: true},
+	res, err := r.queries.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
+		Role:       role,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("AddProjectMember failed", logger.Error(err))
+		return err
 	}
-	return err
+	if affected, affectedErr := res.RowsAffected(); affectedErr != nil || affected > 0 {
+		return affectedErr
+	}
+	// Zero rows is either a role that was already set or a project outside the
+	// business; only the second is an error.
+	if current, roleErr := r.GetProjectMemberRole(ctx, input.ProjectID, input.UserID); roleErr != nil || current != role {
+		return domain.ErrUnauthorized
+	}
+	return nil
 }
 
 func (r *Repository) RemoveProjectMember(ctx context.Context, input domain.RemoveProjectMemberInput) error {
 	err := r.queries.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("RemoveProjectMember failed", logger.Error(err))
@@ -183,9 +194,10 @@ func (r *Repository) RemoveProjectMember(ctx context.Context, input domain.Remov
 
 func (r *Repository) UpdateProjectMemberRole(ctx context.Context, input domain.UpdateProjectMemberRoleInput) error {
 	err := r.queries.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{
-		Role:      sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(input.Role), Valid: true},
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
+		Role:       sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(input.Role), Valid: true},
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateProjectMemberRole failed", logger.Error(err))

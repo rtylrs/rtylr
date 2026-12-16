@@ -429,10 +429,11 @@ func (s *Service) CreateProject(ctx context.Context, input domain.ProjectInput) 
 	// The owner keeps access through the ownership fallback either way, so a
 	// failed insert only costs the Members list its first row.
 	if err := s.repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: id,
-		UserID:    input.OwnerID,
-		Role:      domain.FlowRoleAdmin,
-		AddedBy:   input.CreatedBy,
+		ProjectID:  id,
+		BusinessID: input.BusinessID,
+		UserID:     input.OwnerID,
+		Role:       domain.FlowRoleAdmin,
+		AddedBy:    input.CreatedBy,
 	}); err != nil {
 		logger.Ctx(ctx).Warn("add project owner as member failed", logger.Error(err))
 	}

@@ -47,7 +47,7 @@ func TestSetProjectDeveloperMode(t *testing.T) {
 
 	p := createV2Project(ctx, t, svc, "dev-switch", "", v2UserA)
 	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: p.ID, UserID: v2UserB, Role: domain.FlowRoleMember,
+		ProjectID: p.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleMember,
 	}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
