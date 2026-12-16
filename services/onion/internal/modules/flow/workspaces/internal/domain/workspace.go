@@ -12,6 +12,8 @@ var (
 	ErrCommentNotFound   = errors.New("comment not found")
 	ErrLabelNotFound     = errors.New("label not found")
 	ErrUnauthorized      = errors.New("unauthorized")
+	ErrMemberNotFound    = errors.New("member not found")
+	ErrNotInBusiness     = errors.New("no such person in this business")
 )
 
 // ─────────────────────────────────────────────
