@@ -50,10 +50,8 @@ fn parse_i32_param(
     match values.get(name) {
         None => Ok(None),
         Some(raw) => raw.parse::<i32>().map(Some).map_err(|_| {
-            onekit_error_response(
-                StatusCode::BAD_REQUEST,
-                format!("invalid query parameter {name}: must be a 32-bit integer"),
-            )
+            let message = format!("invalid query parameter {name}: must be a 32-bit integer");
+            onekit_error_response(StatusCode::BAD_REQUEST, &message)
         }),
     }
 }
