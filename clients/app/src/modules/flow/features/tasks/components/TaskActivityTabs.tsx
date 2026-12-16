@@ -61,6 +61,15 @@ export function describeActivity(
     return t('flow.taskDetail.linkRemoved', { value: a.oldValue });
   }
 
+  if (action === 'relation_added' || action === 'relation_removed') {
+    const added = action === 'relation_added';
+    const [kind = '', task = ''] = (added ? a.newValue : a.oldValue).split(' ');
+    return t(added ? 'flow.taskDetail.relationAdded' : 'flow.taskDetail.relationRemoved', {
+      relation: t(`flow.taskDetail.relationKinds.${kind}`),
+      task,
+    });
+  }
+
   if (action === 'status_changed' || action === 'status_change') {
     return t('flow.taskDetail.statusChanged', { from: oldVal, to: newVal });
   }

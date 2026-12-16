@@ -137,6 +137,29 @@ describe('TaskActivityTabs', () => {
     expect(within(panel()).queryByText('composer')).not.toBeInTheDocument();
   });
 
+  it('names an added and a removed relation, with the other task key', () => {
+    renderTabs({
+      activity: [
+        activity(1, 'relation_added', 'blocked_by T-12', '2026-11-18T10:00:00Z'),
+        {
+          ...activity(2, 'relation_removed', '', '2026-11-18T11:00:00Z'),
+          oldValue: 'relates_to T-13',
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'flow.taskDetail.activityTabs.history' }));
+    expect(
+      within(panel()).getByText(
+        /flow\.taskDetail\.relationAdded\(flow\.taskDetail\.relationKinds\.blocked_by\|T-12\)/
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(panel()).getByText(
+        /flow\.taskDetail\.relationRemoved\(flow\.taskDetail\.relationKinds\.relates_to\|T-13\)/
+      )
+    ).toBeInTheDocument();
+  });
+
   it('lists the task time entries under Time', () => {
     renderTabs();
     const time = screen.getByRole('tab', { name: /flow\.taskDetail\.activityTabs\.time/ });
