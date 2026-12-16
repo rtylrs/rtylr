@@ -13,7 +13,7 @@ pub const PRODUCT_PLATFORM_UNKNOWN: &str = "unknown";
 pub const SESSION_TOKEN_ISSUER: &str = "onion-platform";
 pub const OAUTH_TOKEN_ISSUER: &str = "rtylr";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default)]
 pub struct AuthUser {
     pub user_id: i64,
     pub business_id: i64,

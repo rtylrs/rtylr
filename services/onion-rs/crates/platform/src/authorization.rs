@@ -11,8 +11,9 @@ pub const APP_INSIGHTS: &str = "insights";
 pub const APP_MENU: &str = "menu";
 pub const APP_RECRUIT: &str = "recruit";
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub enum AssignmentSource {
+    #[default]
     Explicit,
     Group,
     System,
