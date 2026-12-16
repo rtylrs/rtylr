@@ -148,6 +148,16 @@ export function useCanEditTask(projectId?: string): boolean {
 }
 
 /**
+ * Whether the current user may change a project's own planning, such as its
+ * milestones. Onion asks for a project role above viewer there and no task
+ * permission.
+ */
+export function useCanContributeToProject(projectId?: string): boolean {
+  const role = useCurrentProjectRole(projectId);
+  return role !== undefined && canEditTask(role);
+}
+
+/**
  * `useCanEditTask` for a screen that mixes projects: a predicate answering, per
  * project, whether the signed-in user may change a task's fields there.
  *
