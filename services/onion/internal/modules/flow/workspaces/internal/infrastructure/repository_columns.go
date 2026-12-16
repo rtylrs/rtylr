@@ -121,7 +121,7 @@ func (r *Repository) DeleteColumn(ctx context.Context, id, actorID int64) error 
 	if err != nil {
 		return err
 	}
-	_, err = r.DeleteStatus(ctx, id, businessID, 0)
+	_, err = r.DeleteStatus(ctx, id, businessID, 0, actorID)
 	return err
 }
 

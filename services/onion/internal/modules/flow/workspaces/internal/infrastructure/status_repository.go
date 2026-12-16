@@ -253,7 +253,7 @@ func (r *Repository) ReorderStatuses(ctx context.Context, businessID, projectID 
 // DeleteStatus removes a status. Its tasks move to moveToID, which is required
 // when it has any, and a project's last done status cannot be deleted. Returns
 // how many tasks moved.
-func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID int64) (int64, error) {
+func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID, actorID int64) (int64, error) {
 	existing, err := r.GetStatusByID(ctx, id, businessID)
 	if err != nil {
 		return 0, err
@@ -263,7 +263,7 @@ func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID 
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	moved, err := deleteStatusTx(ctx, tx, existing, moveToID, func(target int64) (domain.Status, error) {
+	moved, err := deleteStatusTx(ctx, tx, existing, moveToID, actorID, func(target int64) (domain.Status, error) {
 		return r.GetStatusByID(ctx, target, businessID)
 	})
 	if err != nil {

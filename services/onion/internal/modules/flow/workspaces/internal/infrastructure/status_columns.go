@@ -184,8 +184,16 @@ func (r *Repository) SeedDefaultColumns(ctx context.Context, projectID, _, creat
 }
 
 // moveTasksToStatus moves every task on one status to another status of the
-// same project, keeping the three status columns and completed_at in step.
-func moveTasksToStatus(ctx context.Context, q sqlRunner, fromID int64, to domain.Status) (int64, error) {
+// same project, keeping the three status columns and completed_at in step. A
+// task whose built-in status changes gets the History line a board move writes.
+func moveTasksToStatus(ctx context.Context, q sqlRunner, fromID int64, to domain.Status, actorID int64) (int64, error) {
+	if _, err := q.ExecContext(ctx, `INSERT INTO flow_task_activity (task_id, user_id, action, old_value, new_value)
+SELECT t.id, ?, 'status_changed', COALESCE(t.status, 'todo'), ?
+FROM flow_tasks t
+WHERE t.status_id = ? AND t.business_id = ? AND COALESCE(t.status, 'todo') <> ?`,
+		actorID, to.LegacyStatus, fromID, to.BusinessID, to.LegacyStatus); err != nil {
+		return 0, err
+	}
 	res, err := q.ExecContext(ctx, `UPDATE flow_tasks t
 SET t.status_id = ?, t.section_id = ?, t.status = ?,
     t.completed_at = CASE WHEN ? = 'done' AND t.completed_at IS NULL THEN NOW()
@@ -201,7 +209,7 @@ WHERE t.status_id = ? AND t.business_id = ?`,
 // deleteStatusTx deletes a status inside an open transaction. Tasks on it move
 // to moveToID, which is required when there are any, and the project's last
 // done status is refused.
-func deleteStatusTx(ctx context.Context, tx *sql.Tx, existing domain.Status, moveToID int64, loadStatus func(id int64) (domain.Status, error)) (int64, error) {
+func deleteStatusTx(ctx context.Context, tx *sql.Tx, existing domain.Status, moveToID, actorID int64, loadStatus func(id int64) (domain.Status, error)) (int64, error) {
 	var taskCount int64
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM flow_tasks WHERE status_id = ? AND business_id = ? FOR UPDATE",
 		existing.ID, existing.BusinessID).Scan(&taskCount); err != nil {
@@ -233,7 +241,7 @@ WHERE project_id = ? AND business_id = ? AND bucket = 'done' AND id <> ?`,
 			return 0, domain.ErrStatusInUse
 		}
 		var err error
-		if moved, err = moveTasksToStatus(ctx, tx, existing.ID, target); err != nil {
+		if moved, err = moveTasksToStatus(ctx, tx, existing.ID, target, actorID); err != nil {
 			return 0, err
 		}
 	}
