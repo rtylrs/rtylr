@@ -24,7 +24,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio-rustls", "mysql", "chrono", "json"] }
 subtle = "2"
-thiserror = "1"
 tokio = { version = "1", features = ["full"] }
 url = "2"
 validator = { version = "0.20", features = ["derive"] }

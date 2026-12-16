@@ -987,6 +987,7 @@ dependencies = [
  "onion-platform",
  "serde",
  "serde_json",
+ "subtle",
  "tokio",
  "voxie-contracts",
 ]
