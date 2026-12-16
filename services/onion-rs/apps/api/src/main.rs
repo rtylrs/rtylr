@@ -12,6 +12,8 @@ use axum::routing::get;
 use axum::Router;
 use onion_activity::application::{ActivityService, TenantResolver as ActivityTenantResolver};
 use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
+use onion_aiquota::application::QuotaService;
+use onion_aiquota::infrastructure::SqlxQuotaRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_platform::config::{self, AppConfig};
@@ -127,6 +129,9 @@ async fn run_server() -> Result<(), String> {
     );
     let activity_service = Arc::new(ActivityService::new(activity_repo, identity_adapter));
     let activity_router = onion_activity::api::router(activity_service);
+    let quota_repo = Arc::new(SqlxQuotaRepository::new(state.database.pool().clone()));
+    let quota_service = Arc::new(QuotaService::new(quota_repo.clone(), quota_repo));
+    let quota_router = onion_aiquota::api::router(quota_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -137,6 +142,7 @@ async fn run_server() -> Result<(), String> {
         .merge(cache_router)
         .merge(websitelead_router)
         .merge(activity_router)
+        .merge(quota_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

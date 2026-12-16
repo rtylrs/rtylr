@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 onion-activity = { path = "../../contexts/activity" }
+onion-aiquota = { path = "../../contexts/aiquota" }
 onion-cache = { path = "../../contexts/cache" }
 onion-identity = { path = "../../contexts/identity" }
 onion-platform = { path = "../../crates/platform" }

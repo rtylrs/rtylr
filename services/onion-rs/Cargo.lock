@@ -1005,6 +1005,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-aiquota"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-api"
 version = "0.1.0"
 dependencies = [
@@ -1012,6 +1027,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-activity",
+ "onion-aiquota",
  "onion-cache",
  "onion-identity",
  "onion-platform",
