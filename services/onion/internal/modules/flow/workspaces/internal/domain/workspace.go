@@ -69,6 +69,7 @@ type UpdateWorkspaceInput struct {
 
 type AddWorkspaceMemberInput struct {
 	WorkspaceID int64
+	BusinessID  int64
 	UserID      int64
 	Role        string // manager | member | viewer
 	InvitedBy   int64

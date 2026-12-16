@@ -175,6 +175,7 @@ func (a *WorkspaceAPI) AddWorkspaceMember(ctx context.Context, req *flowworkspac
 
 	input := domain.AddWorkspaceMemberInput{
 		WorkspaceID: req.GetWorkspaceId(),
+		BusinessID:  businessID,
 		UserID:      req.GetUserId(),
 		Role:        canonicalRole,
 	}

@@ -94,10 +94,8 @@ func (s *Service) EnsureAssigneeMembership(ctx context.Context, projectID, busin
 	// to the caller's business, so the worst case without this check is a member
 	// row for a user id outside the business, which does not make another
 	// tenant's data reachable.
-	if s.hubProfiles != nil {
-		if _, profileErr := s.hubProfiles.GetProfile(ctx, assigneeID, businessID); profileErr != nil {
-			return fmt.Errorf("assignee is not a member of this business")
-		}
+	if colleagueErr := s.requireColleague(ctx, assigneeID, businessID); colleagueErr != nil {
+		return fmt.Errorf("assignee is not a member of this business")
 	}
 	if p.CreatedBy == assigneeID || p.OwnerID == assigneeID {
 		return nil

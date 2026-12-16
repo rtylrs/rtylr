@@ -284,6 +284,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, id, businessID int64) err
 }
 
 func (s *Service) AddWorkspaceMember(ctx context.Context, input domain.AddWorkspaceMemberInput) error {
+	if err := s.requireColleague(ctx, input.UserID, input.BusinessID); err != nil {
+		return err
+	}
 	return s.repo.AddWorkspaceMember(ctx, input)
 }
 

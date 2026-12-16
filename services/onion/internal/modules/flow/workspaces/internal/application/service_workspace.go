@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
+	"github.com/voxire/onion/internal/platform/hubprofile"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
@@ -62,6 +63,20 @@ func (s *Service) belongsToBusiness(ctx context.Context, userID, businessID int6
 	}
 	_, err := s.hubProfiles.GetProfile(ctx, userID, businessID)
 	return err == nil
+}
+
+// requireColleague refuses a person who does not belong to the business, with
+// domain.ErrNotInBusiness. Skipped when no resolver is wired, which only
+// happens in tests and some dev setups.
+func (s *Service) requireColleague(ctx context.Context, userID, businessID int64) error {
+	if s.hubProfiles == nil {
+		return nil
+	}
+	_, err := s.hubProfiles.GetProfile(ctx, userID, businessID)
+	if errors.Is(err, hubprofile.ErrUserNotFound) {
+		return domain.ErrNotInBusiness
+	}
+	return err
 }
 
 // CanSubscribeWorkspace authorizes a `workspace:<id>` realtime topic.
