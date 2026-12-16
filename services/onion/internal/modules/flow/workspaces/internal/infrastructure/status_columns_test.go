@@ -102,7 +102,7 @@ func TestStatusColumns_BoardMovesChangeTheStatus(t *testing.T) {
 	if err := repo.MoveTaskToColumn(ctx, taskID, designID, owner); err != nil {
 		t.Fatalf("move to Design: %v", err)
 	}
-	if err := repo.DeleteColumn(ctx, designID, owner); err == nil {
+	if err := repo.DeleteColumn(ctx, designID, projID); err == nil {
 		t.Fatal("deleting a column that still has tasks should fail")
 	}
 }

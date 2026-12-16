@@ -369,7 +369,7 @@ type repository interface {
 	CreateWorkType(ctx context.Context, input domain.WorkTypeInput) (domain.WorkType, error)
 	CreateWorkspace(ctx context.Context, input domain.WorkspaceInput, isDefault bool) (int64, error)
 	DeleteAttachment(ctx context.Context, attachmentID, businessID int64) error
-	DeleteColumn(ctx context.Context, id, actorID int64) error
+	DeleteColumn(ctx context.Context, id, projectID int64) error
 	DeleteComment(ctx context.Context, commentID, userID int64) error
 	DeleteLabel(ctx context.Context, id, actorID, businessID int64) error
 	DeleteStatus(ctx context.Context, id, businessID, moveToID int64) (int64, error)

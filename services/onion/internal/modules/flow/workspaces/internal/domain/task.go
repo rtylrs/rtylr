@@ -122,6 +122,7 @@ type ProjectColumnInput struct {
 
 type UpdateProjectColumnInput struct {
 	ID         int64
+	ProjectID  int64
 	OwnerID    int64
 	BusinessID int64
 	ActorID    int64

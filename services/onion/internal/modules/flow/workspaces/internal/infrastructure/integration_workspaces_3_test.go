@@ -40,7 +40,7 @@ func TestWorkspaces_CreateColumn_ReturnsPositiveID(t *testing.T) {
 	if colID <= 0 {
 		t.Errorf("expected positive column ID, got %d", colID)
 	}
-	t.Cleanup(func() { _ = repo.DeleteColumn(ctx, colID, testutil.OwnerID) })
+	t.Cleanup(func() { _ = repo.DeleteColumn(ctx, colID, projID) })
 }
 
 func TestWorkspaces_LogActivity_NoError(t *testing.T) {

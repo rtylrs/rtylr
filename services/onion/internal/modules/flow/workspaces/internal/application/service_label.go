@@ -304,18 +304,23 @@ func (s *Service) CreateColumn(ctx context.Context, input domain.ProjectColumnIn
 	}, nil
 }
 
+// UpdateColumn takes the member role on the column's project, as creating one
+// does.
 func (s *Service) UpdateColumn(ctx context.Context, input domain.UpdateProjectColumnInput) error {
-	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, input.ID), input.ActorID, input.BusinessID); !ok {
-		return domain.ErrUnauthorized
+	input.ProjectID = s.repo.GetColumnProject(ctx, input.ID)
+	if err := s.RequireProjectRole(ctx, input.ProjectID, input.ActorID, input.BusinessID, domain.FlowRoleMember); err != nil {
+		return err
 	}
 	return s.repo.UpdateColumn(ctx, input)
 }
 
+// DeleteColumn takes the same role as UpdateColumn.
 func (s *Service) DeleteColumn(ctx context.Context, id, actorID, businessID int64) error {
-	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, id), actorID, businessID); !ok {
-		return domain.ErrUnauthorized
+	projectID := s.repo.GetColumnProject(ctx, id)
+	if err := s.RequireProjectRole(ctx, projectID, actorID, businessID, domain.FlowRoleMember); err != nil {
+		return err
 	}
-	return s.repo.DeleteColumn(ctx, id, actorID)
+	return s.repo.DeleteColumn(ctx, id, projectID)
 }
 
 // MoveTaskToColumn is the board's drag-and-drop write path, reached from the
