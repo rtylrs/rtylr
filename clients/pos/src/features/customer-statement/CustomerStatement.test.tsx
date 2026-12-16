@@ -132,7 +132,9 @@ describe('CustomerStatementScreen', () => {
   });
 
   it('says a failed read failed and tries again', async () => {
-    fetchCustomerStatement.mockRejectedValueOnce(new Error('offline'));
+    fetchCustomerStatement.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status 500'), { statusCode: 500 })
+    );
     open();
     expect(await screen.findByText('Could not load the statement')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Send on WhatsApp' })).toBeNull();
