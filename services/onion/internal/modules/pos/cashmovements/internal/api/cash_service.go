@@ -235,30 +235,29 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	}
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
-	// the stored entry's empty slot. A photo already there is kept.
+	// the stored entry's empty slot. A photo already there is kept. One an
+	// earlier retry stored is attached again, because that retry may have
+	// failed to give it to the expense or to write its line.
 	if duplicate && attachmentURL != "" {
-		photoOwed := false
-		if entry.AttachmentURL == nil {
-			attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
-			if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
-				return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
-			}
-			if attachErr == nil {
-				entry = attached
-				photoOwed = true
-			}
-		} else if *entry.AttachmentURL == attachmentURL {
-			// An earlier retry may have filled the slot and then failed to
-			// write the photo's line.
-			owed, err := a.photoLineOwed(ctx, entry)
-			if err != nil {
-				return nil, err
-			}
-			photoOwed = owed
+		stored := entry.AttachmentURL != nil
+		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
+		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
+			return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
 		}
-		if photoOwed {
-			if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
-				return nil, err
+		if attachErr == nil {
+			entry = attached
+			photoOwed := true
+			if stored {
+				owed, err := a.photoLineOwed(ctx, entry)
+				if err != nil {
+					return nil, err
+				}
+				photoOwed = owed
+			}
+			if photoOwed {
+				if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

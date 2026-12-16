@@ -18,6 +18,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/testutil"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
 )
@@ -333,6 +334,51 @@ func TestAReceiptPhotoSentLaterReachesTheExpense(t *testing.T) {
 	rows := f.rows(t, f.a.businessID)
 	if len(rows) != 1 || !strings.HasSuffix(rows[0], "|"+link) {
 		t.Fatalf("expense %v, want the photo %s", rows, link)
+	}
+}
+
+// The till can also send the photo by repeating the entry. A repeat that
+// stored it and then could not reach Finance is finished by the next one, in
+// the expense and in the History. Another photo never replaces it.
+func TestAReceiptPhotoOnARepeatedExpenseReachesTheExpense(t *testing.T) {
+	f := newTillExpenses(t)
+	f.api.ReceiptLinks = fakeReceiptLinks{f.a.businessID: {receiptLink(4): true, receiptLink(5): true}}
+	history := &memoryHistory{}
+	f.api.History = history
+	ctx := registerCtx(f.a, "pos:register:use")
+	req := expenseRequest(f.a, "USD", 9, 0)
+	send := func() error {
+		_, err := f.api.CreateRegisterEntry(ctx, req)
+		return err
+	}
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	link, other := receiptLink(4), receiptLink(5)
+	req.AttachmentUrl = &link
+	f.service.SetRegisterExpenses(brokenExpenses{f.expenses})
+	if err := send(); cashStatus(err) != http.StatusInternalServerError {
+		t.Fatalf("with Finance down: error = %v, want 500 for the till to retry", err)
+	}
+	f.service.SetRegisterExpenses(f.expenses)
+	for _, photo := range []*string{&link, &link, &other} {
+		req.AttachmentUrl = photo
+		if err := send(); err != nil {
+			t.Fatalf("repeat with %s: %v", *photo, err)
+		}
+	}
+	rows := f.rows(t, f.a.businessID)
+	if len(rows) != 1 || !strings.HasSuffix(rows[0], "|"+link) {
+		t.Fatalf("expense %v, want the photo %s", rows, link)
+	}
+	photoLines := 0
+	for _, line := range history.lines {
+		if line.Action == poshistory.ActionRegisterReceiptAdded {
+			photoLines++
+		}
+	}
+	if photoLines != 1 {
+		t.Fatalf("%d History lines for the photo, want 1", photoLines)
 	}
 }
 
