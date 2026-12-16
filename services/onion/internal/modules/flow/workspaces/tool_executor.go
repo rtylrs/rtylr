@@ -179,6 +179,8 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 			return nil, errors.New("failed to resolve My Tasks project")
 		}
 		projectID = resolvedProjectID
+	} else if roleErr := m.service.RequireProjectRole(ctx, projectID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, errors.New("permission denied")
 	}
 
 	parentTaskID, err := optionalInt64(input["parent_task_id"])
