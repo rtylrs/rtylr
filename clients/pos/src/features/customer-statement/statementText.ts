@@ -1,3 +1,4 @@
+import { isRTL } from '@voxire/i18n';
 import { formatCurrency, formatShortDate } from '../../shared/utils/format';
 import type { CurrencyStatement, CustomerStatement, StatementLine } from './statementApi';
 
@@ -80,6 +81,14 @@ export interface StatementMessage {
   language: string;
 }
 
+/**
+ * Marks each line as right to left. A chat takes a line's direction from its
+ * first letter, and a line may open on a Latin name or a date.
+ */
+function rightToLeft(text: string): string {
+  return text.replace(/^(?=.)/gm, '\u200F');
+}
+
 /** The statement as a message to the customer, one section per currency. */
 export function statementMessage(message: StatementMessage, t: Translate): string {
   const { statement, businessName, from, to, language } = message;
@@ -91,10 +100,11 @@ export function statementMessage(message: StatementMessage, t: Translate): strin
       to: statementDay(to, language),
     }),
   ].filter((line) => line !== '');
-  return [
+  const text = [
     heading.join('\n'),
     ...statement.statements.map((one) => currencySection(one, language, t)),
   ].join('\n\n');
+  return isRTL(language) ? rightToLeft(text) : text;
 }
 
 /**

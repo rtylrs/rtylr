@@ -85,6 +85,14 @@ describe('statement message', () => {
     await switchLanguage('fr');
     expect(message([usd()])).toContain('Solde : Vous avez $15.12 d’avoir');
   });
+
+  it('reads right to left in Arabic, even after a business name in Latin letters', async () => {
+    expect(message([usd()])).not.toContain('\u200F');
+    await switchLanguage('ar');
+    const lines = message([usd()]).split('\n');
+    expect(lines.filter((one) => one !== '' && !one.startsWith('\u200F'))).toEqual([]);
+    expect(lines.filter((one) => one === '')).toHaveLength(1);
+  });
 });
 
 describe('balanceText and lineTitle', () => {
