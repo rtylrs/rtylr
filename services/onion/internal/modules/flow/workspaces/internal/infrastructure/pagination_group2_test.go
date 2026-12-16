@@ -188,7 +188,7 @@ func TestWorkspaces_GetProjectsByWorkspace_AggregatesCountsForPageOnly(t *testin
 	if err := repo.UpdateTaskStatus(ctx, domain.UpdateTaskStatusInput{ID: firstTaskID, OwnerID: paginationBusinessID, BusinessID: paginationBusinessID, Status: "done"}); err != nil {
 		t.Fatalf("UpdateTaskStatus: %v", err)
 	}
-	if err := repo.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: populatedID, UserID: paginationBusinessID + 1, Role: "member", AddedBy: paginationBusinessID}); err != nil {
+	if err := repo.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: populatedID, BusinessID: paginationBusinessID, UserID: paginationBusinessID + 1, Role: "member", AddedBy: paginationBusinessID}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 

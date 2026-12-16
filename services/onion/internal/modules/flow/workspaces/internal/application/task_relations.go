@@ -11,25 +11,13 @@ import (
 )
 
 // relationTask reads one end of a relation and refuses a task from another
-// business. Role checks are not enough for that on their own: a business
-// administrator passes RequireTaskRole before the task is ever read.
+// business. The other end comes from the request and has had no role check.
 func (s *Service) relationTask(ctx context.Context, taskID, businessID int64) (domain.Task, error) {
 	task, err := s.repo.GetTaskByID(ctx, taskID)
 	if err != nil || businessID == 0 || task.BusinessID != businessID {
 		return domain.Task{}, domain.ErrUnauthorized
 	}
 	return task, nil
-}
-
-// canSeeRelatedTask is CanReadTask's rule (project membership, or the right to
-// open the task's project) applied to a task already read, so a listing can
-// check each project once instead of reading every related task again.
-func (s *Service) canSeeRelatedTask(ctx context.Context, task domain.Task, callerID, businessID int64) bool {
-	if task.ProjectID == 0 {
-		return s.IsTaskMember(ctx, callerID, task.ID)
-	}
-	return s.repo.IsProjectMember(ctx, callerID, task.ProjectID) ||
-		s.opensProject(ctx, task.ProjectID, callerID, businessID)
 }
 
 // AddTaskRelation links taskID to otherTaskID. The caller's member role on
@@ -128,8 +116,7 @@ func (s *Service) ListTaskRelations(ctx context.Context, taskID, callerID, busin
 		projectID := relation.Task.ProjectID
 		allowed, checked := visibleProjects[projectID]
 		if !checked || projectID == 0 {
-			allowed = s.canSeeRelatedTask(ctx,
-				domain.Task{ID: relation.Task.ID, ProjectID: projectID}, callerID, businessID)
+			allowed = s.CanReadTask(ctx, callerID, businessID, relation.Task.ID)
 			visibleProjects[projectID] = allowed
 		}
 		if allowed {

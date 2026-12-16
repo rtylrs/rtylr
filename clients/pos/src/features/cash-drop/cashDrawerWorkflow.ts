@@ -9,7 +9,7 @@ import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflo
 import { TranslatableError } from '../../shared/utils/translatableError';
 import { typedDecimals } from '../../shared/utils/decimals';
 
-export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "float";
+export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "expense" | "float";
 
 interface CashDrawerActions {
   openDrawer: (amount: number) => void;
@@ -44,6 +44,8 @@ interface RecordCashDrawerActionParams {
   requireReason?: boolean;
   /** The paper receipt's reference, issuer and what it was for. */
   receipt?: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description">;
+  /** The Finance category of an expense. */
+  categoryId?: string | null;
   /** Set by a caller that keeps something under the entry's id (a receipt photo) before it is sent. */
   clientEntryId?: string;
 }
@@ -137,6 +139,8 @@ function prepareCashDrawerAction({
     message = "Cash drop recorded";
   } else if (action === "paid_out") {
     message = "Paid out";
+  } else if (action === "expense") {
+    message = "Expense recorded";
   } else {
     message = "Paid in";
   }
@@ -157,7 +161,7 @@ function applyCashDrawerAction(
     drawer.openDrawer(amount);
   } else if (action === "drop") {
     drawer.cashDrop(amount, reason, ...foreign);
-  } else if (action === "paid_out") {
+  } else if (action === "paid_out" || action === "expense") {
     drawer.paidOut(amount, reason, ...foreign);
   } else {
     drawer.paidIn(amount, reason, ...foreign);
@@ -209,6 +213,7 @@ export async function processCashDrawerAction({
   source,
   requireReason,
   receipt,
+  categoryId,
   clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") {
@@ -251,6 +256,7 @@ export async function processCashDrawerAction({
     operator_token: context.operatorToken ?? null,
     ...(source ? { source } : {}),
     ...trimmedReceipt(receipt),
+    ...(categoryId ? { category_id: categoryId } : {}),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,

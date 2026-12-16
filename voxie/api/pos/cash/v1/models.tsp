@@ -73,6 +73,10 @@ model CashMovement {
 
   payment_method: string;
 
+  /** category_id is the Finance expense category of an expense; absent when it has none and on every other type. */
+  @encode(string)
+  category_id?: int64;
+
   /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
   from_place?: string;
 
@@ -114,7 +118,7 @@ model CreateRegisterEntryRequest {
   @maxLength(64)
   client_entry_id?: string;
 
-  /** type is drop, cash_in, cash_out, customer_payment (a customer paying what they owe: it pays their open invoices in this currency oldest due first, and anything left over becomes their store credit) or customer_deposit (money a customer leaves to spend later, kept as store credit). */
+  /** type is drop, cash_in, cash_out, expense (it leaves the drawer like cash_out and also becomes a Finance expense; refused while the business does not have the Register), customer_payment (a customer paying what they owe: it pays their open invoices in this currency oldest due first, and anything left over becomes their store credit) or customer_deposit (money a customer leaves to spend later, kept as store credit). */
   @Onkt.required
   type?: string;
 
@@ -152,6 +156,10 @@ model CreateRegisterEntryRequest {
   /** payment_method defaults to cash. customer_payment and customer_deposit also take card, whish or omt, which leave the drawer alone; every other type is cash only. A customer_payment must carry at most two decimals, since invoices are kept in cents. */
   @maxLength(16)
   payment_method?: string;
+
+  /** category_id files an expense under one of the business's Finance expense categories. Omitted, the expense has none. Only an expense takes it. */
+  @encode(string)
+  category_id?: int64;
 
   /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
   @maxLength(16)

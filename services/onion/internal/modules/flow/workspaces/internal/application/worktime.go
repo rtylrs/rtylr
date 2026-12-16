@@ -340,7 +340,7 @@ func (s *Service) ListWorkDaysForWorkspace(ctx context.Context, callerID, worksp
 	// The owner holds no flow_workspace_members row (RequireWorkspaceRole
 	// resolves them the same way), so their day would otherwise be silently
 	// missing from their own team's roster.
-	if ownerUserID, err := s.repo.GetWorkspaceOwner(ctx, workspaceID); err == nil {
+	if ownerUserID, _, err := s.repo.GetWorkspaceOwner(ctx, workspaceID); err == nil {
 		userIDs = append(userIDs, ownerUserID)
 	}
 

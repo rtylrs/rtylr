@@ -92,6 +92,9 @@ func (s *Service) CreateMilestone(ctx context.Context, input domain.MilestoneInp
 }
 
 func (s *Service) UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error {
+	if err := s.requireMilestoneInBusiness(ctx, input); err != nil {
+		return err
+	}
 	return s.repo.UpdateMilestone(ctx, input)
 }
 
@@ -302,10 +305,16 @@ func (s *Service) CreateColumn(ctx context.Context, input domain.ProjectColumnIn
 }
 
 func (s *Service) UpdateColumn(ctx context.Context, input domain.UpdateProjectColumnInput) error {
+	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, input.ID), input.ActorID, input.BusinessID); !ok {
+		return domain.ErrUnauthorized
+	}
 	return s.repo.UpdateColumn(ctx, input)
 }
 
-func (s *Service) DeleteColumn(ctx context.Context, id, actorID int64) error {
+func (s *Service) DeleteColumn(ctx context.Context, id, actorID, businessID int64) error {
+	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, id), actorID, businessID); !ok {
+		return domain.ErrUnauthorized
+	}
 	return s.repo.DeleteColumn(ctx, id, actorID)
 }
 
@@ -423,7 +432,7 @@ func (s *Service) EnsureMyTasksProject(
 			return 0, 0, wsErr
 		}
 		workspaceID = wsID
-	} else if !s.repo.IsWorkspaceMember(ctx, userID, workspaceID) {
+	} else if !s.IsWorkspaceMember(ctx, userID, businessID, workspaceID) {
 		return 0, 0, fmt.Errorf("workspace access denied")
 	}
 

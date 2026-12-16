@@ -48,7 +48,23 @@ func (s *Service) ListMilestonesV2(ctx context.Context, businessID int64, projec
 // UpdateMilestoneV2 writes the target_date column the v2 list reads; the v1
 // update writes due_date, the column v1 reads.
 func (s *Service) UpdateMilestoneV2(ctx context.Context, input domain.UpdateMilestoneInput) error {
+	if err := s.requireMilestoneInBusiness(ctx, input); err != nil {
+		return err
+	}
 	return s.repo.UpdateMilestoneV2(ctx, input)
+}
+
+// requireMilestoneInBusiness confirms the milestone and its project belong to
+// the active business. The update statement checks the actor's own role.
+func (s *Service) requireMilestoneInBusiness(ctx context.Context, input domain.UpdateMilestoneInput) error {
+	projectID, err := s.repo.MilestoneProjectID(ctx, input.ID, input.BusinessID)
+	if err != nil {
+		return err
+	}
+	if _, ok := s.projectInBusiness(ctx, projectID, input.ActorID, input.BusinessID); !ok {
+		return domain.ErrUnauthorized
+	}
+	return nil
 }
 
 func (s *Service) DeleteMilestoneV2(ctx context.Context, id, actorID int64) error {

@@ -102,21 +102,24 @@ type UpdateProjectInput struct {
 }
 
 type AddProjectMemberInput struct {
-	ProjectID int64
-	UserID    int64
-	Role      string
-	AddedBy   int64
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
+	Role       string
+	AddedBy    int64
 }
 
 type RemoveProjectMemberInput struct {
-	ProjectID int64
-	UserID    int64
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
 }
 
 type UpdateProjectMemberRoleInput struct {
-	ProjectID int64
-	UserID    int64
-	Role      string
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
+	Role       string
 }
 
 type TransferProjectOwnershipInput struct {

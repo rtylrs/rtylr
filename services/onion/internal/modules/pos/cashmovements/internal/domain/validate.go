@@ -34,7 +34,7 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 		return fmt.Errorf("invalid customer id")
 	}
 	switch input.Type {
-	case TypeDrop, TypeCashIn, TypeCashOut, TypeCustomerPayment, TypeCustomerDeposit:
+	case TypeDrop, TypeCashIn, TypeCashOut, TypeExpense, TypeCustomerPayment, TypeCustomerDeposit:
 		if input.SwapKey != nil {
 			return fmt.Errorf("only a currency swap carries a swap key")
 		}
@@ -50,6 +50,9 @@ func ValidateCreateCashMovementInput(input CreateCashMovementInput, now time.Tim
 		}
 	default:
 		return fmt.Errorf("invalid cash movement type %q", input.Type)
+	}
+	if input.CategoryID != nil && input.Type != TypeExpense {
+		return fmt.Errorf("only an expense carries a category")
 	}
 	if _, _, err := ResolvePlaces(input.Type, input.Source, input.PaymentMethod, input.SessionID, input.BranchID); err != nil {
 		return err

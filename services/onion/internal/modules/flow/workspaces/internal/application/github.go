@@ -214,7 +214,7 @@ func (s *Service) ListGitHubRepositories(ctx context.Context, projectID, callerI
 
 // ListProjectRepositories returns a project's picked repositories.
 func (s *Service) ListProjectRepositories(ctx context.Context, projectID, callerID, businessID int64) ([]domain.ProjectRepository, error) {
-	if err := s.requireProjectInBusiness(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
+	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
 		return nil, err
 	}
 	return s.repo.ListProjectRepositories(ctx, businessID, projectID)
@@ -264,26 +264,13 @@ func (s *Service) SetProjectRepositories(ctx context.Context, projectID, callerI
 }
 
 func (s *Service) projectGitHubInstallation(ctx context.Context, projectID, callerID, businessID int64, minRole string) (domain.GitHubInstallation, error) {
-	if err := s.requireProjectInBusiness(ctx, projectID, callerID, businessID, minRole); err != nil {
+	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, minRole); err != nil {
 		return domain.GitHubInstallation{}, err
 	}
 	if !s.githubConfigured() {
 		return domain.GitHubInstallation{}, domain.ErrGitHubNotConfigured
 	}
 	return s.repo.GetGitHubInstallation(ctx, businessID)
-}
-
-// requireProjectInBusiness checks the role and that the project belongs to
-// the business. A business admin passes RequireProjectRole for any id, so the
-// ownership check is what keeps a foreign project id out of this tenant's rows.
-func (s *Service) requireProjectInBusiness(ctx context.Context, projectID, callerID, businessID int64, minRole string) error {
-	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, minRole); err != nil {
-		return domain.ErrUnauthorized
-	}
-	if _, err := s.repo.GetProjectV2ByID(ctx, projectID, businessID); err != nil {
-		return domain.ErrUnauthorized
-	}
-	return nil
 }
 
 // Install state: business.user.issuedUnix.nonce.signature, HMAC-SHA256 over the

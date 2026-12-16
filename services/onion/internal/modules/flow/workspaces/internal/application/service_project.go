@@ -46,7 +46,7 @@ func (s *Service) MoveProject(ctx context.Context, input domain.MoveProjectInput
 	return s.repo.MoveProject(ctx, input)
 }
 
-func (s *Service) InviteProjectMemberByEmail(ctx context.Context, projectID int64, email, role string, addedBy int64) (bool, error) {
+func (s *Service) InviteProjectMemberByEmail(ctx context.Context, projectID, businessID int64, email, role string, addedBy int64) (bool, error) {
 	userID, found, err := s.repo.LookupUserByEmail(ctx, email)
 	if err != nil {
 		return false, err
@@ -55,10 +55,11 @@ func (s *Service) InviteProjectMemberByEmail(ctx context.Context, projectID int6
 		return false, nil
 	}
 	return true, s.repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: projectID,
-		UserID:    userID,
-		Role:      role,
-		AddedBy:   addedBy,
+		ProjectID:  projectID,
+		BusinessID: businessID,
+		UserID:     userID,
+		Role:       role,
+		AddedBy:    addedBy,
 	})
 }
 

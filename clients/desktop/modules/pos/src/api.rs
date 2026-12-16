@@ -458,6 +458,8 @@ pub fn register_entry_request(
         // The native POS has no receipt photo picker yet.
         attachment_url: None,
         branch_id: Int64(p.branch_id),
+        // The native Register records no expenses yet, so no Finance category.
+        category_id: None,
         client_entry_id: client_entry_id.to_string(),
         currency: p.currency.clone().filter(|c| !c.trim().is_empty()),
         // The native Register records no customer payments or deposits yet.

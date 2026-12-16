@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
@@ -27,6 +28,7 @@ interface RegisterEntryFormProps {
 }
 
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
+  expense: 'register.recorded.expense',
   paid_out: 'register.recorded.paidOut',
   cash_in: 'register.recorded.cashIn',
   drop: 'register.recorded.drop',
@@ -52,6 +54,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
   const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const categories = useExpenseCategoryStore((s) => s.categories);
+  const [categoryId, setCategoryId] = useState('');
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
@@ -73,11 +77,20 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
   }, [offersCurrencies, currencies, pickedCurrency, drawerCurrency, baseCode]);
 
   const amountId = `register-amount-${type.id}`;
+  const categoryFieldId = `register-category-${type.id}`;
   const reasonId = `register-reason-${type.id}`;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting) return;
+    // Whoever reviews an expense must be able to tell what it was.
+    if (type.category && !categoryId && !receipt.description.trim()) {
+      toast.error(
+        t(categories.length > 0 ? 'register.errors.categoryOrDescription' : 'register.errors.descriptionRequired'),
+      );
+      return;
+    }
+    const categoryName = categories.find((category) => category.id === categoryId)?.name;
     setSubmitting(true);
     // The photo is kept under the entry's own id before the entry is sent, so
     // it can be attached once the server has the entry, now or after a sync.
@@ -101,9 +114,12 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
           ? {
               reference_number: receipt.referenceNumber,
               receipt_name: receipt.receiptName,
-              description: receipt.description,
+              // The History shows no category, so an expense with nothing more
+              // to say is described by its category's name.
+              description: receipt.description.trim() || (categoryName ?? ''),
             }
           : undefined,
+        categoryId: type.category ? categoryId || null : null,
         action: type.action,
         amountInput: amount,
         reason,
@@ -136,6 +152,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
       }
       setAmount('');
       setReason('');
+      setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
@@ -194,7 +211,27 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
           className={inputClass}
         />
       </div>
-      {type.id !== 'float' && (
+      {type.category && categories.length > 0 && (
+        <div className="space-y-1.5">
+          <label htmlFor={categoryFieldId} className="block text-xs text-pos-muted uppercase">
+            {t('register.category')}
+          </label>
+          <select
+            id={categoryFieldId}
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">{t('register.chooseCategory')}</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {type.id !== 'float' && !type.category && (
         <div className="space-y-1.5">
           <label htmlFor={reasonId} className="block text-xs text-pos-muted uppercase">
             {type.needsReason ? t('register.reason') : t('register.note')}

@@ -69,7 +69,7 @@ func (m *Module) executeListTasksTool(ctx context.Context, input map[string]any)
 		return nil, err
 	}
 
-	if parsed.ProjectID != 0 && !m.service.IsProjectMember(ctx, authUser.UserID, parsed.ProjectID) {
+	if parsed.ProjectID != 0 && !m.service.IsProjectMember(ctx, authUser.UserID, businessID, parsed.ProjectID) {
 		return nil, errors.New("permission denied")
 	}
 
@@ -118,13 +118,17 @@ func (m *Module) executeGetTaskTool(ctx context.Context, input map[string]any) (
 	if !ok || authUser == nil || authUser.UserID <= 0 {
 		return nil, errors.New("authentication is required")
 	}
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if bizErr != nil {
+		return nil, errors.New("business scope could not be resolved")
+	}
 
 	taskID, err := parseGetTaskToolInput(input)
 	if err != nil {
 		return nil, err
 	}
 
-	if !m.service.IsTaskMember(ctx, authUser.UserID, taskID) {
+	if !m.service.IsTaskMember(ctx, authUser.UserID, businessID, taskID) {
 		return nil, errors.New("permission denied")
 	}
 
@@ -175,6 +179,8 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 			return nil, errors.New("failed to resolve My Tasks project")
 		}
 		projectID = resolvedProjectID
+	} else if roleErr := m.service.RequireProjectRole(ctx, projectID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, errors.New("permission denied")
 	}
 
 	parentTaskID, err := optionalInt64(input["parent_task_id"])
@@ -184,6 +190,11 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	assigneeID, err := optionalAssigneeID(input["assignee_id"], authUser.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid assignee_id: %w", err)
+	}
+	if assigneeID != nil && *assigneeID != authUser.UserID {
+		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
+			return nil, permErr
+		}
 	}
 	dueDate, err := optionalToolDate(input["due_date"])
 	if err != nil {
@@ -200,6 +211,9 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	labels, err := optionalInt64Slice(input["labels"])
 	if err != nil {
 		return nil, fmt.Errorf("invalid labels: %w", err)
+	}
+	if labelErr := m.service.RequireLabelsInBusiness(ctx, businessID, labels); labelErr != nil {
+		return nil, errors.New("one or more labels were not found")
 	}
 
 	task, err := m.service.CreateTask(ctx, domain.TaskInput{

@@ -22,7 +22,7 @@ function nonEmptyStringOrNull(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'swap';
+export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap';
 
 /**
  * A currency swap inside the drawer: out_amount of out_currency leaves it and
@@ -74,6 +74,8 @@ export interface CashMovementPayload {
   receipt_name?: string | null;
   /** What was bought or paid for. */
   description?: string | null;
+  /** The Finance expense category, on an expense only. */
+  category_id?: string | null;
 }
 
 export interface QueuedCashMovement {

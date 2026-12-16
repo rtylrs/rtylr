@@ -124,7 +124,8 @@ WHERE business_id = ? AND invoice_id = ? AND reference = ?;
 -- cross-schema read from expenses — resolve an expense referenced by invoice reporting.
 -- name: GetExpenseByID :one
 SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor,
-       payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at
+       payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at,
+       reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
 FROM finance_expenses
 WHERE id = ? AND business_id = ?;
 

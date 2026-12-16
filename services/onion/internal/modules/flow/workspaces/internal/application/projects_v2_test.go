@@ -148,7 +148,7 @@ func TestListProjectsV2CurationAndBucketExclusion(t *testing.T) {
 	}
 
 	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: mine.ID, UserID: v2UserB, Role: domain.FlowRoleMember,
+		ProjectID: mine.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleMember,
 	}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestArchiveRestorePurgeLifecycle(t *testing.T) {
 
 	p := createV2Project(ctx, t, svc, "bin-lifecycle", "", v2UserA)
 	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: p.ID, UserID: v2UserB, Role: domain.FlowRoleViewer,
+		ProjectID: p.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleViewer,
 	}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}

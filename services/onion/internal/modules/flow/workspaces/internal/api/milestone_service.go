@@ -62,7 +62,7 @@ func (a *MilestoneAPI) ListMilestones(ctx context.Context, req *flowmilestonev1.
 			return nil, onekiterrors.PermissionDenied()
 		}
 		wsID = resolved
-	} else if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, wsID) {
+	} else if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, businessID, wsID) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -102,12 +102,18 @@ func (a *MilestoneAPI) CreateMilestone(ctx context.Context, req *flowmilestonev1
 
 	wsID := businessID
 	if req.GetWorkspaceId() != 0 {
-		if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, req.GetWorkspaceId()) {
+		if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, businessID, req.GetWorkspaceId()) {
 			return nil, onekiterrors.PermissionDenied()
 		}
 		wsID = req.GetWorkspaceId()
-	} else if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, wsID) {
+	} else if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, businessID, wsID) {
 		return nil, onekiterrors.PermissionDenied()
+	}
+
+	if req.GetProjectId() != 0 {
+		if err := a.Service.RequireProjectRole(ctx, req.GetProjectId(), authUser.UserID, businessID, domain.FlowRoleMember); err != nil {
+			return nil, onekiterrors.PermissionDenied()
+		}
 	}
 
 	var dueDate time.Time

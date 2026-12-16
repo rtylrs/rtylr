@@ -51,7 +51,7 @@ func (a *TaskAPI) ListTasks(ctx context.Context, req *flowtaskv1.ListTasksReques
 		workspaceID = resolved
 	}
 
-	if req.GetProjectId() != 0 && !a.Service.IsProjectMember(ctx, authUser.UserID, req.GetProjectId()) {
+	if req.GetProjectId() != 0 && !a.Service.IsProjectMember(ctx, authUser.UserID, businessID, req.GetProjectId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -82,13 +82,13 @@ func (a *TaskAPI) GetMyTasks(ctx context.Context, req *flowtaskv1.GetMyTasksRequ
 	if err := requireFlowPermission(ctx, "flow:tasks:view"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	page, limit, _ := resolvePagination(req.GetPage(), req.GetLimit())
-	tasks, total, err := a.Service.GetMyTasks(ctx, authUser.UserID, int64(page), int64(limit))
+	tasks, total, err := a.Service.GetMyTasksForBusiness(ctx, authUser.UserID, businessID, int64(page), int64(limit))
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to get my tasks")
 	}
@@ -169,11 +169,11 @@ func (a *TaskAPI) GetTaskDetail(ctx context.Context, req *flowtaskv1.GetTaskDeta
 	if err := requireFlowPermission(ctx, "flow:tasks:view"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 

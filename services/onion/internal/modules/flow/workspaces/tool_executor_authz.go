@@ -24,6 +24,10 @@ var flowToolPermissions = map[string]flowToolPermission{
 	createTaskToolName: {app: authorization.AppFlow, permission: "flow:tasks:create"},
 }
 
+// assignTaskToolPermission is also required to give a new task to someone else,
+// as requireTaskAssignmentPermission in internal/api does.
+var assignTaskToolPermission = flowToolPermission{app: authorization.AppFlow, permission: "flow:tasks:assign"}
+
 // requireFlowToolPermission mirrors requireFlowPermission in internal/api,
 // which also requires a normalized Flow assignment scope.
 func requireFlowToolPermission(ctx context.Context, required flowToolPermission) error {

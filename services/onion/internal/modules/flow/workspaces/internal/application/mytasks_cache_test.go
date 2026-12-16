@@ -40,10 +40,10 @@ func initCache(t *testing.T) context.Context {
 	return ctx
 }
 
-// myTasksKey rebuilds the key GetMyTasks writes under, so the assertions break
+// myTasksKey rebuilds the key GetMyTasksForBusiness writes under, so the assertions break
 // if that key shape ever changes without the invalidation following it.
 func myTasksKey(userID, page, limit int64) string {
-	return cacheKeys.Scoped("user", userID, fmt.Sprintf("workspace_tasks:page=%d:limit=%d", page, limit))
+	return cacheKeys.Scoped("user", userID, fmt.Sprintf("business_tasks:business=%d:workspace_tasks:page=%d:limit=%d", cacheTestBusiness, page, limit))
 }
 
 func myTasksCached(ctx context.Context, userID, page, limit int64) bool {
@@ -64,7 +64,7 @@ func putMyTasksPage(ctx context.Context, userID, page, limit int64) {
 func primeMyTasks(ctx context.Context, t *testing.T, svc *Service, userID int64) {
 	t.Helper()
 
-	if _, _, err := svc.GetMyTasks(ctx, userID, 1, cacheTestLimit); err != nil {
+	if _, _, err := svc.GetMyTasksForBusiness(ctx, userID, cacheTestBusiness, 1, cacheTestLimit); err != nil {
 		t.Fatalf("GetMyTasks(%d): %v", userID, err)
 	}
 	if !myTasksCached(ctx, userID, 1, cacheTestLimit) {
@@ -206,7 +206,7 @@ func TestUpdateTaskReassignmentInvalidatesBothAssignees(t *testing.T) {
 
 	// The reported symptom, end to end: the new assignee's next read has to
 	// show the edit now, not two minutes from now.
-	tasks, _, err := svc.GetMyTasks(ctx, cacheTestUserB, 1, cacheTestLimit)
+	tasks, _, err := svc.GetMyTasksForBusiness(ctx, cacheTestUserB, cacheTestBusiness, 1, cacheTestLimit)
 	if err != nil {
 		t.Fatalf("GetMyTasks after reassignment: %v", err)
 	}
@@ -321,7 +321,7 @@ func TestDeleteTaskInvalidatesTheAssignee(t *testing.T) {
 		t.Fatal("the assignee's my-tasks cache survived the delete")
 	}
 
-	tasks, _, err := svc.GetMyTasks(ctx, cacheTestUserA, 1, cacheTestLimit)
+	tasks, _, err := svc.GetMyTasksForBusiness(ctx, cacheTestUserA, cacheTestBusiness, 1, cacheTestLimit)
 	if err != nil {
 		t.Fatalf("GetMyTasks after delete: %v", err)
 	}
@@ -416,7 +416,7 @@ func TestSetTaskLabelsInvalidatesTheAssignee(t *testing.T) {
 
 	// The reported symptom, end to end: the assignee's next read has to show
 	// the new labels now, not two minutes from now.
-	tasks, _, err := svc.GetMyTasks(ctx, cacheTestUserA, 1, cacheTestLimit)
+	tasks, _, err := svc.GetMyTasksForBusiness(ctx, cacheTestUserA, cacheTestBusiness, 1, cacheTestLimit)
 	if err != nil {
 		t.Fatalf("GetMyTasks after label change: %v", err)
 	}

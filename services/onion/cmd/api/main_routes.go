@@ -36,11 +36,14 @@ func setupRoutes(ctx context.Context, mux *stdhttp.ServeMux) []http.MiddlewareFu
 	//
 	//   user:<id>        → caller must be that user
 	//   business:<id>    → caller must belong to that business
-	//   workspace:<id>   → caller must belong to the workspace
+	//   workspace:<id>   → caller must belong to the workspace and its business
 	//   project:<id>     → caller must be able to open the project: a project or
 	//                      workspace member, a manager of someone on it, or the
 	//                      owner, an admin or a Flow Admin of its business
 	//   task:<id>        → caller must be able to access the task's project
+	//
+	// Work topics carry no business, so the service reads it from the resource
+	// and requires the caller to belong to it.
 	//
 	// Unknown topic schemes are denied by default.
 	workspacesSvc := modules.Workspaces.Service()
@@ -66,7 +69,7 @@ func setupRoutes(ctx context.Context, mux *stdhttp.ServeMux) []http.MiddlewareFu
 			_, profileErr := hubResolver.GetProfile(ctx, userID, id)
 			return profileErr == nil
 		case "workspace":
-			return workspacesSvc.IsWorkspaceMember(ctx, userID, id)
+			return workspacesSvc.CanSubscribeWorkspace(ctx, userID, id)
 		case "project":
 			return workspacesSvc.CanSubscribeProject(ctx, userID, id)
 		case "task":
@@ -118,8 +121,9 @@ func setupRoutes(ctx context.Context, mux *stdhttp.ServeMux) []http.MiddlewareFu
 	modules.User.WithInviteAccepter(modules.Team.Service())
 	// A business-wide Owner/Admin/Operator has no path through Flow's own
 	// project/workspace membership tables, so RequireProjectRole/
-	// RequireTaskRole/RequireWorkspaceRole consult this resolver first and
-	// admit them unconditionally before falling back to Flow's own roles.
+	// RequireTaskRole/RequireWorkspaceRole consult this resolver once they have
+	// confirmed the resource belongs to the active business, and admit them
+	// before falling back to Flow's own roles.
 	modules.Workspaces.Service().SetHubProfileResolver(team.NewHubProfileResolver(modules.Team.Service()))
 	// Dept-manager visibility proxy (M3): Flow asks HR who reports to a caller
 	// and grants them member-equivalent access to those people's projects. Until

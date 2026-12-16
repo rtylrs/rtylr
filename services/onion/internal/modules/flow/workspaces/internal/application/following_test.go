@@ -92,7 +92,7 @@ func (h *followingHarness) member(name string) int64 {
 		}
 	}
 	if err := h.svc.AddProjectMember(h.ctx, domain.AddProjectMemberInput{
-		ProjectID: h.task.ProjectID, UserID: id, Role: domain.FlowRoleMember,
+		ProjectID: h.task.ProjectID, BusinessID: cacheTestBusiness, UserID: id, Role: domain.FlowRoleMember,
 	}); err != nil {
 		h.t.Fatalf("AddProjectMember: %v", err)
 	}

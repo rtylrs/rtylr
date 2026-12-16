@@ -67,7 +67,7 @@ func invalidateWorkspacesScope(ctx context.Context, businessID int64) {
 }
 
 // invalidateUserScope clears the per-user cache bucket, `cache:user:<id>:*`.
-// GetMyTasks caches there because the list is scoped to the person reading it
+// GetMyTasksForBusiness caches there because the list is scoped to the person reading it
 // rather than to the business that owns the task, which puts it out of reach of
 // invalidateWorkspacesScope: the two patterns share no segment.
 //
@@ -319,7 +319,7 @@ func (s *Service) ResolveWorkspaceID(ctx context.Context, userID, businessID int
 	if err != nil || workspaceID <= 0 {
 		return 0, fmt.Errorf("invalid workspace id")
 	}
-	if !s.repo.IsWorkspaceMember(ctx, userID, workspaceID) {
+	if !s.IsWorkspaceMember(ctx, userID, businessID, workspaceID) {
 		return 0, fmt.Errorf("workspace access denied")
 	}
 	return workspaceID, nil
@@ -351,6 +351,7 @@ type repository interface {
 	CreateCycle(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateCycleV2(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateLabel(ctx context.Context, input domain.LabelInput) (int64, error)
+	CountLabelsInBusiness(ctx context.Context, businessID int64, labelIDs []int64) (int64, error)
 	CreateLabelV2(ctx context.Context, businessID int64, name, color string) (int64, error)
 	CreateMilestone(ctx context.Context, input domain.MilestoneInput) (int64, error)
 	CreateMilestoneV2(ctx context.Context, input domain.MilestoneInput) (int64, error)
@@ -401,11 +402,9 @@ type repository interface {
 	GetInsights(ctx context.Context, workspaceID int64) (domain.Insights, error)
 	ListInsightsTaskIDs(ctx context.Context, workspaceID, afterID int64, limit int32) ([]int64, error)
 	GetLabelsByWorkspace(ctx context.Context, workspaceID, limit, offset int64) ([]domain.Label, int64, error)
-	GetMyTasks(ctx context.Context, userID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksForBusiness(ctx context.Context, userID, businessID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksProject(ctx context.Context, userID, workspaceID int64) (int64, string)
 	GetProjectMemberRole(ctx context.Context, projectID, userID int64) (string, error)
-	GetProjectOwnerWorkspace(ctx context.Context, projectID int64) (int64, int64, error)
 	GetProjectProxyFacts(ctx context.Context, projectID int64) (domain.Project, error)
 	GetProjectTaskCounts(ctx context.Context, projectID int64) (total, done int)
 	GetProjectTaskCountsByProjectIDs(ctx context.Context, projectIDs []int64) (map[int64]domain.ProjectTaskCounts, error)
@@ -417,6 +416,7 @@ type repository interface {
 	GetStatusByID(ctx context.Context, id, businessID int64) (domain.Status, error)
 	GetSubtasks(ctx context.Context, parentTaskID, limit, offset int64) ([]domain.Task, int64, error)
 	GetTaskByID(ctx context.Context, taskID int64) (domain.Task, error)
+	GetTaskScope(ctx context.Context, taskID, businessID int64) (domain.TaskScope, error)
 	GetTasksByBusinessV2(ctx context.Context, filter domain.ListTasksFilter, callerID int64, includeAll bool) ([]domain.Task, int64, error)
 	GetTasksByProject(ctx context.Context, filter domain.ListTasksFilter) ([]domain.Task, int64, error)
 	GetTasksByWorkspace(ctx context.Context, filter domain.ListTasksFilter) ([]domain.Task, int64, error)
@@ -430,7 +430,7 @@ type repository interface {
 	GetWorkDayByID(ctx context.Context, id, businessID int64) (domain.WorkDay, bool, error)
 	GetWorkDayLineOwner(ctx context.Context, id, businessID int64) (domain.WorkDayLineOwner, bool, error)
 	GetWorkType(ctx context.Context, id, businessID int64) (domain.WorkType, error)
-	GetWorkspaceOwner(ctx context.Context, workspaceID int64) (int64, error)
+	GetWorkspaceOwner(ctx context.Context, workspaceID int64) (ownerID, businessID int64, err error)
 	GetWorkspacesByOwner(ctx context.Context, businessID, limit, offset int64) ([]domain.Workspace, int64, error)
 	IsProjectMember(ctx context.Context, userID, projectID int64) bool
 	IsWorkspaceMember(ctx context.Context, userID, workspaceID int64) bool

@@ -51,6 +51,7 @@ export const REGISTER_ENTRY_TYPE: Record<Exclude<QueuedCashMovementAction, 'swap
   drop: 'drop',
   paid_out: 'cash_out',
   paid_in: 'cash_in',
+  expense: 'expense',
 };
 
 export function buildRegisterEntryRequest(
@@ -73,6 +74,7 @@ export function buildRegisterEntryRequest(
   if (payload.reference_number) request.referenceNumber = payload.reference_number;
   if (payload.receipt_name) request.receiptName = payload.receipt_name;
   if (payload.description) request.description = payload.description;
+  if (payload.category_id) request.categoryId = payload.category_id;
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }
@@ -133,6 +135,11 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
     const entryId = response.entry?.id;
     if (entryId) void receiptEntryRecorded(clientEntryId, String(entryId)).catch(() => undefined);
     return;
+  }
+
+  // The older endpoints have no expense, and would store it as cash in.
+  if (action === 'expense') {
+    throw new Error('Queued expense is missing its entry ID.');
   }
 
   const request = buildCashRequest(payload);
