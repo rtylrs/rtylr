@@ -2,12 +2,16 @@
 // Scripts write their CSVs into rtylr's docs/cross-app/inventory/ so one
 // directory holds round one's five CSVs plus these seven.
 import { readdirSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { join as nativeJoin, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// The sweeps split paths on '/', so keep every path in that form on Windows too.
+const toPosix = (path) => path.split(sep).join('/');
+const join = (...parts) => toPosix(nativeJoin(...parts));
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-export const ONION = process.env.CROSS_APP_ONION || resolve(here, '..', '..');
+export const ONION = toPosix(process.env.CROSS_APP_ONION || resolve(here, '..', '..'));
 export const RTYLR = process.env.CROSS_APP_RTYLR || resolve(ONION, '..', '..');
 export const OUT = process.env.CROSS_APP_OUT || join(RTYLR, 'docs', 'cross-app', 'inventory');
 
