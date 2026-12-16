@@ -1,10 +1,23 @@
 import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ExpensesServiceClient } from '@voxire/voxie/finance/expenses/v1/client';
 
 const expensesClient = createOneKitClient(ExpensesServiceClient, 'finance');
+
+/** The message for each code the API sends when an expense cannot be reviewed yet. */
+const REVIEW_REFUSALS: Record<string, string> = {
+  expense_not_valued: 'financeExpenses.reviewRefused.notValued',
+  register_expense_not_rejectable: 'financeExpenses.reviewRefused.fromRegister',
+};
+
+function reviewErrorMessage(error: unknown, t: TFunction<'financeCommon'>): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const key = typeof code === 'string' ? REVIEW_REFUSALS[code] : undefined;
+  return key ? t(key) : getOneKitErrorMessage(error, t('financeErrors.generic'));
+}
 
 /**
  * Refreshes everything an expense change can move: the lists, the P&L (which
@@ -31,7 +44,7 @@ export const useApproveExpense = () => {
       toast.success(t('financeExpenses.approved'));
     },
     onError: (error) => {
-      toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
+      toast.error(reviewErrorMessage(error, t));
     },
   });
 };
@@ -51,7 +64,7 @@ export const useRejectExpense = () => {
       toast.success(t('financeExpenses.rejected'));
     },
     onError: (error) => {
-      toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
+      toast.error(reviewErrorMessage(error, t));
     },
   });
 };

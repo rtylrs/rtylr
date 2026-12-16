@@ -23,10 +23,12 @@ import {
 import { errorText } from '../../shared/utils/translatableError';
 import CurrencySwapForm from './CurrencySwapForm';
 
-type ScreenAction = CashDrawerAction | 'swap';
+/** The Cash screen has no expense: the Register records those. */
+type CashScreenAction = Exclude<CashDrawerAction, 'expense'>;
+type ScreenAction = CashScreenAction | 'swap';
 type MovementType = ScreenAction | 'sale' | 'change' | 'refund' | 'swap_out' | 'swap_in';
 
-const ACTIONS: readonly CashDrawerAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
+const ACTIONS: readonly CashScreenAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
 
 const CashDropScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -109,7 +111,7 @@ const CashDropScreen: React.FC = () => {
     }
   };
 
-  const successMessage = (recorded: CashDrawerAction, recordedAmount: number): string => {
+  const successMessage = (recorded: CashScreenAction, recordedAmount: number): string => {
     switch (recorded) {
       case 'float':
         return t('cashDrop.recorded.float', { amount: formatCurrency(recordedAmount) });

@@ -56,6 +56,12 @@ func (m *Module) WithFinancePosting(
 	return m
 }
 
+// SetRegisterExpenses connects expenses paid at the till to Finance, which
+// turns each into a Finance expense. Without it every expense is refused.
+func (m *Module) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
+	m.service.SetRegisterExpenses(expenses)
+}
+
 // WithOperator lets a Register entry name the PIN employee: the gate checks
 // the token verify-pin issued, that employee's permissions and their POS
 // roster row.

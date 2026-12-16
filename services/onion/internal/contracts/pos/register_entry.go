@@ -32,6 +32,7 @@ const (
 	RegisterEntryDrop    = "drop"
 	RegisterEntryCashIn  = "cash_in"
 	RegisterEntryCashOut = "cash_out"
+	RegisterEntryExpense = "expense"
 	RegisterEntrySwapOut = "swap_out"
 	RegisterEntrySwapIn  = "swap_in"
 	// RegisterEntryCustomerPayment and RegisterEntryCustomerDeposit are money
@@ -54,6 +55,28 @@ type RecordedRegisterEntry struct {
 	Currency     string `json:"currency"`
 	OccurredOn   string `json:"occurred_on"`
 	Description  string `json:"description"`
+	// BaseAmount is the entry's value in BaseCurrency at ExchangeRate, the
+	// rate it was recorded at. All three are empty when no rate was known.
+	BaseAmount   string `json:"base_amount,omitempty"`
+	BaseCurrency string `json:"base_currency,omitempty"`
+	ExchangeRate string `json:"exchange_rate,omitempty"`
+	// CategoryID is the Finance expense category of an expense, zero for none.
+	CategoryID      int64  `json:"category_id,omitempty"`
+	ReferenceNumber string `json:"reference_number,omitempty"`
+	ReceiptName     string `json:"receipt_name,omitempty"`
+	ReceiptURL      string `json:"receipt_url,omitempty"`
+}
+
+// RegisterExpenses turns an expense paid at the till into a Finance expense.
+// Finance implements it.
+type RegisterExpenses interface {
+	// ExpenseCategoryExists reports whether the category is the business's.
+	ExpenseCategoryExists(ctx context.Context, businessID, categoryID int64) (bool, error)
+	// RecordRegisterExpense creates the Finance expense of a Register entry.
+	// It is idempotent per entry, because the POS calls it right after the
+	// entry is stored and the fact above delivers the same entry again. A
+	// repeat that carries a receipt photo fills an empty one.
+	RecordRegisterExpense(ctx context.Context, businessID, entryID int64, entry RecordedRegisterEntry) error
 }
 
 // RegisterEntry is a Register entry as recorded: the money, where it came

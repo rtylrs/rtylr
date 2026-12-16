@@ -52,6 +52,27 @@ model Expense {
   /** status is the current lifecycle state. */
   status: string;
 
+  /** reference is the number on the receipt, when one was given. */
+  reference?: string;
+
+  /** source_type says what created the expense: "pos_register_entry" for one a cashier paid at the till. Absent for one entered in Finance. */
+  source_type?: string;
+
+  /** source_id is the record named by source_type: the Register entry's id. */
+  @encode(string)
+  source_id?: int64;
+
+  /** review_status is "pending" while an expense from the till awaits a manager's review, and "none" otherwise. The expense counts either way. */
+  review_status?: string;
+
+  /** original_amount is what was paid in original_currency, when that differs from currency: amount is then its value at exchange_rate. */
+  original_amount?: float64;
+
+  original_currency?: string;
+
+  /** exchange_rate is how much of original_currency one unit of currency bought, as a decimal string. */
+  exchange_rate?: string;
+
   /** created_at is when the record was created. */
   created_at: string;
 

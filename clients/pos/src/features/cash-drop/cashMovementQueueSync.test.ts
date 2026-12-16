@@ -4,6 +4,7 @@ import {
   buildRegisterEntryRequest,
   retryCashMovement,
   syncAllCashMovements,
+  syncCashMovementWithApi,
   syncPendingCashMovements,
 } from './cashMovementQueueSync';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
@@ -88,6 +89,25 @@ describe('cashMovementQueueSync', () => {
     });
     expect(buildRegisterEntryRequest('paid_in', payload).type).toBe('cash_in');
     expect(buildRegisterEntryRequest('drop', payload).type).toBe('drop');
+  });
+
+  it('sends an expense as its own type with its category', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0004',
+      category_id: '31',
+    };
+    expect(buildRegisterEntryRequest('expense', payload)).toMatchObject({ type: 'expense', categoryId: '31' });
+    expect(buildRegisterEntryRequest('expense', { ...payload, category_id: null }).categoryId).toBeUndefined();
+  });
+
+  it('never sends an expense without an entry id to the older cash endpoints', async () => {
+    await expect(
+      syncCashMovementWithApi('expense', { branch_id: 4, session_id: 10, employee_id: 1, amount: 5 })
+    ).rejects.toThrow('Queued expense is missing its entry ID.');
   });
 
   it('sends the PIN employee token the entry was made with', () => {

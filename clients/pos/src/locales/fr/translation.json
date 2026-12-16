@@ -845,6 +845,7 @@
       "drop": "prélèvement",
       "paidOut": "sortie de caisse",
       "paidIn": "entrée de caisse",
+      "expense": "dépense",
       "swap": "change de devises"
     },
     "confirmTitle": "Vider la file hors ligne ?",
@@ -1194,6 +1195,7 @@
       "drawer": "Tiroir et coffre"
     },
     "types": {
+      "expense": "Dépense",
       "paidOut": "Autre sortie",
       "cashIn": "Entrée d’espèces",
       "drop": "Dépôt au coffre",
@@ -1202,6 +1204,7 @@
       "float": "Fonds de caisse"
     },
     "hints": {
+      "expense": "Régler une petite dépense avec les espèces du tiroir",
       "paidOut": "Des espèces sortent du tiroir pour autre chose",
       "cashIn": "Des espèces arrivent de l’extérieur",
       "drop": "Des espèces passent du tiroir au coffre",
@@ -1213,11 +1216,14 @@
     "rate": "Taux : 1 {{base}} = {{rate}} {{code}}",
     "noRate": "Pas encore de taux. L’opération est enregistrée et un responsable vérifiera le taux.",
     "amount": "Montant",
+    "category": "Catégorie",
+    "chooseCategory": "Choisir une catégorie",
     "reason": "Motif",
     "note": "Note (facultative)",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "recorded": {
+      "expense": "Dépense de {{amount}} enregistrée",
       "paidOut": "Sortie de {{amount}} enregistrée",
       "cashIn": "Entrée de {{amount}} enregistrée",
       "drop": "Dépôt de {{amount}} au coffre enregistré",
@@ -1227,6 +1233,8 @@
     },
     "queued": "{{message}}. Conservé hors ligne et envoyé au retour de la connexion.",
     "errors": {
+      "categoryOrDescription": "Choisissez une catégorie ou indiquez l’objet de la dépense.",
+      "descriptionRequired": "Indiquez l’objet de la dépense.",
       "recordFailed": "Impossible d’enregistrer cette opération."
     },
     "recent": "Ce tiroir",
@@ -1347,8 +1355,11 @@
         "drop": "Prélèvement",
         "cash_in": "Entrée de caisse",
         "cash_out": "Sortie de caisse",
+        "expense": "Dépense",
         "swap_out": "Devise donnée lors d’un change",
-        "swap_in": "Devise reçue lors d’un change"
+        "swap_in": "Devise reçue lors d’un change",
+        "customer_payment": "Paiement d’un client",
+        "customer_deposit": "Acompte d’un client"
       },
       "payment_method": {
         "cash": "Espèces",
