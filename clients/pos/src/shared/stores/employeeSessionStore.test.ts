@@ -164,6 +164,26 @@ describe('pinSignInRemainingMs', () => {
     expect(getState().employee).toBeNull();
   });
 
+  it('says the device has no access here instead of calling the PIN wrong', async () => {
+    vi.mocked(userClient.verifyPOSUserPIN).mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { statusCode: 403 }) as never
+    );
+
+    await expect(getState().authenticatePin(3, 42, '123456')).rejects.toMatchObject({
+      key: 'login.pin.deviceNoAccess',
+    });
+    expect(getState().error).not.toBe('Incorrect PIN');
+    expect(getState().errorKey).toBe('login.pin.deviceNoAccess');
+    expect(getState().isActive).toBe(false);
+
+    vi.mocked(userClient.verifyPOSUserPIN).mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { statusCode: 401 }) as never
+    );
+    await expect(getState().authenticatePin(3, 42, '000000')).rejects.toBeTruthy();
+    expect(getState().error).toBe('Incorrect PIN');
+    expect(getState().errorKey).toBeNull();
+  });
+
   it('rejects a blank PIN without calling the API', async () => {
     await expect(getState().authenticatePin(3, 42, '   ')).rejects.toThrow(
       'Enter your employee PIN'
