@@ -1356,7 +1356,9 @@
         "cash_out": "Sortie de caisse",
         "expense": "Dépense",
         "swap_out": "Devise donnée lors d’un change",
-        "swap_in": "Devise reçue lors d’un change"
+        "swap_in": "Devise reçue lors d’un change",
+        "customer_payment": "Paiement d’un client",
+        "customer_deposit": "Acompte d’un client"
       },
       "payment_method": {
         "cash": "Espèces",

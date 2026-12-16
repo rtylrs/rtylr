@@ -1339,7 +1339,9 @@
         "cash_out": "Paid out",
         "expense": "Expense",
         "swap_out": "Currency given in a swap",
-        "swap_in": "Currency taken in a swap"
+        "swap_in": "Currency taken in a swap",
+        "customer_payment": "Customer payment",
+        "customer_deposit": "Customer deposit"
       },
       "payment_method": {
         "cash": "Cash",

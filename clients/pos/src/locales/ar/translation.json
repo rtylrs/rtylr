@@ -1407,7 +1407,9 @@
         "cash_out": "صرف نقدي",
         "expense": "مصروف",
         "swap_out": "عملة مدفوعة في تبديل",
-        "swap_in": "عملة مستلمة في تبديل"
+        "swap_in": "عملة مستلمة في تبديل",
+        "customer_payment": "دفعة من عميل",
+        "customer_deposit": "عربون من عميل"
       },
       "payment_method": {
         "cash": "نقدًا",
