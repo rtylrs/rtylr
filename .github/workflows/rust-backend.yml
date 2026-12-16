@@ -35,6 +35,13 @@ jobs:
         working-directory: .
         run: make -C voxie generate
 
+      - name: Upload generated Rust contracts
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxie-rust-contracts
+          path: voxie/gen/rust
+          retention-days: 1
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
