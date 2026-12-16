@@ -43,7 +43,8 @@ func (s *Service) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
 // checkExpense refuses an expense that would not reach Finance. A category the
 // business does not have is left out rather than refused: the till only offers
 // the business's own, so it was deleted while the entry waited offline, and
-// the cash has already left the drawer. A manager files it at review.
+// the cash has already left the drawer. The expense reaches Finance with no
+// category, and once approved it cannot be given one.
 func (s *Service) checkExpense(ctx context.Context, input *domain.CreateCashMovementInput) error {
 	if input.Type != domain.TypeExpense {
 		return nil
