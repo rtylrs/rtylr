@@ -7,7 +7,7 @@ use regex::Regex;
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
-    let contracts_root = manifest_dir.join("../../../../../voxie/gen/rust");
+    let contracts_root = manifest_dir.join("../../../../voxie/gen/rust");
     if !contracts_root.exists() {
         panic!(
             "generated Rust contracts are missing at {}; run `make -C voxie generate` first",
