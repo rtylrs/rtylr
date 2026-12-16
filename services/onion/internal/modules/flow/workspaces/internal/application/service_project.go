@@ -300,15 +300,12 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 	// existing value would otherwise log a spurious "changed to empty" entry.
 	//
 	// The entries are computed here, from existing versus input, and written
-	// only once the update has landed. Each LogActivity is its own write with
-	// no transaction around it, so writing them first left false history behind
-	// every time the update then failed: the task stayed as it was and its
-	// Activity tab claimed changes that never happened.
+	// only once the update has landed (the status one is computed then too).
+	// Each LogActivity is its own write with no transaction around it, so
+	// writing them first left false history behind every time the update then
+	// failed: the task stayed as it was and its Activity tab claimed changes
+	// that never happened.
 	var activity []taskActivityEntry
-
-	if input.Status != "" && existing.Status != input.Status {
-		activity = append(activity, taskActivityEntry{"status_changed", existing.Status, input.Status})
-	}
 
 	if input.Priority != "" && existing.Priority != input.Priority {
 		activity = append(activity, taskActivityEntry{"priority_changed", existing.Priority, input.Priority})
@@ -364,9 +361,10 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 	dueChanged, dueValue := dueDateChange(existing.DueDate, input.DueDate, input.ClearDueDate)
 	titleChanged := input.Title != "" && input.Title != existing.Title
 
-	// Both a status and a column write can close the task.
+	// Both a status and a column write can move the task, or close it.
+	writesStatus := input.Status != "" || input.SectionID != nil
 	announceUnblocked := func(int64) {}
-	if input.Status != "" || input.SectionID != nil {
+	if writesStatus {
 		announceUnblocked = s.watchUnblocks(ctx, input.BusinessID, input.ID)
 	}
 
@@ -379,6 +377,13 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 			return pinErr
 		}
 		defer invalidateUserScope(ctx, userID)
+	}
+
+	// Which status the task landed on is known only now: the project picks it.
+	if writesStatus {
+		if _, entry, changed := s.statusChangeEntry(ctx, existing); changed {
+			activity = append([]taskActivityEntry{entry}, activity...)
+		}
 	}
 
 	// The only place UpdateTask writes activity, and it is past the point of
