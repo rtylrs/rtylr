@@ -81,10 +81,15 @@ func (s *till) order(businessID, customerID, orderID int64, on, currency, total 
 // entry records a Register entry and runs the hook, as the till does.
 func (s *till) entry(businessID, customerID, id int64, entryType, method, value string, at time.Time) {
 	s.t.Helper()
+	s.entryIn(businessID, customerID, id, entryType, method, "USD", value, at)
+}
+
+func (s *till) entryIn(businessID, customerID, id int64, entryType, method, code, value string, at time.Time) {
+	s.t.Helper()
 	s.exec(`INSERT INTO pos_cash_movements (id, business_id, branch_id, terminal_id, session_id, employee_id, type, amount, currency, payment_method, customer_id, occurred_at)
-		VALUES (?, ?, 3, 1, 4, 5, ?, ?, 'USD', ?, ?, ?)`, id, businessID, entryType, value, method, customerID, at)
+		VALUES (?, ?, 3, 1, 4, 5, ?, ?, ?, ?, ?, ?)`, id, businessID, entryType, value, code, method, customerID, at)
 	e := customerEntry(businessID, customerID, id, entryType, method, value)
-	e.OccurredAt = at
+	e.Currency, e.OccurredAt = code, at
 	if err := s.hook.RegisterEntryRecorded(context.Background(), e); err != nil {
 		s.t.Fatalf("entry %d: %v", id, err)
 	}
