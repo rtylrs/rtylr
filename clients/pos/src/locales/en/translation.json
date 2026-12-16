@@ -39,7 +39,8 @@
       "cancel": "Cancel",
       "confirmReset": "Confirm reset",
       "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
-      "resetError": "Could not reset PIN"
+      "resetError": "Could not reset PIN",
+      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
     },
     "location": {
       "selectLocation": "Select your location",
