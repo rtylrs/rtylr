@@ -168,6 +168,10 @@ func (s *Service) SetTaskStatus(ctx context.Context, taskID, statusID, callerID,
 	}
 	announceUnblocked(callerID)
 	if task.Status != status.LegacyStatus {
+		// The line a board move writes, so History reads the same either way.
+		if actErr := s.repo.LogActivity(ctx, taskID, callerID, "status_changed", task.Status, status.LegacyStatus); actErr != nil {
+			logger.Ctx(ctx).Error("SetTaskStatus: failed to log activity", logger.Error(actErr))
+		}
 		task.Status = status.LegacyStatus
 		s.announceStatusChange(ctx, task, callerID, status.LegacyStatus)
 	}
