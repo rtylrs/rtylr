@@ -137,7 +137,10 @@ async fn run_server() -> Result<(), String> {
         SqlxActivityRepository::new(state.database.pool().clone())
             .with_actor_names(identity_adapter.clone()),
     );
-    let activity_service = Arc::new(ActivityService::new(activity_repo, identity_adapter));
+    let activity_service = Arc::new(ActivityService::new(
+        activity_repo,
+        identity_adapter.clone(),
+    ));
     let activity_router = onion_activity::api::router(activity_service);
     let quota_repo = Arc::new(SqlxQuotaRepository::new(state.database.pool().clone()));
     let quota_service = Arc::new(QuotaService::new(quota_repo.clone(), quota_repo));
