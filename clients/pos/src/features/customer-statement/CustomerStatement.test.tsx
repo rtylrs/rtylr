@@ -140,6 +140,22 @@ describe('CustomerStatementScreen', () => {
     expect(await screen.findByText('Rania Haddad')).toBeTruthy();
   });
 
+  it('asks for a shorter period when there is too much for one statement', async () => {
+    fetchCustomerStatement.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status 422'), { statusCode: 422 })
+    );
+    open();
+    expect(await screen.findByText('Too many entries for one statement')).toBeTruthy();
+    expect(
+      screen.getByText('Choose a shorter period: a later From date or an earlier To date.')
+    ).toBeTruthy();
+    expect(screen.queryByText('Could not load the statement')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
+    expect(await screen.findByText('Rania Haddad')).toBeTruthy();
+    expect(screen.queryByText('Too many entries for one statement')).toBeNull();
+  });
+
   it('reads nothing while the flag is off', () => {
     flag.on = false;
     open();
