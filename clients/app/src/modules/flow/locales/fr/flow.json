@@ -904,6 +904,7 @@
     "noProjects": "Aucun projet pour le moment",
     "noTasksYet": "Aucune tâche",
     "noProjectsGate": "Il faut un projet avant d'ajouter un jalon, et votre rôle ne permet pas d'en créer un. Demandez à un administrateur de créer un projet.",
+    "viewOnlyGate": "Vous pouvez seulement consulter ce projet. Choisissez-en un dont vous êtes membre, ou demandez à son administrateur de changer votre rôle.",
     "noTasksHint": "Aucune tâche pour l'instant. Choisissez ce jalon dans le champ Jalon d'une tâche.",
     "openTasks": "Ouvrir les tâches de {{name}}",
     "editMilestone": "Modifier {{name}}",
