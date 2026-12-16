@@ -275,6 +275,7 @@ func (r *Repository) getMyTasks(ctx context.Context, userID, businessID, workspa
 				sq.GtOrEq{"t.completed_at": doneCutoff},
 			},
 		},
+		notInArchivedProject,
 	}
 	if workspaceID != 0 {
 		conds = append(conds, sq.Eq{"t.workspace_id": workspaceID})
