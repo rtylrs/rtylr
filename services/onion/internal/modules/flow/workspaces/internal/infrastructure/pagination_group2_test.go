@@ -371,7 +371,7 @@ func TestWorkspaces_ListProjectMembers_PaginationAndTotal(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		userID := int64(710000000 + i)
 		if err := repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-			ProjectID: projID, UserID: userID, Role: "member",
+			ProjectID: projID, UserID: userID, Role: "member", BusinessID: testutil.BusinessID,
 		}); err != nil {
 			t.Fatalf("AddProjectMember %d: %v", i, err)
 		}
