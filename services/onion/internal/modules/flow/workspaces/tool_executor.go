@@ -191,6 +191,11 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	if err != nil {
 		return nil, fmt.Errorf("invalid assignee_id: %w", err)
 	}
+	if assigneeID != nil && *assigneeID != authUser.UserID {
+		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
+			return nil, permErr
+		}
+	}
 	dueDate, err := optionalToolDate(input["due_date"])
 	if err != nil {
 		return nil, fmt.Errorf("invalid due_date: %w", err)
