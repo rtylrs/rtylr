@@ -394,10 +394,17 @@ func TestRegisterEntryPINTokenTimeBounds(t *testing.T) {
 	}
 }
 
-// The zero time is a time long before the shift, not a missing one.
-func TestRegisterEntryPINTokenRefusesTheZeroTime(t *testing.T) {
+// The zero time, in any time zone, is a malformed time and not a missing one.
+// It is refused for good, so a till does not keep sending the entry.
+func TestRegisterEntryRefusesTheZeroTime(t *testing.T) {
 	f := newOperatorFixture(t, time.Now())
-	f.expectEntryAt(t, f.token(t, f.cashier()), "0001-01-01T00:00:00Z", http.StatusUnauthorized)
+	for _, occurredAt := range []string{"0001-01-01T00:00:00Z", "0001-01-01T00:00:00+02:00"} {
+		for name, token := range map[string]string{"with a PIN sign-in": f.token(t, f.cashier()), "without one": ""} {
+			t.Run(occurredAt+" "+name, func(t *testing.T) {
+				f.expectEntryAt(t, token, occurredAt, http.StatusBadRequest)
+			})
+		}
+	}
 }
 
 // expectEntryAt sends one entry and one currency swap made at occurredAt and
@@ -406,7 +413,10 @@ func (f operatorFixture) expectEntryAt(t *testing.T, token, occurredAt string, w
 	t.Helper()
 	clientEntryID := fmt.Sprintf("pin-%d", time.Now().UnixNano())
 	req := entryRequest(f.tenant, clientEntryID, "drop", 7)
-	req.OperatorToken, req.OccurredAt = &token, &occurredAt
+	req.OccurredAt = &occurredAt
+	if token != "" {
+		req.OperatorToken = &token
+	}
 	_, err := f.api.CreateRegisterEntry(registerCtx(f.tenant, "pos:register:use"), req)
 	wantEntries := 0
 	if want == http.StatusOK {
@@ -424,7 +434,7 @@ func (f operatorFixture) expectEntryAt(t *testing.T, token, occurredAt string, w
 		return
 	}
 	swap := swapRequest(f.tenant, "USD", 1, "EUR", 1)
-	swap.OperatorToken, swap.OccurredAt = &token, &occurredAt
+	swap.OperatorToken, swap.OccurredAt = req.OperatorToken, &occurredAt
 	if _, err := f.api.CreateCurrencySwap(registerCtx(f.tenant, "pos:register:use"), swap); cashStatus(err) != want {
 		t.Fatalf("swap error = %v, want %d", err, want)
 	}
