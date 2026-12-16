@@ -193,8 +193,8 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 			before := rows()
 			tc.input["title"] = tc.name
 			_, _, err := m.ExecuteCaretTool(tc.ctx, createTaskToolName, tc.input)
-			if err == nil || err.Error() != "permission denied" {
-				t.Errorf("err = %v, want permission denied", err)
+			if want := "You can't add tasks to that project, or it doesn't exist"; err == nil || err.Error() != want {
+				t.Errorf("err = %v, want %q", err, want)
 			}
 			if after := rows(); after != before {
 				t.Errorf("tasks and members went from %v to %v", before, after)
