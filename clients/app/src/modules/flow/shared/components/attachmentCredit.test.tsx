@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -18,6 +18,7 @@ vi.mock('../stores/flowStore', () => ({
   useFlowStore: (selector: (s: typeof storeState) => unknown) => selector(storeState),
 }));
 
+import { uploadAsset } from '@voxire/api';
 import AttachmentUpload from './AttachmentUpload';
 
 const attachment = {
@@ -80,5 +81,22 @@ describe('when the team list does not cover the uploader', () => {
     );
 
     expect(screen.getByText(/Ahmad Homsi/)).toBeInTheDocument();
+  });
+});
+
+describe('the attachment button', () => {
+  it('speaks the language of the app, also while a file uploads', async () => {
+    vi.mocked(uploadAsset).mockReturnValue(new Promise(() => {}));
+    const { container } = render(<AttachmentUpload attachments={[]} />);
+    expect(
+      screen.getByRole('button', { name: 'flow.taskDetail.addAttachment' })
+    ).toBeInTheDocument();
+
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] },
+    });
+    expect(
+      await screen.findByRole('button', { name: 'flow.taskDetail.uploadingAttachment' })
+    ).toBeDisabled();
   });
 });
