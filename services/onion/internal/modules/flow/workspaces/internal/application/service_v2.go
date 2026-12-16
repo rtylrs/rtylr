@@ -198,6 +198,7 @@ func (s *Service) RestoreProjectV2(ctx context.Context, projectID, callerID, bus
 	if err := s.repo.RestoreProjectV2(ctx, projectID, businessID); err != nil {
 		return domain.Project{}, err
 	}
+	s.evictProjectAssignees(ctx, projectID, businessID)
 	defer invalidateWorkspacesScope(ctx, businessID)
 	return s.repo.GetProjectV2ByID(ctx, projectID, businessID)
 }

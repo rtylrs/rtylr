@@ -19,7 +19,24 @@ func (s *Service) DeleteProject(ctx context.Context, id, businessID int64) error
 	// Archive now carries recycle-bin semantics: stamp the permanent-deletion
 	// deadline from the retention setting so every client sees the same clock.
 	deadline := binPurgeDeadline(time.Now().UTC())
-	return s.repo.ArchiveProject(ctx, id, businessID, &deadline)
+	if err := s.repo.ArchiveProject(ctx, id, businessID, &deadline); err != nil {
+		return err
+	}
+	s.evictProjectAssignees(ctx, id, businessID)
+	return nil
+}
+
+// evictProjectAssignees drops the cached My tasks pages of everyone with a task
+// in the project, since archiving or restoring it changes what they list.
+func (s *Service) evictProjectAssignees(ctx context.Context, projectID, businessID int64) {
+	assignees, err := s.repo.ListProjectAssigneeIDs(ctx, projectID, businessID)
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to read project assignees, My tasks stays cached until it expires", logger.Error(err))
+		return
+	}
+	for _, userID := range assignees {
+		invalidateUserScope(ctx, userID)
+	}
 }
 
 func (s *Service) ListProjectMembers(ctx context.Context, projectID, limit, offset int64) ([]domain.ProjectMember, int64, error) {
