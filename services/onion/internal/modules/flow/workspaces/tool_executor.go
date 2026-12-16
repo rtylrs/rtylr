@@ -69,7 +69,7 @@ func (m *Module) executeListTasksTool(ctx context.Context, input map[string]any)
 		return nil, err
 	}
 
-	if parsed.ProjectID != 0 && !m.service.IsProjectMember(ctx, authUser.UserID, parsed.ProjectID) {
+	if parsed.ProjectID != 0 && !m.service.IsProjectMember(ctx, authUser.UserID, businessID, parsed.ProjectID) {
 		return nil, errors.New("permission denied")
 	}
 
@@ -118,13 +118,17 @@ func (m *Module) executeGetTaskTool(ctx context.Context, input map[string]any) (
 	if !ok || authUser == nil || authUser.UserID <= 0 {
 		return nil, errors.New("authentication is required")
 	}
+	businessID, bizErr := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if bizErr != nil {
+		return nil, errors.New("business scope could not be resolved")
+	}
 
 	taskID, err := parseGetTaskToolInput(input)
 	if err != nil {
 		return nil, err
 	}
 
-	if !m.service.IsTaskMember(ctx, authUser.UserID, taskID) {
+	if !m.service.IsTaskMember(ctx, authUser.UserID, businessID, taskID) {
 		return nil, errors.New("permission denied")
 	}
 

@@ -193,11 +193,11 @@ func (a *ProjectAPI) ListProjectMembers(ctx context.Context, req *flowprojectv1.
 	if err := requireFlowPermission(ctx, "flow:projects:view"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsProjectMember(ctx, authUser.UserID, req.GetProjectId()) {
+	if !a.Service.IsProjectMember(ctx, authUser.UserID, businessID, req.GetProjectId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -346,7 +346,7 @@ func (a *ProjectAPI) MoveProject(ctx context.Context, req *flowprojectv1.MovePro
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, req.GetWorkspaceId()) {
+	if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, businessID, req.GetWorkspaceId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 

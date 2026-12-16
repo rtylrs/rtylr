@@ -423,7 +423,7 @@ func (s *Service) EnsureMyTasksProject(
 			return 0, 0, wsErr
 		}
 		workspaceID = wsID
-	} else if !s.repo.IsWorkspaceMember(ctx, userID, workspaceID) {
+	} else if !s.IsWorkspaceMember(ctx, userID, businessID, workspaceID) {
 		return 0, 0, fmt.Errorf("workspace access denied")
 	}
 

@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowtaskv1 "github.com/voxire/voxie/gen/go/flow/task/v1"
 )
@@ -108,11 +107,11 @@ func (a *TaskAPI) CreateAttachment(ctx context.Context, req *flowtaskv1.CreateAt
 }
 
 func (a *TaskAPI) GetSubtasks(ctx context.Context, req *flowtaskv1.GetSubtasksRequest) (*flowtaskv1.GetSubtasksResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -133,7 +132,7 @@ func (a *TaskAPI) AddComment(ctx context.Context, req *flowtaskv1.AddCommentRequ
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -174,11 +173,11 @@ func (a *TaskAPI) DeleteComment(ctx context.Context, req *flowtaskv1.DeleteComme
 }
 
 func (a *TaskAPI) GetTaskActivity(ctx context.Context, req *flowtaskv1.GetTaskActivityRequest) (*flowtaskv1.GetTaskActivityResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -199,7 +198,7 @@ func (a *TaskAPI) GetAttachments(ctx context.Context, req *flowtaskv1.GetAttachm
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 

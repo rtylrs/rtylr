@@ -82,14 +82,8 @@ FROM flow_project_members
 WHERE project_id = ? AND user_id = ?
 LIMIT 1;
 
--- name: GetProjectOwnerWorkspace :one
-SELECT owner_id, workspace_id
-FROM flow_projects
-WHERE id = ?
-LIMIT 1;
-
 -- name: GetWorkspaceOwner :one
-SELECT owner_id
+SELECT owner_id, business_id
 FROM flow_workspaces
 WHERE id = ?
 LIMIT 1;

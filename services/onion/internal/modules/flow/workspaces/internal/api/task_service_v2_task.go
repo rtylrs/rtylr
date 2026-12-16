@@ -158,7 +158,7 @@ func (a *TaskAPIV2) AddComment(ctx context.Context, req *flowtaskv2.AddCommentRe
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, caller.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, caller.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 	if roleErr := a.Service.RequireTaskRole(ctx, req.GetTaskId(), caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {

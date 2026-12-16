@@ -84,7 +84,7 @@ func TestFlowAdminGainsNoWriteOnAProjectTheyOpen(t *testing.T) {
 	if _, err := svc.SetTaskStatus(ctx, fx.task.ID, statuses[len(statuses)-1].ID, v2UserA, v2Business); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Errorf("SetTaskStatus: err = %v, want ErrUnauthorized", err)
 	}
-	if svc.IsTaskMember(ctx, v2UserA, fx.task.ID) {
+	if svc.IsTaskMember(ctx, v2UserA, v2Business, fx.task.ID) {
 		t.Error("Flow Admin passes the comment gate on a project they are not on")
 	}
 }

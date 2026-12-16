@@ -8,141 +8,235 @@ import (
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
-// IsWorkspaceMember reports whether userID is on the workspace's member
-// roster or owns it. Used by the realtime hub to authorize
-// `workspace:<id>` and `project:<id>` topic subscriptions.
-func (s *Service) IsWorkspaceMember(ctx context.Context, userID, workspaceID int64) bool {
+// IsWorkspaceMember reports whether userID owns or is on the roster of a
+// workspace in businessID.
+func (s *Service) IsWorkspaceMember(ctx context.Context, userID, businessID, workspaceID int64) bool {
+	if _, ok := s.workspaceInBusiness(ctx, workspaceID, userID, businessID); !ok {
+		return false
+	}
 	return s.repo.IsWorkspaceMember(ctx, userID, workspaceID)
 }
 
-// IsProjectMember reports whether userID can access the project — either
-// because they're a project member, a workspace member of the project's
-// workspace, or its owner. Used for realtime topic auth.
-func (s *Service) IsProjectMember(ctx context.Context, userID, projectID int64) bool {
+// IsProjectMember reports whether userID is a member or the owner of a project
+// in businessID, or a member of its workspace.
+func (s *Service) IsProjectMember(ctx context.Context, userID, businessID, projectID int64) bool {
+	if _, ok := s.projectInBusiness(ctx, projectID, userID, businessID); !ok {
+		return false
+	}
 	return s.repo.IsProjectMember(ctx, userID, projectID)
 }
 
-// IsTaskMember reports whether userID can subscribe to a task realtime topic.
-func (s *Service) IsTaskMember(ctx context.Context, userID, taskID int64) bool {
-	task, err := s.repo.GetTaskByID(ctx, taskID)
+// IsTaskMember is IsProjectMember addressed by task. A task need not belong to
+// a project, so it falls back to the workspace and then to sole ownership.
+func (s *Service) IsTaskMember(ctx context.Context, userID, businessID, taskID int64) bool {
+	t, ok := s.taskInBusiness(ctx, taskID, userID, businessID)
+	if !ok {
+		return false
+	}
+	return s.isScopedTaskMember(ctx, t, userID)
+}
+
+func (s *Service) isScopedTaskMember(ctx context.Context, t domain.TaskScope, userID int64) bool {
+	if t.ProjectID != 0 {
+		return s.repo.IsProjectMember(ctx, userID, t.ProjectID)
+	}
+	if t.WorkspaceID != 0 {
+		return s.repo.IsWorkspaceMember(ctx, userID, t.WorkspaceID)
+	}
+	return t.OwnerID == userID
+}
+
+// ─────────────────────────────────────────────
+// Realtime topics
+// ─────────────────────────────────────────────
+
+// A topic carries no business, so the checks below read the business from the
+// resource and require the user to belong to it. Someone in two businesses
+// keeps both live whichever one is active.
+
+// belongsToBusiness reports whether the central resolver knows userID in
+// businessID. It fails closed when the lookup is missing or fails.
+func (s *Service) belongsToBusiness(ctx context.Context, userID, businessID int64) bool {
+	if s.hubProfiles == nil || userID <= 0 || businessID <= 0 {
+		return false
+	}
+	_, err := s.hubProfiles.GetProfile(ctx, userID, businessID)
+	return err == nil
+}
+
+// CanSubscribeWorkspace authorizes a `workspace:<id>` realtime topic.
+func (s *Service) CanSubscribeWorkspace(ctx context.Context, userID, workspaceID int64) bool {
+	if userID <= 0 || workspaceID <= 0 || s.repo == nil {
+		return false
+	}
+	ownerID, businessID, err := s.repo.GetWorkspaceOwner(ctx, workspaceID)
 	if err != nil {
 		return false
 	}
-	if task.ProjectID != 0 {
-		return s.repo.IsProjectMember(ctx, userID, task.ProjectID)
+	if businessID == 0 {
+		return ownerID == userID
 	}
-	if task.WorkspaceID != 0 {
-		return s.repo.IsWorkspaceMember(ctx, userID, task.WorkspaceID)
-	}
-	return task.OwnerID == userID
+	return s.belongsToBusiness(ctx, userID, businessID) && s.repo.IsWorkspaceMember(ctx, userID, workspaceID)
 }
 
-// CanSubscribeProject authorizes a `project:<id>` realtime topic: whoever
-// IsProjectMember admits, plus anyone else who may open the project
-// (canSeeProject), such as a department manager of someone on it or a business
-// owner, admin or Flow Admin, so every board they can open stays live. The
-// topic carries no business, so the project's business is read from the
-// project itself and the checks run against that business.
+// CanSubscribeProject authorizes a `project:<id>` realtime topic for whoever
+// may open the project (canSeeProject), so every board they can open stays live.
 func (s *Service) CanSubscribeProject(ctx context.Context, userID, projectID int64) bool {
-	if s.IsProjectMember(ctx, userID, projectID) {
-		return true
-	}
 	if userID <= 0 || projectID <= 0 || s.repo == nil {
 		return false
 	}
 	p, err := s.repo.GetProjectProxyFacts(ctx, projectID)
-	if err != nil || p.BusinessID <= 0 {
+	if err != nil {
 		return false
 	}
-	return s.canSeeProject(ctx, p, userID, p.BusinessID)
+	if p.BusinessID == 0 {
+		return ownsProject(p, userID)
+	}
+	return s.belongsToBusiness(ctx, userID, p.BusinessID) && s.canSeeProject(ctx, p, userID, p.BusinessID)
 }
 
-// CanSubscribeTask is CanSubscribeProject for a `task:<id>` topic, resolved
-// through the task's project.
+// CanSubscribeTask is CanSubscribeProject for a `task:<id>` topic.
 func (s *Service) CanSubscribeTask(ctx context.Context, userID, taskID int64) bool {
-	if s.IsTaskMember(ctx, userID, taskID) {
-		return true
-	}
 	if userID <= 0 || taskID <= 0 || s.repo == nil {
 		return false
 	}
 	task, err := s.repo.GetTaskByID(ctx, taskID)
-	if err != nil || task.ProjectID == 0 {
+	if err != nil {
 		return false
 	}
-	p, err := s.repo.GetProjectProxyFacts(ctx, task.ProjectID)
-	if err != nil || p.BusinessID <= 0 || p.BusinessID != task.BusinessID {
+	t, err := s.repo.GetTaskScope(ctx, taskID, task.BusinessID)
+	if err != nil {
 		return false
 	}
-	return s.canSeeProject(ctx, p, userID, p.BusinessID)
+	businessID := t.BusinessID
+	if businessID == 0 {
+		businessID = t.WorkspaceBusinessID
+		if t.ProjectID != 0 {
+			businessID = t.Project.BusinessID
+		}
+	}
+	if businessID == 0 {
+		if t.ProjectID != 0 {
+			return ownsProject(t.Project, userID)
+		}
+		return t.OwnerID == userID
+	}
+	return s.belongsToBusiness(ctx, userID, businessID) && s.CanReadTask(ctx, userID, businessID, taskID)
 }
 
 // ─────────────────────────────────────────────
 // Authorization
 // ─────────────────────────────────────────────
 
-// projectRoleFor resolves a caller's effective role on a project, or "" when
-// they hold none.
-//
-// A flow_project_members row is only one of three ways to reach a project:
-// IsProjectMember also admits the project's owner and any member of the
-// project's workspace, and neither necessarily has a row — CreateProject
-// writes none for the owner. Resolving on the members table alone would deny
-// both groups access they have today, so the lookup falls back through
-// ownership and then the workspace roster.
-func (s *Service) projectRoleFor(ctx context.Context, projectID, userID int64) string {
-	if projectID == 0 || userID == 0 {
-		return ""
-	}
-	if role, err := s.repo.GetProjectMemberRole(ctx, projectID, userID); err == nil && role != "" {
-		return role
-	}
+// Every check in this file first confirms that the resource belongs to the
+// business the caller is acting in. Being an administrator there, or holding a
+// member row on the resource, counts only after that. "Not in this business",
+// "does not exist" and "could not be read" all answer the same way.
 
-	ownerID, workspaceID, err := s.repo.GetProjectOwnerWorkspace(ctx, projectID)
-	if err != nil {
-		return ""
+// matchesBusiness compares a row's business with the active one. A row that
+// records no business is open to its own owner alone.
+func matchesBusiness(rowBusinessID, businessID int64, ownsRow bool) bool {
+	if rowBusinessID == 0 {
+		return ownsRow
 	}
-	if ownerID == userID {
-		return domain.FlowRoleAdmin
-	}
-	if role := s.managerProxyRoleFor(ctx, projectID, userID); role != "" {
-		return role
-	}
-	return s.workspaceRoleFor(ctx, workspaceID, userID)
+	return rowBusinessID == businessID
 }
 
-// managerProxyRoleFor grants a department manager member-equivalent rights on a
-// project someone reporting to them is involved in (M3), or "" when the proxy
-// does not apply.
-//
-// Member and not admin: the manager can do what a member can, which is the
-// decided scope. Admin would let them archive or transfer ownership of a
-// project nobody added them to.
-//
-// This needs the project's business, which projectRoleFor does not carry, so it
-// reads it rather than taking it on trust. A project outside the caller's
-// business must not resolve through the proxy.
-func (s *Service) managerProxyRoleFor(ctx context.Context, projectID, userID int64) string {
-	if s.orgchart == nil {
-		return ""
+func ownsProject(p domain.Project, userID int64) bool {
+	return p.OwnerID == userID || p.CreatedBy == userID
+}
+
+// projectInBusiness returns the project's access facts, or false when userID
+// cannot reach it from businessID.
+func (s *Service) projectInBusiness(ctx context.Context, projectID, userID, businessID int64) (domain.Project, bool) {
+	if projectID <= 0 || userID <= 0 || businessID <= 0 || s.repo == nil {
+		return domain.Project{}, false
 	}
 	p, err := s.repo.GetProjectProxyFacts(ctx, projectID)
+	if err != nil || !matchesBusiness(p.BusinessID, businessID, ownsProject(p, userID)) {
+		return domain.Project{}, false
+	}
+	return p, true
+}
+
+// workspaceInBusiness is projectInBusiness for a workspace. It returns the
+// workspace's owner.
+func (s *Service) workspaceInBusiness(ctx context.Context, workspaceID, userID, businessID int64) (int64, bool) {
+	if workspaceID <= 0 || userID <= 0 || businessID <= 0 || s.repo == nil {
+		return 0, false
+	}
+	ownerID, workspaceBusinessID, err := s.repo.GetWorkspaceOwner(ctx, workspaceID)
+	if err != nil || !matchesBusiness(workspaceBusinessID, businessID, ownerID == userID) {
+		return 0, false
+	}
+	return ownerID, true
+}
+
+// taskInBusiness is projectInBusiness for a task. The task and its project must
+// both belong. A task stamped with the active business also counts when its
+// project records no business, so work filed in an old My Tasks bucket stays
+// open to the people on it.
+func (s *Service) taskInBusiness(ctx context.Context, taskID, userID, businessID int64) (domain.TaskScope, bool) {
+	if taskID <= 0 || userID <= 0 || businessID <= 0 || s.repo == nil {
+		return domain.TaskScope{}, false
+	}
+	t, err := s.repo.GetTaskScope(ctx, taskID, businessID)
+	if err != nil || (t.BusinessID != 0 && t.BusinessID != businessID) {
+		return domain.TaskScope{}, false
+	}
+	if t.ProjectID != 0 {
+		if t.Project.ID == 0 {
+			return domain.TaskScope{}, false
+		}
+		stamped := t.BusinessID == businessID
+		return t, matchesBusiness(t.Project.BusinessID, businessID, stamped || ownsProject(t.Project, userID))
+	}
+	rowBusinessID := t.BusinessID
+	if rowBusinessID == 0 {
+		rowBusinessID = t.WorkspaceBusinessID
+	}
+	return t, matchesBusiness(rowBusinessID, businessID, t.OwnerID == userID)
+}
+
+// projectRoleFor resolves a caller's effective role on a project already
+// confirmed to be in businessID, or "" when they hold none.
+//
+// A flow_project_members row is only one of three ways to reach a project: the
+// owner and any member of the project's workspace reach it without one, so the
+// lookup falls back through ownership and then the workspace roster.
+func (s *Service) projectRoleFor(ctx context.Context, p domain.Project, userID, businessID int64) string {
+	if role, err := s.repo.GetProjectMemberRole(ctx, p.ID, userID); err == nil && role != "" {
+		return role
+	}
+	if p.OwnerID == userID {
+		return domain.FlowRoleAdmin
+	}
+	// A department manager gets member-equivalent rights on a project someone
+	// reporting to them is involved in (M3). Member and not admin: admin would
+	// let them archive or transfer a project nobody added them to.
+	if s.orgchart != nil && s.managesSomeoneOn(ctx, p, userID, businessID) {
+		return domain.FlowRoleMember
+	}
+	return s.rosterRoleFor(ctx, p.WorkspaceID, userID)
+}
+
+// rosterRoleFor resolves a caller's role through the workspace of a project or
+// task already confirmed to be in the active business.
+func (s *Service) rosterRoleFor(ctx context.Context, workspaceID, userID int64) string {
+	if workspaceID == 0 {
+		return ""
+	}
+	ownerID, _, err := s.repo.GetWorkspaceOwner(ctx, workspaceID)
 	if err != nil {
 		return ""
 	}
-	if s.managesSomeoneOn(ctx, p, userID, p.BusinessID) {
-		return domain.FlowRoleMember
-	}
-	return ""
+	return s.workspaceRoleFor(ctx, workspaceID, ownerID, userID)
 }
 
-// workspaceRoleFor resolves a caller's role on a workspace. The owner holds no
-// flow_workspace_members row either, so they are resolved separately.
-func (s *Service) workspaceRoleFor(ctx context.Context, workspaceID, userID int64) string {
-	if workspaceID == 0 || userID == 0 {
-		return ""
-	}
-	if ownerID, err := s.repo.GetWorkspaceOwner(ctx, workspaceID); err == nil && ownerID == userID {
+// workspaceRoleFor resolves a caller's role on a workspace whose owner is
+// known. The owner holds no flow_workspace_members row.
+func (s *Service) workspaceRoleFor(ctx context.Context, workspaceID, ownerID, userID int64) string {
+	if ownerID == userID {
 		return domain.FlowRoleAdmin
 	}
 	role, err := s.repo.GetUserWorkspaceRole(ctx, workspaceID, userID)
@@ -192,34 +286,45 @@ func (s *Service) isBusinessAdministrator(ctx context.Context, userID, businessI
 	return err == nil && profile.EffectiveAccess != nil && (profile.EffectiveAccess.IsOwner || profile.EffectiveAccess.IsAdmin)
 }
 
-// RequireProjectRole reports whether userID holds at least minRole on a
-// project, returning domain.ErrUnauthorized when they do not. Flow project
-// membership and project scope are the only source of this authorization.
+// RequireProjectRole reports whether userID holds at least minRole on a project
+// of businessID, returning domain.ErrUnauthorized when they do not.
 //
 // A viewer check, which only ever gates a read, also admits anyone who may open
-// the project (opensProject), so a Flow Admin who opens a private project they
+// the project (canSeeProject), so a Flow Admin who opens a private project they
 // are not on can read its statuses, columns and task details. It is viewer only
 // and never widens a member or admin check: opening a project gives no write.
 func (s *Service) RequireProjectRole(ctx context.Context, projectID, userID, businessID int64, minRole string) error {
+	p, ok := s.projectInBusiness(ctx, projectID, userID, businessID)
+	if !ok {
+		return domain.ErrUnauthorized
+	}
+	return s.requireRoleOnProject(ctx, p, userID, businessID, minRole)
+}
+
+func (s *Service) requireRoleOnProject(ctx context.Context, p domain.Project, userID, businessID int64, minRole string) error {
 	if s.isBusinessAdministrator(ctx, userID, businessID) {
 		return nil
 	}
-	if domain.RoleAllows(s.projectRoleFor(ctx, projectID, userID), minRole) {
+	if domain.RoleAllows(s.projectRoleFor(ctx, p, userID, businessID), minRole) {
 		return nil
 	}
-	if minRole == domain.FlowRoleViewer && s.opensProject(ctx, projectID, userID, businessID) {
+	if minRole == domain.FlowRoleViewer && s.canSeeProject(ctx, p, userID, businessID) {
 		return nil
 	}
 	return domain.ErrUnauthorized
 }
 
 // RequireWorkspaceRole reports whether userID holds at least minRole on a
-// workspace, including the workspace owner who has no membership row.
+// workspace of businessID, including the owner who has no membership row.
 func (s *Service) RequireWorkspaceRole(ctx context.Context, workspaceID, userID, businessID int64, minRole string) error {
+	ownerID, ok := s.workspaceInBusiness(ctx, workspaceID, userID, businessID)
+	if !ok {
+		return domain.ErrUnauthorized
+	}
 	if s.isBusinessAdministrator(ctx, userID, businessID) {
 		return nil
 	}
-	if domain.RoleAllows(s.workspaceRoleFor(ctx, workspaceID, userID), minRole) {
+	if domain.RoleAllows(s.workspaceRoleFor(ctx, workspaceID, ownerID, userID), minRole) {
 		return nil
 	}
 	return domain.ErrUnauthorized
@@ -227,30 +332,25 @@ func (s *Service) RequireWorkspaceRole(ctx context.Context, workspaceID, userID,
 
 // RequireTaskRole is RequireProjectRole addressed by task rather than project.
 // A task need not belong to a project, so the fallback order mirrors
-// IsTaskMember: project, then workspace, then sole ownership. Business-wide
-// visibility does not bypass task, project, or workspace scope.
+// IsTaskMember: project, then workspace, then sole ownership.
 func (s *Service) RequireTaskRole(ctx context.Context, taskID, userID, businessID int64, minRole string) error {
-	if taskID == 0 || userID == 0 {
+	t, ok := s.taskInBusiness(ctx, taskID, userID, businessID)
+	if !ok {
 		return domain.ErrUnauthorized
+	}
+	if t.ProjectID != 0 {
+		return s.requireRoleOnProject(ctx, t.Project, userID, businessID, minRole)
 	}
 	if s.isBusinessAdministrator(ctx, userID, businessID) {
 		return nil
 	}
-	task, err := s.repo.GetTaskByID(ctx, taskID)
-	if err != nil {
-		return domain.ErrUnauthorized
-	}
-
-	if task.ProjectID != 0 {
-		return s.RequireProjectRole(ctx, task.ProjectID, userID, businessID, minRole)
-	}
-	if task.WorkspaceID != 0 {
-		if domain.RoleAllows(s.workspaceRoleFor(ctx, task.WorkspaceID, userID), minRole) {
+	if t.WorkspaceID != 0 {
+		if domain.RoleAllows(s.rosterRoleFor(ctx, t.WorkspaceID, userID), minRole) {
 			return nil
 		}
 		return domain.ErrUnauthorized
 	}
-	if task.OwnerID == userID {
+	if t.OwnerID == userID {
 		return nil
 	}
 	return domain.ErrUnauthorized
