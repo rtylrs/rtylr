@@ -119,7 +119,7 @@ func TestWorkspaces_GetMyTasks_PaginationAndTotal(t *testing.T) {
 		t.Cleanup(func(id int64) func() { return func() { _ = repo.DeleteTask(ctx, id, testutil.BusinessID) } }(taskID))
 	}
 
-	page1, total1, err := repo.GetMyTasks(ctx, assignee, 0, 2, 0)
+	page1, total1, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, 0, 2, 0)
 	if err != nil {
 		t.Fatalf("GetMyTasks page1: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestWorkspaces_GetMyTasks_PaginationAndTotal(t *testing.T) {
 		t.Fatalf("expected 2 tasks on page1, got %d", len(page1))
 	}
 
-	page2, total2, err := repo.GetMyTasks(ctx, assignee, 0, 2, 2)
+	page2, total2, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, 0, 2, 2)
 	if err != nil {
 		t.Fatalf("GetMyTasks page2: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestWorkspaces_GetMyTasks_PaginationAndTotal(t *testing.T) {
 		}
 	}
 
-	page3, total3, err := repo.GetMyTasks(ctx, assignee, 0, 2, 4)
+	page3, total3, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, 0, 2, 4)
 	if err != nil {
 		t.Fatalf("GetMyTasks page3: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestWorkspaces_GetMyTasks_PaginationAndTotal(t *testing.T) {
 // TestWorkspaces_GetMyTasks_ScopedByWorkspace guards against regressing to the
 // bug in rtylr issue #783: the dashboard's "My tasks" widget called GetMyTasks
 // without a workspace filter, so it rendered tasks the same user had assigned
-// to them in a completely different workspace. GetMyTasks must exclude a task
+// to them in a completely different workspace. GetMyTasksForBusiness must exclude a task
 // from workspace B when queried with workspace A's ID, while workspaceID=0
 // (the cross-workspace "My tasks" board) must still return both.
 func TestWorkspaces_GetMyTasks_ScopedByWorkspace(t *testing.T) {
@@ -226,7 +226,7 @@ func TestWorkspaces_GetMyTasks_ScopedByWorkspace(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = repo.DeleteTask(ctx, taskB, testutil.BusinessID) })
 
-	scopedToA, totalA, err := repo.GetMyTasks(ctx, assignee, wsA, 10, 0)
+	scopedToA, totalA, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, wsA, 10, 0)
 	if err != nil {
 		t.Fatalf("GetMyTasks scoped to A: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestWorkspaces_GetMyTasks_ScopedByWorkspace(t *testing.T) {
 		t.Errorf("expected only task A when scoped to workspace A, got %+v", scopedToA)
 	}
 
-	scopedToB, totalB, err := repo.GetMyTasks(ctx, assignee, wsB, 10, 0)
+	scopedToB, totalB, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, wsB, 10, 0)
 	if err != nil {
 		t.Fatalf("GetMyTasks scoped to B: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestWorkspaces_GetMyTasks_ScopedByWorkspace(t *testing.T) {
 		t.Errorf("expected only task B when scoped to workspace B, got %+v", scopedToB)
 	}
 
-	unscoped, totalAll, err := repo.GetMyTasks(ctx, assignee, 0, 10, 0)
+	unscoped, totalAll, err := repo.GetMyTasksForBusiness(ctx, assignee, testutil.BusinessID, 0, 10, 0)
 	if err != nil {
 		t.Fatalf("GetMyTasks unscoped: %v", err)
 	}

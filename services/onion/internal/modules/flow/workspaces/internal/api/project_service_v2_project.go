@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowprojectv2 "github.com/voxire/voxie/gen/go/flow/project/v2"
 )
@@ -16,19 +15,16 @@ func (a *ProjectAPIV2) DeleteProjectColumn(ctx context.Context, req *flowproject
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	projectID := a.Service.GetColumnProject(ctx, req.GetId())
-	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		return nil, statusError(err, "Failed to delete column")
 	}
-	businessID, _, bizErr := a.resolveBusinessID(ctx)
-	if bizErr == nil {
-		publishBusinessEvent("column.deleted", businessID, projectID, authUser.UserID)
-	}
+	publishBusinessEvent("column.deleted", businessID, projectID, authUser.UserID)
 	publishColumnEvent("column.deleted", projectID, req.GetId(), authUser.UserID)
 	return &flowprojectv2.DeleteProjectColumnResponse{Message: "Column deleted"}, nil
 }
@@ -113,10 +109,11 @@ func (a *ProjectAPIV2) AddProjectMember(ctx context.Context, req *flowprojectv2.
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
 	if err := a.Service.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      canonicalRole,
-		AddedBy:   authUser.UserID,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       canonicalRole,
+		AddedBy:    authUser.UserID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add project member")
 	}
@@ -136,8 +133,9 @@ func (a *ProjectAPIV2) RemoveProjectMember(ctx context.Context, req *flowproject
 	}
 
 	if err := a.Service.RemoveProjectMember(ctx, domain.RemoveProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove project member")
 	}
@@ -161,9 +159,10 @@ func (a *ProjectAPIV2) UpdateProjectMemberRole(ctx context.Context, req *flowpro
 	}
 
 	if err := a.Service.UpdateProjectMemberRole(ctx, domain.UpdateProjectMemberRoleInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      role,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       role,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
 	}
@@ -187,7 +186,7 @@ func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowproject
 	if !ok {
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
-	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), req.GetEmail(), canonicalRole, authUser.UserID)
+	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), businessID, req.GetEmail(), canonicalRole, authUser.UserID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to invite member")
 	}

@@ -110,7 +110,6 @@ LEGACY_OTHER_MODULE_READS_ALLOWLIST = {
     ("internal/modules/flow/workspaces/sql/queries/helpers.sql", "IsWorkspaceMember"),
     ("internal/modules/flow/workspaces/sql/queries/helpers.sql", "GetProjectWorkspace"),
     ("internal/modules/flow/workspaces/sql/queries/helpers.sql", "GetColumnProject"),
-    ("internal/modules/flow/workspaces/sql/queries/members.sql", "GetProjectOwnerWorkspace"),
     ("internal/modules/flow/workspaces/sql/queries/members.sql", "GetWorkspaceOwner"),
     ("internal/modules/flow/workspaces/sql/queries/projects_v2.sql", "GetProjectProxyFacts"),
     ("internal/modules/flow/workspaces/sql/queries/workspaces.sql", "GetTaskByID"),

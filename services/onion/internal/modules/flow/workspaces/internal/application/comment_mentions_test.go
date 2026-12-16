@@ -51,7 +51,7 @@ func TestAddCommentNotifiesProjectMemberMentionedByName(t *testing.T) {
 	}
 	task := seedTask(ctx, t, svc, "name mention task", cacheTestUserB)
 	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: task.ProjectID, UserID: mentionID, Role: domain.FlowRoleMember,
+		ProjectID: task.ProjectID, BusinessID: cacheTestBusiness, UserID: mentionID, Role: domain.FlowRoleMember,
 	}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
