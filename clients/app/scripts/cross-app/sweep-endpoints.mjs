@@ -11,9 +11,10 @@
 // Test files (*.test.ts, *.test.tsx) are excluded: mocks are not requests.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OUT = join(ROOT, 'docs/cross-app/inventory/endpoints.csv');
 // The shared packages stayed at the monorepo root when this workspace moved
 // under apps/rtylr; only the workspace's own apps live under ROOT.
@@ -277,7 +278,7 @@ for (const { app, dir, rel: relRoot } of scopes) {
   // Per-scope constant table for folding dynamic paths.
   const { consts: constMap, onekitClients } = buildConstMap(dir);
   for (const file of files) {
-    const rel = join(relRoot, relative(dir, file));
+    const rel = join(relRoot, relative(dir, file)).replaceAll(sep, '/');
     // Blank out full-line comments so documentation examples (e.g. the
     // api.get('/user/me') sample in AppGuard's JSDoc) are not counted as
     // requests. Offsets are preserved so file:line citations stay exact.
