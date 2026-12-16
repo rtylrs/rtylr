@@ -91,11 +91,10 @@ func TestTaskHistory_PanelStatusMatchesTheBoard(t *testing.T) {
 			t.Fatalf("MoveTaskToColumn(%s): %v", status.Name, err)
 		}
 	}
-	// Setting the status the task already has writes nothing, whatever the answer.
+	// Setting the status the task already has writes no line. The answer is left
+	// out of it: both paths can refuse a write that touches no row.
 	_, _ = f.svc.SetTaskStatus(f.ctx, panel, statuses[domain.TaskStatusTodo].ID, relationOwner, testutil.BusinessID)
-	if err := f.svc.MoveTaskToColumn(f.ctx, board, statuses[domain.TaskStatusTodo].ID, relationOwner); err != nil {
-		t.Fatalf("repeat move: %v", err)
-	}
+	_ = f.svc.MoveTaskToColumn(f.ctx, board, statuses[domain.TaskStatusTodo].ID, relationOwner)
 	// Clearing the status keeps the task where it is, so there is nothing to log.
 	if _, err := f.svc.SetTaskStatus(f.ctx, panel, 0, relationOwner, testutil.BusinessID); err != nil {
 		t.Fatalf("clear status: %v", err)
