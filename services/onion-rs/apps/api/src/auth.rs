@@ -6,6 +6,10 @@ use axum::middleware::Next;
 use axum::response::Response;
 use onion_identity::application::IdentityService;
 use onion_platform::auth::{AuthUser, PRODUCT_PLATFORM_HEADER};
+use onion_platform::authorization::{
+    APP_CRM, APP_ERP, APP_FINANCE, APP_FLOW, APP_HR, APP_HUB, APP_INSIGHTS, APP_MENU, APP_POS,
+    APP_RECRUIT,
+};
 use onion_platform::http::onekit_error_response;
 
 const ANONYMOUS_ROUTES: &[&str] = &[
@@ -93,6 +97,83 @@ fn required_oauth_scope(method: &Method, path: &str) -> (String, bool) {
     (format!("{app}:{access}"), true)
 }
 
+fn app_for_path(path: &str) -> Option<&'static str> {
+    let normalized = normalized_path(path);
+    if normalized == "/pos/menu-item/v1/menu-items"
+        || normalized.starts_with("/pos/menu-item/v1/menu-items/")
+    {
+        return Some(APP_MENU);
+    }
+    if normalized == "/hub/menu" || normalized.starts_with("/hub/menu/") {
+        return Some(APP_MENU);
+    }
+    for app in [
+        APP_POS,
+        APP_ERP,
+        APP_HR,
+        APP_CRM,
+        APP_FINANCE,
+        APP_FLOW,
+        APP_INSIGHTS,
+        APP_MENU,
+        APP_RECRUIT,
+    ] {
+        let prefix = format!("/{app}");
+        if normalized == prefix || normalized.starts_with(&format!("{prefix}/")) {
+            return Some(app);
+        }
+    }
+    None
+}
+
+fn feature_permission_for_request(
+    method: &Method,
+    path: &str,
+) -> Option<(&'static str, &'static str)> {
+    let lower = normalized_path(path);
+    if lower == "/caret"
+        || lower.starts_with("/caret/")
+        || lower == "/ai"
+        || lower.starts_with("/ai/")
+        || lower == "/hub/caret"
+        || lower.starts_with("/hub/caret/")
+        || lower == "/hub/ai"
+        || lower.starts_with("/hub/ai/")
+    {
+        return Some((APP_HUB, "hub:dashboard:view"));
+    }
+    if lower.starts_with("/hub/dashboard") {
+        return Some((APP_HUB, "hub:dashboard:view"));
+    }
+    if lower.contains("/crm/feedback") {
+        return Some((APP_CRM, "crm:customers:view"));
+    }
+    let _ = method;
+    None
+}
+
+fn has_cross_app_read_access(method: &Method, path: &str, user: &AuthUser) -> bool {
+    if *method != Method::GET {
+        return false;
+    }
+    let normalized = normalized_path(path);
+    if normalized != "/crm/customer/v1/customers" {
+        return false;
+    }
+    if !user.has_app_access(APP_FINANCE) {
+        return false;
+    }
+    user.has_app_permission(APP_FINANCE, "finance:invoices:view")
+        || user.has_app_permission(APP_FINANCE, "finance:invoices:create")
+}
+
+fn has_feature_permission(user: &AuthUser, app_id: &str, permission: &str) -> bool {
+    if app_id == APP_HUB {
+        return user.has_dashboard_permission(permission) || user.is_business_admin();
+    }
+    user.has_app_permission(app_id, permission)
+}
+
 fn insufficient_scope(required: &str) -> Response {
     let mut challenge = "Bearer error=\"insufficient_scope\"".to_string();
     if !required.is_empty() {
@@ -172,6 +253,26 @@ pub async fn auth_middleware(
         Ok(access) => auth_user.effective_access = Some(access),
         Err(_) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, "Authorization unavailable")
+        }
+    }
+
+    if !has_cross_app_read_access(request.method(), &path, &auth_user) {
+        if let Some(app_id) = app_for_path(&path) {
+            if !auth_user.has_app_access(app_id) {
+                return onekit_error_response(
+                    StatusCode::FORBIDDEN,
+                    "You don't have permission to access this resource",
+                );
+            }
+        }
+        if let Some((app_id, permission)) = feature_permission_for_request(request.method(), &path)
+        {
+            if !has_feature_permission(&auth_user, app_id, permission) {
+                return onekit_error_response(
+                    StatusCode::FORBIDDEN,
+                    "You don't have permission to access this resource",
+                );
+            }
         }
     }
 

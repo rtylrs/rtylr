@@ -8,6 +8,7 @@ members = [
     "contexts/identity",
     "contexts/activity",
     "contexts/aiquota",
+    "contexts/crm-feedback",
     "apps/api",
 ]
 

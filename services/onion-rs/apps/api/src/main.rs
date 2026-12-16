@@ -14,6 +14,9 @@ use onion_activity::application::{ActivityService, TenantResolver as ActivityTen
 use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
 use onion_aiquota::application::QuotaService;
 use onion_aiquota::infrastructure::SqlxQuotaRepository;
+use onion_crm_feedback::application::FeedbackService;
+use onion_crm_feedback::application::FeedbackTenantResolver;
+use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_platform::config::{self, AppConfig};
@@ -43,6 +46,13 @@ impl ActorNameReader for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl ActivityTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl FeedbackTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -132,6 +142,12 @@ async fn run_server() -> Result<(), String> {
     let quota_repo = Arc::new(SqlxQuotaRepository::new(state.database.pool().clone()));
     let quota_service = Arc::new(QuotaService::new(quota_repo.clone(), quota_repo));
     let quota_router = onion_aiquota::api::router(quota_service);
+    let feedback_repo = Arc::new(SqlxFeedbackRepository::new(state.database.pool().clone()));
+    let feedback_service = Arc::new(FeedbackService::new(
+        feedback_repo,
+        identity_adapter.clone(),
+    ));
+    let feedback_router = onion_crm_feedback::api::router(feedback_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -143,6 +159,7 @@ async fn run_server() -> Result<(), String> {
         .merge(websitelead_router)
         .merge(activity_router)
         .merge(quota_router)
+        .merge(feedback_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
