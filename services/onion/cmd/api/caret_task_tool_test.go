@@ -1,0 +1,273 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	stdhttp "net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	platformConfig "github.com/voxire/onion/internal/platform/config"
+	"github.com/voxire/onion/internal/platform/database/dbclient"
+	"github.com/voxire/onion/internal/platform/utils/jwtutils"
+	"github.com/voxire/onion/internal/testutil"
+)
+
+const (
+	caretTaskBusiness int64 = 991360
+	caretTaskSecret         = "caret-task-test-secret-key-32bytes"
+)
+
+// caretRoutes is the whole API behind its real middleware, with a scripted
+// model in place of the provider.
+type caretRoutes struct {
+	t       *testing.T
+	db      *sql.DB
+	handler stdhttp.Handler
+	token   string
+	userID  int64
+	reply   string
+}
+
+func newCaretRoutes(t *testing.T) *caretRoutes {
+	t.Helper()
+	db := testutil.OpenDB(t)
+	dbclient.UseForTesting(db)
+	c := &caretRoutes{t: t, db: db}
+
+	model := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk, _ := json.Marshal(map[string]any{
+			"id": "c1", "object": "chat.completion.chunk", "model": "gpt-4o-mini",
+			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": c.reply}, "finish_reason": "stop"}},
+		})
+		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+	}))
+	t.Cleanup(model.Close)
+
+	previous := platformConfig.GlobalConfig
+	platformConfig.GlobalConfig = &platformConfig.AppConfig{
+		JWTSecret: caretTaskSecret, JWTDuration: time.Hour,
+		OpenAIAPIKey: "test", OpenAIBaseURL: model.URL, AIPrimaryProvider: "openai",
+	}
+	t.Cleanup(func() { platformConfig.GlobalConfig = previous })
+	ctx, err := jwtutils.InitializeJWT(context.Background())
+	if err != nil {
+		t.Fatalf("InitializeJWT: %v", err)
+	}
+	mux := stdhttp.NewServeMux()
+	middlewares := setupRoutes(ctx, mux)
+	c.handler = mux
+	for i := len(middlewares) - 1; i >= 0; i-- {
+		c.handler = middlewares[i](c.handler)
+	}
+	c.seedOwner()
+	return c
+}
+
+func (c *caretRoutes) seedOwner() {
+	c.t.Helper()
+	email := fmt.Sprintf("caret-owner-%d@example.test", time.Now().UnixNano())
+	res, err := c.db.Exec(`INSERT INTO users (full_name, email, password_hash, business_id) VALUES ('Caret Owner', ?, 'hash', ?)`, email, caretTaskBusiness)
+	if err != nil {
+		c.t.Fatalf("seed user: %v", err)
+	}
+	c.userID, _ = res.LastInsertId()
+	for _, stmt := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO businesses (id, name, slug, owner_id) VALUES (?, 'Caret Cafe', ?, ?) ON DUPLICATE KEY UPDATE owner_id = VALUES(owner_id)`, []any{caretTaskBusiness, email, c.userID}},
+		{`INSERT INTO authorization_business_members (business_id, user_id, member_type, status) VALUES (?, ?, 'admin', 'active')`, []any{caretTaskBusiness, c.userID}},
+		{`INSERT INTO user_provisioning_states (user_id, business_id, mode, state, email_verified, password_change_required, mfa_required, mfa_enrolled) VALUES (?, ?, 'invitation', 'active', TRUE, FALSE, FALSE, FALSE)`, []any{c.userID, caretTaskBusiness}},
+		{`INSERT INTO subscriptions (business_id, plan_id, status) SELECT ?, id, 'active' FROM plans WHERE slug = 'scale' LIMIT 1 ON DUPLICATE KEY UPDATE status = 'active'`, []any{caretTaskBusiness}},
+	} {
+		if _, err := c.db.Exec(stmt.query, stmt.args...); err != nil {
+			c.t.Fatalf("seed %q: %v", stmt.query, err)
+		}
+	}
+	c.t.Cleanup(func() {
+		for _, table := range []string{"flow_tasks", "flow_projects", "subscriptions", "authorization_business_members", "user_provisioning_states"} {
+			_, _ = c.db.Exec("DELETE FROM "+table+" WHERE business_id = ?", caretTaskBusiness)
+		}
+		_, _ = c.db.Exec("DELETE FROM businesses WHERE id = ?", caretTaskBusiness)
+		_, _ = c.db.Exec("DELETE FROM users WHERE id = ?", c.userID)
+	})
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"user_id": c.userID, "business_id": caretTaskBusiness, "email": email, "iss": "onion-platform",
+		"exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(),
+	}).SignedString([]byte(caretTaskSecret))
+	if err != nil {
+		c.t.Fatalf("sign token: %v", err)
+	}
+	c.token = token
+}
+
+func (c *caretRoutes) post(path string, body any) *httptest.ResponseRecorder {
+	c.t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	req := httptest.NewRequest(stdhttp.MethodPost, path, strings.NewReader(string(raw)))
+	req.AddCookie(&stdhttp.Cookie{Name: "token", Value: c.token})
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("X-Business-Id", strconv.FormatInt(caretTaskBusiness, 10))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type caretEvent struct {
+	Type    string         `json:"type"`
+	BlockID string         `json:"block_id"`
+	Mode    string         `json:"mode"`
+	Input   map[string]any `json:"input"`
+	Preview string         `json:"preview"`
+	Error   string         `json:"error"`
+}
+
+// ask sends a message the model answers with reply, and returns the events.
+func (c *caretRoutes) ask(reply string) []caretEvent {
+	c.t.Helper()
+	c.reply = reply
+	rec := c.post("/ai/generate-text-stream", map[string]any{"prompt": "Create one task", "user_id": c.userID, "mode": "agent"})
+	var events []caretEvent
+	body := rec.Body.String()
+	scanner := bufio.NewScanner(strings.NewReader(body))
+	for scanner.Scan() {
+		data, ok := strings.CutPrefix(scanner.Text(), "data: ")
+		var event caretEvent
+		if ok && json.Unmarshal([]byte(data), &event) == nil {
+			events = append(events, event)
+		}
+	}
+	if len(events) == 0 {
+		c.t.Fatalf("no events, status %d: %s", rec.Code, body)
+	}
+	return events
+}
+
+type caretDecision struct {
+	Status   string         `json:"status"`
+	Message  string         `json:"message"`
+	Executed bool           `json:"executed"`
+	Output   map[string]any `json:"output"`
+}
+
+// createTask has the model propose flow.create_task and approves it.
+func (c *caretRoutes) createTask(input map[string]any) caretDecision {
+	c.t.Helper()
+	marker, _ := json.Marshal(map[string]any{"name": "flow.create_task", "input": input})
+	for _, event := range c.ask("<tool>" + string(marker) + "</tool>") {
+		if event.Type != "tool_call" {
+			continue
+		}
+		rec := c.post("/caret/tools/decision", map[string]any{
+			"tool_call_id": event.BlockID, "name": "flow.create_task", "input": event.Input, "decision": "approve", "mode": event.Mode,
+		})
+		var out caretDecision
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != stdhttp.StatusOK {
+			c.t.Fatalf("decision = %d %s", rec.Code, rec.Body)
+		}
+		return out
+	}
+	c.t.Fatal("the model's proposal was not offered")
+	return caretDecision{}
+}
+
+func (c *caretRoutes) createProject(name string) int64 {
+	c.t.Helper()
+	rec := c.post("/flow/project/v2/projects", map[string]any{"name": name, "description": "Made by a test", "icon": "folder", "color": "#64C5B9"})
+	var out struct {
+		Project struct {
+			ID string `json:"id"`
+		} `json:"project"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Project.ID == "" {
+		c.t.Fatalf("create project = %d %s", rec.Code, rec.Body)
+	}
+	id, _ := strconv.ParseInt(out.Project.ID, 10, 64)
+	return id
+}
+
+// An owner asks for a task and allows it, through the routes the panel calls.
+func TestCaretCreatesATaskInTheNamedProject(t *testing.T) {
+	c := newCaretRoutes(t)
+	id := c.createProject("Access check")
+	for name, projectID := range map[string]any{"number": id, "string": strconv.FormatInt(id, 10)} {
+		got := c.createTask(map[string]any{"title": "From the assistant", "project_id": projectID})
+		task, _ := got.Output["task"].(map[string]any)
+		if !got.Executed || task["project_id"] != float64(id) {
+			t.Errorf("project_id as a %s: %+v, want a task in %d", name, got, id)
+		}
+	}
+	got := c.createTask(map[string]any{"title": "From the assistant", "description": "No project"})
+	if task, _ := got.Output["task"].(map[string]any); !got.Executed || task["project_id"] == float64(id) {
+		t.Errorf("no project: %+v, want a task in My tasks", got)
+	}
+}
+
+// A refused task says why, in words that carry nothing internal.
+func TestCaretSaysWhyATaskWasNotCreated(t *testing.T) {
+	c := newCaretRoutes(t)
+	for _, tc := range []struct {
+		input map[string]any
+		want  string
+	}{
+		{map[string]any{"title": "T", "project_id": "Access check"}, "project by its number"},
+		{map[string]any{"title": "T", "project": "Access check"}, "project by its number"},
+		{map[string]any{"title": "T", "due_date": "tomorrow"}, "due date"},
+		{map[string]any{"title": "T", "priority": "normal"}, "priority"},
+		{map[string]any{"title": "T", "project_id": 999999999}, "can't add tasks to that project"},
+	} {
+		got := c.createTask(tc.input)
+		if got.Executed || !strings.Contains(got.Message, tc.want) || !strings.Contains(got.Message, "No confirmed changes were made.") {
+			t.Errorf("%v: message = %q, want it to mention %q", tc.input, got.Message, tc.want)
+		}
+		if shown := fmt.Sprint(got.Message, got.Output); strings.Contains(shown, "strconv") {
+			t.Errorf("%v: internal text reached the answer: %s", tc.input, shown)
+		}
+	}
+	if n := caretCount(t, c.db, "SELECT COUNT(*) FROM flow_tasks WHERE business_id = ?", caretTaskBusiness); n != 0 {
+		t.Errorf("refused calls created %d tasks", n)
+	}
+}
+
+// Models often put a line break beside the proposal. That is not an answer to
+// save, and the proposal still has to arrive without an error.
+func TestCaretReplyWithOnlyAProposal(t *testing.T) {
+	c := newCaretRoutes(t)
+	const proposal = `<tool>{"name":"flow.create_task","input":{"title":"T"}}</tool>`
+	for _, reply := range []string{proposal, "\n" + proposal + "\n"} {
+		var offered, done bool
+		for _, event := range c.ask(reply) {
+			if event.Error != "" {
+				t.Errorf("%q: error %q", reply, event.Error)
+			}
+			offered = offered || event.Type == "tool_call"
+			done = done || event.Type == "done"
+		}
+		if !offered || !done {
+			t.Errorf("%q: offered = %v, done = %v", reply, offered, done)
+		}
+	}
+}
+
+func caretCount(t *testing.T, db *sql.DB, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRowContext(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
