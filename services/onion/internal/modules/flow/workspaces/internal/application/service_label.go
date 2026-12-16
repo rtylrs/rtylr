@@ -92,9 +92,11 @@ func (s *Service) CreateMilestone(ctx context.Context, input domain.MilestoneInp
 }
 
 func (s *Service) UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error {
-	if err := s.requireMilestoneInBusiness(ctx, input); err != nil {
+	projectID, err := s.authorizeMilestoneEdit(ctx, input)
+	if err != nil {
 		return err
 	}
+	input.ProjectID = projectID
 	return s.repo.UpdateMilestone(ctx, input)
 }
 
