@@ -62,7 +62,7 @@ func buildPagination(page, limit int32, total int64, returned int) *commonpagina
 func resolveWorkspaceQuery(ctx context.Context, svc *application.Service, authUser *authPkg.AuthUser, businessID int64, workspaceID string) (int64, error) {
 	wsID := businessID
 	if workspaceID == "" {
-		if !svc.IsWorkspaceMember(ctx, authUser.UserID, wsID) {
+		if !svc.IsWorkspaceMember(ctx, authUser.UserID, businessID, wsID) {
 			return 0, onekiterrors.PermissionDenied()
 		}
 		return wsID, nil

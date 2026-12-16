@@ -159,21 +159,32 @@ func (r *Repository) AddProjectMember(ctx context.Context, input domain.AddProje
 	if role == "" {
 		role = "member"
 	}
-	err := r.queries.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
-		Role:      sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(role), Valid: true},
+	res, err := r.queries.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
+		Role:       role,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("AddProjectMember failed", logger.Error(err))
+		return err
 	}
-	return err
+	if affected, affectedErr := res.RowsAffected(); affectedErr != nil || affected > 0 {
+		return affectedErr
+	}
+	// Zero rows is either a role that was already set or a project outside the
+	// business; only the second is an error.
+	if current, roleErr := r.GetProjectMemberRole(ctx, input.ProjectID, input.UserID); roleErr != nil || current != role {
+		return domain.ErrUnauthorized
+	}
+	return nil
 }
 
 func (r *Repository) RemoveProjectMember(ctx context.Context, input domain.RemoveProjectMemberInput) error {
 	err := r.queries.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("RemoveProjectMember failed", logger.Error(err))
@@ -183,9 +194,10 @@ func (r *Repository) RemoveProjectMember(ctx context.Context, input domain.Remov
 
 func (r *Repository) UpdateProjectMemberRole(ctx context.Context, input domain.UpdateProjectMemberRoleInput) error {
 	err := r.queries.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{
-		Role:      sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(input.Role), Valid: true},
-		ProjectID: input.ProjectID,
-		UserID:    input.UserID,
+		Role:       sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(input.Role), Valid: true},
+		ProjectID:  input.ProjectID,
+		BusinessID: input.BusinessID,
+		UserID:     input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateProjectMemberRole failed", logger.Error(err))
@@ -251,39 +263,57 @@ func (r *Repository) GetProjectMemberRole(ctx context.Context, projectID, userID
 	return string(role.FlowProjectMembersRole), nil
 }
 
-// GetProjectOwnerWorkspace returns a project's owner and workspace, the two
-// facts needed to fall back from an absent project membership row.
-func (r *Repository) GetProjectOwnerWorkspace(ctx context.Context, projectID int64) (int64, int64, error) {
-	row, err := r.queries.GetProjectOwnerWorkspace(ctx, projectID)
-	if err != nil {
-		return 0, 0, err
-	}
-	return row.OwnerID, row.WorkspaceID, nil
-}
-
-// GetProjectProxyFacts returns the project facts the dept-manager visibility
-// proxy needs, by id alone. projectRoleFor has no business in hand, and the
-// proxy must resolve the project's real business rather than trust one supplied
-// by the caller.
+// GetProjectProxyFacts returns the project facts every access check needs, by
+// id alone: the caller compares the business with the active one. A BusinessID
+// of 0 means the row records none.
 func (r *Repository) GetProjectProxyFacts(ctx context.Context, projectID int64) (domain.Project, error) {
 	row, err := r.queries.GetProjectProxyFacts(ctx, projectID)
 	if err != nil {
 		return domain.Project{}, err
 	}
 	return domain.Project{
-		ID:         projectID,
-		BusinessID: row.BusinessID,
-		OwnerID:    row.OwnerID,
-		CreatedBy:  row.CreatedBy,
-		IsPersonal: row.IsPersonal,
+		ID:          projectID,
+		WorkspaceID: row.WorkspaceID,
+		BusinessID:  row.BusinessID,
+		OwnerID:     row.OwnerID,
+		CreatedBy:   row.CreatedBy,
+		IsPersonal:  row.IsPersonal,
 	}, nil
 }
 
-// GetWorkspaceOwner returns a workspace's owner. A workspace owner has no
-// flow_workspace_members row of their own, so the roster read alone would miss
-// them.
-func (r *Repository) GetWorkspaceOwner(ctx context.Context, workspaceID int64) (int64, error) {
-	return r.queries.GetWorkspaceOwner(ctx, workspaceID)
+// GetTaskScope returns what a task's access check needs. A task stamped with
+// another business is sql.ErrNoRows, the same as one that does not exist.
+func (r *Repository) GetTaskScope(ctx context.Context, taskID, businessID int64) (domain.TaskScope, error) {
+	row, err := r.queries.GetTaskScope(ctx, sqlc.GetTaskScopeParams{ID: taskID, ActiveBusinessID: businessID})
+	if err != nil {
+		return domain.TaskScope{}, err
+	}
+	return domain.TaskScope{
+		ProjectID:           row.ProjectID,
+		WorkspaceID:         row.WorkspaceID,
+		WorkspaceBusinessID: row.WorkspaceBusinessID,
+		OwnerID:             row.OwnerID,
+		BusinessID:          row.BusinessID,
+		Project: domain.Project{
+			ID:          row.FoundProjectID,
+			WorkspaceID: row.ProjectWorkspaceID,
+			BusinessID:  row.ProjectBusinessID,
+			OwnerID:     row.ProjectOwnerID,
+			CreatedBy:   row.ProjectCreatedBy,
+			IsPersonal:  row.ProjectIsPersonal != 0,
+		},
+	}, nil
+}
+
+// GetWorkspaceOwner returns a workspace's owner and business. A workspace owner
+// has no flow_workspace_members row of their own, so the roster read alone
+// would miss them.
+func (r *Repository) GetWorkspaceOwner(ctx context.Context, workspaceID int64) (ownerID, businessID int64, err error) {
+	row, err := r.queries.GetWorkspaceOwner(ctx, workspaceID)
+	if err != nil {
+		return 0, 0, err
+	}
+	return row.OwnerID, row.BusinessID, nil
 }
 
 // ─── Project Columns ─────────────────────────────────────────────────────────

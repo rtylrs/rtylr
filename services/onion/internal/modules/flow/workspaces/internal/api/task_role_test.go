@@ -93,7 +93,7 @@ func newRoleFixture(t *testing.T) *roleFixture {
 		roleManagerID: domain.FlowRoleAdmin,
 	} {
 		if addErr := repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-			ProjectID: projID, UserID: userID, Role: role, AddedBy: roleOwnerID,
+			ProjectID: projID, BusinessID: testutil.BusinessID, UserID: userID, Role: role, AddedBy: roleOwnerID,
 		}); addErr != nil {
 			t.Fatalf("AddProjectMember(%d, %s): %v", userID, role, addErr)
 		}

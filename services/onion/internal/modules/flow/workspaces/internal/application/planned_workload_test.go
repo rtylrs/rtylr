@@ -11,7 +11,7 @@ import (
 func TestPlannedWorkloadScopeAndFilters(t *testing.T) {
 	svc, ctx, _ := v2Svc(t)
 	shared := createV2Project(ctx, t, svc, "planned-shared", domain.VisibilityPrivate, v2UserA)
-	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: shared.ID, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
+	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: shared.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 	privateToB := createV2Project(ctx, t, svc, "planned-b-only", domain.VisibilityPrivate, v2UserB)

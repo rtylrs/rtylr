@@ -179,6 +179,14 @@ ORDER BY name ASC LIMIT ? OFFSET ?;
 -- name: CountLabelsV2 :one
 SELECT COUNT(*) FROM flow_labels WHERE business_id = ?;
 
+-- name: CountLabelsInBusiness :one
+-- A label from before labels carried a business takes its workspace's.
+SELECT COUNT(*) FROM flow_labels l
+LEFT JOIN flow_workspaces w ON w.id = l.workspace_id
+WHERE l.id IN (sqlc.slice('label_ids'))
+  AND (l.business_id = sqlc.arg('business_id')
+       OR (l.business_id = 0 AND w.business_id = sqlc.arg('business_id')));
+
 -- name: CreateLabelV2 :execresult
 INSERT INTO flow_labels (workspace_id, business_id, name, color) VALUES (0, ?, ?, ?);
 
@@ -274,9 +282,40 @@ ORDER BY p.created_at DESC, p.id DESC
 LIMIT ?;
 
 -- name: GetProjectProxyFacts :one
--- The four facts the dept-manager visibility proxy needs about a project,
--- looked up by id alone. projectRoleFor resolves a role without knowing the
--- business, and the proxy must not trust a business passed in from a caller.
-SELECT p.business_id, p.owner_id, p.created_by, p.is_personal
+-- The facts every access check needs about a project, by primary key. The
+-- caller compares business_id with the active business.
+--
+-- Older releases left business_id at 0, or wrote the owner's user id into a
+-- My Tasks bucket. Those rows take their workspace's business, and 0 means the
+-- row records none.
+SELECT p.owner_id, p.created_by, p.is_personal, p.workspace_id,
+    CAST(CASE
+        WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+            THEN COALESCE(w.business_id, 0)
+        ELSE p.business_id
+    END AS SIGNED) AS business_id
 FROM flow_projects p
+LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
 WHERE p.id = ?;
+
+-- name: GetTaskScope :one
+-- What a task's access check needs, in one primary key lookup: the task and
+-- its project's facts (see GetProjectProxyFacts). A task stamped with another
+-- business is not found.
+SELECT t.project_id, t.workspace_id, t.owner_id, t.business_id,
+    CAST(COALESCE(tw.business_id, 0) AS SIGNED) AS workspace_business_id,
+    CAST(COALESCE(p.id, 0) AS SIGNED) AS found_project_id,
+    CAST(COALESCE(p.owner_id, 0) AS SIGNED) AS project_owner_id,
+    CAST(COALESCE(p.created_by, 0) AS SIGNED) AS project_created_by,
+    CAST(COALESCE(p.is_personal, FALSE) AS SIGNED) AS project_is_personal,
+    CAST(COALESCE(p.workspace_id, 0) AS SIGNED) AS project_workspace_id,
+    CAST(CASE
+        WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+            THEN COALESCE(w.business_id, 0)
+        ELSE COALESCE(p.business_id, 0)
+    END AS SIGNED) AS project_business_id
+FROM flow_tasks t
+LEFT JOIN flow_workspaces tw ON tw.id = t.workspace_id
+LEFT JOIN flow_projects p ON p.id = t.project_id
+LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
+WHERE t.id = ? AND t.business_id IN (0, sqlc.arg(active_business_id));

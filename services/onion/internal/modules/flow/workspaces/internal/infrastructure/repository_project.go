@@ -242,31 +242,19 @@ const myTasksDoneWindowDays = 14
 
 // dynamic-query: squirrel
 //
-// workspaceID scopes the result to a single workspace when non-zero. Pass 0
-// for the global "My tasks" board, which intentionally spans every workspace
-// the user belongs to.
-func (r *Repository) GetMyTasks(ctx context.Context, userID, workspaceID, limit, offset int64) ([]domain.Task, int64, error) {
-	return r.getMyTasks(ctx, userID, 0, workspaceID, limit, offset)
-}
-
-// GetMyTasksForBusiness is the tenant-safe v2 read used by Today. The legacy
-// GetMyTasks method above remains available to workspace-era callers that do
-// not carry a business scope; v2 callers must use this method.
+// GetMyTasksForBusiness lists the user's tasks in one business. workspaceID
+// narrows it to a single workspace; 0 spans every workspace in the business.
 func (r *Repository) GetMyTasksForBusiness(ctx context.Context, userID, businessID, workspaceID, limit, offset int64) ([]domain.Task, int64, error) {
 	if businessID <= 0 {
 		return nil, 0, domain.ErrUnauthorized
 	}
-	return r.getMyTasks(ctx, userID, businessID, workspaceID, limit, offset)
-}
-
-func (r *Repository) getMyTasks(ctx context.Context, userID, businessID, workspaceID, limit, offset int64) ([]domain.Task, int64, error) {
 	// All active work assigned to the user, plus tasks they completed within the
 	// recent window so the board's Done column isn't always empty. Cancelled tasks
 	// stay hidden. completed_at is stamped by both the status and partial-update
 	// paths when a task moves to 'done'.
 	doneCutoff := time.Now().UTC().AddDate(0, 0, -myTasksDoneWindowDays)
 	conds := sq.And{
-		sq.Eq{"t.assignee_id": userID},
+		sq.Eq{"t.assignee_id": userID, "t.business_id": businessID},
 		sq.Expr("t.parent_task_id IS NULL"),
 		sq.Or{
 			sq.Expr("t.status NOT IN ('done','cancelled')"),
@@ -279,9 +267,6 @@ func (r *Repository) getMyTasks(ctx context.Context, userID, businessID, workspa
 	}
 	if workspaceID != 0 {
 		conds = append(conds, sq.Eq{"t.workspace_id": workspaceID})
-	}
-	if businessID != 0 {
-		conds = append(conds, sq.Eq{"t.business_id": businessID})
 	}
 
 	total, err := r.countTasks(ctx, conds)
