@@ -29,7 +29,7 @@ func reviewAPI(t *testing.T, db *sql.DB) (*ExpensesAPI, context.Context) {
 
 // tillExpense records a Register entry of 1,000,000 LBP and returns its
 // expense. baseAmount is empty when no rate was known.
-func tillExpense(t *testing.T, api *ExpensesAPI, ctx context.Context, entryID int64, baseAmount string) *financeexpensesv1.Expense {
+func tillExpense(ctx context.Context, t *testing.T, api *ExpensesAPI, entryID int64, baseAmount string) *financeexpensesv1.Expense {
 	t.Helper()
 	entry := poscontract.RecordedRegisterEntry{
 		Type: poscontract.RegisterEntryExpense, OccurredOn: "2026-12-15", Amount: "1000000", Currency: "LBP", Description: "Taxi",
@@ -40,10 +40,10 @@ func tillExpense(t *testing.T, api *ExpensesAPI, ctx context.Context, entryID in
 	if err := api.Service.RecordRegisterExpense(ctx, expenseCategoriesBusinessID, entryID, entry); err != nil {
 		t.Fatal(err)
 	}
-	return storedExpense(t, api, ctx, entryID)
+	return storedExpense(ctx, t, api, entryID)
 }
 
-func storedExpense(t *testing.T, api *ExpensesAPI, ctx context.Context, entryID int64) *financeexpensesv1.Expense {
+func storedExpense(ctx context.Context, t *testing.T, api *ExpensesAPI, entryID int64) *financeexpensesv1.Expense {
 	t.Helper()
 	list, err := api.ListExpenses(ctx, &financeexpensesv1.ListExpensesRequest{})
 	if err != nil {
@@ -58,7 +58,7 @@ func storedExpense(t *testing.T, api *ExpensesAPI, ctx context.Context, entryID 
 	return nil
 }
 
-func review(api *ExpensesAPI, ctx context.Context, id int64, status string) error {
+func review(ctx context.Context, api *ExpensesAPI, id int64, status string) error {
 	_, err := api.UpdateExpenseStatus(ctx, &financeexpensesv1.UpdateExpenseStatusRequest{Id: id, Body: &financeexpensesv1.UpdateExpenseStatusBody{Status: status}})
 	return err
 }
@@ -78,12 +78,12 @@ func wantRefusal(t *testing.T, err error, code string) {
 // values it, and then it can be approved.
 func TestAnExpenseWithoutARateIsValuedBeforeItIsApproved(t *testing.T) {
 	api, ctx := reviewAPI(t, testutil.OpenDB(t))
-	expense := tillExpense(t, api, ctx, 51, "")
+	expense := tillExpense(ctx, t, api, 51, "")
 	if expense.GetStatus() != "pending" || expense.GetCurrency() != "LBP" {
 		t.Fatalf("expense %+v, want pending in LBP", expense)
 	}
-	wantRefusal(t, review(api, ctx, expense.GetId(), "approved"), "expense_not_valued")
-	if got := storedExpense(t, api, ctx, 51).GetStatus(); got != "pending" {
+	wantRefusal(t, review(ctx, api, expense.GetId(), "approved"), "expense_not_valued")
+	if got := storedExpense(ctx, t, api, 51).GetStatus(); got != "pending" {
 		t.Fatalf("status after the refusal = %q, want pending", got)
 	}
 
@@ -92,10 +92,10 @@ func TestAnExpenseWithoutARateIsValuedBeforeItIsApproved(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("value the expense: %v", err)
 	}
-	if err := review(api, ctx, expense.GetId(), "approved"); err != nil {
+	if err := review(ctx, api, expense.GetId(), "approved"); err != nil {
 		t.Fatalf("approve once valued: %v", err)
 	}
-	got := storedExpense(t, api, ctx, 51)
+	got := storedExpense(ctx, t, api, 51)
 	if got.GetStatus() != "approved" || got.GetAmount() != 11.17 || got.GetCurrency() != "USD" || got.GetOriginalAmount() != 1000000 {
 		t.Fatalf("expense %+v", got)
 	}
@@ -108,7 +108,7 @@ func TestAnExpenseTypedInFinanceIsApprovedAsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := review(api, ctx, created.GetExpenseId(), "approved"); err != nil {
+	if err := review(ctx, api, created.GetExpenseId(), "approved"); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 }
@@ -119,9 +119,9 @@ func TestAnExpenseTypedInFinanceIsApprovedAsBefore(t *testing.T) {
 func TestAnExpenseFromTheTillIsNotRejected(t *testing.T) {
 	api, ctx := reviewAPI(t, testutil.OpenDB(t))
 	for entryID, till := range map[int64]struct{ base, status string }{61: {"", "pending"}, 62: {"11.17", "approved"}} {
-		expense := tillExpense(t, api, ctx, entryID, till.base)
-		wantRefusal(t, review(api, ctx, expense.GetId(), "rejected"), "register_expense_not_rejectable")
-		if got := storedExpense(t, api, ctx, entryID).GetStatus(); got != till.status {
+		expense := tillExpense(ctx, t, api, entryID, till.base)
+		wantRefusal(t, review(ctx, api, expense.GetId(), "rejected"), "register_expense_not_rejectable")
+		if got := storedExpense(ctx, t, api, entryID).GetStatus(); got != till.status {
 			t.Fatalf("status of entry %d after the refusal = %q, want %q", entryID, got, till.status)
 		}
 	}
@@ -130,7 +130,7 @@ func TestAnExpenseFromTheTillIsNotRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := review(api, ctx, typed.GetExpenseId(), "rejected"); err != nil {
+	if err := review(ctx, api, typed.GetExpenseId(), "rejected"); err != nil {
 		t.Fatalf("reject an expense typed in Finance: %v", err)
 	}
 }
