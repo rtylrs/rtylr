@@ -895,6 +895,7 @@
     "noProjects": "No projects yet",
     "noTasksYet": "No tasks yet",
     "noProjectsGate": "You need a project before you can add a milestone, and your role cannot create one. Ask an admin to create a project first.",
+    "viewOnlyGate": "You can only view this project. Choose one where you are a member, or ask its admin to change your role.",
     "noTasksHint": "No tasks yet. Pick this milestone in a task's Milestone field.",
     "openTasks": "Open the tasks in {{name}}",
     "editMilestone": "Edit {{name}}",
