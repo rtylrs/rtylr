@@ -6,6 +6,7 @@ import (
 
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/platform/currency"
 )
 
 // sourcePOSOrder is the source type of an invoice made from a POS order.
@@ -36,16 +37,18 @@ func (r *Repository) CustomerAccount(ctx context.Context, businessID, customerID
 	if err != nil {
 		return poscontract.CustomerAccount{}, err
 	}
+	// Each sum names a currency as one of its invoices typed it, so "usd" and
+	// "USD" have to be matched by code.
 	paidBefore := make(map[string]string, len(paid))
 	for _, row := range paid {
-		paidBefore[row.Currency] = row.Paid
+		paidBefore[currency.Normalize(row.Currency)] = row.Paid
 	}
 	// A payment is always on one of these invoices, so its currency is here.
 	for _, row := range charged {
 		total := poscontract.CustomerAccountTotal{
 			Currency: row.Currency, ChargedBefore: row.Charged, PaidBefore: "0", DueNow: row.Due,
 		}
-		if before, ok := paidBefore[row.Currency]; ok {
+		if before, ok := paidBefore[currency.Normalize(row.Currency)]; ok {
 			total.PaidBefore = before
 		}
 		account.Totals = append(account.Totals, total)
