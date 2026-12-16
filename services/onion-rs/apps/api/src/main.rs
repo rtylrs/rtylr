@@ -1,0 +1,176 @@
+mod probe;
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::middleware::from_fn;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use onion_platform::config::{self, AppConfig};
+use onion_platform::database::Database;
+use onion_platform::http::{
+    cors_middleware, json_response, raw_json_response, recover_middleware,
+    security_headers_middleware,
+};
+use serde::Serialize;
+
+const GO_RUNTIME_VERSION: &str = "go1.27.3";
+
+#[derive(Clone)]
+struct AppState {
+    config: Arc<AppConfig>,
+    database: Database,
+}
+
+fn build_version() -> &'static str {
+    option_env!("VERSION").unwrap_or("dev")
+}
+
+fn build_commit() -> &'static str {
+    option_env!("COMMIT").unwrap_or("unknown")
+}
+
+fn build_time() -> &'static str {
+    option_env!("BUILD_TIME").unwrap_or("unknown")
+}
+
+#[derive(Serialize)]
+struct VersionResponse {
+    version: &'static str,
+    commit: &'static str,
+    build_time: &'static str,
+    go_version: &'static str,
+}
+
+#[tokio::main]
+async fn main() {
+    config::load_dotenv();
+
+    if let Err(error) = config::load_and_validate() {
+        eprintln!("Configuration validation failed: {error}");
+        std::process::exit(1);
+    }
+
+    loop {
+        match run_server().await {
+            Ok(()) => break,
+            Err(error) => {
+                eprintln!("API server crashed, restarting in 5 seconds..: {error}");
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        }
+    }
+}
+
+async fn run_server() -> Result<(), String> {
+    let config = config::global()
+        .cloned()
+        .ok_or_else(|| "configuration was not initialized".to_string())?;
+
+    let database = Database::connect(&config).await?;
+
+    let probe_stop = Arc::new(tokio::sync::Notify::new());
+    let probe_db = database.clone();
+    let _probe_handle = probe::start(probe_db, probe_stop.clone()).await?;
+
+    let state = AppState {
+        config: Arc::new(config.clone()),
+        database,
+    };
+
+    let cache_service = Arc::new(onion_cache::application::CacheService::new(Arc::new(
+        onion_cache::application::NoopCacheInvalidator,
+    )));
+    let cache_router =
+        onion_cache::api::default_router(cache_service, config.internal_token.clone());
+
+    let router = Router::new()
+        .route("/", get(root))
+        .route("/health", get(health))
+        .route("/favicon.ico", get(favicon))
+        .route("/version", get(version))
+        .merge(cache_router)
+        .with_state(state)
+        .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
+        .layer(from_fn(security_headers_middleware))
+        .layer(from_fn(cors_middleware))
+        .layer(from_fn(recover_middleware));
+
+    let port = config::listen_port("9999");
+    let address: SocketAddr = format!("0.0.0.0:{port}")
+        .parse()
+        .map_err(|error| format!("invalid listen port {port:?}: {error}"))?;
+    let listener = tokio::net::TcpListener::bind(address)
+        .await
+        .map_err(|error| format!("failed to bind {address}: {error}"))?;
+
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = shutdown_signal() => {}
+                _ = probe_stop.notified() => {}
+            }
+        })
+        .await
+        .map_err(|error| format!("api server failed: {error}"))
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
+async fn root() -> Response {
+    raw_json_response(
+        StatusCode::OK,
+        "{\"message\":\"Why are you here?\",\"status\":\"ok\"}",
+    )
+}
+
+async fn health(State(state): State<AppState>) -> Response {
+    if state.database.ping().await {
+        raw_json_response(StatusCode::OK, "{\"status\":\"ok\"}")
+    } else {
+        raw_json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{\"status\":\"unhealthy\"}",
+        )
+    }
+}
+
+async fn favicon() -> Response {
+    StatusCode::NO_CONTENT.into_response()
+}
+
+async fn version() -> Response {
+    json_response(
+        StatusCode::OK,
+        &VersionResponse {
+            version: build_version(),
+            commit: build_commit(),
+            build_time: build_time(),
+            go_version: GO_RUNTIME_VERSION,
+        },
+    )
+}

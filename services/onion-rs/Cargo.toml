@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/voxie",
+    "crates/platform",
+    "contexts/cache",
+    "apps/api",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+axum = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jsonwebtoken = "9"
+percent-encoding = "2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio-rustls", "mysql", "chrono", "json"] }
+subtle = "2"
+thiserror = "1"
+tokio = { version = "1", features = ["full"] }
+url = "2"
+validator = { version = "0.20", features = ["derive"] }
