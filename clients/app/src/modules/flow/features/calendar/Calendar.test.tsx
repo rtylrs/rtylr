@@ -450,6 +450,28 @@ describe('Calendar planning (T-612)', () => {
     ).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it.each([
+    ['desktop', DESKTOP_WIDTH],
+    ['phone', MOBILE_WIDTH],
+  ])('leaves archived tasks off the %s calendar', (_name, width) => {
+    setViewportWidth(width);
+    tasksData.data = [
+      { id: 't1', title: 'Still open', projectId: 'p-9', dueDate: iso, priority: 'medium' },
+      {
+        id: 't2',
+        title: 'Put away',
+        projectId: 'p-9',
+        dueDate: iso,
+        priority: 'medium',
+        archived: true,
+      },
+    ];
+    render(<Calendar />);
+
+    expect(screen.getByText('Still open')).toBeInTheDocument();
+    expect(screen.queryByText('Put away')).toBeNull();
+  });
+
   it('starts with the panel closed on a phone and opens it on request', () => {
     setViewportWidth(MOBILE_WIDTH);
     tasksData.data = [
