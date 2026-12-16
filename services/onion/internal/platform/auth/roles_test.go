@@ -141,6 +141,49 @@ func TestHasScopedAppPermissionChecksTheResource(t *testing.T) {
 	}
 }
 
+// An account reaches a location through any of its permissions there. It needs
+// no particular one, only an active assignment covering the location.
+func TestHasAppScopeForChecksTheResourceNotThePermission(t *testing.T) {
+	account := func(scopes map[string][]authorization.Scope) *AuthUser {
+		return &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID: authorization.AppPOS, Licensed: true, HasAccess: true, PermissionScopes: scopes,
+		}}}}
+	}
+	at := func(id string) []authorization.Scope { return []authorization.Scope{{Type: "pos_location", ID: id}} }
+	with := func(change func(*AuthUser)) *AuthUser {
+		user := account(map[string][]authorization.Scope{"pos:orders:view": at("1")})
+		change(user)
+		return user
+	}
+	for _, tc := range []struct {
+		name string
+		user *AuthUser
+		want bool
+	}{
+		{"scoped to this location", account(map[string][]authorization.Scope{"pos:orders:view": at("1")}), true},
+		{"scoped to another location", account(map[string][]authorization.Scope{"pos:orders:view": at("2")}), false},
+		{"one of several permissions reaches it", account(map[string][]authorization.Scope{"pos:orders:view": at("2"), "pos:cash:view": at("1")}), true},
+		{"business wide", account(map[string][]authorization.Scope{"pos:orders:view": {}}), true},
+		{"a scope of another type", account(map[string][]authorization.Scope{"pos:orders:view": {{Type: "flow_project", ID: "1"}}}), false},
+		{"no permission at all", account(nil), false},
+		{"owner", &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{IsOwner: true, Apps: account(nil).EffectiveAccess.Apps}}, true},
+		{"admin", &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{IsAdmin: true, Apps: account(nil).EffectiveAccess.Apps}}, true},
+		{"suspended account", with(func(u *AuthUser) {
+			u.ProvisioningStatus = &authorization.ProvisioningStatus{State: authorization.ProvisioningState("suspended")}
+		}), false},
+		{"app not licensed", with(func(u *AuthUser) { u.EffectiveAccess.Apps[0].Licensed = false }), false},
+		{"another app", with(func(u *AuthUser) { u.EffectiveAccess.Apps[0].AppID = authorization.AppFlow }), false},
+		{"no resolved access", &AuthUser{}, false},
+		{"no user", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HasAppScopeFor(tc.user, authorization.AppPOS, "pos_location", "1"); got != tc.want {
+				t.Fatalf("HasAppScopeFor = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestHasBusinessWideAppPermissionRefusesAGrantLimitedToSomeLocations(t *testing.T) {
 	user := func(scopes map[string][]authorization.Scope) *AuthUser {
 		return &AuthUser{EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
