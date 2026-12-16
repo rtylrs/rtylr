@@ -184,14 +184,15 @@ func (r *Repository) SeedDefaultColumns(ctx context.Context, projectID, _, creat
 }
 
 // moveTasksToStatus moves every task on one status to another status of the
-// same project, keeping the three status columns and completed_at in step. A
-// task whose built-in status changes gets the History line a board move writes.
+// same project, keeping the three status columns and completed_at in step. Each
+// task gets the History line a board move writes, with both names as they are.
 func moveTasksToStatus(ctx context.Context, q sqlRunner, fromID int64, to domain.Status, actorID int64) (int64, error) {
 	if _, err := q.ExecContext(ctx, `INSERT INTO flow_task_activity (task_id, user_id, action, old_value, new_value)
-SELECT t.id, ?, 'status_changed', COALESCE(t.status, 'todo'), ?
+SELECT t.id, ?, 'status_changed', s.name, ?
 FROM flow_tasks t
-WHERE t.status_id = ? AND t.business_id = ? AND COALESCE(t.status, 'todo') <> ?`,
-		actorID, to.LegacyStatus, fromID, to.BusinessID, to.LegacyStatus); err != nil {
+JOIN flow_statuses s ON s.id = t.status_id AND s.business_id = t.business_id
+WHERE t.status_id = ? AND t.business_id = ?`,
+		actorID, to.Name, fromID, to.BusinessID); err != nil {
 		return 0, err
 	}
 	res, err := q.ExecContext(ctx, `UPDATE flow_tasks t
