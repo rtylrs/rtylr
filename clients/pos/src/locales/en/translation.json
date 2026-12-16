@@ -693,6 +693,8 @@
     "copyFailed": "The message could not be copied",
     "noRegister": "This device is not set up as a register yet",
     "loadFailed": "Could not load the statement",
+    "tooLong": "Too many entries for one statement",
+    "tooLongHint": "Choose a shorter period: a later From date or an earlier To date.",
     "retry": "Try again",
     "empty": "Nothing on this customer’s account in this period",
     "opening": "Balance before",
