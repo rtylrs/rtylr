@@ -86,6 +86,14 @@ async fn run_server() -> Result<(), String> {
     )));
     let cache_router =
         onion_cache::api::default_router(cache_service, config.internal_token.clone());
+    let websitelead_repo = Arc::new(onion_websitelead::infrastructure::SqlxLeadRepository::new(
+        state.database.pool().clone(),
+    ));
+    let websitelead_service = Arc::new(onion_websitelead::application::WebsiteLeadService::new(
+        websitelead_repo,
+        Arc::new(onion_websitelead::application::NoopLeadNotifier),
+    ));
+    let websitelead_router = onion_websitelead::api::router(websitelead_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -94,6 +102,7 @@ async fn run_server() -> Result<(), String> {
         .route("/version", get(version))
         .with_state(state)
         .merge(cache_router)
+        .merge(websitelead_router)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

@@ -39,6 +39,19 @@ pub fn onekit_error_response(status: StatusCode, message: &str) -> Response {
     json_response(status, &serde_json::json!({ "message": message }))
 }
 
+/// Generated onekit validation failure response with the joined message and
+/// the violations list alongside it.
+pub fn validation_error_response(violations: Vec<String>) -> Response {
+    let message = violations.join("; ");
+    json_response(
+        StatusCode::BAD_REQUEST,
+        &serde_json::json!({
+            "message": message,
+            "violations": violations,
+        }),
+    )
+}
+
 const SECURITY_HEADERS: &[(&str, &str)] = &[
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
