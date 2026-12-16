@@ -116,3 +116,24 @@ func TestStatement_OneAccountHoweverTheCurrencyIsTyped(t *testing.T) {
 		t.Fatalf("statements = %+v, want one opening on the 25.00 still owed", got)
 	}
 }
+
+// The till collects an invoice dated later as soon as it is sent. Leaving it
+// off a statement that runs to now would show its payment as money held for
+// the customer, which nobody holds.
+func TestStatement_AnInvoiceDatedLaterStaysWithItsPayment(t *testing.T) {
+	s := newTill(t)
+	s.order(businessA, customerA, 8800601, "2100-01-05", "USD", "45.00")
+	s.entry(businessA, customerA, 880611, poscontract.RegisterEntryCustomerPayment, "cash", "45.00", at(5, 9))
+
+	got := s.read(businessA, customerA, "2026-12-01", "")
+	if len(got) != 1 || got[0].Closing != 0 || got[0].Owed != 0 || got[0].Credit != 0 {
+		t.Fatalf("statements = %+v, want nothing owed and nothing held", got)
+	}
+	wantLines(t, got[0], []string{
+		`2026-12-05 payment "" "cash" -45.00 -45.00`,
+		`2100-01-05 order "A-8800601" "" 45.00 0.00`,
+	})
+	if _, credit := s.booksOn(customerA, "USD", "2100-01-05"); credit != 0 {
+		t.Errorf("the ledger holds %s, want nothing", credit)
+	}
+}
