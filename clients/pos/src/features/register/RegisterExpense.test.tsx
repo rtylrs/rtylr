@@ -103,6 +103,15 @@ describe('Register expense', () => {
     expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('');
   });
 
+  it('is named after its category in the History when the cashier says nothing more', async () => {
+    openExpense();
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '31' } });
+    save();
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(sent()[1]).toMatchObject({ category_id: '31', description: 'Cleaning' });
+  });
+
   it('reads the categories when the screen opens, before any form', () => {
     render(<RegisterScreen />);
     expect(refreshCategories).toHaveBeenCalledWith(4);
@@ -137,7 +146,7 @@ describe('Register expense', () => {
 
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
     expect(useCashMovementQueueStore.getState().queue).toMatchObject([
-      { action: 'expense', payload: { category_id: '32', amount: 12.5 } },
+      { action: 'expense', payload: { category_id: '32', description: 'Transport', amount: 12.5 } },
     ]);
   });
 

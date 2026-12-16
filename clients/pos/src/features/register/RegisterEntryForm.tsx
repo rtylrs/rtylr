@@ -90,6 +90,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
       );
       return;
     }
+    const categoryName = categories.find((category) => category.id === categoryId)?.name;
     setSubmitting(true);
     // The photo is kept under the entry's own id before the entry is sent, so
     // it can be attached once the server has the entry, now or after a sync.
@@ -113,7 +114,9 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
           ? {
               reference_number: receipt.referenceNumber,
               receipt_name: receipt.receiptName,
-              description: receipt.description,
+              // The History shows no category, so an expense with nothing more
+              // to say is described by its category's name.
+              description: receipt.description.trim() || (categoryName ?? ''),
             }
           : undefined,
         categoryId: type.category ? categoryId || null : null,
