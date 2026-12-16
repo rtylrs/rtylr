@@ -100,7 +100,7 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
   const { t, i18n } = useTranslation();
   const [period, setPeriod] = useState<StatementPeriod>(defaultStatementPeriod);
   const businessName = useSettingsStore((s) => s.business.name.trim());
-  const { statement, loading, error, hasRegister, reload } = useCustomerStatement(
+  const { statement, loading, error, tooLong, hasRegister, reload } = useCustomerStatement(
     customerId,
     period
   );
@@ -190,6 +190,12 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
           <Skeleton rows={5} />
         ) : !hasRegister ? (
           <EmptyState icon={AlertTriangle} title={t('customerStatement.noRegister')} />
+        ) : tooLong ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title={t('customerStatement.tooLong')}
+            message={t('customerStatement.tooLongHint')}
+          />
         ) : error !== null ? (
           <div className="space-y-3">
             <EmptyState

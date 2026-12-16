@@ -15,9 +15,18 @@ export interface CustomerStatementState {
   loading: boolean;
   /** The server's reason, or an empty string when it gave none. */
   error: string | null;
+  /** The period holds more than one statement takes, so reading it again cannot help. */
+  tooLong: boolean;
   /** False on a device that is not set up as a register yet. */
   hasRegister: boolean;
   reload: () => void;
+}
+
+/** The server's answer for a period it will not cut short. */
+const TOO_LONG = 422;
+
+function isTooLong(e: unknown): boolean {
+  return Boolean(e && typeof e === 'object' && 'statusCode' in e && e.statusCode === TOO_LONG);
 }
 
 export function useCustomerStatement(
@@ -29,6 +38,7 @@ export function useCustomerStatement(
   const [statement, setStatement] = useState<CustomerStatement | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tooLong, setTooLong] = useState(false);
   // A slower read for an earlier period never replaces the current one.
   const generation = useRef(0);
 
@@ -36,6 +46,7 @@ export function useCustomerStatement(
     const current = ++generation.current;
     setStatement(null);
     setError(null);
+    setTooLong(false);
     if (!locationId) {
       setLoading(false);
       return;
@@ -45,7 +56,10 @@ export function useCustomerStatement(
       const read = await fetchCustomerStatement({ locationId, customerId, from, to, operatorToken });
       if (current === generation.current) setStatement(read);
     } catch (e) {
-      if (current === generation.current) setError(getOneKitErrorMessage(e, ''));
+      if (current === generation.current) {
+        setError(getOneKitErrorMessage(e, ''));
+        setTooLong(isTooLong(e));
+      }
     } finally {
       if (current === generation.current) setLoading(false);
     }
@@ -62,6 +76,7 @@ export function useCustomerStatement(
     statement,
     loading,
     error,
+    tooLong,
     hasRegister: Boolean(locationId),
     reload: () => void load(),
   };
