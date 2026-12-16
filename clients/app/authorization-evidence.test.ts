@@ -56,21 +56,25 @@ describe('validate-authorization-evidence.mjs', () => {
     expect(result.stderr).not.toContain('ENOENT');
   });
 
-  it('validates against the checkout named by ONION_DIR', () => {
-    // rg is only used to list the direct-test files; a stub keeps this test
-    // independent of whether ripgrep is installed.
-    const bin = join(fixture, 'bin');
-    mkdirSync(bin, { recursive: true });
-    const rg = join(bin, 'rg');
-    writeFileSync(rg, '#!/bin/sh\nexit 0\n');
-    chmodSync(rg, 0o755);
+  // The rg stub is a shell script, which Windows cannot start.
+  it.skipIf(process.platform === 'win32')(
+    'validates against the checkout named by ONION_DIR',
+    () => {
+      // rg is only used to list the direct-test files; a stub keeps this test
+      // independent of whether ripgrep is installed.
+      const bin = join(fixture, 'bin');
+      mkdirSync(bin, { recursive: true });
+      const rg = join(bin, 'rg');
+      writeFileSync(rg, '#!/bin/sh\nexit 0\n');
+      chmodSync(rg, 0o755);
 
-    const onion = makeStubOnion();
-    const result = run({ ONION_DIR: onion, PATH: `${bin}:${process.env.PATH ?? ''}` });
+      const onion = makeStubOnion();
+      const result = run({ ONION_DIR: onion, PATH: `${bin}:${process.env.PATH ?? ''}` });
 
-    expect(result.stderr).toContain('Authorization evidence validation failed');
-    expect(result.stderr).not.toContain('direct authorization harness is missing');
-    expect(result.stderr).not.toContain('onion checkout not found');
-    expect(result.status).toBe(1);
-  });
+      expect(result.stderr).toContain('Authorization evidence validation failed');
+      expect(result.stderr).not.toContain('direct authorization harness is missing');
+      expect(result.stderr).not.toContain('onion checkout not found');
+      expect(result.status).toBe(1);
+    }
+  );
 });

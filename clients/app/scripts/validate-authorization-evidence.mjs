@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const docs = path.join(root, 'docs');
 const matrix = JSON.parse(
   fs.readFileSync(path.join(docs, 'authorization-feature-matrix.json'), 'utf8')
@@ -68,6 +69,7 @@ const directFiles = execFileSync('rg', ['--files', 'internal/modules'], {
 })
   .trim()
   .split('\n')
+  .map((file) => file.trim().replaceAll(path.sep, '/'))
   .filter((file) => /\/direct_(authorization_matrix|sensitive_authorization)_test\.go$/.test(file))
   .filter(Boolean);
 if (directFiles.length !== 36)
