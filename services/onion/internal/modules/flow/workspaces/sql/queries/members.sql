@@ -102,7 +102,7 @@ WHERE pm.project_id = sqlc.arg(project_id) AND pm.user_id = sqlc.arg(user_id)
         ELSE p.business_id
       END IN (0, CAST(sqlc.arg(business_id) AS SIGNED));
 
--- name: TransferProjectOwnership :exec
+-- name: TransferProjectOwnership :execrows
 UPDATE flow_projects
 SET owner_id = ?
 WHERE id = ? AND owner_id = ? AND business_id = ?;
