@@ -104,8 +104,8 @@ func (g *Gate) Identify(ctx context.Context, device *authPkg.AuthUser, businessI
 	if identity.LocationID != locationID {
 		return Actor{}, nil, onekiterrors.New(http.StatusForbidden, "PIN sign-in is for another location")
 	}
-	if !authPkg.HasAppScopeFor(device, authorization.AppPOS, locationScope, strconv.FormatInt(locationID, 10)) {
-		return Actor{}, nil, onekiterrors.New(http.StatusForbidden, "This device's account has no access to this location")
+	if err := RequireDeviceAt(device, locationID); err != nil {
+		return Actor{}, nil, err
 	}
 
 	onRoster, rosterErr := g.Roster(ctx, businessID, locationID, identity.UserID, identity.POSUserID)
@@ -146,6 +146,15 @@ func (g *Gate) employeeAuthUser(ctx context.Context, businessID, userID int64) (
 		return nil, err
 	}
 	return &authPkg.AuthUser{UserID: userID, BusinessID: businessID, EffectiveAccess: access, ProvisioningStatus: status}, nil
+}
+
+// RequireDeviceAt refuses a till whose account has no access to the location.
+// PIN sign-in and every request that carries one answer with it.
+func RequireDeviceAt(device *authPkg.AuthUser, locationID int64) error {
+	if !authPkg.HasAppScopeFor(device, authorization.AppPOS, locationScope, strconv.FormatInt(locationID, 10)) {
+		return onekiterrors.New(http.StatusForbidden, "This device's account has no access to this location")
+	}
+	return nil
 }
 
 // CanUseRegisterAt reports whether the user holds Use the Register at this

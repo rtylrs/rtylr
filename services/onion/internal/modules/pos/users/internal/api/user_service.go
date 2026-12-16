@@ -259,6 +259,12 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 		return nil, err
 	}
 
+	// Checked before the PIN, so a till at the wrong location uses up none of
+	// the employee's attempts.
+	if err := posoperator.RequireDeviceAt(device.User, req.GetLocationId()); err != nil {
+		return nil, err
+	}
+
 	result, verifyErr := a.Service.VerifyPIN(ctx, businessID, req.GetLocationId(), req.GetUserId(), req.GetPin())
 	if verifyErr != nil {
 		if refusal := verifyPINRefusal(verifyErr); refusal != nil {
