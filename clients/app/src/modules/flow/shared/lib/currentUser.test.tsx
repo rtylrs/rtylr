@@ -7,6 +7,7 @@ import { useUserStore } from '../stores/userStore';
 import { useFlowStore } from '../stores/flowStore';
 import {
   useCanCreateTask,
+  useCanContributeToProject,
   useCanEditTask,
   useCanEditTaskIn,
   useCanDeleteResource,
@@ -98,6 +99,21 @@ describe('Flow authorization in Portal', () => {
   it('grants task edits to an authorized project member', () => {
     const { result } = renderHook(() => useCanEditTask('p1'), { wrapper });
     expect(result.current).toBe(true);
+  });
+  it.each([
+    ['viewer', false],
+    ['member', true],
+    ['admin', true],
+  ])('lets a project %s plan the project: %s, without task write access', (role, allowed) => {
+    mocks.members.mockReturnValue([{ userId: '7', role }]);
+    useUserStore.setState({
+      user: {
+        id: 7,
+        effectiveAccess: createEffectiveAccess('flow', { permissions: ['flow:projects:view'] }),
+      },
+    });
+    const { result } = renderHook(() => useCanContributeToProject('p1'), { wrapper });
+    expect(result.current).toBe(allowed);
   });
   it('does not grant delete operations to a project member', () => {
     const { result } = renderHook(() => useCanDeleteResource('p1'), { wrapper });
