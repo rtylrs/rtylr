@@ -283,3 +283,15 @@ type DashboardStats struct {
 	OverdueTasks      int64
 	MyTasks           []Task
 }
+
+// TaskScope is what an access check needs to know about a task. Project is
+// zero when the task has none or its project no longer exists. A business id
+// of 0, here or on Project, means the row records none.
+type TaskScope struct {
+	ProjectID           int64
+	WorkspaceID         int64
+	WorkspaceBusinessID int64
+	OwnerID             int64
+	BusinessID          int64
+	Project             Project
+}
