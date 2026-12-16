@@ -51,7 +51,8 @@ func TestExecuteToolWithTimeoutStopsAtFirstMatchingExecutor(t *testing.T) {
 	if output["total"] != 3 {
 		t.Fatalf("first matching executor was not used: %#v", output)
 	}
-	if duration <= 0 {
+	// The Windows clock can report zero for a call this fast.
+	if duration < 0 {
 		t.Fatal("expected execution duration")
 	}
 }
