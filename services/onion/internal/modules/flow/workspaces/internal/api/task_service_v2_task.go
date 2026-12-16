@@ -88,6 +88,9 @@ func (a *TaskAPIV2) CreateSubtask(ctx context.Context, req *flowtaskv2.CreateSub
 	}
 
 	parentID := req.GetParentTaskId()
+	if roleErr := a.Service.RequireTaskRole(ctx, parentID, caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	parent, err := a.Service.GetTaskDetail(ctx, parentID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusNotFound, "Parent task not found")
@@ -95,10 +98,6 @@ func (a *TaskAPIV2) CreateSubtask(ctx context.Context, req *flowtaskv2.CreateSub
 	// v2 derives everything from the trusted parent row; no client echo of
 	// project or workspace ids to mismatch.
 	parentProjectID := parent.Task.ProjectID
-
-	if roleErr := a.Service.RequireTaskRole(ctx, parentID, caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
-		return nil, onekiterrors.PermissionDenied()
-	}
 
 	dueDate, err := parseTaskDate(req.GetDueDate())
 	if err != nil {

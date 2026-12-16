@@ -25,19 +25,17 @@ func (a *TaskAPI) CreateSubtask(ctx context.Context, req *flowtaskv1.CreateSubta
 	}
 
 	parentID := req.GetParentTaskId()
+	if roleErr := a.Service.RequireTaskRole(ctx, parentID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	// Project and workspace ids come from the parent row, so a child cannot be
+	// persisted into a different tenant or project hierarchy.
 	parent, err := a.Service.GetTaskDetail(ctx, parentID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusNotFound, "Parent task not found")
 	}
 	parentProjectID := parent.Task.ProjectID
 	parentWorkspaceID := parent.Task.WorkspaceID
-
-	// Gate on the parent task's scope. Project and workspace IDs are derived
-	// from the trusted parent row so a child cannot be persisted into a
-	// different tenant or project hierarchy.
-	if roleErr := a.Service.RequireTaskRole(ctx, parentID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
-		return nil, onekiterrors.PermissionDenied()
-	}
 	if req.GetProjectId() != 0 && req.GetProjectId() != parentProjectID {
 		return nil, onekiterrors.New(http.StatusBadRequest, "project_id must match the parent task")
 	}
