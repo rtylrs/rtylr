@@ -1032,6 +1032,7 @@ dependencies = [
  "onion-crm-feedback",
  "onion-identity",
  "onion-platform",
+ "onion-support-settings",
  "onion-websitelead",
  "serde",
  "serde_json",
@@ -1094,6 +1095,21 @@ dependencies = [
  "subtle",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "onion-support-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
 ]
 
 [[package]]

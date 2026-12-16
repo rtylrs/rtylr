@@ -25,6 +25,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_support_settings::application::{SettingsTenantResolver, SupportSettingsService};
+use onion_support_settings::infrastructure::SqlxSupportSettingsRepository;
 use serde::Serialize;
 
 const GO_RUNTIME_VERSION: &str = "go1.27.3";
@@ -53,6 +55,13 @@ impl ActivityTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl FeedbackTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl SettingsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -151,6 +160,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let feedback_router = onion_crm_feedback::api::router(feedback_service);
+    let support_settings_repo = Arc::new(SqlxSupportSettingsRepository::new(
+        state.database.pool().clone(),
+    ));
+    let support_settings_service = Arc::new(SupportSettingsService::new(
+        support_settings_repo,
+        identity_adapter.clone(),
+    ));
+    let support_settings_router = onion_support_settings::api::router(support_settings_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -163,6 +180,7 @@ async fn run_server() -> Result<(), String> {
         .merge(activity_router)
         .merge(quota_router)
         .merge(feedback_router)
+        .merge(support_settings_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
