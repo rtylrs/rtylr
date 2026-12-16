@@ -11,7 +11,7 @@ WHERE wm.workspace_id = ?
 ORDER BY wm.joined_at ASC
 LIMIT ? OFFSET ?;
 
--- name: UpdateWorkspaceMemberRole :exec
+-- name: UpdateWorkspaceMemberRole :execrows
 UPDATE flow_workspace_members
 SET role = ?
 WHERE workspace_id = ? AND user_id = ?;
@@ -46,27 +46,61 @@ WHERE pm.project_id = ?
 ORDER BY pm.joined_at ASC
 LIMIT ? OFFSET ?;
 
+-- The member statements below write nothing when the project is not in the
+-- business. The service has already checked the caller's role there; this is the
+-- second line. They read a project's business as GetProjectProxyFacts does.
+
 -- name: AddProjectMember :execresult
--- Writes nothing when the project is not in the business. The service has
--- already checked the caller's role there; this is the second line.
 INSERT INTO flow_project_members (project_id, user_id, role)
 SELECT p.id, CAST(sqlc.arg(user_id) AS SIGNED), CAST(sqlc.arg(role) AS CHAR)
 FROM flow_projects p
-WHERE p.id = sqlc.arg(project_id) AND p.business_id IN (0, sqlc.arg(business_id))
+LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
+WHERE p.id = sqlc.arg(project_id)
+  AND CASE
+        WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+            THEN COALESCE(w.business_id, 0)
+        ELSE p.business_id
+      END IN (0, CAST(sqlc.arg(business_id) AS SIGNED))
 ON DUPLICATE KEY UPDATE role = VALUES(role);
 
--- name: RemoveProjectMember :exec
+-- name: RemoveProjectMember :execrows
 DELETE FROM flow_project_members
 WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id)
   AND EXISTS (SELECT 1 FROM flow_projects p
-              WHERE p.id = flow_project_members.project_id AND p.business_id IN (0, sqlc.arg(business_id)));
+              LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
+              WHERE p.id = flow_project_members.project_id
+                AND CASE
+                      WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+                          THEN COALESCE(w.business_id, 0)
+                      ELSE p.business_id
+                    END IN (0, CAST(sqlc.arg(business_id) AS SIGNED)));
 
--- name: UpdateProjectMemberRole :exec
+-- name: UpdateProjectMemberRole :execrows
 UPDATE flow_project_members
 SET role = sqlc.arg(role)
 WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id)
   AND EXISTS (SELECT 1 FROM flow_projects p
-              WHERE p.id = flow_project_members.project_id AND p.business_id IN (0, sqlc.arg(business_id)));
+              LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
+              WHERE p.id = flow_project_members.project_id
+                AND CASE
+                      WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+                          THEN COALESCE(w.business_id, 0)
+                      ELSE p.business_id
+                    END IN (0, CAST(sqlc.arg(business_id) AS SIGNED)));
+
+-- name: GetProjectMemberRoleInBusiness :one
+-- Tells a member statement that changed nothing apart from one that matched
+-- nothing.
+SELECT pm.role
+FROM flow_project_members pm
+JOIN flow_projects p ON p.id = pm.project_id
+LEFT JOIN flow_workspaces w ON w.id = p.workspace_id
+WHERE pm.project_id = sqlc.arg(project_id) AND pm.user_id = sqlc.arg(user_id)
+  AND CASE
+        WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
+            THEN COALESCE(w.business_id, 0)
+        ELSE p.business_id
+      END IN (0, CAST(sqlc.arg(business_id) AS SIGNED));
 
 -- name: TransferProjectOwnership :exec
 UPDATE flow_projects

@@ -53,13 +53,22 @@ func (r *Repository) ListWorkspaceMembers(ctx context.Context, workspaceID, limi
 }
 
 func (r *Repository) UpdateWorkspaceMemberRole(ctx context.Context, input domain.UpdateWorkspaceMemberRoleInput) error {
-	err := r.queries.UpdateWorkspaceMemberRole(ctx, sqlc.UpdateWorkspaceMemberRoleParams{
+	changed, err := r.queries.UpdateWorkspaceMemberRole(ctx, sqlc.UpdateWorkspaceMemberRoleParams{
 		Role:        sqlc.NullFlowWorkspaceMembersRole{FlowWorkspaceMembersRole: sqlc.FlowWorkspaceMembersRole(input.Role), Valid: true},
 		WorkspaceID: input.WorkspaceID,
 		UserID:      input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateWorkspaceMemberRole failed", logger.Error(err))
+		return err
+	}
+	if changed > 0 {
+		return nil
+	}
+	// Zero rows is either a role that was already set or nobody there.
+	_, err = r.GetUserWorkspaceRole(ctx, input.WorkspaceID, input.UserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrMemberNotFound
 	}
 	return err
 }
@@ -174,26 +183,43 @@ func (r *Repository) AddProjectMember(ctx context.Context, input domain.AddProje
 	}
 	// Zero rows is either a role that was already set or a project outside the
 	// business; only the second is an error.
-	if current, roleErr := r.GetProjectMemberRole(ctx, input.ProjectID, input.UserID); roleErr != nil || current != role {
+	err = r.confirmProjectMember(ctx, input.ProjectID, input.UserID, input.BusinessID)
+	if errors.Is(err, domain.ErrMemberNotFound) {
 		return domain.ErrUnauthorized
 	}
-	return nil
+	return err
+}
+
+// confirmProjectMember returns domain.ErrMemberNotFound unless the person is on
+// the project and the project is in the business.
+func (r *Repository) confirmProjectMember(ctx context.Context, projectID, userID, businessID int64) error {
+	_, err := r.queries.GetProjectMemberRoleInBusiness(ctx, sqlc.GetProjectMemberRoleInBusinessParams{
+		ProjectID: projectID, UserID: userID, BusinessID: businessID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrMemberNotFound
+	}
+	return err
 }
 
 func (r *Repository) RemoveProjectMember(ctx context.Context, input domain.RemoveProjectMemberInput) error {
-	err := r.queries.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{
+	removed, err := r.queries.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{
 		ProjectID:  input.ProjectID,
 		BusinessID: input.BusinessID,
 		UserID:     input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("RemoveProjectMember failed", logger.Error(err))
+		return err
 	}
-	return err
+	if removed == 0 {
+		return domain.ErrMemberNotFound
+	}
+	return nil
 }
 
 func (r *Repository) UpdateProjectMemberRole(ctx context.Context, input domain.UpdateProjectMemberRoleInput) error {
-	err := r.queries.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{
+	changed, err := r.queries.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{
 		Role:       sqlc.NullFlowProjectMembersRole{FlowProjectMembersRole: sqlc.FlowProjectMembersRole(input.Role), Valid: true},
 		ProjectID:  input.ProjectID,
 		BusinessID: input.BusinessID,
@@ -201,8 +227,12 @@ func (r *Repository) UpdateProjectMemberRole(ctx context.Context, input domain.U
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateProjectMemberRole failed", logger.Error(err))
+		return err
 	}
-	return err
+	if changed > 0 {
+		return nil
+	}
+	return r.confirmProjectMember(ctx, input.ProjectID, input.UserID, input.BusinessID)
 }
 
 func (r *Repository) TransferProjectOwnership(ctx context.Context, input domain.TransferProjectOwnershipInput) error {
