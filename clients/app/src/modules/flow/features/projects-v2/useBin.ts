@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { projectV2 } from '../../shared/lib/clients';
+import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
 
 export function useRestoreProject() {
   const qc = useQueryClient();
@@ -12,10 +13,9 @@ export function useRestoreProject() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['archived-projects'] });
-      qc.invalidateQueries({ queryKey: ['projects-v2'] });
-      // 'projects' (the sidebar) is a separate query key from 'projects-v2'
-      // (this page) mid-migration - a restored project must reappear in both.
-      qc.invalidateQueries({ queryKey: ['projects'] });
+      // Both project lists, and the tasks, cycles and milestones that come
+      // back with the project.
+      invalidateTaskProgress(qc);
       toast.success(t('flow.bin.restored'));
     },
     onError: () => toast.error(t('flowToasts.project.restoreFailed')),
