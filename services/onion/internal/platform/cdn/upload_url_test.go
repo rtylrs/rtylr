@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -175,6 +176,9 @@ func TestServeUploadURLWebPUsesMediaEngineOutput(t *testing.T) {
 
 func fakeUploadURLMediaEngine(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine is a shell script")
+	}
 	path := filepath.Join(t.TempDir(), "media-engine")
 	script := `#!/bin/sh
 out=""
