@@ -15,7 +15,7 @@ import {
 import { formatWorkEntryTarget } from '../../shared/lib/timeEntryLabel';
 import { useTimeSettingsStore } from '../../shared/stores/timeSettingsStore';
 import { useProjects } from '../projects/useProjects';
-import { useTasks } from '../tasks/useTasks';
+import { useTaskDetails, useTasks } from '../tasks/useTasks';
 import AddHours from './AddHours';
 import { todayLocalDate, useDeleteWorkDayLine, useWorkDay, useWorkDaysRange } from './useWorkDay';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
@@ -69,6 +69,13 @@ const MyDay = (): React.JSX.Element => {
     [projects]
   );
   const tasksById = useMemo(() => new Map((tasks ?? []).map((task) => [task.id, task])), [tasks]);
+  // The list leaves out archived projects, whose hours still count here.
+  const unlistedTaskIds = useMemo(() => {
+    if (!tasks) return [];
+    const ids = lines.flatMap((line) => (line.taskId ? [String(line.taskId)] : []));
+    return [...new Set(ids)].filter((id) => !tasksById.has(id));
+  }, [lines, tasks, tasksById]);
+  const unlistedTasks = useTaskDetails(unlistedTaskIds);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -185,7 +192,10 @@ const MyDay = (): React.JSX.Element => {
               <ul className="mb-4 space-y-1.5">
                 {lines.map((line) => {
                   const project = line.projectId ? projectsById.get(line.projectId) : undefined;
-                  const task = line.taskId ? tasksById.get(line.taskId) : undefined;
+                  const task = line.taskId
+                    ? (tasksById.get(line.taskId) ??
+                      unlistedTasks[unlistedTaskIds.indexOf(String(line.taskId))]?.data?.task)
+                    : undefined;
                   const target = formatWorkEntryTarget(task, project);
                   return (
                     <li

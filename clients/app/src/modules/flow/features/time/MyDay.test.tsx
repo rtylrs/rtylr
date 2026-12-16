@@ -100,8 +100,13 @@ const tasksState = vi.hoisted(() => ({
   value: { data: [] as ApiTask[] },
 }));
 
+// What useTaskDetails answers for a task the list no longer carries.
+const taskDetailsState = vi.hoisted(() => ({ value: {} as Record<string, ApiTask> }));
+
 vi.mock('../tasks/useTasks', () => ({
   useTasks: () => tasksState.value,
+  useTaskDetails: (ids: string[]) =>
+    ids.map((id) => ({ data: { task: taskDetailsState.value[id] } })),
 }));
 
 vi.mock('../../shared/stores/flowStore', () => ({
@@ -284,6 +289,27 @@ describe('MyDay: entry list labels', () => {
     };
     render(<MyDay />);
     expect(screen.getByText('T-1 Fix the gate hinge')).toBeInTheDocument();
+  });
+
+  it('keeps the task name on a line whose task left the list with its archived project', () => {
+    taskDetailsState.value = { t9: task({ id: 't9', identifier: 'T-9', title: 'Old fitout' }) };
+    workDayState.value = {
+      ...workDayState.value,
+      data: {
+        workDay: {
+          id: '9',
+          workMode: 'onsite',
+          clockedMinutes: 0,
+          loggedMinutes: 90,
+          gapMinutes: 0,
+        },
+        lines: [
+          { id: 'line-1', durationMinutes: 90, description: '-', projectId: '7', taskId: 't9' },
+        ],
+      },
+    };
+    render(<MyDay />);
+    expect(screen.getByText('T-9 Old fitout')).toBeInTheDocument();
   });
 
   it('falls back to the project name for a line logged with no task', () => {
