@@ -145,7 +145,7 @@ describe('useArchiveProject', () => {
 
   // The lists that span projects hold the archived project's work until they
   // are asked again, and a list is kept for five minutes.
-  it.each(['tasks', 'my-tasks', 'milestones', 'cycles', 'archived-projects'])(
+  it.each(['tasks', 'my-tasks', 'milestones', 'cycles', 'planned-workload', 'archived-projects'])(
     'asks for %s again, since the project takes its work with it',
     async (key) => {
       (flowApi.archiveProject as unknown as Mock).mockResolvedValue({ project: { id: 'p-2' } });

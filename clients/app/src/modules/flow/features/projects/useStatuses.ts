@@ -17,6 +17,7 @@ function invalidateStatusViews(qc: QueryClient, projectId: string): void {
   qc.invalidateQueries({ queryKey: ['tasks'] });
   qc.invalidateQueries({ queryKey: ['my-tasks'] });
   qc.invalidateQueries({ queryKey: ['task'] });
+  qc.invalidateQueries({ queryKey: ['task-activity'] });
 }
 
 /** The server answers 409 when another status in the project has the name. */

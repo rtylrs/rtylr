@@ -31,6 +31,7 @@ function invalidateBothEnds(qc: QueryClient, taskIds: string[]) {
   for (const id of taskIds) {
     void qc.invalidateQueries({ queryKey: taskRelationsKey(id) });
     void qc.invalidateQueries({ queryKey: ['task', id] });
+    void qc.invalidateQueries({ queryKey: ['task-activity', id] });
   }
   void qc.invalidateQueries({ queryKey: ['tasks'] });
   void qc.invalidateQueries({ queryKey: ['my-tasks'] });
