@@ -18,6 +18,9 @@ var (
 	// ErrExpenseNotValued is an approval of an expense that has no value in the
 	// business's own currency yet.
 	ErrExpenseNotValued = errors.New("expense has no value in the business currency yet")
+	// ErrRegisterExpenseNotRejectable is a rejection of an expense paid at the
+	// till.
+	ErrRegisterExpenseNotRejectable = errors.New("an expense from the register cannot be rejected yet")
 	// ErrSourceExists is an expense already created from the same source.
 	ErrSourceExists = errors.New("expense source already recorded")
 )
@@ -40,6 +43,11 @@ func ValidateExpenseStatusTransition(current, next string) error {
 func ValidateExpenseReview(expense Expense, next string) error {
 	if next == "approved" && expense.Status != next && expense.Unvalued() {
 		return ErrExpenseNotValued
+	}
+	// The Register entry posted its cash to the journal, and nothing reverses
+	// that posting yet. A rejected expense would leave the two disagreeing.
+	if next == "rejected" && expense.Status != next && expense.SourceType == SourceRegisterEntry {
+		return ErrRegisterExpenseNotRejectable
 	}
 	return nil
 }

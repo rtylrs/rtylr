@@ -112,3 +112,25 @@ func TestAnExpenseTypedInFinanceIsApprovedAsBefore(t *testing.T) {
 		t.Fatalf("approve: %v", err)
 	}
 }
+
+// The Register entry's cash is already in the journal, and nothing reverses it
+// yet. So a till expense keeps its state, with or without a value, while one
+// typed in Finance can still be rejected.
+func TestAnExpenseFromTheTillIsNotRejected(t *testing.T) {
+	api, ctx := reviewAPI(t, testutil.OpenDB(t))
+	for entryID, till := range map[int64]struct{ base, status string }{61: {"", "pending"}, 62: {"11.17", "approved"}} {
+		expense := tillExpense(t, api, ctx, entryID, till.base)
+		wantRefusal(t, review(api, ctx, expense.GetId(), "rejected"), "register_expense_not_rejectable")
+		if got := storedExpense(t, api, ctx, entryID).GetStatus(); got != till.status {
+			t.Fatalf("status of entry %d after the refusal = %q, want %q", entryID, got, till.status)
+		}
+	}
+
+	typed, err := api.CreateExpense(ctx, &financeexpensesv1.CreateExpenseRequest{Amount: 5, Currency: "USD", Description: "Rent", ExpenseDate: "2026-12-15"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := review(api, ctx, typed.GetExpenseId(), "rejected"); err != nil {
+		t.Fatalf("reject an expense typed in Finance: %v", err)
+	}
+}

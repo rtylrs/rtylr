@@ -10,6 +10,7 @@ const expensesClient = createOneKitClient(ExpensesServiceClient, 'finance');
 /** The message for each code the API sends when an expense cannot be reviewed yet. */
 const REVIEW_REFUSALS: Record<string, string> = {
   expense_not_valued: 'financeExpenses.reviewRefused.notValued',
+  register_expense_not_rejectable: 'financeExpenses.reviewRefused.fromRegister',
 };
 
 function reviewErrorMessage(error: unknown, t: TFunction<'financeCommon'>): string {

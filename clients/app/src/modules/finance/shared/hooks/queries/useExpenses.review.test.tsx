@@ -18,7 +18,7 @@ vi.mock('@voxire/api', () => ({
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 
-import { useApproveExpense } from './useExpenses';
+import { useApproveExpense, useRejectExpense } from './useExpenses';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider
@@ -54,6 +54,16 @@ describe('a refused expense review', () => {
     await initTestI18n(lang);
     refuseWith('server text', 'expense_not_valued');
     expect(await refusal(useApproveExpense)).toContain(text);
+  });
+
+  it.each([
+    ['en', 'An expense from the Register cannot be rejected yet'],
+    ['fr', 'Une dépense de la caisse ne peut pas encore être refusée'],
+    ['ar', 'لا يمكن رفض مصروف مسجّل من الصندوق بعد'],
+  ])('says in %s that a till expense cannot be rejected yet', async (lang, text) => {
+    await initTestI18n(lang);
+    refuseWith('server text', 'register_expense_not_rejectable');
+    expect(await refusal(useRejectExpense)).toContain(text);
   });
 
   it('shows the server message for a refusal it does not know', async () => {

@@ -298,6 +298,8 @@ func (a *ExpensesAPI) UpdateExpenseStatus(ctx context.Context, req *financeexpen
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
 		case errors.Is(updateErr, domain.ErrExpenseNotValued):
 			return nil, expenseReviewRefusal("expense_not_valued", "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved")
+		case errors.Is(updateErr, domain.ErrRegisterExpenseNotRejectable):
+			return nil, expenseReviewRefusal("register_expense_not_rejectable", "An expense from the Register cannot be rejected yet. Its cash has already left the drawer")
 		case errors.Is(updateErr, domain.ErrInvalidStatusTransition):
 			return nil, expenseStatusError(http.StatusConflict, "Expense review status transitions are one-way")
 		}
