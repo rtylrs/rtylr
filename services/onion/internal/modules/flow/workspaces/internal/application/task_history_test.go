@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"sort"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -18,11 +17,10 @@ func (f *relationFixture) history(taskID int64) []string {
 	if err != nil {
 		f.t.Fatalf("GetActivityByTask(%d): %v", taskID, err)
 	}
-	// created_at has one-second precision, so the id is what orders a test's rows.
-	sort.Slice(activity, func(i, j int) bool { return activity[i].ID < activity[j].ID })
+	// Newest first, also for lines written within the same second.
 	lines := make([]string, len(activity))
 	for i, a := range activity {
-		lines[i] = fmt.Sprintf("%d %s %s -> %s", a.UserID, a.Action, a.OldValue, a.NewValue)
+		lines[len(activity)-1-i] = fmt.Sprintf("%d %s %s -> %s", a.UserID, a.Action, a.OldValue, a.NewValue)
 	}
 	return lines
 }
@@ -198,4 +196,22 @@ func TestTaskHistory_RelationsAreLoggedOnBothTasks(t *testing.T) {
 	}
 	f.wantHistory(a, added("blocked_by", b), removed("blocked_by", b))
 	f.wantHistory(b, added("blocks", a), removed("blocks", a))
+}
+
+// created_at holds whole seconds, so lines written together need the id to
+// come back in the order they happened.
+func TestTaskHistory_LinesOfTheSameSecondKeepTheirOrder(t *testing.T) {
+	f := newRelationFixture(t)
+	projectID := f.project(testutil.BusinessID, "History order")
+	statuses := f.statuses(projectID)
+	taskID := f.task(projectID, testutil.BusinessID, 0, "quick changes")
+	for _, legacy := range []string{domain.TaskStatusInProgress, domain.TaskStatusDone, domain.TaskStatusTodo} {
+		if _, err := f.svc.SetTaskStatus(f.ctx, taskID, statuses[legacy].ID, relationOwner, testutil.BusinessID); err != nil {
+			t.Fatalf("SetTaskStatus(%s): %v", legacy, err)
+		}
+	}
+	if _, err := f.db.ExecContext(f.ctx, "UPDATE flow_task_activity SET created_at = '2026-12-01 10:00:00' WHERE task_id = ?", taskID); err != nil {
+		t.Fatalf("pin created_at: %v", err)
+	}
+	f.wantHistory(taskID, statusLine("todo", "in_progress"), statusLine("in_progress", "done"), statusLine("done", "todo"))
 }
