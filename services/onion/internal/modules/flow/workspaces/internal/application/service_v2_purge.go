@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -105,9 +106,10 @@ func (s *Service) EnsureAssigneeMembership(ctx context.Context, projectID, busin
 		return nil
 	}
 	return s.repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: p.ID,
-		UserID:    assigneeID,
-		Role:      domain.FlowRoleMember,
+		ProjectID:  p.ID,
+		BusinessID: businessID,
+		UserID:     assigneeID,
+		Role:       domain.FlowRoleMember,
 	})
 }
 
@@ -171,7 +173,7 @@ func (s *Service) GetDashboardV2(ctx context.Context, businessID, userID int64) 
 	if err != nil {
 		return domain.DashboardStats{}, err
 	}
-	myTasks, _, err := s.repo.GetMyTasks(ctx, userID, 0, internalListCap, 0)
+	myTasks, _, err := s.repo.GetMyTasksForBusiness(ctx, userID, businessID, 0, internalListCap, 0)
 	if err != nil {
 		return domain.DashboardStats{}, err
 	}
@@ -181,6 +183,22 @@ func (s *Service) GetDashboardV2(ctx context.Context, businessID, userID int64) 
 
 func (s *Service) ListLabelsV2(ctx context.Context, businessID, limit, offset int64) ([]domain.Label, int64, error) {
 	return s.repo.ListLabelsV2(ctx, businessID, limit, offset)
+}
+
+// RequireLabelsInBusiness confirms every label id belongs to the business.
+func (s *Service) RequireLabelsInBusiness(ctx context.Context, businessID int64, labelIDs []int64) error {
+	ids := slices.Compact(slices.Sorted(slices.Values(labelIDs)))
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := s.repo.CountLabelsInBusiness(ctx, businessID, ids)
+	if err != nil {
+		return err
+	}
+	if found != int64(len(ids)) {
+		return domain.ErrUnauthorized
+	}
+	return nil
 }
 
 func (s *Service) CreateLabelV2(ctx context.Context, businessID int64, name, color string) (domain.Label, error) {

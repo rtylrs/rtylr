@@ -27,22 +27,8 @@ type customFieldStore interface {
 	CountFieldValues(ctx context.Context, businessID, projectID int64) (map[int64]int32, error)
 }
 
-// requireFieldProject is RequireProjectRole plus the check it does not make:
-// that the project belongs to the caller's business. A business administrator
-// passes the role check for any project id.
-func (s *Service) requireFieldProject(ctx context.Context, projectID, callerID, businessID int64, minRole string) error {
-	p, err := s.repo.GetProjectProxyFacts(ctx, projectID)
-	if err != nil || p.BusinessID != businessID {
-		return domain.ErrUnauthorized
-	}
-	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, minRole); err != nil {
-		return domain.ErrUnauthorized
-	}
-	return nil
-}
-
 func (s *Service) ListProjectFields(ctx context.Context, projectID, callerID, businessID int64) ([]domain.CustomField, error) {
-	if err := s.requireFieldProject(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
+	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
 		return nil, err
 	}
 	fields, err := s.repo.ListCustomFields(ctx, businessID, projectID)
@@ -61,7 +47,7 @@ func (s *Service) ListProjectFields(ctx context.Context, projectID, callerID, bu
 }
 
 func (s *Service) CreateProjectField(ctx context.Context, callerID, businessID int64, in domain.CustomFieldInput) (domain.CustomField, error) {
-	if err := s.requireFieldProject(ctx, in.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
+	if err := s.RequireProjectRole(ctx, in.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
 		return domain.CustomField{}, err
 	}
 	normalized, _, err := domain.NormalizeFieldInput(in, nil)
@@ -81,7 +67,7 @@ func (s *Service) UpdateProjectField(ctx context.Context, id, callerID, business
 	if err != nil {
 		return domain.CustomField{}, err
 	}
-	if err := s.requireFieldProject(ctx, existing.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
+	if err := s.RequireProjectRole(ctx, existing.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
 		return domain.CustomField{}, err
 	}
 	in.ProjectID, in.Type = existing.ProjectID, existing.Type
@@ -97,7 +83,7 @@ func (s *Service) UpdateProjectField(ctx context.Context, id, callerID, business
 }
 
 func (s *Service) ReorderProjectFields(ctx context.Context, projectID, callerID, businessID int64, ids []int64) ([]domain.CustomField, error) {
-	if err := s.requireFieldProject(ctx, projectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
+	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
 		return nil, err
 	}
 	return s.repo.ReorderCustomFields(ctx, businessID, projectID, ids)
@@ -110,7 +96,7 @@ func (s *Service) DeleteProjectField(ctx context.Context, id, callerID, business
 	if err != nil {
 		return domain.CustomField{}, 0, err
 	}
-	if err := s.requireFieldProject(ctx, existing.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
+	if err := s.RequireProjectRole(ctx, existing.ProjectID, callerID, businessID, domain.FlowRoleAdmin); err != nil {
 		return domain.CustomField{}, 0, err
 	}
 	defer invalidateWorkspacesScope(ctx, businessID)
@@ -290,7 +276,7 @@ func (s *Service) ResolveTaskFieldQuery(ctx context.Context, callerID, businessI
 	if projectID == 0 {
 		return nil, nil, domain.ErrFieldFilterInvalid
 	}
-	if err := s.requireFieldProject(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
+	if err := s.RequireProjectRole(ctx, projectID, callerID, businessID, domain.FlowRoleViewer); err != nil {
 		return nil, nil, err
 	}
 	fields, err := s.repo.ListCustomFields(ctx, businessID, projectID)

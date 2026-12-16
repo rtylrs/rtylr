@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowprojectv2 "github.com/voxire/voxie/gen/go/flow/project/v2"
@@ -187,26 +186,24 @@ func (a *ProjectAPIV2) UpdateProjectColumn(ctx context.Context, req *flowproject
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	err := a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
-		ID:        req.GetId(),
-		ActorID:   authUser.UserID,
-		Name:      req.GetName(),
-		Color:     req.GetColor(),
-		SortOrder: int(req.GetSortOrder()),
+	err = a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
+		ID:         req.GetId(),
+		BusinessID: businessID,
+		ActorID:    authUser.UserID,
+		Name:       req.GetName(),
+		Color:      req.GetColor(),
+		SortOrder:  int(req.GetSortOrder()),
 	})
 	if err != nil {
 		return nil, statusError(err, "Failed to update column")
 	}
 	projectID := a.Service.GetColumnProject(ctx, req.GetId())
-	businessID, _, bizErr := a.resolveBusinessID(ctx)
-	if bizErr == nil {
-		publishBusinessEvent("column.updated", businessID, projectID, authUser.UserID)
-	}
+	publishBusinessEvent("column.updated", businessID, projectID, authUser.UserID)
 	publishColumnEvent("column.updated", projectID, req.GetId(), authUser.UserID)
 	return &flowprojectv2.UpdateProjectColumnResponse{Message: "Column updated"}, nil
 }

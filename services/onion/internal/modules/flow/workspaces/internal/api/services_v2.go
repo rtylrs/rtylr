@@ -401,9 +401,12 @@ func (a *MilestoneAPIV2) ListMilestones(ctx context.Context, req *flowmilestonev
 }
 
 func (a *MilestoneAPIV2) CreateMilestone(ctx context.Context, req *flowmilestonev2.CreateMilestoneRequest) (*flowmilestonev2.CreateMilestoneResponse, error) {
-	_, businessID, err := resolveV2(ctx)
+	caller, businessID, err := resolveV2(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if roleErr := a.Service.RequireProjectRole(ctx, req.GetProjectId(), caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, onekiterrors.PermissionDenied()
 	}
 	m, err := a.Service.CreateMilestoneV2(ctx, businessID, req.GetProjectId(), req.GetName(), req.GetDescription(), req.GetTargetDate())
 	if err != nil {

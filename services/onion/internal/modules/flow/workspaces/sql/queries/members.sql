@@ -46,19 +46,27 @@ WHERE pm.project_id = ?
 ORDER BY pm.joined_at ASC
 LIMIT ? OFFSET ?;
 
--- name: AddProjectMember :exec
+-- name: AddProjectMember :execresult
+-- Writes nothing when the project is not in the business. The service has
+-- already checked the caller's role there; this is the second line.
 INSERT INTO flow_project_members (project_id, user_id, role)
-VALUES (?, ?, ?)
+SELECT p.id, CAST(sqlc.arg(user_id) AS SIGNED), CAST(sqlc.arg(role) AS CHAR)
+FROM flow_projects p
+WHERE p.id = sqlc.arg(project_id) AND p.business_id IN (0, sqlc.arg(business_id))
 ON DUPLICATE KEY UPDATE role = VALUES(role);
 
 -- name: RemoveProjectMember :exec
 DELETE FROM flow_project_members
-WHERE project_id = ? AND user_id = ?;
+WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id)
+  AND EXISTS (SELECT 1 FROM flow_projects p
+              WHERE p.id = flow_project_members.project_id AND p.business_id IN (0, sqlc.arg(business_id)));
 
 -- name: UpdateProjectMemberRole :exec
 UPDATE flow_project_members
-SET role = ?
-WHERE project_id = ? AND user_id = ?;
+SET role = sqlc.arg(role)
+WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id)
+  AND EXISTS (SELECT 1 FROM flow_projects p
+              WHERE p.id = flow_project_members.project_id AND p.business_id IN (0, sqlc.arg(business_id)));
 
 -- name: TransferProjectOwnership :exec
 UPDATE flow_projects
@@ -82,14 +90,8 @@ FROM flow_project_members
 WHERE project_id = ? AND user_id = ?
 LIMIT 1;
 
--- name: GetProjectOwnerWorkspace :one
-SELECT owner_id, workspace_id
-FROM flow_projects
-WHERE id = ?
-LIMIT 1;
-
 -- name: GetWorkspaceOwner :one
-SELECT owner_id
+SELECT owner_id, business_id
 FROM flow_workspaces
 WHERE id = ?
 LIMIT 1;
