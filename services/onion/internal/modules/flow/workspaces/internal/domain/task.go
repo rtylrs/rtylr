@@ -121,12 +121,13 @@ type ProjectColumnInput struct {
 }
 
 type UpdateProjectColumnInput struct {
-	ID        int64
-	OwnerID   int64
-	ActorID   int64
-	Name      string
-	Color     string
-	SortOrder int
+	ID         int64
+	OwnerID    int64
+	BusinessID int64
+	ActorID    int64
+	Name       string
+	Color      string
+	SortOrder  int
 }
 
 type TaskComment struct {

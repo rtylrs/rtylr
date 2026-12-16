@@ -302,10 +302,16 @@ func (s *Service) CreateColumn(ctx context.Context, input domain.ProjectColumnIn
 }
 
 func (s *Service) UpdateColumn(ctx context.Context, input domain.UpdateProjectColumnInput) error {
+	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, input.ID), input.ActorID, input.BusinessID); !ok {
+		return domain.ErrUnauthorized
+	}
 	return s.repo.UpdateColumn(ctx, input)
 }
 
-func (s *Service) DeleteColumn(ctx context.Context, id, actorID int64) error {
+func (s *Service) DeleteColumn(ctx context.Context, id, actorID, businessID int64) error {
+	if _, ok := s.projectInBusiness(ctx, s.repo.GetColumnProject(ctx, id), actorID, businessID); !ok {
+		return domain.ErrUnauthorized
+	}
 	return s.repo.DeleteColumn(ctx, id, actorID)
 }
 

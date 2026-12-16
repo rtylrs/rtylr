@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/wsbus"
 	flowprojectv1 "github.com/voxire/voxie/gen/go/flow/project/v1"
@@ -125,17 +124,18 @@ func (a *ProjectAPI) UpdateProjectColumn(ctx context.Context, req *flowprojectv1
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	err := a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
-		ID:        req.GetId(),
-		ActorID:   authUser.UserID,
-		Name:      req.GetName(),
-		Color:     req.GetColor(),
-		SortOrder: int(req.GetSortOrder()),
+	err = a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
+		ID:         req.GetId(),
+		BusinessID: businessID,
+		ActorID:    authUser.UserID,
+		Name:       req.GetName(),
+		Color:      req.GetColor(),
+		SortOrder:  int(req.GetSortOrder()),
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
@@ -156,13 +156,13 @@ func (a *ProjectAPI) DeleteProjectColumn(ctx context.Context, req *flowprojectv1
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	projectID := a.Service.GetColumnProject(ctx, req.GetId())
-	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
 			return nil, onekiterrors.PermissionDenied()
 		}
@@ -173,8 +173,11 @@ func (a *ProjectAPI) DeleteProjectColumn(ctx context.Context, req *flowprojectv1
 }
 
 func (a *ProjectAPI) MoveTaskToColumn(ctx context.Context, req *flowprojectv1.MoveTaskToColumnRequest) (*flowprojectv1.MoveTaskToColumnResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.Service.RequireTaskRole(ctx, req.GetTaskId(), authUser.UserID, businessID, domain.FlowRoleMember); err != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
 

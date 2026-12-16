@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowprojectv2 "github.com/voxire/voxie/gen/go/flow/project/v2"
 )
@@ -16,19 +15,16 @@ func (a *ProjectAPIV2) DeleteProjectColumn(ctx context.Context, req *flowproject
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	projectID := a.Service.GetColumnProject(ctx, req.GetId())
-	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		return nil, statusError(err, "Failed to delete column")
 	}
-	businessID, _, bizErr := a.resolveBusinessID(ctx)
-	if bizErr == nil {
-		publishBusinessEvent("column.deleted", businessID, projectID, authUser.UserID)
-	}
+	publishBusinessEvent("column.deleted", businessID, projectID, authUser.UserID)
 	publishColumnEvent("column.deleted", projectID, req.GetId(), authUser.UserID)
 	return &flowprojectv2.DeleteProjectColumnResponse{Message: "Column deleted"}, nil
 }
