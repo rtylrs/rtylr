@@ -10,6 +10,7 @@ import { useTerminalContextStore } from '../../shared/stores/terminalContextStor
 import { useUserStore } from '../../shared/stores/userStore';
 import { RtylrWordmark } from '../../shared/components/RtylrWordmark';
 import { normalizeDigits } from '../../shared/utils/digits';
+import { errorText } from '../../shared/utils/translatableError';
 import { PIN_MAX_LENGTH, PIN_MIN_LENGTH, isNewPin, isVerifiablePin, pinSlots } from './pinPolicy';
 import type { RosterMember } from './rosterWorkflow';
 
@@ -41,6 +42,7 @@ const PinLogin: React.FC = () => {
   const authenticatePin = useEmployeeSessionStore((s) => s.authenticatePin);
   const loading = useEmployeeSessionStore((s) => s.loading);
   const error = useEmployeeSessionStore((s) => s.error);
+  const errorKey = useEmployeeSessionStore((s) => s.errorKey);
   const clearError = useEmployeeSessionStore((s) => s.clearError);
 
   const [roster, setRoster] = useState<RosterMember[]>([]);
@@ -245,8 +247,7 @@ const PinLogin: React.FC = () => {
       // Immediately sign in with the PIN just set.
       await authenticatePin(locationId, member.userId, pin);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('login.pin.setError');
-      toast.error(msg);
+      toast.error(errorText(err, t, 'login.pin.setError'));
       if (mountedRef.current) {
         setPin('');
         setConfirmPin('');
@@ -517,7 +518,7 @@ const PinLogin: React.FC = () => {
               ))}
             </div>
 
-            {error && <p className="text-xs text-destructive text-center">{error}</p>}
+            {error && <p className="text-xs text-destructive text-center">{errorKey ? t(errorKey) : error}</p>}
 
             <div className="flex flex-col gap-2 w-full">
               {KEYS.map((row, ri) => (

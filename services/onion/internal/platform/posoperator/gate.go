@@ -21,6 +21,9 @@ import (
 // own permissions until the Register replaces them.
 const RegisterPermission = "pos:register:use"
 
+// locationScope is the assignment scope type that names a POS location.
+const locationScope = "pos_location"
+
 // EmployeeAccess loads a business member's current access, so a request can
 // be checked against the PIN employee and not the device account.
 // Organization's team service provides it.
@@ -57,11 +60,12 @@ func NewGate(signer *Signer, access EmployeeAccess, roster RosterReader) *Gate {
 
 // Authorize resolves who is acting. With a PIN token the request acts as the
 // PIN employee and their own permission is checked; the token must come from
-// this business, this device account and this location. Without one the
+// this business, this device account and this location, and the account must
+// have access to that location. Without one the
 // request acts as the device account, which must hold the permission itself;
 // that path closes once every till sends a token. occurredAt is when an entry
-// was made, so a queued entry is judged by the token's life at that time; a
-// zero value means now.
+// was made, so a queued entry is judged by the token's life at that time, and
+// by the server's clock for how late it may still sync; a zero value means now.
 func (g *Gate) Authorize(ctx context.Context, device *authPkg.AuthUser, businessID, locationID int64, rawToken string, occurredAt time.Time) (Actor, error) {
 	actor, user, err := g.Identify(ctx, device, businessID, locationID, rawToken, occurredAt)
 	if err != nil {
@@ -74,8 +78,9 @@ func (g *Gate) Authorize(ctx context.Context, device *authPkg.AuthUser, business
 }
 
 // Identify resolves who is acting at a till, as Authorize does, and returns
-// their access for the caller to check; it requires no permission itself.
-// Without a token the actor is the device account.
+// their access for the caller to check; it requires no permission itself, only
+// that a device account sending a token has access to the location. Without a
+// token the actor is the device account.
 func (g *Gate) Identify(ctx context.Context, device *authPkg.AuthUser, businessID, locationID int64, rawToken string, occurredAt time.Time) (Actor, *authPkg.AuthUser, error) {
 	if device == nil {
 		return Actor{}, nil, onekiterrors.PermissionDenied()
@@ -98,6 +103,9 @@ func (g *Gate) Identify(ctx context.Context, device *authPkg.AuthUser, businessI
 	}
 	if identity.LocationID != locationID {
 		return Actor{}, nil, onekiterrors.New(http.StatusForbidden, "PIN sign-in is for another location")
+	}
+	if err := RequireDeviceAt(device, locationID); err != nil {
+		return Actor{}, nil, err
 	}
 
 	onRoster, rosterErr := g.Roster(ctx, businessID, locationID, identity.UserID, identity.POSUserID)
@@ -140,10 +148,19 @@ func (g *Gate) employeeAuthUser(ctx context.Context, businessID, userID int64) (
 	return &authPkg.AuthUser{UserID: userID, BusinessID: businessID, EffectiveAccess: access, ProvisioningStatus: status}, nil
 }
 
+// RequireDeviceAt refuses a till whose account has no access to the location.
+// PIN sign-in and every request that carries one answer with it.
+func RequireDeviceAt(device *authPkg.AuthUser, locationID int64) error {
+	if !authPkg.HasAppScopeFor(device, authorization.AppPOS, locationScope, strconv.FormatInt(locationID, 10)) {
+		return onekiterrors.New(http.StatusForbidden, "This device's account has no access to this location")
+	}
+	return nil
+}
+
 // CanUseRegisterAt reports whether the user holds Use the Register at this
 // location: a permission scoped to another location does not count here.
 func CanUseRegisterAt(user *authPkg.AuthUser, locationID int64) bool {
-	return authPkg.HasScopedAppPermission(user, authorization.AppPOS, RegisterPermission, "pos_location", strconv.FormatInt(locationID, 10))
+	return authPkg.HasScopedAppPermission(user, authorization.AppPOS, RegisterPermission, locationScope, strconv.FormatInt(locationID, 10))
 }
 
 // AuthorizeRead checks a Register read: the caller's business, then Use the

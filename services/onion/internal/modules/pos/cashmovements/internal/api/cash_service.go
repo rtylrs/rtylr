@@ -169,13 +169,9 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	if amountErr != nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
-	var occurredAt *time.Time
-	if raw := strings.TrimSpace(req.GetOccurredAt()); raw != "" {
-		parsed, parseErr := time.Parse(time.RFC3339, raw)
-		if parseErr != nil {
-			return nil, onekiterrors.New(http.StatusBadRequest, "occurred_at must be an RFC 3339 time")
-		}
-		occurredAt = &parsed
+	occurredAt, occurredErr := parseOccurredAt(req.GetOccurredAt())
+	if occurredErr != nil {
+		return nil, occurredErr
 	}
 	actor, actorErr := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), occurredAt)
 	if actorErr != nil {
@@ -282,13 +278,9 @@ func (a *CashAPI) CreateCurrencySwap(ctx context.Context, req *poscashv1.CreateC
 	if outErr != nil || inErr != nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, "Amount must have at most three decimal places")
 	}
-	var occurredAt *time.Time
-	if raw := strings.TrimSpace(req.GetOccurredAt()); raw != "" {
-		parsed, parseErr := time.Parse(time.RFC3339, raw)
-		if parseErr != nil {
-			return nil, onekiterrors.New(http.StatusBadRequest, "occurred_at must be an RFC 3339 time")
-		}
-		occurredAt = &parsed
+	occurredAt, occurredErr := parseOccurredAt(req.GetOccurredAt())
+	if occurredErr != nil {
+		return nil, occurredErr
 	}
 	actor, actorErr := a.resolveRegisterActor(ctx, device, businessID, req.GetBranchId(), strings.TrimSpace(req.GetOperatorToken()), occurredAt)
 	if actorErr != nil {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
@@ -167,5 +168,66 @@ func TestAuthorizeRequestTakesTheBodyToken(t *testing.T) {
 	}
 	if _, _, err := gate.AuthorizeRequest(ctx, gateLocationID, issueGateToken(t, signer, gateViewerID, gateViewerRowID, gateLocationID)); statusOf(err) != http.StatusForbidden {
 		t.Fatalf("viewer token: %v", err)
+	}
+}
+
+// TestPINTokenNeedsTheDeviceAtItsLocation checks the account a till is logged
+// in with: a PIN token never lets it act at a location it has no access to.
+// The account needs no particular permission, which is the employee's to hold.
+func TestPINTokenNeedsTheDeviceAtItsLocation(t *testing.T) {
+	gate, signer := newTestGate(t)
+	token := issueGateToken(t, signer, gateCashierID, gateCashierRowID, gateLocationID)
+	scoped := func(scopes ...authorization.Scope) *authPkg.AuthUser {
+		device := gateDevice("pos:orders:view")
+		device.EffectiveAccess.Apps[0].PermissionScopes["pos:orders:view"] = scopes
+		return device
+	}
+	location := func(id int64) authorization.Scope {
+		return authorization.Scope{Type: "pos_location", ID: strconv.FormatInt(id, 10)}
+	}
+	owner, admin := scoped(location(gateLocationID+1)), scoped(location(gateLocationID+1))
+	owner.EffectiveAccess.IsOwner = true
+	admin.EffectiveAccess.IsAdmin = true
+	suspended := scoped(location(gateLocationID))
+	suspended.ProvisioningStatus = &authorization.ProvisioningStatus{State: authorization.ProvisioningState("suspended")}
+	cases := []struct {
+		name       string
+		device     *authPkg.AuthUser
+		wantStatus int
+	}{
+		{"owner", owner, http.StatusOK},
+		{"admin", admin, http.StatusOK},
+		{"business-wide member", scoped(), http.StatusOK},
+		{"member at this location", scoped(location(gateLocationID)), http.StatusOK},
+		{"member at this location and another", scoped(location(gateLocationID+1), location(gateLocationID)), http.StatusOK},
+		{"member at another location", scoped(location(gateLocationID + 1)), http.StatusForbidden},
+		{"member with no POS access", gateDevice(), http.StatusForbidden},
+		{"suspended member", suspended, http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := WithToken(authPkg.WithAuthUser(context.Background(), tc.device), token)
+			if _, actor, err := gate.AuthorizeRead(ctx, gateLocationID); statusOf(err) != tc.wantStatus || (err == nil && actor.EmployeeID != gateCashierID) {
+				t.Fatalf("AuthorizeRead: actor %+v, err %v, want %d", actor, err, tc.wantStatus)
+			}
+			// Order changes and the History ask who is acting without a
+			// permission check of their own.
+			if _, _, err := gate.Identify(ctx, tc.device, gateBusinessID, gateLocationID, token, time.Time{}); statusOf(err) != tc.wantStatus {
+				t.Fatalf("Identify: err %v, want %d", err, tc.wantStatus)
+			}
+		})
+	}
+}
+
+// TestPINTokenStaysInItsBusiness checks a full-access account of one business
+// cannot use a token issued in another.
+func TestPINTokenStaysInItsBusiness(t *testing.T) {
+	gate, signer := newTestGate(t)
+	other := gateDevice(RegisterPermission)
+	other.BusinessID = gateBusinessID + 1
+	other.EffectiveAccess.IsOwner = true
+	token := issueGateToken(t, signer, gateCashierID, gateCashierRowID, gateLocationID)
+	if _, err := gate.Authorize(context.Background(), other, other.BusinessID, gateLocationID, token, time.Time{}); statusOf(err) != http.StatusUnauthorized {
+		t.Fatalf("a token from business %d in business %d: %v, want 401", gateBusinessID, other.BusinessID, err)
 	}
 }

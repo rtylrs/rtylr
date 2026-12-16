@@ -78,7 +78,14 @@ func TestPOSOpenInvoicesWithAPINToken(t *testing.T) {
 			viewer:  {"pos:orders:view"},
 		}}, func(context.Context, int64, int64, int64, int64) (bool, error) { return true, nil }),
 	}
-	device := &auth.AuthUser{UserID: testutil.OwnerID, BusinessID: testutil.BusinessID, EffectiveAccess: &authorization.EffectiveAccess{}}
+	// The account reaches its location but holds no Register permission.
+	deviceAt := func(locationID int64) *auth.AuthUser {
+		return &auth.AuthUser{UserID: testutil.OwnerID, BusinessID: testutil.BusinessID, EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID: authorization.AppPOS, Licensed: true, HasAccess: true, Permissions: []string{"pos:orders:view"},
+			PermissionScopes: map[string][]authorization.Scope{"pos:orders:view": {{Type: "pos_location", ID: fmt.Sprintf("%d", locationID)}}},
+		}}}}
+	}
+	device := deviceAt(till)
 	identity := func(userID int64) posoperator.Identity {
 		return posoperator.Identity{BusinessID: testutil.BusinessID, LocationID: till, UserID: userID, POSUserID: userID, DeviceUserID: testutil.OwnerID}
 	}
@@ -122,5 +129,10 @@ func TestPOSOpenInvoicesWithAPINToken(t *testing.T) {
 				t.Fatalf("error = %v, want %d", err, tc.want)
 			}
 		})
+	}
+
+	device = deviceAt(till + 1)
+	if _, err := call(issue(identity(cashier))); financePermissionStatus(err) != http.StatusForbidden {
+		t.Fatalf("cashier's PIN token on an account of another location: %v, want 403", err)
 	}
 }
