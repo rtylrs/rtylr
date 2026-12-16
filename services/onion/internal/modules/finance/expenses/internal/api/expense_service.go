@@ -296,6 +296,8 @@ func (a *ExpensesAPI) UpdateExpenseStatus(ctx context.Context, req *financeexpen
 		switch {
 		case errors.Is(updateErr, domain.ErrExpenseNotFound):
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
+		case errors.Is(updateErr, domain.ErrExpenseNotValued):
+			return nil, expenseReviewRefusal("expense_not_valued", "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved")
 		case errors.Is(updateErr, domain.ErrInvalidStatusTransition):
 			return nil, expenseStatusError(http.StatusConflict, "Expense review status transitions are one-way")
 		}
@@ -495,6 +497,12 @@ func requireExpenseUserPermission(ctx context.Context, permission string) (*auth
 		return nil, onekiterrors.PermissionDenied()
 	}
 	return device.User, nil
+}
+
+// expenseReviewRefusal is a review the expense cannot have yet. The Portal
+// picks its translated message by the code.
+func expenseReviewRefusal(code, message string) error {
+	return onekiterrors.NewWithDetails(http.StatusConflict, message, map[string]any{"code": code})
 }
 
 func expenseStatusError(code int, message string) error {

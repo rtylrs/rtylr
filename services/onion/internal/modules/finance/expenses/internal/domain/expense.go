@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,9 @@ var (
 	ErrApprovedExpenseImmutable = errors.New("approved expense is immutable")
 	// ErrRegisterExpenseKept is a delete of an expense paid at the till.
 	ErrRegisterExpenseKept = errors.New("an expense from the register cannot be deleted")
+	// ErrExpenseNotValued is an approval of an expense that has no value in the
+	// business's own currency yet.
+	ErrExpenseNotValued = errors.New("expense has no value in the business currency yet")
 	// ErrSourceExists is an expense already created from the same source.
 	ErrSourceExists = errors.New("expense source already recorded")
 )
@@ -29,6 +33,23 @@ func ValidateExpenseStatusTransition(current, next string) error {
 		return nil
 	}
 	return ErrInvalidStatusTransition
+}
+
+// ValidateExpenseReview refuses an outcome the expense cannot have yet,
+// whatever its status transition allows.
+func ValidateExpenseReview(expense Expense, next string) error {
+	if next == "approved" && expense.Status != next && expense.Unvalued() {
+		return ErrExpenseNotValued
+	}
+	return nil
+}
+
+// Unvalued reports whether the expense still stands in the currency that was
+// paid. Finance totals add amounts up as one currency, so it must not count
+// until it is given its value. OriginalCurrency is only set when what was
+// paid is not the business's own currency.
+func (e Expense) Unvalued() bool {
+	return e.OriginalCurrency != "" && strings.EqualFold(e.Currency, e.OriginalCurrency)
 }
 
 type Expense struct {

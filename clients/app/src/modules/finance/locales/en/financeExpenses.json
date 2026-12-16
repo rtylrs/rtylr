@@ -71,6 +71,9 @@
   "submit": "Submit",
   "submitting": "Submitting…",
   "pendingExplainer": "Waiting for approval. Reports such as the P&L and the dashboard count this expense once it is approved.",
+  "reviewRefused": {
+    "notValued": "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved."
+  },
   "viewReceipt": "View receipt",
   "noReceipt": "No receipt attached.",
   "receiptUnavailable": "Receipt file is unavailable.",
