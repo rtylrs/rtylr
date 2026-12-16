@@ -20,9 +20,8 @@ set -e
 # Hooks can supply a relative work tree; preserve it before changing directories.
 GIT_WORK_TREE="$(git rev-parse --show-toplevel)"
 export GIT_WORK_TREE
-# Git starts hooks at the top of the work tree. A relative path also works in
-# the POSIX shell of Git for Windows, which cannot enter a C:/ path.
-cd clients/app
+# -P: in sh a plain cd fails when a parent folder is only a mount point, as it can be on Windows.
+cd -P "$GIT_WORK_TREE/clients/app"
 pnpm exec lint-staged
 
 echo "Checking OneKit boundary..."
