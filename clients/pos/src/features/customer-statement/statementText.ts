@@ -1,5 +1,5 @@
 import { isRTL } from '@voxire/i18n';
-import { formatCurrency, formatShortDate } from '../../shared/utils/format';
+import { formatExactCurrency, formatShortDate } from '../../shared/utils/format';
 import type { CurrencyStatement, CustomerStatement, StatementLine } from './statementApi';
 
 export type Translate = (key: string, options?: Record<string, string>) => string;
@@ -39,14 +39,14 @@ export function balanceText(
   reader: 'till' | 'customer'
 ): string {
   if (balance === 0) return t('customerStatement.settled');
-  const amount = formatCurrency(Math.abs(balance), currency);
+  const amount = formatExactCurrency(Math.abs(balance), currency);
   const side = balance > 0 ? 'owes' : 'holds';
   return t(`customerStatement.${reader}.${side}`, { amount });
 }
 
 /** A change with its sign: plus adds to the debt, minus takes from it. */
 export function signedAmount(amount: number, currency: string): string {
-  const value = formatCurrency(Math.abs(amount), currency);
+  const value = formatExactCurrency(Math.abs(amount), currency);
   if (amount === 0) return value;
   return amount > 0 ? `+${value}` : `−${value}`;
 }

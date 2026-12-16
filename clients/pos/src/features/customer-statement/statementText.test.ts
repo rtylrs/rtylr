@@ -86,6 +86,22 @@ describe('statement message', () => {
     expect(message([usd()])).toContain('Solde : Vous avez $15.12 d’avoir');
   });
 
+  it('keeps decimals the currency is not usually shown with, so the lines add up', () => {
+    const half = line({ number: 'A-3', amount: 1500.5, balance: 1500.5 });
+    const lira = usd({
+      currency: 'LBP',
+      opening: 0,
+      closing: 3001,
+      lines: [half, line({ number: 'A-4', amount: 1500.5, balance: 3001 })],
+    });
+    expect(message([lira]).split('\n').slice(-3)).toEqual([
+      '12/5/2026 · Order A-3: +LBP\u00A01,500.5',
+      '12/5/2026 · Order A-4: +LBP\u00A01,500.5',
+      'Balance: You owe LBP\u00A03,001',
+    ]);
+    expect(balanceText(-12.5, 'USD', t, 'till')).toBe('$12.50 in credit');
+  });
+
   it('reads right to left in Arabic, even after a business name in Latin letters', async () => {
     expect(message([usd()])).not.toContain('\u200F');
     await switchLanguage('ar');

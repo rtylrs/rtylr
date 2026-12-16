@@ -8,7 +8,7 @@ import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
-import { formatCurrency } from '../../shared/utils/format';
+import { formatExactCurrency } from '../../shared/utils/format';
 import { isTauri } from '../../shared/utils/platform';
 import { localDate } from '../day-summary/cashDrawerSummary';
 import type { CurrencyStatement } from './statementApi';
@@ -55,8 +55,8 @@ const CurrencySection: React.FC<{ statement: CurrencyStatement }> = ({ statement
         {statement.owed !== 0 && statement.storeCredit !== 0 && (
           <p className="text-sm text-pos-muted">
             {t('customerStatement.breakdown', {
-              owed: formatCurrency(statement.owed, currency),
-              credit: formatCurrency(statement.storeCredit, currency),
+              owed: formatExactCurrency(statement.owed, currency),
+              credit: formatExactCurrency(statement.storeCredit, currency),
             })}
           </p>
         )}
