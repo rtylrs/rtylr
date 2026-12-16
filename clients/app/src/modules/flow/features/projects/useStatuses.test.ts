@@ -27,6 +27,7 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { toast } from 'sonner';
 import { flowApi } from '../../shared/services/flowApi';
 import {
   useCreateStatus,
@@ -169,5 +170,40 @@ describe('status reorder', () => {
     expect(flowApi.reorderStatuses).toHaveBeenCalledTimes(1);
     expect(flowApi.reorderStatuses).toHaveBeenCalledWith('p-1', ['1', '9', '2']);
     expect(flowApi.updateStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a status name that is already used', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const refused = (status: number): Error => Object.assign(new Error('refused'), { status });
+  const edit = { id: '1', name: 'Done', bucket: 'active', color: '#8b5cf6' };
+
+  it.each([
+    [409, 'flowToasts.status.nameTaken'],
+    [500, 'flowToasts.status.createFailed'],
+  ])('answers a create refused with %i by %s', async (status, message) => {
+    vi.mocked(flowApi.createStatus).mockRejectedValue(refused(status));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useCreateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ name: 'Done', bucket: 'active' }).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(message);
+  });
+
+  it.each([
+    [409, 'flowToasts.status.nameTaken'],
+    [500, 'flowToasts.status.updateFailed'],
+  ])('answers a rename refused with %i by %s', async (status, message) => {
+    vi.mocked(flowApi.updateStatus).mockRejectedValue(refused(status));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useUpdateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(edit).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(message);
   });
 });
