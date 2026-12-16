@@ -13,3 +13,6 @@ serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
 validator.workspace = true
+
+[build-dependencies]
+regex = "1"
