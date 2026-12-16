@@ -170,6 +170,9 @@ func (a *ProjectAPIV2) UpdateProjectMemberRole(ctx context.Context, req *flowpro
 }
 
 func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowprojectv2.InviteProjectMemberRequest) (*flowprojectv2.InviteProjectMemberResponse, error) {
+	if err := requireFlowPermission(ctx, "flow:projects:assign"); err != nil {
+		return nil, err
+	}
 	businessID, authUser, err := a.resolveBusinessID(ctx)
 	if err != nil {
 		return nil, err
