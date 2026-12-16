@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { createOneKitClient } from '@voxire/api';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { TranslatableError } from '../utils/translatableError';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 
@@ -38,6 +39,8 @@ interface EmployeeSessionState {
   isActive: boolean;
   loading: boolean;
   error: string | null;
+  /** The translation to show for error, when it has one. */
+  errorKey: string | null;
 }
 
 interface EmployeeSessionActions {
@@ -48,6 +51,13 @@ interface EmployeeSessionActions {
 
 const INVALID_EMPLOYEE_ERROR = 'Employee login returned invalid employee data';
 const BLANK_PIN_ERROR = 'Enter your employee PIN';
+const DEVICE_NO_ACCESS_ERROR = "This device's account has no access to this location";
+
+function isForbidden(error: unknown): boolean {
+  return (
+    error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
+  );
+}
 
 function positiveId(value: unknown): string | null {
   const numeric = typeof value === 'string' ? Number(value.trim()) : Number(value);
@@ -123,15 +133,16 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
       isActive: false,
       loading: false,
       error: null,
+      errorKey: null,
 
       authenticatePin: async (locationId: number, userId: number, pin: string) => {
         const normalizedPin = pin.trim();
         if (!normalizedPin) {
-          set({ loading: false, error: BLANK_PIN_ERROR });
+          set({ loading: false, error: BLANK_PIN_ERROR, errorKey: null });
           throw new Error(BLANK_PIN_ERROR);
         }
 
-        set({ loading: true, error: null });
+        set({ loading: true, error: null, errorKey: null });
         try {
           const data = await userClient.verifyPOSUserPIN({
             locationId: String(locationId),
@@ -141,6 +152,19 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
           const employee = normalizeVerifyResponse(data);
           set({ employee, isActive: true, loading: false, error: null });
         } catch (err) {
+          // A wrong PIN is a 401. A 403 is about the device's own account, so
+          // trying the PIN again would never help.
+          if (isForbidden(err)) {
+            const refusal = new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
+            set({
+              loading: false,
+              employee: null,
+              isActive: false,
+              error: refusal.message,
+              errorKey: refusal.key,
+            });
+            throw refusal;
+          }
           const message =
             err instanceof Error && err.message === INVALID_EMPLOYEE_ERROR
               ? err.message
@@ -151,10 +175,10 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
       },
 
       endSession: () => {
-        set({ employee: null, isActive: false, error: null });
+        set({ employee: null, isActive: false, error: null, errorKey: null });
       },
 
-      clearError: () => set({ error: null }),
+      clearError: () => set({ error: null, errorKey: null }),
     }),
     {
       name: 'employee-session',
