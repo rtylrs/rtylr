@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/application"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/posoperator"
+	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	financeexpensesv1 "github.com/voxire/voxie/gen/go/finance/expenses/v1"
 	posexpensecategoryv1 "github.com/voxire/voxie/gen/go/pos/expense_category/v1"
 )
@@ -33,6 +34,12 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := financeexpensesv1.RegisterExpensesServiceServer(
 		expensesAPI,
 		financeexpensesv1.WithMux(mux),
+		// The default writer drops an error's code, which the Portal needs to
+		// translate a refused review.
+		financeexpensesv1.WithErrorWriter(func(w http.ResponseWriter, r *http.Request, e *financeexpensesv1.ServerError) {
+			status, _, message, _, violations, cause := e.Parts()
+			serverHttp.WriteContractError(w, r, status, message, violations, cause)
+		}),
 	); err != nil {
 		panic(fmt.Errorf("register finance expenses service: %w", err))
 	}
