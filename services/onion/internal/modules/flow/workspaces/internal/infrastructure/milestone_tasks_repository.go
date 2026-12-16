@@ -12,10 +12,12 @@ import (
 
 // MilestoneProjectID returns the project a milestone belongs to, or 0 when no
 // such milestone exists in the business, so another tenant's id never matches.
+// An old milestone with no business stored matches too: every caller goes on to
+// check the project.
 func (r *Repository) MilestoneProjectID(ctx context.Context, milestoneID, businessID int64) (int64, error) {
 	var projectID int64
 	err := r.pool.QueryRowContext(ctx,
-		`SELECT project_id FROM flow_milestones WHERE id = ? AND business_id = ?`,
+		`SELECT project_id FROM flow_milestones WHERE id = ? AND business_id IN (0, ?)`,
 		milestoneID, businessID,
 	).Scan(&projectID)
 	if errors.Is(err, sql.ErrNoRows) {

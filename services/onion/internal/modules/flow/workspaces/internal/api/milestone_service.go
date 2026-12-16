@@ -110,6 +110,12 @@ func (a *MilestoneAPI) CreateMilestone(ctx context.Context, req *flowmilestonev1
 		return nil, onekiterrors.PermissionDenied()
 	}
 
+	if req.GetProjectId() != 0 {
+		if err := a.Service.RequireProjectRole(ctx, req.GetProjectId(), authUser.UserID, businessID, domain.FlowRoleMember); err != nil {
+			return nil, onekiterrors.PermissionDenied()
+		}
+	}
+
 	var dueDate time.Time
 	if req.GetTargetDate() != "" {
 		parsed, parseErr := time.Parse("2006-01-02", req.GetTargetDate())
