@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -44,6 +45,12 @@ func deviceCtx() context.Context {
 	})
 }
 
+// pinRequest signs an employee in at deviceCtx's location.
+func pinRequest() *posuserv1.VerifyPOSUserPINRequest {
+	locationID, userID := int64(31), int64(21)
+	return &posuserv1.VerifyPOSUserPINRequest{LocationId: &locationID, UserId: &userID, Pin: "123456"}
+}
+
 func TestVerifyPINReturnsATokenNamingTheEmployeeAndTheDevice(t *testing.T) {
 	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
 	signer, err := posoperator.NewSigner("verify-pin-test-secret-not-real")
@@ -54,7 +61,7 @@ func TestVerifyPINReturnsATokenNamingTheEmployeeAndTheDevice(t *testing.T) {
 		Service:  verifiedEmployee{result: domain.VerifiedPOSUser{UserID: 21, POSUserID: 4, LocationID: 31, DisplayName: "Rana"}},
 		Operator: signer,
 	}
-	response, err := api.VerifyPOSUserPIN(deviceCtx(), &posuserv1.VerifyPOSUserPINRequest{})
+	response, err := api.VerifyPOSUserPIN(deviceCtx(), pinRequest())
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -88,12 +95,87 @@ func TestVerifyPINWithoutATokenStillSignsIn(t *testing.T) {
 		"no hub user id": {Service: verifiedEmployee{result: domain.VerifiedPOSUser{POSUserID: 4, LocationID: 31}}, Operator: signer},
 	} {
 		t.Run(name, func(t *testing.T) {
-			response, err := api.VerifyPOSUserPIN(deviceCtx(), &posuserv1.VerifyPOSUserPINRequest{})
+			response, err := api.VerifyPOSUserPIN(deviceCtx(), pinRequest())
 			if err != nil {
 				t.Fatalf("verify: %v", err)
 			}
 			if response.OperatorToken != nil || response.OperatorTokenExpiresAt != nil {
 				t.Fatalf("unexpected token in %+v", response)
+			}
+		})
+	}
+}
+
+// countingPIN verifies one employee of business 9 at location 31, and counts
+// the checks, since each one that fails uses up an attempt.
+type countingPIN struct {
+	posUserService
+	checks *int
+}
+
+func (c countingPIN) VerifyPIN(_ context.Context, businessID, locationID, userID int64, _ string) (*domain.VerifiedPOSUser, error) {
+	*c.checks++
+	if businessID != 9 || locationID != 31 {
+		return nil, domain.ErrInvalidPIN
+	}
+	return &domain.VerifiedPOSUser{UserID: userID, POSUserID: 4, LocationID: locationID}, nil
+}
+
+// A till whose account has no access to a location cannot sign anyone in
+// there. It is refused as the Register gate would refuse it, before the PIN is
+// looked at, so it uses up none of the employee's attempts.
+func TestVerifyPINNeedsTheDeviceAtTheLocation(t *testing.T) {
+	t.Cleanup(tenant.SetScopeResolver(ownBusiness{}))
+	signer, err := posoperator.NewSigner("verify-pin-test-secret-not-real")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(id string) []authorization.Scope { return []authorization.Scope{{Type: "pos_location", ID: id}} }
+	for _, tc := range []struct {
+		name           string
+		businessID     int64
+		owner, admin   bool
+		scopes         []authorization.Scope
+		want, wantSeen int
+	}{
+		{name: "owner", businessID: 9, owner: true, scopes: at("32"), want: http.StatusOK, wantSeen: 1},
+		{name: "admin", businessID: 9, admin: true, scopes: at("32"), want: http.StatusOK, wantSeen: 1},
+		{name: "business-wide member", businessID: 9, scopes: []authorization.Scope{}, want: http.StatusOK, wantSeen: 1},
+		{name: "member at this location", businessID: 9, scopes: at("31"), want: http.StatusOK, wantSeen: 1},
+		{name: "member at another location", businessID: 9, scopes: at("32"), want: http.StatusForbidden},
+		{name: "member of another business at another location", businessID: 10, scopes: at("32"), want: http.StatusForbidden},
+		{name: "owner of another business", businessID: 10, owner: true, scopes: at("32"), want: http.StatusUnauthorized, wantSeen: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checks := 0
+			api := &UserAPI{Service: countingPIN{checks: &checks}, Operator: signer}
+			ctx := authPkg.WithAuthUser(context.Background(), &authPkg.AuthUser{
+				BusinessID: tc.businessID,
+				UserID:     7,
+				EffectiveAccess: &authorization.EffectiveAccess{IsOwner: tc.owner, IsAdmin: tc.admin, Apps: []authorization.EffectiveAppAccess{{
+					AppID: authorization.AppPOS, Licensed: true, HasAccess: true,
+					Permissions:      []string{"pos:orders:view"},
+					PermissionScopes: map[string][]authorization.Scope{"pos:orders:view": tc.scopes},
+				}}},
+			})
+			response, err := api.VerifyPOSUserPIN(ctx, pinRequest())
+			if checks != tc.wantSeen {
+				t.Fatalf("the PIN was checked %d times, want %d", checks, tc.wantSeen)
+			}
+			if tc.want == http.StatusOK {
+				if err != nil || response.GetOperatorToken() == "" {
+					t.Fatalf("response %+v, err %v, want a signed PIN sign-in", response, err)
+				}
+				return
+			}
+			if posUsersStatus(err) != tc.want || response != nil {
+				t.Fatalf("response %+v, err %v, want %d", response, err, tc.want)
+			}
+			if tc.want == http.StatusForbidden {
+				gate := posoperator.RequireDeviceAt(authPkg.DeviceCtx(ctx).User, 31)
+				if gate == nil || err.Error() != gate.Error() {
+					t.Fatalf("message %v, want the gate's %v", err, gate)
+				}
 			}
 		})
 	}
