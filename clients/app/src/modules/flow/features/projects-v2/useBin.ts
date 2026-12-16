@@ -31,6 +31,8 @@ export function usePurgeProject() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['archived-projects'] });
+      // The Archive page still lists tasks that were archived inside it.
+      invalidateTaskProgress(qc);
       toast.success(t('flow.bin.purged'));
     },
     onError: () => toast.error(t('flowToasts.project.purgeFailed')),
