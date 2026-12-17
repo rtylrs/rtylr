@@ -208,6 +208,39 @@ describe("CaretPanel failed replies", () => {
   });
 });
 
+describe("CaretPanel approved actions", () => {
+  it("says that the action is done in two whole sentences", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          'data: {"type":"tool_call","messageId":"r","blockId":"call-1","name":"flow.create_task","input":{"title":"Count the cups"},"requiresApproval":true}\n\ndata: {"type":"done"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      )
+      .mockResolvedValue(
+        Response.json({
+          tool_call_id: "call-1",
+          name: "flow.create_task",
+          status: "success",
+          executed: true,
+          message: "Tool executed successfully.",
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    useCaretStore.getState().newTab();
+    renderPanel();
+    fireEvent.change(screen.getByLabelText("Message Caret"), {
+      target: { value: "Create a task" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /allow/i }));
+
+    await screen.findByText("Done. The action is complete.");
+  });
+});
+
 describe("CaretPanel history loading", () => {
   it("keeps a closed panel out of keyboard navigation and focuses the composer when opened", () => {
     useCaretStore.getState().close();

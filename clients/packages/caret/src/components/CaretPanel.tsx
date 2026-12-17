@@ -113,7 +113,7 @@ function outputMessage(output: unknown): string | null {
 function cleanDecisionMessage(message: string | null | undefined): string {
   const text = (message ?? "").trim();
   if (!text || text === "Tool executed successfully.")
-    return "the action is complete.";
+    return "The action is complete.";
   return text.replace(/\.$/, "") + ".";
 }
 
