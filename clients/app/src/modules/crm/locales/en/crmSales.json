@@ -295,6 +295,7 @@
     "title": "Convert lead",
     "action": "Convert",
     "explain": "The person becomes a customer, the company is matched or created, and the lead's open tasks move to the new deal.",
+    "explainNoContact": "This lead has no email or phone number, so the person does not become a customer. Add one of them to the lead first if you want a customer. The company is still matched or created, and the lead's open tasks move to the new deal.",
     "openDeal": "Open a deal in the pipeline",
     "done": "Lead converted"
   },
