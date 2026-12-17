@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/voxire/onion/internal/modules/caret/internal/application"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/snips"
 )
@@ -49,4 +50,14 @@ func failedStream(err error) <-chan snips.StreamToken {
 	tokens <- snips.StreamToken{Provider: unreachedProvider, Error: err.Error(), Done: true}
 	close(tokens)
 	return tokens
+}
+
+// unknownToolReason tells the model which tools it can call instead.
+func unknownToolReason(mode CaretMode) string {
+	tools := application.PromptToolsForMode(mode)
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = tool.Name
+	}
+	return "This tool does not exist. Call one of these by its exact name, or answer without a tool: " + strings.Join(names, ", ")
 }

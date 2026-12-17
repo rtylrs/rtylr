@@ -74,6 +74,12 @@ type streamEventRenderer struct {
 	// changeStarted is set once a step that changes something began. From then
 	// on nothing may ask the model for the same thing again.
 	changeStarted bool
+	// callDropped is set when a call could not run because no such tool exists
+	// or tools are off, and turnFrom is where the text of this turn starts.
+	callDropped bool
+	turnFrom    int
+	// corrected is set once the model had its extra turn after such a call.
+	corrected bool
 	// failures counts errors per tool in this reply; a tool that keeps
 	// failing is blocked so the reply moves on instead of spinning.
 	failures map[string]int
@@ -402,11 +408,13 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 		return nil
 	}
 	if r.toolsDisabled {
+		r.callDropped = true
 		return nil
 	}
 
 	def, ok := echoapp.ToolByName(call.Name)
 	if !ok {
+		r.refuseUnknownTool(call)
 		return nil
 	}
 	if !echoapp.ToolAllowedForMode(r.mode, def) {
@@ -460,6 +468,34 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 	})
 }
 
+// refuseUnknownTool keeps a call of a tool that does not exist from the person
+// and leaves the model the names of those that do.
+func (r *streamEventRenderer) refuseUnknownTool(call ToolCallMarker) {
+	r.callDropped = true
+	r.toolResults = append(r.toolResults, streamToolExecution{Name: call.Name, Input: call.Input, Status: statusUnknownTool, Error: unknownToolReason(r.mode)})
+}
+
+// allowCorrection reports, once per reply, that a round only called tools that
+// do not exist, so the model may have one more turn with tools.
+func (r *streamEventRenderer) allowCorrection(results []streamToolExecution) bool {
+	if r.corrected {
+		return false
+	}
+	for _, result := range results {
+		if result.Status == statusUnknownTool {
+			r.corrected = true
+			return true
+		}
+	}
+	return false
+}
+
+// leftUnanswered reports that the reply stopped at a call that never ran: the
+// model wrote nothing for the person in its last turn.
+func (r *streamEventRenderer) leftUnanswered() bool {
+	return r.callDropped && r.pendingApprovals == 0 && strings.TrimSpace(r.fullResponse.String()[r.turnFrom:]) == ""
+}
+
 func (r *streamEventRenderer) toolContext() context.Context {
 	if r.ctx == nil {
 		return context.Background()
@@ -484,6 +520,9 @@ func (r *streamEventRenderer) refuseProposal(call ToolCallMarker, err error) err
 func (r *streamEventRenderer) nextTurn() {
 	if r.refusal != "" && r.refusedIn == r.turn && r.fullResponse != nil {
 		r.answerFrom = r.fullResponse.Len()
+	}
+	if r.fullResponse != nil {
+		r.turnFrom = r.fullResponse.Len()
 	}
 	r.turn++
 }
@@ -685,6 +724,9 @@ func (r *streamEventRenderer) finishTool(tool *inflightTool, outcome toolOutcome
 
 // toolHeartbeatInterval keeps a connection alive while a tool runs.
 var toolHeartbeatInterval = 10 * time.Second
+
+// statusUnknownTool marks a call of a tool that does not exist.
+const statusUnknownTool = "unknown_tool"
 
 // maxToolFailures is how many errors one tool may return in a reply before
 // further calls to it are blocked.

@@ -197,7 +197,7 @@ func (h *GenerateTextStreamHandler) streamTokensToClient(ctx context.Context, w 
 			finalRound := round >= cachePlan.ContinuationBudget
 			results := renderer.toolResults[seenResults:]
 			seenResults = len(renderer.toolResults)
-			if !anyToolRan(results) {
+			if !anyToolRan(results) && !renderer.allowCorrection(results) {
 				// Every call this round was a repeat or blocked: the model is
 				// going in circles, so it answers from what it has.
 				finalRound = true
@@ -281,7 +281,7 @@ func (h *GenerateTextStreamHandler) streamTokensToClient(ctx context.Context, w 
 	if err := renderer.explainRefusal(); err != nil {
 		return
 	}
-	if strings.TrimSpace(fullResponse.String()) == "" && renderer.PendingApprovalCount() == 0 {
+	if (strings.TrimSpace(fullResponse.String()) == "" && renderer.PendingApprovalCount() == 0) || renderer.leftUnanswered() {
 		h.failReply(ctx, w, req, renderer, "the model wrote no answer")
 		settleUsage(int64(totalTokens))
 		return
