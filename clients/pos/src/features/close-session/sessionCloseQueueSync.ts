@@ -20,6 +20,18 @@ type SyncClose = (payload: SessionClosePayload, businessId?: string | null) => P
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
+type RequestOptions = Parameters<typeof sessionClient.listSessions>[1];
+
+/**
+ * Whether the session is already closed with this count: an earlier send got
+ * through and only its answer was lost. The server keeps the count in cents.
+ */
+async function isClosedWithCount(sessionId: number, counted: number, opts?: RequestOptions): Promise<boolean> {
+  const { sessions } = await sessionClient.listSessions({}, opts);
+  const session = sessions?.find((item) => Number(item.id) === sessionId);
+  return session?.status === 'closed' && Math.abs((session.closingFloat ?? 0) - counted) < 0.006;
+}
+
 export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   // Never resolve and close whatever session happens to be open when a queued
   // close lacks its originating session id.
@@ -33,10 +45,15 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   const sessionId = payload.sessionId;
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
   const request = closeSessionRequest(sessionId, payload);
-  if (opts) {
-    await sessionClient.closeSession(request, opts);
-  } else {
-    await sessionClient.closeSession(request);
+  try {
+    if (opts) {
+      await sessionClient.closeSession(request, opts);
+    } else {
+      await sessionClient.closeSession(request);
+    }
+  } catch (error) {
+    const notOpen = error instanceof Error && 'statusCode' in error && error.statusCode === 404;
+    if (!notOpen || !(await isClosedWithCount(sessionId, payload.closingFloat, opts))) throw error;
   }
 };
 
