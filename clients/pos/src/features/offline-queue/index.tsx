@@ -11,6 +11,7 @@ import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
 import { oldestFirst } from './queueOrder';
+import { countUnanswered } from './sessionQueue';
 import { useQueuedCashText } from './useQueuedCashText';
 
 type QueueStatus = 'pending' | 'syncing' | 'failed';
@@ -98,6 +99,8 @@ const OfflineQueueScreen: React.FC = () => {
     const result = await retrySessionClose(id);
     if (result.sent) {
       toast.success(t('offlineQueue.entrySynced'));
+    } else if (result.unanswered > 0) {
+      toast.warning(t('offlineQueue.closeNeedsYou', { count: result.unanswered }));
     } else if (result.waiting > 0) {
       toast.warning(t('offlineQueue.closeWaits', { count: result.waiting }));
     } else {
@@ -172,40 +175,48 @@ const OfflineQueueScreen: React.FC = () => {
                 </div>
               </li>
             ))}
-            {oldestFirst(sessionCloseQueue).map((q) => (
-              <li
-                key={q.id}
-                className="p-4 rounded-xl bg-pos-card border border-pos-border flex items-center justify-between"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-pos-text">{t('offlineQueue.sessionCloseEntry')}</div>
-                  <div className="text-xs text-pos-muted">
-                    {t('offlineQueue.entryMeta', {
-                      date: formatDate(q.queuedAt, i18n.language),
-                      retries: q.retries,
-                      status: statusLabel(q.status),
-                    })}
+            {oldestFirst(sessionCloseQueue).map((q) => {
+              const unanswered = q.payload.sessionId ? countUnanswered(q.payload.sessionId) : 0;
+              return (
+                <li
+                  key={q.id}
+                  className="p-4 rounded-xl bg-pos-card border border-pos-border flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-pos-text">{t('offlineQueue.sessionCloseEntry')}</div>
+                    <div className="text-xs text-pos-muted">
+                      {t('offlineQueue.entryMeta', {
+                        date: formatDate(q.queuedAt, i18n.language),
+                        retries: q.retries,
+                        status: statusLabel(q.status),
+                      })}
+                    </div>
+                    {q.lastError && (
+                      <div className="text-xs text-destructive mt-1">{q.lastError}</div>
+                    )}
+                    {unanswered > 0 && (
+                      <p className="text-xs text-pos-text mt-1">
+                        {t('offlineQueue.closeNeedsYou', { count: unanswered })}
+                      </p>
+                    )}
                   </div>
-                  {q.lastError && (
-                    <div className="text-xs text-destructive mt-1">{q.lastError}</div>
-                  )}
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-sm font-bold text-pos-text">
-                    {t('offlineQueue.variance', {
-                      amount: formatCurrency(Number(q.payload.variance ?? 0)),
-                    })}
+                  <div className="flex items-center gap-3">
+                    <div className="text-sm font-bold text-pos-text">
+                      {t('offlineQueue.variance', {
+                        amount: formatCurrency(Number(q.payload.variance ?? 0)),
+                      })}
+                    </div>
+                    <button
+                      onClick={() => void retryClose(q.id)}
+                      disabled={!online}
+                      className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
+                    >
+                      {t('offlineQueue.retry')}
+                    </button>
                   </div>
-                  <button
-                    onClick={() => void retryClose(q.id)}
-                    disabled={!online}
-                    className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
-                  >
-                    {t('offlineQueue.retry')}
-                  </button>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
             {waitingEntries.map((q) => (
               <li
                 key={q.id}
