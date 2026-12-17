@@ -32,6 +32,8 @@ interface RegisterEntryFormProps {
   currencies: TillCurrency[];
   /** The drawer's own currency, the one its expected cash is counted in. */
   drawerCurrency: string | null;
+  /** Whether the server is known to keep a note apart from the reason. */
+  takesNotes: boolean;
 }
 
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
@@ -47,7 +49,12 @@ const RECORDED_KEY: Record<RegisterTypeId, string> = {
 const inputClass =
   'w-full h-12 px-3 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-pos-text';
 
-const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies, drawerCurrency }) => {
+const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
+  type,
+  currencies,
+  drawerCurrency,
+  takesNotes,
+}) => {
   const { t } = useTranslation();
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
@@ -131,8 +138,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
         categoryId: type.category ? categoryId || null : null,
         action: type.action,
         amountInput: amount,
-        reason: choice.reason,
-        note: choice.note,
+        // An older server drops a note without a word, so it gets the words as the reason.
+        ...(takesNotes ? choice : { reason: choice.note.trim() || choice.reason }),
         requireReason: type.needsReason,
         source: type.source ?? null,
         drawer: { openDrawer, cashDrop, paidOut, paidIn },

@@ -80,7 +80,8 @@ const RegisterScreen: React.FC = () => {
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
-  useReasonList('cash');
+  // A server that gives the cash list also takes notes.
+  const takesNotes = useReasonList('cash').list !== undefined;
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
   const types = availableRegisterTypes(currencies.length);
@@ -184,6 +185,7 @@ const RegisterScreen: React.FC = () => {
                 type={{ ...current, action: current.action }}
                 currencies={currencies}
                 drawerCurrency={drawerCurrency}
+                takesNotes={takesNotes}
               />
             ) : (
               <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />
