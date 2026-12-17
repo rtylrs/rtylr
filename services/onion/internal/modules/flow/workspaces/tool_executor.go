@@ -148,26 +148,40 @@ func invalidTask(message string) error {
 	return onekiterrors.New(http.StatusBadRequest, message)
 }
 
-// taskProjectID reads the project a task is meant for. Under another key only a
-// number counts: text there can be a name, and dropping it would file the task
-// in My tasks.
+// taskProjectID reads the project a task is meant for; 0 is none. A number
+// under "project" counts as one. A name does not, and dropping it would file
+// the task in My tasks.
 func taskProjectID(input map[string]any) (int64, error) {
+	errNotANumber := invalidTask("Give the project by its number. The number is in the project's address")
 	id, err := int64Value(input["project_id"])
-	if err != nil || id != 0 {
-		return id, err
+	if err != nil || id < 0 {
+		return 0, errNotANumber
 	}
-	for _, key := range []string{"project", "project_name"} {
-		if text, isText := input[key].(string); isText {
-			if strings.TrimSpace(text) != "" {
-				return 0, errors.New("the project is not given by its number")
-			}
-			continue
-		}
-		if id, err = int64Value(input[key]); err != nil || id != 0 {
-			return id, err
-		}
+	var other int64
+	named := false
+	if text, isText := input["project"].(string); isText {
+		named = !blankOrZero(text)
+	} else if other, err = int64Value(input["project"]); err != nil || other < 0 {
+		return 0, errNotANumber
 	}
-	return 0, nil
+	if name := input["project_name"]; name != nil && name != float64(0) {
+		text, isText := name.(string)
+		named = named || !isText || !blankOrZero(text)
+	}
+	switch {
+	case id != 0 && other != 0 && id != other:
+		return 0, invalidTask("The task names two different projects. Give one project number")
+	case id != 0:
+		return id, nil
+	case named:
+		return 0, errNotANumber
+	}
+	return other, nil
+}
+
+func blankOrZero(text string) bool {
+	text = strings.TrimSpace(text)
+	return text == "" || text == "0"
 }
 
 func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any) (map[string]any, error) {
@@ -194,8 +208,8 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	}
 
 	projectID, err := taskProjectID(input)
-	if err != nil || projectID < 0 {
-		return nil, invalidTask("Give the project by its number. The number is in the project's address")
+	if err != nil {
+		return nil, err
 	}
 	if projectID == 0 {
 		// X2: no workspace to file into. Passing 0 is what the v2 task API does

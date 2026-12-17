@@ -251,10 +251,15 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 			{map[string]any{"project": ""}, "my tasks"},
 			{map[string]any{"project": " ", "project_name": ""}, "my tasks"},
 			{map[string]any{"project": float64(0)}, "my tasks"},
+			{map[string]any{"project": "0", "project_name": "0"}, "my tasks"},
 			{map[string]any{"project": float64(home)}, "home"},
 			{map[string]any{"project": float64(away)}, "refused"},
 			{map[string]any{"project": "Create tool"}, "refused"},
 			{map[string]any{"project_name": "Create tool"}, "refused"},
+			{map[string]any{"project_name": float64(home)}, "refused"},
+			{map[string]any{"project_id": float64(home), "project": float64(home)}, "home"},
+			{map[string]any{"project_id": float64(home), "project": float64(other)}, "refused"},
+			{map[string]any{"project_id": float64(home), "project": "Create tool"}, "home"},
 		} {
 			tc.input["title"] = "Another key"
 			got := "refused"
