@@ -95,6 +95,19 @@ const InviteAccept: React.FC = () => {
     setLoading(true);
     setError(null);
 
+    // With no answer from the server, whoever is signed in here stays signed in.
+    try {
+      const { valid } = await invitationsClient.verifyInvite({ token: token ?? '' });
+      if (!valid) {
+        setStep('invalid');
+        return;
+      }
+    } catch {
+      setError(t('auth.invite.notReached'));
+      setLoading(false);
+      return;
+    }
+
     // Nobody stays signed in here while the password is being set: if the page
     // closes before the answer, the next visit must not open someone else's account.
     const previous = holdSession();
