@@ -73,8 +73,8 @@ func isOwnRecord(e domain.EmployeeRecord, viewerUserID int64) bool {
 	return viewerUserID > 0 && e.UserID == viewerUserID
 }
 
-// ListEmployeesForViewer lists employees with compensation visible only on the
-// records the caller is entitled to see. ownerID is the tenant scope, while
+// ListEmployeesForViewer lists employees with compensation and personal details
+// visible only on the records the caller is entitled to see. ownerID is the tenant scope, while
 // viewerUserID identifies the calling platform user whose entitlement is being
 // resolved.
 //
@@ -89,7 +89,7 @@ func (s *Service) ListEmployeesForViewer(
 	return s.ListEmployeesForViewerWithFilters(ctx, ownerID, viewerUserID, domain.ListEmployeesParams{Limit: limit, Offset: offset})
 }
 
-// ListEmployeesForViewerWithFilters applies the same compensation gate as the
+// ListEmployeesForViewerWithFilters applies the same visibility gates as the
 // unfiltered list while preserving the contract's optional tenant filters.
 func (s *Service) ListEmployeesForViewerWithFilters(
 	ctx context.Context,
@@ -100,11 +100,16 @@ func (s *Service) ListEmployeesForViewerWithFilters(
 	if err != nil {
 		return nil, 0, err
 	}
-	return gateCompensation(ctx, s, ownerID, viewerUserID, employees), total, nil
+	gated := gateCompensation(ctx, s, ownerID, viewerUserID, employees)
+	canViewPersonal := canViewPersonalDetails(ctx)
+	for i := range gated {
+		gated[i] = maskPersonalDetails(gated[i], viewerUserID, canViewPersonal)
+	}
+	return gated, total, nil
 }
 
-// GetEmployeeForViewer fetches one employee with compensation visible only if
-// the caller is entitled to it or the record is their own.
+// GetEmployeeForViewer fetches one employee with compensation and personal
+// details visible only if the caller is entitled to them.
 func (s *Service) GetEmployeeForViewer(
 	ctx context.Context,
 	ownerID, viewerUserID, employeeID int64,
@@ -118,6 +123,7 @@ func (s *Service) GetEmployeeForViewer(
 	}
 
 	gated := maskCompensation(*emp, viewerUserID, canViewAllCompensation(ctx, s, ownerID, viewerUserID))
+	gated = maskPersonalDetails(gated, viewerUserID, canViewPersonalDetails(ctx))
 	return &gated, nil
 }
 

@@ -347,6 +347,9 @@ func newStaffPayload(staff domain.Staff, hasSensitiveDetailsPermission bool, cal
 		staff.Address = ""
 		staff.EmergencyContactName = ""
 		staff.EmergencyContactPhone = ""
+	}
+	// Notes are HR's words about the person, not part of their own detail.
+	if !hasSensitiveDetailsPermission {
 		staff.Notes = ""
 	}
 
