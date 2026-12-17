@@ -127,6 +127,48 @@ describe('POS OrdersScreen', () => {
     vi.unstubAllGlobals();
   });
 
+  const MENU_ORDER = order('4', 'pending', '2026-12-02T08:30:00Z', {
+    notes: 'Ring the bell\nDelivery address: 12 Hamra St\nDisplay currency: USD',
+    items: [
+      { id: '4-1', name: 'Burger', quantity: 2, unitPrice: 2, notes: 'no pickles' },
+      { id: '4-2', name: 'Fries', quantity: 1, unitPrice: 1 },
+      { id: '4-3', name: 'Cola', quantity: 1, unitPrice: 1 },
+      { id: '4-4', name: 'Salad', quantity: 1, unitPrice: 1, notes: 'dressing apart' },
+    ],
+  });
+
+  it('shows the notes a customer left on the menu, even on an item the preview cuts off', async () => {
+    stubOrders([MENU_ORDER, order('5', 'pending', '2026-12-02T08:31:00Z')]);
+    renderOrders();
+
+    const notes = await screen.findAllByRole('note');
+    expect(notes).toHaveLength(1);
+    expect(within(notes[0]).getByText('Burger: no pickles')).toBeTruthy();
+    expect(within(notes[0]).getByText('Salad: dressing apart')).toBeTruthy();
+    expect(within(notes[0]).getByText('Order note: Ring the bell')).toBeTruthy();
+    expect(within(notes[0]).getByText('Delivery address: 12 Hamra St')).toBeTruthy();
+    expect(screen.queryByText(/Display currency/)).toBeNull();
+  });
+
+  it('labels the notes in Arabic and keeps the customer’s words', async () => {
+    await switchLanguage('ar');
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z', { notes: 'بدون بصل\nDisplay currency: USD' })]);
+    renderOrders();
+
+    expect((await screen.findByRole('note')).textContent).toBe('ملاحظة الطلب: \u2068بدون بصل\u2069');
+  });
+
+  it('puts the notes on the receipt opened from the list', async () => {
+    stubOrders([{ ...MENU_ORDER, sessionId: '0' }]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipt' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #4' });
+    expect(within(dialog).getByText('no pickles')).toBeTruthy();
+    expect(within(dialog).getByText('Ring the bell')).toBeTruthy();
+    expect(within(dialog).getByText('12 Hamra St')).toBeTruthy();
+  });
+
   it('asks for a reason from the owner list before voiding, with the Register on', async () => {
     flag.on = true;
     const confirm = vi.fn();
