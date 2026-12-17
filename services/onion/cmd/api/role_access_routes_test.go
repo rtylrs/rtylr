@@ -253,3 +253,128 @@ func TestFinanceCashFlowOpensWithReportsAndMatchesInsights(t *testing.T) {
 		t.Errorf("unknown period = %d %s, want 400", rec.Code, rec.Body)
 	}
 }
+
+// The Tax rates screen lists and adds rates, and the business tax setting sits
+// behind the same permission. A Finance Manager runs both.
+func TestTaxRatesOpenToFinanceManagers(t *testing.T) {
+	p := newRolePeople(t)
+	t.Cleanup(func() { _, _ = p.db.Exec(`DELETE FROM finance_tax_config WHERE business_id = ?`, caretTaskBusiness) })
+
+	const rates, setting = "/finance/report/v1/tax-config", "/finance/tax/v1/tax"
+	for _, tc := range []struct {
+		name          string
+		who           rolePerson
+		allowed, read bool
+	}{
+		{"owner", p.owner, true, true},
+		{"admin", p.person(caretTaskBusiness, "admin"), true, true},
+		{"Finance Admin", p.person(caretTaskBusiness, "member", "finance.admin"), true, true},
+		{"Finance Manager", p.person(caretTaskBusiness, "member", "finance.manager"), true, true},
+		{"Finance Viewer", p.person(caretTaskBusiness, "member", "finance.viewer"), false, true},
+		{"member without Finance", p.person(caretTaskBusiness, "member", "recruit.admin"), false, false},
+	} {
+		p.expect(tc.name, tc.who, stdhttp.MethodPost, rates, map[string]any{"name": "VAT for " + tc.name, "rate": 11, "type": "vat"}, tc.allowed)
+		p.expect(tc.name, tc.who, stdhttp.MethodGet, rates, nil, tc.allowed)
+		p.expect(tc.name, tc.who, stdhttp.MethodPut, setting, map[string]any{"tax_name": "VAT", "tax_rate": 11, "is_active": true}, tc.allowed)
+		p.expect(tc.name, tc.who, stdhttp.MethodGet, setting, nil, tc.allowed)
+		// The tax report itself stays with the reports permission.
+		p.expect(tc.name, tc.who, stdhttp.MethodGet, "/finance/report/v1/tax?period=month&date=2026-12-01", nil, tc.read)
+	}
+}
+
+func (p *rolePeople) createCareer(name string, who rolePerson, published, allowed bool) int64 {
+	p.t.Helper()
+	rec := p.expect(name, who, stdhttp.MethodPost, "/recruit/careers", map[string]any{"title": "Barista", "slug": fmt.Sprintf("barista-%d", time.Now().UnixNano()), "details": "Make coffee", "is_published": published}, allowed)
+	var out struct {
+		Career struct {
+			ID          int64 `json:"id"`
+			IsPublished bool  `json:"is_published"`
+		} `json:"career"`
+	}
+	if allowed && (json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Career.ID == 0 || out.Career.IsPublished != published) {
+		p.t.Errorf("%s: created = %s, want a posting with is_published %v", name, rec.Body, published)
+	}
+	return out.Career.ID
+}
+
+// A recruiter writes postings and leaves them as drafts. Publishing, changing
+// a live posting, archiving and the look of the careers site stay with the
+// people who manage postings.
+func TestRecruitersDraftPostingsAndManagersPublishThem(t *testing.T) {
+	p := newRolePeople(t)
+	t.Cleanup(func() {
+		for _, table := range []string{"careers_form_fields", "careers_sections", "careers_customizations", "careers"} {
+			if _, err := p.db.Exec("DELETE FROM "+table+" WHERE business_id = ?", caretTaskBusiness); err != nil {
+				t.Errorf("cleanup %s: %v", table, err)
+			}
+		}
+	})
+
+	const careers, fields = "/recruit/careers", "/recruit/form-fields"
+	edit := func(id int64, published bool) map[string]any {
+		return map[string]any{"id": id, "title": "Head barista", "slug": fmt.Sprintf("head-barista-%d", time.Now().UnixNano()), "details": "Lead the bar", "is_published": published}
+	}
+	for _, tc := range []struct {
+		name                          string
+		who                           rolePerson
+		view, create, manage, publish bool
+	}{
+		{"owner", p.owner, true, true, true, true},
+		{"admin", p.person(caretTaskBusiness, "admin"), true, true, true, true},
+		{"Recruit Admin", p.person(caretTaskBusiness, "member", "recruit.admin"), true, true, true, true},
+		{"Recruit Manager", p.person(caretTaskBusiness, "member", "recruit.manager"), true, true, true, true},
+		{"Recruiter", p.person(caretTaskBusiness, "member", "recruit.recruiter"), true, true, false, false},
+		{"Recruit Viewer", p.person(caretTaskBusiness, "member", "recruit.viewer"), true, false, false, false},
+		{"member without Recruit", p.person(caretTaskBusiness, "member", "finance.viewer"), false, false, false, false},
+	} {
+		draft := p.createCareer("owner", p.owner, false, true)
+		live := p.createCareer("owner", p.owner, true, true)
+
+		p.expect(tc.name+" list", tc.who, stdhttp.MethodGet, careers, nil, tc.view)
+		p.createCareer(tc.name+" create a draft", tc.who, false, tc.create)
+		p.createCareer(tc.name+" create live", tc.who, true, tc.publish)
+
+		// Questions on the application form belong to the posting.
+		rec := p.expect(tc.name+" add a question", tc.who, stdhttp.MethodPost, fields, map[string]any{"career_id": draft, "kind": "text", "label": "Why us?"}, tc.create)
+		if tc.create {
+			var out struct {
+				Field struct {
+					ID int64 `json:"id"`
+				} `json:"field"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Field.ID == 0 {
+				t.Fatalf("%s: field = %s", tc.name, rec.Body)
+			}
+			p.expect(tc.name+" change a question", tc.who, stdhttp.MethodPut, fields, map[string]any{"id": out.Field.ID, "career_id": draft, "kind": "text", "label": "Why coffee?"}, true)
+			p.expect(tc.name+" remove a question", tc.who, stdhttp.MethodDelete, fields, map[string]any{"id": out.Field.ID}, true)
+		}
+		liveField := p.exec(`INSERT INTO careers_form_fields (career_id, owner_id, business_id, kind, label, required, position) VALUES (?, ?, ?, 'text', 'Live question', FALSE, 1)`, live, caretTaskBusiness, caretTaskBusiness)
+		p.expect(tc.name+" add a question to a live posting", tc.who, stdhttp.MethodPost, fields, map[string]any{"career_id": live, "kind": "text", "label": "Why us?"}, tc.manage)
+		p.expect(tc.name+" change a live question", tc.who, stdhttp.MethodPut, fields, map[string]any{"id": liveField, "career_id": draft, "kind": "text", "label": "Changed"}, tc.manage)
+		p.expect(tc.name+" remove a live question", tc.who, stdhttp.MethodDelete, fields, map[string]any{"id": liveField}, tc.manage)
+
+		p.expect(tc.name+" edit a draft", tc.who, stdhttp.MethodPut, careers, edit(draft, false), tc.create)
+		p.expect(tc.name+" take a posting offline", tc.who, stdhttp.MethodPut, careers, edit(live, false), tc.manage)
+		p.expect(tc.name+" publish", tc.who, stdhttp.MethodPut, careers, edit(draft, true), tc.publish)
+
+		p.expect(tc.name+" archive", tc.who, stdhttp.MethodDelete, careers, map[string]any{"id": draft}, tc.manage)
+		p.expect(tc.name+" branding", tc.who, stdhttp.MethodPut, "/recruit/customization", map[string]any{"slug": "two-shots", "brand_name": "Two Shots"}, tc.manage)
+		p.expect(tc.name+" page section", tc.who, stdhttp.MethodPost, "/recruit/sections", map[string]any{"kind": "text", "title": "About", "content": "Hi"}, tc.manage)
+	}
+
+	// A refused edit left the live posting live, and another business's draft
+	// stays out of reach.
+	recruiter := p.person(caretTaskBusiness, "member", "recruit.recruiter")
+	live := p.createCareer("owner", p.owner, true, true)
+	p.expect("Recruiter edit live", recruiter, stdhttp.MethodPut, careers, edit(live, false), false)
+	var title string
+	var published bool
+	if err := p.db.QueryRow(`SELECT title, is_published FROM careers WHERE id = ?`, live).Scan(&title, &published); err != nil || title != "Barista" || !published {
+		t.Errorf("live posting after a refused edit = %q, published %v (%v)", title, published, err)
+	}
+	foreign := p.exec(`INSERT INTO careers (owner_id, business_id, title, slug, details, is_active, is_published) VALUES (?, ?, 'Elsewhere', 'elsewhere', 'x', TRUE, FALSE)`, caretOtherBusiness, caretOtherBusiness)
+	t.Cleanup(func() { _, _ = p.db.Exec(`DELETE FROM careers WHERE business_id = ?`, caretOtherBusiness) })
+	if rec := p.as(recruiter, stdhttp.MethodPut, careers, edit(foreign, false)); rec.Code != stdhttp.StatusNotFound {
+		t.Errorf("another business's draft = %d %s, want 404", rec.Code, rec.Body)
+	}
+}
