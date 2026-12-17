@@ -269,15 +269,21 @@ function readCookieTokenRaw(): string | null {
  *
  * `onPersonChanged` is called once when someone else is signed in on this
  * browser, in any business: what the tab shows is not theirs to see.
+ *
+ * `onSessionBack` is called when the cookie was gone for a moment and the same
+ * person is signed in to the same business again, so nothing is stale. An
+ * invitation the server refuses does this from the sign-in pages.
  */
 export function startWorkspaceSessionWatcher(options?: {
   pollIntervalMs?: number;
   onPersonChanged?: () => void;
+  onSessionBack?: () => void;
 }): () => void {
   if (typeof window === 'undefined') return () => undefined;
 
   const pollIntervalMs = options?.pollIntervalMs ?? 2000;
   let personChanged = false;
+  let sessionGone: BusinessMismatchDetail | null = null;
 
   const checkPerson = (): void => {
     if (!options?.onPersonChanged || personChanged || pinnedUserId === null) return;
@@ -287,18 +293,35 @@ export function startWorkspaceSessionWatcher(options?: {
     options.onPersonChanged();
   };
 
+  const checkSessionBack = (): void => {
+    if (!options?.onSessionBack || sessionGone === null || lastMismatch !== sessionGone) return;
+    const token = readCookieTokenRaw();
+    if (
+      readTokenBusinessId(token) !== pinnedBusinessId ||
+      readTokenUserId(token) !== pinnedUserId
+    ) {
+      return;
+    }
+    sessionGone = null;
+    lastMismatch = null;
+    options.onSessionBack();
+  };
+
   const checkCookie = (): void => {
     checkPerson();
+    checkSessionBack();
     if (personChanged || hasBusinessMismatch()) return;
     const expected = peekPinnedBusinessId();
     if (expected === null) return;
     const actual = readTokenBusinessId(readCookieTokenRaw());
     if (actual !== expected) {
-      notifyBusinessMismatch({
+      const detail: BusinessMismatchDetail = {
         reason: 'cookie_changed',
         expectedBusinessId: expected,
         actualBusinessId: actual,
-      });
+      };
+      if (readCookieTokenRaw() === null) sessionGone = detail;
+      notifyBusinessMismatch(detail);
     }
   };
 
