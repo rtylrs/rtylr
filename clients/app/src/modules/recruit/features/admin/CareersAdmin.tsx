@@ -19,19 +19,32 @@ import {
 import type { RecruitCareer } from '../../shared/lib/types';
 import CareerEditor from './CareerEditor';
 
-const CareersAdmin: React.FC = (): React.JSX.Element => {
+interface Props {
+  /** Open on the form for a new posting, for people who can create one. */
+  openNew?: boolean;
+  onNewClosed?: () => void;
+}
+
+const CareersAdmin: React.FC<Props> = ({ openNew = false, onNewClosed }): React.JSX.Element => {
   const { t } = useTranslation('recruitCommon');
   const { data: careersData, isLoading, isError, refetch } = useAdminCareers();
   const { data: customData } = useAdminCustomization();
   const canReadCandidates = useRecruitPermission('recruit:candidates:view');
   const { data: submissionsData } = useAdminSubmissions(undefined, 20, 0, canReadCandidates);
   const canManage = useRecruitPermission('recruit:jobs:manage');
+  const canDraft = useRecruitPermission('recruit:jobs:create');
+  const canCreate = canManage || canDraft;
   const create = useCreateCareer();
   const update = useUpdateCareer();
   const del = useDeleteCareer();
 
   const [editing, setEditing] = useState<RecruitCareer | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(openNew && canCreate);
+
+  const closeNew = (): void => {
+    setCreating(false);
+    onNewClosed?.();
+  };
 
   const careers = careersData?.careers ?? [];
   const submissions = submissionsData?.submissions ?? [];
@@ -67,7 +80,7 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
                 {t('recruitAdmin.careers.viewPublic')}
               </a>
             )}
-            {canManage && (
+            {canCreate && (
               <button
                 type="button"
                 onClick={() => setCreating(true)}
@@ -94,9 +107,13 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
           ) : careers.length === 0 ? (
             <EmptyState
               icon={Briefcase}
-              title={t('recruitCommon.emptyStates.rolesNone')}
+              title={t(
+                canCreate
+                  ? 'recruitCommon.emptyStates.rolesNone'
+                  : 'recruitCommon.emptyStates.rolesNoneViewer'
+              )}
               action={
-                canManage
+                canCreate
                   ? {
                       label: t('recruitCommon.emptyStates.createRole'),
                       onClick: () => setCreating(true),
@@ -147,14 +164,16 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {canManage && (
-                        <div className="inline-flex items-center gap-1">
+                      <div className="inline-flex items-center gap-1">
+                        {(canManage || (canDraft && !c.isPublished)) && (
                           <IconButton
                             onClick={() => setEditing(c)}
                             title={t('recruitAdmin.careers.edit')}
                           >
                             <Edit3 className="h-4 w-4" />
                           </IconButton>
+                        )}
+                        {canManage && (
                           <IconButton
                             onClick={() => {
                               const openCount =
@@ -185,8 +204,8 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
                           >
                             <Trash2 className="h-4 w-4" />
                           </IconButton>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -200,8 +219,8 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
             career={editing ?? undefined}
             pending={create.isPending || update.isPending}
             onClose={() => {
-              setEditing(null);
-              setCreating(false);
+              if (editing) setEditing(null);
+              else closeNew();
             }}
             onSave={(body) => {
               if (editing) {
@@ -219,7 +238,7 @@ const CareersAdmin: React.FC = (): React.JSX.Element => {
                 create.mutate(body, {
                   onSuccess: () => {
                     toast.success(t('recruitAdmin.careers.created'));
-                    setCreating(false);
+                    closeNew();
                   },
                   onError: () => toast.error(t('recruitAdmin.careers.createFailed')),
                 });
