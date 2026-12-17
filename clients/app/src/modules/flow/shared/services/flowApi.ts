@@ -396,6 +396,15 @@ export interface ApiCycleCapacity {
   unassignedCount?: number;
 }
 
+/** A task completing its cycle needs a decision for. False and empty are omitted. */
+export interface ApiUnfinishedCycleTask {
+  taskId: string;
+  title?: string;
+  /** Set when the task is a subtask. */
+  parentTitle?: string;
+  archived?: boolean;
+}
+
 /** What happens to one unfinished task when its cycle is completed. */
 export interface ApiCycleTaskDecision {
   taskId: string;
@@ -1461,6 +1470,12 @@ export const flowApi = {
       })
     ),
 
+  getUnfinishedCycleTasks: (id: string, page: number) =>
+    flowResult<{ tasks?: ApiUnfinishedCycleTask[]; pagination?: ApiPagination }>(() =>
+      cycleV2.listUnfinishedCycleTasks({ id, page, limit: 500 })
+    ),
+
+  // Answers 409 with code "cycle_tasks_undecided" when a task has no decision.
   completeCycle: (id: string, decisions: ApiCycleTaskDecision[]) =>
     flowResult<{ cycle: ApiCycle }>(() => cycleV2.completeCycle({ id, decisions })),
 
