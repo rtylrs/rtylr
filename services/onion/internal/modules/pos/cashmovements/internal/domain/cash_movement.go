@@ -122,10 +122,12 @@ type CashMovement struct {
 	AttachmentURL   *string
 	Description     *string
 	Reason          *string
-	ReviewStatus    string
-	ApprovedBy      *int64
-	OccurredAt      *time.Time
-	CreatedAt       time.Time
+	// Note is what the cashier added to the reason.
+	Note         *string
+	ReviewStatus string
+	ApprovedBy   *int64
+	OccurredAt   *time.Time
+	CreatedAt    time.Time
 }
 
 type CreateCashMovementInput struct {
@@ -161,6 +163,7 @@ type CreateCashMovementInput struct {
 	AttachmentURL   *string
 	Description     *string
 	Reason          *string
+	Note            *string
 	ReviewStatus    string
 	ApprovedBy      *int64
 	OccurredAt      *time.Time
