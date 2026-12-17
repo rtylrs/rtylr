@@ -51,6 +51,8 @@ use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
+use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
+use onion_integrations::infrastructure::SqlxIntegrationRepository;
 use onion_platform::config::{self, AppConfig};
 use onion_platform::database::Database;
 use onion_platform::http::{
@@ -164,6 +166,13 @@ impl BookingServicesTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl BookingWaitlistTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl IntegrationsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -340,6 +349,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let waitlist_router = onion_booking_waitlist::api::router(waitlist_service);
+    let integration_repo = Arc::new(SqlxIntegrationRepository::new(
+        state.database.pool().clone(),
+    ));
+    let integration_service = Arc::new(IntegrationsService::new(
+        integration_repo,
+        identity_adapter.clone(),
+    ));
+    let integration_router = onion_integrations::api::router(integration_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -363,6 +380,7 @@ async fn run_server() -> Result<(), String> {
         .merge(resource_router)
         .merge(booking_service_router)
         .merge(waitlist_router)
+        .merge(integration_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

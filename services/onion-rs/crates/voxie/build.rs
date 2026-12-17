@@ -102,6 +102,9 @@ fn patch_types_file(path: &Path) {
 }
 
 fn skip_function_for_type(type_name: &str) -> Option<&'static str> {
+    if type_name.starts_with("Vec<") {
+        return Some("Vec::is_empty");
+    }
     match type_name {
         "String" => Some("String::is_empty"),
         "bool" => Some("__onk_is_false"),
@@ -139,7 +142,6 @@ fn patch_serde_omissions(content: &str) -> String {
             && !attr.contains("with = \"serde_i64_string\"")
             && !attr.contains("with = \"serde_u64_string\"")
             && !type_name.starts_with("Option<")
-            && !type_name.starts_with("Vec<")
             && !type_name.starts_with("std::collections::HashMap")
             && !type_name.starts_with("std::collections::BTreeMap")
             && !type_name.starts_with("Box<");

@@ -24,6 +24,7 @@ onion-crm-settings = { path = "../../contexts/crm-settings" }
 onion-erp-price-lists = { path = "../../contexts/erp-price-lists" }
 onion-erp-settings = { path = "../../contexts/erp-settings" }
 onion-identity = { path = "../../contexts/identity" }
+onion-integrations = { path = "../../contexts/integrations" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-settings = { path = "../../contexts/support-settings" }
 onion-websitelead = { path = "../../contexts/websitelead" }

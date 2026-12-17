@@ -19,6 +19,7 @@ members = [
     "contexts/crm-settings",
     "contexts/erp-price-lists",
     "contexts/erp-settings",
+    "contexts/integrations",
     "contexts/support-settings",
     "apps/api",
 ]
