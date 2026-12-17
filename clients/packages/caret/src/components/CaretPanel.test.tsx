@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CaretPanel from "./CaretPanel";
+import { CaretHostProvider, type CaretHost } from "../host";
 import { useCaretStore } from "../stores/caretStore";
 import { useCaretSettingsStore } from "../stores/settingsStore";
 import { useCaretUIStore } from "../stores/uiStore";
@@ -29,13 +30,15 @@ type HistoryResolver = (value: {
 
 let resolveHistory: HistoryResolver | null = null;
 
-function renderPanel(): void {
+function renderPanel(host: CaretHost = {}): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <CaretPanel appId="dash" userId={1} apiBaseUrl="http://127.0.0.1:9" />
+      <CaretHostProvider value={host}>
+        <CaretPanel appId="dash" userId={1} apiBaseUrl="http://127.0.0.1:9" />
+      </CaretHostProvider>
     </QueryClientProvider>,
   );
 }
@@ -122,6 +125,87 @@ describe("CaretPanel new chats", () => {
       ).toBe(projectId);
     },
   );
+});
+
+describe("CaretPanel failed replies", () => {
+  const texts = {
+    reply_failed: "Réponse interrompue.",
+    reply_failed_after_change: "Vérifiez la modification.",
+  };
+  const failed = (code: string): Response =>
+    new Response(
+      `data: {"type":"text_delta","messageId":"r","delta":"Let me look."}\n\ndata: {"type":"error","messageId":"r","code":"${code}","error":"I couldn't finish this answer."}\n\ndata: {"type":"done"}\n\n`,
+      { headers: { "Content-Type": "text/event-stream" } },
+    );
+  const renderInFrench = (): void => {
+    useCaretStore.getState().newTab();
+    renderPanel({ replyFailures: { texts, tryAgain: "Réessayer" } });
+  };
+  const ask = (prompt: string): void => {
+    fireEvent.change(screen.getByLabelText("Message Caret"), {
+      target: { value: prompt },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  };
+
+  it("says it in the host's language and asks the same question again once", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(failed("reply_failed"))
+      .mockResolvedValue(
+        new Response(
+          'data: {"type":"text_delta","messageId":"r2","delta":"Two tasks."}\n\ndata: {"type":"done"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    renderInFrench();
+    ask("Which tasks are late?");
+
+    await screen.findByText(texts.reply_failed);
+    expect(screen.getByText("Let me look.")).not.toBeNull();
+    expect(screen.queryByText(/couldn't finish/)).toBeNull();
+    const again = screen.getByRole("button", { name: "Réessayer" });
+    fireEvent.click(again);
+    fireEvent.click(again);
+
+    await screen.findByText("Two tasks.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).prompt).toBe(
+      "Which tasks are late?",
+    );
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+  });
+
+  it("does not offer to ask again after a change", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(failed("reply_failed_after_change")),
+    );
+    renderInFrench();
+    ask("Pin Tasks");
+
+    await screen.findByText(texts.reply_failed_after_change);
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+  });
+
+  it("offers it on a reopened chat", async () => {
+    memoryClient.getChatMessages.mockResolvedValue({
+      messages: [
+        { role: "user", content: "Which tasks are late?" },
+        {
+          role: "assistant",
+          content: "I couldn't finish this answer.",
+          blocksJson:
+            '[{"type":"notice","code":"reply_failed","content":"I couldn\'t finish this answer."}]',
+        },
+      ],
+    });
+    renderPanel();
+
+    await screen.findByText("I couldn't finish this answer.");
+    expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
+  });
 });
 
 describe("CaretPanel history loading", () => {
