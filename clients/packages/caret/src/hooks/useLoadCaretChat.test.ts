@@ -52,6 +52,30 @@ describe("useLoadCaretChat", () => {
     });
   });
 
+  it("keeps a failed reply's notice, also when the reply has no text", async () => {
+    const notice = {
+      type: "notice",
+      code: "reply_failed",
+      content: "I couldn't finish this answer.",
+    };
+    getChatMessages.mockResolvedValue({
+      messages: [
+        {
+          role: "assistant",
+          content: "I couldn't finish this answer.",
+          blocksJson: JSON.stringify([notice]),
+        },
+      ],
+    });
+
+    const { result } = renderHook(() =>
+      useLoadCaretChat({ userId: 1, apiBaseUrl: "" }),
+    );
+    const [assistant] = await result.current("session-1");
+
+    expect(assistant?.blocks).toEqual([{ id: "hist-0-0", ...notice }]);
+  });
+
   it("falls back to plain text for replies saved before steps were stored", async () => {
     getChatMessages.mockResolvedValue({
       messages: [{ role: "assistant", content: "Old reply", blocksJson: "" }],
