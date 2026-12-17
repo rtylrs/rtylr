@@ -88,6 +88,7 @@ import {
   type DropSlot,
 } from './boardOrder';
 import { useCurrentProject } from './useCurrentProject';
+import { useProject } from '../projects-v2/useAllProjects';
 import {
   useCanEditTask,
   useCanCreateTask,
@@ -294,7 +295,8 @@ const ProjectBoard: React.FC = () => {
   const canCreate = useCanCreateTask(projectId);
   // "Manage project" for board setup. A viewer still opens the panel and sees
   // why it is read-only, rather than the board's behaviour being unexplainable.
-  const canManageBoard = useCanDeleteResource(projectId);
+  const { data: details } = useProject(projectId);
+  const canManageBoard = useCanDeleteResource(projectId) && !details?.archivedAt;
 
   useProjectRealtime(projectId);
 

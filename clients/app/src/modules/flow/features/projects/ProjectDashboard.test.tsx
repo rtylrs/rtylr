@@ -48,7 +48,9 @@ vi.mock('../../shared/lib/useProjectRealtime', () => ({
 }));
 
 vi.mock('./ProjectViewTabs', () => ({
-  default: () => null,
+  default: ({ taskCount }: { taskCount: number }) => (
+    <output aria-label="tasks">{taskCount}</output>
+  ),
 }));
 
 vi.mock('./useProjects', () => ({
@@ -180,6 +182,15 @@ describe('ProjectDashboard: overdue counting', () => {
 
     expect(overdueTile()).toBe('1');
   });
+});
+
+it('leaves archived tasks out of the number next to the project name', () => {
+  tasksState.data = [
+    { id: '1', title: 'Open', status: 'todo' } as ApiTask,
+    { id: '2', title: 'Put away', status: 'todo', archived: true } as ApiTask,
+  ];
+  render(<ProjectDashboard />);
+  expect(screen.getByLabelText('tasks')).toHaveTextContent('1');
 });
 
 describe('ProjectDashboard: no tasks yet', () => {

@@ -24,6 +24,7 @@ import EpicProgressBar, {
   EpicProgressModeSelect,
   useEpicProgressMode,
 } from '../../shared/components/EpicProgressBar';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import { useProjectStatuses } from './useStatuses';
 import { useCycles } from '../cycles/useCycles';
 import { computeProjectSummary } from './projectSummary';
@@ -160,7 +161,7 @@ const ProjectDashboard: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={apiTasks.length}
+        taskCount={activeTasks(apiTasks).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
       />
 
