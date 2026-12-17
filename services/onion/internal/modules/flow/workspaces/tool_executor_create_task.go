@@ -10,7 +10,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
-	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/hubprofile"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	"github.com/voxire/onion/internal/platform/utils/stringutils"
@@ -127,9 +127,12 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
 			return newTask{}, permErr
 		}
-		if assignee, err = m.service.ColleagueName(ctx, *assigneeID, businessID); err != nil {
-			logger.Ctx(ctx).Warn("assistant task assignee was not found", logger.Error(err))
+		assignee, err = m.service.ColleagueName(ctx, *assigneeID, businessID)
+		if errors.Is(err, hubprofile.ErrUserNotFound) || errors.Is(err, hubprofile.ErrNotInBusiness) {
 			return newTask{}, invalidTask("That assignee was not found in this business")
+		}
+		if err != nil {
+			return newTask{}, fmt.Errorf("look up the assignee: %w", err)
 		}
 	}
 	dueDate, err := optionalToolDate(input["due_date"])
@@ -148,8 +151,12 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 	if err != nil {
 		return newTask{}, invalidTask("Give the labels by their numbers")
 	}
-	if labelErr := m.service.RequireLabelsInBusiness(ctx, businessID, labels); labelErr != nil {
+	err = m.service.RequireLabelsInBusiness(ctx, businessID, labels)
+	if errors.Is(err, domain.ErrUnauthorized) {
 		return newTask{}, invalidTask("One or more labels were not found")
+	}
+	if err != nil {
+		return newTask{}, fmt.Errorf("look up the labels: %w", err)
 	}
 
 	return newTask{
