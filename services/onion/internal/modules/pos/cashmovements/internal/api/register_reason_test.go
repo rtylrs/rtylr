@@ -49,7 +49,7 @@ type storedEntry struct {
 }
 
 // create sends fields as one entry of tenant's open session.
-func (h tillHTTP) create(t *testing.T, ctx context.Context, tenant registerTenant, fields map[string]any) (int, storedEntry) {
+func (h tillHTTP) create(ctx context.Context, t *testing.T, tenant registerTenant, fields map[string]any) (int, storedEntry) {
 	t.Helper()
 	body := map[string]any{
 		"branch_id":  fmt.Sprint(tenant.branchID),
@@ -100,13 +100,13 @@ func TestEntryReasonAndNoteLandInHistory(t *testing.T) {
 	till := newTillHTTP(t, a)
 	ctx := registerCtx(a, "pos:register:use")
 	entry := map[string]any{"client_entry_id": newEntryID(), "type": "cash_out", "reason": "small_purchase", "note": "  Lemons for the bar "}
-	code, created := till.create(t, ctx, a, entry)
+	code, created := till.create(ctx, t, a, entry)
 	if code != http.StatusOK || words(created.Reason) != "small_purchase" || words(created.Note) != "Lemons for the bar" {
 		t.Fatalf("%d, reason %q, note %q", code, words(created.Reason), words(created.Note))
 	}
 
 	entry["note"] = "Something else"
-	code, again := till.create(t, ctx, a, entry)
+	code, again := till.create(ctx, t, a, entry)
 	if code != http.StatusOK || again.ID != created.ID || words(again.Note) != "Lemons for the bar" {
 		t.Fatalf("retry: %d, entry %s, note %q", code, again.ID, words(again.Note))
 	}
@@ -135,7 +135,7 @@ func TestAnEntryIsNeverRefusedForItsReason(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.sent["client_entry_id"] = newEntryID()
-			code, entry := till.create(t, ctx, a, tc.sent)
+			code, entry := till.create(ctx, t, a, tc.sent)
 			if code != http.StatusOK || words(entry.Reason) != tc.reason || words(entry.Note) != tc.note {
 				t.Fatalf("%d, reason %q, note %q, want %q and %q", code, words(entry.Reason), words(entry.Note), tc.reason, tc.note)
 			}
@@ -152,7 +152,7 @@ func TestALongArabicNoteIsKeptWhole(t *testing.T) {
 	if utf8.RuneCountInString(long) != 1000 || len(long) <= 1000 {
 		t.Fatalf("the note has %d characters and %d bytes", utf8.RuneCountInString(long), len(long))
 	}
-	code, entry := till.create(t, registerCtx(a, "pos:register:use"), a, map[string]any{
+	code, entry := till.create(registerCtx(a, "pos:register:use"), t, a, map[string]any{
 		"client_entry_id": newEntryID(), "type": "cash_out", "reason": "other", "note": long,
 	})
 	if code != http.StatusOK || words(entry.Note) != long {
@@ -169,7 +169,7 @@ func TestAnEntryWithALongReasonIsRecorded(t *testing.T) {
 	a := seedRegisterTenant(t, testutil.OpenDB(t), testutil.OwnerID, "USD")
 	till := newTillHTTP(t, a)
 	long := strings.Repeat("é", 300)
-	code, entry := till.create(t, registerCtx(a, "pos:register:use"), a, map[string]any{
+	code, entry := till.create(registerCtx(a, "pos:register:use"), t, a, map[string]any{
 		"client_entry_id": newEntryID(), "type": "cash_out", "reason": long,
 	})
 	if code != http.StatusOK || words(entry.Reason) != long {
@@ -204,19 +204,19 @@ func TestWhoMayRecordAnEntryWithAReason(t *testing.T) {
 		{"the owner", tillAccess(a, asOwner), http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code, _ := till.create(t, tc.ctx, a, map[string]any{"client_entry_id": newEntryID(), "type": "cash_in", "reason": "change_for_till", "note": "For the week"})
+			code, _ := till.create(tc.ctx, t, a, map[string]any{"client_entry_id": newEntryID(), "type": "cash_in", "reason": "change_for_till", "note": "For the week"})
 			if code != tc.want {
 				t.Fatalf("answered %d, want %d", code, tc.want)
 			}
 		})
 	}
 
-	_, ours := till.create(t, registerCtx(a, "pos:register:use"), a, map[string]any{"client_entry_id": entryID, "type": "cash_in", "reason": "other", "note": "Ours"})
-	code, theirs := till.create(t, registerCtx(b, "pos:register:use"), b, map[string]any{"client_entry_id": entryID, "type": "cash_in", "reason": "other", "note": "Theirs"})
+	_, ours := till.create(registerCtx(a, "pos:register:use"), t, a, map[string]any{"client_entry_id": entryID, "type": "cash_in", "reason": "other", "note": "Ours"})
+	code, theirs := till.create(registerCtx(b, "pos:register:use"), t, b, map[string]any{"client_entry_id": entryID, "type": "cash_in", "reason": "other", "note": "Theirs"})
 	if code != http.StatusOK || theirs.ID == ours.ID || words(theirs.Note) != "Theirs" {
 		t.Fatalf("the other business got %d, entry %s, note %q", code, theirs.ID, words(theirs.Note))
 	}
-	if code, _ := till.create(t, tillAccess(b, asOwner), a, map[string]any{"client_entry_id": newEntryID(), "type": "cash_in"}); code == http.StatusOK {
+	if code, _ := till.create(tillAccess(b, asOwner), t, a, map[string]any{"client_entry_id": newEntryID(), "type": "cash_in"}); code == http.StatusOK {
 		t.Fatal("another business's owner recorded an entry here")
 	}
 }
