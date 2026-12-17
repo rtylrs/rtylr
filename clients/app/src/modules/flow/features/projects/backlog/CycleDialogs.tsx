@@ -236,7 +236,7 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
           {notice}
         </p>
         {tasks.length > 0 && (
-          <ul className="max-h-80 space-y-1.5 overflow-y-auto px-6">
+          <ul className="max-h-80 space-y-1.5 overflow-y-auto px-6 pb-4">
             {tasks.map((task) => {
               const title = task.title ?? '';
               return (
@@ -261,15 +261,16 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
                       </span>
                     )}
                   </span>
-                  <FlowSelect
-                    label={t('flow.backlog.complete.rowLabel', { title })}
-                    value={choiceOf(task)}
-                    options={options}
-                    onChange={(value) =>
-                      setChoices((current) => ({ ...current, [task.taskId]: value as RowChoice }))
-                    }
-                    className="w-44 shrink-0"
-                  />
+                  <div className="w-44 shrink-0">
+                    <FlowSelect
+                      label={t('flow.backlog.complete.rowLabel', { title })}
+                      value={choiceOf(task)}
+                      options={options}
+                      onChange={(value) =>
+                        setChoices((current) => ({ ...current, [task.taskId]: value as RowChoice }))
+                      }
+                    />
+                  </div>
                 </li>
               );
             })}
