@@ -34,7 +34,12 @@ vi.mock('./useProjectTaskFilters', () => ({
 }));
 vi.mock('../../shared/filters/FilterBar', () => ({ default: () => null }));
 vi.mock('./ProjectViewTabs', () => ({
-  default: ({ rightSlot }: { rightSlot?: React.ReactNode }) => <div>{rightSlot}</div>,
+  default: ({ taskCount, rightSlot }: { taskCount: number; rightSlot?: React.ReactNode }) => (
+    <div>
+      <output aria-label="tasks">{taskCount}</output>
+      {rightSlot}
+    </div>
+  ),
 }));
 vi.mock('../../shared/components/TaskRow', () => ({
   default: ({ task }: { task: { id: string; title: string } }) => (
@@ -166,6 +171,12 @@ describe('ProjectBacklog', () => {
       .map((r) => r.textContent);
     expect(backlogRows).toEqual(['Task 5', 'Task 4']);
     expect(screen.queryByText('Sprint 3', { selector: 'h2' })).not.toBeInTheDocument();
+  });
+
+  it('leaves archived tasks out of the number next to the project name', () => {
+    data.tasks = [...data.tasks, apiTask('6', { archived: true })];
+    render(<ProjectBacklog />);
+    expect(screen.getByLabelText('tasks')).toHaveTextContent('5');
   });
 
   it('does not start a second cycle while one is active', () => {

@@ -20,6 +20,7 @@ import { addDays, todayIso } from '../../shared/lib/dateUtils';
 import { endDateForLength } from '../cycles/cycleModel';
 import FilterBar from '../../shared/filters/FilterBar';
 import type { ApiCycle, ApiStatus } from '../../shared/services/flowApi';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import {
   useCompleteCycle,
   useCreateCycle,
@@ -289,7 +290,7 @@ const ProjectBacklog: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={apiTasks.length}
+        taskCount={activeTasks(apiTasks).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
         rightSlot={
           canEdit ? (

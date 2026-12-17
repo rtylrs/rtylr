@@ -34,7 +34,12 @@ const openTask = vi.hoisted(() => vi.fn());
 vi.mock('../../shared/lib/useOpenTask', () => ({ useOpenTask: () => openTask }));
 vi.mock('../../shared/lib/currentUser', () => ({ useCanEditTask: () => state.canEdit }));
 vi.mock('./ProjectViewTabs', () => ({
-  default: ({ rightSlot }: { rightSlot?: React.ReactNode }) => <div>{rightSlot}</div>,
+  default: ({ taskCount, rightSlot }: { taskCount: number; rightSlot?: React.ReactNode }) => (
+    <div>
+      <output aria-label="tasks">{taskCount}</output>
+      {rightSlot}
+    </div>
+  ),
 }));
 vi.mock('./useCurrentProject', () => ({
   useCurrentProject: () => ({
@@ -120,6 +125,12 @@ describe('ProjectReleases (T-378)', () => {
     expect(openTask).toHaveBeenCalledWith('7');
     fireEvent.click(screen.getByRole('button', { name: 'Show older releases' }));
     expect(fetchNextPage).toHaveBeenCalled();
+  });
+
+  it('leaves archived tasks out of the number next to the project name', () => {
+    tasks.data = [task('1', 'Open', 'todo'), { ...task('2', 'Put away', 'done'), archived: true }];
+    render(<ProjectReleases />);
+    expect(screen.getByLabelText('tasks')).toHaveTextContent('1');
   });
 
   it('undoes a release after confirming', () => {

@@ -22,7 +22,12 @@ vi.mock('../../shared/lib/useProjectRealtime', () => ({
 }));
 
 vi.mock('./ProjectViewTabs', () => ({
-  default: ({ rightSlot }: { rightSlot?: React.ReactNode }) => <div>{rightSlot}</div>,
+  default: ({ taskCount, rightSlot }: { taskCount: number; rightSlot?: React.ReactNode }) => (
+    <div>
+      <output aria-label="tasks">{taskCount}</output>
+      {rightSlot}
+    </div>
+  ),
 }));
 
 vi.mock('./useProjects', () => ({
@@ -163,6 +168,12 @@ describe('ProjectTimeline: bars, groups and arrows (T-342)', () => {
     expect(screen.getByRole('button', { name: 'Someday' })).toBeInTheDocument();
     expect(container.querySelectorAll('path[marker-end]')).toHaveLength(1);
     expect(screen.getByRole('img', { name: 'Phase one' })).toBeInTheDocument();
+  });
+
+  it('leaves archived tasks out of the number next to the project name', () => {
+    tasksState.data = [...tasksState.data, apiTask({ id: '4', title: 'Put away', archived: true })];
+    render(<ProjectTimeline />);
+    expect(screen.getByLabelText('tasks')).toHaveTextContent('3');
   });
 
   it('groups rows by milestone with unplanned work last', async () => {

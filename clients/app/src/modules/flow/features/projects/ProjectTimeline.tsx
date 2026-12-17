@@ -17,6 +17,7 @@ import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import {
   buildBars,
   daysBetween,
@@ -156,7 +157,7 @@ const ProjectTimeline: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={apiTasks.length}
+        taskCount={activeTasks(apiTasks).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
         rightSlot={
           <>
