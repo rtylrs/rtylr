@@ -1,3 +1,5 @@
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
@@ -6,6 +8,7 @@ import { runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
+import { inTurn } from './tabTurn';
 import { countUnanswered, countWaiting } from './sessionQueue';
 
 /**
@@ -26,6 +29,9 @@ interface PassResult extends SendResult {
   /** A photo is still waiting for a connection. */
   photosWaiting: boolean;
 }
+
+/** Runs `send` alone: no other send of this tab, and none of another one. */
+const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
 
 /** One step of a pass. Whatever goes wrong in it, the next step still runs. */
 async function step<T>(send: () => Promise<T>): Promise<T | null> {
@@ -64,7 +70,7 @@ function total(...results: (SendResult | null)[]): SendResult {
 
 /** Sends what is waiting. Calls that arrive together share one pass. */
 export function sendWaiting(): Promise<PassResult> {
-  return runExclusiveDrain('automatic', () => runNextDrain(ALL_QUEUES, () => sendInOrder(false)));
+  return runExclusiveDrain('automatic', () => alone(() => sendInOrder(false)));
 }
 
 /**
@@ -73,7 +79,7 @@ export function sendWaiting(): Promise<PassResult> {
  * the entry again, and the register may have kept selling.
  */
 export function sendAll(): Promise<SendResult> {
-  return runNextDrain(ALL_QUEUES, () => sendInOrder(true));
+  return alone(() => sendInOrder(true));
 }
 
 /**
@@ -81,15 +87,20 @@ export function sendAll(): Promise<SendResult> {
  * waiting after `limitMs`, so a stuck request never keeps the register open.
  */
 export async function sendBeforeClose(limitMs = 20_000): Promise<void> {
-  await step(() => withinLimit(runNextDrain(ALL_QUEUES, () => sendMoney(false)), limitMs));
+  await step(() => withinLimit(alone(() => sendMoney(false)), limitMs));
+}
+
+/** Another send, perhaps in another tab, finished the entry while its button waited for its turn. */
+function isGone(store: { getState: () => { latest: () => { id: string }[] } }, id: string): boolean {
+  return !store.getState().latest().some((entry) => entry.id === id);
 }
 
 export function sendOneOrder(id: string): Promise<boolean> {
-  return runNextDrain(ALL_QUEUES, () => retryOfflineOrder(id));
+  return alone(async () => isGone(useOfflineQueueStore, id) || retryOfflineOrder(id));
 }
 
 export function sendOneEntry(id: string): Promise<boolean> {
-  return runNextDrain(ALL_QUEUES, () => retryCashMovement(id));
+  return alone(async () => isGone(useCashMovementQueueStore, id) || retryCashMovement(id));
 }
 
 export type CloseRetry = { sent: true } | { sent: false; left: number };
@@ -101,7 +112,8 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  * `anyway` sends it without them, so nothing can hold a register open for good.
  */
 export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
-  return runNextDrain(ALL_QUEUES, async () => {
+  return alone(async () => {
+    if (isGone(useSessionCloseQueueStore, id)) return { sent: true };
     const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);

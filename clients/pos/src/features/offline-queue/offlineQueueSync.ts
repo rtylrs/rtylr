@@ -103,7 +103,7 @@ function replayStateFor(entry: OfflineQueuedOrder): OfflineQueueEntryMeta {
  * that took cash but is worth nothing and consumed no stock.
  */
 export const replayQueuedOrder: SyncOrder = async (entry) => {
-  const live = useOfflineQueueStore.getState().queue.find((q) => q.id === entry.id) ?? entry;
+  const live = useOfflineQueueStore.getState().latest().find((q) => q.id === entry.id) ?? entry;
   const { tender, idempotencyKey } = replayStateFor(live);
 
   const businessHeaders: Record<string, string> = live.businessId
@@ -122,10 +122,10 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
     }
     // Persisted before the charge. A crash from here on replays this charge,
     // which MarkOrderPaid makes a no-op, instead of creating a second sale.
-    // This answer may come after a Retry. The sale is never charged on two
+    // This answer may come after a Retry, in this tab or another. The sale is never charged on two
     // orders: one that has left the queue was finished by the Retry or
     // cleared, and otherwise both charge the order that was stored first.
-    const queued = useOfflineQueueStore.getState().queue.find((q) => q.id === entry.id);
+    const queued = useOfflineQueueStore.getState().latest().find((q) => q.id === entry.id);
     if (!queued) return;
     orderId = queued.serverOrderId ?? createdId;
     if (!queued.serverOrderId) useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
@@ -158,7 +158,7 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
 };
 
 function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
-  const { retry, markSynced, markFailed, markWaiting } = useOfflineQueueStore.getState();
+  const { retry, markSynced, markFailed, markWaiting, latest } = useOfflineQueueStore.getState();
   const gate = createServerGate();
   return syncQueuedOrders({
     entries,
@@ -170,7 +170,7 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
     // and a second one would leave an extra unpaid order behind.
     keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting, gate }),
     gate,
-    readEntry: (id) => useOfflineQueueStore.getState().queue.find((q) => q.id === id),
+    readEntry: (id) => latest().find((q) => q.id === id),
   });
 }
 
@@ -199,7 +199,7 @@ export async function syncPendingOfflineOrders(
 
 export async function retryOfflineOrder(id: string, syncOrder: SyncOrder = replayQueuedOrder): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
-  const entry = useOfflineQueueStore.getState().queue.find((q) => q.id === id);
+  const entry = useOfflineQueueStore.getState().latest().find((q) => q.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
   const result = await sendOrders([entry], syncOrder);
   return result.synced === 1;

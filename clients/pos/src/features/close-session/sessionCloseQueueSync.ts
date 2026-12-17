@@ -54,7 +54,7 @@ function needsCashier({ payload }: QueuedSessionClose): boolean {
 }
 
 function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
-  const { retry, markSynced, markFailed, markWaiting } = useSessionCloseQueueStore.getState();
+  const { retry, markSynced, markFailed, markWaiting, latest } = useSessionCloseQueueStore.getState();
   return syncQueuedSessionCloses({
     entries,
     syncClose,
@@ -63,7 +63,7 @@ function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
     markFailed,
     // A session closes once, so a second send never closes another one.
     keepWaiting: createRetryRule({ canSendTwice: () => true, markWaiting, gate: createServerGate() }),
-    readEntry: (entryId) => useSessionCloseQueueStore.getState().queue.find((q) => q.id === entryId),
+    readEntry: (entryId) => latest().find((q) => q.id === entryId),
   });
 }
 
@@ -94,7 +94,7 @@ export async function retrySessionClose(
 ): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
   if (!activeBusinessId) return false;
-  const entry = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id);
+  const entry = useSessionCloseQueueStore.getState().latest().find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
 
   const result = await sendCloses([entry], syncClose);

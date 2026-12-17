@@ -176,7 +176,7 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
 };
 
 function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) {
-  const { retry, markSynced, markFailed, markWaiting } = useCashMovementQueueStore.getState();
+  const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
   const gate = createServerGate();
   return syncQueuedCashMovements({
     entries,
@@ -186,7 +186,7 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) 
     markFailed,
     keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
     gate,
-    readEntry: (entryId) => useCashMovementQueueStore.getState().queue.find((q) => q.id === entryId),
+    readEntry: (entryId) => latest().find((q) => q.id === entryId),
   });
 }
 
@@ -216,7 +216,7 @@ export async function retryCashMovement(
 ): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
   if (!activeBusinessId) return false;
-  const entry = useCashMovementQueueStore.getState().queue.find((item) => item.id === id);
+  const entry = useCashMovementQueueStore.getState().latest().find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
   // Sent twice, it would be recorded twice.
   if (entry.status === 'failed' && !canSendTwice(entry)) return false;
