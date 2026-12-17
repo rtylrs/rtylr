@@ -23,10 +23,11 @@ type repository interface {
 
 type Service struct {
 	repo repository
+	send func(ctx context.Context, params emailPkg.SendParams) (string, error)
 }
 
 func NewService(_ context.Context, repo repository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, send: emailPkg.Send}
 }
 
 func (s *Service) List(ctx context.Context, businessID int64, dateFrom, dateTo string) ([]domain.Receipt, error) {
@@ -58,24 +59,54 @@ func (s *Service) EmailReceipt(ctx context.Context, businessID, id int64, toEmai
 	}
 
 	subject := "Your receipt for order " + receipt.OrderNumber
+	payment := paymentLine(*receipt)
 	html := fmt.Sprintf(
 		"<p>Hello %s,</p><p>Thank you for your order <strong>%s</strong>.</p>"+
 			"<p>Total: <strong>%.2f</strong></p>"+
-			"<p>Paid on %s via %s.</p>",
-		receipt.CustomerName, receipt.OrderNumber, receipt.Total,
-		receipt.PaidAt.Format("2006-01-02 15:04"), receipt.PaymentMethod,
+			"<p>%s</p>",
+		receipt.CustomerName, receipt.OrderNumber, receipt.Total, payment,
 	)
 	text := fmt.Sprintf(
-		"Receipt for order %s\nTotal: %.2f\nPaid on %s via %s\n",
-		receipt.OrderNumber, receipt.Total,
-		receipt.PaidAt.Format("2006-01-02 15:04"), receipt.PaymentMethod,
+		"Receipt for order %s\nTotal: %.2f\n%s\n",
+		receipt.OrderNumber, receipt.Total, payment,
 	)
 
-	_, sendErr := emailPkg.Send(ctx, emailPkg.SendParams{
+	_, sendErr := s.send(ctx, emailPkg.SendParams{
 		To:      []string{toEmail},
 		Subject: subject,
 		HTML:    html,
 		Text:    text,
 	})
 	return sendErr
+}
+
+// paymentLine is the sentence of the email that says what has been paid.
+func paymentLine(r domain.Receipt) string {
+	const notPaid = "This order is not paid yet."
+	switch r.PaymentStatus {
+	case domain.PaymentStatusPaid:
+	case domain.PaymentStatusRefunded:
+		return "This order was refunded."
+	case domain.PaymentStatusPartial:
+		if r.AmountKept() == 0 {
+			return notPaid
+		}
+		return fmt.Sprintf("This order is partly paid. Paid so far: %.2f. Left to pay: %.2f.", r.AmountKept(), r.BalanceDue())
+	default:
+		return notPaid
+	}
+
+	line := "Paid"
+	if r.PaymentMethod == domain.PaymentMethodOnAccount {
+		line = "Put on your account"
+	}
+	if r.PaidAtRecorded {
+		line += " on " + r.PaidAt.Format("2006-01-02 15:04")
+	}
+	// An order paid online keeps the default cash method with no amount recorded.
+	cashNotTaken := r.PaymentMethod == domain.PaymentMethodCash && r.AmountPaid == 0
+	if r.PaymentMethod != domain.PaymentMethodOnAccount && !cashNotTaken {
+		line += " via " + r.PaymentMethod
+	}
+	return line + "."
 }
