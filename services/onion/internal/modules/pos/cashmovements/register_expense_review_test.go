@@ -88,6 +88,28 @@ func TestEveryCorrectionOfATillExpenseHasItsOwnHistoryLine(t *testing.T) {
 	}
 }
 
+// The History is never rewritten: a review points to the line it corrects, the
+// recorded entry first and then the review before it. A line that is missing,
+// or is another business's, leaves the review without a link and nothing else.
+func TestAReviewPointsToTheHistoryLineItCorrects(t *testing.T) {
+	f := newReviews(t)
+	expense, entry := f.pay(t, f.usd, "5.000", "USD", "5.000", "1", 0)
+	recorded := f.recordedLine(t, f.usd, entry)
+	f.mustReview(t, f.usd, expense, correct(0, 0, "Water", "Wrong text"))
+	f.mustReview(t, f.usd, expense, correct(1, 0, "Milk", "Wrong again"))
+	lines := f.history(t, f.usd, entry)
+	if len(lines) != 2 || lines[0].corrects != recorded || lines[1].corrects != lines[0].id {
+		t.Fatalf("recorded line %d, then %+v", recorded, lines)
+	}
+
+	alone, aloneEntry := f.pay(t, f.usd, "5.000", "USD", "5.000", "1", 0)
+	f.recordedLine(t, f.kwd, aloneEntry)
+	f.mustReview(t, f.usd, alone, confirm)
+	if lines := f.history(t, f.usd, aloneEntry); len(lines) != 1 || lines[0].corrects != 0 {
+		t.Fatalf("with no recorded line of its own: %+v", lines)
+	}
+}
+
 // waiting reads the dashboard the way a Finance owner does.
 func (f *reviews) waiting(t *testing.T, r reviewer) string {
 	t.Helper()

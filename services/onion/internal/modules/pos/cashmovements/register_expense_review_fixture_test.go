@@ -238,14 +238,24 @@ func (f *reviews) entry(t *testing.T, id int64) string {
 		COALESCE(category_id, 0), description, review_status, CONCAT('v', review_version), COALESCE(reviewed_by, 0)) FROM pos_cash_movements WHERE id = ?`, id)
 }
 
+// recordedLine is the line the Register wrote when the entry was recorded.
+func (f *reviews) recordedLine(t *testing.T, r reviewer, entry int64) int64 {
+	t.Helper()
+	return f.exec(t, `INSERT INTO pos_audit_log (business_id, branch_id, employee_id, action, entity_type, entity_id, history_key)
+		VALUES (?, ?, ?, 'register.entry.recorded', 'register_entry', ?, ?)`, r.business, r.location, r.user, entry, fmt.Sprintf("register.entry.recorded:%d", entry))
+}
+
+// historyLine is one review in the History. corrects is 0 when it points to no
+// earlier line.
 type historyLine struct {
+	id, corrects  int64
 	reason        string
 	before, after map[string]any
 }
 
 func (f *reviews) history(t *testing.T, r reviewer, entry int64) []historyLine {
 	t.Helper()
-	rows, err := f.db.Query(`SELECT reason, before_state, after_state FROM pos_audit_log
+	rows, err := f.db.Query(`SELECT id, COALESCE(corrects_id, 0), reason, before_state, after_state FROM pos_audit_log
 		WHERE business_id = ? AND branch_id = ? AND entity_id = ? AND action = 'register.entry.reviewed' AND employee_id = ? ORDER BY id`, r.business, r.location, entry, r.user)
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +265,7 @@ func (f *reviews) history(t *testing.T, r reviewer, entry int64) []historyLine {
 	for rows.Next() {
 		var line historyLine
 		var before, after []byte
-		if err := rows.Scan(&line.reason, &before, &after); err != nil {
+		if err := rows.Scan(&line.id, &line.corrects, &line.reason, &before, &after); err != nil {
 			t.Fatal(err)
 		}
 		if err := errors.Join(json.Unmarshal(before, &line.before), json.Unmarshal(after, &line.after)); err != nil {

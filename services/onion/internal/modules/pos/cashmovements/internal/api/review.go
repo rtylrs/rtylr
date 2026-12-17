@@ -60,7 +60,12 @@ func ApplyExpenseReview(ctx context.Context, service *application.Service, histo
 // version, so a second correction has its own line.
 func reviewedEvent(entry domain.CashMovement, review poscontract.RegisterExpenseReview) poshistory.Event {
 	event := historyEvent(entry, poshistory.ActionRegisterEntryReviewed)
-	event.Key = fmt.Sprintf("%s:v%d", event.Key, review.Version)
+	// It corrects the review before it, or the entry as it was recorded.
+	event.CorrectsKey = historyEvent(entry, poshistory.ActionRegisterEntryRecorded).Key
+	if review.Version > 1 {
+		event.CorrectsKey = reviewKey(event.Key, review.Version-1)
+	}
+	event.Key = reviewKey(event.Key, review.Version)
 	// A manager reviews in Finance, not at the till's session or terminal.
 	event.SessionID, event.TerminalID = nil, nil
 	event.EmployeeID, event.RecordedByUserID = review.ReviewedBy, review.ReviewedBy
@@ -70,6 +75,10 @@ func reviewedEvent(entry domain.CashMovement, review poscontract.RegisterExpense
 	after.ReviewedBy = review.ReviewerName
 	event.After = after
 	return event
+}
+
+func reviewKey(entryKey string, version int32) string {
+	return fmt.Sprintf("%s:v%d", entryKey, version)
 }
 
 func reviewedState(entry domain.CashMovement, state poscontract.RegisterExpenseState) reviewState {
