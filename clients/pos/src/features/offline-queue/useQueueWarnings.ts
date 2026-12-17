@@ -1,30 +1,29 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
+import { countNotStored, useQueueWarningStore } from '../../shared/stores/queueWarningStore';
 
-const NOT_STORED = 'queue-not-stored';
 const OTHER_TAB = 'queue-waits-for-tab';
 
+const ask = (event: BeforeUnloadEvent): void => {
+  if (!useQueueWarningStore.getState().mayLose) event.preventDefault();
+};
+
 /**
- * Tells the cashier, on whatever screen the till is, that the browser did not
- * store a waiting entry, or that another tab keeps this one from sending. Each
- * leaves by itself once it is over.
+ * On whatever screen the till is: the browser asks before it reloads or closes
+ * a tab with entries it did not store, and the cashier is told when another tab
+ * keeps this one from sending. `NotStoredBanner` shows the first of the two.
  */
 export function useQueueWarnings(): void {
   const { t } = useTranslation();
-  const notStored = useQueueWarningStore((s) => Object.values(s.notStored).flat().length);
+  const losesEntries = useQueueWarningStore((s) => countNotStored(s) > 0);
   const waitsForTab = useQueueWarningStore((s) => s.waitsForTab);
 
   useEffect(() => {
-    if (notStored === 0) return;
-    toast.warning(t('offlineQueue.notStoredTitle'), {
-      id: NOT_STORED,
-      description: t('offlineQueue.notStored'),
-      duration: Infinity,
-      action: { label: t('offlineQueue.warningSeen'), onClick: () => undefined },
-    });
-  }, [notStored, t]);
+    if (!losesEntries) return;
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [losesEntries]);
 
   useEffect(() => {
     if (!waitsForTab) return;
@@ -36,7 +35,5 @@ export function useQueueWarnings(): void {
     });
   }, [waitsForTab, t]);
 
-  const anyNotStored = notStored > 0;
-  useEffect(() => (anyNotStored ? () => void toast.dismiss(NOT_STORED) : undefined), [anyNotStored]);
   useEffect(() => (waitsForTab ? () => void toast.dismiss(OTHER_TAB) : undefined), [waitsForTab]);
 }

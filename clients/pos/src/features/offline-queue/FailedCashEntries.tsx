@@ -6,6 +6,7 @@ import { canSendTwice, type QueuedCashMovement } from '../../shared/stores/cashM
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { formatDate } from '../../shared/utils/format';
+import NotStoredMark from './NotStoredMark';
 import { sendOneEntry } from './sendQueues';
 import { useQueuedCashText } from './useQueuedCashText';
 
@@ -70,6 +71,7 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
                 {' · '}
                 <bdi>{cashier(entry)}</bdi>
               </div>
+              <NotStoredMark id={entry.id} />
               {entry.lastError && (
                 <div className="text-xs text-destructive mt-1 break-words">
                   <bdi>{entry.lastError}</bdi>

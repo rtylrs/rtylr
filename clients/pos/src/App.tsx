@@ -29,6 +29,7 @@ import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRest
 import { endPreviousPersonSession } from './shared/services/auth/previousPerson';
 import { useCloseCountNotices } from './features/close-session/useCloseCountNotices';
 import { useOfflineQueueAutoSync } from './features/offline-queue/useOfflineQueueAutoSync';
+import NotStoredBanner from './features/offline-queue/NotStoredBanner';
 import { useQueueWarnings } from './features/offline-queue/useQueueWarnings';
 import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
@@ -60,7 +61,6 @@ const AppInner = (): React.JSX.Element => {
   useOnlineStatus();
   useOfflineQueueAutoSync();
   useCloseCountNotices();
-  useQueueWarnings();
   useTerminalHeartbeat(true);
   useStockAlerts();
   const location = useLocation();
@@ -110,6 +110,7 @@ const AppShell = (): React.JSX.Element => {
   const hasRestoredSession = useRef(false);
 
   useTokenBusinessWatcher();
+  useQueueWarnings();
 
   useEffect(() => {
     runDesktopAutoUpdater();
@@ -254,7 +255,12 @@ const AppShell = (): React.JSX.Element => {
 
   // Step 2: Location + terminal set but no employee session → show PinLogin
   if (!isActive) {
-    return <PinLogin />;
+    return (
+      <>
+        <NotStoredBanner />
+        <PinLogin />
+      </>
+    );
   }
 
   // Step 3: Everything ready → main POS app

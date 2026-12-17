@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useUserStore } from '../../shared/stores/userStore';
+import NotStoredBanner from '../offline-queue/NotStoredBanner';
 import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import OpenRegisterScreen from './index';
 
@@ -51,7 +52,12 @@ const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   if (status === 'none' && !SESSION_FREE_PATHS.has(pathname)) {
-    return <OpenRegisterScreen />;
+    return (
+      <>
+        <NotStoredBanner />
+        <OpenRegisterScreen />
+      </>
+    );
   }
 
   return <>{children}</>;
