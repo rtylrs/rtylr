@@ -517,6 +517,8 @@ type repository interface {
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)
 	ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error)
 	AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (bool, error)
+	ReviewedEntry(ctx context.Context, businessID, entryID int64) (poscontract.ReviewedRegisterEntry, error)
+	ApplyExpenseReview(ctx context.Context, businessID int64, review poscontract.RegisterExpenseReview) error
 	RecordedEntry(ctx context.Context, businessID, entryID int64, timezone string) (poscontract.RecordedRegisterEntry, error)
 }
 

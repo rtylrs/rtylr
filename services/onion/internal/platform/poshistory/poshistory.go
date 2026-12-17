@@ -18,6 +18,9 @@ import (
 const (
 	ActionRegisterEntryRecorded = "register.entry.recorded"
 	ActionRegisterReceiptAdded  = "register.entry.receipt_attached"
+	// ActionRegisterEntryReviewed is a manager's review of an expense paid at
+	// the till, made in Finance: one line per review, with what it changed.
+	ActionRegisterEntryReviewed = "register.entry.reviewed"
 	// ActionRegisterRateFlagged marks a Register entry whose exchange rate a
 	// manager should look at, such as one made offline at a rate far from
 	// the server's. The entry itself is recorded either way.
