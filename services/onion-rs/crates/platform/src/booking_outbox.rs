@@ -12,7 +12,7 @@ pub struct CustomerContact<'a> {
     pub phone: &'a str,
 }
 
-fn go_json_string(value: &str) -> String {
+pub fn go_json_string(value: &str) -> String {
     serde_json::to_string(value)
         .unwrap_or_else(|_| "\"\"".to_string())
         .replace('<', "\\u003c")

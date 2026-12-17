@@ -26,6 +26,7 @@ members = [
     "contexts/support-inbox",
     "contexts/support-knowledge",
     "contexts/support-tickets",
+    "contexts/store-checkout",
     "contexts/store-payments",
     "contexts/store-shipping",
     "contexts/store-storefronts",

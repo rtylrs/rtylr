@@ -61,6 +61,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
+use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
 use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
 use onion_store_payments::infrastructure::SqlxPaymentMethodRepository;
 use onion_store_shipping::application::{StoreShippingService, StoreShippingTenantResolver};
@@ -221,6 +223,13 @@ impl StorefrontsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl StorePaymentsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl StoreCheckoutTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -464,6 +473,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let store_shipping_router = onion_store_shipping::api::router(store_shipping_service);
+    let checkout_repo = Arc::new(SqlxCheckoutRepository::new(state.database.pool().clone()));
+    let checkout_service = Arc::new(StoreCheckoutService::new(
+        checkout_repo,
+        identity_adapter.clone(),
+    ));
+    let checkout_router = onion_store_checkout::api::router(checkout_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -498,6 +513,7 @@ async fn run_server() -> Result<(), String> {
         .merge(storefront_router)
         .merge(store_payment_router)
         .merge(store_shipping_router)
+        .merge(checkout_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
