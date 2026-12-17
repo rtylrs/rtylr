@@ -526,11 +526,13 @@ const ProjectSettings: React.FC = () => {
                     <option value="" disabled>
                       {t('flow.projectSettings.selectNewOwner')}
                     </option>
-                    {orgMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name || m.email}
-                      </option>
-                    ))}
+                    {orgMembers
+                      .filter((m) => m.isActive)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name || m.email}
+                        </option>
+                      ))}
                   </select>
                   {confirmTransfer ? (
                     <>

@@ -69,7 +69,10 @@ vi.mock('./useProjectMembers', () => ({
 
 vi.mock('../../shared/hooks/queries/useFlowTeam', () => ({
   useFlowTeam: () => ({
-    data: [{ id: '20', name: 'Grace Hopper', email: 'grace@example.com' }],
+    data: [
+      { id: '20', name: 'Grace Hopper', email: 'grace@example.com', isActive: true },
+      { id: '21', name: 'Left Already', email: 'left@example.com', isActive: false },
+    ],
   }),
 }));
 
@@ -391,6 +394,15 @@ describe('ProjectSettings role gating (#793)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.archiveAction' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('offers a transfer to active people only', () => {
+    canManageProjectMock.mockReturnValue(true);
+    renderProjectSettings('Existing description', '5');
+    fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
+
+    expect(screen.getByRole('option', { name: 'Grace Hopper' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Left Already' })).not.toBeInTheDocument();
   });
 
   it('disables the transfer-ownership control for a non-admin', () => {
