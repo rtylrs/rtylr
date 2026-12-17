@@ -24,6 +24,8 @@ use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
 use onion_crm_settings::application::CrmSettingsService;
 use onion_crm_settings::application::CrmSettingsTenantResolver;
 use onion_crm_settings::infrastructure::SqlxCrmSettingsRepository;
+use onion_erp_price_lists::application::{PriceListService, PriceListTenantResolver};
+use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
@@ -93,6 +95,13 @@ impl ErpSettingsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl BookingDashboardTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl PriceListTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -223,6 +232,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let booking_dashboard_router = onion_booking_dashboard::api::router(booking_dashboard_service);
+    let price_list_repo = Arc::new(SqlxPriceListRepository::new(state.database.pool().clone()));
+    let price_list_service = Arc::new(PriceListService::new(
+        price_list_repo,
+        identity_adapter.clone(),
+    ));
+    let price_list_router = onion_erp_price_lists::api::router(price_list_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -239,6 +254,7 @@ async fn run_server() -> Result<(), String> {
         .merge(crm_settings_router)
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)
+        .merge(price_list_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

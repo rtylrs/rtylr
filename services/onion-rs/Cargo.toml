@@ -11,6 +11,7 @@ members = [
     "contexts/booking-dashboard",
     "contexts/crm-feedback",
     "contexts/crm-settings",
+    "contexts/erp-price-lists",
     "contexts/erp-settings",
     "contexts/support-settings",
     "apps/api",

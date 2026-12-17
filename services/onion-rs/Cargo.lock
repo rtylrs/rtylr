@@ -1032,6 +1032,7 @@ dependencies = [
  "onion-cache",
  "onion-crm-feedback",
  "onion-crm-settings",
+ "onion-erp-price-lists",
  "onion-erp-settings",
  "onion-identity",
  "onion-platform",
@@ -1098,6 +1099,22 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-erp-price-lists"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "url",
  "voxie-contracts",
 ]
 
