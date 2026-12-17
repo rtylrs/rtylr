@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/organization/team/internal/domain"
 	"github.com/voxire/onion/internal/platform/authorization"
@@ -59,6 +60,9 @@ func (s *Service) openInvite(ctx context.Context, token string) (domain.InviteTo
 	return invite, businessName, nil
 }
 
+// acceptTimeout bounds the writes of an accept once its link is claimed.
+const acceptTimeout = 10 * time.Second
+
 // AcceptInvite sets the user's password and marks the token as used.
 func (s *Service) AcceptInvite(ctx context.Context, token, password string) (int64, error) {
 	if err := passwordutils.ValidateStrength(password); err != nil {
@@ -82,6 +86,11 @@ func (s *Service) AcceptInvite(ctx context.Context, token, password string) (int
 		return 0, err
 	}
 
+	// From here on the accept finishes on its own: a closed page or a dropped
+	// connection must not leave it half done.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), acceptTimeout)
+	defer cancel()
+
 	// Claim the token before writing anything: a concurrent accept loses the
 	// atomic consume and never reaches the password write below.
 	if err := s.repo.MarkInviteTokenUsed(ctx, token); err != nil {
@@ -94,7 +103,10 @@ func (s *Service) AcceptInvite(ctx context.Context, token, password string) (int
 	// re-accepting fails with ErrTokenAlreadyUsed), so the accept has to stay
 	// retryable.
 	failAccept := func(cause error) (int64, error) {
-		if releaseErr := s.repo.ReleaseInviteToken(ctx, token); releaseErr != nil {
+		// The steps may have used up their time, and this one still has to run.
+		releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(ctx), acceptTimeout)
+		defer cancelRelease()
+		if releaseErr := s.repo.ReleaseInviteToken(releaseCtx, token); releaseErr != nil {
 			logger.Ctx(ctx).Error("failed to release invite token after failed accept",
 				logger.Int("user_id", int(userID)), logger.Error(releaseErr))
 		}
