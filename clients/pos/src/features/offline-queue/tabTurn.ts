@@ -14,6 +14,14 @@ const NAME = 'rtylr-pos-sending';
  */
 const SETTLE_MS = 250;
 
+let keepsTurn = (): boolean => true;
+
+/**
+ * False once another tab has taken the turn from this one, which only happens
+ * without the browser's lock. Ask before each send, and then send nothing more.
+ */
+export const hasTurn = (): boolean => keepsTurn();
+
 interface Turn {
   giveUp: () => void;
   ending?: ReturnType<typeof setTimeout>;
@@ -57,8 +65,9 @@ async function browserTurn(): Promise<Turn | null> {
  * Without the browser's lock, a tab writes down that it is sending and until
  * when, and renews that while it sends. The limits: a tab that crashes holds
  * the turn until its time is over, a tab that is suspended for longer than
- * that loses it in the middle of a send, and two tabs that write at the same
- * moment are only told apart if the browser shows both writes within SETTLE_MS.
+ * that loses it and stops after the entry it was sending, two tabs that write
+ * at the same moment are only told apart if the browser shows both writes
+ * within SETTLE_MS, and a storage without room for the turn has none.
  */
 const STORED_AS = 'pos-sending';
 const LEASE_MS = 3 * 60_000;
@@ -89,8 +98,10 @@ function writeLease(): void {
   writeTenantItem(STORED_AS, JSON.stringify({ tab, until: Date.now() + LEASE_MS }));
 }
 
+const holdsLease = (): boolean => readLease()?.tab === tab;
+
 function giveUpLease(): void {
-  if (readLease()?.tab === tab) removeTenantItem(STORED_AS);
+  if (holdsLease()) removeTenantItem(STORED_AS);
 }
 
 async function underLease<T>(send: () => Promise<T>): Promise<T> {
@@ -101,17 +112,22 @@ async function underLease<T>(send: () => Promise<T>): Promise<T> {
   window.addEventListener('pagehide', onLeave);
   let renewing: ReturnType<typeof setInterval> | undefined;
   try {
-    await takeLease();
-    renewing = setInterval(writeLease, RENEW_MS);
+    if (await takeLease()) {
+      keepsTurn = holdsLease;
+      // Never taken back: a tab that slept past its time finds another one sending.
+      renewing = setInterval(() => holdsLease() && writeLease(), RENEW_MS);
+    }
     return await send();
   } finally {
     clearInterval(renewing);
+    keepsTurn = () => true;
     window.removeEventListener('pagehide', onLeave);
     giveUpLease();
   }
 }
 
-async function takeLease(): Promise<void> {
+/** False when this browser does not store it. */
+async function takeLease(): Promise<boolean> {
   for (;;) {
     const holder = readLease();
     if (holder && holder.tab !== tab) {
@@ -119,9 +135,8 @@ async function takeLease(): Promise<void> {
       continue;
     }
     writeLease();
-    // A browser that stores nothing shares no queue between its tabs either.
-    if (!readLease()) return;
+    if (!readLease()) return false;
     await wait(SETTLE_MS);
-    if (readLease()?.tab === tab) return;
+    if (holdsLease()) return true;
   }
 }

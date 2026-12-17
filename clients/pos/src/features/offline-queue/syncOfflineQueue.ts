@@ -3,6 +3,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
 import type { KeepWaiting, ServerGate } from './retryRule';
 import { withinLimit } from './sendLimit';
+import { hasTurn } from './tabTurn';
 
 /** Replays one entry. Rejecting leaves the entry queued, never marks it synced. */
 export type SyncOrder = (entry: OfflineQueuedOrder) => Promise<void>;
@@ -26,7 +27,7 @@ interface SyncQueuedOrdersResult {
   attempted: number;
   synced: number;
   failed: number;
-  /** The server stopped answering before every entry had its turn. */
+  /** The server stopped answering, or another tab took the turn, before every entry was sent. */
   stopped?: boolean;
 }
 
@@ -52,7 +53,7 @@ export async function syncQueuedOrders({
     const current = readEntry ? readEntry(entry.id) : entry;
     if (!current || current.status === 'syncing') continue;
 
-    if (gate && !(await gate.isOpen())) {
+    if ((gate && !(await gate.isOpen())) || !hasTurn()) {
       result.stopped = true;
       break;
     }

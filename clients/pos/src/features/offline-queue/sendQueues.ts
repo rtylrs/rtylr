@@ -8,7 +8,7 @@ import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
-import { inTurn } from './tabTurn';
+import { hasTurn, inTurn } from './tabTurn';
 import { countUnanswered, countWaiting } from './sessionQueue';
 
 /**
@@ -63,7 +63,7 @@ async function sendMoney(sales: WhichSales): Promise<SendResult> {
 async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
   const money = await sendMoney(sales);
-  const photos = await step(() => withinLimit(syncPendingReceiptPhotos()));
+  const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
   const closes = await step(() => syncPendingSessionCloses());
   return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
 }

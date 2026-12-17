@@ -3,6 +3,7 @@ import type { QueuedSessionClose } from '../../shared/stores/sessionCloseQueueSt
 import { getOneKitErrorMessage } from '@voxire/api';
 import type { KeepWaiting } from '../offline-queue/retryRule';
 import { withinLimit } from '../offline-queue/sendLimit';
+import { hasTurn } from '../offline-queue/tabTurn';
 
 interface SyncQueuedSessionClosesParams {
   entries: QueuedSessionClose[];
@@ -37,6 +38,7 @@ export async function syncQueuedSessionCloses({
   for (const entry of entries) {
     const current = readEntry ? readEntry(entry.id) : entry;
     if (!current || current.status === 'syncing') continue;
+    if (!hasTurn()) break;
 
     result.attempted += 1;
     retry(current.id);
