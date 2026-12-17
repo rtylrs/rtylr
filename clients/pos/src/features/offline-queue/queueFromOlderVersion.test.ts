@@ -46,8 +46,6 @@ describe('a queue written by the version before this one', () => {
   });
 
   it('is read, and sent oldest first', async () => {
-    setState({ queue: [] });
-    getState().enqueue({ action: 'drop', payload: { branch_id: 4, session_id: 10, employee_id: 7, amount: 1 } });
     localStorage.setItem(
       'pos-cash-movement-queue:101',
       JSON.stringify({
@@ -103,9 +101,11 @@ describe('a queue written by the version before this one', () => {
   it('sends nothing again after that version ran in between and sent it', async () => {
     const orders = useOfflineQueueStore;
     const stays = orders.getState().enqueue({ sessionId: '10', items: [], notes: 'stays' });
-    orders.getState().enqueue({ sessionId: '10', items: [], notes: 'sent by the older version' });
-    localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue: [stays] }, version: 0 }));
-    await orders.persist.rehydrate();
+    const sent = orders.getState().enqueue({ sessionId: '10', items: [], notes: 'sent by the older version' });
+    for (const queue of [[stays, sent], [stays]]) {
+      localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue }, version: 0 }));
+      await orders.persist.rehydrate();
+    }
 
     await sendWaiting();
 
