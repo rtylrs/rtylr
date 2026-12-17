@@ -12,13 +12,6 @@ import (
 	"github.com/voxire/onion/internal/platform/currency"
 )
 
-// Widths of the finance_expenses columns the till's free text goes into.
-const (
-	maxDescriptionLength = 500
-	maxVendorLength      = 255
-	maxReferenceLength   = 100
-)
-
 // ExpenseCategoryExists reports whether the category is the business's.
 func (s *Service) ExpenseCategoryExists(ctx context.Context, businessID, categoryID int64) (bool, error) {
 	_, err := s.repo.GetCategoryByID(ctx, businessID, categoryID)
@@ -51,7 +44,7 @@ func (s *Service) RecordRegisterExpense(ctx context.Context, businessID, entryID
 		// A category deleted since the till used it leaves the expense with
 		// none: the money left the drawer whatever the category is now.
 	}
-	expense.Description = clip(firstText(entry.Description, categoryName, entry.ReceiptName, entry.LocationName), maxDescriptionLength)
+	expense.Description = clip(firstText(entry.Description, categoryName, entry.ReceiptName, entry.LocationName), domain.MaxDescriptionLength)
 
 	defer invalidateExpensesScope(ctx, businessID)
 	err = s.repo.CreateRegisterExpense(ctx, expense)
@@ -83,8 +76,8 @@ func registerExpense(businessID, entryID int64, entry poscontract.RecordedRegist
 		EntryID:     entryID,
 		Amount:      paid.String(),
 		Currency:    entry.Currency,
-		Vendor:      clip(strings.TrimSpace(entry.ReceiptName), maxVendorLength),
-		Reference:   clip(strings.TrimSpace(entry.ReferenceNumber), maxReferenceLength),
+		Vendor:      clip(strings.TrimSpace(entry.ReceiptName), domain.MaxVendorLength),
+		Reference:   clip(strings.TrimSpace(entry.ReferenceNumber), domain.MaxReferenceLength),
 		ReceiptURL:  entry.ReceiptURL,
 		ExpenseDate: day,
 		Status:      "approved",

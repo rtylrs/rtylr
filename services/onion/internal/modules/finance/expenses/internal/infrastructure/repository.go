@@ -113,6 +113,9 @@ func (r *Repository) Update(ctx context.Context, input domain.ExpenseUpdateInput
 	if err != nil {
 		return err
 	}
+	if current.FromRegister() {
+		return domain.ErrRegisterExpenseNeedsReview
+	}
 	if current.Status == "approved" {
 		return domain.ErrApprovedExpenseImmutable
 	}
@@ -160,11 +163,13 @@ func (r *Repository) Delete(ctx context.Context, businessID, id int64) error {
 	if err != nil {
 		return err
 	}
-	if current.Status == "approved" {
-		return domain.ErrApprovedExpenseImmutable
-	}
+	// Checked before the status: a till expense counts as approved from the
+	// start, and that is not why it stays.
 	if current.SourceType != "" {
 		return domain.ErrRegisterExpenseKept
+	}
+	if current.Status == "approved" {
+		return domain.ErrApprovedExpenseImmutable
 	}
 
 	result, err := r.queries.DeleteExpense(ctx, sqlc.DeleteExpenseParams{
@@ -420,6 +425,11 @@ func expenseFromRow(row sqlc.FinanceExpense) domain.Expense {
 		ReviewStatus:     row.ReviewStatus,
 		OriginalCurrency: nullStr(row.OriginalCurrency),
 		ExchangeRate:     trimRate(nullStr(row.ExchangeRate)),
+
+		ReviewVersion: row.ReviewVersion,
+		ReviewedBy:    row.ReviewedBy.Int64,
+		ReviewedAt:    nullTime(row.ReviewedAt),
+		ReviewReason:  nullStr(row.ReviewReason),
 	}
 	if row.SourceID.Valid {
 		e.SourceID = &row.SourceID.Int64

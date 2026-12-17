@@ -39,6 +39,10 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			response, err := NewExpensesAPI(application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx)))).UpdateExpenseStatus(ctx, &financeexpensesv1.UpdateExpenseStatusRequest{Id: 1, Body: &financeexpensesv1.UpdateExpenseStatusBody{Status: "approved"}})
 			return response, err
 		}},
+		{Name: "finance register expense review", App: authorization.AppFinance, Permission: "finance:expenses:approve", Call: func(ctx context.Context) (any, error) {
+			response, err := NewExpensesAPI(application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx)))).ReviewRegisterExpense(ctx, &financeexpensesv1.ReviewRegisterExpenseRequest{Id: 1, Body: &financeexpensesv1.ReviewRegisterExpenseBody{Action: "confirm"}})
+			return response, err
+		}},
 	}
 	testutil.RunDirectAuthorizationCases(t, cases)
 }

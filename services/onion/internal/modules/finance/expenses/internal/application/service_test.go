@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/domain"
 )
 
@@ -230,6 +231,14 @@ func TestGetByID_ReturnsFirstResult(t *testing.T) {
 func (m *mockRepo) CreateRegisterExpense(_ context.Context, expense domain.RegisterExpense) error {
 	m.registerExpense = expense
 	return m.registerErr
+}
+
+func (m *mockRepo) ReviewRegisterExpense(_ context.Context, _, _ int64, _ string, _ func(domain.ReviewedExpense) (*domain.Review, error)) (domain.Expense, error) {
+	return domain.Expense{}, m.updErr
+}
+
+func (m *mockRepo) RegisterExpenseReview(_ context.Context, _, _ int64, _ int32) (poscontract.RegisterExpenseReview, error) {
+	return poscontract.RegisterExpenseReview{}, m.listErr
 }
 
 func (m *mockRepo) FillRegisterExpenseReceipt(_ context.Context, _, _ int64, receiptURL string) error {
