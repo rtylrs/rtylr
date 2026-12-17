@@ -15,7 +15,7 @@ import { resolveSignInDestination } from '../../shared/lib/signInDestination';
 import { useLogin } from '../../shared/hooks/useAuth';
 import { useHistoryState } from '../../shared/hooks/useHistoryState';
 import { useUserStore } from '../../shared/stores/userStore';
-import { AuthAlert, AuthPasswordField, authLinkClass } from '../../shared/components/AuthField';
+import { AuthAlert, AuthPasswordField } from '../../shared/components/AuthField';
 
 const invitationsClient = createOneKitClient(InvitationsServiceClient, 'auth');
 const authClient = createOneKitClient(AuthServiceClient, 'auth');
@@ -53,6 +53,8 @@ const InviteAccept: React.FC = () => {
   const [email, setEmail] = useState(acceptedEmail);
   const [businessName, setBusinessName] = useState('');
   const [signedInEmail, setSignedInEmail] = useState('');
+  // Someone is signed in here, but the server did not say who.
+  const [unnamedAccount, setUnnamedAccount] = useState(false);
   // Nobody is sent to the sign-in page before we know who is signed in here.
   const [whoIsKnown, setWhoIsKnown] = useState(false);
   const [password, setPassword] = useState('');
@@ -94,7 +96,9 @@ const InviteAccept: React.FC = () => {
     userClient
       .getMe({})
       .then((res) => setSignedInEmail(res.email || ''))
-      .catch(() => undefined)
+      .catch((failure) =>
+        setUnnamedAccount(!(failure instanceof ApiError && failure.statusCode === 401))
+      )
       .finally(() => setWhoIsKnown(true));
   }, [passwordSet]);
 
@@ -154,6 +158,7 @@ const InviteAccept: React.FC = () => {
         previous.revoke();
         signOutHere();
         setSignedInEmail('');
+        setUnnamedAccount(false);
       }
       await explainFailure(err);
       return;
@@ -219,53 +224,41 @@ const InviteAccept: React.FC = () => {
     );
   }
 
-  if (step === 'invalid') {
+  if (step === 'invalid' || step === 'accepted') {
+    const someoneSignedIn = signedInEmail !== '' || unnamedAccount;
+    const signInLabel = step === 'invalid' ? 'auth.common.goToSignIn' : 'auth.common.signIn';
     return (
       <AuthShell
-        title={t('auth.invite.invalidTitle')}
-        subtitle={t('auth.invite.invalidBody')}
-        footer={
-          <button
-            type="button"
-            className={authLinkClass}
-            onClick={() => navigate({ to: '/', state: { invited: true } })}
-          >
-            {t('auth.common.goToSignIn')}
-          </button>
-        }
+        title={t(step === 'invalid' ? 'auth.invite.invalidTitle' : 'auth.invite.acceptedTitle')}
+        subtitle={t(step === 'invalid' ? 'auth.invite.invalidBody' : 'auth.invite.acceptedBody')}
       >
-        <AuthAlert>{t('auth.invite.askAdmin')}</AuthAlert>
-      </AuthShell>
-    );
-  }
-
-  if (step === 'accepted') {
-    return (
-      <AuthShell title={t('auth.invite.acceptedTitle')} subtitle={t('auth.invite.acceptedBody')}>
         <div className="flex flex-col gap-4">
+          {step === 'invalid' && <AuthAlert>{t('auth.invite.askAdmin')}</AuthAlert>}
+          {someoneSignedIn && (
+            <AuthAlert tone="info">
+              <Trans
+                t={t}
+                i18nKey={
+                  signedInEmail ? 'auth.invite.anotherSignsOut' : 'auth.invite.unnamedSignsOut'
+                }
+                values={{ email: signedInEmail }}
+                components={{ account: <bdi className="font-medium text-[#111]" /> }}
+              />
+            </AuthAlert>
+          )}
           {signedInEmail && (
-            <>
-              <AuthAlert tone="info">
-                <Trans
-                  t={t}
-                  i18nKey="auth.invite.anotherSignsOut"
-                  values={{ email: signedInEmail }}
-                  components={{ account: <bdi className="font-medium text-[#111]" /> }}
-                />
-              </AuthAlert>
-              <Button
-                variant="primary"
-                className="auth-submit-button"
-                fullWidth
-                height={40}
-                loading={loading}
-                onClick={() => void openAsSignedIn()}
-              >
-                <span className="truncate">
-                  {t('auth.invite.continueAs', { email: signedInEmail })}
-                </span>
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              className="auth-submit-button"
+              fullWidth
+              height={40}
+              loading={loading}
+              onClick={() => void openAsSignedIn()}
+            >
+              <span className="truncate">
+                {t('auth.invite.continueAs', { email: signedInEmail })}
+              </span>
+            </Button>
           )}
           <Button
             variant={signedInEmail ? 'outline' : 'primary'}
@@ -275,7 +268,7 @@ const InviteAccept: React.FC = () => {
             loading={!whoIsKnown}
             onClick={openSignIn}
           >
-            {t(signedInEmail ? 'auth.invite.anotherAccount' : 'auth.common.signIn')}
+            {t(someoneSignedIn ? 'auth.invite.anotherAccount' : signInLabel)}
           </Button>
         </div>
       </AuthShell>
