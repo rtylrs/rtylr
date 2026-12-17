@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
@@ -77,12 +77,17 @@ interface OfflineQueueActions {
    * reuses it instead of minting a fresh one for the same sale.
    */
   ensureReplayable: (id: string, meta: OfflineQueueEntryMeta) => void;
+  /** The queue as it is stored now, also when another tab has just changed it. */
+  latest: () => OfflineQueuedOrder[];
   clear: () => void;
 }
 
+const STORED_AS = 'pos-offline-queue';
+const tabs: SharedLists = shareAcrossTabs(STORED_AS, ['queue'], () => useOfflineQueueStore);
+
 export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActions>()(
   persist(
-    (set) => ({
+    tabs.onLatest((set, get) => ({
       queue: [],
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       enqueue: (order, meta) => {
@@ -161,11 +166,15 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
             q.id === id ? { ...q, tender: meta.tender, idempotencyKey: meta.idempotencyKey } : q
           ),
         })),
+      latest: () => {
+        tabs.readLatest();
+        return get().queue;
+      },
       clear: () => set({ queue: [] }),
-    }),
+    })),
     {
-      name: 'pos-offline-queue',
-      storage: posBusinessStorage,
+      name: STORED_AS,
+      storage: tabs.storage,
       skipHydration: true,
       partialize: (state) => ({ queue: state.queue }),
     }

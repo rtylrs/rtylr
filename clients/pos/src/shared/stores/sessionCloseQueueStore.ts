@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
@@ -78,14 +78,19 @@ interface SessionCloseQueueActions {
   requeueStalled: () => void;
   addCountNotice: (differences: CountDifference[]) => void;
   dismissCountNotice: (id: string) => void;
+  /** The queue as it is stored now, also when another tab has just changed it. */
+  latest: () => QueuedSessionClose[];
   clear: () => void;
 }
+
+const STORED_AS = 'pos-session-close-queue';
+const tabs: SharedLists = shareAcrossTabs(STORED_AS, ['queue', 'countNotices'], () => useSessionCloseQueueStore);
 
 export const useSessionCloseQueueStore = create<
   SessionCloseQueueState & SessionCloseQueueActions
 >()(
   persist(
-    (set) => ({
+    tabs.onLatest((set, get) => ({
       queue: [],
       countNotices: [],
       enqueue: (payload, businessIdOrMeta) => {
@@ -144,11 +149,15 @@ export const useSessionCloseQueueStore = create<
         set((state) => ({ countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences }] })),
       dismissCountNotice: (id) =>
         set((state) => ({ countNotices: state.countNotices.filter((notice) => notice.id !== id) })),
+      latest: () => {
+        tabs.readLatest();
+        return get().queue;
+      },
       clear: () => set({ queue: [] }),
-    }),
+    })),
     {
-      name: 'pos-session-close-queue',
-      storage: posBusinessStorage,
+      name: STORED_AS,
+      storage: tabs.storage,
       skipHydration: true,
     }
   )
