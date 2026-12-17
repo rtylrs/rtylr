@@ -897,6 +897,8 @@
     "retryFailed": "Retry failed: the entry stays queued",
     "closeWaits_one": "Not closed yet: {{count}} sale or cash entry of this session has to be sent first.",
     "closeWaits_other": "Not closed yet: {{count}} sales or cash entries of this session have to be sent first.",
+    "closeNeedsYou_one": "Not closed by itself: the server did not confirm {{count}} sale of this session. Retry the sale first, or press Retry here to close without it.",
+    "closeNeedsYou_other": "Not closed by itself: the server did not confirm {{count}} sales of this session. Retry them first, or press Retry here to close without them.",
     "send": "Send",
     "failedTitle": "Cash entries that were not sent",
     "failedHint": "Check that an entry was not typed again before you send it. If it was, sending it counts it twice.",
