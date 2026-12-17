@@ -330,7 +330,7 @@ func handleGitHubDeploymentEvent(ctx context.Context, s *Service, p githubWebhoo
 			Source:       domain.ReleaseSourceDeployment,
 			Version:      truncateRunes(domain.ReleaseVersionFromDeployment(d.Ref, d.SHA, effect.ReceivedAt), domain.MaxReleaseVersionLength),
 			Environment:  update.Environment,
-			URL:          update.URL,
+			URL:          domain.ReleaseURL(update.URL),
 			ReleasedAt:   effect.ReceivedAt,
 			PRNumbers:    prs,
 		})
@@ -354,13 +354,12 @@ func handleGitHubReleaseEvent(ctx context.Context, s *Service, p githubWebhookPa
 	if err != nil {
 		return err
 	}
-	link, _ := domain.WebURL(r.HTMLURL)
 	effect.Releases = append(effect.Releases, domain.GitHubReleaseUpdate{
 		RepositoryID: p.Repository.ID,
 		ExternalID:   fmt.Sprintf("release:%d", r.ID),
 		Source:       domain.ReleaseSourceTag,
 		Version:      truncateRunes(r.TagName, domain.MaxReleaseVersionLength),
-		URL:          link,
+		URL:          domain.ReleaseURL(r.HTMLURL),
 		ReleasedAt:   at,
 		PRNumbers:    prs,
 	})

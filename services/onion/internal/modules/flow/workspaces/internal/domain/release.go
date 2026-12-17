@@ -152,6 +152,16 @@ func IsVersionName(name string) bool {
 	return versionLike.MatchString(name) && !dateLike.MatchString(name)
 }
 
+// ReleaseURL is a deploy's or tag's link as a release stores it. One that is
+// not a web URL or is too long is left out, so it never costs the release.
+func ReleaseURL(raw string) string {
+	link, ok := WebURL(raw)
+	if !ok || utf8.RuneCountInString(link) > MaxReleaseURLLength {
+		return ""
+	}
+	return link
+}
+
 // NormalizeReleaseVersion trims a typed version and checks its length. A
 // version is one line: control characters and line breaks are refused.
 func NormalizeReleaseVersion(version string) (string, error) {
