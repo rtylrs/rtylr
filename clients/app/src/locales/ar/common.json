@@ -43,6 +43,13 @@
     "permissionCount_few": "{{count}} صلاحيات",
     "permissionCount_many": "{{count}} صلاحية",
     "permissionCount_other": "{{count}} صلاحية",
+    "archiveTitle": "أرشفة {{name}}؟",
+    "archivePeople_zero": "لا أحد لديه هذا الدور.",
+    "archivePeople_one": "شخص واحد لديه هذا الدور وسيفقده.",
+    "archivePeople_two": "شخصان لديهما هذا الدور وسيفقدانه.",
+    "archivePeople_few": "{{count}} أشخاص لديهم هذا الدور وسيفقدونه.",
+    "archivePeople_many": "{{count}} شخصًا لديهم هذا الدور وسيفقدونه.",
+    "archivePeople_other": "{{count}} شخص لديهم هذا الدور وسيفقدونه.",
     "highImpact": "تأثير مرتفع",
     "sensitive": "حساسة"
   },
