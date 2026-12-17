@@ -21,7 +21,17 @@ vi.mock('motion/react', () => ({
 }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
-  Link: ({ children }: { children?: React.ReactNode }) => <a href="#">{children}</a>,
+  Link: ({
+    children,
+    'aria-label': label,
+  }: {
+    children?: React.ReactNode;
+    'aria-label'?: string;
+  }) => (
+    <a href="#" aria-label={label}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@voxire/ui', () => ({
   EmptyState: ({ title, description }: { title: string; description?: string }) => (
@@ -201,6 +211,71 @@ describe('Expenses', () => {
         amount: 35,
       }),
     ]);
+  });
+
+  const till = (overrides: Record<string, unknown>) =>
+    expense({
+      sourceType: 'pos_register_entry',
+      reviewStatus: 'pending',
+      reviewVersion: 0,
+      status: 'approved',
+      paymentMethod: 'cash',
+      ...overrides,
+    });
+
+  it('lists what is left to review from every month behind one filter', () => {
+    mocks.canApprove = true;
+    withExpenses([
+      till({ id: '1', description: 'Ice' }),
+      till({ id: '2', description: 'Taxi', expenseDate: '2026-08-02' }),
+      till({ id: '3', description: 'Soap', reviewStatus: 'approved' }),
+      expense({ id: '4', description: 'Office rent' }),
+    ]);
+
+    render(<Expenses />);
+    const filter = screen.getByRole('button', { name: 'From the register, to review (2)' });
+    expect(filter).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('Taxi')).not.toBeInTheDocument();
+
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Ice')).toBeInTheDocument();
+    expect(screen.getByText('Taxi')).toBeInTheDocument();
+    expect(screen.queryByText('Soap')).not.toBeInTheDocument();
+    expect(screen.queryByText('Office rent')).not.toBeInTheDocument();
+    // A month and its figures would not describe this list.
+    expect(screen.queryByText('October 2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('Missing receipts')).not.toBeInTheDocument();
+
+    fireEvent.click(filter);
+    expect(screen.getByText('October 2026')).toBeInTheDocument();
+    expect(screen.getByText('Office rent')).toBeInTheDocument();
+  });
+
+  it('offers a review, and neither Approve nor Reject, on an expense from the register', () => {
+    mocks.canApprove = true;
+    withExpenses([till({ id: '7', description: 'Ice', status: 'pending', currency: 'LBP' })]);
+
+    render(<Expenses />);
+    const row = screen.getByText('Ice').closest('tr')!;
+    expect(within(row).getByRole('link', { name: 'Review Ice' })).toBeInTheDocument();
+    expect(within(row).getByText('Register · Cash')).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows a reader without the permission that it is to review, with no link to do it', () => {
+    withExpenses([till({ id: '7', description: 'Ice' })]);
+
+    render(<Expenses />);
+    const row = screen.getByText('Ice').closest('tr')!;
+    expect(within(row).getByText('To review')).toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: 'Review Ice' })).not.toBeInTheDocument();
+  });
+
+  it('has no register filter when nothing is left to review', () => {
+    withExpenses([till({ id: '7', reviewStatus: 'approved' }), expense({ id: '8' })]);
+    render(<Expenses />);
+    expect(screen.queryByRole('button', { name: /From the register/ })).not.toBeInTheDocument();
   });
 
   it('shows a retryable failure instead of a zero total', () => {
