@@ -277,6 +277,7 @@
 }
 .notif-segment {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--dash-border);

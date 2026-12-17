@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/notifications/internal/application"
@@ -33,7 +34,7 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	filter := domain.ListFilter{App: req.GetApp(), Kind: req.GetKind(), Unread: req.GetUnread(), Done: req.GetDone()}
+	filter := domain.ListFilter{App: req.GetApp(), Kind: req.GetKind(), Unread: req.GetUnread(), Done: req.GetDone(), NeedsYou: req.GetNeedsYou()}
 	page, err := a.Service.ListPage(ctx, businessID, device.User.UserID, filter, req.GetLimit(), req.GetCursor())
 	if err != nil {
 		if errors.Is(err, cursor.ErrInvalid) {
@@ -69,7 +70,11 @@ func (a *NotificationAPI) ListNotifications(ctx context.Context, req *hubnotific
 		})
 	}
 
-	return &hubnotificationv1.ListNotificationsResponse{Notifications: payloads, NextCursor: page.NextCursor}, nil
+	return &hubnotificationv1.ListNotificationsResponse{
+		Notifications: payloads,
+		NextCursor:    page.NextCursor,
+		NeedsYouCount: int32(min(page.NeedsYouCount, math.MaxInt32)), // #nosec G115 -- capped to the field's width.
+	}, nil
 }
 
 func (a *NotificationAPI) MarkAllRead(ctx context.Context, _ *hubnotificationv1.MarkAllReadRequest) (*hubnotificationv1.MarkAllReadResponse, error) {

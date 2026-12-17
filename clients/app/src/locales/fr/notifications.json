@@ -295,8 +295,10 @@
   "filters": {
     "label": "Afficher",
     "all": "Tout",
+    "needsYou": "Pour vous",
     "mentioned": "Mentions",
     "assigned": "Assignées",
+    "commented": "Commentaires",
     "done": "Faites",
     "unreadOnly": "Non lues seulement",
     "app": "Application",
@@ -304,10 +306,12 @@
   },
   "empty": {
     "done": "Rien de fait ces 30 derniers jours.",
+    "needsYou": "Rien ne vous attend.",
     "filtered": "Rien ne correspond à ce filtre.",
     "kind": {
       "mentioned": "Aucune mention.",
-      "assigned": "Rien ne vous est assigné."
+      "assigned": "Rien ne vous est assigné.",
+      "commented": "Aucun commentaire sur les tâches que vous suivez. Ceux qui vous mentionnent sont dans « Mentions »."
     }
   },
   "keys": {
