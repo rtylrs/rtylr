@@ -28,7 +28,12 @@ import { formatDate, formatDateShort, monthKey } from '../../shared/lib/date';
 import { useSettings } from '../../shared/lib/settings';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { exportExpensesCsv } from '../../shared/lib/exports';
-import { expenseStatusStyle, isFromRegister, needsRegisterReview } from './expenseDisplay';
+import {
+  expenseStatusStyle,
+  formatExact,
+  isFromRegister,
+  needsRegisterReview,
+} from './expenseDisplay';
 
 const PAGE_SIZE = 25;
 const UNCATEGORIZED_COLOR = 'var(--finance-gray)';
@@ -795,7 +800,7 @@ const Expenses: React.FC = () => {
                                   textDecoration: rejected ? 'line-through' : 'none',
                                 }}
                               >
-                                {formatMoney(
+                                {(isFromRegister(exp) ? formatExact : formatMoney)(
                                   exp.amount,
                                   (exp.currency || homeCurrency) as Currency
                                 )}

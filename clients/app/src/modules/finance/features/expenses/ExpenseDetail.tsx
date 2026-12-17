@@ -158,6 +158,7 @@ const ExpenseDetail: React.FC = () => {
   // The till recorded it, so only a manager's review changes it: the server
   // refuses the general edit, approval, rejection and delete.
   const fromRegister = isFromRegister(expense);
+  const amount = (fromRegister ? formatExact : formatMoney)(expense.amount, currency);
   const toReview = needsRegisterReview(expense);
   const register = expense.register;
   const title = expense.description || t('financeExpenses.detailTitle');
@@ -187,9 +188,7 @@ const ExpenseDetail: React.FC = () => {
                 ? t('financeExpenses.register.toReview')
                 : t(`financeExpenses.status.${expense.status}`, { defaultValue: expense.status })}
             </span>
-            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {formatMoney(expense.amount, currency)}
-            </span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</span>
             <span>{formatDate(expense.expenseDate)}</span>
           </span>
         }
@@ -303,13 +302,7 @@ const ExpenseDetail: React.FC = () => {
             </Field>
             <Field
               label={t('financeCommon.amount')}
-              value={
-                register?.needsRate
-                  ? t('financeExpenses.register.noValue')
-                  : fromRegister
-                    ? formatExact(expense.amount, currency)
-                    : formatMoney(expense.amount, currency)
-              }
+              value={register?.needsRate ? t('financeExpenses.register.noValue') : amount}
             />
             {expense.vendor && <Field label={t('financeCommon.vendor')} value={expense.vendor} />}
             {expense.paymentMethod && (

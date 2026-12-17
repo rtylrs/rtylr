@@ -294,7 +294,9 @@ describe('an expense from the register', () => {
       currency: 'KWD',
       register: { ...register, baseCurrency: 'KWD' },
     });
-    expect(screen.getAllByText(/3\.077/).length).toBeGreaterThan(0);
+    // The header and the card say the same.
+    expect(screen.getAllByText(/3\.077/)).toHaveLength(2);
+    expect(screen.queryByText(/3\.08/)).not.toBeInTheDocument();
   });
 
   it.each([

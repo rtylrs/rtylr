@@ -263,6 +263,14 @@ describe('Expenses', () => {
     expect(within(row).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('shows a dinar expense from the register with all its decimals', () => {
+    withExpenses([till({ id: '7', description: 'Ice', amount: 3.077, currency: 'KWD' })]);
+
+    render(<Expenses />);
+    const row = screen.getByText('Ice').closest('tr')!;
+    expect(within(row).getByText(/3\.077/)).toBeInTheDocument();
+  });
+
   it('shows a reader without the permission that it is to review, with no link to do it', () => {
     withExpenses([till({ id: '7', description: 'Ice' })]);
 
