@@ -1,54 +1,84 @@
-import React, { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
+import React, { useState, useEffect, useRef } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from '@tanstack/react-router';
 import { AlertCircle } from 'lucide-react';
 import { Button, HelmetContainer } from '@voxire/components';
-import { APP_URLS, PORTAL_URL } from '@voxire/config';
 import AuthShell from '../../shared/components/AuthShell';
 import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
+import { getCookie, holdSession } from '@voxire/auth';
 import { InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
-import { AuthServiceClient } from '@voxire/voxie/common/auth/v1/client';
+import { ApiError, AuthServiceClient } from '@voxire/voxie/common/auth/v1/client';
 import type { InviteAcceptRequest } from '@voxire/voxie/common/auth/v1/types';
+import { UserServiceClient } from '@voxire/voxie/hub/user/v1/client';
 import { isStrongPassword } from '../../shared/lib/validation';
-import { authInputClass } from '../../shared/components/AuthField';
+import { resolveSignInDestination } from '../../shared/lib/signInDestination';
+import { useLogin } from '../../shared/hooks/useAuth';
+import { useHistoryState } from '../../shared/hooks/useHistoryState';
+import { useUserStore } from '../../shared/stores/userStore';
+import { AuthAlert, authInputClass } from '../../shared/components/AuthField';
 
 const invitationsClient = createOneKitClient(InvitationsServiceClient, 'auth');
 const authClient = createOneKitClient(AuthServiceClient, 'auth');
+const userClient = createOneKitClient(UserServiceClient, 'auth');
+
+type Step = 'checking' | 'invalid' | 'form' | 'signingIn' | 'passwordSet';
+
+/** The server answered and said no: the invitation is still open. */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof ApiError && error.statusCode >= 400 && error.statusCode < 500;
+
+const sameEmail = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const InviteAccept: React.FC = () => {
   const { t } = useTranslation();
   const { token } = useParams({ strict: false });
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('');
-  const [fullName, setFullName] = useState('');
+  const signIn = useLogin();
+  const signOutHere = useUserStore((s) => s.logout);
+  // Left on this page's history entry once its password is set. The link is
+  // spent from then on, so a refresh or Back must not check it again.
+  const { invitePasswordSet: passwordSet = false, signInEmail: acceptedEmail = '' } =
+    useHistoryState();
+
+  const [step, setStep] = useState<Step>(passwordSet ? 'passwordSet' : 'checking');
+  const [email, setEmail] = useState(acceptedEmail);
+  const [signedInEmail, setSignedInEmail] = useState('');
   const [licensedAppIds, setLicensedAppIds] = useState<string[]>([]);
-  const [valid, setValid] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
 
-  // Verify the token on mount
+  const checkedToken = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!token) return;
+    if (!token || passwordSet || checkedToken.current === token) return;
+    checkedToken.current = token;
+    const answer = (next: Step): void =>
+      setStep((current) => (current === 'checking' ? next : current));
     invitationsClient
       .verifyInvite({ token })
       .then((res) => {
         if (res.valid) {
-          setValid(true);
           setEmail(res.email || '');
-          setFullName(res.fullName || '');
           setLicensedAppIds(res.licensedAppIds ?? []);
-        } else {
-          setValid(false);
         }
+        answer(res.valid ? 'form' : 'invalid');
       })
-      .catch(() => setValid(false));
-  }, [token]);
+      .catch(() => answer('invalid'));
+  }, [token, passwordSet]);
+
+  useEffect(() => {
+    if (passwordSet || !getCookie('token')) return;
+    userClient
+      .getMe({})
+      .then((res) => setSignedInEmail(res.email || ''))
+      .catch(() => undefined);
+  }, [passwordSet]);
 
   const handleSubmit = async () => {
     if (!isStrongPassword(password)) {
@@ -65,21 +95,54 @@ const InviteAccept: React.FC = () => {
     setLoading(true);
     setError(null);
 
+    // Nobody stays signed in here while the password is being set: if the page
+    // closes before the answer, the next visit must not open someone else's account.
+    const previous = holdSession();
     try {
       const request: InviteAcceptRequest = { token: token ?? '', password };
       await authClient.inviteAccept(request);
-      setSuccess(true);
     } catch (err) {
-      setError(getOneKitErrorMessage(err, 'Failed to set password'));
-    } finally {
+      if (isRefusal(err)) {
+        previous.restore();
+      } else {
+        previous.revoke();
+        signOutHere();
+        setSignedInEmail('');
+      }
+      setError(getOneKitErrorMessage(err, t('auth.invite.genericError')));
       setLoading(false);
+      return;
+    }
+
+    previous.revoke();
+    signOutHere();
+    setStep('signingIn');
+    void navigate({
+      to: '/invite/$token',
+      params: { token: token ?? '' },
+      replace: true,
+      state: { invitePasswordSet: true, signInEmail: email },
+    });
+
+    try {
+      await signIn.mutateAsync({ email, password });
+      window.location.replace(await resolveSignInDestination({ redirect: null, returnTo: null }));
+    } catch {
+      setStep('passwordSet');
     }
   };
 
-  // Loading state
-  if (valid === null) {
+  const openSignIn = (): void => {
+    signOutHere();
+    void navigate({ to: '/', replace: true, state: { signInEmail: email } });
+  };
+
+  if (step === 'checking' || step === 'signingIn') {
     return (
-      <AuthShell title={t('auth.invite.verifying')} subtitle={t('auth.invite.pleaseWait')}>
+      <AuthShell
+        title={step === 'checking' ? t('auth.invite.verifying') : t('auth.callback.signingIn')}
+        subtitle={t('auth.invite.pleaseWait')}
+      >
         <div className="flex justify-center py-8">
           <div className="h-6 w-6 border-2 border-[#111] border-t-transparent rounded-full animate-spin" />
         </div>
@@ -88,7 +151,7 @@ const InviteAccept: React.FC = () => {
   }
 
   // Invalid/expired token
-  if (valid === false) {
+  if (step === 'invalid') {
     return (
       <AuthShell
         title={t('auth.invite.invalidTitle')}
@@ -116,30 +179,18 @@ const InviteAccept: React.FC = () => {
     );
   }
 
-  const signInHref = PORTAL_URL;
-
-  if (success) {
+  if (step === 'passwordSet') {
     return (
-      <AuthShell
-        title={t('auth.invite.allSet')}
-        subtitle={t('auth.invite.passwordSet')}
-        footer={
-          <Button
-            variant="primary"
-            className="auth-submit-button"
-            fullWidth
-            height={40}
-            onClick={() => (window.location.href = signInHref)}
-          >
-            {t('auth.common.signIn')}
-          </Button>
-        }
-      >
-        <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5">
-          <p className="text-xs text-green-700 leading-relaxed">
-            Welcome to rtylr, {fullName || email}. Sign in to get started.
-          </p>
-        </div>
+      <AuthShell title={t('auth.invite.allSet')} subtitle={t('auth.invite.passwordSet')}>
+        <Button
+          variant="primary"
+          className="auth-submit-button"
+          fullWidth
+          height={40}
+          onClick={openSignIn}
+        >
+          {t('auth.common.signIn')}
+        </Button>
       </AuthShell>
     );
   }
@@ -159,6 +210,17 @@ const InviteAccept: React.FC = () => {
           }}
           className="flex flex-col gap-4"
         >
+          {signedInEmail && !sameEmail(signedInEmail, email) && (
+            <AuthAlert tone="info">
+              <Trans
+                t={t}
+                i18nKey="auth.invite.signedInAs"
+                values={{ email: signedInEmail }}
+                components={{ account: <bdi className="font-medium text-[#111]" /> }}
+              />
+            </AuthAlert>
+          )}
+
           {/* Password */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="invite-password" className="text-sm font-medium text-[#111]">
