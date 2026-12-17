@@ -16,6 +16,7 @@ export function useRestoreProject() {
       // Both project lists, and the tasks, cycles and milestones that come
       // back with the project.
       invalidateTaskProgress(qc);
+      qc.invalidateQueries({ queryKey: ['project-v2'] });
       toast.success(t('flow.bin.restored'));
     },
     onError: () => toast.error(t('flowToasts.project.restoreFailed')),
