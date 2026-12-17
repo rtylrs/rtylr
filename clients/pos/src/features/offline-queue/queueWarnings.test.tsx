@@ -1,4 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeAllTabs, leaveRoom, shareStorageBetweenTabs } from '../../test/__tests__/browserStorage';
@@ -7,6 +9,9 @@ import { resetServer } from '../../test/fakeTillServer';
 import { switchLanguage } from '../../test/i18n';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
+import OfflineQueueScreen from './index';
+import NotStoredBanner from './NotStoredBanner';
 import { sendWaiting } from './sendQueues';
 import { useQueueWarnings } from './useQueueWarnings';
 
@@ -21,7 +26,12 @@ const OTHER_TAB = 'Another till tab has been sending for a long time';
 
 const Till = (): React.JSX.Element => {
   useQueueWarnings();
-  return <Toaster />;
+  return (
+    <>
+      <NotStoredBanner />
+      <Toaster />
+    </>
+  );
 };
 
 const { enqueue, markSynced } = useOfflineQueueStore.getState();
@@ -55,15 +65,47 @@ describe('a sale the browser did not store', () => {
     await waitFor(() => expect(screen.queryByText(NOT_STORED)).toBeNull());
   });
 
-  it('comes back after OK when one more is not stored', async () => {
+  it('stays on the screen, with what to do', async () => {
     render(<Till />);
     leaveRoom(0);
     act(() => void enqueue({ items: [] }));
-    await screen.findByText(NOT_STORED);
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(screen.queryByText(NOT_STORED)).toBeNull());
-    act(() => void enqueue({ items: [] }));
-    expect(await screen.findByText(NOT_STORED)).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('press Sync All');
+    expect(alert.textContent).toContain('write the sale down first');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('makes the browser ask before a reload, until everything is stored', () => {
+    const leaves = (): boolean => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    render(<Till />);
+    expect(leaves()).toBe(true);
+    leaveRoom(0);
+    let id = '';
+    act(() => {
+      ({ id } = enqueue({ items: [] }));
+    });
+    expect(leaves()).toBe(false);
+    useQueueWarningStore.setState({ mayLose: true });
+    expect(leaves()).toBe(true);
+    useQueueWarningStore.setState({ mayLose: false });
+    act(() => markSynced(id));
+    expect(leaves()).toBe(true);
+  });
+
+  it('is marked in Offline Queue, and the stored ones are not', async () => {
+    enqueue({ items: [], notes: 'stored' });
+    leaveRoom(0);
+    enqueue({ items: [], notes: 'not stored' });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <OfflineQueueScreen />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const rows = screen.getAllByRole('listitem').filter((row) => row.textContent?.includes('Retry'));
+    expect(rows.map((row) => row.textContent?.includes(NOT_STORED))).toEqual([false, true]);
+    expect(within(screen.getByRole('alert')).getByText(NOT_STORED)).toBeTruthy();
   });
 
   it.each([

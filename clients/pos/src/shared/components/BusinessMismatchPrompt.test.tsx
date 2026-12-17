@@ -4,6 +4,7 @@ import { notifyBusinessMismatch, resetBusinessContextForTests } from '@voxire/ap
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { sendAll } from '../../features/offline-queue/sendQueues';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
+import { reportNotStored } from '../stores/queueWarningStore';
 import { BusinessMismatchPrompt } from './BusinessMismatchPrompt';
 
 const createOrder = vi.hoisted(() => vi.fn());
@@ -59,6 +60,7 @@ describe('another person signs in elsewhere in the browser', () => {
     cleanup();
     vi.useRealTimers();
     useOfflineQueueStore.setState({ queue: [] });
+    act(() => reportNotStored('pos-offline-queue', []));
     clearTestBusinessToken();
   });
 
@@ -103,6 +105,24 @@ describe('another person signs in elsewhere in the browser', () => {
     giveBack(null);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     await sending;
+  });
+
+  it('says what a reload loses, and asks a second time', () => {
+    const onReload = vi.fn();
+    render(<BusinessMismatchPrompt onReload={onReload} />);
+    setTestBusinessToken(101, 8);
+    comeBack();
+    expect(screen.getByRole('alertdialog').textContent).toContain('What waits on this till stays saved');
+    act(() => reportNotStored('pos-offline-queue', ['oq_1']));
+    expect(screen.getByRole('alertdialog').textContent).not.toContain('stays saved');
+    expect(screen.getByRole('alertdialog').textContent).toContain('is not saved on this device');
+    fireEvent.click(screen.getByRole('button', { name: /reload pos/i }));
+    expect(onReload).not.toHaveBeenCalled();
+    // The second half of a double tap is no answer.
+    fireEvent.click(screen.getByRole('button', { name: 'Reload and lose it' }), { detail: 2 });
+    expect(onReload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload and lose it' }));
+    expect(onReload).toHaveBeenCalledTimes(1);
   });
 
   it('reloads only after the sale that is being sent has its answer', async () => {

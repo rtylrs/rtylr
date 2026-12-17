@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ listSessions: vi.fn(), openSession: vi.fn() }));
@@ -11,6 +11,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import RegisterSessionGate from './RegisterSessionGate';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useUserStore } from '../../shared/stores/userStore';
@@ -66,6 +67,16 @@ describe('RegisterSessionGate', () => {
       openingFloat: 75,
     });
     expect(useCashDrawerStore.getState().openingFloat).toBe(75);
+  });
+
+  it('warns above the open step about what is not stored', async () => {
+    api.listSessions.mockResolvedValue({ sessions: [] });
+    renderGate();
+    await screen.findByRole('button', { name: 'Open register' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => useQueueWarningStore.setState({ notStored: { orders: ['oq_1'] } }));
+    expect(screen.getByRole('alert').textContent).toContain('Not saved on this device');
+    act(() => useQueueWarningStore.setState({ notStored: {} }));
   });
 
   it('keeps the cashier on the open step with a message when opening fails', async () => {
