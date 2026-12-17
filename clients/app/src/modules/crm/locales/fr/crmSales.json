@@ -304,6 +304,7 @@
     "title": "Convertir le prospect",
     "action": "Convertir",
     "explain": "La personne devient cliente, l'entreprise est retrouvée ou créée, et les tâches en cours du prospect passent sur la nouvelle affaire.",
+    "explainNoContact": "Ce prospect n'a ni e-mail ni téléphone : la personne ne devient donc pas cliente. Ajoutez d'abord l'un des deux si vous voulez créer un client. L'entreprise est tout de même retrouvée ou créée, et les tâches en cours du prospect passent sur la nouvelle affaire.",
     "openDeal": "Ouvrir une affaire dans le pipeline",
     "done": "Prospect converti"
   },
