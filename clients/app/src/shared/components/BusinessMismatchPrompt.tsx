@@ -17,7 +17,10 @@ export function BusinessMismatchPrompt({ onReload = reloadPage }: BusinessMismat
       setVisible(true);
     });
     // Another person's work must not stay on screen until someone presses a button.
-    const stopWatcher = startWorkspaceSessionWatcher({ onPersonChanged: onReload });
+    const stopWatcher = startWorkspaceSessionWatcher({
+      onPersonChanged: onReload,
+      onSessionBack: () => setVisible(false),
+    });
     return () => {
       unsubscribe();
       stopWatcher();
