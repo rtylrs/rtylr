@@ -19,6 +19,7 @@ import {
 } from './historyApi';
 import {
   lineSummary,
+  personName,
   reasonKey,
   recordRows,
   valueKey,
@@ -134,7 +135,7 @@ const LineRow: React.FC<{
   const amount = signedAmount(summary);
   const reason = line.reason ?? summary.reason;
   const details = [
-    line.employeeName ?? t('history.unknownPerson', { id: line.employeeId }),
+    personName(line) ?? t('history.unknownPerson', { id: line.employeeId }),
     registerName(line, registers, t),
     reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
   ].filter((part): part is string => part !== null);
@@ -230,7 +231,7 @@ const LineDetail: React.FC<{
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-pos-muted">{t('history.who')}</dt>
         <dd className="text-pos-text">
-          {line.employeeName ?? t('history.unknownPerson', { id: line.employeeId })}
+          {personName(line) ?? t('history.unknownPerson', { id: line.employeeId })}
         </dd>
         {line.terminalId && (
           <>

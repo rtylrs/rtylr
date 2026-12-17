@@ -21,6 +21,7 @@ export const RECORD_FIELDS = [
   'gap_percent',
   'rate_flag',
   'flag',
+  'category',
   'reference_number',
   'receipt_name',
   'description',
@@ -53,7 +54,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
     'customer_deposit',
   ],
   payment_method: ['cash', 'card', 'online', 'split'],
-  review_status: ['none', 'pending'],
+  review_status: ['none', 'pending', 'approved'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [
@@ -344,6 +345,15 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'order.refunded': 'refund',
   'order.discounted': 'discount',
 };
+
+/**
+ * Who made the change. The server names the location's own people. A manager
+ * who reviewed from Finance may not be one of them, so their line carries the
+ * name. Null when neither knows it.
+ */
+export function personName(line: Pick<HistoryLine, 'employeeName' | 'after'>): string | null {
+  return line.employeeName ?? word(line.after ?? {}, 'reviewed_by');
+}
 
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the

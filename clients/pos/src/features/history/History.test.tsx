@@ -377,6 +377,45 @@ describe('HistoryScreen', () => {
     expect(within(close).getByText(/^\u2212.*5/)).toBeTruthy();
   });
 
+  it.each([
+    ['en', 'Expense reviewed by a manager'],
+    ['fr', 'Dépense vérifiée par un responsable'],
+    ['ar', 'راجع مدير المصروف'],
+  ] as const)('names a manager’s review of an expense in %s', async (language, title) => {
+    await switchLanguage(language);
+    const state = {
+      type: 'expense',
+      amount: '12.00',
+      currency: 'USD',
+      review_status: 'pending',
+    };
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.reviewed',
+          employeeId: '99',
+          employeeName: null,
+          terminalId: null,
+          reason: 'Wrong category',
+          before: { ...state, category: 'Cleaning' },
+          after: {
+            ...state,
+            category: 'Food',
+            review_status: 'approved',
+            reviewed_by: 'Nadia',
+          },
+        }),
+      ])
+    );
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }));
+    const detail = screen.getByRole('region', { name: title });
+    expect(within(detail).getByText('Nadia')).toBeTruthy();
+    expect(within(detail).getByText('Wrong category')).toBeTruthy();
+    expect(within(detail).getByText('Food')).toBeTruthy();
+    expect(within(detail).queryByText('approved')).toBeNull();
+  });
+
   it('keeps the loaded lines when Show more fails, and asks for the same page again', async () => {
     fetchHistoryPage.mockResolvedValueOnce(page([line({})], 'location', 'cursor-2'));
     fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
