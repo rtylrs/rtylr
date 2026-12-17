@@ -54,6 +54,18 @@ func featurePermissionForRequest(method, path string) (authorization.AppID, stri
 	return "", "", false
 }
 
+// alternateFeaturePermissions lists the permissions that open a route as well
+// as the one featurePermissionForRequest names. The handler still decides what
+// each of them may do there.
+func alternateFeaturePermissions(method, path string) []string {
+	path = strings.ToLower(strings.TrimRight(path, "/"))
+	if strings.HasPrefix(path, "/erp/warehouse") && strings.ToUpper(method) == http.MethodGet {
+		// Stock transfers, receiving and stock takes pick from this list.
+		return []string{"erp:inventory:view", "erp:inventory:transfer"}
+	}
+	return nil
+}
+
 // The AI subsystem (the echo module: /caret, /ai, and the hub.caret.v1 and
 // hub.ai.v1 contract routes) is mounted outside every application prefix, so
 // appForPath and the per-app matchers below used to claim none of it and a
