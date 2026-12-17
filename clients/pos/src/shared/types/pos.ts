@@ -206,6 +206,8 @@ export interface OfflineQueuedOrder {
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** Failed sends counted towards giving up; absent on an entry from an older build. */
+  failedAttempts?: number;
   status: 'pending' | 'syncing' | 'failed';
   /**
    * Optional only because an entry persisted by an older build has none: this
