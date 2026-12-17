@@ -12,6 +12,7 @@ import {
 } from '../../test/fakeTillServer';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
+import { useEmployeeSessionStore, type Employee } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useOfflineQueue } from './useOfflineQueue';
@@ -687,6 +688,18 @@ describe('a close whose answer was lost', () => {
     expect(sent('close')).toHaveLength(2);
     expect(server.closes).toHaveLength(1);
     expect(closes.getState().queue).toEqual([]);
+  });
+
+  it('keeps who counted with it, and when', async () => {
+    useEmployeeSessionStore.setState({ employee: { id: '7', name: 'Sara' } as Employee, isActive: true });
+    server.open = false;
+    server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 90 });
+    const close = queueClose();
+    useEmployeeSessionStore.getState().endSession();
+    await startAutoSync();
+    expect(closes.getState().countNotices).toMatchObject([
+      { userId: '7', cashierName: 'Sara', countedAt: close.queuedAt },
+    ]);
   });
 
   it('keeps both counts for the cashier when the session was closed with another count', async () => {
