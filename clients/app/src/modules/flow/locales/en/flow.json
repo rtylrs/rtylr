@@ -1649,6 +1649,7 @@
       "description_one": "{{count}} task is not finished. Choose where it goes.",
       "description_other": "{{count}} tasks are not finished. Choose where each one goes.",
       "allDone": "Every task is finished.",
+      "loading": "Loading the unfinished tasks…",
       "loadFailed": "The unfinished tasks could not be loaded, so the cycle cannot be completed yet.",
       "tasksAdded_one": "{{count}} task was added to this cycle after you opened this window. Check where it goes, then complete the cycle.",
       "tasksAdded_other": "{{count}} tasks were added to this cycle after you opened this window. Check where they go, then complete the cycle.",
