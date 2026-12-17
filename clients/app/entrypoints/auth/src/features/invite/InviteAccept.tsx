@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from '@tanstack/react-router';
-import { AlertCircle } from 'lucide-react';
 import { Button, HelmetContainer } from '@voxire/components';
 import AuthShell from '../../shared/components/AuthShell';
-import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
+import { createOneKitClient } from '@voxire/api';
 import { getCookie, holdSession } from '@voxire/auth';
 import { InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
+import type { VerifyInviteResponse } from '@voxire/voxie/hub/team/invitations/v1/types';
 import { ApiError, AuthServiceClient } from '@voxire/voxie/common/auth/v1/client';
 import type { InviteAcceptRequest } from '@voxire/voxie/common/auth/v1/types';
 import { UserServiceClient } from '@voxire/voxie/hub/user/v1/client';
@@ -15,16 +15,23 @@ import { resolveSignInDestination } from '../../shared/lib/signInDestination';
 import { useLogin } from '../../shared/hooks/useAuth';
 import { useHistoryState } from '../../shared/hooks/useHistoryState';
 import { useUserStore } from '../../shared/stores/userStore';
-import { AuthAlert, authInputClass } from '../../shared/components/AuthField';
+import { AuthAlert, AuthPasswordField, authLinkClass } from '../../shared/components/AuthField';
 
 const invitationsClient = createOneKitClient(InvitationsServiceClient, 'auth');
 const authClient = createOneKitClient(AuthServiceClient, 'auth');
 const userClient = createOneKitClient(UserServiceClient, 'auth');
 
-type Step = 'checking' | 'invalid' | 'form' | 'signingIn' | 'passwordSet';
+type Step =
+  'checking' | 'notChecked' | 'invalid' | 'accepted' | 'form' | 'signingIn' | 'passwordSet';
+
+/** What the server's word on the link means for this page. */
+const stepFor = ({ valid, accepted }: VerifyInviteResponse): Step => {
+  if (valid) return 'form';
+  return accepted ? 'accepted' : 'invalid';
+};
 
 /** The server answered and said no: the invitation is still open. */
-const isRefusal = (error: unknown): boolean =>
+const isRefusal = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.statusCode >= 400 && error.statusCode < 500;
 
 const sameEmail = (a: string, b: string): boolean =>
@@ -44,19 +51,21 @@ const InviteAccept: React.FC = () => {
 
   const [step, setStep] = useState<Step>(passwordSet ? 'passwordSet' : 'checking');
   const [email, setEmail] = useState(acceptedEmail);
+  const [businessName, setBusinessName] = useState('');
   const [signedInEmail, setSignedInEmail] = useState('');
-  const [licensedAppIds, setLicensedAppIds] = useState<string[]>([]);
+  // Nobody is sent to the sign-in page before we know who is signed in here.
+  const [whoIsKnown, setWhoIsKnown] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const checkedToken = useRef<string | null>(null);
+  // The last try got no answer, so the password may be set already.
+  const answerLost = useRef(false);
 
   useEffect(() => {
-    if (!token || passwordSet || checkedToken.current === token) return;
+    if (!token || step !== 'checking' || checkedToken.current === token) return;
     checkedToken.current = token;
     const answer = (next: Step): void =>
       setStep((current) => (current === 'checking' ? next : current));
@@ -65,30 +74,53 @@ const InviteAccept: React.FC = () => {
       .then((res) => {
         if (res.valid) {
           setEmail(res.email || '');
-          setLicensedAppIds(res.licensedAppIds ?? []);
+          setBusinessName(res.businessName || '');
         }
-        answer(res.valid ? 'form' : 'invalid');
+        answer(stepFor(res));
       })
-      .catch(() => answer('invalid'));
-  }, [token, passwordSet]);
+      .catch(() => answer('notChecked'));
+  }, [token, step]);
+
+  const checkAgain = (): void => {
+    checkedToken.current = null;
+    setStep('checking');
+  };
 
   useEffect(() => {
-    if (passwordSet || !getCookie('token')) return;
+    if (passwordSet || !getCookie('token')) {
+      setWhoIsKnown(true);
+      return;
+    }
     userClient
       .getMe({})
       .then((res) => setSignedInEmail(res.email || ''))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setWhoIsKnown(true));
   }, [passwordSet]);
+
+  /** After a failed try: where the invitation stands now. */
+  const explainFailure = async (failure: unknown): Promise<void> => {
+    const tooManyTries = isRefusal(failure) && failure.statusCode === 429;
+    const notSet = t(tooManyTries ? 'auth.invite.tooManyTries' : 'auth.invite.notSet');
+    answerLost.current = !isRefusal(failure);
+    try {
+      const next = stepFor(await invitationsClient.verifyInvite({ token: token ?? '' }));
+      setStep(next);
+      setError(notSet);
+      answerLost.current = false;
+    } catch {
+      setError(answerLost.current ? t('auth.invite.notKnown') : notSet);
+    }
+    setLoading(false);
+  };
 
   const handleSubmit = async () => {
     if (!isStrongPassword(password)) {
-      setError(
-        'Password must be at least 8 characters and include uppercase, lowercase, and numbers'
-      );
+      setError(t('auth.invite.passwordRule'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('auth.invite.passwordsDiffer'));
       return;
     }
 
@@ -97,13 +129,14 @@ const InviteAccept: React.FC = () => {
 
     // With no answer from the server, whoever is signed in here stays signed in.
     try {
-      const { valid } = await invitationsClient.verifyInvite({ token: token ?? '' });
-      if (!valid) {
-        setStep('invalid');
+      const next = stepFor(await invitationsClient.verifyInvite({ token: token ?? '' }));
+      if (next !== 'form') {
+        setStep(next);
+        setLoading(false);
         return;
       }
     } catch {
-      setError(t('auth.invite.notReached'));
+      setError(t(answerLost.current ? 'auth.invite.notKnown' : 'auth.invite.notReached'));
       setLoading(false);
       return;
     }
@@ -122,8 +155,7 @@ const InviteAccept: React.FC = () => {
         signOutHere();
         setSignedInEmail('');
       }
-      setError(getOneKitErrorMessage(err, t('auth.invite.genericError')));
-      setLoading(false);
+      await explainFailure(err);
       return;
     }
 
@@ -147,7 +179,12 @@ const InviteAccept: React.FC = () => {
 
   const openSignIn = (): void => {
     signOutHere();
-    void navigate({ to: '/', replace: true, state: { signInEmail: email } });
+    void navigate({ to: '/', replace: true, state: { signInEmail: email, invited: true } });
+  };
+
+  const openAsSignedIn = async (): Promise<void> => {
+    setLoading(true);
+    window.location.replace(await resolveSignInDestination({ redirect: null, returnTo: null }));
   };
 
   if (step === 'checking' || step === 'signingIn') {
@@ -163,30 +200,83 @@ const InviteAccept: React.FC = () => {
     );
   }
 
-  // Invalid/expired token
+  if (step === 'notChecked') {
+    return (
+      <AuthShell
+        title={t('auth.invite.notCheckedTitle')}
+        subtitle={t('auth.invite.notCheckedBody')}
+      >
+        <Button
+          variant="primary"
+          className="auth-submit-button"
+          fullWidth
+          height={40}
+          onClick={checkAgain}
+        >
+          {t('auth.invite.tryAgain')}
+        </Button>
+      </AuthShell>
+    );
+  }
+
   if (step === 'invalid') {
     return (
       <AuthShell
         title={t('auth.invite.invalidTitle')}
         subtitle={t('auth.invite.invalidBody')}
         footer={
-          <p className="text-sm text-[#666]">
-            <button
-              type="button"
-              className="text-[#111] font-medium underline decoration-black/25 hover:decoration-black/70 underline-offset-2"
-              onClick={() => navigate({ to: '/' })}
-            >
-              {t('auth.common.goToSignIn')}
-            </button>
-          </p>
+          <button
+            type="button"
+            className={authLinkClass}
+            onClick={() => navigate({ to: '/', state: { invited: true } })}
+          >
+            {t('auth.common.goToSignIn')}
+          </button>
         }
       >
-        <div
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5"
-          role="alert"
-        >
-          <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-          <p className="text-xs text-red-600 leading-relaxed">{t('auth.invite.askAdmin')}</p>
+        <AuthAlert>{t('auth.invite.askAdmin')}</AuthAlert>
+      </AuthShell>
+    );
+  }
+
+  if (step === 'accepted') {
+    return (
+      <AuthShell title={t('auth.invite.acceptedTitle')} subtitle={t('auth.invite.acceptedBody')}>
+        <div className="flex flex-col gap-4">
+          {signedInEmail && (
+            <>
+              <AuthAlert tone="info">
+                <Trans
+                  t={t}
+                  i18nKey="auth.invite.anotherSignsOut"
+                  values={{ email: signedInEmail }}
+                  components={{ account: <bdi className="font-medium text-[#111]" /> }}
+                />
+              </AuthAlert>
+              <Button
+                variant="primary"
+                className="auth-submit-button"
+                fullWidth
+                height={40}
+                loading={loading}
+                onClick={() => void openAsSignedIn()}
+              >
+                <span className="truncate">
+                  {t('auth.invite.continueAs', { email: signedInEmail })}
+                </span>
+              </Button>
+            </>
+          )}
+          <Button
+            variant={signedInEmail ? 'outline' : 'primary'}
+            className={signedInEmail ? 'auth-provider-button' : 'auth-submit-button'}
+            fullWidth
+            height={40}
+            loading={!whoIsKnown}
+            onClick={openSignIn}
+          >
+            {t(signedInEmail ? 'auth.invite.anotherAccount' : 'auth.common.signIn')}
+          </Button>
         </div>
       </AuthShell>
     );
@@ -214,7 +304,14 @@ const InviteAccept: React.FC = () => {
       <HelmetContainer title={t('auth.invite.metaTitle')} />
       <AuthShell
         title={t('auth.invite.setPasswordTitle')}
-        subtitle={`You've been invited to join rtylr${licensedAppIds.length > 0 ? ` (${licensedAppIds.join(', ')})` : ''}${email ? ` as ${email}` : ''}.`}
+        subtitle={
+          <Trans
+            t={t}
+            i18nKey={businessName ? 'auth.invite.invitedBy' : 'auth.invite.invitedAs'}
+            values={{ business: businessName, email }}
+            components={{ name: <bdi className="font-medium text-[#111]" /> }}
+          />
+        }
       >
         <form
           onSubmit={(e) => {
@@ -234,73 +331,29 @@ const InviteAccept: React.FC = () => {
             </AuthAlert>
           )}
 
-          {/* Password */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="invite-password" className="text-sm font-medium text-[#111]">
-              {t('auth.common.password')}
-            </label>
-            <div className="relative">
-              <input
-                id="invite-password"
-                type={showPassword ? 'text' : 'password'}
-                placeholder={t('auth.common.atLeastEight')}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoFocus
-                required
-                className={authInputClass}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#999] hover:text-[#666] text-xs font-medium min-h-[36px] px-1 flex items-center"
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-          </div>
+          <AuthPasswordField
+            id="invite-password"
+            label={t('auth.common.password')}
+            placeholder={t('auth.common.atLeastEight')}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoFocus
+            required
+          />
 
-          {/* Confirm password */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="invite-confirm" className="text-sm font-medium text-[#111]">
-              {t('auth.common.confirmPassword')}
-            </label>
-            <div className="relative">
-              <input
-                id="invite-confirm"
-                type={showConfirmPassword ? 'text' : 'password'}
-                placeholder={t('auth.common.repeatPassword')}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                className={authInputClass}
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword((v) => !v)}
-                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#999] hover:text-[#666] text-xs font-medium min-h-[36px] px-1 flex items-center"
-              >
-                {showConfirmPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-          </div>
+          <AuthPasswordField
+            id="invite-confirm"
+            label={t('auth.common.confirmPassword')}
+            placeholder={t('auth.common.repeatPassword')}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+          />
 
-          {/* Error */}
-          {error && (
-            <div
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5"
-              role="alert"
-            >
-              <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-              <p className="text-xs text-red-600 leading-relaxed">{error}</p>
-            </div>
-          )}
+          {error && <AuthAlert>{error}</AuthAlert>}
 
-          {/* Submit */}
           <Button
             type="submit"
             variant="primary"
