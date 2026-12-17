@@ -81,7 +81,8 @@ func (r *Repository) inCycleTx(ctx context.Context, operation string, run func(t
 
 func isCyclePlanningError(err error) bool {
 	var decision *domain.CycleDecisionError
-	if errors.As(err, &decision) {
+	var undecided *domain.CycleUndecidedError
+	if errors.As(err, &decision) || errors.As(err, &undecided) {
 		return true
 	}
 	for _, known := range []error{
