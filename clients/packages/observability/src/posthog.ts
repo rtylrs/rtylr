@@ -48,9 +48,13 @@ export function createPostHogOptions(
     // No address leaves with a key or an email in it: page, referrer, first
     // page of the visit, and whatever else an event carries.
     before_send: (event) => event && cleanReport(event),
-    // The apps have their own feature flags and ask PostHog for none, so every
-    // address it gets comes through `before_send`.
+    // PostHog's feature flags are switched off. The apps use the server's
+    // flags (`appGuards.tsx` in `@voxire/config`).
     advanced_disable_feature_flags: true,
+    // PostHog's website can switch these two on, and neither goes through
+    // `before_send`.
+    disable_conversations: true,
+    logs: { beforeSend: () => null },
   };
 }
 

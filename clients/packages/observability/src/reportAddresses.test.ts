@@ -85,6 +85,53 @@ describe("page views", () => {
   }, 10_000);
 });
 
+describe("what PostHog can switch on from its website", () => {
+  it("neither opens its chat nor sends logs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push({ url: String(input), body: readBody(init?.body) });
+        return Response.json({
+          conversations: { enabled: true, token: "made_up" },
+          logs: { captureConsoleLogs: true },
+        });
+      }),
+    );
+    openPage(`/invite/${KEY}`);
+    const { createPostHogOptions, posthog } = await import("./posthog");
+    const openChat = vi.fn();
+    Object.assign(
+      (window as unknown as { __PosthogExtensions__: object })
+        .__PosthogExtensions__,
+      { initConversations: openChat },
+    );
+    const analytics = posthog.init(
+      "phc_made_up",
+      {
+        ...createPostHogOptions({ app: "auth" }),
+        disable_compression: true,
+        opt_out_useragent_filter: true,
+      },
+      "switched_on",
+    );
+    analytics.opt_in_capturing({ captureEventName: false });
+    await vi.waitFor(() =>
+      expect(sent.some(({ url }) => url.includes("/config"))).toBe(true),
+    );
+    analytics.captureLog({ body: "Opened the page" });
+    analytics.capture("after_the_log", {});
+    await vi.waitFor(
+      () =>
+        expect(sent.map(({ body }) => body).join()).toContain("after_the_log"),
+      { timeout: 8000 },
+    );
+
+    expect(openChat).not.toHaveBeenCalled();
+    expect(sent.filter(({ url }) => url.includes("/logs"))).toEqual([]);
+    expect(sent.map(({ body }) => body).join()).not.toContain(KEY);
+  }, 10_000);
+});
+
 describe("error reports", () => {
   it("leave without keys and emails", async () => {
     openPage(`/invite/${KEY}`, `https://auth.rtylr.com/verify?email=${EMAIL}`);
