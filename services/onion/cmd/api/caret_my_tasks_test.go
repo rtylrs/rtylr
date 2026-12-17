@@ -293,3 +293,45 @@ func TestCaretPromptNamesTheColleague(t *testing.T) {
 		t.Errorf("proposal = %+v, reply %q", proposal, text)
 	}
 }
+
+// Quote marks in a title or a name are shown, and shown as part of it.
+func TestCaretPromptKeepsQuoteMarksInsideTheText(t *testing.T) {
+	c := newCaretRoutes(t)
+	owner := c.userID
+	c.signInAsMember()
+	colleague := c.userID
+	if _, err := c.db.Exec("UPDATE users SET full_name = ? WHERE id = ?", `Rana "Rue" \ K`, colleague); err != nil {
+		t.Fatal(err)
+	}
+	c.signIn(owner, "", caretTaskBusiness)
+
+	id := c.createProject(`The "Corner" \ shop`)
+	for _, tc := range []struct {
+		input map[string]any
+		want  string
+	}{
+		{map[string]any{"title": `Order the 12" pipe`}, `create the task «Order the 12" pipe» in My tasks, assigned to you`},
+		{map[string]any{"title": `Sort C:\plans`}, `create the task "Sort C:\plans" in My tasks, assigned to you`},
+		{
+			map[string]any{"title": `Paint the "Old Town" sign \`, "project_id": id, "assignee_id": colleague, "description": `Two coats of "sand" \ matte`},
+			`create the task «Paint the "Old Town" sign \» in the project «The "Corner" \ shop», assigned to «Rana "Rue" \ K», with the description «Two coats of "sand" \ matte»`,
+		},
+	} {
+		proposal, text := c.propose(tc.input)
+		if proposal == nil {
+			t.Fatalf("%v: not offered: %s", tc.input, text)
+		}
+		if want := "I am about to " + tc.want + ". Confirm before I make any changes."; proposal.Preview != want {
+			t.Errorf("prompt:\n got %s\nwant %s", proposal.Preview, want)
+		}
+	}
+
+	// Every other write is worded from its fields.
+	proposal, text := c.proposeTool("crm.create_customer", map[string]any{"name": `Ann "Nan" \ Lee`, "notes": `Wants a 12" cake`})
+	if proposal == nil {
+		t.Fatalf("not offered: %s", text)
+	}
+	if want := `I am about to create a customer: name «Ann "Nan" \ Lee», notes «Wants a 12" cake». Confirm before I make any changes.`; proposal.Preview != want {
+		t.Errorf("prompt:\n got %s\nwant %s", proposal.Preview, want)
+	}
+}
