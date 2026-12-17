@@ -137,6 +137,15 @@ describe('Rennili at checkout', () => {
     });
   });
 
+  it('prints the order note and keeps it on the receipt', async () => {
+    cart.notes = 'Ring twice [Held: table 4]';
+    await payByCard();
+    cart.notes = '';
+
+    expect(addReceipt.mock.calls[0][0]).toMatchObject({ note: 'Ring twice' });
+    expect(printReceipt.mock.calls[0][0]).toMatchObject({ orderNote: 'Ring twice' });
+  });
+
   it('treats a dine-in order without a table as self-service', async () => {
     cart.orderType = 'dine_in';
     await payByCard();
