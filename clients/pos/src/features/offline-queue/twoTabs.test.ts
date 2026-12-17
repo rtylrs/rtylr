@@ -24,7 +24,7 @@ vi.mock('../register/receipt/receiptPhotoQueue', () => ({
 }));
 
 const MINUTE = 60_000;
-const LEASE = 'rtylr-pos-sending';
+const LEASE = 'pos-sending:101';
 const STORED = 'pos-offline-queue:101';
 
 /** The till as one tab loads it, with its own copy of every queue. */

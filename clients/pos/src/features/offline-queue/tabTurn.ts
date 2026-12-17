@@ -1,3 +1,5 @@
+import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
+
 /**
  * Two open tabs of one till share its queues, and both would create the same
  * order. Only one tab at a time may therefore send.
@@ -58,6 +60,7 @@ async function browserTurn(): Promise<Turn | null> {
  * that loses it in the middle of a send, and two tabs that write at the same
  * moment are only told apart if the browser shows both writes within SETTLE_MS.
  */
+const STORED_AS = 'pos-sending';
 const LEASE_MS = 3 * 60_000;
 const RENEW_MS = 15_000;
 const ASK_AGAIN_MS = 1000;
@@ -73,7 +76,7 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 function readLease(): Lease | null {
   try {
-    const lease = JSON.parse(window.localStorage.getItem(NAME) ?? 'null') as Lease | null;
+    const lease = JSON.parse(readTenantItem(STORED_AS) ?? 'null') as Lease | null;
     const left = (lease?.until ?? 0) - Date.now();
     // A time further away than a lease lasts is from before the clock was changed.
     return left > 0 && left <= LEASE_MS ? lease : null;
@@ -82,18 +85,12 @@ function readLease(): Lease | null {
   }
 }
 
-/** False when this browser stores nothing, and then the tabs share no queue either. */
-function writeLease(): boolean {
-  try {
-    window.localStorage.setItem(NAME, JSON.stringify({ tab, until: Date.now() + LEASE_MS }));
-    return true;
-  } catch {
-    return false;
-  }
+function writeLease(): void {
+  writeTenantItem(STORED_AS, JSON.stringify({ tab, until: Date.now() + LEASE_MS }));
 }
 
 function giveUpLease(): void {
-  if (readLease()?.tab === tab) window.localStorage.removeItem(NAME);
+  if (readLease()?.tab === tab) removeTenantItem(STORED_AS);
 }
 
 async function underLease<T>(send: () => Promise<T>): Promise<T> {
@@ -103,7 +100,9 @@ async function underLease<T>(send: () => Promise<T>): Promise<T> {
       await wait(ASK_AGAIN_MS);
       continue;
     }
-    if (!writeLease()) return send();
+    writeLease();
+    // A browser that stores nothing shares no queue between its tabs either.
+    if (!readLease()) return send();
     await wait(SETTLE_MS);
     if (readLease()?.tab === tab) break;
   }
