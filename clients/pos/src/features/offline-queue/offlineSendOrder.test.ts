@@ -864,3 +864,56 @@ describe('how long an entry is tried', () => {
     expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
   });
 });
+
+describe('creating orders fails while everything else works', () => {
+  beforeEach(() => {
+    server.before = (call) => {
+      if (call === 'order') throw apiError(500, 'Failed to create order');
+    };
+  });
+
+  const waiting = (): number => orders.getState().queue.filter((sale) => sale.status === 'pending').length;
+
+  it.each([
+    ['automatic sync', startAutoSync],
+    ['Sync all', syncAll],
+  ])('stops at the first sale and leaves the rest waiting: %s', async (_name, send) => {
+    for (const notes of ['1', '2', '3', '4']) queueOrder(notes);
+    queueEntry('entry-1');
+    await send();
+    expect(sent('order')).toHaveLength(1);
+    expect(orders.getState().queue).toMatchObject([
+      { status: 'failed', unanswered: true },
+      { status: 'pending' },
+      { status: 'pending' },
+      { status: 'pending' },
+    ]);
+    expect(server.entries).toHaveLength(1);
+  });
+
+  it('gives up few sales in an hour, and sends the rest by itself afterwards', async () => {
+    for (let i = 0; i < 20; i += 1) queueOrder(String(i));
+    await startAutoSync();
+    await pass(60 * MINUTE);
+    expect(waiting()).toBeGreaterThanOrEqual(14);
+
+    const left = waiting();
+    server.before = () => undefined;
+    await pass(16 * MINUTE);
+    expect(waiting()).toBe(0);
+    expect(server.paid).toHaveLength(left);
+  });
+
+  it('goes on past one sale that alone gets a 500', async () => {
+    server.before = (call, name) => {
+      if (call === 'order' && name === 'bad') throw apiError(500, 'Failed to create order');
+    };
+    queueOrder('bad');
+    queueOrder('good 1');
+    queueOrder('good 2');
+    await startAutoSync();
+    await pass(MINUTE);
+    expect(server.orders).toEqual(['good 1', 'good 2']);
+    expect(orders.getState().queue).toMatchObject([{ status: 'failed' }]);
+  });
+});

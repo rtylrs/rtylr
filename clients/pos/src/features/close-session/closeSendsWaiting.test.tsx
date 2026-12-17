@@ -157,7 +157,7 @@ describe('closing with entries that were not sent', () => {
       useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [], notes });
     }
     render(<CloseSessionScreen />);
-    expect(await screen.findByText(/1 sale or cash entry of this session is not sent yet/)).toBeTruthy();
+    expect(await screen.findByText(/2 sales or cash entries of this session are not sent yet/)).toBeTruthy();
     count('200');
     pressClose();
     expect(within(await screen.findByRole('dialog')).getByText('Close with 1 unsent entry?')).toBeTruthy();
