@@ -499,7 +499,7 @@ describe('offline queue sync under network failures', () => {
           order: payload,
           queuedAt: '2026-05-13T10:00:00.000Z',
           retries: 0,
-          status: 'syncing',
+          status: 'pending',
         } as unknown as (typeof s.queue)[number],
       ],
     }));

@@ -660,3 +660,60 @@ describe('a till whose sign-in has expired', () => {
     expect(server.closes).toHaveLength(1);
   });
 });
+
+describe('a close whose answer was lost', () => {
+  /** The server closes the session, and the answer never arrives. */
+  const loseTheAnswer = () => {
+    const { closeSession } = fakeTillClient();
+    vi.spyOn(fakeTillClient(), 'closeSession').mockImplementationOnce(async (request) => {
+      await closeSession(request);
+      throw droppedConnection();
+    });
+  };
+
+  it('is done once the server shows the session closed with the same count', async () => {
+    loseTheAnswer();
+    queueClose();
+    await startAutoSync();
+    await pass(5 * MINUTE);
+    expect(sent('close')).toHaveLength(2);
+    expect(server.closes).toHaveLength(1);
+    expect(closes.getState().queue).toEqual([]);
+  });
+
+  it('fails when the session was closed with another count', async () => {
+    server.open = false;
+    server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 90 });
+    queueClose();
+    await startAutoSync();
+    expect(closes.getState().queue).toMatchObject([
+      { status: 'failed', lastError: 'Session not found or already closed' },
+    ]);
+  });
+});
+
+describe('a till that stopped while it was sending a sale', () => {
+  const stopWhileSending = (serverOrderId?: string) => {
+    const sale = queueOrder('cut off');
+    orders.getState().retry(sale.id);
+    if (serverOrderId) orders.getState().recordServerOrderId(sale.id, serverOrderId);
+  };
+
+  it('leaves the sale to the cashier, and holds the close, when the server may have it', async () => {
+    stopWhileSending();
+    queueClose();
+    await startAutoSync();
+    await pass(10 * MINUTE);
+    expect(sent('order')).toEqual([]);
+    expect(orders.getState().queue).toMatchObject([{ status: 'failed', unanswered: true }]);
+    expect(server.closes).toHaveLength(0);
+  });
+
+  it('charges the order the server already gave an id', async () => {
+    stopWhileSending('501');
+    await startAutoSync();
+    expect(sent('order')).toEqual([]);
+    expect(server.paid).toEqual(['501']);
+    expect(orders.getState().queue).toEqual([]);
+  });
+});
