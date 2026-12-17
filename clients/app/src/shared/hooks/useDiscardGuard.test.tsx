@@ -59,6 +59,15 @@ describe('useDiscardGuard', () => {
     await waitFor(() => expect(input).toHaveFocus());
   });
 
+  it('goes back to the field, not to the button that was pressed', async () => {
+    render(<Form onDiscard={vi.fn()} />);
+    const input = screen.getByLabelText('Name');
+    await userEvent.type(input, 'Oat milk');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
   it('throws the text away only after Discard', async () => {
     const onDiscard = vi.fn();
     render(<Form onDiscard={onDiscard} />);
