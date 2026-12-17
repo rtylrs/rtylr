@@ -6,7 +6,7 @@ import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
-import type { OfflineQueuedOrder, OfflineTender } from '../types/pos';
+import type { FailedTries, OfflineQueuedOrder, OfflineTender } from '../types/pos';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 
 function resolveCurrentBusinessId(): string | null {
@@ -60,8 +60,14 @@ interface OfflineQueueActions {
   setOnline: (online: boolean) => void;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
-  markFailed: (id: string, err: string) => void;
-  /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
+  /** `unanswered` when the server may have the sale all the same. */
+  markFailed: (id: string, err: string, unanswered?: boolean) => void;
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
+  /**
+   * Recover entries stranded in 'syncing' by a crash. One without an order id
+   * may exist on the server, so it fails as unanswered instead of going again.
+   */
   requeueStalled: () => void;
   /** Persist the order id from createOrder before the charge is attempted. */
   recordServerOrderId: (id: string, serverOrderId: string) => void;
@@ -111,7 +117,7 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           },
           idempotencyKey: meta?.idempotencyKey ?? crypto.randomUUID(),
         };
-        set((s) => ({ queue: [queued, ...s.queue] }));
+        set((s) => ({ queue: [...s.queue, queued] }));
         return queued;
       },
       setOnline: (online) => set({ online }),
@@ -122,15 +128,28 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           ),
         })),
       markSynced: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
-      markFailed: (id, err) =>
+      markFailed: (id, err, unanswered = false) =>
         set((s) => ({
           queue: s.queue.map((q) =>
-            q.id === id ? { ...q, status: 'failed' as const, lastError: err } : q
+            q.id === id ? { ...q, status: 'failed' as const, lastError: err, unanswered } : q
+          ),
+        })),
+      markWaiting: (id, error, tries) =>
+        set((s) => ({
+          queue: s.queue.map((q) =>
+            q.id === id
+              ? { ...q, status: 'pending' as const, lastError: error, ...tries }
+              : q
           ),
         })),
       requeueStalled: () =>
         set((s) => ({
-          queue: s.queue.map((q) => (q.status === 'syncing' ? { ...q, status: 'pending' as const } : q)),
+          queue: s.queue.map((q) => {
+            if (q.status !== 'syncing') return q;
+            return q.serverOrderId
+              ? { ...q, status: 'pending' as const }
+              : { ...q, status: 'failed' as const, unanswered: true };
+          }),
         })),
       recordServerOrderId: (id, serverOrderId) =>
         set((s) => ({

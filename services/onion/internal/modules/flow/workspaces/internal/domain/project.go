@@ -14,6 +14,10 @@ func ValidVisibility(v string) bool {
 	return v == VisibilityPrivate || v == VisibilityPublic
 }
 
+// RecycledProjectTakesNoTasks is what a person reads when they add a task to a
+// project in the recycle bin.
+const RecycledProjectTakesNoTasks = "This project is in the recycle bin. Restore it to add tasks."
+
 type Project struct {
 	ID          int64
 	WorkspaceID int64

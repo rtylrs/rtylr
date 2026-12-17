@@ -55,7 +55,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     useTerminalContextStore.setState({ businessId: null, locationId: null, terminalId: null });
     useOfflineQueueStore.setState({ queue: [], online: true });
     useCashMovementQueueStore.setState({ queue: [] });
-    useSessionCloseQueueStore.setState({ queue: [] });
+    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
     useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
     useEmployeeSessionStore.setState({ employee: null, isActive: false, loading: false, error: null });
     vi.restoreAllMocks();
@@ -156,6 +156,31 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
+  });
+
+  it('keeps the notice of another count to the business that closed', async () => {
+    const notices = () => useSessionCloseQueueStore.getState().countNotices;
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useSessionCloseQueueStore.getState().addCountNotice([{ currency: 'USD', sent: 150, recorded: 90 }]);
+
+    setTestBusinessToken(102);
+    await hydratePosBusinessStores('102');
+    expect(notices()).toEqual([]);
+
+    // The answer to a close of the first business comes after the switch.
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ counts: [{ currency: 'USD', expected: 150, counted: 90 }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    await syncCloseWithApi({ sessionId: 77, closingFloat: 150, expected: 150, variance: 0 }, '101');
+    expect(notices()).toEqual([]);
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(notices()).toHaveLength(1);
   });
 
   it('keeps the reason lists of each business to itself and reads them back offline', async () => {

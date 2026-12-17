@@ -31,6 +31,8 @@ export function useLayoutRealtime(
       if (e.type.startsWith('project.')) {
         if (PROJECT_TAKES_ITS_WORK.has(e.type)) {
           invalidateTaskProgress(qc);
+          // An open page of it says whether it is in the recycle bin.
+          qc.invalidateQueries({ queryKey: ['project-v2'] });
         } else {
           qc.invalidateQueries({ queryKey: ['projects'] });
           qc.invalidateQueries({ queryKey: ['projects-v2'] });

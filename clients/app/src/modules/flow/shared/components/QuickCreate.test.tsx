@@ -1,8 +1,10 @@
+import path from 'node:path';
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
+import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
 import { initTestI18n } from '../testing/i18n';
 import { useUserStore } from '../stores/userStore';
 import { useFlowStore } from '../stores/flowStore';
@@ -15,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(),
   currentProjectId: undefined as string | undefined,
+  recycled: false,
   labels: [] as Array<{ id: number; name: string; color?: string }>,
   statuses: [] as ApiStatus[],
   milestones: [] as Array<{ id: string; name: string }>,
@@ -35,6 +38,9 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../../features/projects/useProjects', () => ({
   useProjects: () => ({ data: undefined }),
+}));
+vi.mock('../../features/projects-v2/useAllProjects', () => ({
+  useProject: () => ({ data: mocks.recycled ? { archivedAt: '2026-12-17T09:00:00Z' } : undefined }),
 }));
 vi.mock('../../features/tasks/useTasks', () => ({
   useCreateTask: () => ({ mutateAsync: mocks.create, isPending: false }),
@@ -82,6 +88,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18n();
   mocks.currentProjectId = undefined;
+  mocks.recycled = false;
   mocks.labels = [];
   mocks.milestones = [];
   mocks.cycles = [];
@@ -125,6 +132,34 @@ function create() {
 }
 
 describe('Quick task creation in Portal', () => {
+  it('keeps what was typed when the open project turns out to be in the recycle bin', async () => {
+    mocks.currentProjectId = '12';
+    const { rerender } = render(<QuickCreate />);
+    fillTitle();
+    mocks.recycled = true;
+    rerender(<QuickCreate />);
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0].projectId).toBeUndefined();
+  });
+
+  it.each([
+    [false, '12'],
+    [true, undefined],
+  ])(
+    'opened from a project page (in the recycle bin: %s) it starts in %s',
+    async (recycled, id) => {
+      mocks.currentProjectId = '12';
+      mocks.recycled = recycled;
+      render(<QuickCreate />);
+      fillTitle();
+      create();
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+      expect(mocks.create.mock.calls[0][0].projectId).toBe(id);
+    }
+  );
+
   it('restores focus to the command button when the originating action disappears', async () => {
     useFlowStore.setState({ quickCreateOpen: false });
     const user = userEvent.setup();
@@ -535,3 +570,96 @@ function field(overrides: Partial<ApiField>): ApiField {
     ...overrides,
   };
 }
+
+describe('leaving the New task dialog', () => {
+  const stillOpen = () => useFlowStore.getState().quickCreateOpen;
+  const question = () => screen.queryByRole('dialog', { name: 'Discard what you typed?' });
+  const clickOutside = async () => {
+    const overlay = document.querySelector('.fixed.inset-0');
+    if (!overlay) throw new Error('no overlay behind the dialog');
+    await userEvent.click(overlay);
+  };
+
+  beforeEach(async () => {
+    await initTestI18nFrom(path.resolve(__dirname, '../../locales'), 'en', [
+      path.resolve(__dirname, '../../../../locales'),
+    ]);
+    useFlowStore.setState({
+      projects: [{ id: '12', name: 'Menu refresh', color: '#8b5cf6' }] as ReturnType<
+        typeof useFlowStore.getState
+      >['projects'],
+    });
+  });
+
+  it('closes at once on Escape while nothing was typed', async () => {
+    render(<QuickCreate />);
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(stillOpen()).toBe(false);
+  });
+
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['the X', () => userEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['a click outside', clickOutside],
+  ])('%s asks before it throws away a title', async (_name, leave) => {
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByPlaceholderText('Task name'), 'Ship the thing');
+    await leave();
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    expect(stillOpen()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(question()).toBeNull());
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+
+    await leave();
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(stillOpen()).toBe(false));
+  });
+
+  it('asks for a typed description, not for a template', async () => {
+    mocks.currentProjectId = '12';
+    mocks.templates = [{ id: '2', projectId: '12', taskType: 'task', body: '## Task notes' }];
+    render(<QuickCreate />);
+    expect(description()).toHaveValue('## Task notes');
+    await userEvent.type(description(), ' and mine');
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeInTheDocument();
+  });
+
+  it('asks while a custom field is still being typed in', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [field({ id: '7', name: 'Supplier', type: 'text' })];
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByLabelText('Supplier'), 'Cedar Bakery');
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(screen.getByLabelText('Supplier')).toHaveValue('Cedar Bakery');
+  });
+
+  it('closes at once over an untouched template', async () => {
+    mocks.currentProjectId = '12';
+    mocks.templates = [{ id: '2', projectId: '12', taskType: 'task', body: '## Task notes' }];
+    render(<QuickCreate />);
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(stillOpen()).toBe(false);
+  });
+
+  it.each([
+    ['project list', /personal/i, () => screen.queryByText('Menu refresh')],
+    ['date picker', /^due date$/i, () => screen.queryAllByRole('gridcell')[0] ?? null],
+  ])('Escape with the %s open closes only that', async (_name, control, popup) => {
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByPlaceholderText('Task name'), 'Ship the thing');
+    await userEvent.click(screen.getByRole('button', { name: control }));
+    expect(popup()).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(popup()).toBeNull();
+    expect(question()).toBeNull();
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+  });
+});

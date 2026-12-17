@@ -311,6 +311,12 @@
     "delete": "Delete webhook",
     "rotate": "Rotate signing secret"
   },
+  "discardInput": {
+    "title": "Discard what you typed?",
+    "description": "It is not saved yet. If you leave now, it is lost.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing"
+  },
   "closeDialog": "Close dialog",
   "closePanel": "Close panel",
   "userMenu": "User menu",

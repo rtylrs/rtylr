@@ -131,7 +131,7 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
       {preview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          style={{ background: 'var(--hub-overlay-heavy)' }}
+          style={{ background: 'var(--hub-overlay)' }}
         >
           <div
             className="w-full max-w-3xl rounded-xl p-5"

@@ -11,6 +11,7 @@ import {
   currentPushState,
   disablePush,
   disablePushBeforeSignOut,
+  dropPreviousPersonPush,
   enablePush,
   iosTabWithoutPush,
   keyBytes,
@@ -207,6 +208,34 @@ describe('turning push on and off', () => {
       expect(done).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends another person's pushes in the browser, without asking the server as someone else", async () => {
+    install();
+    const sub = fakeSubscription();
+    subscription = sub;
+
+    await dropPreviousPersonPush();
+
+    expect(sub.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(client.removePushSubscription).not.toHaveBeenCalled();
+  });
+
+  it('lets the new person in when the browser cannot end them', async () => {
+    install();
+    serviceWorker.getRegistration.mockRejectedValue(new Error('blocked'));
+    await expect(dropPreviousPersonPush()).resolves.toBeUndefined();
+
+    vi.useFakeTimers();
+    try {
+      serviceWorker.getRegistration.mockReturnValue(new Promise(() => undefined));
+      const done = vi.fn();
+      void dropPreviousPersonPush(1500).then(done);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(done).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

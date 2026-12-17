@@ -13,6 +13,8 @@ import {
   type Product,
 } from '../../features/products/useProducts';
 import UnitSelector from './UnitSelector';
+import { useBackdropPress } from '../../../../shared/hooks/useBackdropPress';
+import { useDiscardGuard } from '../../../../shared/hooks/useDiscardGuard';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useCategories } from '../../features/categories/useCategories';
 import { useSuppliers } from '../../features/suppliers/useSuppliers';
@@ -92,6 +94,11 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   // user has already typed, so payloads are applied only while untouched.
   const editedProductIdRef = useRef<string | undefined>(undefined);
   const formTouchedRef = useRef(false);
+  // Changes whenever the form closes, so that an upload or save that finishes
+  // later leaves the next form alone.
+  const formRoundRef = useRef(0);
+  // Counts discarded edits: each one puts the saved product back in the form.
+  const [discardedEdits, setDiscardedEdits] = useState(0);
   const markFormTouched = (): void => {
     formTouchedRef.current = true;
   };
@@ -107,7 +114,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
         }))
       );
     }
-  }, [attributesData]);
+  }, [attributesData, discardedEdits]);
 
   // Authoritative full-product fetch on edit: the list payload lacks the PIM
   // fields, so without this an edit-save would zero compare-at/tax/weight/etc.
@@ -149,7 +156,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     setLeadTimeDays(p.leadTimeDays ? String(p.leadTimeDays) : '');
     setAllowBackorder(p.allowBackorder ?? false);
     setIsSupply(p.isSupply ?? false);
-  }, [fullProduct, editingImageUrl]);
+  }, [fullProduct, editingImageUrl, discardedEdits]);
 
   const { data: categories = [] } = useCategories();
   const { data: supplierData } = useSuppliers();
@@ -168,7 +175,6 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const [chosenWarehouseId, setChosenWarehouseId] = useState<string | null>(null);
   const titleId = useId();
   const supplyHintId = useId();
-  const dialogRef = useDialogFocus<HTMLDivElement>({ open, onClose });
 
   // Re-seed local state when a different product is loaded for editing.
   useEffect(() => {
@@ -178,6 +184,8 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
         formTouchedRef.current = false;
       }
       if (formTouchedRef.current) return;
+      // The full product, seeded above, knows more than the list row.
+      if (fullProduct?.id === editing.id) return;
       setName(editing.name ?? '');
       setSku(editing.sku ?? '');
       setCategoryId(
@@ -197,9 +205,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       setReorderPoint(editing.reorderQuantity != null ? String(editing.reorderQuantity) : '');
       setIsSupply(editing.isSupply ?? false);
     }
-  }, [editing]);
-
-  if (!open) return null;
+  }, [editing, fullProduct?.id, discardedEdits]);
 
   const pending = createProduct.isPending || updateProduct.isPending || uploadingImage;
   // Opening stock is only booked on create; edits adjust stock elsewhere.
@@ -224,6 +230,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     !isNaN(cost) && !isNaN(sale) && sale > 0 ? Math.round(((sale - cost) / sale) * 100) : null;
 
   const resetAndClose = (): void => {
+    formTouchedRef.current = false;
+    formRoundRef.current += 1;
+    setUploadingImage(false);
     if (!isEdit) {
       setName('');
       setSku('');
@@ -259,22 +268,45 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     onClose();
   };
 
+  const discardAndClose = (): void => {
+    resetAndClose();
+    if (isEdit) setDiscardedEdits((count) => count + 1);
+  };
+  const { requestClose, discardPrompt } = useDiscardGuard({
+    hasInput: () => formTouchedRef.current,
+    onDiscard: discardAndClose,
+  });
+  const backdropPress = useBackdropPress(requestClose);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>({
+    open,
+    onClose: requestClose,
+    initialFocusRef: nameInputRef,
+  });
+
+  if (!open) return null;
+
   const addAttribute = (): void => setAttributes((a) => [...a, { name: '', value: '' }]);
   const updateAttribute = (i: number, key: 'name' | 'value', val: string): void =>
     setAttributes((a) => a.map((x, idx) => (idx === i ? { ...x, [key]: val } : x)));
-  const removeAttribute = (i: number): void =>
+  const removeAttribute = (i: number): void => {
+    markFormTouched();
     setAttributes((a) => a.filter((_, idx) => idx !== i));
+  };
 
   const handleImageUpload = async (file?: File | null): Promise<void> => {
     if (!file) return;
+    const round = formRoundRef.current;
     setUploadingImage(true);
     try {
       const uploaded = await uploadAsset(file);
+      if (round !== formRoundRef.current) return;
       setImageUrl(uploaded.url);
     } catch (err) {
+      if (round !== formRoundRef.current) return;
       toast.error(err instanceof Error ? err.message : 'Upload failed');
     } finally {
-      setUploadingImage(false);
+      if (round === formRoundRef.current) setUploadingImage(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
     }
   };
@@ -335,9 +367,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       openingWarehouseId: !isEdit && hasOpeningStock && warehouseId ? warehouseId : undefined,
     };
 
+    const round = formRoundRef.current;
     const onSuccess = (): void => {
       toast.success(t('erp.products.toast.created', { name }));
-      resetAndClose();
+      if (round === formRoundRef.current) resetAndClose();
     };
     const onError = (): void => {
       toast.error(t('erp.products.toast.createFailed'));
@@ -351,482 +384,485 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   };
 
   return (
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      data-testid="quick-add-product-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-6"
-      style={{ background: 'var(--hub-overlay-heavy)' }}
-      tabIndex={-1}
-      onClick={onClose}
-      onChange={markFormTouched}
-    >
+    <>
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-xl p-5 max-h-[88vh] overflow-y-auto"
-        style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        data-testid="quick-add-product-modal"
+        className="fixed inset-0 z-50 flex items-center justify-center p-6"
+        style={{ background: 'var(--hub-overlay)' }}
+        tabIndex={-1}
+        {...backdropPress}
+        onChange={markFormTouched}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h3
-            id={titleId}
-            className="text-sm font-semibold flex items-center gap-2"
-            style={{ color: 'var(--hub-text)' }}
-          >
-            <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
-            {t('erp.products.new')}
-          </h3>
-          <button type="button" onClick={onClose} aria-label={t('erpCommon.close')}>
-            <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <SectionLabel>{t('erp.products.sections.basics')}</SectionLabel>
-          <input
-            data-testid="qap-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={`${t('erp.products.fields.name')} *`}
-            className={inputClass}
-            style={inputStyle}
-          />
-          <input
-            data-testid="qap-sku"
-            value={sku}
-            onChange={(e) => setSku(e.target.value)}
-            placeholder={`${t('erp.products.fields.sku')} *`}
-            className={`${inputClass} font-mono`}
-            style={inputStyle}
-          />
-          <select
-            data-testid="qap-category"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className={inputClass}
-            style={inputStyle}
-          >
-            <option value="">{t('erp.products.fields.selectCategory')} *</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t('erp.products.fields.supplier')}
-            value={supplierId}
-            onChange={(e) => setSupplierId(e.target.value)}
-            className={inputClass}
-            style={inputStyle}
-          >
-            <option value="">{t('erp.products.fields.selectSupplier')}</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t('erp.products.fields.brand')}
-            value={brandId}
-            onChange={(e) => setBrandId(e.target.value)}
-            className={inputClass}
-            style={inputStyle}
-          >
-            <option value="">{t('erp.products.fields.selectBrand')}</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={t('erp.products.fields.barcode')}
-            value={barcode}
-            onChange={(e) => setBarcode(e.target.value)}
-            placeholder={t('erp.products.fields.barcode')}
-            className={`${inputClass} font-mono`}
-            style={inputStyle}
-          />
-          <textarea
-            aria-label={t('erp.products.fields.description')}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={t('erp.products.fields.description')}
-            rows={2}
-            className={`${inputClass} resize-none`}
-            style={inputStyle}
-          />
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <input
-              aria-label="Product image URL"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="Product image URL"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <button
-              type="button"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={uploadingImage}
-              className="px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"
-              style={{
-                background: 'var(--hub-hover)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
+        <div
+          className="w-full max-w-lg rounded-xl p-5 max-h-[88vh] overflow-y-auto"
+          style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h3
+              id={titleId}
+              className="text-sm font-semibold flex items-center gap-2"
+              style={{ color: 'var(--hub-text)' }}
             >
-              <Upload size={14} />
-              {uploadingImage ? 'Uploading...' : 'Upload'}
+              <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
+              {t('erp.products.new')}
+            </h3>
+            <button type="button" onClick={requestClose} aria-label={t('erpCommon.close')}>
+              <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
             </button>
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                void handleImageUpload(e.target.files?.[0]);
-              }}
-            />
-          </div>
-          {imageUrl && (
-            <img
-              src={cdnImageUrl(imageUrl)}
-              alt=""
-              className="h-28 w-full rounded-lg object-contain"
-              style={{ background: 'var(--hub-hover)', border: '1px solid var(--hub-border)' }}
-            />
-          )}
-
-          <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              aria-label={t('erp.products.fields.costPrice')}
-              value={costPrice}
-              onChange={(e) => setCostPrice(e.target.value)}
-              placeholder={t('erp.products.fields.costPrice')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.salePrice')}
-              value={salePrice}
-              onChange={(e) => setSalePrice(e.target.value)}
-              placeholder={t('erp.products.fields.salePrice')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </div>
-          {margin !== null && (
-            <div className="text-xs" style={{ color: 'var(--hub-text-muted)' }}>
-              {t('erp.products.fields.margin')}:{' '}
-              <span style={{ color: 'var(--erp-success)' }}>{margin}%</span>
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-3">
-            <input
-              aria-label={t('erp.products.fields.compareAt')}
-              value={compareAtPrice}
-              onChange={(e) => setCompareAtPrice(e.target.value)}
-              placeholder={t('erp.products.fields.compareAt')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.taxRate')}
-              value={taxRate}
-              onChange={(e) => setTaxRate(e.target.value)}
-              placeholder={t('erp.products.fields.taxRate')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.currency')}
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))}
-              placeholder={t('erp.products.fields.currency')}
-              maxLength={3}
-              className={`${inputClass} uppercase`}
-              style={inputStyle}
-            />
           </div>
 
-          <SectionLabel>{t('erp.products.sections.inventory')}</SectionLabel>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
+            <SectionLabel>{t('erp.products.sections.basics')}</SectionLabel>
             <input
-              aria-label={t('erp.products.fields.stock')}
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
-              placeholder={t('erp.products.fields.stock')}
-              type="number"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <UnitSelector value={unit} onChange={setUnit} />
-          </div>
-          {showWarehouse && (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="product-opening-warehouse"
-                className="text-xs font-medium"
-                style={{ color: 'var(--hub-text-muted)' }}
-              >
-                {t('erp.products.openingWarehouse.label')}
-              </label>
-              <select
-                id="product-opening-warehouse"
-                value={warehouseId}
-                onChange={(e) => setChosenWarehouseId(e.target.value)}
-                className="min-h-11 w-full rounded-lg px-3 text-base outline-none"
-                style={inputStyle}
-              >
-                {warehouseId === '' && (
-                  <option value="" disabled>
-                    {t('erp.products.openingWarehouse.placeholder')}
-                  </option>
-                )}
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-              {needsWarehouse && (
-                <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
-                  {t('erp.products.openingWarehouse.required')}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              aria-label={t('erp.products.fields.lowStock')}
-              value={lowStock}
-              onChange={(e) => setLowStock(e.target.value)}
-              placeholder={t('erp.products.fields.lowStock')}
-              type="number"
+              ref={nameInputRef}
+              data-testid="qap-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={`${t('erp.products.fields.name')} *`}
               className={inputClass}
               style={inputStyle}
             />
             <input
-              aria-label={t('erp.products.fields.reorderPoint')}
-              value={reorderPoint}
-              onChange={(e) => setReorderPoint(e.target.value)}
-              placeholder={t('erp.products.fields.reorderPoint')}
-              type="number"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <label
-              className="flex items-center gap-2 text-xs cursor-pointer"
-              style={{ color: 'var(--hub-text)' }}
-            >
-              <input
-                type="checkbox"
-                checked={trackInventory}
-                onChange={(e) => setTrackInventory(e.target.checked)}
-              />
-              {t('erp.products.fields.trackInventory')}
-            </label>
-            <label
-              className="flex items-center gap-2 text-xs cursor-pointer"
-              style={{ color: 'var(--hub-text)' }}
-            >
-              <input
-                type="checkbox"
-                checked={active}
-                onChange={(e) => setActive(e.target.checked)}
-              />
-              {t('erp.products.fields.statusActive')}
-            </label>
-          </div>
-          <label
-            className="flex min-h-11 items-start gap-2 text-xs cursor-pointer py-2"
-            style={{ color: 'var(--hub-text)' }}
-          >
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0"
-              checked={isSupply}
-              aria-describedby={supplyHintId}
-              onChange={(e) => setIsSupply(e.target.checked)}
-            />
-            <span className="flex flex-col gap-0.5">
-              <span>{t('erp.products.fields.isSupply')}</span>
-              <span id={supplyHintId} style={{ color: 'var(--hub-text-dim)' }}>
-                {t('erp.products.fields.isSupplyHint')}
-              </span>
-            </span>
-          </label>
-
-          <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
-          <input
-            aria-label={t('erp.products.fields.weight')}
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            placeholder={t('erp.products.fields.weight')}
-            type="number"
-            step="0.001"
-            className={inputClass}
-            style={inputStyle}
-          />
-          <div className="grid grid-cols-3 gap-3">
-            <input
-              aria-label={t('erp.products.fields.length')}
-              value={length}
-              onChange={(e) => setLength(e.target.value)}
-              placeholder={t('erp.products.fields.length')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.width')}
-              value={width}
-              onChange={(e) => setWidth(e.target.value)}
-              placeholder={t('erp.products.fields.width')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.height')}
-              value={height}
-              onChange={(e) => setHeight(e.target.value)}
-              placeholder={t('erp.products.fields.height')}
-              type="number"
-              step="0.01"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              aria-label={t('erp.products.fields.countryOfOrigin')}
-              value={countryOfOrigin}
-              onChange={(e) => setCountryOfOrigin(e.target.value.toUpperCase().slice(0, 2))}
-              placeholder={t('erp.products.fields.countryOfOrigin')}
-              maxLength={2}
-              className={`${inputClass} uppercase`}
-              style={inputStyle}
-            />
-            <input
-              aria-label={t('erp.products.fields.hsCode')}
-              value={hsCode}
-              onChange={(e) => setHsCode(e.target.value)}
-              placeholder={t('erp.products.fields.hsCode')}
+              data-testid="qap-sku"
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder={`${t('erp.products.fields.sku')} *`}
               className={`${inputClass} font-mono`}
               style={inputStyle}
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <input
-              aria-label={t('erp.products.fields.leadTime')}
-              value={leadTimeDays}
-              onChange={(e) => setLeadTimeDays(e.target.value)}
-              placeholder={t('erp.products.fields.leadTime')}
-              type="number"
+            <select
+              data-testid="qap-category"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
               className={inputClass}
               style={inputStyle}
-            />
-            <label
-              className="flex items-center gap-2 text-xs cursor-pointer"
-              style={{ color: 'var(--hub-text)' }}
             >
+              <option value="">{t('erp.products.fields.selectCategory')} *</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t('erp.products.fields.supplier')}
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+              className={inputClass}
+              style={inputStyle}
+            >
+              <option value="">{t('erp.products.fields.selectSupplier')}</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t('erp.products.fields.brand')}
+              value={brandId}
+              onChange={(e) => setBrandId(e.target.value)}
+              className={inputClass}
+              style={inputStyle}
+            >
+              <option value="">{t('erp.products.fields.selectBrand')}</option>
+              {brands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label={t('erp.products.fields.barcode')}
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              placeholder={t('erp.products.fields.barcode')}
+              className={`${inputClass} font-mono`}
+              style={inputStyle}
+            />
+            <textarea
+              aria-label={t('erp.products.fields.description')}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t('erp.products.fields.description')}
+              rows={2}
+              className={`${inputClass} resize-none`}
+              style={inputStyle}
+            />
+            <div className="grid grid-cols-[1fr_auto] gap-2">
               <input
-                type="checkbox"
-                checked={allowBackorder}
-                onChange={(e) => setAllowBackorder(e.target.checked)}
-              />
-              {t('erp.products.fields.allowBackorder')}
-            </label>
-          </div>
-
-          <SectionLabel>{t('erp.products.sections.attributes')}</SectionLabel>
-          {attributes.map((a, i) => (
-            <div key={i} className="flex gap-2 items-center">
-              <input
-                aria-label={t('erp.products.fields.attrName')}
-                value={a.name}
-                onChange={(e) => updateAttribute(i, 'name', e.target.value)}
-                placeholder={t('erp.products.fields.attrName')}
-                className={inputClass}
-                style={inputStyle}
-              />
-              <input
-                aria-label={t('erp.products.fields.attrValue')}
-                value={a.value}
-                onChange={(e) => updateAttribute(i, 'value', e.target.value)}
-                placeholder={t('erp.products.fields.attrValue')}
+                aria-label="Product image URL"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Product image URL"
                 className={inputClass}
                 style={inputStyle}
               />
               <button
                 type="button"
-                onClick={() => removeAttribute(i)}
-                aria-label={t('erpCommon.remove')}
-                className="shrink-0 rounded-lg p-1.5"
-                style={{ background: 'var(--hub-hover)' }}
+                onClick={() => imageInputRef.current?.click()}
+                disabled={uploadingImage}
+                className="px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"
+                style={{
+                  background: 'var(--hub-hover)',
+                  border: '1px solid var(--hub-border)',
+                  color: 'var(--hub-text)',
+                }}
               >
-                <X size={13} style={{ color: 'var(--hub-text-muted)' }} />
+                <Upload size={14} />
+                {uploadingImage ? 'Uploading...' : 'Upload'}
               </button>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  void handleImageUpload(e.target.files?.[0]);
+                }}
+              />
             </div>
-          ))}
-          <button
-            type="button"
-            onClick={addAttribute}
-            className="flex items-center gap-1.5 text-xs"
-            style={{ color: 'var(--hub-text-muted)' }}
-          >
-            <Plus size={13} /> {t('erp.products.fields.addAttribute')}
-          </button>
-        </div>
+            {imageUrl && (
+              <img
+                src={cdnImageUrl(imageUrl)}
+                alt=""
+                className="h-28 w-full rounded-lg object-contain"
+                style={{ background: 'var(--hub-hover)', border: '1px solid var(--hub-border)' }}
+              />
+            )}
 
-        <div className="flex gap-2 justify-end mt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-lg text-xs"
-            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-          >
-            {t('erpCommon.cancel')}
-          </button>
-          <button
-            type="button"
-            data-testid="qap-submit"
-            onClick={handleSubmit}
-            disabled={pending || needsWarehouse}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={{
-              background: 'var(--erp-accent)',
-              color: 'var(--erp-accent-foreground)',
-              opacity: pending ? 0.6 : 1,
-            }}
-          >
-            {pending
-              ? t('erp.products.creating')
-              : isEdit
-                ? t('erpCommon.save')
-                : t('erp.products.create')}
-          </button>
+            <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                aria-label={t('erp.products.fields.costPrice')}
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder={t('erp.products.fields.costPrice')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.salePrice')}
+                value={salePrice}
+                onChange={(e) => setSalePrice(e.target.value)}
+                placeholder={t('erp.products.fields.salePrice')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+            </div>
+            {margin !== null && (
+              <div className="text-xs" style={{ color: 'var(--hub-text-muted)' }}>
+                {t('erp.products.fields.margin')}:{' '}
+                <span style={{ color: 'var(--erp-success)' }}>{margin}%</span>
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-3">
+              <input
+                aria-label={t('erp.products.fields.compareAt')}
+                value={compareAtPrice}
+                onChange={(e) => setCompareAtPrice(e.target.value)}
+                placeholder={t('erp.products.fields.compareAt')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.taxRate')}
+                value={taxRate}
+                onChange={(e) => setTaxRate(e.target.value)}
+                placeholder={t('erp.products.fields.taxRate')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.currency')}
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))}
+                placeholder={t('erp.products.fields.currency')}
+                maxLength={3}
+                className={`${inputClass} uppercase`}
+                style={inputStyle}
+              />
+            </div>
+
+            <SectionLabel>{t('erp.products.sections.inventory')}</SectionLabel>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                aria-label={t('erp.products.fields.stock')}
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                placeholder={t('erp.products.fields.stock')}
+                type="number"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <UnitSelector value={unit} onChange={setUnit} />
+            </div>
+            {showWarehouse && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="product-opening-warehouse"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--hub-text-muted)' }}
+                >
+                  {t('erp.products.openingWarehouse.label')}
+                </label>
+                <select
+                  id="product-opening-warehouse"
+                  value={warehouseId}
+                  onChange={(e) => setChosenWarehouseId(e.target.value)}
+                  className="min-h-11 w-full rounded-lg px-3 text-base outline-none"
+                  style={inputStyle}
+                >
+                  {warehouseId === '' && (
+                    <option value="" disabled>
+                      {t('erp.products.openingWarehouse.placeholder')}
+                    </option>
+                  )}
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                {needsWarehouse && (
+                  <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                    {t('erp.products.openingWarehouse.required')}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                aria-label={t('erp.products.fields.lowStock')}
+                value={lowStock}
+                onChange={(e) => setLowStock(e.target.value)}
+                placeholder={t('erp.products.fields.lowStock')}
+                type="number"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.reorderPoint')}
+                value={reorderPoint}
+                onChange={(e) => setReorderPoint(e.target.value)}
+                placeholder={t('erp.products.fields.reorderPoint')}
+                type="number"
+                className={inputClass}
+                style={inputStyle}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <label
+                className="flex items-center gap-2 text-xs cursor-pointer"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={trackInventory}
+                  onChange={(e) => setTrackInventory(e.target.checked)}
+                />
+                {t('erp.products.fields.trackInventory')}
+              </label>
+              <label
+                className="flex items-center gap-2 text-xs cursor-pointer"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                />
+                {t('erp.products.fields.statusActive')}
+              </label>
+            </div>
+            <label
+              className="flex min-h-11 items-start gap-2 text-xs cursor-pointer py-2"
+              style={{ color: 'var(--hub-text)' }}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0"
+                checked={isSupply}
+                aria-describedby={supplyHintId}
+                onChange={(e) => setIsSupply(e.target.checked)}
+              />
+              <span className="flex flex-col gap-0.5">
+                <span>{t('erp.products.fields.isSupply')}</span>
+                <span id={supplyHintId} style={{ color: 'var(--hub-text-dim)' }}>
+                  {t('erp.products.fields.isSupplyHint')}
+                </span>
+              </span>
+            </label>
+
+            <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
+            <input
+              aria-label={t('erp.products.fields.weight')}
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              placeholder={t('erp.products.fields.weight')}
+              type="number"
+              step="0.001"
+              className={inputClass}
+              style={inputStyle}
+            />
+            <div className="grid grid-cols-3 gap-3">
+              <input
+                aria-label={t('erp.products.fields.length')}
+                value={length}
+                onChange={(e) => setLength(e.target.value)}
+                placeholder={t('erp.products.fields.length')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.width')}
+                value={width}
+                onChange={(e) => setWidth(e.target.value)}
+                placeholder={t('erp.products.fields.width')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.height')}
+                value={height}
+                onChange={(e) => setHeight(e.target.value)}
+                placeholder={t('erp.products.fields.height')}
+                type="number"
+                step="0.01"
+                className={inputClass}
+                style={inputStyle}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                aria-label={t('erp.products.fields.countryOfOrigin')}
+                value={countryOfOrigin}
+                onChange={(e) => setCountryOfOrigin(e.target.value.toUpperCase().slice(0, 2))}
+                placeholder={t('erp.products.fields.countryOfOrigin')}
+                maxLength={2}
+                className={`${inputClass} uppercase`}
+                style={inputStyle}
+              />
+              <input
+                aria-label={t('erp.products.fields.hsCode')}
+                value={hsCode}
+                onChange={(e) => setHsCode(e.target.value)}
+                placeholder={t('erp.products.fields.hsCode')}
+                className={`${inputClass} font-mono`}
+                style={inputStyle}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 items-center">
+              <input
+                aria-label={t('erp.products.fields.leadTime')}
+                value={leadTimeDays}
+                onChange={(e) => setLeadTimeDays(e.target.value)}
+                placeholder={t('erp.products.fields.leadTime')}
+                type="number"
+                className={inputClass}
+                style={inputStyle}
+              />
+              <label
+                className="flex items-center gap-2 text-xs cursor-pointer"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowBackorder}
+                  onChange={(e) => setAllowBackorder(e.target.checked)}
+                />
+                {t('erp.products.fields.allowBackorder')}
+              </label>
+            </div>
+
+            <SectionLabel>{t('erp.products.sections.attributes')}</SectionLabel>
+            {attributes.map((a, i) => (
+              <div key={i} className="flex gap-2 items-center">
+                <input
+                  aria-label={t('erp.products.fields.attrName')}
+                  value={a.name}
+                  onChange={(e) => updateAttribute(i, 'name', e.target.value)}
+                  placeholder={t('erp.products.fields.attrName')}
+                  className={inputClass}
+                  style={inputStyle}
+                />
+                <input
+                  aria-label={t('erp.products.fields.attrValue')}
+                  value={a.value}
+                  onChange={(e) => updateAttribute(i, 'value', e.target.value)}
+                  placeholder={t('erp.products.fields.attrValue')}
+                  className={inputClass}
+                  style={inputStyle}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeAttribute(i)}
+                  aria-label={t('erpCommon.remove')}
+                  className="shrink-0 rounded-lg p-1.5"
+                  style={{ background: 'var(--hub-hover)' }}
+                >
+                  <X size={13} style={{ color: 'var(--hub-text-muted)' }} />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={addAttribute}
+              className="flex items-center gap-1.5 text-xs"
+              style={{ color: 'var(--hub-text-muted)' }}
+            >
+              <Plus size={13} /> {t('erp.products.fields.addAttribute')}
+            </button>
+          </div>
+
+          <div className="flex gap-2 justify-end mt-4">
+            <button
+              type="button"
+              onClick={discardAndClose}
+              className="px-3 py-1.5 rounded-lg text-xs"
+              style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
+            >
+              {t('erpCommon.cancel')}
+            </button>
+            <button
+              type="button"
+              data-testid="qap-submit"
+              onClick={handleSubmit}
+              disabled={pending || needsWarehouse}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+              style={{
+                background: 'var(--erp-accent)',
+                color: 'var(--erp-accent-foreground)',
+                opacity: pending ? 0.6 : 1,
+              }}
+            >
+              {pending
+                ? t('erp.products.creating')
+                : isEdit
+                  ? t('erpCommon.save')
+                  : t('erp.products.create')}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+      {discardPrompt}
+    </>
   );
 };
 

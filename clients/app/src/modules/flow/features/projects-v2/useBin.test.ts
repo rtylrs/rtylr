@@ -16,19 +16,24 @@ vi.mock('../../shared/lib/clients', () => ({
 import { usePurgeProject, useRestoreProject } from './useBin';
 
 describe('useRestoreProject', () => {
-  it.each(['tasks', 'my-tasks', 'milestones', 'cycles', 'projects', 'archived-projects'])(
-    'asks for %s again, so the project comes back with its work',
-    async (key) => {
-      const client = new QueryClient();
-      client.setQueryData([key, 'list'], []);
-      const { result } = renderHook(() => useRestoreProject(), {
-        wrapper: ({ children }: { children: React.ReactNode }) =>
-          React.createElement(QueryClientProvider, { client }, children),
-      });
-      await act(() => result.current.mutateAsync('p-2'));
-      expect(client.getQueryState([key, 'list'])?.isInvalidated).toBe(true);
-    }
-  );
+  it.each([
+    'tasks',
+    'my-tasks',
+    'milestones',
+    'cycles',
+    'projects',
+    'project-v2',
+    'archived-projects',
+  ])('asks for %s again, so the project comes back with its work', async (key) => {
+    const client = new QueryClient();
+    client.setQueryData([key, 'list'], []);
+    const { result } = renderHook(() => useRestoreProject(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client }, children),
+    });
+    await act(() => result.current.mutateAsync('p-2'));
+    expect(client.getQueryState([key, 'list'])?.isInvalidated).toBe(true);
+  });
 });
 
 describe('usePurgeProject', () => {

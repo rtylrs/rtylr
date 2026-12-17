@@ -16,6 +16,16 @@ const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
     (element) => element.getAttribute('aria-hidden') !== 'true'
   );
 
+/** Whether a select's list is showing. Browsers without `:open` reject the selector. */
+const isOpenSelect = (element: Element | null): boolean => {
+  if (!(element instanceof HTMLSelectElement)) return false;
+  try {
+    return element.matches(':open');
+  } catch {
+    return false;
+  }
+};
+
 interface UseDialogFocusOptions {
   open: boolean;
   onClose: () => void;
@@ -54,6 +64,9 @@ export const useDialogFocus = <T extends HTMLElement = HTMLElement>({
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        // Escape belongs to the top layer: a dialog above this one has already
+        // used it, and an open select list closes by itself.
+        if (event.defaultPrevented || isOpenSelect(document.activeElement)) return;
         event.preventDefault();
         event.stopPropagation();
         onCloseRef.current();
@@ -61,6 +74,11 @@ export const useDialogFocus = <T extends HTMLElement = HTMLElement>({
       }
 
       if (event.key !== 'Tab') return;
+
+      // A dialog opened on top keeps its own Tab order.
+      const activeDialog = document.activeElement?.closest('[role="dialog"]');
+      if (activeDialog && !activeDialog.contains(container) && !container.contains(activeDialog))
+        return;
 
       const currentFocusable = getFocusableElements(container);
       if (currentFocusable.length === 0) {
