@@ -61,8 +61,16 @@ func (s *Service) UpdateProjectMemberRole(ctx context.Context, input domain.Upda
 	return s.repo.UpdateProjectMemberRole(ctx, input)
 }
 
-// TransferProjectOwnership hands the caller's own project to a colleague.
+// TransferProjectOwnership hands the caller's own project to a colleague. The
+// caller's right comes first, so a refusal says nothing about the colleague.
 func (s *Service) TransferProjectOwnership(ctx context.Context, input domain.TransferProjectOwnershipInput) error {
+	p, ok := s.projectInBusiness(ctx, input.ProjectID, input.CallerID, input.BusinessID)
+	if !ok || p.OwnerID != input.CallerID {
+		return domain.ErrUnauthorized
+	}
+	if input.NewOwnerID == p.OwnerID {
+		return nil
+	}
 	if err := s.requireColleague(ctx, input.NewOwnerID, input.BusinessID); err != nil {
 		return err
 	}
