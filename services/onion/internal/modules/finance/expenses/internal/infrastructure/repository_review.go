@@ -124,7 +124,8 @@ func writeReview(ctx context.Context, q *sqlc.Queries, before domain.ReviewedExp
 }
 
 // RegisterExpenseReview reads back one review of the expense from the fact it
-// published.
+// published. finance_outbox must keep these rows after they are delivered: an
+// entry that missed a review catches up from them, however late.
 func (r *Repository) RegisterExpenseReview(ctx context.Context, businessID, expenseID int64, version int32) (poscontract.RegisterExpenseReview, error) {
 	var review poscontract.RegisterExpenseReview
 	payload, err := outbox.Payload(ctx, r.pool, businessID, reviewFactKey(expenseID, version))
