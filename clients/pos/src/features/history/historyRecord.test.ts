@@ -399,4 +399,10 @@ describe('a reviewed till expense', () => {
     expect(personName({ employeeName: 'Rania', after })).toBe('Rania');
     expect(personName({ employeeName: null, after: before })).toBeNull();
   });
+
+  it('offers that manager in the person filter', () => {
+    expect(withPeopleFrom([], [{ employeeId: '99', employeeName: null, after }])).toEqual([
+      { userId: '99', name: 'Nadia' },
+    ]);
+  });
 });

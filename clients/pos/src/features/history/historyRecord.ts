@@ -353,7 +353,9 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
  * who reviewed from Finance may not be one of them, so their line carries the
  * name. Null when neither knows it.
  */
-export function personName(line: Pick<HistoryLine, 'employeeName' | 'after'>): string | null {
+export function personName(
+  line: Pick<HistoryLine, 'employeeName'> & Partial<Pick<HistoryLine, 'after'>>
+): string | null {
   return line.employeeName ?? word(line.after ?? {}, 'reviewed_by');
 }
 
@@ -374,14 +376,15 @@ export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): st
  */
 export function withPeopleFrom(
   known: StaffMember[],
-  lines: Pick<HistoryLine, 'employeeId' | 'employeeName'>[]
+  lines: (Pick<HistoryLine, 'employeeId' | 'employeeName'> & Partial<Pick<HistoryLine, 'after'>>)[]
 ): StaffMember[] {
   const ids = new Set(known.map((member) => member.userId));
   const added: StaffMember[] = [];
   for (const line of lines) {
-    if (!line.employeeName || ids.has(line.employeeId)) continue;
+    const name = personName(line);
+    if (!name || ids.has(line.employeeId)) continue;
     ids.add(line.employeeId);
-    added.push({ userId: line.employeeId, name: line.employeeName });
+    added.push({ userId: line.employeeId, name });
   }
   return added.length === 0 ? known : [...known, ...added];
 }
