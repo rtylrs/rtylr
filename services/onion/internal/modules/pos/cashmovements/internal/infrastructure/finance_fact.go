@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/modules/pos/internal/outbox"
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
 // publishRegisterEntry records, in the entry's own transaction, the fact
@@ -91,11 +94,33 @@ func localDate(t time.Time, timezone string) string {
 	return t.In(zone).Format(time.DateOnly)
 }
 
+// entryNote is what Finance reads about why the cash moved: the reason in
+// words, what it was for, and the cashier's note.
 func entryNote(entry domain.CashMovement) string {
-	if note := text(entry.Description); note != "" {
-		return note
+	var said []string
+	for _, part := range []string{reasonWords(text(entry.Reason)), text(entry.Description), text(entry.Note)} {
+		if part != "" && !slices.Contains(said, part) {
+			said = append(said, part)
+		}
 	}
-	return text(entry.Reason)
+	return strings.Join(said, " · ")
+}
+
+// reasonCode is the shape of a built-in reason's code.
+var reasonCode = regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
+
+// reasonWords reads a built-in reason's code as words, in English like the
+// rest of the journal text: small_purchase is "Small purchase". Other says
+// nothing by itself, and any other reason is the owner's or cashier's own.
+func reasonWords(reason string) string {
+	if reason == poshistory.ReasonOther {
+		return ""
+	}
+	if !reasonCode.MatchString(reason) {
+		return reason
+	}
+	words := strings.ReplaceAll(reason, "_", " ")
+	return strings.ToUpper(words[:1]) + words[1:]
 }
 
 func text(value *string) string {
