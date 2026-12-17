@@ -14,6 +14,7 @@ import type { ApiTask } from '../../shared/services/flowApi';
 import { todayIso } from '../../shared/lib/dateUtils';
 import { tasksByLocalDay, agendaDays, type MonthCell } from '../../shared/lib/monthGrid';
 import { taskRange } from '../../shared/lib/calendarSpans';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import { useCanEditTaskIn } from '../../shared/lib/currentUser';
 import { CalendarAgenda } from '../../shared/components/CalendarAgenda';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
@@ -52,8 +53,9 @@ const Calendar: React.FC = () => {
   const isWide = useMediaQuery(WIDE);
   const isLarge = useMediaQuery(LARGE);
   const tasksQuery = useTasks({});
-  const { data: apiTasks = [] } = tasksQuery;
-  const tasks = apiTasks as ApiTask[];
+  const { data: apiTasks } = tasksQuery;
+  // Archived work is off the plan. The list still carries it for the Archive page.
+  const tasks = useMemo(() => activeTasks(apiTasks ?? []), [apiTasks]);
   const tasksFailed = hasQueryFailed(tasksQuery);
   const tasksLoading = tasksQuery.isPending && !tasksFailed;
   const projects = useFlowStore((state) => state.projects);

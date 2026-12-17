@@ -62,6 +62,46 @@ func DefaultStatusSet() []StatusTemplateItem {
 	}
 }
 
+// StatusChange compares a task read before and after a write and returns the
+// status names History records, as people see them at that moment. Two statuses
+// can share a built-in one, so the status row decides first. A task without a
+// row counts as being on the default status for its built-in one.
+func StatusChange(before, after Task) (from, to string, changed bool) {
+	from, to = shownStatusName(before), shownStatusName(after)
+	if statusRowID(before) != statusRowID(after) && from != to {
+		return from, to, true
+	}
+	if before.Status == after.Status {
+		return "", "", false
+	}
+	// A project without a status for the new built-in one keeps the task on the
+	// same row, whose name would say nothing about the change.
+	return defaultStatusName(before.Status), defaultStatusName(after.Status), true
+}
+
+func statusRowID(task Task) int64 {
+	if task.StatusID == nil {
+		return 0
+	}
+	return *task.StatusID
+}
+
+func shownStatusName(task Task) string {
+	if task.StatusName != "" {
+		return task.StatusName
+	}
+	return defaultStatusName(task.Status)
+}
+
+func defaultStatusName(legacyStatus string) string {
+	for _, item := range DefaultStatusSet() {
+		if item.LegacyStatus == legacyStatus {
+			return item.Name
+		}
+	}
+	return legacyStatus
+}
+
 // NormalizeStatusTemplate validates a template before it replaces the stored
 // one. Positions are rewritten to the submitted order so the template never
 // carries gaps or ties.

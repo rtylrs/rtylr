@@ -679,7 +679,74 @@
     "loyaltyPoints_one": "{{count}} loyalty point",
     "loyaltyPoints_other": "{{count}} loyalty points",
     "attach": "Attach",
-    "attachedState": "Attached"
+    "attachedState": "Attached",
+    "statement": "Statement",
+    "statementOf": "Statement for {{name}}"
+  },
+  "customerStatement": {
+    "title": "Statement",
+    "from": "From",
+    "to": "To",
+    "sendWhatsApp": "Send on WhatsApp",
+    "copy": "Copy message",
+    "copied": "Message copied",
+    "copyFailed": "The message could not be copied",
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "Could not load the statement",
+    "tooLong": "Too many entries for one statement",
+    "tooLongHint": "Choose a shorter period: a later From date or an earlier To date.",
+    "mismatch": "This statement does not match Finance",
+    "mismatchHint": "Check the customer’s invoices in Finance.",
+    "retry": "Try again",
+    "empty": "Nothing on this customer’s account in this period",
+    "opening": "Balance before",
+    "balanceOn": "Balance on {{date}}",
+    "settled": "Nothing owed",
+    "breakdown": "{{owed}} on account, less {{credit}} of store credit",
+    "paidBy": "{{what}}, {{method}}",
+    "cancelled": "{{what}}, cancelled after a payment",
+    "datedLater": "{{date}}, dated later",
+    "till": {
+      "owes": "Owes {{amount}}",
+      "holds": "{{amount}} in credit"
+    },
+    "customer": {
+      "owes": "You owe {{amount}}",
+      "holds": "You have {{amount}} in credit"
+    },
+    "customerThen": {
+      "owes": "You owed {{amount}}",
+      "holds": "You had {{amount}} in credit"
+    },
+    "kinds": {
+      "order": "Order on account",
+      "orderNumbered": "Order {{number}}",
+      "invoice": "Invoice",
+      "invoiceNumbered": "Invoice {{number}}",
+      "payment": "Payment",
+      "deposit": "Deposit",
+      "credit_used": "Store credit used",
+      "reversal": "Store credit corrected",
+      "credit_change": "Store credit changed"
+    },
+    "methods": {
+      "cash": "cash",
+      "card": "card",
+      "whish": "Whish",
+      "omt": "OMT",
+      "bank_transfer": "bank transfer",
+      "cheque": "cheque",
+      "online": "online",
+      "other": "other method"
+    },
+    "message": {
+      "title": "Account statement for {{name}}",
+      "period": "From {{from}} to {{to}}",
+      "before": "Balance before: {{balance}}",
+      "line": "{{date}} · {{what}}: {{amount}}",
+      "now": "Balance: {{balance}}",
+      "then": "Balance on {{date}}: {{balance}}"
+    }
   },
   "tables": {
     "actions": {
@@ -833,6 +900,7 @@
       "drop": "cash drop",
       "paidOut": "paid out",
       "paidIn": "paid in",
+      "expense": "expense",
       "swap": "currency swap"
     },
     "confirmTitle": "Clear the offline queue?",
@@ -1177,6 +1245,7 @@
       "drawer": "Drawer and safe"
     },
     "types": {
+      "expense": "Expense",
       "paidOut": "Other payout",
       "cashIn": "Cash in",
       "drop": "Drop to safe",
@@ -1185,6 +1254,7 @@
       "float": "Opening float"
     },
     "hints": {
+      "expense": "Pay a small expense in cash from the drawer",
       "paidOut": "Cash leaves the drawer for anything else",
       "cashIn": "Cash comes in from outside the business",
       "drop": "Cash goes from the drawer to the safe",
@@ -1196,11 +1266,14 @@
     "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
     "noRate": "No rate yet. The entry is saved and a manager checks the rate.",
     "amount": "Amount",
+    "category": "Category",
+    "chooseCategory": "Choose a category",
     "reason": "Reason",
     "note": "Note (optional)",
     "save": "Save",
     "saving": "Saving…",
     "recorded": {
+      "expense": "Expense of {{amount}} saved",
       "paidOut": "Payout of {{amount}} saved",
       "cashIn": "Cash in of {{amount}} saved",
       "drop": "Drop of {{amount}} to the safe saved",
@@ -1210,6 +1283,8 @@
     },
     "queued": "{{message}}. Kept offline and sent when the connection returns.",
     "errors": {
+      "categoryOrDescription": "Choose a category or say what it was for.",
+      "descriptionRequired": "Say what it was for.",
       "recordFailed": "Could not save this entry."
     },
     "recent": "This drawer",
@@ -1330,8 +1405,11 @@
         "drop": "Cash drop",
         "cash_in": "Paid in",
         "cash_out": "Paid out",
+        "expense": "Expense",
         "swap_out": "Currency given in a swap",
-        "swap_in": "Currency taken in a swap"
+        "swap_in": "Currency taken in a swap",
+        "customer_payment": "Customer payment",
+        "customer_deposit": "Customer deposit"
       },
       "payment_method": {
         "cash": "Cash",

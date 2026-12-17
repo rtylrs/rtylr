@@ -183,3 +183,31 @@ func TestValidStatusBucket(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusChange(t *testing.T) {
+	on := func(id int64, name, legacy string) domain.Task {
+		return domain.Task{StatusID: &id, StatusName: name, Status: legacy}
+	}
+	none := func(legacy string) domain.Task { return domain.Task{Status: legacy} }
+	tests := map[string]struct {
+		before, after domain.Task
+		from, to      string
+		changed       bool
+	}{
+		"same row":                      {on(1, "In QA", "in_progress"), on(1, "In QA", "in_progress"), "", "", false},
+		"renamed in between":            {on(1, "In QA", "in_progress"), on(1, "Testing", "in_progress"), "", "", false},
+		"other row of the same kind":    {on(1, "In QA", "in_progress"), on(2, "Ready", "in_progress"), "In QA", "Ready", true},
+		"other row of another kind":     {on(1, "In QA", "in_progress"), on(3, "Shipped", "done"), "In QA", "Shipped", true},
+		"row kept for another built-in": {on(1, "Doing", "in_progress"), on(1, "Doing", "in_review"), "In Progress", "In Review", true},
+		"no rows at all":                {none("todo"), none("done"), "To Do", "Done", true},
+		"first row for the same status": {none("todo"), on(1, "To Do", "todo"), "", "", false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			from, to, changed := domain.StatusChange(tt.before, tt.after)
+			if from != tt.from || to != tt.to || changed != tt.changed {
+				t.Fatalf("StatusChange = %q, %q, %v, want %q, %q, %v", from, to, changed, tt.from, tt.to, tt.changed)
+			}
+		})
+	}
+}

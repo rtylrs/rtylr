@@ -82,6 +82,15 @@ describe('OfflineQueueScreen', () => {
     expect(screen.getByText('Offline')).toBeTruthy();
   });
 
+  it('names a queued expense', () => {
+    const queue = useOfflineQueueMock();
+    const queued = queue.cashMovementQueue[0];
+    useOfflineQueueMock.mockReturnValue({ ...queue, cashMovementQueue: [{ ...queued, action: 'expense' }] });
+    render(<OfflineQueueScreen />);
+
+    expect(screen.getByText('Cash movement · expense')).toBeTruthy();
+  });
+
   it('renders in Arabic with Arabic plural forms', async () => {
     await switchLanguage('ar');
 

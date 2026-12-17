@@ -98,7 +98,10 @@ describe('HistoryScreen', () => {
     useEmployeeSessionStore.setState({ employee: null });
   });
 
-  afterEach(cleanup);
+  afterEach(async () => {
+    cleanup();
+    await switchLanguage('en');
+  });
 
   it('sends the cashier back to the terminal while the Register flag is off', () => {
     flag.on = false;
@@ -144,6 +147,27 @@ describe('HistoryScreen', () => {
     expect(within(into).queryByText('In LBP')).toBeNull();
     expect(within(into).getByText('Karim')).toBeTruthy();
     expect(within(into).queryByText(/Reason/)).toBeNull();
+  });
+
+  it.each([
+    ['en' as const, /Customer payment/, /Customer deposit/],
+    ['fr' as const, /Paiement d’un client/, /Acompte d’un client/],
+    ['ar' as const, /دفعة من عميل/, /عربون من عميل/],
+  ])('names money from a customer and shows it coming in, in %s', async (language, payment, deposit) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({ after: { type: 'customer_payment', amount: '25.00', currency: 'USD' } }),
+        line({ id: '2', after: { type: 'customer_deposit', amount: '60.00', currency: 'USD' } }),
+      ])
+    );
+    renderScreen();
+
+    const paid = await screen.findByRole('button', { name: payment });
+    expect(within(paid).getByText(/^\+.*25/)).toBeTruthy();
+    const held = screen.getByRole('button', { name: deposit });
+    expect(within(held).getByText(/^\+.*60/)).toBeTruthy();
+    expect(screen.queryByText(/customer_(payment|deposit)/)).toBeNull();
   });
 
   it('opens today at this register and shows a line’s record, reason and note', async () => {

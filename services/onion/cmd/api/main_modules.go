@@ -505,6 +505,9 @@ func initializeModules(ctx context.Context) *apiModules {
 		WithFinancePosting(func(ctx context.Context, businessID int64) (bool, error) {
 			return featureSupportModule.EnabledFor(ctx, posRegisterFlag, businessID, 0)
 		}, businessModule.ReportingTimezone)
+	// An expense paid at the till becomes a Finance expense. Port in
+	// contracts/pos; expenses implements it; neither module imports the other.
+	posCashMovementsModule.SetRegisterExpenses(expensesModule)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
@@ -588,7 +591,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	// A customer paying or leaving money at the till: payments settle their
 	// open invoices, and deposits and what is left over become store credit.
 	posStoreCreditModule := storecredit.NewModule(dbclient.Pool()).
-		WithCustomerExistsReader(customersModule.CustomerExists)
+		WithCustomerExistsReader(customersModule.CustomerExists).
+		WithStatementSources(invoicesModule, customersModule.CustomerContact).
+		WithRegisterGate(registerGate)
 	posCashMovementsModule.WithCustomers(customersModule.CustomerExists, posStoreCreditModule.RegisterEntryHook(invoicesModule))
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
@@ -727,6 +732,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		PosReceipts:           receipts.NewModule(ctx, dbclient.Pool()),
 		PosSessions:           posSessionsModule,
 		PosSettings:           settings.NewModule(ctx, dbclient.Pool()),
+		PosStoreCredit:        posStoreCreditModule,
 		PosTables:             posTablesModule,
 		PosTerminals:          posTerminalsModule,
 		PosUsers:              posUsersModule,

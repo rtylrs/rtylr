@@ -179,6 +179,7 @@
   "status": {
     "created": "Statut créé",
     "createFailed": "Impossible de créer le statut",
+    "nameTaken": "Un statut portant ce nom existe déjà dans ce projet.",
     "updateFailed": "Échec de la mise à jour du statut",
     "deleted": "Statut supprimé",
     "deleteFailed": "Impossible de supprimer le statut",

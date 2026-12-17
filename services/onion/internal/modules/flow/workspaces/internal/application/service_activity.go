@@ -20,6 +20,31 @@ type taskActivityEntry struct {
 	to   string
 }
 
+// statusChangeEntry reads the task again after a write that can move it to
+// another status, and returns it with the History line for the move, if it
+// moved. When the read fails the task comes back as it was.
+func (s *Service) statusChangeEntry(ctx context.Context, before domain.Task) (domain.Task, taskActivityEntry, bool) {
+	after, err := s.repo.GetTaskByID(ctx, before.ID)
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to read task after a status write, History has no line for it", logger.Error(err))
+		return before, taskActivityEntry{}, false
+	}
+	from, to, changed := domain.StatusChange(before, after)
+	return after, taskActivityEntry{"status_changed", from, to}, changed
+}
+
+// recordStatusChange writes that line and returns the task as it is now.
+func (s *Service) recordStatusChange(ctx context.Context, before domain.Task, actorID int64) domain.Task {
+	after, entry, changed := s.statusChangeEntry(ctx, before)
+	if !changed {
+		return after
+	}
+	if err := s.repo.LogActivity(ctx, before.ID, actorID, entry.kind, entry.from, entry.to); err != nil {
+		logger.Ctx(ctx).Error("failed to log a status change", logger.Error(err))
+	}
+	return after
+}
+
 // assigneeChange is what a reassignment needs in order to announce itself once
 // the write has landed: who lost the task, who picked it up, and enough of the
 // task to render an inbox row without reading it back.
@@ -349,17 +374,12 @@ func (s *Service) UpdateTaskStatus(ctx context.Context, input domain.UpdateTaskS
 	// a status change can add or remove the task from the assignee's list.
 	defer invalidateUserScope(ctx, assigneeID(existing.AssigneeID))
 
-	if existing.Status != input.Status {
-		if actErr := s.repo.LogActivity(ctx, input.ID, userID, "status_changed", existing.Status, input.Status); actErr != nil {
-			logger.Ctx(ctx).Error("UpdateTaskStatus: failed to log activity", logger.Error(actErr))
-		}
-	}
-
 	announceUnblocked := s.watchUnblocks(ctx, existing.BusinessID, input.ID)
 	if updateErr := s.repo.UpdateTaskStatus(ctx, input); updateErr != nil {
 		return updateErr
 	}
 	announceUnblocked(userID)
+	s.recordStatusChange(ctx, existing, userID)
 
 	if existing.Status != input.Status {
 		notificationTask := existing

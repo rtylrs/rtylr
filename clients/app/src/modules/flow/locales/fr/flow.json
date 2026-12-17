@@ -197,6 +197,8 @@
     "noOneToMention": "Personne d’autre n’est encore sur ce projet",
     "openAttachment": "Ouvrir {{name}}",
     "attachmentPreview": "Aperçu en taille réelle de l’image jointe",
+    "addAttachment": "Ajouter une pièce jointe",
+    "uploadingAttachment": "Envoi en cours...",
     "openOriginal": "Ouvrir l’original",
     "fileUnavailable": "Le fichier est indisponible.",
     "development": "Développement",
@@ -216,6 +218,8 @@
     "removeLink": "Retirer le lien {{name}}",
     "linkAdded": "a ajouté le lien {{value}}",
     "linkRemoved": "a retiré le lien {{value}}",
+    "relationAdded": "a ajouté une relation : {{relation}} {{task}}",
+    "relationRemoved": "a retiré une relation : {{relation}} {{task}}",
     "linkState": {
       "open": "Ouverte",
       "draft": "Brouillon",

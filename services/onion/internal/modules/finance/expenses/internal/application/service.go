@@ -26,6 +26,8 @@ type repository interface {
 	ListPaginated(ctx context.Context, businessID int64, limit, offset int32) ([]domain.Expense, error)
 	GetByID(ctx context.Context, businessID, id int64) (domain.Expense, error)
 	Create(ctx context.Context, input domain.ExpenseInput) (int64, error)
+	CreateRegisterExpense(ctx context.Context, expense domain.RegisterExpense) error
+	FillRegisterExpenseReceipt(ctx context.Context, businessID, entryID int64, receiptURL string) error
 	Update(ctx context.Context, input domain.ExpenseUpdateInput) error
 	UpdateStatus(ctx context.Context, businessID, id int64, status string) error
 	Delete(ctx context.Context, businessID, id int64) error
@@ -128,6 +130,14 @@ func (s *Service) Update(ctx context.Context, input domain.ExpenseUpdateInput) e
 }
 
 func (s *Service) UpdateStatus(ctx context.Context, businessID, id int64, status string) error {
+	// Read past the cache: the expense may have just been given its value.
+	expense, err := s.repo.GetByID(ctx, businessID, id)
+	if err != nil {
+		return err
+	}
+	if err := domain.ValidateExpenseReview(expense, status); err != nil {
+		return err
+	}
 	if err := s.repo.UpdateStatus(ctx, businessID, id, status); err != nil {
 		return err
 	}

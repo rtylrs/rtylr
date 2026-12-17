@@ -133,7 +133,7 @@ func (a *TaskAPIV2) RemoveTaskRelation(ctx context.Context, req *flowtaskv2.Remo
 	if roleErr := a.Service.RequireTaskRole(ctx, req.GetTaskId(), caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	change, err := a.Service.RemoveTaskRelation(ctx, req.GetTaskId(), req.GetRelationId(), businessID)
+	change, err := a.Service.RemoveTaskRelation(ctx, req.GetTaskId(), req.GetRelationId(), caller.UserID, businessID)
 	if err != nil {
 		return nil, relationError(err, "Failed to remove relation")
 	}

@@ -61,6 +61,7 @@ func (s *Service) AddTaskRelation(ctx context.Context, taskID, otherTaskID, call
 	if err != nil {
 		return domain.TaskRelationChange{}, err
 	}
+	s.logRelation(ctx, callerID, edge, "relation_added")
 	return domain.TaskRelationChange{
 		RelationID: id,
 		Tasks: [2]domain.TaskRef{
@@ -70,9 +71,26 @@ func (s *Service) AddTaskRelation(ctx context.Context, taskID, otherTaskID, call
 	}, nil
 }
 
+// logRelation writes an added or removed relation to the History of both tasks,
+// each from its own side ("blocked_by T-12" on one is "blocks T-9" on the
+// other). The other task goes in by key, never by title: the two may be in
+// different projects, and a reader of one may not be able to open the other.
+func (s *Service) logRelation(ctx context.Context, actorID int64, edge domain.TaskRelationEdge, action string) {
+	for _, taskID := range []int64{edge.TaskID, edge.DependsOnTaskID} {
+		value := fmt.Sprintf("%s T-%d", domain.RelationKey(edge.LinkType, edge.DirectionFrom(taskID)), edge.OtherTaskID(taskID))
+		oldValue, newValue := "", value
+		if action == "relation_removed" {
+			oldValue, newValue = value, ""
+		}
+		if err := s.repo.LogActivity(ctx, taskID, actorID, action, oldValue, newValue); err != nil {
+			logger.Ctx(ctx).Error("failed to log relation activity", logger.Error(err))
+		}
+	}
+}
+
 // RemoveTaskRelation deletes a relation taskID is one end of. A relation of
 // another task, or of another business, reports ErrRelationNotFound.
-func (s *Service) RemoveTaskRelation(ctx context.Context, taskID, relationID, businessID int64) (domain.TaskRelationChange, error) {
+func (s *Service) RemoveTaskRelation(ctx context.Context, taskID, relationID, callerID, businessID int64) (domain.TaskRelationChange, error) {
 	edge, err := s.repo.GetTaskRelation(ctx, relationID, businessID)
 	if err != nil {
 		return domain.TaskRelationChange{}, err
@@ -86,6 +104,8 @@ func (s *Service) RemoveTaskRelation(ctx context.Context, taskID, relationID, bu
 	if err := s.repo.DeleteTaskRelation(ctx, relationID, businessID); err != nil {
 		return domain.TaskRelationChange{}, err
 	}
+
+	s.logRelation(ctx, callerID, edge, "relation_removed")
 
 	change := domain.TaskRelationChange{RelationID: relationID}
 	for i, id := range []int64{taskID, edge.OtherTaskID(taskID)} {

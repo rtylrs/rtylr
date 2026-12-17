@@ -4,7 +4,7 @@ import type { CashDrawerAction } from '../cash-drop/cashDrawerWorkflow';
 export type RegisterGroup = 'out' | 'in' | 'drawer';
 
 /** Every kind of event the Register records. */
-export type RegisterTypeId = 'paid_out' | 'cash_in' | 'drop' | 'top_up' | 'swap' | 'float';
+export type RegisterTypeId = 'expense' | 'paid_out' | 'cash_in' | 'drop' | 'top_up' | 'swap' | 'float';
 
 export interface RegisterType {
   id: RegisterTypeId;
@@ -22,9 +22,15 @@ export interface RegisterType {
   needsSecondCurrency?: boolean;
   /** Asks for the receipt: a photo, or its reference, issuer and what it was for. */
   receipt?: boolean;
+  /**
+   * Files the entry under a Finance expense category. The receipt's own
+   * "what it was for" then stands in for the note.
+   */
+  category?: boolean;
 }
 
 export const REGISTER_TYPES: readonly RegisterType[] = [
+  { id: 'expense', group: 'out', action: 'expense', needsReason: false, receipt: true, category: true },
   { id: 'paid_out', group: 'out', action: 'paid_out', needsReason: true, receipt: true },
   { id: 'cash_in', group: 'in', action: 'paid_in', needsReason: true },
   { id: 'drop', group: 'drawer', action: 'drop', needsReason: false },

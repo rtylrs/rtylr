@@ -213,7 +213,7 @@ func TestDeleteStatus_MovesItsTasksToTheChosenStatus(t *testing.T) {
 	}
 
 	// A status with tasks cannot be deleted without saying where they go.
-	if _, err := repo.DeleteStatus(ctx, status.ID, testutil.BusinessID, 0); !errors.Is(err, domain.ErrStatusInUse) {
+	if _, err := repo.DeleteStatus(ctx, status.ID, testutil.BusinessID, 0, testutil.OwnerID); !errors.Is(err, domain.ErrStatusInUse) {
 		t.Fatalf("delete without target: err = %v, want ErrStatusInUse", err)
 	}
 
@@ -225,7 +225,7 @@ func TestDeleteStatus_MovesItsTasksToTheChosenStatus(t *testing.T) {
 		t.Fatalf("CreateStatus done: %v", err)
 	}
 
-	moved, err := repo.DeleteStatus(ctx, status.ID, testutil.BusinessID, done.ID)
+	moved, err := repo.DeleteStatus(ctx, status.ID, testutil.BusinessID, done.ID, testutil.OwnerID)
 	if err != nil {
 		t.Fatalf("DeleteStatus: %v", err)
 	}
@@ -249,7 +249,7 @@ func TestDeleteStatus_MovesItsTasksToTheChosenStatus(t *testing.T) {
 	}
 
 	// The project's only done status cannot go.
-	if _, err := repo.DeleteStatus(ctx, done.ID, testutil.BusinessID, 0); !errors.Is(err, domain.ErrLastDoneStatus) {
+	if _, err := repo.DeleteStatus(ctx, done.ID, testutil.BusinessID, 0, testutil.OwnerID); !errors.Is(err, domain.ErrLastDoneStatus) {
 		t.Errorf("deleting the last done status: err = %v, want ErrLastDoneStatus", err)
 	}
 }

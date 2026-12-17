@@ -690,7 +690,74 @@
     "loyaltyPoints_many": "{{count}} points de fidélité",
     "loyaltyPoints_other": "{{count}} points de fidélité",
     "attach": "Associer",
-    "attachedState": "Associé"
+    "attachedState": "Associé",
+    "statement": "Relevé",
+    "statementOf": "Relevé de {{name}}"
+  },
+  "customerStatement": {
+    "title": "Relevé de compte",
+    "from": "Du",
+    "to": "Au",
+    "sendWhatsApp": "Envoyer par WhatsApp",
+    "copy": "Copier le message",
+    "copied": "Message copié",
+    "copyFailed": "Impossible de copier le message",
+    "noRegister": "Cet appareil n’est pas encore configuré comme caisse",
+    "loadFailed": "Impossible de charger le relevé",
+    "tooLong": "Trop de mouvements pour un seul relevé",
+    "tooLongHint": "Choisissez une période plus courte : une date « Du » plus récente ou une date « Au » plus ancienne.",
+    "mismatch": "Ce relevé ne correspond pas à Finance",
+    "mismatchHint": "Vérifiez les factures du client dans Finance.",
+    "retry": "Réessayer",
+    "empty": "Aucun mouvement sur le compte de ce client pendant cette période",
+    "opening": "Solde précédent",
+    "balanceOn": "Solde au {{date}}",
+    "settled": "Rien à payer",
+    "breakdown": "{{owed}} en compte, moins {{credit}} d’avoir",
+    "paidBy": "{{what}}, {{method}}",
+    "cancelled": "{{what}}, annulée après un paiement",
+    "datedLater": "{{date}}, à une date ultérieure",
+    "till": {
+      "owes": "Doit {{amount}}",
+      "holds": "{{amount}} d’avoir"
+    },
+    "customer": {
+      "owes": "Vous devez {{amount}}",
+      "holds": "Vous avez {{amount}} d’avoir"
+    },
+    "customerThen": {
+      "owes": "Vous deviez {{amount}}",
+      "holds": "Vous aviez {{amount}} d’avoir"
+    },
+    "kinds": {
+      "order": "Commande en compte",
+      "orderNumbered": "Commande {{number}}",
+      "invoice": "Facture",
+      "invoiceNumbered": "Facture {{number}}",
+      "payment": "Paiement",
+      "deposit": "Acompte",
+      "credit_used": "Avoir utilisé",
+      "reversal": "Avoir corrigé",
+      "credit_change": "Avoir modifié"
+    },
+    "methods": {
+      "cash": "espèces",
+      "card": "carte",
+      "whish": "Whish",
+      "omt": "OMT",
+      "bank_transfer": "virement",
+      "cheque": "chèque",
+      "online": "en ligne",
+      "other": "autre moyen"
+    },
+    "message": {
+      "title": "Relevé de compte de {{name}}",
+      "period": "Du {{from}} au {{to}}",
+      "before": "Solde précédent : {{balance}}",
+      "line": "{{date}} · {{what}} : {{amount}}",
+      "now": "Solde : {{balance}}",
+      "then": "Solde au {{date}} : {{balance}}"
+    }
   },
   "tables": {
     "actions": {
@@ -845,6 +912,7 @@
       "drop": "prélèvement",
       "paidOut": "sortie de caisse",
       "paidIn": "entrée de caisse",
+      "expense": "dépense",
       "swap": "change de devises"
     },
     "confirmTitle": "Vider la file hors ligne ?",
@@ -1194,6 +1262,7 @@
       "drawer": "Tiroir et coffre"
     },
     "types": {
+      "expense": "Dépense",
       "paidOut": "Autre sortie",
       "cashIn": "Entrée d’espèces",
       "drop": "Dépôt au coffre",
@@ -1202,6 +1271,7 @@
       "float": "Fonds de caisse"
     },
     "hints": {
+      "expense": "Régler une petite dépense avec les espèces du tiroir",
       "paidOut": "Des espèces sortent du tiroir pour autre chose",
       "cashIn": "Des espèces arrivent de l’extérieur",
       "drop": "Des espèces passent du tiroir au coffre",
@@ -1213,11 +1283,14 @@
     "rate": "Taux : 1 {{base}} = {{rate}} {{code}}",
     "noRate": "Pas encore de taux. L’opération est enregistrée et un responsable vérifiera le taux.",
     "amount": "Montant",
+    "category": "Catégorie",
+    "chooseCategory": "Choisir une catégorie",
     "reason": "Motif",
     "note": "Note (facultative)",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "recorded": {
+      "expense": "Dépense de {{amount}} enregistrée",
       "paidOut": "Sortie de {{amount}} enregistrée",
       "cashIn": "Entrée de {{amount}} enregistrée",
       "drop": "Dépôt de {{amount}} au coffre enregistré",
@@ -1227,6 +1300,8 @@
     },
     "queued": "{{message}}. Conservé hors ligne et envoyé au retour de la connexion.",
     "errors": {
+      "categoryOrDescription": "Choisissez une catégorie ou indiquez l’objet de la dépense.",
+      "descriptionRequired": "Indiquez l’objet de la dépense.",
       "recordFailed": "Impossible d’enregistrer cette opération."
     },
     "recent": "Ce tiroir",
@@ -1347,8 +1422,11 @@
         "drop": "Prélèvement",
         "cash_in": "Entrée de caisse",
         "cash_out": "Sortie de caisse",
+        "expense": "Dépense",
         "swap_out": "Devise donnée lors d’un change",
-        "swap_in": "Devise reçue lors d’un change"
+        "swap_in": "Devise reçue lors d’un change",
+        "customer_payment": "Paiement d’un client",
+        "customer_deposit": "Acompte d’un client"
       },
       "payment_method": {
         "cash": "Espèces",

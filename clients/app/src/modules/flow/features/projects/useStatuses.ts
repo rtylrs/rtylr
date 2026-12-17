@@ -17,6 +17,12 @@ function invalidateStatusViews(qc: QueryClient, projectId: string): void {
   qc.invalidateQueries({ queryKey: ['tasks'] });
   qc.invalidateQueries({ queryKey: ['my-tasks'] });
   qc.invalidateQueries({ queryKey: ['task'] });
+  qc.invalidateQueries({ queryKey: ['task-activity'] });
+}
+
+/** The server answers 409 when another status in the project has the name. */
+function isNameTaken(error: unknown): boolean {
+  return (error as { status?: unknown } | null)?.status === 409;
 }
 
 function writeStatusOrder(projectId: string, ids: string[]) {
@@ -64,9 +70,11 @@ export function useCreateStatus(projectId: string) {
       return created;
     },
     onSuccess: () => invalidateStatusViews(qc, projectId),
-    onError: () => {
+    onError: (error) => {
       qc.invalidateQueries({ queryKey: key(projectId) });
-      toast.error(t('flowToasts.status.createFailed'));
+      toast.error(
+        t(isNameTaken(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.createFailed')
+      );
     },
   });
 }
@@ -84,7 +92,10 @@ export function useUpdateStatus(projectId: string) {
       isDefault?: boolean;
     }) => unwrap(flowApi.updateStatus(data)),
     onSuccess: () => invalidateStatusViews(qc, projectId),
-    onError: () => toast.error(t('flowToasts.status.updateFailed')),
+    onError: (error) =>
+      toast.error(
+        t(isNameTaken(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.updateFailed')
+      ),
   });
 }
 

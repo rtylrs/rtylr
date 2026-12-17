@@ -134,6 +134,7 @@ func registerDescription(posting domain.RegisterPosting) string {
 	label := map[string]string{
 		"drop":     "drop to the safe",
 		"cash_out": "cash out",
+		"expense":  "expense",
 		"swap_out": "currency swap, out",
 		"swap_in":  "currency swap, in",
 	}[posting.Type]
