@@ -124,6 +124,10 @@ func recordedEvent(entry domain.CashMovement) poshistory.Event {
 	if entry.RecordedByUserID != nil {
 		event.RecordedByUserID = *entry.RecordedByUserID
 	}
+	event.Reason = historyReason(entry.Reason)
+	if entry.Note != nil {
+		event.Note = *entry.Note
+	}
 	event.After = historyState(entry)
 	return event
 }
