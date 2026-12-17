@@ -16,6 +16,7 @@ const Discount = React.lazy(() => import('../features/discount'));
 const GiftCards = React.lazy(() => import('../features/gift-cards'));
 const KDS = React.lazy(() => import('../features/kds'));
 const CustomerLookup = React.lazy(() => import('../features/customer-lookup'));
+const CustomerStatement = React.lazy(() => import('../features/customer-statement'));
 const Receipts = React.lazy(() => import('../features/receipts/ReceiptList'));
 const DaySummary = React.lazy(() => import('../features/day-summary'));
 const Override = React.lazy(() => import('../features/override'));
@@ -49,6 +50,7 @@ const AppRoutes: AppRoute[] = [
   { path: '/gift-cards', element: <GiftCards />, feature: 'giftCards' },
   { path: '/kds', element: <KDS />, feature: 'kitchenDisplay' },
   { path: '/customer-lookup', element: <CustomerLookup />, feature: 'customers' },
+  { path: '/customer-statement/:customerId', element: <CustomerStatement />, feature: 'customers' },
   { path: '/receipts', element: <Receipts /> },
   { path: '/receipt', element: <Receipt /> },
   { path: '/day-summary', element: <DaySummary /> },

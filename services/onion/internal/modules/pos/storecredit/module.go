@@ -8,22 +8,60 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"net/http"
 
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
+	"github.com/voxire/onion/internal/modules/pos/storecredit/internal/api"
 	"github.com/voxire/onion/internal/modules/pos/storecredit/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/storecredit/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/storecredit/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/currency"
+	"github.com/voxire/onion/internal/platform/posoperator"
+	posstatementv1 "github.com/voxire/voxie/gen/go/pos/customer_statement/v1"
 )
 
 type Module struct {
-	service *application.Service
+	service    *application.Service
+	statements *application.StatementService
+	gate       *posoperator.Gate
 }
 
 var _ poscontract.StoreCreditDepositor = (*Module)(nil)
 
 func NewModule(db *sql.DB) *Module {
-	return &Module{service: application.NewService(moduleinfra.NewRepository(db))}
+	repo := moduleinfra.NewRepository(db)
+	service := application.NewService(repo)
+	return &Module{service: service, statements: application.NewStatementService(service, repo)}
+}
+
+// RegisterAPI serves the customer statement.
+func (m *Module) RegisterAPI(mux *http.ServeMux) {
+	if err := posstatementv1.RegisterCustomerStatementServiceServer(
+		&api.StatementAPI{Service: m.statements, Gate: m.gate},
+		posstatementv1.WithMux(mux),
+	); err != nil {
+		panic(fmt.Errorf("register POS customer statement service: %w", err))
+	}
+}
+
+// GetAnonymousRoutes is empty: a statement always needs a signed in till.
+func (m *Module) GetAnonymousRoutes() []string {
+	return []string{}
+}
+
+// WithRegisterGate lets a till read statements under Use the Register,
+// checked against the PIN employee when the till sends their token.
+func (m *Module) WithRegisterGate(gate *posoperator.Gate) *Module {
+	m.gate = gate
+	return m
+}
+
+// WithStatementSources sets where a statement reads the customer's invoices
+// and payments, and their name and phone. Without them every statement fails.
+func (m *Module) WithStatementSources(accounts poscontract.CustomerAccountReader, contact func(ctx context.Context, businessID, customerID int64) (name, phone string, err error)) *Module {
+	m.statements.SetSources(accounts, contact)
+	return m
 }
 
 // WithCustomerExistsReader sets how a deposit checks that its customer belongs

@@ -591,7 +591,9 @@ func initializeModules(ctx context.Context) *apiModules {
 	// A customer paying or leaving money at the till: payments settle their
 	// open invoices, and deposits and what is left over become store credit.
 	posStoreCreditModule := storecredit.NewModule(dbclient.Pool()).
-		WithCustomerExistsReader(customersModule.CustomerExists)
+		WithCustomerExistsReader(customersModule.CustomerExists).
+		WithStatementSources(invoicesModule, customersModule.CustomerContact).
+		WithRegisterGate(registerGate)
 	posCashMovementsModule.WithCustomers(customersModule.CustomerExists, posStoreCreditModule.RegisterEntryHook(invoicesModule))
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
@@ -730,6 +732,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		PosReceipts:           receipts.NewModule(ctx, dbclient.Pool()),
 		PosSessions:           posSessionsModule,
 		PosSettings:           settings.NewModule(ctx, dbclient.Pool()),
+		PosStoreCredit:        posStoreCreditModule,
 		PosTables:             posTablesModule,
 		PosTerminals:          posTerminalsModule,
 		PosUsers:              posUsersModule,
