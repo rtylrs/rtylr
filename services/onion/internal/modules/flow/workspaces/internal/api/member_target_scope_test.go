@@ -115,6 +115,62 @@ func TestTransferProjectOwnershipIsTheOwners(t *testing.T) {
 	}
 }
 
+// Someone who does not own the project gets one answer, whoever they name.
+func TestTransferProjectOwnershipRefusesBeforeItLooksAtThePerson(t *testing.T) {
+	f := newScopeFixture(t).seed(t)
+	ops := memberTargetOperations()
+	ctx := scopeCtx(scopeMemberA, scopeBusinessA)
+	for _, name := range []string{"v1 TransferProjectOwnership", "v2 TransferProjectOwnership"} {
+		for _, target := range []int64{scopeInvitee, scopeAdminB, 930999} {
+			assertPermissionDenied(t, ops[name](ctx, f, target), fmt.Sprintf("%s to user %d", name, target))
+		}
+	}
+}
+
+// Handing a project to the person who already owns it changes nothing.
+func TestTransferProjectOwnershipToTheOwner(t *testing.T) {
+	f := newScopeFixture(t).seed(t)
+	ops := memberTargetOperations()
+	for _, name := range []string{"v1 TransferProjectOwnership", "v2 TransferProjectOwnership"} {
+		if err := ops[name](scopeCtx(scopeOwnerA, scopeBusinessA), f, scopeOwnerA); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := f.projectOwner(t); got != scopeOwnerA {
+		t.Errorf("owner = %d, want %d", got, scopeOwnerA)
+	}
+}
+
+// Older projects take their workspace's business. A transfer reads them that
+// way, and the project stays in the business under its new owner.
+func TestTransferProjectOwnershipOfAnOlderProject(t *testing.T) {
+	shared := newScopeFixture(t)
+	for name, row := range map[string]struct {
+		businessID int64
+		personal   bool
+	}{
+		"no business recorded":           {0, false},
+		"owner recorded as the business": {scopeOwnerA, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := shared.seed(t)
+			if _, err := f.db.Exec("UPDATE flow_projects SET business_id = ?, is_personal = ?, workspace_id = ? WHERE id = ?", row.businessID, row.personal, f.workspaceID, f.projectID); err != nil {
+				t.Fatal(err)
+			}
+			transfer := memberTargetOperations()["v2 TransferProjectOwnership"]
+			if err := transfer(scopeCtx(scopeOwnerB, scopeBusinessB), f, scopeAdminB); err == nil {
+				t.Error("another business transferred the project")
+			}
+			if err := transfer(scopeCtx(scopeOwnerA, scopeBusinessA), f, scopeMemberA); err != nil || f.projectOwner(t) != scopeMemberA {
+				t.Fatalf("transfer: err = %v, owner = %d", err, f.projectOwner(t))
+			}
+			if err := transfer(scopeCtx(scopeMemberA, scopeBusinessA), f, scopeOwnerA); err != nil || f.projectOwner(t) != scopeOwnerA {
+				t.Errorf("transfer back: err = %v, owner = %d", err, f.projectOwner(t))
+			}
+		})
+	}
+}
+
 // Inviting takes the permission adding takes.
 func TestInviteProjectMemberTakesTheAssignPermission(t *testing.T) {
 	f := newScopeFixture(t).seed(t)
