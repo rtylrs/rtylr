@@ -706,12 +706,17 @@
     "loadFailed": "Impossible de charger le relevé",
     "tooLong": "Trop de mouvements pour un seul relevé",
     "tooLongHint": "Choisissez une période plus courte : une date « Du » plus récente ou une date « Au » plus ancienne.",
+    "mismatch": "Ce relevé ne correspond pas à Finance",
+    "mismatchHint": "Vérifiez les factures du client dans Finance.",
     "retry": "Réessayer",
     "empty": "Aucun mouvement sur le compte de ce client pendant cette période",
     "opening": "Solde précédent",
+    "balanceOn": "Solde au {{date}}",
     "settled": "Rien à payer",
     "breakdown": "{{owed}} en compte, moins {{credit}} d’avoir",
     "paidBy": "{{what}}, {{method}}",
+    "cancelled": "{{what}}, annulée après un paiement",
+    "datedLater": "{{date}}, à une date ultérieure",
     "till": {
       "owes": "Doit {{amount}}",
       "holds": "{{amount}} d’avoir"
@@ -719,6 +724,10 @@
     "customer": {
       "owes": "Vous devez {{amount}}",
       "holds": "Vous avez {{amount}} d’avoir"
+    },
+    "customerThen": {
+      "owes": "Vous deviez {{amount}}",
+      "holds": "Vous aviez {{amount}} d’avoir"
     },
     "kinds": {
       "order": "Commande en compte",
@@ -746,7 +755,8 @@
       "period": "Du {{from}} au {{to}}",
       "before": "Solde précédent : {{balance}}",
       "line": "{{date}} · {{what}} : {{amount}}",
-      "now": "Solde : {{balance}}"
+      "now": "Solde : {{balance}}",
+      "then": "Solde au {{date}} : {{balance}}"
     }
   },
   "tables": {
