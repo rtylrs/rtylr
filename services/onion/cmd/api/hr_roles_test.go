@@ -160,13 +160,3 @@ func (h *hrRoutes) call(as hrPerson, method, path string, body any) (int, map[st
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }
-
-// rows counts what a query finds, to check what was stored.
-func (h *hrRoutes) rows(query string, args ...any) int {
-	h.t.Helper()
-	var n int
-	if err := h.db.QueryRow(query, args...).Scan(&n); err != nil {
-		h.t.Fatalf("count %q: %v", query, err)
-	}
-	return n
-}

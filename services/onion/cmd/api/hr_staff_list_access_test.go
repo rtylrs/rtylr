@@ -121,7 +121,11 @@ func TestStaffListAccessByRoleAndDirectorySwitch(t *testing.T) {
 				h.t = t
 				status, body := h.call(otherOwner, stdhttp.MethodGet, hrStaffListPath, nil)
 				staff, _ := body["staff"].([]any)
-				if status != stdhttp.StatusOK || len(staff) != 1 || staff[0].(map[string]any)["first_name"] != "Robin" {
+				var first map[string]any
+				if len(staff) == 1 {
+					first, _ = staff[0].(map[string]any)
+				}
+				if status != stdhttp.StatusOK || first["first_name"] != "Robin" {
 					t.Fatalf("other owner's list = %d %v, want only Robin", status, body)
 				}
 				crossed := otherOwner
