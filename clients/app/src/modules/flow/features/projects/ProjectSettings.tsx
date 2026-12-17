@@ -39,7 +39,7 @@ import Breadcrumbs from '../../shared/components/Breadcrumbs';
 import GateNotice from '../../shared/components/GateNotice';
 import AddProjectMemberDialog from './components/AddProjectMemberDialog';
 import { displayDescription } from '../../shared/lib/stringUtils';
-import { useCanAdministerProject } from '../../shared/lib/currentUser';
+import { useCanAdministerProject, useCurrentUserId } from '../../shared/lib/currentUser';
 import ProjectVisibilityField from './components/ProjectVisibilityField';
 import ProjectDeveloperModeField from './components/ProjectDeveloperModeField';
 import ProjectPointsScaleField from './components/ProjectPointsScaleField';
@@ -101,6 +101,7 @@ const ProjectSettings: React.FC = () => {
   // a GateNotice rather than actually usable - this is the fix for #793,
   // where none of these actions had any check at all.
   const canManageProject = useCanAdministerProject(projectId);
+  const currentUserId = useCurrentUserId();
   const isDeveloperProject = useIsDeveloperProject(projectId);
   // Labels are business-wide; the tab ships behind app.flow.labelCreate (T-338).
   const labelsTabOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
@@ -137,6 +138,13 @@ const ProjectSettings: React.FC = () => {
       </div>
     );
   }
+
+  // Only the owner can hand a project over, not its other admins.
+  const ownerId = project.ownerId ? String(project.ownerId) : undefined;
+  const isProjectOwner = ownerId !== undefined && ownerId === currentUserId;
+  const owner =
+    members.find((m) => String(m.userId) === ownerId) ?? orgMembers.find((m) => m.id === ownerId);
+  const ownerName = owner?.name || owner?.email;
 
   // Translated, and sentence case. All four labels were hardcoded English on
   // a screen that ships in three languages, and "Danger Zone" was Title Case
@@ -307,7 +315,10 @@ const ProjectSettings: React.FC = () => {
         {tab === 'members' && (
           <div className="space-y-3">
             {!canManageProject && (
-              <GateNotice reason={t('flow.projectSettings.membersGateReason')} />
+              <GateNotice
+                id="flow-project-members-gate"
+                reason={t('flow.projectSettings.membersGateReason')}
+              />
             )}
             <div className="flex items-center justify-between">
               <p
@@ -498,100 +509,109 @@ const ProjectSettings: React.FC = () => {
                 >
                   {t('flow.projectSettings.transferHeading')}
                 </p>
-                <p className="text-flow-meta mb-2" style={{ color: 'var(--flow-text-dim)' }}>
-                  {t('flow.projectSettings.transferDescription')}
-                </p>
-                {!canManageProject && (
-                  <GateNotice
-                    id="flow-project-transfer-gate"
-                    className="mb-2"
-                    reason={t('flow.projectSettings.transferGateReason')}
-                  />
-                )}
-                <div className="flex gap-2">
-                  <select
-                    ref={transferRef}
-                    id="transfer-select"
-                    disabled={!canManageProject}
-                    aria-describedby={canManageProject ? undefined : 'flow-project-transfer-gate'}
-                    onChange={() => setConfirmTransfer(false)}
-                    className="flex-1 rounded-sm px-2 py-1.5 text-flow-meta disabled:opacity-60"
-                    style={{
-                      background: 'var(--flow-input-bg)',
-                      border: '1px solid var(--flow-border-control)',
-                      color: 'var(--flow-text)',
-                    }}
-                    defaultValue=""
-                  >
-                    <option value="" disabled>
-                      {t('flow.projectSettings.selectNewOwner')}
-                    </option>
-                    {orgMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name || m.email}
-                      </option>
-                    ))}
-                  </select>
-                  {confirmTransfer ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!canManageProject) return;
-                          const newOwnerId = Number(transferRef.current?.value);
-                          transferOwnership.mutate(
-                            { project_id: Number(projectId), new_owner_id: newOwnerId },
-                            {
-                              onSuccess: () => {
-                                toast.success(t('flowToasts.projectMember.transferred'));
-                                setConfirmTransfer(false);
-                              },
-                              onError: () => setConfirmTransfer(false),
-                            }
-                          );
-                        }}
-                        disabled={transferOwnership.isPending || !canManageProject}
-                        className="px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
+                {isProjectOwner ? (
+                  <>
+                    <p className="text-flow-meta mb-2" style={{ color: 'var(--flow-text-dim)' }}>
+                      {t('flow.projectSettings.transferDescription')}
+                    </p>
+                    <div className="flex gap-2">
+                      <select
+                        ref={transferRef}
+                        id="transfer-select"
+                        disabled={!canManageProject}
+                        aria-describedby={
+                          canManageProject ? undefined : 'flow-project-members-gate'
+                        }
+                        onChange={() => setConfirmTransfer(false)}
+                        className="flex-1 rounded-sm px-2 py-1.5 text-flow-meta disabled:opacity-60"
                         style={{
-                          background: 'var(--flow-danger-fill)',
-                          color: 'var(--flow-danger-on-fill)',
+                          background: 'var(--flow-input-bg)',
+                          border: '1px solid var(--flow-border-control)',
+                          color: 'var(--flow-text)',
                         }}
+                        defaultValue=""
                       >
-                        {transferOwnership.isPending
-                          ? t('flow.projectSettings.transferring')
-                          : t('flowCommon.confirm')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmTransfer(false)}
-                        className="px-3 py-1.5 rounded-sm text-flow-meta"
-                        style={{ color: 'var(--flow-text-muted)' }}
-                      >
-                        {t('flowCommon.cancel')}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!canManageProject) return;
-                        const newOwnerId = Number(transferRef.current?.value);
-                        if (!newOwnerId)
-                          return toast.error(t('flowToasts.projectMember.selectNewOwner'));
-                        setConfirmTransfer(true);
-                      }}
-                      disabled={!canManageProject}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
-                      style={{ background: 'var(--flow-hover)', color: 'var(--flow-text)' }}
-                    >
-                      <ArrowRightLeft size={10} /> {t('flow.projectSettings.transferCta')}
-                    </button>
-                  )}
-                </div>
-                {confirmTransfer && (
-                  <p className="text-flow-meta mt-1.5" style={{ color: 'var(--flow-warn-fg)' }}>
-                    {t('flow.projectSettings.transferConfirmHint')}
-                  </p>
+                        <option value="" disabled>
+                          {t('flow.projectSettings.selectNewOwner')}
+                        </option>
+                        {orgMembers
+                          .filter((m) => m.isActive)
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name || m.email}
+                            </option>
+                          ))}
+                      </select>
+                      {confirmTransfer ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!canManageProject) return;
+                              const newOwnerId = Number(transferRef.current?.value);
+                              transferOwnership.mutate(
+                                { project_id: Number(projectId), new_owner_id: newOwnerId },
+                                {
+                                  onSuccess: () => {
+                                    toast.success(t('flowToasts.projectMember.transferred'));
+                                    setConfirmTransfer(false);
+                                  },
+                                  onError: () => setConfirmTransfer(false),
+                                }
+                              );
+                            }}
+                            disabled={transferOwnership.isPending || !canManageProject}
+                            className="px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
+                            style={{
+                              background: 'var(--flow-danger-fill)',
+                              color: 'var(--flow-danger-on-fill)',
+                            }}
+                          >
+                            {transferOwnership.isPending
+                              ? t('flow.projectSettings.transferring')
+                              : t('flowCommon.confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmTransfer(false)}
+                            className="px-3 py-1.5 rounded-sm text-flow-meta"
+                            style={{ color: 'var(--flow-text-muted)' }}
+                          >
+                            {t('flowCommon.cancel')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canManageProject) return;
+                            const newOwnerId = Number(transferRef.current?.value);
+                            if (!newOwnerId)
+                              return toast.error(t('flowToasts.projectMember.selectNewOwner'));
+                            setConfirmTransfer(true);
+                          }}
+                          disabled={!canManageProject}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
+                          style={{ background: 'var(--flow-hover)', color: 'var(--flow-text)' }}
+                        >
+                          <ArrowRightLeft size={10} /> {t('flow.projectSettings.transferCta')}
+                        </button>
+                      )}
+                    </div>
+                    {confirmTransfer && (
+                      <p className="text-flow-meta mt-1.5" style={{ color: 'var(--flow-warn-fg)' }}>
+                        {t('flow.projectSettings.transferConfirmHint')}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <GateNotice
+                    reason={
+                      ownerName
+                        ? t('flow.projectSettings.transferGateReasonNamed', { name: ownerName })
+                        : t('flow.projectSettings.transferGateReason')
+                    }
+                  />
                 )}
               </div>
             </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/application/identity"
@@ -375,6 +376,19 @@ func (r *Repository) DeleteLabel(ctx context.Context, id, actorID, businessID in
 		return err
 	}
 	return requireAffected(res)
+}
+
+// GetTaskLabels reads only the label ids on a task of the business.
+func (r *Repository) GetTaskLabels(ctx context.Context, businessID, taskID int64) ([]int64, error) {
+	raw, err := r.queries.GetTaskLabels(ctx, sqlc.GetTaskLabelsParams{ID: taskID, BusinessID: businessID})
+	if err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	var ids []int64
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		return nil, fmt.Errorf("read labels of task %d: %w", taskID, err)
+	}
+	return ids, nil
 }
 
 func (r *Repository) SetTaskLabels(ctx context.Context, taskID, actorID int64, labelIDs []int64) error {

@@ -115,7 +115,7 @@ func (a *ProjectAPIV2) AddProjectMember(ctx context.Context, req *flowprojectv2.
 		Role:       canonicalRole,
 		AddedBy:    authUser.UserID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add project member")
+		return nil, memberError(err, "Failed to add project member")
 	}
 	return &flowprojectv2.AddProjectMemberResponse{Message: "Member added"}, nil
 }
@@ -137,7 +137,7 @@ func (a *ProjectAPIV2) RemoveProjectMember(ctx context.Context, req *flowproject
 		BusinessID: businessID,
 		UserID:     req.GetUserId(),
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove project member")
+		return nil, memberError(err, "Failed to remove project member")
 	}
 	return &flowprojectv2.RemoveProjectMemberResponse{Message: "Member removed"}, nil
 }
@@ -164,12 +164,15 @@ func (a *ProjectAPIV2) UpdateProjectMemberRole(ctx context.Context, req *flowpro
 		UserID:     req.GetUserId(),
 		Role:       role,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
+		return nil, memberError(err, "Failed to update role")
 	}
 	return &flowprojectv2.UpdateProjectMemberRoleResponse{Message: "Role updated"}, nil
 }
 
 func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowprojectv2.InviteProjectMemberRequest) (*flowprojectv2.InviteProjectMemberResponse, error) {
+	if err := requireFlowPermission(ctx, "flow:projects:assign"); err != nil {
+		return nil, err
+	}
 	businessID, authUser, err := a.resolveBusinessID(ctx)
 	if err != nil {
 		return nil, err
@@ -188,7 +191,7 @@ func (a *ProjectAPIV2) InviteProjectMember(ctx context.Context, req *flowproject
 	}
 	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), businessID, req.GetEmail(), canonicalRole, authUser.UserID)
 	if err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to invite member")
+		return nil, memberError(err, "Failed to invite member")
 	}
 	if !found {
 		return nil, onekiterrors.New(http.StatusNotFound, "No user found with that email")
@@ -208,7 +211,7 @@ func (a *ProjectAPIV2) TransferProjectOwnership(ctx context.Context, req *flowpr
 		CallerID:   authUser.UserID,
 		BusinessID: businessID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to transfer ownership")
+		return nil, memberError(err, "Failed to transfer ownership")
 	}
 	return &flowprojectv2.TransferProjectOwnershipResponse{Message: "Ownership transferred"}, nil
 }

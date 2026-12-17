@@ -94,10 +94,8 @@ func (s *Service) EnsureAssigneeMembership(ctx context.Context, projectID, busin
 	// to the caller's business, so the worst case without this check is a member
 	// row for a user id outside the business, which does not make another
 	// tenant's data reachable.
-	if s.hubProfiles != nil {
-		if _, profileErr := s.hubProfiles.GetProfile(ctx, assigneeID, businessID); profileErr != nil {
-			return fmt.Errorf("assignee is not a member of this business")
-		}
+	if colleagueErr := s.requireColleague(ctx, assigneeID, businessID); colleagueErr != nil {
+		return fmt.Errorf("assignee is not a member of this business")
 	}
 	if p.CreatedBy == assigneeID || p.OwnerID == assigneeID {
 		return nil
@@ -120,26 +118,17 @@ func (s *Service) EnsureAssigneeMembership(ctx context.Context, projectID, busin
 // caller's real business, so dependencies were written and then never read back:
 // adding one succeeded and it never appeared anywhere.
 //
-// Ruling T2 keeps dependencies cross-project but within the business, so the
-// blocker is checked to belong to the same business rather than trusted from the
-// request.
+// Ruling T2 keeps dependencies cross-project but within the business. The
+// blocker comes from the request, so the caller has to be able to read it, as
+// for AddTaskRelation.
 //
 // It is the "blocks" relation under its older name, so it refuses the same
 // self link and blocking cycle AddTaskRelation does. A repeat add stays a no-op.
-func (s *Service) AddTaskDependency(ctx context.Context, taskID, dependsOnTaskID, businessID int64) error {
+func (s *Service) AddTaskDependency(ctx context.Context, taskID, dependsOnTaskID, callerID, businessID int64) error {
 	if taskID == dependsOnTaskID {
 		return domain.ErrRelationSelf
 	}
-	// Validated through the blocker's project, not through task.BusinessID:
-	// enrichedTaskSelect does not select business_id, so a task read back here
-	// always reports BusinessID 0 and a direct comparison could never pass.
-	// GetProjectV2ByID is business-scoped, and a task belongs to a project, so a
-	// blocker whose project is not in this business is refused.
-	blocker, err := s.repo.GetTaskByID(ctx, dependsOnTaskID)
-	if err != nil {
-		return domain.ErrUnauthorized
-	}
-	if _, projErr := s.repo.GetProjectV2ByID(ctx, blocker.ProjectID, businessID); projErr != nil {
+	if !s.CanReadTask(ctx, callerID, businessID, dependsOnTaskID) {
 		return domain.ErrUnauthorized
 	}
 	cycle, err := s.repo.HasBlockingPath(ctx, dependsOnTaskID, taskID, businessID)
@@ -199,6 +188,24 @@ func (s *Service) RequireLabelsInBusiness(ctx context.Context, businessID int64,
 		return domain.ErrUnauthorized
 	}
 	return nil
+}
+
+// RequireTaskLabels confirms the labels a task is being given belong to the
+// business. Those already on the task may stay: deleting a label leaves its id
+// behind, and clients send the whole list back. taskID is 0 for a new task.
+func (s *Service) RequireTaskLabels(ctx context.Context, businessID, taskID int64, labelIDs []int64) error {
+	if len(labelIDs) == 0 {
+		return nil
+	}
+	added := labelIDs
+	if taskID != 0 {
+		current, err := s.repo.GetTaskLabels(ctx, businessID, taskID)
+		if err != nil {
+			return err
+		}
+		added = slices.DeleteFunc(slices.Clone(labelIDs), func(id int64) bool { return slices.Contains(current, id) })
+	}
+	return s.RequireLabelsInBusiness(ctx, businessID, added)
 }
 
 func (s *Service) CreateLabelV2(ctx context.Context, businessID int64, name, color string) (domain.Label, error) {

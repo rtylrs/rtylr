@@ -42,7 +42,7 @@ func (a *ProfileAPI) GetProfile(
 		// A subject outside the caller's business is indistinguishable from one
 		// who does not exist, which is the answer we want either way: it does
 		// not confirm that some user id belongs to another business.
-		if errors.Is(err, hubprofile.ErrUserNotFound) {
+		if errors.Is(err, hubprofile.ErrUserNotFound) || errors.Is(err, hubprofile.ErrNotInBusiness) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Profile not found")
 		}
 		if errors.Is(err, domain.ErrUnauthorized) {
