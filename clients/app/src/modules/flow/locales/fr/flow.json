@@ -1678,6 +1678,7 @@
       "description_many": "{{count}} tâches ne sont pas terminées. Choisissez où va chacune.",
       "description_other": "{{count}} tâches ne sont pas terminées. Choisissez où va chacune.",
       "allDone": "Toutes les tâches sont terminées.",
+      "loading": "Chargement des tâches non terminées…",
       "loadFailed": "Les tâches non terminées n'ont pas pu être chargées : le cycle ne peut pas encore être terminé.",
       "tasksAdded_one": "{{count}} tâche a été ajoutée à ce cycle après l'ouverture de cette fenêtre. Vérifiez où elle va, puis terminez le cycle.",
       "tasksAdded_many": "{{count}} tâches ont été ajoutées à ce cycle après l'ouverture de cette fenêtre. Vérifiez où elles vont, puis terminez le cycle.",
