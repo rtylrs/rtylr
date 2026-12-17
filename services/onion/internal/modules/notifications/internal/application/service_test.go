@@ -162,8 +162,14 @@ func TestResolveSubjectNeedsASubject(t *testing.T) {
 func TestEveryFilterHasItsOwnCachedPage(t *testing.T) {
 	seen := map[string]domain.ListFilter{}
 	for _, filter := range []domain.ListFilter{
-		{}, {NeedsYou: true}, {Done: true}, {Unread: true}, {NeedsYou: true, Unread: true},
-		{Kind: "commented"}, {App: "flow"}, {App: "flow", NeedsYou: true},
+		{},
+		{NeedsYou: true},
+		{Done: true},
+		{Unread: true},
+		{NeedsYou: true, Unread: true},
+		{Kind: "commented"},
+		{App: "flow"},
+		{App: "flow", NeedsYou: true},
 	} {
 		key := notificationsKey(1, 2, filter, 50, nil)
 		if other, taken := seen[key]; taken {
