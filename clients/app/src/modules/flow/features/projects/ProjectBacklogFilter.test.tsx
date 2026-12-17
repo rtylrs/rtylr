@@ -225,6 +225,14 @@ describe('Backlog with a filter on', () => {
 });
 
 describe('Completing a cycle', () => {
+  it('says it is loading the unfinished tasks', async () => {
+    api.getUnfinishedCycleTasks.mockReturnValue(new Promise(() => undefined));
+    show();
+    const dialog = await openDialog();
+    expect(within(dialog).getByText('Loading the unfinished tasks…')).toBeInTheDocument();
+    expect(confirm(dialog)).toBeDisabled();
+  });
+
   it('keeps the choices and names the added tasks when the server refuses', async () => {
     const user = userEvent.setup();
     show();
@@ -260,7 +268,12 @@ describe('Completing a cycle', () => {
     const dialog = await openDialog();
     await within(dialog).findByText('Task 3');
     api.completeCycle.mockReturnValueOnce(
-      errAsync({ status: 400, code: 'UNKNOWN', message: 'not an unfinished task', body: '{}' })
+      errAsync({
+        status: 400,
+        code: 'UNKNOWN',
+        message: 'not an unfinished task',
+        body: JSON.stringify({ code: 'cycle_decision_outdated' }),
+      })
     );
     api.getUnfinishedCycleTasks.mockReturnValue(listOf(unfinished('1', '2')));
     fireEvent.click(confirm(dialog));
@@ -272,15 +285,16 @@ describe('Completing a cycle', () => {
     expect(within(dialog).queryByText('Task 3')).not.toBeInTheDocument();
   });
 
-  it('reports any other refusal as a failure', async () => {
+  it.each([400, 409])('reports any other refusal (%i) as a failure', async (status) => {
     show();
     const dialog = await openDialog();
     await within(dialog).findByText('Task 3');
     api.completeCycle.mockReturnValueOnce(
-      errAsync({ status: 409, code: 'CONFLICT', message: 'The cycle is completed', body: '{}' })
+      errAsync({ status, code: 'UNKNOWN', message: 'refused', body: '{}' })
     );
     fireEvent.click(confirm(dialog));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to complete cycle'));
+    expect(within(dialog).queryByText(/^This cycle changed/)).not.toBeInTheDocument();
   });
 
   it('marks subtasks and archived tasks, and keeps archived ones out of the next cycle', async () => {

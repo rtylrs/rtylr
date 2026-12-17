@@ -89,6 +89,26 @@ func TestCompleteCycleRefusalIsReadableOverHTTP(t *testing.T) {
 		t.Fatalf("after the refusals: %+v, %v", got.GetCycle(), err)
 	}
 
+	// A decision the cycle has moved on from is told apart from a malformed one.
+	tooMany := `{"decisions":[` + strings.Repeat(`{"task_id":"1","decision":"backlog"},`, domain.MaxCycleDecisions) + `{"task_id":"1","decision":"backlog"}]}`
+	if code, body := f.cycleCall(t, roleMemberID, http.MethodPost, complete, tooMany); code != http.StatusBadRequest || !strings.Contains(body, "more than 5000 unfinished tasks") {
+		t.Fatalf("too many decisions: %d %.200s", code, body)
+	}
+	for _, tc := range []struct {
+		decision string
+		outdated bool
+	}{
+		{`{"task_id":"999999999","decision":"backlog"}`, true},
+		{fmt.Sprintf(`{"task_id":"%d","decision":"move","to_cycle_id":"999999999"}`, second), true},
+		{fmt.Sprintf(`{"task_id":"%d","decision":"later"}`, second), false},
+	} {
+		body := fmt.Sprintf(`{"decisions":[{"task_id":"%d","decision":"backlog"},%s]}`, first, tc.decision)
+		code, answer := f.cycleCall(t, roleMemberID, http.MethodPost, complete, body)
+		if outdated := strings.Contains(answer, `"cycle_decision_outdated"`); code != http.StatusBadRequest || outdated != tc.outdated {
+			t.Fatalf("decision %s: %d %s, want 400 with outdated %t", tc.decision, code, answer, tc.outdated)
+		}
+	}
+
 	if code, body := f.cycleCall(t, roleMemberID, http.MethodPost, complete, both); code != http.StatusOK {
 		t.Fatalf("complete with every decision: %d %s", code, body)
 	}
@@ -145,5 +165,11 @@ func TestCycleV1UpdateRefusesToStrandUnfinishedTasks(t *testing.T) {
 	}
 	if _, err := v1.UpdateCycle(ctxAs(roleMemberID), &flowcyclev1.UpdateCycleRequest{Id: sprint, Status: "completed"}); err != nil {
 		t.Fatalf("v1 UpdateCycle with everything finished: %v", err)
+	}
+	if err := db.QueryRowContext(context.Background(), "SELECT name, status FROM flow_cycles WHERE id = ?", sprint).Scan(&name, &status); err != nil {
+		t.Fatalf("read cycle: %v", err)
+	}
+	if name != "Sprint A" || status != domain.CycleStatusCompleted {
+		t.Fatalf("cycle after completing = %q %q", name, status)
 	}
 }
