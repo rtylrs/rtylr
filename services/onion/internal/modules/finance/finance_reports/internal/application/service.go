@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	financecontract "github.com/voxire/onion/internal/contracts/finance"
 	"github.com/voxire/onion/internal/modules/finance/finance_reports/internal/domain"
 	"github.com/voxire/onion/internal/platform/financejournal"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -18,6 +19,7 @@ type repository interface {
 	SumPayables(ctx context.Context, businessID int64) (float64, error)
 	SumPaidInvoicesInRange(ctx context.Context, businessID int64, from, to string) (float64, error)
 	SumExpensesInRange(ctx context.Context, businessID int64, from, to string) (float64, error)
+	CashFlowByDay(ctx context.Context, businessID int64, from, to time.Time) ([]financecontract.CashFlowDay, error)
 }
 
 // balanceSheetLineRepository reads the ledger account by account. Without it
@@ -186,6 +188,21 @@ func (s *Service) computeCashFlow(ctx context.Context, businessID int64, period 
 	}, nil
 }
 
+// ErrInvalidPeriod reports a period that is not month, quarter or year.
+var ErrInvalidPeriod = errors.New("period must be month, quarter or year")
+
+// GetDailyCashFlow reports the money in and out on each day of the current
+// month, quarter or year.
+func (s *Service) GetDailyCashFlow(ctx context.Context, businessID int64, period string) ([]financecontract.CashFlowDay, error) {
+	switch period {
+	case "month", "quarter", "year":
+	default:
+		return nil, ErrInvalidPeriod
+	}
+	from, to := currentPeriod(period)
+	return s.repo.CashFlowByDay(ctx, businessID, from, to)
+}
+
 func (s *Service) sumInvoicePaymentsInRange(ctx context.Context, businessID int64, dateFrom, dateTo string) (float64, error) {
 	if repo, ok := s.repo.(invoicePaymentRepository); ok {
 		return repo.SumInvoicePaymentsInRange(ctx, businessID, dateFrom, dateTo)
@@ -194,22 +211,24 @@ func (s *Service) sumInvoicePaymentsInRange(ctx context.Context, businessID int6
 }
 
 func resolvePeriodRange(period string) (string, string) {
+	from, to := currentPeriod(period)
+	return from.Format(time.DateOnly), to.Format(time.DateOnly)
+}
+
+// currentPeriod returns the first and last day of the current quarter or year,
+// or of the month for any other period.
+func currentPeriod(period string) (time.Time, time.Time) {
 	now := time.Now().UTC()
 
 	switch period {
 	case "quarter":
 		quarter := (int(now.Month()) - 1) / 3
-		fromMonth := time.Month(quarter*3 + 1)
-		from := time.Date(now.Year(), fromMonth, 1, 0, 0, 0, 0, time.UTC)
-		to := from.AddDate(0, 3, -1)
-		return from.Format("2006-01-02"), to.Format("2006-01-02")
+		from := time.Date(now.Year(), time.Month(quarter*3+1), 1, 0, 0, 0, 0, time.UTC)
+		return from, from.AddDate(0, 3, -1)
 	case "year":
-		from := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
-		to := time.Date(now.Year(), 12, 31, 0, 0, 0, 0, time.UTC)
-		return from.Format("2006-01-02"), to.Format("2006-01-02")
+		return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC), time.Date(now.Year(), 12, 31, 0, 0, 0, 0, time.UTC)
 	default:
 		from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-		to := from.AddDate(0, 1, -1)
-		return from.Format("2006-01-02"), to.Format("2006-01-02")
+		return from, from.AddDate(0, 1, -1)
 	}
 }

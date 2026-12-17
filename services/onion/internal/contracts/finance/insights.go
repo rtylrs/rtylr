@@ -8,6 +8,14 @@ type ExpenseCategoryTotal struct {
 	AmountMinorUnits int64
 }
 
+// CashFlowDay is the money in and out on one calendar day: invoices paid and
+// approved expenses.
+type CashFlowDay struct {
+	Date              string
+	InflowMinorUnits  int64
+	OutflowMinorUnits int64
+}
+
 // InvoiceAgingBucket is the outstanding receivable in one due-date age band.
 type InvoiceAgingBucket struct {
 	Bucket           string

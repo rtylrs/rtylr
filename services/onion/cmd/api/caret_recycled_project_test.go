@@ -75,6 +75,10 @@ func TestRecycledProjectIsNotNamedToAnotherBusiness(t *testing.T) {
 	if rec.Code != stdhttp.StatusForbidden || strings.Contains(rec.Body.String(), "recycle bin") {
 		t.Errorf("another business's project = %d %s, want a plain 403", rec.Code, rec.Body)
 	}
+	rec = c.post("/flow/cycle/v2/cycles", map[string]any{"name": "Elsewhere", "project_id": strconv.FormatInt(id, 10), "start_date": "2027-01-04", "end_date": "2027-01-15"})
+	if rec.Code != stdhttp.StatusForbidden || strings.Contains(rec.Body.String(), "recycle bin") {
+		t.Errorf("New cycle in another business's project = %d %s, want a plain 403", rec.Code, rec.Body)
+	}
 	if _, text := c.propose(map[string]any{"title": "Elsewhere", "project_id": id}); strings.Contains(text, "recycle bin") {
 		t.Errorf("the assistant told another business about the bin: %s", text)
 	}

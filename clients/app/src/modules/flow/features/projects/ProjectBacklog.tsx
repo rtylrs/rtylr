@@ -20,6 +20,8 @@ import { addDays, todayIso } from '../../shared/lib/dateUtils';
 import { endDateForLength } from '../cycles/cycleModel';
 import FilterBar from '../../shared/filters/FilterBar';
 import type { ApiCycle, ApiStatus } from '../../shared/services/flowApi';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
+import { useProject } from '../projects-v2/useAllProjects';
 import {
   useCompleteCycle,
   useCreateCycle,
@@ -109,6 +111,8 @@ const ProjectBacklog: React.FC = () => {
   const { data: rawStatuses } = useProjectStatuses(projectId);
   const canEdit = useCanEditTask(projectId);
   const canCreate = useCanCreateTask(projectId);
+  const { data: details } = useProject(projectId);
+  const canAddCycle = canEdit && !details?.archivedAt;
 
   const apiTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const mappedTasks = useMemo(() => apiTasks.map(apiTaskToTask), [apiTasks]);
@@ -289,10 +293,10 @@ const ProjectBacklog: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={apiTasks.length}
+        taskCount={activeTasks(apiTasks).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
         rightSlot={
-          canEdit ? (
+          canAddCycle ? (
             <button
               type="button"
               onClick={createUpcomingCycle}

@@ -17,6 +17,7 @@
     "clearFilter": "Clear filter",
     "refresh": "Refresh",
     "rolesNone": "No roles yet. Create your first posting to start receiving applications.",
+    "rolesNoneViewer": "No roles yet. A recruiter, a recruit manager or an admin can create the first posting.",
     "createRole": "New role",
     "sectionsNone": "No sections yet. Add one to start building this page.",
     "addSection": "Add section",

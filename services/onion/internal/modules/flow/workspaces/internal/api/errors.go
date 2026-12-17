@@ -15,6 +15,10 @@ func workspaceInternalError(ctx context.Context, operation string, err error) er
 	return onekiterrors.New(http.StatusInternalServerError, "Internal server error")
 }
 
+func projectInRecycleBin() error {
+	return onekiterrors.New(http.StatusConflict, "This project is in the recycle bin. Restore it first.")
+}
+
 // createTaskError answers a refused new task with its reason. Anything else is
 // a fault: it goes to the log, and only fallback is shown.
 func createTaskError(ctx context.Context, err error, fallback string) error {
@@ -34,7 +38,7 @@ func createTaskError(ctx context.Context, err error, fallback string) error {
 // updateTaskError is createTaskError for a change to a task that exists.
 func updateTaskError(err error) error {
 	if errors.Is(err, domain.ErrProjectInRecycleBin) {
-		return onekiterrors.New(http.StatusConflict, "This project is in the recycle bin. Restore it first.")
+		return projectInRecycleBin()
 	}
 	if mapped := hierarchyError(err); mapped != nil {
 		return mapped

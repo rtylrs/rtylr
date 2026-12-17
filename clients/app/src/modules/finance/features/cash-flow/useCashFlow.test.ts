@@ -10,13 +10,16 @@ vi.mock('@voxire/api', () => ({
 }));
 
 vi.mock('../../shared/lib/clients', () => ({
+  statementClient: {
+    getDailyCashFlow: vi.fn(),
+  },
   insightsFinancialClient: {
     getCashFlowAnalytics: vi.fn(),
   },
 }));
 
 import { useCashFlow } from './useCashFlow';
-import { insightsFinancialClient } from '../../shared/lib/clients';
+import { insightsFinancialClient, statementClient } from '../../shared/lib/clients';
 
 const createWrapper = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -24,23 +27,18 @@ const createWrapper = () => {
     React.createElement(QueryClientProvider, { client }, children);
 };
 
-// These cases previously mocked a `{ series: [{ inflowMinorUnits, ... }] }`
-// response. No endpoint has ever returned that shape: the only HTTP surface is
-// insights.financial.v1 GetCashFlowAnalytics, which returns
-// `{ analytics: { trend: [{ date, inflow, outflow, net }] } }` with the amounts
-// already converted to major units. The old suite passed because it asserted
-// against the mock rather than against the contract, so it stayed green while
-// the chart rendered empty in production (#910).
+// The mocks follow finance.statement.v1 GetDailyCashFlow: one entry per day,
+// with the amounts already in major units.
 describe('useCashFlow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const analytics = (trend: unknown[]) => ({ analytics: { trend } });
+  const daily = (days: unknown[]) => ({ inflows: 0, outflows: 0, net: 0, days });
 
   it('requests the period and nothing else', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue(
-      analytics([{ date: '2026-01-01', inflow: 5000, outflow: 3000, net: 2000 }])
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(
+      daily([{ date: '2026-01-01', inflow: 5000, outflow: 3000, net: 2000 }])
     );
     const { result } = renderHook(() => useCashFlow({ period: 'quarter' }), {
       wrapper: createWrapper(),
@@ -49,21 +47,21 @@ describe('useCashFlow', () => {
 
     // The server derives the date range from the period itself, so sending
     // `from`/`to` was always discarded.
-    expect(insightsFinancialClient.getCashFlowAnalytics).toHaveBeenCalledWith({
+    expect(statementClient.getDailyCashFlow).toHaveBeenCalledWith({
       period: 'quarter',
     });
   });
 
   it('defaults the period to month', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue(analytics([]));
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(daily([]));
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(insightsFinancialClient.getCashFlowAnalytics).toHaveBeenCalledWith({ period: 'month' });
+    expect(statementClient.getDailyCashFlow).toHaveBeenCalledWith({ period: 'month' });
   });
 
-  it('reads the points from analytics.trend', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue(
-      analytics([
+  it('reads one point per day', async () => {
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(
+      daily([
         { date: '2026-01-01', inflow: 5000, outflow: 3000, net: 2000 },
         { date: '2026-02-01', inflow: 6000, outflow: 4000, net: 2000 },
       ])
@@ -74,8 +72,8 @@ describe('useCashFlow', () => {
   });
 
   it('passes major units through without converting again', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue(
-      analytics([{ date: '2026-03-01', inflow: 8000, outflow: 5000, net: 3000 }])
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(
+      daily([{ date: '2026-03-01', inflow: 8000, outflow: 5000, net: 3000 }])
     );
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -86,24 +84,43 @@ describe('useCashFlow', () => {
     expect(result.current.data?.[0]?.outflow).toBe(5000);
   });
 
-  it('returns an empty array when the trend is empty', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue(analytics([]));
+  it('returns an empty array when there are no days', async () => {
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(daily([]));
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([]);
   });
 
-  it('fails when the response omits the required analytics envelope', async () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue({});
+  it('fails when the response omits the days', async () => {
+    vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue({});
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(TypeError);
   });
 
+  it('reads the Insights address while the server does not know the new one', async () => {
+    vi.mocked(statementClient.getDailyCashFlow).mockRejectedValue({ status: 404 });
+    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue({
+      analytics: { trend: [{ date: '2026-03-01', inflow: 8000, outflow: 5000 }] },
+    } as never);
+    const { result } = renderHook(() => useCashFlow({ period: 'year' }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(insightsFinancialClient.getCashFlowAnalytics).toHaveBeenCalledWith({ period: 'year' });
+    expect(result.current.data).toEqual([{ month: '2026-03-01', inflow: 8000, outflow: 5000 }]);
+  });
+
+  it.each([403, 500])('does not ask Insights after a %s', async (status) => {
+    vi.mocked(statementClient.getDailyCashFlow).mockRejectedValue({ status });
+    const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toEqual({ status });
+    expect(insightsFinancialClient.getCashFlowAnalytics).not.toHaveBeenCalled();
+  });
+
   it('starts in loading state', () => {
-    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockReturnValue(
-      new Promise(() => {}) as never
-    );
+    vi.mocked(statementClient.getDailyCashFlow).mockReturnValue(new Promise(() => {}) as never);
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     expect(result.current.isLoading).toBe(true);
   });
