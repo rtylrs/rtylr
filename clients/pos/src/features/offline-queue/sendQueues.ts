@@ -36,8 +36,10 @@ const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES
 /** Whether this tab is sending, or waits for its turn to. */
 export const isSending = (): boolean => isDraining(ALL_QUEUES);
 
-/** Resolves once this tab sends nothing. */
-export const whenSent = (): Promise<void> => runNextDrain(ALL_QUEUES, async () => undefined);
+/** Resolves once this tab sends nothing, or after a minute: another tab may never give its turn back. */
+export async function whenSent(): Promise<void> {
+  await step(() => withinLimit(runNextDrain(ALL_QUEUES, async () => undefined)));
+}
 
 /** One step of a pass. Whatever goes wrong in it, the next step still runs. */
 async function step<T>(send: () => Promise<T>): Promise<T | null> {
