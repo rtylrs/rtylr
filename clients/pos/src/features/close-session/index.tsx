@@ -261,7 +261,7 @@ const CloseSessionScreen: React.FC = () => {
           )}
         </div>
         {!sending && unsent > 0 && (
-          <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-amber-300">
+          <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
             {t('closeSession.unsent', { count: unsent })}
           </p>
         )}
