@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -17,7 +17,17 @@ import {
   InvalidCountedCashError,
   NoOpenRegisterSessionError,
 } from './closeSessionWorkflow';
-import { fetchSessionCash, type SessionCashFigures } from './sessionCash';
+import type { SessionCashFigures } from './sessionCash';
+import {
+  figuresKey,
+  hasSomethingToSend,
+  readCloseFigures,
+  unsentInOpenSession,
+  type CloseFigures,
+} from './prepareClose';
+import FailedCashEntries from '../offline-queue/FailedCashEntries';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
@@ -37,19 +47,28 @@ const CloseSessionScreen: React.FC = () => {
   // The server's figure for this session is the one Day Summary shows and the
   // one the close records. The device's own count is only a fallback offline.
   const [sessionCash, setSessionCash] = useState<SessionCashFigures | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetchSessionCash()
-      .then((cash) => {
-        if (!cancelled) setSessionCash(cash);
-      })
-      .catch(() => {
-        if (!cancelled) setSessionCash(null);
-      });
-    return () => {
-      cancelled = true;
-    };
+  const [unsent, setUnsent] = useState(unsentInOpenSession);
+  // What waits is sent before any figure is shown: the server's count leaves
+  // it out, and refuses a cash entry once the session is closed.
+  const [sending, setSending] = useState(hasSomethingToSend);
+  const mountedRef = useRef(true);
+  const readFigures = useCallback(async (): Promise<CloseFigures> => {
+    setSending(hasSomethingToSend());
+    const figures = await readCloseFigures();
+    if (mountedRef.current) {
+      setSessionCash(figures.cash);
+      setUnsent(figures.unsent);
+      setSending(false);
+    }
+    return figures;
   }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    void readFigures();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [readFigures]);
   const expectedCash = sessionCash ? sessionCash.expectedCash : deviceExpectedCash;
   const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
   const tillDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
@@ -75,6 +94,12 @@ const CloseSessionScreen: React.FC = () => {
   const [actualCash, setActualCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
+  const [confirmUnsent, setConfirmUnsent] = useState(false);
+  const cashQueue = useCashMovementQueueStore((s) => s.queue);
+  const orderQueue = useOfflineQueueStore((s) => s.queue);
+  const failedEntries = cashQueue.filter(
+    (entry) => entry.status === 'failed' && entry.payload.session_id === activeSession?.id
+  );
   // Closing twice would open a second register session; a disabled button does
   // not cover two clicks inside one tick, so the latch flips before the await.
   const closingRef = useRef(false);
@@ -132,23 +157,51 @@ const CloseSessionScreen: React.FC = () => {
     }
   };
 
+  // Something left behind was sent meanwhile, by its button or by the till
+  // itself: the figures on the screen no longer hold.
+  useEffect(() => {
+    if (!activeSession || busy || sending || unsentInOpenSession() >= unsent) return;
+    setConfirmUnsent(false);
+    setConfirmZero(false);
+    void readFigures().then(() => toast.info(t('closeSession.figuresChanged')));
+  }, [activeSession, cashQueue, orderQueue, busy, sending, unsent, readFigures, t]);
+
   // An empty input coerces to $0, so it must be an explicit confirmation —
   // never a silent default.
-  const requestClose = () => {
-    if (!actualCash.trim()) {
-      setConfirmZero(true);
-      return;
-    }
-    const parsed = Number(actualCash);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      toast.error(t('closeSession.invalidAmount'));
-      return;
-    }
-    if (parsed === 0) {
+  const confirmCount = () => {
+    if (Number(actualCash) === 0) {
       setConfirmZero(true);
       return;
     }
     void close();
+  };
+
+  // Tries once more to send what is left. New figures are shown before
+  // anything is closed, so the cashier always confirms what is on the screen.
+  const sendLeftBehind = async () => {
+    const shown = figuresKey(expectedCash, otherCurrencies);
+    const { cash, unsent: left } = await readFigures();
+    if (!mountedRef.current) return;
+    if (figuresKey(cash?.expectedCash ?? deviceExpectedCash, cash?.otherCurrencies) !== shown) {
+      toast.info(t('closeSession.figuresChanged'));
+    } else if (left > 0) {
+      setConfirmUnsent(true);
+    } else {
+      confirmCount();
+    }
+  };
+
+  const requestClose = () => {
+    const counted = Number(actualCash);
+    if (!Number.isFinite(counted) || counted < 0) {
+      toast.error(t('closeSession.invalidAmount'));
+      return;
+    }
+    if (unsent > 0 || unsentInOpenSession() > 0 || hasSomethingToSend()) {
+      void sendLeftBehind();
+      return;
+    }
+    confirmCount();
   };
 
   return (
@@ -158,15 +211,21 @@ const CloseSessionScreen: React.FC = () => {
     >
       <div className="p-5 max-w-xl space-y-5">
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-pos-muted">
-              {sessionCash
-                ? t('closeSession.expectedCash')
-                : t('closeSession.expectedCashOffline')}
-            </span>
-            <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
-          </div>
-          {sessionCash && (
+          {sending ? (
+            <p role="status" className="text-sm text-pos-text">
+              {t('closeSession.sendingWaiting')}
+            </p>
+          ) : (
+            <div className="flex justify-between text-sm">
+              <span className="text-pos-muted">
+                {sessionCash
+                  ? t('closeSession.expectedCash')
+                  : t('closeSession.expectedCashOffline')}
+              </span>
+              <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
+            </div>
+          )}
+          {!sending && sessionCash && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.cashSales')}</span>
@@ -201,6 +260,12 @@ const CloseSessionScreen: React.FC = () => {
             </>
           )}
         </div>
+        {!sending && unsent > 0 && (
+          <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-amber-300">
+            {t('closeSession.unsent', { count: unsent })}
+          </p>
+        )}
+        <FailedCashEntries entries={failedEntries} />
         <div>
           <label className="text-xs text-pos-muted">{t('closeSession.actualCash')}</label>
           <input
@@ -251,25 +316,39 @@ const CloseSessionScreen: React.FC = () => {
             })}
           </div>
         )}
-        <div
-          className={`rounded-lg p-3 text-sm font-semibold ${
-            variance === 0
-              ? 'bg-emerald-500/15 text-emerald-300'
-              : variance > 0
-                ? 'bg-amber-500/15 text-amber-300'
-                : 'bg-red-500/15 text-red-300'
-          }`}
-        >
-          {t('closeSession.variance', { amount: money(variance) })}
-        </div>
+        {!sending && (
+          <div
+            className={`rounded-lg p-3 text-sm font-semibold ${
+              variance === 0
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : variance > 0
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'bg-red-500/15 text-red-300'
+            }`}
+          >
+            {t('closeSession.variance', { amount: money(variance) })}
+          </div>
+        )}
         <button
           onClick={requestClose}
-          disabled={busy}
+          disabled={busy || sending}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
           {busy ? t('closeSession.closing') : t('closeSession.submit')}
         </button>
       </div>
+      <ConfirmModal
+        open={confirmUnsent}
+        title={t('closeSession.unsentTitle', { count: unsent })}
+        message={t('closeSession.unsentMessage')}
+        confirmText={t('closeSession.closeAnyway')}
+        danger
+        onCancel={() => setConfirmUnsent(false)}
+        onConfirm={() => {
+          setConfirmUnsent(false);
+          confirmCount();
+        }}
+      />
       <ConfirmModal
         open={confirmZero}
         title={t('closeSession.zeroTitle', { amount: money(0) })}
