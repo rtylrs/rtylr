@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Circle, ChevronDown } from 'lucide-react';
+import { useClickOutside, useEscapeToClose } from '@voxire/utils';
 import { useFlowStore } from '../stores/flowStore';
 
 interface ProjectSelectProps {
@@ -18,13 +19,23 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
 }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useClickOutside(rootRef, close);
+  useEscapeToClose(open, () => {
+    close();
+    triggerRef.current?.focus();
+  });
   const projects = useFlowStore((state) => state.projects);
   const current = projects.find((p) => p.id === value);
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-2 px-2.5 py-1.5 rounded-sm text-flow-meta transition-colors hover:bg-[var(--flow-hover)] w-full"
         style={{
