@@ -1,4 +1,6 @@
 export { getCookie, setCookie, removeCookie, getDefaultCookieDomain } from './cookies';
+export { holdSession } from './browserSession';
+export type { HeldSession } from './browserSession';
 export { signOut } from './signOut';
 export { useUserStore } from './store';
 export { hasEffectiveAppAccess, parseEffectiveAccess } from './effectiveAccess';
