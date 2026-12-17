@@ -199,11 +199,11 @@ func (s *Service) RequireTaskLabels(ctx context.Context, businessID, taskID int6
 	}
 	added := labelIDs
 	if taskID != 0 {
-		task, err := s.repo.GetTaskByID(ctx, taskID)
+		current, err := s.repo.GetTaskLabels(ctx, businessID, taskID)
 		if err != nil {
 			return err
 		}
-		added = slices.DeleteFunc(slices.Clone(labelIDs), func(id int64) bool { return slices.Contains(task.Labels, id) })
+		added = slices.DeleteFunc(slices.Clone(labelIDs), func(id int64) bool { return slices.Contains(current, id) })
 	}
 	return s.RequireLabelsInBusiness(ctx, businessID, added)
 }

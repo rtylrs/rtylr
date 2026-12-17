@@ -492,6 +492,7 @@ type repository interface {
 	SearchTasksV2(ctx context.Context, businessID, callerID int64, includeAll bool, q string, limit, offset int64) ([]domain.Task, int64, error)
 	SeedDefaultColumns(ctx context.Context, projectID, workspaceID, createdBy int64) error
 	SetTaskFocusPin(ctx context.Context, taskID, userID, businessID int64, pinned bool) error
+	GetTaskLabels(ctx context.Context, businessID, taskID int64) ([]int64, error)
 	SetTaskLabels(ctx context.Context, taskID, actorID int64, labelIDs []int64) error
 	SetTaskStatusID(ctx context.Context, taskID, businessID, statusID int64, legacyStatus string) error
 	SumWorkDayLineMinutesByDayIDs(ctx context.Context, businessID int64, workDayIDs []int64) (map[int64]int32, error)
