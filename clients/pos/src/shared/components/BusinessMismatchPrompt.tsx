@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { hasBusinessMismatch, onBusinessMismatch, readTokenUserId } from '@voxire/api';
 import { useTranslation } from 'react-i18next';
 import { isSending, whenSent } from '../../features/offline-queue/sendQueues';
+import { countNotStored, useQueueWarningStore } from '../stores/queueWarningStore';
 import { getCookie } from '../services/api/cookies';
 
 interface BusinessMismatchPromptProps {
@@ -10,19 +11,27 @@ interface BusinessMismatchPromptProps {
 
 type Changed = 'business' | 'person';
 
+function reloadTill(): void {
+  useQueueWarningStore.setState({ mayLose: true });
+  window.location.reload();
+}
+
 const signedInPerson = (): string | null => readTokenUserId(getCookie('token'));
 
 /**
  * Asks for a reload once this tab no longer belongs to the sign-in of the
  * browser: the business changed, or another person signed in. Nothing reloads
- * by itself, because a sale may be on the screen.
+ * by itself, because a sale may be on the screen, and it asks a second time
+ * while something is not stored, because the reload loses that.
  */
 export function BusinessMismatchPrompt({
-  onReload = () => window.location.reload(),
+  onReload = reloadTill,
 }: BusinessMismatchPromptProps): React.JSX.Element | null {
   const { t } = useTranslation();
   const [changed, setChanged] = useState<Changed | null>(() => (hasBusinessMismatch() ? 'business' : null));
   const [finishing, setFinishing] = useState(false);
+  const [askedAgain, setAskedAgain] = useState(false);
+  const losesEntries = useQueueWarningStore((s) => countNotStored(s) > 0);
 
   useEffect(() => {
     let person = signedInPerson();
@@ -52,8 +61,15 @@ export function BusinessMismatchPrompt({
     if (isSending()) {
       setFinishing(true);
       await whenSent();
+      setFinishing(false);
     }
-    onReload();
+    if (countNotStored(useQueueWarningStore.getState()) > 0 && !askedAgain) setAskedAgain(true);
+    else onReload();
+  };
+
+  const buttonText = (): string => {
+    if (finishing) return t('shared.businessMismatch.sending');
+    return t(losesEntries && askedAgain ? 'shared.businessMismatch.reloadAndLose' : 'shared.businessMismatch.reload');
   };
 
   return (
@@ -70,17 +86,25 @@ export function BusinessMismatchPrompt({
         <h2 id="pos-business-mismatch-title" className="mb-3 text-lg font-semibold">
           {t(changed === 'person' ? 'shared.businessMismatch.personTitle' : 'shared.businessMismatch.title')}
         </h2>
-        <p id="pos-business-mismatch-description" className="mb-5 text-[15px] leading-normal">
-          {t(changed === 'person' ? 'shared.businessMismatch.personMessage' : 'shared.businessMismatch.message')}
-        </p>
+        <div id="pos-business-mismatch-description" className="mb-5 space-y-3 text-[15px] leading-normal">
+          <p>{t(changed === 'person' ? 'shared.businessMismatch.personMessage' : 'shared.businessMismatch.message')}</p>
+          {losesEntries ? (
+            <p className="font-semibold">{t('shared.businessMismatch.notStored')}</p>
+          ) : (
+            changed === 'person' && <p>{t('shared.businessMismatch.stored')}</p>
+          )}
+        </div>
         <button
           type="button"
           autoFocus
           disabled={finishing}
-          onClick={() => void reload()}
+          onClick={({ detail }) => {
+            // A double tap must not answer the second question too.
+            if (detail < 2) void reload();
+          }}
           className="h-12 w-full rounded-lg bg-pos-text font-bold text-pos-bg disabled:opacity-50"
         >
-          {t(finishing ? 'shared.businessMismatch.sending' : 'shared.businessMismatch.reload')}
+          {buttonText()}
         </button>
       </div>
     </div>
