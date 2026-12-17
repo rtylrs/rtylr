@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/recruit/careers/internal/domain"
+	authpkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"github.com/voxire/onion/internal/testutil"
@@ -97,7 +99,7 @@ func (s *publicSite) add(p posting) int64 {
 	return id
 }
 
-func (s *publicSite) send(method, path string, body any, into any) int {
+func (s *publicSite) send(method, path string, body, into any) int {
 	s.t.Helper()
 	var payload io.Reader = http.NoBody
 	if body != nil {
@@ -299,4 +301,64 @@ func TestPublicPostingIsNotFoundOnceTakenOffline(t *testing.T) {
 		t.Fatalf("DeleteCareer: %v", err)
 	}
 	site.assertNotFound(liveTestBrand, "barista", key)
+}
+
+func TestPublicCareersListFollowsPublishing(t *testing.T) {
+	site := newPublicSite(t)
+	id := site.add(posting{testutil.BusinessID, testutil.OwnerID, "follows-publishing", true, false, 0})
+	t.Cleanup(func() {
+		if _, err := site.db.ExecContext(context.Background(), `DELETE FROM careers WHERE id = ?`, id); err != nil {
+			t.Errorf("clean posting: %v", err)
+		}
+	})
+	owner := &authpkg.AuthUser{
+		UserID: testutil.OwnerID, BusinessID: testutil.BusinessID,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			BusinessID: testutil.BusinessID, IsOwner: true,
+			Apps: []authorization.EffectiveAppAccess{{AppID: authorization.AppRecruit, Licensed: true, HasAccess: true}},
+		},
+	}
+	listed := func() bool {
+		var all GetActiveCareersResponse
+		if status := site.send(http.MethodGet, "/careers", nil, &all); status != http.StatusOK {
+			t.Fatalf("GET /careers = %d", status)
+		}
+		return slices.ContainsFunc(all.Careers, func(career *Career) bool { return career.ID == id })
+	}
+	asOwner := func(method string, body any) {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("encode body: %v", err)
+		}
+		req := httptest.NewRequest(method, "/recruit/careers", bytes.NewReader(encoded))
+		req.Header.Set("Content-Type", "application/json")
+		if status := site.do(req.WithContext(authpkg.WithAuthUser(req.Context(), owner)), nil); status != http.StatusOK {
+			t.Fatalf("%s /recruit/careers = %d", method, status)
+		}
+	}
+	publish := func(published bool) {
+		asOwner(http.MethodPut, UpdateRecruitCareerRequest{
+			ID: id, Slug: "follows-publishing", Title: "Barista", Details: "Dial in espresso.", IsPublished: published,
+		})
+	}
+
+	if listed() {
+		t.Fatal("a draft is listed")
+	}
+	publish(true)
+	if !listed() {
+		t.Error("not listed after publishing")
+	}
+	publish(false)
+	if listed() {
+		t.Error("still listed after unpublishing")
+	}
+	publish(true)
+	if !listed() {
+		t.Error("not listed after publishing again")
+	}
+	asOwner(http.MethodDelete, DeleteRecruitCareerRequest{ID: id})
+	if listed() {
+		t.Error("still listed after archiving")
+	}
 }
