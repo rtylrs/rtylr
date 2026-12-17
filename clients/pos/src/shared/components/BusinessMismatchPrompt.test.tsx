@@ -57,6 +57,7 @@ describe('another person signs in elsewhere in the browser', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     useOfflineQueueStore.setState({ queue: [] });
     clearTestBusinessToken();
   });
@@ -82,6 +83,26 @@ describe('another person signs in elsewhere in the browser', () => {
     setTestBusinessToken(101, 8);
     act(() => notifyBusinessMismatch({ reason: 'token_refresh', expectedBusinessId: '101', actualBusinessId: '101' }));
     expect(screen.getByRole('alertdialog').textContent).toContain('Someone else signed in');
+  });
+
+  it('reloads after a minute when another tab never gives its turn back', async () => {
+    useOfflineQueueStore.getState().enqueue({ items: [] });
+    let giveBack = (_done: null): void => undefined;
+    void navigator.locks.request('rtylr-pos-sending', () => new Promise<null>((resolve) => (giveBack = resolve)));
+    const onReload = vi.fn();
+    render(<BusinessMismatchPrompt onReload={onReload} />);
+    vi.useFakeTimers();
+    const sending = sendAll();
+    setTestBusinessToken(101, 8);
+    comeBack();
+    fireEvent.click(screen.getByRole('button', { name: /reload pos/i }));
+    await act(() => vi.advanceTimersByTimeAsync(50_000));
+    expect(onReload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    giveBack(null);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await sending;
   });
 
   it('reloads only after the sale that is being sent has its answer', async () => {
