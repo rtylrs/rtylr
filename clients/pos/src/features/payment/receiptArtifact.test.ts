@@ -41,6 +41,26 @@ describe('buildReceiptFromOrder', () => {
   });
 });
 
+describe('buildReceiptFromOrder notes', () => {
+  it('keeps what the customer wrote, without the status tags', () => {
+    expect(
+      buildReceiptFromOrder({
+        order: {
+          ...order,
+          items: [{ ...order.items[0], notes: ' no onion ' }],
+          notes: 'Ring twice\nDelivery address: 12 Hamra Street\nDisplay currency: USD [Held: table 4]',
+        },
+        method: 'cash',
+        printedAt: '2026-05-06T00:02:00.000Z',
+      }),
+    ).toMatchObject({
+      items: [{ note: 'no onion' }],
+      note: 'Ring twice',
+      deliveryAddress: '12 Hamra Street',
+    });
+  });
+});
+
 describe('printedPaymentMethod', () => {
   it('spells the on account method as words for the printer', () => {
     expect(printedPaymentMethod('on_account')).toBe('on account');
