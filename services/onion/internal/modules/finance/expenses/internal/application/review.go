@@ -61,6 +61,11 @@ func (s *Service) ReviewRegisterExpense(ctx context.Context, in domain.ReviewInp
 		func(current domain.ReviewedExpense) (*domain.Review, error) {
 			return domain.DecideReview(current, in, quote, time.Now())
 		})
+	if errors.Is(err, domain.ErrReviewStale) {
+		// The manager saw an old version, which may be the one still cached.
+		// Left there, looking again would show it again.
+		invalidateExpensesScope(ctx, in.BusinessID)
+	}
 	if err != nil {
 		return domain.Expense{}, err
 	}

@@ -157,7 +157,7 @@ func TestListCategories_Delegates(t *testing.T) {
 
 func TestList_EmptyReturnsEmpty(t *testing.T) {
 	s := &Service{repo: &mockRepo{listResult: []domain.Expense{}}}
-	got, err := s.List(context.Background(), 1)
+	got, err := s.List(context.Background(), 2)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestList_EmptyReturnsEmpty(t *testing.T) {
 func TestList_PropagatesError(t *testing.T) {
 	want := errors.New("list fail")
 	s := &Service{repo: &mockRepo{listErr: want}}
-	if _, err := s.List(context.Background(), 1); !errors.Is(err, want) {
+	if _, err := s.List(context.Background(), 3); !errors.Is(err, want) {
 		t.Errorf("expected sentinel, got %v", err)
 	}
 }
