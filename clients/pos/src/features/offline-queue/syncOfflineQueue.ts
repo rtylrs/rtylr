@@ -15,7 +15,7 @@ interface SyncQueuedOrdersParams {
   markFailed: (id: string, err: string, unanswered: boolean) => void;
   /** Without it every failure is final. */
   keepWaiting?: KeepWaiting<OfflineQueuedOrder>;
-  /** Asked before each send. While the server does not answer, the rest stay as they are. */
+  /** Asked before each send. While the server does not answer, the rest stay as they are. Leave it out to send without asking. */
   gate?: ServerGate;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */

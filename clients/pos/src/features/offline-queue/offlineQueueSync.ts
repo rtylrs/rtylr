@@ -157,7 +157,7 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
   }
 };
 
-function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
+function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useOfflineQueueStore.getState();
   const gate = createServerGate();
   return syncQueuedOrders({
@@ -169,7 +169,7 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
     // Without an id from the server the first send may have created the order,
     // and a second one would leave an extra unpaid order behind.
     keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting, gate }),
-    gate,
+    gate: askFirst ? gate : undefined,
     readEntry: (id) => latest().find((q) => q.id === id),
   });
 }
@@ -218,10 +218,11 @@ export async function syncPendingOfflineOrders(
   });
 }
 
+/** Sends one order without asking first whether the server answers: somebody pressed its button. */
 export async function retryOfflineOrder(id: string, syncOrder: SyncOrder = replayQueuedOrder): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
   const entry = useOfflineQueueStore.getState().latest().find((q) => q.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
-  const result = await sendOrders([entry], syncOrder);
+  const result = await sendOrders([entry], syncOrder, false);
   return result.synced === 1;
 }

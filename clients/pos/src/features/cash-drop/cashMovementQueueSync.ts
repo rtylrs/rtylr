@@ -175,7 +175,7 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
   }
 };
 
-function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) {
+function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
   const gate = createServerGate();
   return syncQueuedCashMovements({
@@ -185,7 +185,7 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) 
     markSynced,
     markFailed,
     keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
-    gate,
+    gate: askFirst ? gate : undefined,
     readEntry: (entryId) => latest().find((q) => q.id === entryId),
   });
 }
@@ -210,6 +210,7 @@ export async function syncPendingCashMovements(
   });
 }
 
+/** Sends one entry without asking first whether the server answers: somebody pressed its button. */
 export async function retryCashMovement(
   id: string,
   syncMovement: SyncMovement = syncCashMovementWithApi
@@ -221,6 +222,6 @@ export async function retryCashMovement(
   // Sent twice, it would be recorded twice.
   if (entry.status === 'failed' && !canSendTwice(entry)) return false;
 
-  const result = await sendEntries([entry], syncMovement);
+  const result = await sendEntries([entry], syncMovement, false);
   return result.synced === 1;
 }
