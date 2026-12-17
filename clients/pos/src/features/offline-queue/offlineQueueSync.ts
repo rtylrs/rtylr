@@ -8,7 +8,7 @@ import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
 import { oldestFirst } from './queueOrder';
-import { createRetryRule, serverAnswers } from './retryRule';
+import { createRetryRule, createServerGate } from './retryRule';
 import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
@@ -154,6 +154,7 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
 
 function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
   const { retry, markSynced, markFailed, markWaiting } = useOfflineQueueStore.getState();
+  const gate = createServerGate();
   return syncQueuedOrders({
     entries,
     syncOrder,
@@ -162,8 +163,8 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
     markFailed,
     // Without an id from the server the first send may have created the order,
     // and a second one would leave an extra unpaid order behind.
-    keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting }),
-    serverAnswers,
+    keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting, gate }),
+    gate,
     readEntry: (id) => useOfflineQueueStore.getState().queue.find((q) => q.id === id),
   });
 }
@@ -172,7 +173,7 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
 export async function syncPendingOfflineOrders(
   syncOrder: SyncOrder = replayQueuedOrder,
   includeFailed = false
-): Promise<{ attempted: number; synced: number; failed: number }> {
+): ReturnType<typeof syncQueuedOrders> {
   return runExclusiveDrain('orders', () => {
     const activeBusinessId = getActiveDrainBusinessId();
     if (!activeBusinessId) {

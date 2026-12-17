@@ -9,7 +9,7 @@ import { closeSessionRequest, type SessionClosePayload } from './closeSessionWor
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import { oldestFirst } from '../offline-queue/queueOrder';
-import { createRetryRule } from '../offline-queue/retryRule';
+import { createRetryRule, createServerGate } from '../offline-queue/retryRule';
 import { countUnanswered, countWaiting } from '../offline-queue/sessionQueue';
 import {
   entryMatchesActiveBusiness,
@@ -76,7 +76,7 @@ function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
     markSynced,
     markFailed,
     // A session closes once, so a second send never closes another one.
-    keepWaiting: createRetryRule({ canSendTwice: () => true, markWaiting }),
+    keepWaiting: createRetryRule({ canSendTwice: () => true, markWaiting, gate: createServerGate() }),
     readEntry: (entryId) => useSessionCloseQueueStore.getState().queue.find((q) => q.id === entryId),
   });
 }

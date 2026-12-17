@@ -38,6 +38,7 @@ async function step<T>(send: () => Promise<T>): Promise<T | null> {
 
 async function sendMoney(includeFailedOrders: boolean): Promise<SendResult> {
   const orders = await step(() => syncPendingOfflineOrders(undefined, includeFailedOrders));
+  if (orders?.stopped) return total(orders);
   const entries = await step(() => syncPendingCashMovements());
   return total(orders, entries);
 }

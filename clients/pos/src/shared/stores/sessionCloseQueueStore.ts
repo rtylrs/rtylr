@@ -5,6 +5,7 @@ import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
+import type { FailedTries } from '../types/pos';
 import type { SessionClosePayload } from '../../features/close-session/closeSessionWorkflow';
 
 function positiveIntOrNull(value: unknown): number | null {
@@ -41,6 +42,7 @@ export interface QueuedSessionClose {
   lastError?: string;
   /** Failed sends counted towards giving up; absent on an entry from an older version. */
   failedAttempts?: number;
+  failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
 }
 
@@ -57,7 +59,7 @@ interface SessionCloseQueueActions {
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
   /** Keep an entry that could not be sent in line for another try. */
-  markWaiting: (id: string, error: string, failedAttempts: number) => void;
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
   clear: () => void;
@@ -107,11 +109,11 @@ export const useSessionCloseQueueStore = create<
             item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
           ),
         })),
-      markWaiting: (id, error, failedAttempts) =>
+      markWaiting: (id, error, tries) =>
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id
-              ? { ...item, status: 'pending' as const, lastError: error, failedAttempts }
+              ? { ...item, status: 'pending' as const, lastError: error, ...tries }
               : item
           ),
         })),

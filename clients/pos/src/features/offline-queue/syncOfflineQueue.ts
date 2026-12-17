@@ -1,7 +1,7 @@
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { getOneKitErrorMessage } from '@voxire/api';
 import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
-import type { KeepWaiting } from './retryRule';
+import type { KeepWaiting, ServerGate } from './retryRule';
 import { withinLimit } from './sendLimit';
 
 /** Replays one entry. Rejecting leaves the entry queued, never marks it synced. */
@@ -15,8 +15,8 @@ interface SyncQueuedOrdersParams {
   markFailed: (id: string, err: string, unanswered: boolean) => void;
   /** Without it every failure is final. */
   keepWaiting?: KeepWaiting<OfflineQueuedOrder>;
-  /** Whether the server can take a sale now. Without it every entry is tried. */
-  serverAnswers?: () => Promise<boolean>;
+  /** Asked before each send. While the server does not answer, the rest stay as they are. */
+  gate?: ServerGate;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */
   readEntry?: (id: string) => OfflineQueuedOrder | undefined;
@@ -26,6 +26,8 @@ interface SyncQueuedOrdersResult {
   attempted: number;
   synced: number;
   failed: number;
+  /** The server stopped answering before every entry had its turn. */
+  stopped?: boolean;
 }
 
 /**
@@ -41,18 +43,19 @@ export async function syncQueuedOrders({
   markSynced,
   markFailed,
   keepWaiting,
-  serverAnswers,
+  gate,
   readEntry,
 }: SyncQueuedOrdersParams): Promise<SyncQueuedOrdersResult> {
   const result: SyncQueuedOrdersResult = { attempted: 0, synced: 0, failed: 0 };
-  let answering = !serverAnswers;
 
   for (const entry of entries) {
     const current = readEntry ? readEntry(entry.id) : entry;
     if (!current || current.status === 'syncing') continue;
 
-    if (!answering && serverAnswers && !(await serverAnswers())) break;
-    answering = true;
+    if (gate && !(await gate.isOpen())) {
+      result.stopped = true;
+      break;
+    }
 
     result.attempted += 1;
     retry(current.id);
@@ -64,7 +67,7 @@ export async function syncQueuedOrders({
     } catch (error) {
       const message = getOneKitErrorMessage(error, 'Sync failed');
       const unanswered = isRetryableTransportError(error);
-      if (unanswered || isSignedOutError(error)) answering = false;
+      if (unanswered || isSignedOutError(error)) gate?.lost();
       // Read again: the server may have given the order its id before it failed.
       const kept = await keepWaiting?.(readEntry?.(current.id) ?? current, error, message);
       if (!kept) markFailed(current.id, message, unanswered);

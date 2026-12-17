@@ -6,7 +6,7 @@ import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
-import type { OfflineQueuedOrder, OfflineTender } from '../types/pos';
+import type { FailedTries, OfflineQueuedOrder, OfflineTender } from '../types/pos';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 
 function resolveCurrentBusinessId(): string | null {
@@ -63,7 +63,7 @@ interface OfflineQueueActions {
   /** `unanswered` when the server may have the sale all the same. */
   markFailed: (id: string, err: string, unanswered?: boolean) => void;
   /** Keep an entry that could not be sent in line for another try. */
-  markWaiting: (id: string, error: string, failedAttempts: number) => void;
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /**
    * Recover entries stranded in 'syncing' by a crash. One without an order id
    * may exist on the server, so it fails as unanswered instead of going again.
@@ -134,11 +134,11 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
             q.id === id ? { ...q, status: 'failed' as const, lastError: err, unanswered } : q
           ),
         })),
-      markWaiting: (id, error, failedAttempts) =>
+      markWaiting: (id, error, tries) =>
         set((s) => ({
           queue: s.queue.map((q) =>
             q.id === id
-              ? { ...q, status: 'pending' as const, lastError: error, failedAttempts }
+              ? { ...q, status: 'pending' as const, lastError: error, ...tries }
               : q
           ),
         })),

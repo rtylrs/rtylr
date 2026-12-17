@@ -19,7 +19,7 @@ import { syncQueuedCashMovements } from './syncCashMovementQueue';
 import { UnsendableEntryError } from '../../shared/utils/errorClassify';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import { oldestFirst } from '../offline-queue/queueOrder';
-import { createRetryRule } from '../offline-queue/retryRule';
+import { createRetryRule, createServerGate } from '../offline-queue/retryRule';
 import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
@@ -177,13 +177,15 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
 
 function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) {
   const { retry, markSynced, markFailed, markWaiting } = useCashMovementQueueStore.getState();
+  const gate = createServerGate();
   return syncQueuedCashMovements({
     entries,
     syncMovement,
     retry,
     markSynced,
     markFailed,
-    keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting }),
+    keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
+    gate,
     readEntry: (entryId) => useCashMovementQueueStore.getState().queue.find((q) => q.id === entryId),
   });
 }

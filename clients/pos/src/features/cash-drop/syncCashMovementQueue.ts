@@ -4,7 +4,8 @@ import type {
   QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
-import type { KeepWaiting } from '../offline-queue/retryRule';
+import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
+import type { KeepWaiting, ServerGate } from '../offline-queue/retryRule';
 import { withinLimit } from '../offline-queue/sendLimit';
 
 interface SyncQueuedCashMovementsParams {
@@ -19,6 +20,8 @@ interface SyncQueuedCashMovementsParams {
   markFailed: (id: string, error: string) => void;
   /** Without it every failure is final. */
   keepWaiting?: KeepWaiting<QueuedCashMovement>;
+  /** Asked before each send. While the server does not answer, the rest stay as they are. */
+  gate?: ServerGate;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */
   readEntry?: (id: string) => QueuedCashMovement | undefined;
@@ -37,6 +40,7 @@ export async function syncQueuedCashMovements({
   markSynced,
   markFailed,
   keepWaiting,
+  gate,
   readEntry,
 }: SyncQueuedCashMovementsParams): Promise<SyncQueuedCashMovementsResult> {
   const result: SyncQueuedCashMovementsResult = { attempted: 0, synced: 0, failed: 0 };
@@ -44,6 +48,8 @@ export async function syncQueuedCashMovements({
   for (const entry of entries) {
     const current = readEntry ? readEntry(entry.id) : entry;
     if (!current || current.status === 'syncing') continue;
+
+    if (gate && !(await gate.isOpen())) break;
 
     result.attempted += 1;
     retry(current.id);
@@ -58,6 +64,7 @@ export async function syncQueuedCashMovements({
       result.synced += 1;
     } catch (error) {
       const message = getOneKitErrorMessage(error, 'Sync failed');
+      if (isRetryableTransportError(error) || isSignedOutError(error)) gate?.lost();
       if (!(await keepWaiting?.(current, error, message))) markFailed(current.id, message);
       result.failed += 1;
     }
