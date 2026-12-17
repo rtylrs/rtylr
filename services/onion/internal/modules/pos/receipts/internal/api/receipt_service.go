@@ -95,6 +95,7 @@ func toProtoReceipt(r domain.Receipt) *posreceiptv1.Receipt {
 		CustomerName:  r.CustomerName,
 		Total:         r.Total,
 		PaymentMethod: r.PaymentMethod,
+		PaymentStatus: string(r.PaymentStatus),
 		PaidAt:        r.PaidAt.Format("2006-01-02T15:04:05Z"),
 	}
 }
