@@ -221,17 +221,52 @@ describe('the answers to an invitation', () => {
       expect(await screen.findByLabelText('Email')).toHaveValue('');
       expect(screen.queryByRole('button', { name: 'Create one' })).toBeNull();
     });
+  });
 
-    it('does not open the account of whoever is signed in here unasked', async () => {
+  describe.each<[string, Answer]>([
+    ['was used before', acceptedInvitation],
+    ['is not valid', () => json({ valid: false })],
+  ])('a link that %s', (_, answer) => {
+    const WHO = '/hub/user/v1/users/me';
+    beforeEach(() => {
+      answers[VERIFY] = answer;
+    });
+
+    it('asks whoever is signed in here which account to open', async () => {
       await openPage();
 
       await screen.findByRole('button', { name: 'Continue as amal@example.com' });
       expect(screen.getByRole('status')).toHaveTextContent('signs amal@example.com out here');
-      expect(document.cookie).toContain(`token=${amalToken}`);
+      expectAmalUntouched();
 
       fireEvent.click(screen.getByRole('button', { name: 'Sign in with another account' }));
       expect(await screen.findByLabelText('Email')).toHaveValue('');
       expect(document.cookie).not.toContain('token=');
+    });
+
+    it.each<[string, Answer]>([
+      ['there is no connection', noConnection],
+      ['the server fails', () => json({ message: 'Bad gateway' }, 502)],
+    ])('warns before it signs out an account it cannot name: %s', async (_case, who) => {
+      answers[WHO] = who;
+      await openPage();
+
+      const signIn = await screen.findByRole('button', { name: 'Sign in with another account' });
+      await waitFor(() => expect(signIn).toBeEnabled());
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Another account is signed in on this browser. Signing in here signs it out.'
+      );
+      expectAmalUntouched();
+    });
+
+    it('does not warn when nobody is signed in any more', async () => {
+      nobodySignedIn();
+      await openPage();
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^(Sign in|Go to sign in)$/ })).toBeEnabled()
+      );
+      expect(screen.queryByRole('status')).toBeNull();
     });
   });
 
