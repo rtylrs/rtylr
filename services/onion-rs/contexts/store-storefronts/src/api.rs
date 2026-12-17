@@ -111,9 +111,7 @@ async fn read_body_bytes(request: Request) -> Result<Vec<u8>, Response> {
     axum::body::to_bytes(body, MAX_REQUEST_BODY_BYTES)
         .await
         .map(|bytes| bytes.to_vec())
-        .map_err(|_| {
-            onekit_error_response(StatusCode::REQUEST_ENTITY_TOO_LARGE, "Request too large")
-        })
+        .map_err(|_| onekit_error_response(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"))
 }
 
 fn decode_legacy_body<T: serde::de::DeserializeOwned + Default>(
