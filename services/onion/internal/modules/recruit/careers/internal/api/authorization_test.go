@@ -135,6 +135,49 @@ func TestRecruitCareerOperationsRequireExactPermissionBeforeServiceAccess(t *tes
 	}
 }
 
+// People who only create postings are let in as draft editors, and stay out of
+// what belongs to people who manage postings.
+func TestRecruitJobEditorTellsDraftersFromManagers(t *testing.T) {
+	holding := func(permissions ...string) context.Context {
+		return authPkg.WithAuthUser(context.Background(), &authPkg.AuthUser{BusinessID: 9, UserID: 7, EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{AppID: authorization.AppRecruit, Licensed: true, HasAccess: true, Permissions: permissions}},
+		}})
+	}
+	if _, draftOnly, err := requireJobEditor(holding("recruit:jobs:create")); err != nil || !draftOnly {
+		t.Errorf("create only = draftOnly %v, %v; want a draft editor", draftOnly, err)
+	}
+	if _, draftOnly, err := requireJobEditor(holding("recruit:jobs:create", "recruit:jobs:manage")); err != nil || draftOnly {
+		t.Errorf("manage = draftOnly %v, %v; want a full editor", draftOnly, err)
+	}
+	if _, _, err := requireJobEditor(holding("recruit:jobs:view")); recruitStatus(err) != http.StatusForbidden {
+		t.Errorf("view only = %v, want 403", err)
+	}
+
+	drafter := holding("recruit:jobs:view", "recruit:jobs:create")
+	for name, call := range map[string]func() error{
+		"publish": func() error {
+			_, err := (&CreateRecruitCareerHandler{}).Serve(drafter, &CreateRecruitCareerRequest{IsPublished: true})
+			return err
+		},
+		"archive": func() error {
+			_, err := (&DeleteRecruitCareerHandler{}).Serve(drafter, &DeleteRecruitCareerRequest{ID: 1})
+			return err
+		},
+		"branding": func() error {
+			_, err := (&PutCustomizationHandler{}).Serve(drafter, &PutCustomizationRequest{})
+			return err
+		},
+		"sections": func() error {
+			_, err := (&CreateSectionHandler{}).Serve(drafter, &CreateSectionRequest{})
+			return err
+		},
+	} {
+		if err := call(); recruitStatus(err) != http.StatusForbidden {
+			t.Errorf("%s with create only = %v, want 403", name, err)
+		}
+	}
+}
+
 func TestRecruitPermissionHelperRejectsWrongAppAndMembersWithoutAccess(t *testing.T) {
 	wrongApp := &authPkg.AuthUser{BusinessID: 9, UserID: 7, EffectiveAccess: &authorization.EffectiveAccess{
 		Apps: []authorization.EffectiveAppAccess{{AppID: authorization.AppHR, HasAccess: true, Permissions: []string{"recruit:jobs:view"}}},
