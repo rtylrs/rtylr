@@ -237,10 +237,11 @@ func (r *Repository) UpdateProjectMemberRole(ctx context.Context, input domain.U
 
 func (r *Repository) TransferProjectOwnership(ctx context.Context, input domain.TransferProjectOwnershipInput) error {
 	transferred, err := r.queries.TransferProjectOwnership(ctx, sqlc.TransferProjectOwnershipParams{
-		OwnerID:    input.NewOwnerID,
-		ID:         input.ProjectID,
-		OwnerID_2:  input.CallerID,
-		BusinessID: input.BusinessID,
+		StampedBusinessID: input.BusinessID,
+		NewOwnerID:        input.NewOwnerID,
+		ID:                input.ProjectID,
+		CallerID:          input.CallerID,
+		BusinessID:        input.BusinessID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("TransferProjectOwnership failed", logger.Error(err))

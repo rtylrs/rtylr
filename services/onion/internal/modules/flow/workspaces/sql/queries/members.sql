@@ -103,9 +103,20 @@ WHERE pm.project_id = sqlc.arg(project_id) AND pm.user_id = sqlc.arg(user_id)
       END IN (0, CAST(sqlc.arg(business_id) AS SIGNED));
 
 -- name: TransferProjectOwnership :execrows
+-- An old My Tasks bucket holds its owner's user id as its business, which only
+-- reads right beside that owner, so it takes the real business here.
 UPDATE flow_projects
-SET owner_id = ?
-WHERE id = ? AND owner_id = ? AND business_id = ?;
+SET business_id = CASE
+        WHEN is_personal AND business_id = owner_id THEN CAST(sqlc.arg(stamped_business_id) AS SIGNED)
+        ELSE business_id
+    END,
+    owner_id = sqlc.arg(new_owner_id)
+WHERE id = sqlc.arg(id) AND owner_id = sqlc.arg(caller_id)
+  AND CASE
+        WHEN business_id = 0 OR (is_personal AND business_id = owner_id)
+            THEN COALESCE((SELECT w.business_id FROM flow_workspaces w WHERE w.id = flow_projects.workspace_id), 0)
+        ELSE business_id
+      END IN (0, CAST(sqlc.arg(business_id) AS SIGNED));
 
 -- name: MoveProject :exec
 UPDATE flow_projects
