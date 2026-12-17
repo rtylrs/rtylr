@@ -71,7 +71,12 @@ func (r *Repository) PreviewPermissionImpact(ctx context.Context, businessID, ro
 	}
 	sort.Strings(impact.AddedPermissions)
 	sort.Strings(impact.RemovedPermissions)
-	if err := r.pool.QueryRowContext(ctx, `SELECT COUNT(DISTINCT id) FROM authorization_role_assignments WHERE business_id = ? AND role_id = ? AND status = 'active'`, businessID, roleID).Scan(&impact.AffectedMemberCount); err != nil {
+	if err := r.pool.QueryRowContext(ctx, `
+		SELECT COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
+		FROM authorization_role_assignments a
+		LEFT JOIN user_group_members gm
+		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id
+		WHERE a.business_id = ? AND a.role_id = ? AND a.status = 'active'`, businessID, roleID).Scan(&impact.AffectedMemberCount); err != nil {
 		return domain.PermissionImpact{}, normalizedSchemaError(err)
 	}
 	return impact, nil

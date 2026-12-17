@@ -43,10 +43,12 @@ func (r *Repository) ListNormalized(ctx context.Context, businessID int64, filte
 		       r.description, r.scope_rules, r.level, r.parent_role_id,
 		       r.is_system, r.is_archived, r.lifecycle, r.version,
 		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT a.id)
+		       COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
 		FROM authorization_roles r
 		LEFT JOIN authorization_role_assignments a
 		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
+		LEFT JOIN user_group_members gm
+		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id
 		WHERE r.business_id IN (0, ?)
 		  AND r.lifecycle = 'active' AND r.is_archived = FALSE`
 	args := []interface{}{businessID, businessID}
@@ -85,10 +87,12 @@ func (r *Repository) GetNormalized(ctx context.Context, businessID, roleID int64
 		       r.description, r.scope_rules, r.level, r.parent_role_id,
 		       r.is_system, r.is_archived, r.lifecycle, r.version,
 		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT a.id)
+		       COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
 		FROM authorization_roles r
 		LEFT JOIN authorization_role_assignments a
 		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
+		LEFT JOIN user_group_members gm
+		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id
 		WHERE r.id = ? AND r.business_id IN (0, ?)
 		GROUP BY r.id`, businessID, roleID, businessID)
 	role, err := scanNormalizedRole(row)
