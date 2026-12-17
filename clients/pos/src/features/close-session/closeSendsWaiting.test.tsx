@@ -110,6 +110,43 @@ describe('closing with entries that were not sent', () => {
     expect(toastMock.info).not.toHaveBeenCalled();
   });
 
+  it('sends every waiting sale before closing once the server is back', async () => {
+    let down = true;
+    server.before = () => {
+      if (down) throw droppedConnection();
+    };
+    const sales = ['first', 'second', 'third'].map((notes) =>
+      useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [], notes })
+    );
+    render(<CloseSessionScreen />);
+    expect(await screen.findByText(/3 sales or cash entries of this session are not sent yet/)).toBeTruthy();
+    expect(server.log).toEqual([]);
+    expect(useOfflineQueueStore.getState().queue.map((sale) => sale.status)).toEqual(sales.map(() => 'pending'));
+
+    down = false;
+    count('200');
+    pressClose();
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    expect(server.orders).toEqual(['first', 'second', 'third']);
+    expect(server.log.slice(-1)).toEqual(['close:10']);
+  });
+
+  it('asks before it closes without a sale that got no answer', async () => {
+    server.before = (call, name) => {
+      if (call === 'order' && name === 'first') throw droppedConnection();
+    };
+    for (const notes of ['first', 'second']) {
+      useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [], notes });
+    }
+    render(<CloseSessionScreen />);
+    expect(await screen.findByText(/1 sale or cash entry of this session is not sent yet/)).toBeTruthy();
+    count('200');
+    pressClose();
+    expect(within(await screen.findByRole('dialog')).getByText('Close with 1 unsent entry?')).toBeTruthy();
+    expect(server.orders).toEqual(['second']);
+    expect(server.closes).toHaveLength(0);
+  });
+
   it('shows new figures instead of closing when the entry goes through on the second try', async () => {
     let down = true;
     server.before = (call) => {

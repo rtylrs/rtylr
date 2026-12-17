@@ -172,6 +172,27 @@ describe('the queue screen', () => {
     expect(server.closes).toHaveLength(0);
   });
 
+  it('says why a close is not sent past a sale with no answer, and closes when its Retry is pressed', async () => {
+    const sale = useOfflineQueueStore.getState().enqueue({ sessionId: '10', items: [] });
+    useOfflineQueueStore.getState().markFailed(sale.id, 'Failed to fetch', true);
+    useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
+    render(<OfflineQueueScreen />);
+
+    const reason = screen.getByText(/the server did not confirm 1 sale of this session/);
+    fireEvent.click(within(reason.closest('li') as HTMLElement).getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
+  });
+
+  it('gives no such reason for a sale the server refused', () => {
+    const sale = useOfflineQueueStore.getState().enqueue({ sessionId: '10', items: [] });
+    useOfflineQueueStore.getState().markFailed(sale.id, 'Product not found');
+    useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
+    render(<OfflineQueueScreen />);
+    expect(screen.queryByText(/did not confirm 1 sale/)).toBeNull();
+  });
+
   it('does not say the queue is synced while something is left', async () => {
     server.before = (call) => {
       if (call === 'entry') throw droppedConnection();
