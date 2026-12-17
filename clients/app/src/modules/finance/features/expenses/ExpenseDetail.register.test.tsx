@@ -178,7 +178,7 @@ describe('an expense from the register', () => {
     fireEvent.change(dialog.getByLabelText('Reason for the correction'), {
       target: { value: 'Rate of the day' },
     });
-    for (const wrong of ['', '0', '-3', '89,500', 'abc']) {
+    for (const wrong of ['', '0', '٠', '-3', '89,500', '٨٩,٥٠٠', '1,234,5', 'abc']) {
       fireEvent.change(rate, { target: { value: wrong } });
       fireEvent.click(dialog.getByRole('button', { name: 'Save correction' }));
       expect(dialog.getByRole('alert')).toHaveTextContent('Enter the exchange rate as a number');
@@ -200,6 +200,25 @@ describe('an expense from the register', () => {
         reason: 'Rate of the day',
       },
     });
+  });
+
+  it.each([
+    ['3,25', '3.25'],
+    ['٨٩٥٠٠', '89500'],
+    ['٣٫٢٥', '3.25'],
+    ['۸۹۵۰۰', '89500'],
+  ])('takes the rate %s typed on a French or Arabic keyboard', (typed, sent) => {
+    open(unvalued);
+    fireEvent.click(button('Correct')!);
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Exchange rate, LBP for 1 USD'), {
+      target: { value: typed },
+    });
+    fireEvent.change(dialog.getByLabelText('Reason for the correction'), {
+      target: { value: 'Rate of the day' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save correction' }));
+    expect(mocks.review.mock.calls[0][0].correction.exchangeRate).toBe(sent);
   });
 
   it('corrects the category with a reason, and sends no rate that was not touched', () => {

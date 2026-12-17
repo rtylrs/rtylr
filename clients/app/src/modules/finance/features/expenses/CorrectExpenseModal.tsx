@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { plainDecimal } from '../../../../shared/lib/decimalInput';
 import Modal from '../../shared/components/Modal';
 import type { ExpenseCategory } from '../../shared/services/financeApi';
 import { useReviewRegisterExpense } from '../../shared/hooks/queries/useExpenses';
@@ -7,10 +8,16 @@ import { ghostBtn, inputStyle, labelStyle, primaryBtn } from '../../shared/lib/t
 import type { ExpenseDetail, RegisterDetails } from './useExpenseById';
 import { formatExact, isolateLtr } from './expenseDisplay';
 
-/** A plain decimal above zero, the only form the server reads a rate in. */
-function parseRate(value: string): number | undefined {
-  const rate = /^\d+(\.\d+)?$/.test(value) ? Number(value) : 0;
-  return rate > 0 ? rate : undefined;
+/**
+ * The typed rate in the only form the server reads one in, a plain decimal
+ * above zero, or undefined. A comma before exactly three digits may be a
+ * thousands comma, and reading 89,500 as 89.5 would make the expense worth a
+ * thousand times too much, so it is refused.
+ */
+function parseRate(typed: string): string | undefined {
+  if (/,[\d٠-٩۰-۹]{3}$/.test(typed.trim())) return undefined;
+  const rate = plainDecimal(typed);
+  return /^\d+(\.\d+)?$/.test(rate) && Number(rate) > 0 ? rate : undefined;
 }
 
 interface CorrectExpenseModalProps {
@@ -45,9 +52,8 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
 
   const foreign = !!expense.originalCurrency;
   const paid = expense.originalAmount ?? expense.amount;
-  const typedRate = rate.trim();
-  const parsedRate = parseRate(typedRate);
-  const rateChanged = foreign && typedRate !== (expense.exchangeRate ?? '');
+  const parsedRate = parseRate(rate);
+  const rateChanged = foreign && (parsedRate ?? rate.trim()) !== (expense.exchangeRate ?? '');
   const rateInvalid = foreign && parsedRate === undefined && (register.needsRate || rateChanged);
   const descriptionMissing = !description.trim();
   const reasonMissing = !reason.trim();
@@ -65,7 +71,7 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
           description: description.trim(),
           vendor: vendor.trim(),
           reference: reference.trim(),
-          ...(rateChanged && { exchangeRate: typedRate }),
+          ...(rateChanged && { exchangeRate: parsedRate }),
           reason: reason.trim(),
         },
       },
@@ -146,7 +152,9 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
                 rateChanged && (
                   <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--hub-text-dim)' }}>
                     {t('financeExpenses.register.valuePreview', {
-                      value: isolateLtr(formatExact(paid / parsedRate, register.baseCurrency)),
+                      value: isolateLtr(
+                        formatExact(paid / Number(parsedRate), register.baseCurrency)
+                      ),
                     })}
                   </p>
                 )}
