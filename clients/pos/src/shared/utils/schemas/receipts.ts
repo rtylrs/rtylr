@@ -53,6 +53,9 @@ export const receiptSchema = z.preprocess((value) => {
   const printedAt = text(raw.printedAt ?? raw.printed_at ?? raw.paidAt ?? raw.paid_at);
   const total = number(raw.total);
   const paymentMethod = text(raw.paymentMethod ?? raw.payment_method);
+  const paymentStatus = text(raw.paymentStatus ?? raw.payment_status);
+  // An unpaid order still names cash, and the list does not say how much of a partly paid one is in.
+  const settled = !paymentStatus || paymentStatus === 'paid' || paymentStatus === 'refunded';
   const existingPayments = Array.isArray(raw.payments) ? raw.payments : undefined;
 
   return {
@@ -70,7 +73,7 @@ export const receiptSchema = z.preprocess((value) => {
     items: Array.isArray(raw.items) ? raw.items : [],
     payments:
       existingPayments ??
-      (paymentMethod
+      (paymentMethod && settled
         ? [
             {
               id: `payment-${id}`,

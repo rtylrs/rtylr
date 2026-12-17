@@ -77,4 +77,24 @@ describe('receiptSchema', () => {
     expect(result.items[0].qty).toBe(1);
     expect(result.items[0].price).toBe(12.5);
   });
+
+  describe('a receipt from the server', () => {
+    const fromServer = {
+      id: '42',
+      orderNumber: 'ORD-42',
+      total: 12.5,
+      paymentMethod: 'cash',
+      paidAt: '2026-12-17T10:30:00Z',
+    };
+
+    it.each(['unpaid', 'partial'])('shows no payment line for an order that is %s', (paymentStatus) => {
+      expect(receiptSchema.parse({ ...fromServer, paymentStatus }).payments).toEqual([]);
+    });
+
+    it.each(['paid', 'refunded', undefined])('shows the payment when the status is %s', (paymentStatus) => {
+      expect(receiptSchema.parse({ ...fromServer, paymentStatus }).payments).toMatchObject([
+        { method: 'cash', amount: 12.5 },
+      ]);
+    });
+  });
 });
