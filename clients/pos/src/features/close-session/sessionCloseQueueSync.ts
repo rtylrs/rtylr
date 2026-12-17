@@ -17,11 +17,15 @@ import {
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
 
-type SyncClose = (payload: SessionClosePayload, businessId?: string | null) => Promise<void>;
+type SyncClose = (
+  payload: SessionClosePayload,
+  businessId?: string | null,
+  entry?: QueuedSessionClose
+) => Promise<void>;
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
+export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) => {
   // Never resolve and close whatever session happens to be open when a queued
   // close lacks its originating session id.
   if (
@@ -40,7 +44,11 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   // After a switch to another business this close is still unsent in its own,
   // so it goes again there and the same counts come back.
   if (businessId && businessId !== getActiveDrainBusinessId()) return;
-  noteOtherCount(request, response?.counts);
+  noteOtherCount(
+    request,
+    response?.counts,
+    entry && { userId: entry.userId, cashierName: entry.cashierName, countedAt: entry.queuedAt }
+  );
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */

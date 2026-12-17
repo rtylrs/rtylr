@@ -6,7 +6,7 @@ import { withinLimit } from '../offline-queue/sendLimit';
 
 interface SyncQueuedSessionClosesParams {
   entries: QueuedSessionClose[];
-  syncClose: (payload: SessionClosePayload, businessId?: string | null) => Promise<void>;
+  syncClose: (payload: SessionClosePayload, businessId?: string | null, entry?: QueuedSessionClose) => Promise<void>;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -42,11 +42,7 @@ export async function syncQueuedSessionCloses({
     retry(current.id);
 
     try {
-      if (current.businessId) {
-        await withinLimit(syncClose(current.payload, current.businessId));
-      } else {
-        await withinLimit(syncClose(current.payload));
-      }
+      await withinLimit(syncClose(current.payload, current.businessId, current));
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {
