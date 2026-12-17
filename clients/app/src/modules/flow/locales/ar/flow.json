@@ -1214,7 +1214,8 @@
     "more_few": "و{{count}} أخرى",
     "more_many": "و{{count}} أخرى",
     "more_other": "و{{count}} أخرى",
-    "barLabel": "{{title}}، من {{start}} إلى {{end}}"
+    "barLabel": "{{title}}، من {{start}} إلى {{end}}",
+    "startsBeforeBlockerEnds": "تبدأ قبل انتهاء {{blockers}}"
   },
   "projectDashboard": {
     "pageTitle": "لوحة معلومات المشروع · rtylr",

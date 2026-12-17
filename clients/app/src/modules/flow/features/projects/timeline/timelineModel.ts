@@ -47,6 +47,8 @@ export interface TimelineArrow {
   /** Day index where the blocker ends (exclusive) and the blocked task starts. */
   fromDay: number;
   toDay: number;
+  /** Both tasks are open and the blocked one starts before the blocker is over. */
+  late: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -162,7 +164,18 @@ export function flattenRows(groups: readonly TimelineGroup[], grouped: boolean):
   return rows;
 }
 
-/** One arrow per "blocks" link whose two tasks are both on screen. */
+/**
+ * Dates are whole days and a blocker's last day is still work, so starting on
+ * that same day counts as late.
+ */
+function isLate(blocker: TimelineBar, blocked: TimelineBar): boolean {
+  return !blocker.task.done && !blocked.task.done && blocker.end >= blocked.start;
+}
+
+/**
+ * One arrow per "blocks" link whose two tasks are both on screen. Late ones
+ * come last, so they are drawn on top.
+ */
 export function dependencyArrows(rows: readonly TimelineRow[]): TimelineArrow[] {
   const rowOf = new Map<string, { row: number; bar: TimelineBar }>();
   rows.forEach((row, index) => {
@@ -180,8 +193,9 @@ export function dependencyArrows(rows: readonly TimelineRow[]): TimelineArrow[] 
         toRow: target.row,
         fromDay: source.bar.offset + source.bar.span,
         toDay: target.bar.offset,
+        late: isLate(source.bar, target.bar),
       });
     }
   }
-  return arrows;
+  return arrows.sort((a, b) => Number(a.late) - Number(b.late));
 }
