@@ -94,7 +94,7 @@ const CareersAdmin: React.FC<Props> = ({ openNew = false, onNewClosed }): React.
         </div>
 
         <div
-          className="mt-8 overflow-hidden rounded-lg border"
+          className="mt-8 overflow-x-auto rounded-lg border"
           style={{
             borderColor: 'var(--recruit-admin-border)',
             background: 'var(--recruit-admin-surface)',
