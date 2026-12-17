@@ -17,6 +17,12 @@ use onion_aiquota::infrastructure::SqlxQuotaRepository;
 use onion_crm_feedback::application::FeedbackService;
 use onion_crm_feedback::application::FeedbackTenantResolver;
 use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
+use onion_crm_settings::application::CrmSettingsService;
+use onion_crm_settings::application::CrmSettingsTenantResolver;
+use onion_crm_settings::infrastructure::SqlxCrmSettingsRepository;
+use onion_erp_settings::application::ErpSettingsService;
+use onion_erp_settings::application::ErpSettingsTenantResolver;
+use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_platform::config::{self, AppConfig};
@@ -62,6 +68,20 @@ impl FeedbackTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl SettingsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl CrmSettingsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ErpSettingsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -168,6 +188,22 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let support_settings_router = onion_support_settings::api::router(support_settings_service);
+    let crm_settings_repo = Arc::new(SqlxCrmSettingsRepository::new(
+        state.database.pool().clone(),
+    ));
+    let crm_settings_service = Arc::new(CrmSettingsService::new(
+        crm_settings_repo,
+        identity_adapter.clone(),
+    ));
+    let crm_settings_router = onion_crm_settings::api::router(crm_settings_service);
+    let erp_settings_repo = Arc::new(SqlxErpSettingsRepository::new(
+        state.database.pool().clone(),
+    ));
+    let erp_settings_service = Arc::new(ErpSettingsService::new(
+        erp_settings_repo,
+        identity_adapter.clone(),
+    ));
+    let erp_settings_router = onion_erp_settings::api::router(erp_settings_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -181,6 +217,8 @@ async fn run_server() -> Result<(), String> {
         .merge(quota_router)
         .merge(feedback_router)
         .merge(support_settings_router)
+        .merge(crm_settings_router)
+        .merge(erp_settings_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

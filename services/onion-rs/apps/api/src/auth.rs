@@ -148,7 +148,15 @@ fn feature_permission_for_request(
     if lower.contains("/crm/feedback") {
         return Some((APP_CRM, "crm:customers:view"));
     }
-    let _ = method;
+    if lower.contains("/crm/settings") {
+        return Some((APP_CRM, "crm:customers:edit"));
+    }
+    if lower.contains("/erp/settings") {
+        if *method == Method::GET {
+            return Some((APP_ERP, "erp:settings:view"));
+        }
+        return Some((APP_ERP, "erp:settings:manage"));
+    }
     None
 }
 
