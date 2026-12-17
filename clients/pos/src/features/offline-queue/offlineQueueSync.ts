@@ -5,8 +5,11 @@ import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueueEntryMeta } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
+import { isKeyAlreadyUsed } from '../../shared/utils/errorClassify';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
+import { oldestFirst } from './queueOrder';
+import { createRetryRule, createServerGate } from './retryRule';
 import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
@@ -19,9 +22,11 @@ const paymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
  * ProcessPayment answers 409 "Order is already paid" for an order it has
  * already settled. Re-issuing the charge is the expected way to recover from a
  * crash between the charge succeeding and the queue entry being marked synced,
- * so this is a success, not a failure.
+ * so this is a success, not a failure. So is a key that already paid another
+ * order: the first send of this sale got through after all.
  */
 function isAlreadyPaid(error: unknown): boolean {
+  if (isKeyAlreadyUsed(error)) return true;
   const statusCode = (error as { statusCode?: unknown } | null | undefined)?.statusCode;
   if (statusCode !== 409) return false;
   return getOneKitErrorMessage(error, '').toLowerCase().includes('already paid');
@@ -117,8 +122,13 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
     }
     // Persisted before the charge. A crash from here on replays this charge,
     // which MarkOrderPaid makes a no-op, instead of creating a second sale.
-    useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
-    orderId = createdId;
+    // This answer may come after a Retry. The sale is never charged on two
+    // orders: one that has left the queue was finished by the Retry or
+    // cleared, and otherwise both charge the order that was stored first.
+    const queued = useOfflineQueueStore.getState().queue.find((q) => q.id === entry.id);
+    if (!queued) return;
+    orderId = queued.serverOrderId ?? createdId;
+    if (!queued.serverOrderId) useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
   }
 
   try {
@@ -147,30 +157,50 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
   }
 };
 
+function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
+  const { retry, markSynced, markFailed, markWaiting } = useOfflineQueueStore.getState();
+  const gate = createServerGate();
+  return syncQueuedOrders({
+    entries,
+    syncOrder,
+    retry,
+    markSynced,
+    markFailed,
+    // Without an id from the server the first send may have created the order,
+    // and a second one would leave an extra unpaid order behind.
+    keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting, gate }),
+    gate,
+    readEntry: (id) => useOfflineQueueStore.getState().queue.find((q) => q.id === id),
+  });
+}
+
+/** Sends every waiting order; `includeFailed` also sends the ones that failed before. */
 export async function syncPendingOfflineOrders(
-  syncOrder: SyncOrder = replayQueuedOrder
-): Promise<{ attempted: number; synced: number; failed: number }> {
+  syncOrder: SyncOrder = replayQueuedOrder,
+  includeFailed = false
+): ReturnType<typeof syncQueuedOrders> {
   return runExclusiveDrain('orders', () => {
     const activeBusinessId = getActiveDrainBusinessId();
     if (!activeBusinessId) {
       return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
     }
-    const store = useOfflineQueueStore.getState();
     // Recover entries stranded in 'syncing' by a crash before filtering.
-    store.requeueStalled();
-    const queue = useOfflineQueueStore.getState().queue;
-    const pending = queue.filter(
-      (entry) =>
-        entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
-    );
-
-    return syncQueuedOrders({
-      entries: pending,
-      syncOrder,
-      retry: store.retry,
-      markSynced: store.markSynced,
-      markFailed: store.markFailed,
-      readEntry: (id) => useOfflineQueueStore.getState().queue.find((q) => q.id === id),
-    });
+    useOfflineQueueStore.getState().requeueStalled();
+    const eligible = useOfflineQueueStore
+      .getState()
+      .queue.filter(
+        (entry) =>
+          (entry.status === 'pending' || includeFailed) &&
+          entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+      );
+    return sendOrders(oldestFirst(eligible), syncOrder);
   });
+}
+
+export async function retryOfflineOrder(id: string, syncOrder: SyncOrder = replayQueuedOrder): Promise<boolean> {
+  const activeBusinessId = getActiveDrainBusinessId();
+  const entry = useOfflineQueueStore.getState().queue.find((q) => q.id === id);
+  if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
+  const result = await sendOrders([entry], syncOrder);
+  return result.synced === 1;
 }

@@ -46,12 +46,12 @@ describe('offlineQueueStore', () => {
     expect(getState().queue).toHaveLength(1);
   });
 
-  it('prepends new items (newest first)', () => {
+  it('adds new items at the end (oldest first)', () => {
     getState().enqueue(makeOrder({ customerId: 'first' }));
     getState().enqueue(makeOrder({ customerId: 'second' }));
 
-    expect(getState().queue[0].order.customerId).toBe('second');
-    expect(getState().queue[1].order.customerId).toBe('first');
+    expect(getState().queue[0].order.customerId).toBe('first');
+    expect(getState().queue[1].order.customerId).toBe('second');
   });
 
   // ── setOnline ──────────────────────────────────────────────────

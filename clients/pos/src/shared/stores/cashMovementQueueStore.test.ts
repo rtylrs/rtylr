@@ -60,4 +60,16 @@ describe('cashMovementQueueStore', () => {
 
     expect(getState().queue[0]).toMatchObject({ status: 'failed', lastError: 'offline' });
   });
+
+  it('sends an entry again after a crash only when the server would recognise it', () => {
+    const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10 };
+    const withId = getState().enqueue({ action: 'drop', payload: { ...payload, client_entry_id: 'entry-1' } });
+    const withoutId = getState().enqueue({ action: 'drop', payload });
+    getState().retry(withId.id);
+    getState().retry(withoutId.id);
+
+    getState().requeueStalled();
+
+    expect(getState().queue.map((item) => item.status)).toEqual(['pending', 'failed']);
+  });
 });

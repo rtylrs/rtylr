@@ -1,0 +1,67 @@
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { readsAsLostConnection } from '../../shared/utils/errorClassify';
+import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
+
+type Status = 'pending' | 'syncing' | 'failed';
+
+/** The register session of every queued sale and cash entry of the active business. */
+function queuedMoney(): { sessionId: number; status: Status; unanswered?: boolean }[] {
+  const businessId = getActiveDrainBusinessId();
+  const orders = useOfflineQueueStore.getState().queue.map((entry) => ({
+    ...entry,
+    sessionId: Number(entry.sessionId ?? entry.order.sessionId),
+    unanswered: entry.unanswered ?? readsAsLostConnection(entry.lastError),
+  }));
+  const entries = useCashMovementQueueStore.getState().queue.map((entry) => ({
+    ...entry,
+    sessionId: Number(entry.sessionId ?? entry.payload.session_id),
+  }));
+  return [...orders, ...entries].filter((entry) => entryMatchesActiveBusiness(entry.businessId, businessId));
+}
+
+/** Sales and cash entries of a session that will still be sent. A refused one will not. */
+export function countWaiting(sessionId: number): number {
+  return queuedMoney().filter((item) => item.sessionId === sessionId && item.status !== 'failed').length;
+}
+
+/**
+ * Failed sales of a session that got no answer. The server may have them or
+ * not, so the cashier decides; one it refused is not counted. A sale that
+ * failed in an older version is told apart by its stored error.
+ */
+export function countUnanswered(sessionId: number): number {
+  return queuedMoney().filter((item) => item.sessionId === sessionId && item.status === 'failed' && item.unanswered)
+    .length;
+}
+
+/** Sales and cash entries of a session that the server does not have, refused ones included. */
+export function countUnsent(sessionId: number): number {
+  return queuedMoney().filter((item) => item.sessionId === sessionId).length;
+}
+
+/** Everything of the active business that is still on this till. */
+export function countQueued(): number {
+  const businessId = getActiveDrainBusinessId();
+  const closes = useSessionCloseQueueStore
+    .getState()
+    .queue.filter((close) => entryMatchesActiveBusiness(close.businessId, businessId));
+  return queuedMoney().length + closes.length;
+}
+
+/** Whether any sale or cash entry of the active business is waiting to be sent. */
+export function hasWaitingMoney(): boolean {
+  return queuedMoney().some((item) => item.status === 'pending');
+}
+
+/** Whether anything at all of the active business is waiting to be sent. */
+export function hasWaiting(): boolean {
+  const businessId = getActiveDrainBusinessId();
+  return (
+    hasWaitingMoney() ||
+    useSessionCloseQueueStore
+      .getState()
+      .queue.some((close) => close.status === 'pending' && entryMatchesActiveBusiness(close.businessId, businessId))
+  );
+}

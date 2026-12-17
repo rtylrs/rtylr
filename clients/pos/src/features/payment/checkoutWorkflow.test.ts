@@ -488,7 +488,7 @@ describe("idempotency key scope", () => {
             .getState()
             .enqueue(payload, { tender: buildOfflineTender("cash", order) });
           keys.push(
-            useOfflineQueueStore.getState().queue[0].idempotencyKey ?? "",
+            useOfflineQueueStore.getState().queue.slice(-1)[0].idempotencyKey ?? "",
           );
         },
         recordCashSale: vi.fn(),

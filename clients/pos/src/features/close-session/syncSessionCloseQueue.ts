@@ -1,6 +1,8 @@
 import type { SessionClosePayload } from './closeSessionWorkflow';
 import type { QueuedSessionClose } from '../../shared/stores/sessionCloseQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
+import type { KeepWaiting } from '../offline-queue/retryRule';
+import { withinLimit } from '../offline-queue/sendLimit';
 
 interface SyncQueuedSessionClosesParams {
   entries: QueuedSessionClose[];
@@ -8,6 +10,8 @@ interface SyncQueuedSessionClosesParams {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
+  /** Without it every failure is final. */
+  keepWaiting?: KeepWaiting<QueuedSessionClose>;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */
   readEntry?: (id: string) => QueuedSessionClose | undefined;
@@ -25,6 +29,7 @@ export async function syncQueuedSessionCloses({
   retry,
   markSynced,
   markFailed,
+  keepWaiting,
   readEntry,
 }: SyncQueuedSessionClosesParams): Promise<SyncQueuedSessionClosesResult> {
   const result: SyncQueuedSessionClosesResult = { attempted: 0, synced: 0, failed: 0 };
@@ -38,14 +43,15 @@ export async function syncQueuedSessionCloses({
 
     try {
       if (current.businessId) {
-        await syncClose(current.payload, current.businessId);
+        await withinLimit(syncClose(current.payload, current.businessId));
       } else {
-        await syncClose(current.payload);
+        await withinLimit(syncClose(current.payload));
       }
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {
-      markFailed(current.id, getOneKitErrorMessage(error, 'Sync failed'));
+      const message = getOneKitErrorMessage(error, 'Sync failed');
+      if (!(await keepWaiting?.(current, error, message))) markFailed(current.id, message);
       result.failed += 1;
     }
   }

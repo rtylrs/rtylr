@@ -4,6 +4,11 @@ import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import type { Order } from '../../shared/types/pos';
 
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
+  createOneKitClient: (await import('../../test/fakeTillServer')).fakeTillClient,
+}));
+
 const makeOrder = (id: string): Order => ({
   id,
   status: 'paid',
