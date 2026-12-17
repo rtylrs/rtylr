@@ -32,7 +32,8 @@ export function useCloseCountNotices(): void {
           sent: list(differences, 'sent'),
         }),
         duration: Infinity,
-        onDismiss: () => dismiss(id),
+        // Only the button, so a swipe or a change of business never counts as read.
+        dismissible: false,
         action: { label: t('closeSession.otherCountSeen'), onClick: () => dismiss(id) },
       });
     }
