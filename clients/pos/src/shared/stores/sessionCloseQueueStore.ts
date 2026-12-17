@@ -46,8 +46,22 @@ export interface QueuedSessionClose {
   status: 'pending' | 'syncing' | 'failed';
 }
 
+/** One currency counted at a close: what this till sent and what the server has. Null is not counted. */
+export interface CountDifference {
+  currency: string;
+  sent: number | null;
+  recorded: number | null;
+}
+
+/** A close the server had already recorded with another count. Kept until the cashier dismisses it. */
+export interface CloseCountNotice {
+  id: string;
+  differences: CountDifference[];
+}
+
 interface SessionCloseQueueState {
   queue: QueuedSessionClose[];
+  countNotices: CloseCountNotice[];
 }
 
 interface SessionCloseQueueActions {
@@ -62,6 +76,8 @@ interface SessionCloseQueueActions {
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
+  addCountNotice: (differences: CountDifference[]) => void;
+  dismissCountNotice: (id: string) => void;
   clear: () => void;
 }
 
@@ -71,6 +87,7 @@ export const useSessionCloseQueueStore = create<
   persist(
     (set) => ({
       queue: [],
+      countNotices: [],
       enqueue: (payload, businessIdOrMeta) => {
         const meta: QueuedSessionCloseMeta =
           typeof businessIdOrMeta === 'object' && businessIdOrMeta !== null
@@ -123,6 +140,10 @@ export const useSessionCloseQueueStore = create<
             item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
           ),
         })),
+      addCountNotice: (differences) =>
+        set((state) => ({ countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences }] })),
+      dismissCountNotice: (id) =>
+        set((state) => ({ countNotices: state.countNotices.filter((notice) => notice.id !== id) })),
       clear: () => set({ queue: [] }),
     }),
     {

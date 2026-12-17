@@ -5,6 +5,7 @@ import {
   type QueuedSessionClose,
 } from '../../shared/stores/sessionCloseQueueStore';
 import { UnsendableEntryError } from '../../shared/utils/errorClassify';
+import { noteOtherCount } from './closeCounts';
 import { closeSessionRequest, type SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
@@ -20,18 +21,6 @@ type SyncClose = (payload: SessionClosePayload, businessId?: string | null) => P
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-type RequestOptions = Parameters<typeof sessionClient.listSessions>[1];
-
-/**
- * Whether the session is already closed with this count: an earlier send got
- * through and only its answer was lost. The server keeps the count in cents.
- */
-async function isClosedWithCount(sessionId: number, counted: number, opts?: RequestOptions): Promise<boolean> {
-  const { sessions } = await sessionClient.listSessions({}, opts);
-  const session = sessions?.find((item) => Number(item.id) === sessionId);
-  return session?.status === 'closed' && Math.abs((session.closingFloat ?? 0) - counted) < 0.006;
-}
-
 export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   // Never resolve and close whatever session happens to be open when a queued
   // close lacks its originating session id.
@@ -45,16 +34,10 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   const sessionId = payload.sessionId;
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
   const request = closeSessionRequest(sessionId, payload);
-  try {
-    if (opts) {
-      await sessionClient.closeSession(request, opts);
-    } else {
-      await sessionClient.closeSession(request);
-    }
-  } catch (error) {
-    const notOpen = error instanceof Error && 'statusCode' in error && error.statusCode === 404;
-    if (!notOpen || !(await isClosedWithCount(sessionId, payload.closingFloat, opts))) throw error;
-  }
+  const response = opts
+    ? await sessionClient.closeSession(request, opts)
+    : await sessionClient.closeSession(request);
+  noteOtherCount(request, response?.counts);
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */

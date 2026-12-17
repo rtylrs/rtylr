@@ -25,6 +25,7 @@ import {
   unsentInOpenSession,
   type CloseFigures,
 } from './prepareClose';
+import { noteOtherCount } from './closeCounts';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -128,7 +129,8 @@ const CloseSessionScreen: React.FC = () => {
           counts: countInputs,
         }),
         closeSession: async (payload) => {
-          await sessionClient.closeSession(payload);
+          const response = await sessionClient.closeSession(payload);
+          noteOtherCount(payload, response?.counts);
         },
         enqueue: enqueueSessionClose,
       });
