@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { toast } from 'sonner';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { name?: string }) =>
+      key === 'flow.projectSettings.transferGateReasonNamed' ? `${key} ${options?.name}` : key,
+  }),
 }));
 
 vi.mock('sonner', () => ({
@@ -83,6 +86,7 @@ const canManageProjectMock = vi.hoisted(() => vi.fn(() => true));
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanAdministerProject: () => canManageProjectMock(),
   useCanDeleteResource: () => canManageProjectMock(),
+  useCurrentUserId: () => '5',
 }));
 
 const developerProjectMock = vi.hoisted(() => vi.fn(() => false));
@@ -396,21 +400,40 @@ describe('ProjectSettings role gating (#793)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('offers a transfer to active people only', () => {
+  it('offers a transfer to the project owner, to active people only', () => {
     canManageProjectMock.mockReturnValue(true);
     renderProjectSettings('Existing description', '5');
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
 
+    expect(screen.getByRole('button', { name: 'flow.projectSettings.transferCta' })).toBeEnabled();
     expect(screen.getByRole('option', { name: 'Grace Hopper' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Left Already' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/transferGateReason/)).not.toBeInTheDocument();
   });
 
-  it('disables the transfer-ownership control for a non-admin', () => {
-    canManageProjectMock.mockReturnValue(false);
-    renderProjectSettings();
+  it.each([true, false])(
+    'names the owner instead of offering a transfer to anyone else (project admin: %s)',
+    (isProjectAdmin) => {
+      canManageProjectMock.mockReturnValue(isProjectAdmin);
+      renderProjectSettings('Existing description', '7');
+      fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
+
+      expect(
+        screen.getByText('flow.projectSettings.transferGateReasonNamed Ada Lovelace')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'flow.projectSettings.transferCta' })
+      ).not.toBeInTheDocument();
+      expect(document.getElementById('transfer-select')).toBeNull();
+    }
+  );
+
+  it('says only the owner can transfer when the owner is not known by name', () => {
+    canManageProjectMock.mockReturnValue(true);
+    renderProjectSettings('Existing description', '99');
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
 
-    expect(screen.getByRole('button', { name: 'flow.projectSettings.transferCta' })).toBeDisabled();
+    expect(screen.getByText('flow.projectSettings.transferGateReason')).toBeInTheDocument();
   });
 });
 
@@ -497,7 +520,7 @@ describe('ProjectSettings mutation error toasts (no double-toast on failure)', (
   });
 
   it('does not show a call-site toast when transferring ownership fails, but still resets the confirm state', () => {
-    renderProjectSettings();
+    renderProjectSettings('Existing description', '5');
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
 
     fireEvent.change(document.getElementById('transfer-select')!, {
