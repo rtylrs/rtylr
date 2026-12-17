@@ -127,10 +127,18 @@ export function useMostRestrictiveProjectRole(projectIds: string[]): FlowProject
   return mostRestrictiveProjectRole(roles);
 }
 
+/** Whether the current user can add tasks to a project. Nobody can while it is in the recycle bin. */
 export function useCanCreateTask(projectId?: string): boolean {
   const role = useCurrentProjectRole(projectId);
   const access = useUserStore((state) => state.user?.effectiveAccess);
-  return canFlowPermission('flow:tasks:create', access) && role !== undefined && canEditTask(role);
+  const readable = canFlowPermission('flow:projects:view', access);
+  const { data: project } = useProject(readable ? projectId : undefined);
+  return (
+    canFlowPermission('flow:tasks:create', access) &&
+    role !== undefined &&
+    canEditTask(role) &&
+    !project?.archivedAt
+  );
 }
 
 /** Whether the current user can edit task fields (title, status, assignee, etc) in a project. */

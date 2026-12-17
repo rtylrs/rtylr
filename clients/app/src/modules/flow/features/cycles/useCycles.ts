@@ -12,6 +12,7 @@ import type {
 } from '../../shared/services/flowApi';
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
+import { isConflict } from '../../shared/lib/isConflict';
 
 // The wire omits zero counts, so a cycle with nothing done yet arrives without
 // `completed` (and an empty one without `scope`).
@@ -87,16 +88,6 @@ export function useDeleteCycle() {
     onSuccess: () => invalidatePlanning(qc),
     onError: () => toast.error(t('flowToasts.cycle.deleteFailed')),
   });
-}
-
-/** Whether a failed request was refused as a conflict (HTTP 409). */
-function isConflict(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'status' in error &&
-    (error as { status?: unknown }).status === 409
-  );
 }
 
 const OUTDATED_COMPLETION_CODES: readonly unknown[] = [

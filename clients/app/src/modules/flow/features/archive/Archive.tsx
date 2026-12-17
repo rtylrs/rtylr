@@ -28,7 +28,7 @@ const Archive: React.FC = () => {
   // query resolves, so before this the screen said "0 archived tasks" and
   // "Nothing archived" while archived tasks existed.
   const resolved = !isLoading && !loadFailed;
-  const restoreTask = useUpdateTask();
+  const restoreTask = useUpdateTask('flowToasts.task.restoreFailed');
 
   const archived = useMemo(() => archivedTasks(apiTasks as ApiTask[]), [apiTasks]);
 
@@ -108,7 +108,6 @@ const Archive: React.FC = () => {
                         { id: task.id, data: { archived: false } },
                         {
                           onSuccess: () => toast.success(t('flowToasts.task.restored')),
-                          onError: () => toast.error(t('flowToasts.task.restoreFailed')),
                         }
                       )
                     }

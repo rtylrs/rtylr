@@ -116,6 +116,20 @@ func (s *Service) ListTasks(ctx context.Context, filter domain.ListTasksFilter) 
 	return s.repo.GetTasksByProject(ctx, filter)
 }
 
+// refuseRecycledProject keeps tasks out of a project in the recycle bin. It is
+// not part of the access checks: reading, editing, restoring and purging what
+// is in the bin go on working.
+func (s *Service) refuseRecycledProject(ctx context.Context, projectID int64) error {
+	p, err := s.repo.GetProjectProxyFacts(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if p.ArchivedAt != nil {
+		return domain.ErrProjectInRecycleBin
+	}
+	return nil
+}
+
 func (s *Service) CreateTask(ctx context.Context, input domain.TaskInput) (domain.Task, error) {
 	defer invalidateWorkspacesScope(ctx, input.BusinessID)
 	if input.Status == "" {
@@ -134,6 +148,9 @@ func (s *Service) CreateTask(ctx context.Context, input domain.TaskInput) (domai
 			return domain.Task{}, ensureErr
 		}
 		input.ProjectID = bucketID
+	}
+	if err := s.refuseRecycledProject(ctx, input.ProjectID); err != nil {
+		return domain.Task{}, err
 	}
 
 	// Resolved before anything is written, so a missing required custom field
@@ -309,6 +326,11 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 	}
 	if input.BusinessID == 0 || existing.BusinessID != input.BusinessID {
 		return domain.ErrUnauthorized
+	}
+	if existing.Archived && input.Archived != nil && !*input.Archived {
+		if err := s.refuseRecycledProject(ctx, existing.ProjectID); err != nil {
+			return err
+		}
 	}
 	if err := s.resolveTaskTypeUpdate(ctx, existing, &input); err != nil {
 		return err

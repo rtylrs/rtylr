@@ -145,20 +145,25 @@ describe('useArchiveProject', () => {
 
   // The lists that span projects hold the archived project's work until they
   // are asked again, and a list is kept for five minutes.
-  it.each(['tasks', 'my-tasks', 'milestones', 'cycles', 'planned-workload', 'archived-projects'])(
-    'asks for %s again, since the project takes its work with it',
-    async (key) => {
-      (flowApi.archiveProject as unknown as Mock).mockResolvedValue({ project: { id: 'p-2' } });
-      const client = new QueryClient();
-      client.setQueryData([key, 'list'], []);
-      const { result } = renderHook(() => useArchiveProject(), {
-        wrapper: ({ children }: { children: React.ReactNode }) =>
-          React.createElement(QueryClientProvider, { client }, children),
-      });
-      await act(() => result.current.mutateAsync('p-2'));
-      expect(client.getQueryState([key, 'list'])?.isInvalidated).toBe(true);
-    }
-  );
+  it.each([
+    'tasks',
+    'my-tasks',
+    'milestones',
+    'cycles',
+    'planned-workload',
+    'archived-projects',
+    'project-v2',
+  ])('asks for %s again, since the project takes its work with it', async (key) => {
+    (flowApi.archiveProject as unknown as Mock).mockResolvedValue({ project: { id: 'p-2' } });
+    const client = new QueryClient();
+    client.setQueryData([key, 'list'], []);
+    const { result } = renderHook(() => useArchiveProject(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client }, children),
+    });
+    await act(() => result.current.mutateAsync('p-2'));
+    expect(client.getQueryState([key, 'list'])?.isInvalidated).toBe(true);
+  });
 
   // Ruling P3: the archive confirmation must state the scheduled permanent
   // deletion date explicitly. The date is only knowable after the archive,

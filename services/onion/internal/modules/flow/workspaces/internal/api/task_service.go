@@ -160,7 +160,7 @@ func (a *TaskAPI) CreateTask(ctx context.Context, req *flowtaskv1.CreateTaskRequ
 
 	task, createErr := a.Service.CreateTask(ctx, input)
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create task")
+		return nil, createTaskError(ctx, createErr, "Failed to create task")
 	}
 
 	payload := toTask(task)
@@ -257,7 +257,7 @@ func (a *TaskAPI) UpdateTask(ctx context.Context, req *flowtaskv1.UpdateTaskRequ
 	}
 
 	if err := a.Service.UpdateTask(ctx, input, authUser.UserID); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update task")
+		return nil, updateTaskError(err)
 	}
 
 	if updated, fetchErr := a.Service.GetTaskDetail(ctx, input.ID); fetchErr == nil {

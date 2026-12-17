@@ -68,7 +68,7 @@ func (a *TaskAPI) CreateSubtask(ctx context.Context, req *flowtaskv1.CreateSubta
 		EstimatedHours: req.EstimatedHours,
 	})
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create subtask")
+		return nil, createTaskError(ctx, createErr, "Failed to create subtask")
 	}
 
 	return &flowtaskv1.CreateSubtaskResponse{TaskId: task.ID, Message: "Subtask created successfully"}, nil

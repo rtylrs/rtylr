@@ -288,7 +288,7 @@ LIMIT ?;
 -- Older releases left business_id at 0, or wrote the owner's user id into a
 -- My Tasks bucket. Those rows take their workspace's business, and 0 means the
 -- row records none.
-SELECT p.name, p.owner_id, p.created_by, p.is_personal, p.workspace_id,
+SELECT p.name, p.owner_id, p.created_by, p.is_personal, p.workspace_id, p.archived_at,
     CAST(CASE
         WHEN p.business_id = 0 OR (p.is_personal AND p.business_id = p.owner_id)
             THEN COALESCE(w.business_id, 0)

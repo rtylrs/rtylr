@@ -226,3 +226,13 @@ export function formatFullDayLabel(date: string, locale = 'en-US'): string {
     timeZone: 'UTC',
   }).format(dt);
 }
+
+/** Formats an ISO date string with its month in words, e.g. "January 16, 2027". */
+export function formatLongDate(date: string, locale = 'en-US'): string {
+  return new Intl.DateTimeFormat(`${locale}-u-nu-latn`, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(date + 'T00:00:00Z'));
+}
