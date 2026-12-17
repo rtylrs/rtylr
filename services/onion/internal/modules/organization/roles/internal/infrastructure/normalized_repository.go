@@ -144,7 +144,7 @@ func (r *Repository) CreateNormalized(ctx context.Context, businessID, actorID i
 			 level, parent_role_id, assignment_mode, is_system, is_archived,
 			 lifecycle, version, created_by)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'many', FALSE, FALSE, 'active', 1, ?)`,
-		businessID, appID, roleKey, input.Name, input.Description, scopeJSON,
+		businessID, appID, roleKey, input.Name, input.Description, string(scopeJSON),
 		input.Level, input.ParentRoleID, actorID,
 	)
 	if err != nil {
@@ -222,7 +222,7 @@ func (r *Repository) UpdateNormalized(ctx context.Context, businessID, actorID i
 		    parent_role_id = ?, version = version + 1, updated_at = NOW()
 		WHERE id = ? AND business_id = ? AND is_system = FALSE
 		  AND lifecycle = 'active'`,
-		input.Name, input.Description, scopeJSON, input.Level, input.ParentRoleID,
+		input.Name, input.Description, string(scopeJSON), input.Level, input.ParentRoleID,
 		input.ID, businessID,
 	)
 	if err != nil {
