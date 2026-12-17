@@ -219,6 +219,7 @@ describe('StockTransfers empty state', () => {
     const title = screen.getByText('No transfers');
     const emptyState = title.parentElement as HTMLElement;
 
+    expect(screen.queryByText('Create your first stock transfer')).not.toBeInTheDocument();
     expect(
       within(emptyState).queryByRole('button', { name: 'New Transfer' })
     ).not.toBeInTheDocument();
