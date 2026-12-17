@@ -25,6 +25,7 @@ type TranscriptBlock struct {
 	Output  json.RawMessage `json:"output,omitempty"`
 	Summary string          `json:"summary,omitempty"`
 	Error   string          `json:"error,omitempty"`
+	Code    string          `json:"code,omitempty"`
 }
 
 // Transcript is what a reopened chat needs beyond the reply's plain text.
@@ -98,6 +99,16 @@ func (t *transcriptWriter) recordEvent(event StreamEvent) {
 			block.Error = event.Error
 			block.Output = boundedJSON(event.Output)
 			return
+		}
+	case EventError:
+		// Only a failed reply has a code; it stays in the chat as its answer.
+		if event.Code != "" {
+			t.blocks = append(t.blocks, TranscriptBlock{
+				ID:      event.MessageID + "-notice",
+				Type:    "notice",
+				Code:    event.Code,
+				Content: event.Error,
+			})
 		}
 	}
 }

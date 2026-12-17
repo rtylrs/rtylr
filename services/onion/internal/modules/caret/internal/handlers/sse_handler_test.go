@@ -366,9 +366,8 @@ func TestDrainProviderStreamReportsPrematureClosure(t *testing.T) {
 		t.Fatalf("Error = %q, want %q", token.Error, unexpectedStreamClosureError)
 	}
 
-	events := decodeSSEEvents(t, rec.Body.String())
-	if len(events) != 1 || events[0].Type != EventError || events[0].Error != unexpectedStreamClosureError {
-		t.Fatalf("unexpected SSE events: %#v", events)
+	if events := decodeSSEEvents(t, rec.Body.String()); len(events) != 0 {
+		t.Fatalf("the provider's error reached the person: %#v", events)
 	}
 }
 
@@ -386,7 +385,7 @@ func TestCachedReplayReportsPersistenceFailureWithoutCompletion(t *testing.T) {
 	}
 }
 
-func TestEmptyAssistantResponseIsRetryableAndNotPersisted(t *testing.T) {
+func TestEmptyAssistantResponseIsSaidPlainly(t *testing.T) {
 	memory := &detachedMemoryFake{}
 	h := &GenerateTextStreamHandler{MemoryService: memory}
 	tokens := make(chan snips.StreamToken, 1)
@@ -404,7 +403,7 @@ func TestEmptyAssistantResponseIsRetryableAndNotPersisted(t *testing.T) {
 	if strings.Contains(body, "reliable answer from the available business context") {
 		t.Fatalf("empty completion used the misleading business-context fallback: %q", body)
 	}
-	if memory.storeCalls != 0 {
-		t.Fatalf("empty completion persisted a fallback response: %#v", memory.storedContent)
+	if memory.storeCalls != 1 || memory.storedContent != replyFailureTexts[replyFailed] {
+		t.Fatalf("the chat does not say that there is no answer: %q", memory.storedContent)
 	}
 }

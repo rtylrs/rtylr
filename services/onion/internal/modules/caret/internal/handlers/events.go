@@ -49,6 +49,8 @@ type StreamEvent struct {
 	// StoredID is the saved message's id on message_end, so the client can
 	// rate that exact reply.
 	StoredID string `json:"stored_id,omitempty"`
+	// Code names why a reply failed, for a client with its own words for it.
+	Code string `json:"code,omitempty"`
 }
 
 // WriteEvent serializes the event to the SSE stream and flushes immediately.

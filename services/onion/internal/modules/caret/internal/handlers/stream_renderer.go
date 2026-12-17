@@ -71,6 +71,9 @@ type streamEventRenderer struct {
 	// statusBlock is the open thinking block progress lines go into, so one
 	// wait shows as one status rather than a stack of them.
 	statusBlock string
+	// changeStarted is set once a step that changes something began. From then
+	// on nothing may ask the model for the same thing again.
+	changeStarted bool
 	// failures counts errors per tool in this reply; a tool that keeps
 	// failing is blocked so the reply moves on instead of spinning.
 	failures map[string]int
@@ -571,6 +574,7 @@ func (r *streamEventRenderer) startTool(ctx context.Context, tool *inflightTool)
 	tool.done = make(chan toolOutcome, 1)
 	var after, finished chan struct{}
 	if def, ok := echoapp.ToolByName(tool.call.Name); ok && def.Personal {
+		r.changeStarted = true
 		after, finished = r.lastChange, make(chan struct{})
 		r.lastChange = finished
 	}
