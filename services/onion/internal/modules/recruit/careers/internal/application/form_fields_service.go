@@ -24,10 +24,7 @@ func (s *Service) CreateFormField(ctx context.Context, in domain.FormFieldInput)
 	// the caller's tenant before writing. Without this scoped read, an attacker
 	// can attach a field to another tenant's career and render it on their
 	// public application page.
-	if _, err := s.repo.GetCareerByID(ctx, in.BusinessID, in.CareerID); err != nil {
-		if errors.Is(err, domain.ErrCareerNotFound) {
-			return 0, ErrNotFound
-		}
+	if err := s.requireEditable(ctx, in.BusinessID, in.CareerID, false); err != nil {
 		return 0, err
 	}
 
@@ -47,33 +44,39 @@ func (s *Service) CreateFormField(ctx context.Context, in domain.FormFieldInput)
 		}
 		in.Position = next
 	}
-	return s.repo.CreateFormField(ctx, in)
+	id, err := s.repo.CreateFormField(ctx, in)
+	return id, questionError(err)
+}
+
+// questionError names a missing question or posting the way handlers expect.
+func questionError(err error) error {
+	if errors.Is(err, domain.ErrFormFieldNotFound) || errors.Is(err, domain.ErrCareerNotFound) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // GetFormField returns one field. Handlers use it to echo the row an insert
 // produced instead of re-deriving it from the (position-ordered, capped) list.
 func (s *Service) GetFormField(ctx context.Context, businessID, fieldID int64) (domain.FormField, error) {
 	field, err := s.repo.GetFormField(ctx, businessID, fieldID)
-	if errors.Is(err, domain.ErrFormFieldNotFound) {
-		return domain.FormField{}, ErrNotFound
-	}
-	return field, err
+	return field, questionError(err)
 }
 
 func (s *Service) UpdateFormField(ctx context.Context, in domain.FormFieldInput) error {
-	if _, err := s.repo.GetFormField(ctx, in.BusinessID, in.ID); err != nil {
-		if errors.Is(err, domain.ErrFormFieldNotFound) {
-			return ErrNotFound
-		}
+	field, err := s.GetFormField(ctx, in.BusinessID, in.ID)
+	if err != nil {
 		return err
 	}
-	return s.repo.UpdateFormField(ctx, in)
+	// The posting the stored field belongs to, not the one a request names.
+	in.CareerID = field.CareerID
+	return questionError(s.repo.UpdateFormField(ctx, in))
 }
 
-func (s *Service) DeleteFormField(ctx context.Context, businessID, fieldID int64) error {
-	err := s.repo.DeleteFormField(ctx, businessID, fieldID)
-	if errors.Is(err, domain.ErrFormFieldNotFound) {
-		return ErrNotFound
+func (s *Service) DeleteFormField(ctx context.Context, businessID, fieldID int64, draftOnly bool) error {
+	field, err := s.GetFormField(ctx, businessID, fieldID)
+	if err != nil {
+		return err
 	}
-	return err
+	return questionError(s.repo.DeleteFormField(ctx, field, draftOnly))
 }

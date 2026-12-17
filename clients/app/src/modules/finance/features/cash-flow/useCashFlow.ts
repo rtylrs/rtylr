@@ -1,19 +1,35 @@
-import { oneKitResult, unwrap } from '@voxire/api';
+import { oneKitResult, unwrap, type ApiError } from '@voxire/api';
 import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
-import { insightsFinancialClient } from '../../shared/lib/clients';
-import { cashFlowTrendPointSchema } from '../../shared/schemas/cashFlow';
+import { insightsFinancialClient, statementClient } from '../../shared/lib/clients';
+import { cashFlowDaySchema } from '../../shared/schemas/cashFlow';
 import type { CashFlowPoint } from '../../shared/components/CashFlowChart';
 import { unwrapList } from '../../shared/lib/unwrapList';
 
 export interface UseCashFlowOptions {
   /**
-   * Reporting granularity. GetCashFlowAnalyticsRequest accepts `period` and
-   * nothing else: the server derives the date range itself through
-   * resolveDateRangeFromPeriod, so there is deliberately no date option here.
-   * A user-picked range needs a contract change first (#910).
+   * Reporting granularity. The server derives the date range from the period,
+   * so there is deliberately no date option here. A user-picked range needs a
+   * contract change first (#910).
    */
   period?: 'month' | 'quarter' | 'year';
+}
+
+type Period = NonNullable<UseCashFlowOptions['period']>;
+
+// TODO: remove the Insights address once every server has the Finance one. An
+// older server answers 404 there, and Insights gives the same days.
+async function fetchDays(period: Period) {
+  try {
+    const res = await unwrap(oneKitResult(() => statementClient.getDailyCashFlow({ period })));
+    return unwrapList(res, 'days');
+  } catch (error) {
+    if ((error as Partial<ApiError>).status !== 404) throw error;
+    const res = await unwrap(
+      oneKitResult(() => insightsFinancialClient.getCashFlowAnalytics({ period }))
+    );
+    return unwrapList(res.analytics, 'trend');
+  }
 }
 
 export function useCashFlow(options?: UseCashFlowOptions) {
@@ -22,20 +38,13 @@ export function useCashFlow(options?: UseCashFlowOptions) {
   return useQuery({
     queryKey: ['finance', 'cash-flow', 'filter', { period }],
     queryFn: async (): Promise<CashFlowPoint[]> => {
-      const res = await unwrap(
-        oneKitResult(() => insightsFinancialClient.getCashFlowAnalytics({ period }))
-      );
+      // One entry per day, already in major units.
+      const days = z.array(cashFlowDaySchema).parse(await fetchDays(period));
 
-      // The response is { analytics: { inflows, outflows, net, trend } }, and
-      // the trend points are already in major units: the handler applies
-      // minorToMajor before returning (insights financial_service.go).
-      const analytics = (res as { analytics?: unknown } | null)?.analytics ?? {};
-      const trend = z.array(cashFlowTrendPointSchema).parse(unwrapList(analytics, 'trend'));
-
-      return trend.map((p) => ({
-        month: p.date,
-        inflow: p.inflow,
-        outflow: p.outflow,
+      return days.map((day) => ({
+        month: day.date,
+        inflow: day.inflow,
+        outflow: day.outflow,
       }));
     },
   });

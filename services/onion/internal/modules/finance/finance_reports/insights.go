@@ -14,8 +14,8 @@ func (m *Module) InsightsPaidInvoicesByDay(ctx context.Context, businessID int64
 	return m.repository.InsightsPaidInvoicesByDay(ctx, businessID, from, to)
 }
 
-func (m *Module) InsightsExpensesByDay(ctx context.Context, businessID int64, from, to time.Time) (map[string]int64, error) {
-	return m.repository.InsightsExpensesByDay(ctx, businessID, from, to)
+func (m *Module) CashFlowByDay(ctx context.Context, businessID int64, from, to time.Time) ([]financecontract.CashFlowDay, error) {
+	return m.repository.CashFlowByDay(ctx, businessID, from, to)
 }
 
 func (m *Module) InsightsExpensesByCategory(ctx context.Context, businessID int64, from, to time.Time) ([]financecontract.ExpenseCategoryTotal, error) {
