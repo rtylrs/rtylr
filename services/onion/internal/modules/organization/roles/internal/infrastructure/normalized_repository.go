@@ -12,6 +12,21 @@ import (
 
 var roleKeyPartPattern = regexp.MustCompile(`[^a-z0-9]+`)
 
+// roleWithPeopleSQL reads roles with the number of people who hold them: a group
+// counts as everyone in it, and each person counts once. Its one argument is the
+// business.
+const roleWithPeopleSQL = `
+		SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name,
+		       r.description, r.scope_rules, r.level, r.parent_role_id,
+		       r.is_system, r.is_archived, r.lifecycle, r.version,
+		       r.created_at, r.updated_at,
+		       COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
+		FROM authorization_roles r
+		LEFT JOIN authorization_role_assignments a
+		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
+		LEFT JOIN user_group_members gm
+		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id`
+
 func (r *Repository) ListNormalized(ctx context.Context, businessID int64, filter domain.RoleFilter) (domain.RolePage, error) {
 	if businessID <= 0 {
 		return domain.RolePage{}, domain.ErrRoleNotFound
@@ -38,17 +53,7 @@ func (r *Repository) ListNormalized(ctx context.Context, businessID int64, filte
 		return domain.RolePage{}, normalizedSchemaError(err)
 	}
 
-	query := `
-		SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name,
-		       r.description, r.scope_rules, r.level, r.parent_role_id,
-		       r.is_system, r.is_archived, r.lifecycle, r.version,
-		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
-		FROM authorization_roles r
-		LEFT JOIN authorization_role_assignments a
-		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
-		LEFT JOIN user_group_members gm
-		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id
+	query := roleWithPeopleSQL + `
 		WHERE r.business_id IN (0, ?)
 		  AND r.lifecycle = 'active' AND r.is_archived = FALSE`
 	args := []interface{}{businessID, businessID}
@@ -82,17 +87,7 @@ func (r *Repository) ListNormalized(ctx context.Context, businessID int64, filte
 }
 
 func (r *Repository) GetNormalized(ctx context.Context, businessID, roleID int64) (domain.Role, error) {
-	row := r.pool.QueryRowContext(ctx, `
-		SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name,
-		       r.description, r.scope_rules, r.level, r.parent_role_id,
-		       r.is_system, r.is_archived, r.lifecycle, r.version,
-		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT COALESCE(a.user_id, gm.user_id))
-		FROM authorization_roles r
-		LEFT JOIN authorization_role_assignments a
-		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
-		LEFT JOIN user_group_members gm
-		  ON gm.group_id = a.group_id AND gm.business_id = a.business_id
+	row := r.pool.QueryRowContext(ctx, roleWithPeopleSQL+`
 		WHERE r.id = ? AND r.business_id IN (0, ?)
 		GROUP BY r.id`, businessID, roleID, businessID)
 	role, err := scanNormalizedRole(row)
@@ -183,18 +178,10 @@ func (r *Repository) UpdateNormalized(ctx context.Context, businessID, actorID i
 		_ = tx.Rollback()
 		return domain.Role{}, normalizedSchemaError(cause)
 	}
-	role, err := scanNormalizedRole(tx.QueryRowContext(ctx, `
-		SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name,
-		       r.description, r.scope_rules, r.level, r.parent_role_id,
-		       r.is_system, r.is_archived, r.lifecycle, r.version,
-		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT a.id)
-		FROM authorization_roles r
-		LEFT JOIN authorization_role_assignments a
-		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
+	role, err := scanNormalizedRole(tx.QueryRowContext(ctx, roleWithPeopleSQL+`
 		WHERE r.id = ? AND r.business_id = ?
 		GROUP BY r.id
-		FOR UPDATE`, businessID, input.ID, businessID))
+		FOR UPDATE OF r, a`, businessID, input.ID, businessID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return rollback(domain.ErrRoleNotFound)
 	}
