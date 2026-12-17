@@ -105,7 +105,7 @@ const ReceiptsScreen: React.FC = () => {
           {selected ? (
             <>
               <div id="receipt-target">
-                <ReceiptPreview receipt={selected} businessName={businessName} />
+                <ReceiptPreview receipt={selected} businessName={businessName} showNotes />
               </div>
               <div className="flex flex-wrap gap-2">
                 <PrintButton targetId="receipt-target" />
