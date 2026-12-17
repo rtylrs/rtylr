@@ -87,6 +87,14 @@ describe("cleanAddresses", () => {
     ).not.toContain(KEY);
   });
 
+  // Half of a character: `encodeURIComponent` throws on it.
+  it.each([
+    `/?returnTo=/invite/${KEY}\uD800`,
+    `/?returnTo=/a\uD800b?token=${KEY}`,
+  ])("never throws, and still keeps the key out", (text) => {
+    expect(cleanAddresses(text)).not.toContain(KEY);
+  });
+
   it("drops a value it cannot read", () => {
     expect(cleanAddresses("/?next=%E0%A4%A")).toBe("/?next=removed");
   });

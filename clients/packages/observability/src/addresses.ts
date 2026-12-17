@@ -34,9 +34,18 @@ function cleanValue(name: string, value: string): string {
 
 /**
  * Takes keys and emails out of the addresses in a text: a whole address, a
- * path, a query, or a message that quotes one. Everything else stays.
+ * path, a query, or a message that quotes one. Everything else stays. A text
+ * that cannot be cleaned is left out, so a report never fails on it.
  */
 export function cleanAddresses(text: string): string {
+  try {
+    return clean(text);
+  } catch {
+    return REMOVED;
+  }
+}
+
+function clean(text: string): string {
   return text
     .replace(PARAMETER, (_, before: string, name: string, value: string) => {
       return `${before}${name}=${cleanValue(name, value)}`;
