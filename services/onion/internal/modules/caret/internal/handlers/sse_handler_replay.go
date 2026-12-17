@@ -269,7 +269,8 @@ func (h *GenerateTextStreamHandler) streamTokensToClient(ctx context.Context, w 
 		settleUsage(int64(totalTokens))
 		return
 	}
-	if fullResponse.Len() > 0 {
+	// Line breaks around a proposal are not an answer to save.
+	if strings.TrimSpace(fullResponse.String()) != "" {
 		storedID, err := h.storeAIResponseID(ctx, w, req.SessionID, int(req.UserID), fullResponse.String())
 		renderer.storedID = storedID
 		if err != nil {

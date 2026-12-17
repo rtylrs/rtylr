@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -248,7 +249,7 @@ func TestToolDecisionApproveTriesMultipleExecutors(t *testing.T) {
 
 func TestToolDecisionApproveExecutableWriteToolFailureReturnsError(t *testing.T) {
 	handler := &ToolDecisionHandler{
-		Executor: fakeToolExecutor{err: errors.New("title is required")},
+		Executor: fakeToolExecutor{err: onekithttp.New(http.StatusBadRequest, "The task needs a title")},
 	}
 
 	got, err := handler.Serve(context.Background(), &ToolDecisionRequest{
@@ -263,7 +264,7 @@ func TestToolDecisionApproveExecutableWriteToolFailureReturnsError(t *testing.T)
 	if got.Status != "error" || got.Executed {
 		t.Fatalf("expected non-executed error, got %#v", got)
 	}
-	if got.Output["error"] != "title is required" {
+	if got.Output["error"] != "The task needs a title." {
 		t.Fatalf("expected user-facing error output, got %#v", got.Output)
 	}
 }
@@ -310,5 +311,43 @@ func TestUserFacingToolErrorSeparatesTimeoutsFromCancellation(t *testing.T) {
 	}
 	if got := userFacingToolError(context.Canceled); got != "request was interrupted" {
 		t.Fatalf("cancel = %q", got)
+	}
+}
+
+type failingExecutor struct{ err error }
+
+func (e failingExecutor) ExecuteCaretTool(context.Context, string, map[string]any) (map[string]any, bool, error) {
+	return nil, true, e.err
+}
+
+// Only text written for people leaves the server. Anything else is logged.
+func TestToolDecisionShowsOnlyPublicReasons(t *testing.T) {
+	const generic = "Tool execution failed. No confirmed changes were made."
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"written for people", onekithttp.New(http.StatusBadRequest, "Choose a date"), "Choose a date. No confirmed changes were made."},
+		{"wrapped", fmt.Errorf("create: %w", onekithttp.New(http.StatusForbidden, "Not allowed.")), "Not allowed. No confirmed changes were made."},
+		{"server error", onekithttp.New(http.StatusInternalServerError, "table flow_tasks"), generic},
+		{"plain error", errors.New("Error 1146: Table 'onion.flow_tasks' doesn't exist"), generic},
+		{"timeout", fmt.Errorf("query: %w", context.DeadlineExceeded), "It took too long and was stopped. No confirmed changes were made."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := &ToolDecisionHandler{Executor: failingExecutor{tc.err}}
+			got, err := handler.Serve(context.Background(), &ToolDecisionRequest{
+				ToolCallID: "tool-1", Name: "flow.create_task", Input: map[string]any{"title": "T"}, Decision: "approve", Mode: string(ModeAgent),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Message != tc.want || got.Status != "error" || got.Executed {
+				t.Errorf("got %+v, want message %q", got, tc.want)
+			}
+			if shown := fmt.Sprint(got.Output); strings.Contains(shown, "flow_tasks") || strings.Contains(shown, "query:") {
+				t.Errorf("internal text in the output: %s", shown)
+			}
+		})
 	}
 }

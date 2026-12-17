@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 )
 
@@ -140,6 +143,47 @@ func (m *Module) executeGetTaskTool(ctx context.Context, input map[string]any) (
 	return taskDetailToolPayload(detail), nil
 }
 
+// invalidTask is an answer the person who allowed the action gets to read.
+func invalidTask(message string) error {
+	return onekiterrors.New(http.StatusBadRequest, message)
+}
+
+// taskProjectID reads the project a task is meant for; 0 is none. A number
+// under "project" counts as one. A name does not, and dropping it would file
+// the task in My tasks.
+func taskProjectID(input map[string]any) (int64, error) {
+	errNotANumber := invalidTask("Give the project by its number. The number is in the project's address")
+	id, err := int64Value(input["project_id"])
+	if err != nil || id < 0 {
+		return 0, errNotANumber
+	}
+	var other int64
+	named := false
+	if text, isText := input["project"].(string); isText {
+		named = !blankOrZero(text)
+	} else if other, err = int64Value(input["project"]); err != nil || other < 0 {
+		return 0, errNotANumber
+	}
+	if name := input["project_name"]; name != nil && name != float64(0) {
+		text, isText := name.(string)
+		named = named || !isText || !blankOrZero(text)
+	}
+	switch {
+	case id != 0 && other != 0 && id != other:
+		return 0, invalidTask("The task names two different projects. Give one project number")
+	case id != 0:
+		return id, nil
+	case named:
+		return 0, errNotANumber
+	}
+	return other, nil
+}
+
+func blankOrZero(text string) bool {
+	text = strings.TrimSpace(text)
+	return text == "" || text == "0"
+}
+
 func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any) (map[string]any, error) {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil || authUser.UserID <= 0 {
@@ -152,23 +196,20 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 
 	title := strings.TrimSpace(stringValue(input["title"]))
 	if title == "" {
-		return nil, errors.New("title is required")
+		return nil, invalidTask("The task needs a title")
 	}
-	if len(title) > 500 {
-		return nil, errors.New("title must be 500 characters or fewer")
+	if utf8.RuneCountInString(title) > 500 {
+		return nil, invalidTask("The title can be at most 500 characters")
 	}
 
 	priority := normalizeToolPriority(input["priority"])
 	if priority == "" {
-		return nil, errors.New("priority must be one of none, low, medium, high, or urgent")
+		return nil, invalidTask("The priority must be none, low, medium, high or urgent")
 	}
 
-	projectID, err := int64Value(input["project_id"])
+	projectID, err := taskProjectID(input)
 	if err != nil {
-		return nil, fmt.Errorf("invalid project_id: %w", err)
-	}
-	if projectID < 0 {
-		return nil, errors.New("project_id must be non-negative")
+		return nil, err
 	}
 	if projectID == 0 {
 		// X2: no workspace to file into. Passing 0 is what the v2 task API does
@@ -180,16 +221,16 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 		}
 		projectID = resolvedProjectID
 	} else if roleErr := m.service.RequireProjectRole(ctx, projectID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
-		return nil, errors.New("permission denied")
+		return nil, onekiterrors.New(http.StatusForbidden, "You can't add tasks to that project, or it doesn't exist")
 	}
 
 	parentTaskID, err := optionalInt64(input["parent_task_id"])
 	if err != nil {
-		return nil, fmt.Errorf("invalid parent_task_id: %w", err)
+		return nil, invalidTask("Give the parent task by its number")
 	}
 	assigneeID, err := optionalAssigneeID(input["assignee_id"], authUser.UserID)
 	if err != nil {
-		return nil, fmt.Errorf("invalid assignee_id: %w", err)
+		return nil, invalidTask("Give the assignee by their user number, or say me")
 	}
 	if assigneeID != nil && *assigneeID != authUser.UserID {
 		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
@@ -198,22 +239,22 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	}
 	dueDate, err := optionalToolDate(input["due_date"])
 	if err != nil {
-		return nil, fmt.Errorf("invalid due_date: %w", err)
+		return nil, invalidTask("The due date must look like 2026-12-31")
 	}
 	startDate, err := optionalToolDate(input["start_date"])
 	if err != nil {
-		return nil, fmt.Errorf("invalid start_date: %w", err)
+		return nil, invalidTask("The start date must look like 2026-12-31")
 	}
 	estimatedHours, err := optionalFloat64(input["estimated_hours"])
 	if err != nil {
-		return nil, fmt.Errorf("invalid estimated_hours: %w", err)
+		return nil, invalidTask("The estimated hours must be a number")
 	}
 	labels, err := optionalInt64Slice(input["labels"])
 	if err != nil {
-		return nil, fmt.Errorf("invalid labels: %w", err)
+		return nil, invalidTask("Give the labels by their numbers")
 	}
 	if labelErr := m.service.RequireLabelsInBusiness(ctx, businessID, labels); labelErr != nil {
-		return nil, errors.New("one or more labels were not found")
+		return nil, invalidTask("One or more labels were not found")
 	}
 
 	task, err := m.service.CreateTask(ctx, domain.TaskInput{
