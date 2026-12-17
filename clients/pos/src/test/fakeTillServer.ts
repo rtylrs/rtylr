@@ -1,7 +1,7 @@
 import type { CreateRegisterEntryRequest } from '@voxire/voxie/pos/cash/v1/types';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
-import type { CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
+import type { CloseCurrencyCount, CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
 
 /**
  * The parts of the server the offline queues talk to, kept in memory: one
@@ -20,6 +20,17 @@ export function apiError(statusCode: number, message: string): Error {
   });
 }
 
+/** How the server's idempotency check refuses: plain JSON with the text under `error`. */
+export function keyConflict(text: string): Error {
+  return Object.assign(new Error('Request failed with status 409'), {
+    statusCode: 409,
+    body: JSON.stringify({ error: text }),
+  });
+}
+
+export const STILL_PROCESSING = 'a request with this Idempotency-Key is still being processed';
+const KEY_REUSED = 'this Idempotency-Key was already used with a different request';
+
 export const droppedConnection = (): Error => new TypeError('Failed to fetch');
 
 type Call = 'order' | 'charge' | 'entry' | 'close' | 'sessions';
@@ -35,6 +46,10 @@ interface FakeTillServer {
   orders: string[];
   /** The id of every order charged. */
   paid: string[];
+  /** The order each payment key paid. Only a charge that succeeded is kept. */
+  paymentKeys: Map<string, string>;
+  /** The server could not keep the answer of a charge, so it does not know the key again. */
+  forgetsKeys: boolean;
   /** Runs before a call is answered; throw from it to make the call fail. */
   before: (call: Call, name: string) => void;
 }
@@ -47,6 +62,8 @@ export const server: FakeTillServer = {
   closes: [],
   orders: [],
   paid: [],
+  paymentKeys: new Map(),
+  forgetsKeys: false,
   before: () => undefined,
 };
 
@@ -59,6 +76,8 @@ export function resetServer(): void {
     closes: [],
     orders: [],
     paid: [],
+    paymentKeys: new Map(),
+    forgetsKeys: false,
     before: () => undefined,
   });
 }
@@ -75,18 +94,24 @@ function otherCurrencies(): string[] {
   return [...new Set(server.entries.map((entry) => entry.currency || 'USD'))].filter((code) => code !== 'USD');
 }
 
+/** What the server stored for a close: the session's own currency first, then every other one. */
+function storedCounts(close: CloseSessionRequest): CloseCurrencyCount[] {
+  const own = { currency: 'USD', expected: server.openingCash + cashHeld('USD'), counted: close.closingFloat };
+  const others = otherCurrencies().map((currency) => {
+    const counted = close.counts?.find((count) => count.currency === currency)?.counted;
+    return { currency, expected: cashHeld(currency), ...(counted === undefined ? {} : { counted }) };
+  });
+  return [own, ...others];
+}
+
 const client = {
+  // The server keeps this list for 30 seconds, and drops it when a session opens or closes.
   listSessions: async () => {
     server.before('sessions', '');
     return {
       sessions: server.open
         ? [{ id: String(TEST_SESSION_ID), status: 'open', staffId: TEST_STAFF_ID, openingFloat: server.openingCash }]
-        : server.closes.map((close) => ({
-            id: String(close.id),
-            status: 'closed',
-            staffId: TEST_STAFF_ID,
-            closingFloat: close.closingFloat,
-          })),
+        : [],
     };
   },
   getSessionCash: async () => ({
@@ -100,8 +125,9 @@ const client = {
   createRegisterEntry: async (request: CreateRegisterEntryRequest) => {
     server.log.push(`entry:${request.clientEntryId}`);
     server.before('entry', request.clientEntryId ?? '');
-    if (!server.open) throw apiError(400, 'The register session is not open');
+    // An entry it already has is answered before the session is looked at.
     if (!server.entries.some((entry) => entry.clientEntryId === request.clientEntryId)) {
+      if (!server.open) throw apiError(404, 'Session not found');
       server.entries.push(request);
     }
     return { entry: { id: String(server.entries.length) } };
@@ -109,7 +135,11 @@ const client = {
   closeSession: async (request: CloseSessionRequest) => {
     server.log.push(`close:${request.id}`);
     server.before('close', String(request.id));
-    if (!server.open) throw apiError(404, 'Session not found or already closed');
+    if (!server.open) {
+      const first = server.closes.find((close) => String(close.id) === String(request.id));
+      if (!first) throw apiError(404, 'Session not found or already closed');
+      return { counts: storedCounts(first) };
+    }
     for (const count of request.counts ?? []) {
       if (!otherCurrencies().includes(count.currency ?? '')) {
         throw apiError(400, `The drawer holds no ${count.currency}`);
@@ -117,7 +147,7 @@ const client = {
     }
     server.open = false;
     server.closes.push(request);
-    return {};
+    return { counts: storedCounts(request) };
   },
   createOrder: async (request: CreateOrderRequest) => {
     server.log.push('order');
@@ -125,10 +155,17 @@ const client = {
     server.orders.push(request.notes ?? '');
     return { orderId: String(500 + server.orders.length) };
   },
-  processPayment: async (request: ProcessPaymentRequest) => {
+  processPayment: async (request: ProcessPaymentRequest, options?: { headers?: Record<string, string> }) => {
     server.log.push('charge');
     server.before('charge', String(request.orderId));
-    server.paid.push(String(request.orderId));
+    const orderId = String(request.orderId);
+    const key = options?.headers?.['Idempotency-Key'] ?? '';
+    const paidBefore = server.paymentKeys.get(key);
+    if (paidBefore === orderId) return {};
+    if (paidBefore) throw keyConflict(KEY_REUSED);
+    if (server.paid.includes(orderId)) throw apiError(409, 'Order is already paid');
+    server.paid.push(orderId);
+    if (!server.forgetsKeys) server.paymentKeys.set(key, orderId);
     return {};
   },
 };
