@@ -378,3 +378,135 @@ func TestRecruitersDraftPostingsAndManagersPublishThem(t *testing.T) {
 		t.Errorf("another business's draft = %d %s, want 404", rec.Code, rec.Body)
 	}
 }
+
+// A recruiter's draft may carry the address of a live posting. Candidates keep
+// reading and applying to the live one, whichever of the two is older.
+func TestRecruiterDraftLeavesTheLivePostingAlone(t *testing.T) {
+	p := newRolePeople(t)
+	t.Cleanup(func() {
+		for _, table := range []string{"careers_submissions", "careers_form_fields", "careers_customizations", "careers"} {
+			if _, err := p.db.Exec("DELETE FROM "+table+" WHERE business_id = ?", caretTaskBusiness); err != nil {
+				t.Errorf("cleanup %s: %v", table, err)
+			}
+		}
+	})
+	brand := fmt.Sprintf("draft-address-%d", time.Now().UnixNano())
+	p.expect("branding", p.owner, stdhttp.MethodPut, "/recruit/customization", map[string]any{"slug": brand, "brand_name": "Two Shots"}, true)
+
+	save := func(t *testing.T, who rolePerson, method string, body map[string]any) int64 {
+		t.Helper()
+		rec := p.expect("save posting", who, method, "/recruit/careers", body, true)
+		var out struct {
+			Career struct {
+				ID int64 `json:"id"`
+			} `json:"career"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("posting = %s", rec.Body)
+		}
+		return out.Career.ID
+	}
+	posting := func(slug string, published bool) map[string]any {
+		return map[string]any{"title": "Barista", "slug": slug, "details": "Pull shots", "is_published": published}
+	}
+	ask := func(who rolePerson, career int64, label string) {
+		p.expect("add a question", who, stdhttp.MethodPost, "/recruit/form-fields", map[string]any{"career_id": career, "kind": "text", "label": label}, true)
+	}
+	// A candidate is not signed in.
+	candidate := func(t *testing.T, method, path string, body, into any) {
+		t.Helper()
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		p.handler.ServeHTTP(rec, req)
+		if rec.Code != stdhttp.StatusOK {
+			t.Fatalf("candidate %s %s = %d %s", method, path, rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+			t.Fatalf("candidate %s = %s", path, rec.Body)
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		// draft makes the recruiter's draft around the live posting.
+		draft func(t *testing.T, who rolePerson, slug string, publish func()) int64
+	}{
+		{"draft made first", func(t *testing.T, who rolePerson, slug string, publish func()) int64 {
+			id := save(t, who, stdhttp.MethodPost, posting(slug, false))
+			p.exec(`UPDATE careers SET created_at = NOW() - INTERVAL 2 DAY WHERE id = ? AND business_id = ?`, id, caretTaskBusiness)
+			publish()
+			return id
+		}},
+		{"draft made later", func(t *testing.T, who rolePerson, slug string, publish func()) int64 {
+			publish()
+			p.exec(`UPDATE careers SET created_at = NOW() - INTERVAL 2 DAY WHERE slug = ? AND business_id = ?`, slug, caretTaskBusiness)
+			return save(t, who, stdhttp.MethodPost, posting(slug, false))
+		}},
+		{"draft given the address later", func(t *testing.T, who rolePerson, slug string, publish func()) int64 {
+			id := save(t, who, stdhttp.MethodPost, posting(slug+"-draft", false))
+			publish()
+			edit := posting(slug, false)
+			edit["id"] = id
+			save(t, who, stdhttp.MethodPut, edit)
+			return id
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recruiter := p.person(caretTaskBusiness, "member", "recruit.recruiter")
+			slug := fmt.Sprintf("barista-%d", time.Now().UnixNano())
+			var live int64
+			draft := tc.draft(t, recruiter, slug, func() {
+				live = save(t, p.owner, stdhttp.MethodPost, posting(slug, true))
+			})
+			var sameAddress int
+			if err := p.db.QueryRow(`SELECT COUNT(*) FROM careers WHERE business_id = ? AND slug = ?`, caretTaskBusiness, slug).Scan(&sameAddress); err != nil || sameAddress != 2 {
+				t.Fatalf("postings with the address = %d (%v), want the draft and the live one", sameAddress, err)
+			}
+			ask(p.owner, live, "Live question")
+			ask(recruiter, draft, "Draft question")
+
+			var page struct {
+				Career struct {
+					ID int64 `json:"id"`
+				} `json:"career"`
+				Fields []struct {
+					Label string `json:"label"`
+				} `json:"fields"`
+			}
+			candidate(t, stdhttp.MethodGet, "/recruit/public/career?slug="+brand+"&career_slug="+slug, nil, &page)
+			if page.Career.ID != live || len(page.Fields) != 1 || page.Fields[0].Label != "Live question" {
+				t.Errorf("page = %+v, want live posting %d with its own question", page, live)
+			}
+
+			var list struct {
+				Careers []struct {
+					ID int64 `json:"id"`
+				} `json:"careers"`
+			}
+			candidate(t, stdhttp.MethodGet, "/recruit/public/careers?slug="+brand, nil, &list)
+			var listed []int64
+			for _, career := range list.Careers {
+				listed = append(listed, career.ID)
+			}
+			if !slices.Contains(listed, live) || slices.Contains(listed, draft) {
+				t.Errorf("list = %v, want live posting %d and not draft %d", listed, live, draft)
+			}
+
+			var sent struct {
+				ID int64 `json:"id"`
+			}
+			candidate(t, stdhttp.MethodPost, "/recruit/public/apply", map[string]any{
+				"slug": brand, "career_slug": slug, "candidate_name": "Maya Test", "email": "maya@example.test",
+			}, &sent)
+			var applied int64
+			if err := p.db.QueryRow(`SELECT career_id FROM careers_submissions WHERE id = ?`, sent.ID).Scan(&applied); err != nil || applied != live {
+				t.Errorf("application went to posting %d (%v), want %d", applied, err, live)
+			}
+		})
+	}
+}
