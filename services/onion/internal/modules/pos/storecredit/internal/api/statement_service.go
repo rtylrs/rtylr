@@ -46,6 +46,8 @@ func (a *StatementAPI) GetCustomerStatement(ctx context.Context, req *posstateme
 		return nil, onekiterrors.New(http.StatusNotFound, "Customer not found")
 	case errors.Is(err, domain.ErrStatementTooLong):
 		return nil, onekiterrors.New(http.StatusUnprocessableEntity, "Too many lines for one statement: choose a shorter period")
+	case errors.Is(err, domain.ErrStatementMismatch):
+		return nil, onekiterrors.New(http.StatusConflict, "This statement does not match Finance. Check the customer's invoices in Finance.")
 	case err != nil:
 		logger.Ctx(ctx).Error("pos could not read a customer statement", logger.Any("business_id", businessID), logger.Error(err))
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to read the statement")

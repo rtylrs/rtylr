@@ -11,8 +11,9 @@ import (
 )
 
 // StatementCredit reads a customer's store credit for their statement: what
-// they held before from, per currency, and every change from then until end.
-func (r *Repository) StatementCredit(ctx context.Context, businessID, customerID int64, from, end time.Time, limit int) ([]domain.StatementOpening, []domain.CreditChange, error) {
+// its changes add up to before from and in all, per currency, and every change
+// from then until end.
+func (r *Repository) StatementCredit(ctx context.Context, businessID, customerID int64, from, end time.Time, limit int) ([]domain.CreditSum, []domain.CreditChange, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, nil, err
@@ -26,13 +27,17 @@ func (r *Repository) StatementCredit(ctx context.Context, businessID, customerID
 	if err != nil {
 		return nil, nil, err
 	}
-	openings := make([]domain.StatementOpening, 0, len(sums))
+	credit := make([]domain.CreditSum, 0, len(sums))
 	for _, row := range sums {
-		held, err := currency.ParseAmount(row.Credit)
+		before, err := currency.ParseAmount(row.CreditBefore)
 		if err != nil {
 			return nil, nil, err
 		}
-		openings = append(openings, domain.StatementOpening{Currency: row.Currency, Credit: held})
+		total, err := currency.ParseAmount(row.Credit)
+		if err != nil {
+			return nil, nil, err
+		}
+		credit = append(credit, domain.CreditSum{Currency: row.Currency, Before: before, Total: total})
 	}
 
 	rows, err := q.ListStatementCredit(ctx, sqlc.ListStatementCreditParams{
@@ -58,7 +63,7 @@ func (r *Repository) StatementCredit(ctx context.Context, businessID, customerID
 			EntryType: row.EntryType, Method: row.EntryMethod,
 		})
 	}
-	return openings, changes, nil
+	return credit, changes, nil
 }
 
 // OrderNumbers reads the numbers of the business's orders by id.

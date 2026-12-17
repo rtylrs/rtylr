@@ -22,6 +22,10 @@ const (
 // ErrStatementTooLong is a period with more lines than one statement holds.
 var ErrStatementTooLong = errors.New("statement period has too many lines")
 
+// ErrStatementMismatch is a statement whose sums are not what Finance and the
+// store credit ledger say the customer owes and holds.
+var ErrStatementMismatch = errors.New("statement does not match the balances")
+
 // StatementEntry is one change to a customer's account before it is placed on
 // a statement. Owed is what it added to their unpaid invoices and Credit what
 // it added to their store credit; one till payment can change both.
@@ -156,6 +160,14 @@ func mergeGroups(entries []StatementEntry) []StatementEntry {
 		}
 	}
 	return out
+}
+
+// CreditSum is what one currency's store credit changes add up to, before the
+// period and in all.
+type CreditSum struct {
+	Currency string
+	Before   currency.Amount
+	Total    currency.Amount
 }
 
 // CreditChange is one store credit change as a statement reads it. HappenedAt

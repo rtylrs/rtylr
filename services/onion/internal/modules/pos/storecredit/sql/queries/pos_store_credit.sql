@@ -66,12 +66,14 @@ ORDER BY happened_at, t.id
 LIMIT ?;
 
 -- name: SumStatementCredit :many
--- A customer's store credit before a statement's first day, per currency.
-SELECT t.currency, CAST(COALESCE(SUM(t.amount), 0) AS DECIMAL(19,3)) AS credit
+-- A customer's store credit before a statement's first day and in all, per
+-- currency.
+SELECT t.currency,
+       CAST(COALESCE(SUM(CASE WHEN COALESCE(m.occurred_at, t.created_at) < sqlc.arg(from_time) THEN t.amount ELSE 0 END), 0) AS DECIMAL(19,3)) AS credit_before,
+       CAST(COALESCE(SUM(t.amount), 0) AS DECIMAL(19,3)) AS credit
 FROM pos_store_credit_transactions t
 LEFT JOIN pos_cash_movements m ON m.id = t.register_entry_id AND m.business_id = t.business_id
 WHERE t.business_id = sqlc.arg(business_id) AND t.customer_id = sqlc.arg(customer_id)
-  AND COALESCE(m.occurred_at, t.created_at) < sqlc.arg(from_time)
 GROUP BY t.currency;
 
 -- name: ListStatementOrderNumbers :many

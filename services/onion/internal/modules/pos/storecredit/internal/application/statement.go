@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +19,10 @@ import (
 // not add up.
 const maxStatementLines = 500
 
+// statementAttempts is how often a statement is read before one that does not
+// match the balances is refused.
+const statementAttempts = 2
+
 // openEnd is the last day of a period with no end, so everything recorded up
 // to now is in it whatever the business's timezone, and so is an invoice dated
 // later, which the till already collects. No period runs past it: the database
@@ -25,7 +30,7 @@ const maxStatementLines = 500
 var openEnd = time.Date(9000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type statementRepository interface {
-	StatementCredit(ctx context.Context, businessID, customerID int64, from, end time.Time, limit int) ([]domain.StatementOpening, []domain.CreditChange, error)
+	StatementCredit(ctx context.Context, businessID, customerID int64, from, end time.Time, limit int) ([]domain.CreditSum, []domain.CreditChange, error)
 	OrderNumbers(ctx context.Context, businessID int64, orderIDs []int64) (map[int64]string, error)
 	Balances(ctx context.Context, businessID, customerID int64) ([]domain.Balance, error)
 }
@@ -60,7 +65,8 @@ type CustomerStatement struct {
 }
 
 // Statement reads the customer's account from one day to another, both
-// included. A zero to means up to now.
+// included. A zero to means up to now. One that does not match the balances
+// Finance and the store credit ledger keep is refused, never returned.
 func (s *StatementService) Statement(ctx context.Context, businessID, customerID int64, from, to time.Time) (CustomerStatement, error) {
 	upToNow := to.IsZero()
 	if upToNow {
@@ -80,36 +86,107 @@ func (s *StatementService) Statement(ctx context.Context, businessID, customerID
 		return CustomerStatement{}, fmt.Errorf("read customer contact: %w", err)
 	}
 
-	openings, changes, err := s.repo.StatementCredit(ctx, businessID, customerID, from, to.AddDate(0, 0, 1), maxStatementLines)
-	if err != nil {
-		return CustomerStatement{}, err
-	}
-	account, err := s.accounts.CustomerAccount(ctx, businessID, customerID, poscontract.CustomerAccountPeriod{From: from, To: to, Limit: maxStatementLines})
-	if errors.Is(err, poscontract.ErrCustomerAccountTooLong) {
-		return CustomerStatement{}, domain.ErrStatementTooLong
-	}
-	if err != nil {
-		return CustomerStatement{}, fmt.Errorf("read customer account: %w", err)
-	}
-
-	due := map[string]currency.Amount{}
-	for _, t := range account.Totals {
-		amounts, err := parseAmounts(t.ChargedBefore, t.PaidBefore, t.DueNow)
+	// The account is read in parts, and a payment can land between them: a
+	// statement that does not match the balances is read once more.
+	for attempt := 1; ; attempt++ {
+		statements, differences, err := s.readStatements(ctx, businessID, customerID, from, to, upToNow)
 		if err != nil {
 			return CustomerStatement{}, err
 		}
-		openings = append(openings, domain.StatementOpening{Currency: t.Currency, Owed: amounts[0] - amounts[1]})
-		due[currency.Normalize(t.Currency)] += amounts[2]
+		if len(differences) == 0 {
+			return CustomerStatement{Name: name, Phone: phone, Statements: statements}, nil
+		}
+		if attempt == statementAttempts {
+			logger.Ctx(ctx).Error("customer statement does not match the balances",
+				logger.Any("business_id", businessID), logger.Any("customer_id", customerID), logger.Any("differences", differences))
+			return CustomerStatement{}, domain.ErrStatementMismatch
+		}
 	}
+}
+
+// readStatements reads the whole account once and says where it does not
+// match the balances Finance and the store credit ledger keep.
+func (s *StatementService) readStatements(ctx context.Context, businessID, customerID int64, from, to time.Time, upToNow bool) ([]domain.Statement, []string, error) {
+	credit, changes, err := s.repo.StatementCredit(ctx, businessID, customerID, from, to.AddDate(0, 0, 1), maxStatementLines)
+	if err != nil {
+		return nil, nil, err
+	}
+	account, err := s.accounts.CustomerAccount(ctx, businessID, customerID, poscontract.CustomerAccountPeriod{From: from, To: to, Limit: maxStatementLines})
+	if errors.Is(err, poscontract.ErrCustomerAccountTooLong) {
+		return nil, nil, domain.ErrStatementTooLong
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read customer account: %w", err)
+	}
+	// Read last, so store credit a payment left after the first read shows up
+	// as a difference.
+	balances, err := s.repo.Balances(ctx, businessID, customerID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read store credit balances: %w", err)
+	}
+
+	openings := make([]domain.StatementOpening, 0, len(credit)+len(account.Totals))
+	recorded, kept := map[string]position{}, map[string]position{}
+	for _, c := range credit {
+		openings = append(openings, domain.StatementOpening{Currency: c.Currency, Credit: c.Before})
+		add(recorded, c.Currency, position{credit: c.Total})
+	}
+	for _, t := range account.Totals {
+		amounts, err := parseAmounts(t.ChargedBefore, t.PaidBefore, t.Charged, t.Paid, t.DueNow)
+		if err != nil {
+			return nil, nil, err
+		}
+		openings = append(openings, domain.StatementOpening{Currency: t.Currency, Owed: amounts[0] - amounts[1]})
+		add(recorded, t.Currency, position{owed: amounts[2] - amounts[3]})
+		add(kept, t.Currency, position{owed: amounts[4]})
+	}
+	for _, b := range balances {
+		add(kept, b.Currency, position{credit: b.Amount})
+	}
+
 	entries, err := s.entries(ctx, businessID, account, changes)
 	if err != nil {
-		return CustomerStatement{}, err
+		return nil, nil, err
 	}
 	statements := domain.BuildStatements(openings, entries)
+	differences := differ("records", recorded, kept)
 	if upToNow {
-		s.checkAgainstBalances(ctx, businessID, customerID, statements, due)
+		shown := map[string]position{}
+		for _, st := range statements {
+			add(shown, st.Currency, position{owed: st.Owed, credit: st.Credit})
+		}
+		differences = append(differences, differ("statement", shown, kept)...)
 	}
-	return CustomerStatement{Name: name, Phone: phone, Statements: statements}, nil
+	return statements, differences, nil
+}
+
+// position is what a customer owes and holds in one currency.
+type position struct{ owed, credit currency.Amount }
+
+func add(positions map[string]position, code string, p position) {
+	code = currency.Normalize(code)
+	sum := positions[code]
+	positions[code] = position{owed: sum.owed + p.owed, credit: sum.credit + p.credit}
+}
+
+// differ lists every currency in which what was read is not what the books
+// keep, including one that only either side has.
+func differ(what string, read, kept map[string]position) []string {
+	codes := map[string]bool{}
+	for code := range read {
+		codes[code] = true
+	}
+	for code := range kept {
+		codes[code] = true
+	}
+	var out []string
+	for code := range codes {
+		if r, k := read[code], kept[code]; r != k {
+			out = append(out, fmt.Sprintf("%s %s: owed %s and credit %s, kept as %s and %s", what, code, r.owed, r.credit, k.owed, k.credit))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *StatementService) entries(ctx context.Context, businessID int64, account poscontract.CustomerAccount, changes []domain.CreditChange) ([]domain.StatementEntry, error) {
@@ -170,30 +247,6 @@ func (s *StatementService) entries(ctx context.Context, businessID int64, accoun
 		entries = append(entries, e)
 	}
 	return entries, nil
-}
-
-// checkAgainstBalances compares a statement that runs to now with the
-// balances Finance and the store credit ledger keep. They are separate sums
-// of the same records, so a difference means one of them is wrong; the
-// statement still shows what its lines say.
-func (s *StatementService) checkAgainstBalances(ctx context.Context, businessID, customerID int64, statements []domain.Statement, due map[string]currency.Amount) {
-	held := map[string]currency.Amount{}
-	balances, err := s.repo.Balances(ctx, businessID, customerID)
-	if err != nil {
-		logger.Ctx(ctx).Warn("customer statement could not read the store credit balances", logger.Any("business_id", businessID), logger.Error(err))
-		return
-	}
-	for _, b := range balances {
-		held[currency.Normalize(b.Currency)] += b.Amount
-	}
-	for _, st := range statements {
-		if st.Owed != due[st.Currency] || st.Credit != held[st.Currency] {
-			logger.Ctx(ctx).Error("customer statement does not match the balances",
-				logger.Any("business_id", businessID), logger.Any("customer_id", customerID), logger.Any("currency", st.Currency),
-				logger.Any("statement_owed", st.Owed.String()), logger.Any("invoices_due", due[st.Currency].String()),
-				logger.Any("statement_credit", st.Credit.String()), logger.Any("credit_balance", held[st.Currency].String()))
-		}
-	}
 }
 
 func parseAmounts(values ...string) ([]currency.Amount, error) {
