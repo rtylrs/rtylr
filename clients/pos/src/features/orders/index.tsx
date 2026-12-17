@@ -560,7 +560,7 @@ const OrdersScreen: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-pos-text">
                             {formatCurrency(o.total ?? 0)}
                           </span>
