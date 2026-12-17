@@ -1,7 +1,17 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notifyBusinessMismatch, resetBusinessContextForTests } from '@voxire/api';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { sendAll } from '../../features/offline-queue/sendQueues';
+import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { BusinessMismatchPrompt } from './BusinessMismatchPrompt';
+
+const createOrder = vi.hoisted(() => vi.fn());
+
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
+  createOneKitClient: () => ({ createOrder, listSessions: async () => ({}), processPayment: async () => ({}) }),
+}));
 
 describe('POS BusinessMismatchPrompt', () => {
   beforeEach(() => {
@@ -9,6 +19,7 @@ describe('POS BusinessMismatchPrompt', () => {
   });
 
   afterEach(() => {
+    cleanup();
     resetBusinessContextForTests();
   });
 
@@ -29,5 +40,67 @@ describe('POS BusinessMismatchPrompt', () => {
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /reload pos/i }));
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('another person signs in elsewhere in the browser', () => {
+  const comeBack = (): void => {
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+
+  beforeEach(() => {
+    clearTestBusinessToken();
+    setTestBusinessToken(101, 7);
+  });
+
+  afterEach(() => {
+    cleanup();
+    useOfflineQueueStore.setState({ queue: [] });
+    clearTestBusinessToken();
+  });
+
+  it('asks to reload when the tab is looked at again', () => {
+    const onReload = vi.fn();
+    render(<BusinessMismatchPrompt onReload={onReload} />);
+    setTestBusinessToken(101, 8);
+    comeBack();
+    expect(screen.getByRole('alertdialog').textContent).toContain('Someone else signed in');
+    expect(onReload).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the same person has a new sign-in, or none for a moment', () => {
+    render(<BusinessMismatchPrompt />);
+    setTestBusinessToken(101, 7);
+    comeBack();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('names the person, not the business, when a renewed sign-in brought somebody else', () => {
+    render(<BusinessMismatchPrompt />);
+    setTestBusinessToken(101, 8);
+    act(() => notifyBusinessMismatch({ reason: 'token_refresh', expectedBusinessId: '101', actualBusinessId: '101' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Someone else signed in');
+  });
+
+  it('reloads only after the sale that is being sent has its answer', async () => {
+    let answer = (_created: { orderId: string }): void => undefined;
+    createOrder.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    useOfflineQueueStore.getState().enqueue({ items: [] });
+    const onReload = vi.fn();
+    render(<BusinessMismatchPrompt onReload={onReload} />);
+    const sending = sendAll();
+    await waitFor(() => expect(createOrder).toHaveBeenCalled());
+    setTestBusinessToken(101, 8);
+    comeBack();
+    fireEvent.click(screen.getByRole('button', { name: /reload pos/i }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(onReload).not.toHaveBeenCalled();
+
+    answer({ orderId: '501' });
+    await sending;
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    expect(useOfflineQueueStore.getState().queue).toEqual([]);
   });
 });
