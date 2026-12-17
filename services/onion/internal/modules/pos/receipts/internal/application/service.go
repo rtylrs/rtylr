@@ -31,7 +31,7 @@ func NewService(_ context.Context, repo repository) *Service {
 
 func (s *Service) List(ctx context.Context, businessID int64, dateFrom, dateTo string) ([]domain.Receipt, error) {
 	key := fmt.Sprintf("%s|receipts|f=%s|t=%s", cacheKeys.OrdersList(businessID), dateFrom, dateTo)
-	return cacher.Of[[]domain.Receipt]().GetOrComputeSingle(ctx, key+"|domain=v2",
+	return cacher.Of[[]domain.Receipt]().GetOrComputeSingle(ctx, key+"|domain=v3",
 		func(ctx context.Context) ([]domain.Receipt, error) {
 			return s.repo.List(ctx, businessID, dateFrom, dateTo)
 		},
@@ -41,7 +41,7 @@ func (s *Service) List(ctx context.Context, businessID int64, dateFrom, dateTo s
 
 func (s *Service) Get(ctx context.Context, businessID, id int64) (*domain.Receipt, error) {
 	key := fmt.Sprintf("%s|receipt=%d", cacheKeys.OrdersList(businessID), id)
-	return cacher.Of[*domain.Receipt]().GetOrComputeSingle(ctx, key+"|domain=v2",
+	return cacher.Of[*domain.Receipt]().GetOrComputeSingle(ctx, key+"|domain=v3",
 		func(ctx context.Context) (*domain.Receipt, error) {
 			return s.repo.Get(ctx, businessID, id)
 		},

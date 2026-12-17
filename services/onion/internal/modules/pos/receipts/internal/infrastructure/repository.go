@@ -31,6 +31,9 @@ func mapReceiptRow(
 	customerName sql.NullString,
 	total sql.NullString,
 	paymentMethod sqlc.NullPosOrdersPaymentMethod,
+	paymentStatus sqlc.NullPosOrdersPaymentStatus,
+	amountPaid sql.NullString,
+	changeDue sql.NullString,
 	paidAt sql.NullTime,
 	createdAt sql.NullTime,
 	businessID int64,
@@ -46,14 +49,24 @@ func mapReceiptRow(
 	if method == "" {
 		method = "online"
 	}
+	status := domain.PaymentStatusUnpaid
+	if paymentStatus.Valid {
+		status = domain.PaymentStatus(paymentStatus.PosOrdersPaymentStatus)
+	} else if paidAt.Valid {
+		status = domain.PaymentStatusPaid
+	}
 	return domain.Receipt{
-		ID:            id,
-		OrderNumber:   orderNumber,
-		CustomerName:  customerName.String,
-		Total:         sqlutil.DecimalToFloat(total.String),
-		PaymentMethod: method,
-		PaidAt:        timestamp,
-		BusinessID:    businessID,
+		ID:             id,
+		OrderNumber:    orderNumber,
+		CustomerName:   customerName.String,
+		Total:          sqlutil.DecimalToFloat(total.String),
+		PaymentMethod:  method,
+		PaymentStatus:  status,
+		AmountPaid:     sqlutil.DecimalToFloat(amountPaid.String),
+		ChangeDue:      sqlutil.DecimalToFloat(changeDue.String),
+		PaidAt:         timestamp,
+		PaidAtRecorded: paidAt.Valid,
+		BusinessID:     businessID,
 	}
 }
 
@@ -75,7 +88,8 @@ func (r *Repository) List(ctx context.Context, businessID int64, dateFrom, dateT
 		for _, row := range rows {
 			receipts = append(receipts, mapReceiptRow(
 				row.ID, row.OrderNumber, row.CustomerName, row.Total,
-				row.PaymentMethod, row.PaidAt, row.CreatedAt, row.BusinessID,
+				row.PaymentMethod, row.PaymentStatus, row.AmountPaid, row.ChangeDue,
+				row.PaidAt, row.CreatedAt, row.BusinessID,
 			))
 		}
 	} else if dateFrom != "" {
@@ -91,7 +105,8 @@ func (r *Repository) List(ctx context.Context, businessID int64, dateFrom, dateT
 		for _, row := range rows {
 			receipts = append(receipts, mapReceiptRow(
 				row.ID, row.OrderNumber, row.CustomerName, row.Total,
-				row.PaymentMethod, row.PaidAt, row.CreatedAt, row.BusinessID,
+				row.PaymentMethod, row.PaymentStatus, row.AmountPaid, row.ChangeDue,
+				row.PaidAt, row.CreatedAt, row.BusinessID,
 			))
 		}
 	} else if dateTo != "" {
@@ -108,7 +123,8 @@ func (r *Repository) List(ctx context.Context, businessID int64, dateFrom, dateT
 		for _, row := range rows {
 			receipts = append(receipts, mapReceiptRow(
 				row.ID, row.OrderNumber, row.CustomerName, row.Total,
-				row.PaymentMethod, row.PaidAt, row.CreatedAt, row.BusinessID,
+				row.PaymentMethod, row.PaymentStatus, row.AmountPaid, row.ChangeDue,
+				row.PaidAt, row.CreatedAt, row.BusinessID,
 			))
 		}
 	} else {
@@ -121,7 +137,8 @@ func (r *Repository) List(ctx context.Context, businessID int64, dateFrom, dateT
 		for _, row := range rows {
 			receipts = append(receipts, mapReceiptRow(
 				row.ID, row.OrderNumber, row.CustomerName, row.Total,
-				row.PaymentMethod, row.PaidAt, row.CreatedAt, row.BusinessID,
+				row.PaymentMethod, row.PaymentStatus, row.AmountPaid, row.ChangeDue,
+				row.PaidAt, row.CreatedAt, row.BusinessID,
 			))
 		}
 	}
@@ -143,7 +160,8 @@ func (r *Repository) Get(ctx context.Context, businessID, id int64) (*domain.Rec
 	}
 	receipt := mapReceiptRow(
 		row.ID, row.OrderNumber, row.CustomerName, row.Total,
-		row.PaymentMethod, row.PaidAt, row.CreatedAt, row.BusinessID,
+		row.PaymentMethod, row.PaymentStatus, row.AmountPaid, row.ChangeDue,
+		row.PaidAt, row.CreatedAt, row.BusinessID,
 	)
 	return &receipt, nil
 }
