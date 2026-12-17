@@ -695,12 +695,17 @@
     "loadFailed": "Could not load the statement",
     "tooLong": "Too many entries for one statement",
     "tooLongHint": "Choose a shorter period: a later From date or an earlier To date.",
+    "mismatch": "This statement does not match Finance",
+    "mismatchHint": "Check the customer’s invoices in Finance.",
     "retry": "Try again",
     "empty": "Nothing on this customer’s account in this period",
     "opening": "Balance before",
+    "balanceOn": "Balance on {{date}}",
     "settled": "Nothing owed",
     "breakdown": "{{owed}} on account, less {{credit}} of store credit",
     "paidBy": "{{what}}, {{method}}",
+    "cancelled": "{{what}}, cancelled after a payment",
+    "datedLater": "{{date}}, dated later",
     "till": {
       "owes": "Owes {{amount}}",
       "holds": "{{amount}} in credit"
@@ -708,6 +713,10 @@
     "customer": {
       "owes": "You owe {{amount}}",
       "holds": "You have {{amount}} in credit"
+    },
+    "customerThen": {
+      "owes": "You owed {{amount}}",
+      "holds": "You had {{amount}} in credit"
     },
     "kinds": {
       "order": "Order on account",
@@ -735,7 +744,8 @@
       "period": "From {{from}} to {{to}}",
       "before": "Balance before: {{balance}}",
       "line": "{{date}} · {{what}}: {{amount}}",
-      "now": "Balance: {{balance}}"
+      "now": "Balance: {{balance}}",
+      "then": "Balance on {{date}}: {{balance}}"
     }
   },
   "tables": {
