@@ -10,6 +10,30 @@ export class UnsendableEntryError extends Error {
   }
 }
 
+function statusOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('statusCode' in error)) return null;
+  return typeof error.statusCode === 'number' ? error.statusCode : null;
+}
+
+/** Whether the server's idempotency check refused with this text, which it puts under `error`. */
+function isKeyRefusal(error: unknown, text: string): boolean {
+  if (statusOf(error) !== 409 || !error || typeof error !== 'object' || !('body' in error)) return false;
+  return typeof error.body === 'string' && error.body.toLowerCase().includes(text);
+}
+
+/**
+ * The server is still working on the first send of this key, or cannot reach
+ * the store that keeps the keys. Nothing is decided yet.
+ */
+function isStillProcessing(error: unknown): boolean {
+  return isKeyRefusal(error, 'idempotency-key is still being processed');
+}
+
+/** The key already succeeded for a different request. The server keeps a key only once it succeeded. */
+export function isKeyAlreadyUsed(error: unknown): boolean {
+  return isKeyRefusal(error, 'idempotency-key was already used with a different request');
+}
+
 /** 401 messages that refuse the PIN sign-in stored with an entry, not the till's own sign-in. */
 const PIN_REFUSALS = new Set([
   'pin sign-in is not accepted here',
@@ -19,24 +43,20 @@ const PIN_REFUSALS = new Set([
 
 /** True when the till itself is signed out, so the server never looked at the request. */
 export function isSignedOutError(error: unknown): boolean {
-  if (!error || typeof error !== 'object' || !('statusCode' in error) || error.statusCode !== 401) return false;
+  if (statusOf(error) !== 401) return false;
   return !PIN_REFUSALS.has(getOneKitErrorMessage(error, '').trim().toLowerCase());
 }
 
 /**
  * True when a failure looks transport-related: no HTTP response at all
  * (network down, DNS, timeout - oneKit clients throw plain TypeErrors), or a
- * status the caller may legitimately retry (5xx, 408, 429). Definitive 4xx
+ * status the caller may legitimately retry (5xx, 408, 429, or a 409 for a
+ * request the server is still working on). Definitive 4xx
  * business rejections must NOT be replayed offline - they would fail forever
  * as poison queue entries.
  */
 export function isRetryableTransportError(error: unknown): boolean {
   if (error instanceof UnsendableEntryError) return false;
-  if (error && typeof error === 'object' && 'statusCode' in error) {
-    const status = (error as { statusCode?: unknown }).statusCode;
-    if (typeof status === 'number') {
-      return status >= 500 || RETRYABLE_HTTP_STATUS.has(status);
-    }
-  }
-  return true;
+  const status = statusOf(error);
+  return status === null || status >= 500 || RETRYABLE_HTTP_STATUS.has(status) || isStillProcessing(error);
 }
