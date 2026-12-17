@@ -264,3 +264,32 @@ func TestCaretChatKeepsWhatBecameOfAProposal(t *testing.T) {
 		t.Errorf("failed:\n got %s\nwant %s", got, want)
 	}
 }
+
+// A task for someone else names them before the person allows it. Someone who is
+// not in this business is refused, not offered.
+func TestCaretPromptNamesTheColleague(t *testing.T) {
+	c := newCaretRoutes(t)
+	owner := c.userID
+	c.joinOtherBusiness()
+	c.signInAsMember()
+	colleague := c.userID
+
+	c.signIn(owner, "", caretTaskBusiness)
+	id := c.createProject("Shop fitting")
+	proposal, text := c.propose(map[string]any{"title": "Order the shelves", "project_id": id, "assignee_id": colleague})
+	if proposal == nil || !strings.Contains(proposal.Preview, `assigned to "Caret Member"`) {
+		t.Fatalf("proposal = %+v, reply %q", proposal, text)
+	}
+	if got := c.decide(proposal, "approve"); !got.Executed {
+		t.Fatalf("decision = %+v", got)
+	}
+	if n := caretCount(t, c.db, "SELECT COUNT(*) FROM flow_tasks WHERE project_id = ? AND assignee_id = ?", id, colleague); n != 1 {
+		t.Errorf("%d tasks for the colleague, want 1", n)
+	}
+
+	c.signIn(owner, "", caretOtherBusiness)
+	proposal, text = c.propose(map[string]any{"title": "Order the shelves", "assignee_id": colleague})
+	if proposal != nil || !strings.Contains(text, "That assignee was not found in this business") {
+		t.Errorf("proposal = %+v, reply %q", proposal, text)
+	}
+}
