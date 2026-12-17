@@ -29,7 +29,7 @@ const Login: React.FC = (): React.JSX.Element => {
   const loginMutation = useLogin();
 
   // A page that already knows who is signing in passes the email along.
-  const { signInEmail: knownEmail = '' } = useHistoryState();
+  const { signInEmail: knownEmail = '', invited = false } = useHistoryState();
   const [email, setEmail] = useState(knownEmail);
   const [password, setPassword] = useState('');
   const emailError = getEmailError(email);
@@ -93,26 +93,28 @@ const Login: React.FC = (): React.JSX.Element => {
         title={title}
         subtitle={subtitle}
         footer={
-          <p className="text-center">
-            {t('auth.login.noAccount')}{' '}
-            <button
-              type="button"
-              className={authLinkClass}
-              onClick={() => {
-                // Signing up instead finishes where signing in would have.
-                const current = new URLSearchParams(window.location.search);
-                const next = new URLSearchParams();
-                for (const key of ['redirect', 'returnTo']) {
-                  const value = current.get(key);
-                  if (value) next.set(key, value);
-                }
-                const query = next.toString();
-                void navigate({ to: query ? `/register?${query}` : '/register' });
-              }}
-            >
-              {t('auth.login.createOne')}
-            </button>
-          </p>
+          !invited && (
+            <p className="text-center">
+              {t('auth.login.noAccount')}{' '}
+              <button
+                type="button"
+                className={authLinkClass}
+                onClick={() => {
+                  // Signing up instead finishes where signing in would have.
+                  const current = new URLSearchParams(window.location.search);
+                  const next = new URLSearchParams();
+                  for (const key of ['redirect', 'returnTo']) {
+                    const value = current.get(key);
+                    if (value) next.set(key, value);
+                  }
+                  const query = next.toString();
+                  void navigate({ to: query ? `/register?${query}` : '/register' });
+                }}
+              >
+                {t('auth.login.createOne')}
+              </button>
+            </p>
+          )
         }
       >
         <form
