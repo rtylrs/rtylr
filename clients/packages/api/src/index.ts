@@ -22,6 +22,7 @@ export {
   resetBusinessContextForTests,
   setRequestHeaderProvider,
   tokensHaveDifferentBusiness,
+  tokensHaveDifferentPerson,
   fromOneKitJson,
   toOneKitJson,
 } from './client';
