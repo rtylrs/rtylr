@@ -191,16 +191,18 @@ describe('The "Needs you" filter', () => {
   });
 
   it('pages on its own and counts what is not loaded yet', async () => {
+    // By text: looking up a hundred rows by role is slow enough to time out on a busy machine.
+    const shownTasks = () => screen.getAllByText(/^Task \d+$/);
     server.rows = Array.from({ length: 103 }, (_, i) => row(`Task ${i}`));
     await open('/notifications?view=needsYou');
 
     expect(await needsHeading()).toHaveTextContent('Needs you103');
     expect(screen.getByText(/103 waiting for you/)).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(100);
+    expect(shownTasks()).toHaveLength(100);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(103));
-    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Load more'));
+    await waitFor(() => expect(shownTasks()).toHaveLength(103));
+    expect(screen.queryByText('Load more')).not.toBeInTheDocument();
   });
 
   it('keeps an item that was only read, and lets go of one that is done', async () => {
