@@ -1045,8 +1045,10 @@ dependencies = [
  "onion-platform",
  "onion-support-canned",
  "onion-support-customers",
+ "onion-support-inbox",
  "onion-support-knowledge",
  "onion-support-settings",
+ "onion-support-tickets",
  "onion-websitelead",
  "serde",
  "serde_json",
@@ -1310,6 +1312,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-support-inbox"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-support-knowledge"
 version = "0.1.0"
 dependencies = [
@@ -1326,6 +1343,21 @@ dependencies = [
 
 [[package]]
 name = "onion-support-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-support-tickets"
 version = "0.1.0"
 dependencies = [
  "async-trait",

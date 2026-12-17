@@ -201,3 +201,16 @@ pub fn parse_query_i32(raw: Option<&str>, key: &str) -> Result<i32, Response> {
         }),
     }
 }
+
+/// Decodes an optional 64-bit integer query parameter using OneKit's Go error text.
+pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
+    match first_query_value(raw, key) {
+        None => Ok(0),
+        Some(value) => value.parse::<i64>().map_err(|_| {
+            onekit_error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("invalid query parameter {key}: must be an integer"),
+            )
+        }),
+    }
+}

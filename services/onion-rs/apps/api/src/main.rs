@@ -63,10 +63,14 @@ use onion_support_canned::application::SupportCannedService;
 use onion_support_canned::infrastructure::SqlxCannedResponseRepository;
 use onion_support_customers::application::SupportCustomersService;
 use onion_support_customers::infrastructure::SqlxCustomerRepository;
+use onion_support_inbox::application::SupportInboxService;
+use onion_support_inbox::infrastructure::SqlxInboxRepository;
 use onion_support_knowledge::application::SupportKnowledgeService;
 use onion_support_knowledge::infrastructure::SqlxArticleRepository;
 use onion_support_settings::application::{SettingsTenantResolver, SupportSettingsService};
 use onion_support_settings::infrastructure::SqlxSupportSettingsRepository;
+use onion_support_tickets::application::SupportTicketsService;
+use onion_support_tickets::infrastructure::SqlxTicketRepository;
 use serde::Serialize;
 
 const GO_RUNTIME_VERSION: &str = "go1.27.3";
@@ -375,6 +379,12 @@ async fn run_server() -> Result<(), String> {
     let support_article_repo = Arc::new(SqlxArticleRepository::new(state.database.pool().clone()));
     let support_article_service = Arc::new(SupportKnowledgeService::new(support_article_repo));
     let support_article_router = onion_support_knowledge::api::router(support_article_service);
+    let support_inbox_repo = Arc::new(SqlxInboxRepository::new(state.database.pool().clone()));
+    let support_inbox_service = Arc::new(SupportInboxService::new(support_inbox_repo));
+    let support_inbox_router = onion_support_inbox::api::router(support_inbox_service);
+    let support_ticket_repo = Arc::new(SqlxTicketRepository::new(state.database.pool().clone()));
+    let support_ticket_service = Arc::new(SupportTicketsService::new(support_ticket_repo));
+    let support_ticket_router = onion_support_tickets::api::router(support_ticket_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -402,6 +412,8 @@ async fn run_server() -> Result<(), String> {
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)
+        .merge(support_inbox_router)
+        .merge(support_ticket_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

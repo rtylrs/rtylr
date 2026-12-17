@@ -31,7 +31,7 @@ pub fn contact_payload(contact: &CustomerContact<'_>) -> String {
     )
 }
 
-fn contact_dedupe_key(subject_type: &str, subject_id: i64, payload: &str) -> String {
+pub fn contact_dedupe_key(subject_type: &str, subject_id: i64, payload: &str) -> String {
     let digest = Sha256::digest(payload.as_bytes());
     let mut hex = String::with_capacity(24);
     for byte in digest.iter().take(12) {
