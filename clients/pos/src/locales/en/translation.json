@@ -562,7 +562,10 @@
       "label": "Receipt for order #{{number}}",
       "title": "Receipt · #{{number}}",
       "close": "Close receipt",
-      "loading": "Loading order items…"
+      "loading": "Loading order items…",
+      "unpaid": "This order is not paid yet.",
+      "partlyPaid": "This order is partly paid. Left to pay: {{amount}}",
+      "refunded": "This order was refunded."
     },
     "held": {
       "title": "Held Orders",
