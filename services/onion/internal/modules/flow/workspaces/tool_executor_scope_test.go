@@ -3,6 +3,7 @@ package workspaces
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/application"
@@ -265,6 +266,15 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("%v: %s, want %s", tc.input, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("title length counts characters", func(t *testing.T) {
+		for length, want := range map[int]bool{500: true, 501: false} {
+			_, _, err := m.ExecuteCaretTool(owner, createTaskToolName, map[string]any{"title": strings.Repeat("م", length), "project_id": home})
+			if (err == nil) != want {
+				t.Errorf("%d characters: err = %v, want allowed %v", length, err, want)
 			}
 		}
 	})

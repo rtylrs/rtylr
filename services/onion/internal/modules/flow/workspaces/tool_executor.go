@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -183,7 +184,7 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 	if title == "" {
 		return nil, invalidTask("The task needs a title")
 	}
-	if len(title) > 500 {
+	if utf8.RuneCountInString(title) > 500 {
 		return nil, invalidTask("The title can be at most 500 characters")
 	}
 
