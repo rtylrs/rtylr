@@ -5,6 +5,7 @@ import (
 	"fmt"
 	stdhttp "net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -154,4 +155,101 @@ func TestWarehouseListOpensToPeopleWhoSeeStock(t *testing.T) {
 		}
 	}
 	p.expect("owner", p.owner, stdhttp.MethodDelete, one, nil, true)
+}
+
+type cashFlowTotals struct {
+	Inflows  float64 `json:"inflows"`
+	Outflows float64 `json:"outflows"`
+	Net      float64 `json:"net"`
+}
+
+type cashFlowDay struct {
+	Date    string  `json:"date"`
+	Inflow  float64 `json:"inflow"`
+	Outflow float64 `json:"outflow"`
+	Net     float64 `json:"net"`
+}
+
+// The Cash flow screen belongs to Finance, so it opens with the Finance
+// reports permission, for a business with or without Insights. The figures are
+// the ones Insights shows.
+func TestFinanceCashFlowOpensWithReportsAndMatchesInsights(t *testing.T) {
+	p := newRolePeople(t)
+	owner := p.owner
+	p.joinOtherBusiness()
+	otherOwner := rolePerson{owner.userID, owner.email, caretOtherBusiness}
+	businesses := []int64{caretTaskBusiness, caretOtherBusiness}
+	t.Cleanup(func() {
+		for _, businessID := range businesses {
+			_, _ = p.db.Exec(`DELETE FROM finance_invoices WHERE business_id = ?`, businessID)
+			_, _ = p.db.Exec(`DELETE FROM finance_expenses WHERE business_id = ?`, businessID)
+		}
+	})
+
+	// More than 200 days of the year with a paid invoice, and one expense.
+	now := time.Now().UTC()
+	firstDay := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+	const paidDays = 230
+	for i, businessID := range businesses {
+		for day := range paidDays {
+			date := firstDay.AddDate(0, 0, day).Format(time.DateOnly)
+			p.exec(`INSERT INTO finance_invoices (owner_id, business_id, invoice_number, client_name, status, issue_date, due_date, paid_date, total) VALUES (?, ?, ?, 'Client', 'paid', ?, ?, ?, ?)`,
+				businessID, businessID, fmt.Sprintf("CF-%d", day), date, date, date, 10*(i+1))
+		}
+		p.exec(`INSERT INTO finance_expenses (owner_id, business_id, description, amount, expense_date, status) VALUES (?, ?, 'Milk', 4.50, ?, 'approved')`,
+			businessID, businessID, now.Format(time.DateOnly))
+	}
+
+	read := func(who rolePerson, period string) (cashFlowTotals, []cashFlowDay) {
+		t.Helper()
+		rec := p.expect("cash flow", who, stdhttp.MethodGet, "/finance/statement/v1/cash-flow/daily?period="+period, nil, true)
+		var out struct {
+			cashFlowTotals
+			Days []cashFlowDay `json:"days"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("finance cash flow = %s", rec.Body)
+		}
+		return out.cashFlowTotals, out.Days
+	}
+	for _, who := range []rolePerson{owner, otherOwner} {
+		for _, period := range []string{"month", "quarter", "year"} {
+			totals, days := read(who, period)
+			rec := p.expect("insights", who, stdhttp.MethodGet, "/insights/financial/v1/cash-flow?period="+period, nil, true)
+			var insights struct {
+				Analytics struct {
+					cashFlowTotals
+					Trend []cashFlowDay `json:"trend"`
+				} `json:"analytics"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &insights); err != nil {
+				t.Fatalf("insights cash flow = %s", rec.Body)
+			}
+			if totals != insights.Analytics.cashFlowTotals || !slices.Equal(days, insights.Analytics.Trend) {
+				t.Errorf("business %d, %s: Finance has %+v over %d days, Insights %+v over %d", who.businessID, period, totals, len(days), insights.Analytics.cashFlowTotals, len(insights.Analytics.Trend))
+			}
+		}
+	}
+	for who, perDay := range map[rolePerson]float64{owner: 10, otherOwner: 20} {
+		if totals, _ := read(who, "year"); totals.Inflows != paidDays*perDay || totals.Outflows != 4.5 {
+			t.Errorf("business %d: year = %+v, want %v in and 4.5 out", who.businessID, totals, paidDays*perDay)
+		}
+	}
+
+	for _, tc := range []struct {
+		name              string
+		who               rolePerson
+		finance, insights bool
+	}{
+		{"admin", p.person(caretTaskBusiness, "admin"), true, true},
+		{"Finance Manager", p.person(caretTaskBusiness, "member", "finance.manager"), true, false},
+		{"Finance Viewer", p.person(caretTaskBusiness, "member", "finance.viewer"), true, false},
+		{"member without Finance", p.person(caretTaskBusiness, "member", "erp.viewer"), false, false},
+	} {
+		p.expect(tc.name, tc.who, stdhttp.MethodGet, "/finance/statement/v1/cash-flow/daily?period=month", nil, tc.finance)
+		p.expect(tc.name, tc.who, stdhttp.MethodGet, "/insights/financial/v1/cash-flow?period=month", nil, tc.insights)
+	}
+	if rec := p.as(owner, stdhttp.MethodGet, "/finance/statement/v1/cash-flow/daily?period=decade", nil); rec.Code != stdhttp.StatusBadRequest {
+		t.Errorf("unknown period = %d %s, want 400", rec.Code, rec.Body)
+	}
 }
