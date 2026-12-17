@@ -54,7 +54,10 @@ func (a *InvitationsAPI) InviteUser(ctx context.Context, req *hubteaminvitations
 		GroupIDs:                     groupIDs,
 	})
 	if err != nil {
+		var unknownApp *domain.UnknownAppError
 		switch {
+		case errors.As(err, &unknownApp):
+			return nil, onekiterrors.New(http.StatusBadRequest, "Unknown app: "+unknownApp.AppID)
 		case errors.Is(err, domain.ErrSeatLimitExceeded):
 			return nil, onekiterrors.New(http.StatusPaymentRequired, "Your plan's seat limit has been reached")
 		case errors.Is(err, domain.ErrForbidden):
