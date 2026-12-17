@@ -32,6 +32,8 @@ onion-support-customers = { path = "../../contexts/support-customers" }
 onion-support-inbox = { path = "../../contexts/support-inbox" }
 onion-support-knowledge = { path = "../../contexts/support-knowledge" }
 onion-support-tickets = { path = "../../contexts/support-tickets" }
+onion-store-payments = { path = "../../contexts/store-payments" }
+onion-store-shipping = { path = "../../contexts/store-shipping" }
 onion-store-storefronts = { path = "../../contexts/store-storefronts" }
 onion-store-themes = { path = "../../contexts/store-themes" }
 onion-support-settings = { path = "../../contexts/support-settings" }

@@ -215,6 +215,20 @@ impl StorefrontsTenantResolver for IdentityAdapter {
     }
 }
 
+#[async_trait::async_trait]
+impl StorePaymentsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl StoreShippingTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
 fn build_version() -> &'static str {
     option_env!("VERSION").unwrap_or("dev")
 }
@@ -430,6 +444,22 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let storefront_router = onion_store_storefronts::api::router(storefront_service);
+    let store_payment_repo = Arc::new(SqlxPaymentMethodRepository::new(
+        state.database.pool().clone(),
+    ));
+    let store_payment_service = Arc::new(StorePaymentsService::new(
+        store_payment_repo,
+        identity_adapter.clone(),
+    ));
+    let store_payment_router = onion_store_payments::api::router(store_payment_service);
+    let store_shipping_repo = Arc::new(SqlxShippingMethodRepository::new(
+        state.database.pool().clone(),
+    ));
+    let store_shipping_service = Arc::new(StoreShippingService::new(
+        store_shipping_repo,
+        identity_adapter.clone(),
+    ));
+    let store_shipping_router = onion_store_shipping::api::router(store_shipping_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -462,6 +492,8 @@ async fn run_server() -> Result<(), String> {
         .merge(support_ticket_router)
         .merge(store_theme_router)
         .merge(storefront_router)
+        .merge(store_payment_router)
+        .merge(store_shipping_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
