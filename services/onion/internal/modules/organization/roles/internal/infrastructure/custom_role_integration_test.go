@@ -102,4 +102,26 @@ func TestCustomRoleIsSavedAndCountsPeople(t *testing.T) {
 	if err != nil || impact.AffectedMemberCount != 3 {
 		t.Errorf("impact = %d people (%v), want 3", impact.AffectedMemberCount, err)
 	}
+
+	// The record of a change or an archive names the same number of people.
+	if _, err := repo.UpdateNormalized(ctx, testutil.OwnerID, testutil.OwnerID, domain.UpdateRoleInput{
+		ID: role.ID, Name: name, ScopeRules: []string{"location:2"}, Permissions: []string{"erp:inventory:view"},
+	}); err != nil {
+		t.Fatalf("update a role that people hold: %v", err)
+	}
+	if _, err := repo.ArchiveNormalized(ctx, testutil.OwnerID, testutil.OwnerID, role.ID, "closed"); err != nil {
+		t.Fatalf("archive role: %v", err)
+	}
+	for _, event := range []string{"role.updated", "role.archived"} {
+		var people int
+		if err := db.QueryRowContext(ctx, `
+			SELECT CAST(JSON_EXTRACT(before_json, '$.member_count') AS SIGNED)
+			FROM authorization_audit_events
+			WHERE business_id = ? AND role_id = ? AND action = ?
+			ORDER BY id DESC LIMIT 1`, testutil.OwnerID, role.ID, event).Scan(&people); err != nil {
+			t.Errorf("%s: %v", event, err)
+		} else if people != 3 {
+			t.Errorf("%s records %d people, want 3", event, people)
+		}
+	}
 }
