@@ -30,7 +30,8 @@ func (r *Repository) CreateMilestone(ctx context.Context, input domain.Milestone
 	return res.LastInsertId()
 }
 
-// updateMilestone writes the milestone columns both APIs share. dateColumn
+// updateMilestone writes the milestone columns both APIs share, on a milestone
+// of input.ProjectID. The caller's role is checked before this. dateColumn
 // differs by generation: v1 stores its target date in due_date, while the v2
 // list reads target_date, so a v2 update that wrote due_date would not be
 // visible to the client that sent it.
@@ -53,18 +54,25 @@ func (r *Repository) updateMilestone(ctx context.Context, input domain.UpdateMil
 		parts = append(parts, dateColumn+" = ?")
 		args = append(args, input.DueDate.Format("2006-01-02"))
 	}
-	// Trailing binds: id, then the five placeholders inside memberPredicate.
-	args = append(args, input.ID, input.ActorID, input.ActorID, input.ActorID, input.ActorID, input.ActorID)
+	args = append(args, input.ID, input.ProjectID)
 
 	res, err := r.pool.ExecContext(ctx,
-		fmt.Sprintf("UPDATE flow_milestones SET %s WHERE id = ? AND %s", strings.Join(parts, ", "), memberPredicate("flow_milestones")),
+		fmt.Sprintf("UPDATE flow_milestones SET %s WHERE id = ? AND project_id = ?", strings.Join(parts, ", ")),
 		args...,
 	)
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateMilestone failed", logger.Error(err))
 		return err
 	}
-	return requireAffected(res)
+	if affected, affectedErr := res.RowsAffected(); affectedErr != nil || affected > 0 {
+		return affectedErr
+	}
+	// Zero rows is either nothing to change or no such milestone.
+	projectID, err := r.MilestoneProjectID(ctx, input.ID, input.BusinessID)
+	if err == nil && (projectID == 0 || projectID != input.ProjectID) {
+		return domain.ErrUnauthorized
+	}
+	return err
 }
 
 func (r *Repository) UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error {

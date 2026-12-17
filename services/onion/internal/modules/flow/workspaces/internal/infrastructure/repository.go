@@ -165,13 +165,16 @@ func (r *Repository) AddWorkspaceMember(ctx context.Context, input domain.AddWor
 }
 
 func (r *Repository) RemoveWorkspaceMember(ctx context.Context, input domain.RemoveWorkspaceMemberInput) error {
-	err := r.queries.RemoveWorkspaceMember(ctx, sqlc.RemoveWorkspaceMemberParams{
+	removed, err := r.queries.RemoveWorkspaceMember(ctx, sqlc.RemoveWorkspaceMemberParams{
 		WorkspaceID: input.WorkspaceID,
 		UserID:      input.UserID,
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("RemoveWorkspaceMember failed", logger.Error(err))
 		return err
+	}
+	if removed == 0 {
+		return domain.ErrMemberNotFound
 	}
 	return nil
 }

@@ -231,6 +231,9 @@ func (a *LabelAPIV2) SetTaskLabels(ctx context.Context, req *flowlabelv2.SetTask
 		return nil, onekiterrors.PermissionDenied()
 	}
 
+	if err := requireTaskLabels(ctx, a.Service, businessID, req.GetTaskId(), req.GetLabelIds()); err != nil {
+		return nil, err
+	}
 	if err := a.Service.SetTaskLabels(ctx, req.GetTaskId(), caller.UserID, req.GetLabelIds()); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to set task labels")
 	}
@@ -472,7 +475,7 @@ func (a *MilestoneAPIV2) DeleteMilestone(ctx context.Context, req *flowmilestone
 	if roleErr := a.Service.RequireProjectRole(ctx, projectID, caller.UserID, businessID, domain.FlowRoleAdmin); roleErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	if err := a.Service.DeleteMilestoneV2(ctx, req.GetId(), caller.UserID); err != nil {
+	if err := a.Service.DeleteMilestoneV2(ctx, req.GetId(), projectID); err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
 			return nil, onekiterrors.PermissionDenied()
 		}

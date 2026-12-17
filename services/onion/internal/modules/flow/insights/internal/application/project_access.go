@@ -2,11 +2,16 @@ package application
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
 	"github.com/voxire/onion/internal/modules/flow/insights/internal/domain"
 )
+
+// ErrProjectAccessUnavailable means no ProjectAccess is wired, so a caller's
+// own projects cannot be told apart from the rest.
+var ErrProjectAccessUnavailable = errors.New("project access is unavailable")
 
 // ProjectAccess is Flow's own answer to who may see a project's reporting,
 // served by the workspaces module. The project dashboard asks it rather than
@@ -70,6 +75,33 @@ func (s *Service) ListDashboardProjects(ctx context.Context, businessID, userID 
 		return projects[i].ID < projects[j].ID
 	})
 	return projects, nil
+}
+
+// GetRoadmapForUser is GetRoadmap narrowed to the projects Flow lists for
+// userID, which are the ones its Roadmap page shows them.
+func (s *Service) GetRoadmapForUser(ctx context.Context, businessID, userID int64) (domain.RoadmapResult, error) {
+	if s.access == nil {
+		return domain.RoadmapResult{}, ErrProjectAccessUnavailable
+	}
+	listed, err := s.access.ListedProjectIDs(ctx, businessID, userID)
+	if err != nil {
+		return domain.RoadmapResult{}, err
+	}
+	roadmap, err := s.GetRoadmap(ctx, businessID)
+	if err != nil {
+		return domain.RoadmapResult{}, err
+	}
+	shown := make(map[int64]bool, len(listed))
+	for _, id := range listed {
+		shown[id] = true
+	}
+	projects := make([]domain.RoadmapProject, 0, len(listed))
+	for _, p := range roadmap.Projects {
+		if shown[p.ID] {
+			projects = append(projects, p)
+		}
+	}
+	return domain.RoadmapResult{Projects: projects}, nil
 }
 
 // GetDashboardProject returns a project userID may open a dashboard for, or

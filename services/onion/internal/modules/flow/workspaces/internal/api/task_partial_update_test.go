@@ -114,7 +114,7 @@ func TestTaskPartialUpdate_EachFieldLeavesTheOthersAlone(t *testing.T) {
 		{"priority", &flowtaskv1.UpdateTaskBody{Priority: "urgent"}, "priority"},
 		{"due_date", &flowtaskv1.UpdateTaskBody{DueDate: "2026-12-25"}, "due_date"},
 		{"start_date", &flowtaskv1.UpdateTaskBody{StartDate: "2026-11-01"}, "start_date"},
-		{"labels", &flowtaskv1.UpdateTaskBody{Labels: []int64{33}}, "labels"},
+		{"labels", &flowtaskv1.UpdateTaskBody{}, "labels"},
 	}
 
 	for _, tc := range cases {
@@ -122,6 +122,9 @@ func TestTaskPartialUpdate_EachFieldLeavesTheOthersAlone(t *testing.T) {
 			f := newRoleFixture(t)
 			taskID := f.newPopulatedTask(t)
 
+			if tc.changed == "labels" {
+				tc.body.Labels = []int64{f.newLabel(t)}
+			}
 			before := f.readSnapshot(t, taskID)
 
 			if _, err := f.taskAPI.UpdateTask(ctxAs(roleMemberID), &flowtaskv1.UpdateTaskRequest{

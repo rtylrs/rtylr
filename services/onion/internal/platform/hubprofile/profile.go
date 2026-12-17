@@ -7,7 +7,12 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 )
 
-var ErrUserNotFound = errors.New("user not found")
+var (
+	ErrUserNotFound = errors.New("user not found")
+	// ErrNotInBusiness is an account that is not an active member of the
+	// business, which includes someone who has not accepted an invitation yet.
+	ErrNotInBusiness = errors.New("not a member of this business")
+)
 
 type Profile struct {
 	ID                 int64

@@ -39,10 +39,13 @@ const (
 	scopeStrayB  int64 = 930203 // member of B, with leftover admin rows in A
 	scopeBoth    int64 = 930301 // project member in A, admin in B
 	scopeInvitee int64 = 930401 // account used as the target of member changes
+	scopeRosterA int64 = 930402 // role member on the workspace, no project row
+	scopeUnknown int64 = 930999 // an id nobody has
 )
 
 // scopeProfiles answers like the central resolver: a role inside each business
-// the user belongs to, and "not found" everywhere else.
+// the user belongs to, "not in this business" for any other account, and "not
+// found" for an id nobody has.
 type scopeProfiles struct{}
 
 func (scopeProfiles) GetProfile(_ context.Context, userID, businessID int64) (hubprofile.Profile, error) {
@@ -53,10 +56,12 @@ func (scopeProfiles) GetProfile(_ context.Context, userID, businessID int64) (hu
 	case businessID == scopeBusinessA && userID == scopeAdminA,
 		businessID == scopeBusinessB && (userID == scopeAdminB || userID == scopeBoth):
 		access.IsAdmin = true
-	case businessID == scopeBusinessA && (userID == scopeLeadA || userID == scopeMemberA || userID == scopeViewerA || userID == scopeBoth || userID == scopeInvitee):
+	case businessID == scopeBusinessA && (userID == scopeLeadA || userID == scopeMemberA || userID == scopeViewerA || userID == scopeBoth || userID == scopeInvitee || userID == scopeRosterA):
 	case businessID == scopeBusinessB && userID == scopeStrayB:
-	default:
+	case userID == scopeUnknown:
 		return hubprofile.Profile{}, hubprofile.ErrUserNotFound
+	default:
+		return hubprofile.Profile{}, fmt.Errorf("%w: permission denied", hubprofile.ErrNotInBusiness)
 	}
 	return hubprofile.Profile{EffectiveAccess: &access}, nil
 }
@@ -97,7 +102,7 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 	t.Helper()
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
-	testutil.GrantBusinessAccess(t, db, scopeBusinessA, scopeOwnerA, scopeAdminA, scopeLeadA, scopeMemberA, scopeViewerA, scopeBoth, scopeInvitee)
+	testutil.GrantBusinessAccess(t, db, scopeBusinessA, scopeOwnerA, scopeAdminA, scopeLeadA, scopeMemberA, scopeViewerA, scopeBoth, scopeInvitee, scopeRosterA)
 	testutil.GrantBusinessAccess(t, db, scopeBusinessB, scopeOwnerB, scopeAdminB, scopeStrayB, scopeBoth)
 
 	repo := testsupport.NewRepository(db)
@@ -432,11 +437,13 @@ func scopeOperations() []scopeOperation {
 			return err
 		}},
 		{"v1 RemoveWorkspaceMember", func(ctx context.Context, f *scopeFixture) error {
-			_, err := f.workspaceV1.RemoveWorkspaceMember(ctx, &flowworkspacev1.RemoveWorkspaceMemberRequest{WorkspaceId: &f.workspaceID, UserId: &target})
+			member := scopeStrayB
+			_, err := f.workspaceV1.RemoveWorkspaceMember(ctx, &flowworkspacev1.RemoveWorkspaceMemberRequest{WorkspaceId: &f.workspaceID, UserId: &member})
 			return err
 		}},
 		{"v1 UpdateWorkspaceMemberRole", func(ctx context.Context, f *scopeFixture) error {
-			_, err := f.workspaceV1.UpdateWorkspaceMemberRole(ctx, &flowworkspacev1.UpdateWorkspaceMemberRoleRequest{WorkspaceId: &f.workspaceID, UserId: &target, Role: "viewer"})
+			member := scopeStrayB
+			_, err := f.workspaceV1.UpdateWorkspaceMemberRole(ctx, &flowworkspacev1.UpdateWorkspaceMemberRoleRequest{WorkspaceId: &f.workspaceID, UserId: &member, Role: "viewer"})
 			return err
 		}},
 	}

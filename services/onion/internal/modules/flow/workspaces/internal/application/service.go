@@ -284,6 +284,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, id, businessID int64) err
 }
 
 func (s *Service) AddWorkspaceMember(ctx context.Context, input domain.AddWorkspaceMemberInput) error {
+	if err := s.requireColleague(ctx, input.UserID, input.BusinessID); err != nil {
+		return err
+	}
 	return s.repo.AddWorkspaceMember(ctx, input)
 }
 
@@ -367,7 +370,7 @@ type repository interface {
 	CreateWorkType(ctx context.Context, input domain.WorkTypeInput) (domain.WorkType, error)
 	CreateWorkspace(ctx context.Context, input domain.WorkspaceInput, isDefault bool) (int64, error)
 	DeleteAttachment(ctx context.Context, attachmentID, businessID int64) error
-	DeleteColumn(ctx context.Context, id, actorID int64) error
+	DeleteColumn(ctx context.Context, id, projectID, actorID int64) error
 	DeleteComment(ctx context.Context, commentID, userID int64) error
 	DeleteLabel(ctx context.Context, id, actorID, businessID int64) error
 	DeleteStatus(ctx context.Context, id, businessID, moveToID, actorID int64) (int64, error)
@@ -489,6 +492,7 @@ type repository interface {
 	SearchTasksV2(ctx context.Context, businessID, callerID int64, includeAll bool, q string, limit, offset int64) ([]domain.Task, int64, error)
 	SeedDefaultColumns(ctx context.Context, projectID, workspaceID, createdBy int64) error
 	SetTaskFocusPin(ctx context.Context, taskID, userID, businessID int64, pinned bool) error
+	GetTaskLabels(ctx context.Context, businessID, taskID int64) ([]int64, error)
 	SetTaskLabels(ctx context.Context, taskID, actorID int64, labelIDs []int64) error
 	SetTaskStatusID(ctx context.Context, taskID, businessID, statusID int64, legacyStatus string) error
 	SumWorkDayLineMinutesByDayIDs(ctx context.Context, businessID int64, workDayIDs []int64) (map[int64]int32, error)
@@ -499,7 +503,7 @@ type repository interface {
 	UpdateLabel(ctx context.Context, id, actorID, businessID int64, input domain.LabelInput) error
 	UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error
 	UpdateMilestoneV2(ctx context.Context, input domain.UpdateMilestoneInput) error
-	DeleteMilestoneV2(ctx context.Context, id, actorID int64) error
+	DeleteMilestoneV2(ctx context.Context, id, projectID int64) error
 	MilestoneProjectID(ctx context.Context, milestoneID, businessID int64) (int64, error)
 	SetTaskMilestone(ctx context.Context, taskID int64, milestoneID *int64) error
 	TaskMilestoneIDs(ctx context.Context, taskIDs []int64) (map[int64]int64, error)

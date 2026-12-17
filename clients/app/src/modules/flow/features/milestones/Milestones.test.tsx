@@ -61,6 +61,7 @@ const updateMilestoneSpy = vi.fn();
 const deleteMilestoneSpy = vi.fn();
 const navigateSpy = vi.fn();
 const deleteAccess = vi.hoisted(() => ({ canDelete: false }));
+const projectRoles = vi.hoisted(() => ({ byId: {} as Record<string, string | undefined> }));
 
 vi.mock('./useMilestones', () => ({
   useMilestones: () => ({ data: milestonesState.data, isLoading: false }),
@@ -75,6 +76,8 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanDeleteResource: () => deleteAccess.canDelete,
+  useCanContributeToProject: (id: string) => (projectRoles.byId[id] ?? 'member') !== 'viewer',
+  useCurrentProjectRole: (id?: string) => (id ? (projectRoles.byId[id] ?? 'member') : undefined),
 }));
 
 vi.mock('../../shared/stores/flowStore', () => ({
@@ -92,6 +95,8 @@ describe('Milestones create form', () => {
   });
 
   afterEach(() => {
+    projectsState.data = [{ id: 'p-1', name: 'Website Redesign' }];
+    projectRoles.byId = {};
     vi.useRealTimers();
   });
 
@@ -127,6 +132,31 @@ describe('Milestones create form', () => {
 
     fireEvent.click(createButton);
     expect(mutateSpy).not.toHaveBeenCalled();
+  });
+
+  it('explains why a viewer cannot create a milestone in the chosen project', () => {
+    projectsState.data = [
+      { id: 'p-1', name: 'Website Redesign' },
+      { id: 'p-2', name: 'Mobile app' },
+    ];
+    projectRoles.byId = { 'p-1': 'viewer' };
+    render(<Milestones />);
+
+    fireEvent.click(screen.getByText('flow.milestones.createFirst'));
+    fireEvent.change(screen.getByPlaceholderText('flow.milestones.namePlaceholder'), {
+      target: { value: 'Launch' },
+    });
+    fireEvent.click(screen.getByLabelText('flow.milestones.targetDate'));
+    fireEvent.click(screen.getByRole('gridcell', { name: /august 31, 2026/i }));
+
+    const select = screen.getByLabelText(/^flow.milestones.project/, { selector: 'select' });
+    expect(screen.getByText('flow.milestones.create')).toBeDisabled();
+    expect(select).toHaveAccessibleDescription('flow.milestones.viewOnlyGate');
+
+    fireEvent.change(select, { target: { value: 'p-2' } });
+    expect(screen.queryByText('flow.milestones.viewOnlyGate')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('flow.milestones.create'));
+    expect(mutateSpy.mock.calls[0][0].projectId).toBe('p-2');
   });
 
   it('gives the target date picker an accessible name that opens a calendar', () => {
@@ -216,6 +246,16 @@ describe('Milestone cards show the tasks filed under them', () => {
       id: 'm-1',
       data: { name: 'Launch v2', targetDate: '2026-09-30', status: 'active' },
     });
+  });
+
+  it('offers edit only above the viewer role', () => {
+    milestonesState.data = [milestone(), milestone({ id: 'm-2', projectId: 'p-2' })];
+    projectRoles.byId = { 'p-1': 'viewer' };
+    render(<Milestones />);
+    expect(screen.getAllByRole('button', { name: 'flow.milestones.editMilestone' })).toHaveLength(
+      1
+    );
+    projectRoles.byId = {};
   });
 
   it('offers delete only to someone who may delete in the project', () => {

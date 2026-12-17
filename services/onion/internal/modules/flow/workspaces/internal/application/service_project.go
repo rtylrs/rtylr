@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -43,7 +44,12 @@ func (s *Service) ListProjectMembers(ctx context.Context, projectID, limit, offs
 	return s.repo.ListProjectMembers(ctx, projectID, limit, offset)
 }
 
+// AddProjectMember puts a colleague on a project. Someone outside the business
+// is domain.ErrNotInBusiness.
 func (s *Service) AddProjectMember(ctx context.Context, input domain.AddProjectMemberInput) error {
+	if err := s.requireColleague(ctx, input.UserID, input.BusinessID); err != nil {
+		return err
+	}
 	return s.repo.AddProjectMember(ctx, input)
 }
 
@@ -55,7 +61,19 @@ func (s *Service) UpdateProjectMemberRole(ctx context.Context, input domain.Upda
 	return s.repo.UpdateProjectMemberRole(ctx, input)
 }
 
+// TransferProjectOwnership hands the caller's own project to a colleague. The
+// caller's right comes first, so a refusal says nothing about the colleague.
 func (s *Service) TransferProjectOwnership(ctx context.Context, input domain.TransferProjectOwnershipInput) error {
+	p, ok := s.projectInBusiness(ctx, input.ProjectID, input.CallerID, input.BusinessID)
+	if !ok || p.OwnerID != input.CallerID {
+		return domain.ErrUnauthorized
+	}
+	if input.NewOwnerID == p.OwnerID {
+		return nil
+	}
+	if err := s.requireColleague(ctx, input.NewOwnerID, input.BusinessID); err != nil {
+		return err
+	}
 	return s.repo.TransferProjectOwnership(ctx, input)
 }
 
@@ -63,6 +81,9 @@ func (s *Service) MoveProject(ctx context.Context, input domain.MoveProjectInput
 	return s.repo.MoveProject(ctx, input)
 }
 
+// InviteProjectMemberByEmail puts a colleague on a project by email. It reports
+// false for an email nobody has and for someone outside the business alike, so
+// the answer does not tell whether the email has an account.
 func (s *Service) InviteProjectMemberByEmail(ctx context.Context, projectID, businessID int64, email, role string, addedBy int64) (bool, error) {
 	userID, found, err := s.repo.LookupUserByEmail(ctx, email)
 	if err != nil {
@@ -71,13 +92,17 @@ func (s *Service) InviteProjectMemberByEmail(ctx context.Context, projectID, bus
 	if !found {
 		return false, nil
 	}
-	return true, s.repo.AddProjectMember(ctx, domain.AddProjectMemberInput{
+	err = s.AddProjectMember(ctx, domain.AddProjectMemberInput{
 		ProjectID:  projectID,
 		BusinessID: businessID,
 		UserID:     userID,
 		Role:       role,
 		AddedBy:    addedBy,
 	})
+	if errors.Is(err, domain.ErrNotInBusiness) {
+		return false, nil
+	}
+	return true, err
 }
 
 // ─────────────────────────────────────────────
