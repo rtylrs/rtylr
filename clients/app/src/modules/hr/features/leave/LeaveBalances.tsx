@@ -5,6 +5,7 @@ import { EmptyState } from '@voxire/ui';
 import { useListLeaveBalances, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
 import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import { Card, QueryError, Skeleton } from '../../shared/components/ui';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 
 interface LeaveBalancesProps {
   employeeId?: string;
@@ -16,7 +17,13 @@ const LeaveBalances = ({
   year,
 }: LeaveBalancesProps = {}): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
-  const { data: myEmployeeId } = useMyEmployeeId({ enabled: explicitEmployeeId === undefined });
+  const {
+    data: myEmployeeId,
+    isLoading: isEmployeeLoading,
+    error: employeeError,
+    isFetching: isEmployeeFetching,
+    refetch: refetchEmployee,
+  } = useMyEmployeeId({ enabled: explicitEmployeeId === undefined });
   const employeeId =
     explicitEmployeeId ?? (myEmployeeId !== undefined ? String(myEmployeeId) : undefined);
   const {
@@ -38,11 +45,15 @@ const LeaveBalances = ({
     return map;
   }, [leaveTypes]);
 
+  if (employeeError && !isEmployeeProfileMissingError(employeeError)) {
+    return <QueryError onRetry={() => refetchEmployee()} isRetrying={isEmployeeFetching} />;
+  }
+
   if (isError) {
     return <QueryError onRetry={() => refetch()} isRetrying={isFetching} />;
   }
 
-  if (isLoading) {
+  if (isLoading || isEmployeeLoading) {
     return (
       <div
         style={{
@@ -55,6 +66,17 @@ const LeaveBalances = ({
           <Skeleton key={i} height={120} />
         ))}
       </div>
+    );
+  }
+
+  // Without an employee the server would answer with everybody's balances.
+  if (employeeId === undefined) {
+    return (
+      <EmptyState
+        icon={Wallet}
+        title={t('hrAttendance.noEmployeeProfileTitle')}
+        description={t('hrLeave.balances.noEmployeeProfile')}
+      />
     );
   }
 

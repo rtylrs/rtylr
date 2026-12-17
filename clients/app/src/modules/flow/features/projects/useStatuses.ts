@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { flowApi, ApiStatus, type ApiStatusTemplateItem } from '../../shared/services/flowApi';
 import { applyStatusOrder, type InsertionPlan } from './statusUtils';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
+import { isConflict } from '../../shared/lib/isConflict';
 
 function key(projectId: string) {
   return ['statuses', projectId];
@@ -18,11 +19,6 @@ function invalidateStatusViews(qc: QueryClient, projectId: string): void {
   qc.invalidateQueries({ queryKey: ['my-tasks'] });
   qc.invalidateQueries({ queryKey: ['task'] });
   qc.invalidateQueries({ queryKey: ['task-activity'] });
-}
-
-/** The server answers 409 when another status in the project has the name. */
-function isNameTaken(error: unknown): boolean {
-  return (error as { status?: unknown } | null)?.status === 409;
 }
 
 function writeStatusOrder(projectId: string, ids: string[]) {
@@ -73,7 +69,7 @@ export function useCreateStatus(projectId: string) {
     onError: (error) => {
       qc.invalidateQueries({ queryKey: key(projectId) });
       toast.error(
-        t(isNameTaken(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.createFailed')
+        t(isConflict(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.createFailed')
       );
     },
   });
@@ -94,7 +90,7 @@ export function useUpdateStatus(projectId: string) {
     onSuccess: () => invalidateStatusViews(qc, projectId),
     onError: (error) =>
       toast.error(
-        t(isNameTaken(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.updateFailed')
+        t(isConflict(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.updateFailed')
       ),
   });
 }

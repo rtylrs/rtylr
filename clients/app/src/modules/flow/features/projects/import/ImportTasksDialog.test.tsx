@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('../../tasks/useTasks', () => ({
+vi.mock('../../tasks/useTasks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../tasks/useTasks')>()),
   useImportTasks: () => ({ mutate: mocks.mutate, isPending: false }),
 }));
 vi.mock('../useProjectMembers', () => ({
@@ -21,6 +22,7 @@ vi.mock('../useStatuses', () => ({
   useProjectStatuses: () => ({ data: [{ id: '30', name: 'To Do' }] }),
 }));
 
+import { toast } from 'sonner';
 import ImportTasksDialog from './ImportTasksDialog';
 
 function chooseFile(text: string) {
@@ -66,6 +68,23 @@ describe('ImportTasksDialog', () => {
       await screen.findByText('No team member has the email nobody@example.test')
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import 1 task' })).toBeDisabled();
+  });
+
+  it.each([
+    [
+      'a project in the recycle bin',
+      '{}',
+      'This project is in the recycle bin. Restore it to add tasks.',
+    ],
+    ['a changed business', '{"code":"business_mismatch"}', 'Failed to import the tasks'],
+  ])('names the reason of a refused import: %s', async (_name, body, message) => {
+    mocks.mutate.mockImplementation((_vars, opts: { onError: (error: unknown) => void }) =>
+      opts.onError({ status: 409, body })
+    );
+    render(<ImportTasksDialog projectId="12" open onOpenChange={vi.fn()} />);
+    chooseFile('Title\nLogin page');
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 task' }));
+    expect(toast.error).toHaveBeenCalledWith(message);
   });
 
   it('shows the rows the server refused', async () => {

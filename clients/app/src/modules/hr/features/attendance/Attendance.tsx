@@ -15,6 +15,7 @@ import {
   Skeleton,
   ACCENT,
 } from '../../shared/components/ui';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 import ClockInWidget from './ClockInWidget';
 
 function formatTime(timestamp: number): string {
@@ -37,12 +38,6 @@ const STATUS_COLORS: Record<string, string> = {
   absent: 'var(--hr-status-rejected)',
   partial: 'var(--hr-status-submitted)',
 };
-
-function isEmployeeProfileMissingError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { status?: unknown; statusCode?: unknown };
-  return record.status === 404 || record.statusCode === 404;
-}
 
 const Attendance = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');

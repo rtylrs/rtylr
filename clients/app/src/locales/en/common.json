@@ -307,6 +307,12 @@
     "delete": "Delete webhook",
     "rotate": "Rotate signing secret"
   },
+  "discardInput": {
+    "title": "Discard what you typed?",
+    "description": "It is not saved yet. If you leave now, it is lost.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing"
+  },
   "closeDialog": "Close dialog",
   "closePanel": "Close panel",
   "userMenu": "User menu",
@@ -380,6 +386,8 @@
     "welcome": "What’s on your mind?",
     "welcomeHint": "Ask a question, explore an idea, or work with your business.",
     "composer": "Ask Caret anything…",
+    "replyFailed": "I couldn’t finish this answer. Nothing was changed. Please try again.",
+    "replyFailedAfterChange": "I couldn’t finish this answer. A change may already be made, so check it before you ask again.",
     "recents": "Chats",
     "newChat": "New chat",
     "search": "Search chats",

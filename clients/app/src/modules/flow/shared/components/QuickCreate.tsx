@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../shared/components/ui/dialog';
+import { useDiscardGuard } from '../../../../shared/hooks/useDiscardGuard';
 import { useParams, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useProjects } from '../../features/projects/useProjects';
 import { useProject } from '../../features/projects-v2/useAllProjects';
@@ -184,6 +185,9 @@ export const QuickCreate: React.FC = () => {
     quickCreateOpen && projectFields.some((f) => f.type === 'person') ? projectId : undefined
   );
   const [fieldValues, setFieldValues] = useState<Record<string, ApiTaskFieldValue>>({});
+  // A text field hands over its value when it loses the focus, so typing in it
+  // is noted here as well.
+  const fieldTypedRef = useRef(false);
   const [missingFields, setMissingFields] = useState<string[]>([]);
 
   const [createMore, setCreateMore] = useState(readCreateMore);
@@ -233,6 +237,7 @@ export const QuickCreate: React.FC = () => {
   useEffect(() => {
     if (!quickCreateOpen) return;
     setFieldValues(initialFieldValues(projectFields));
+    fieldTypedRef.current = false;
     setMissingFields([]);
   }, [quickCreateOpen, projectFields]);
 
@@ -295,6 +300,7 @@ export const QuickCreate: React.FC = () => {
         if (!templated) setDescription('');
         // Back to each field's default, as a freshly opened form starts.
         setFieldValues(initialFieldValues(projectFields));
+        fieldTypedRef.current = false;
         setMissingFields([]);
         setStoryPoints('');
         // After React re-renders the cleared form, so focus lands on the empty title.
@@ -311,11 +317,23 @@ export const QuickCreate: React.FC = () => {
     }
   };
 
+  const initialFields = JSON.stringify(initialFieldValues(projectFields));
+  // Picks that "Create more" carries over to the next task do not count.
+  const { requestClose, discardPrompt } = useDiscardGuard({
+    hasInput: () =>
+      title.trim() !== '' ||
+      (description.trim() !== '' && !templated) ||
+      fieldTypedRef.current ||
+      JSON.stringify(fieldValues) !== initialFields,
+    onDiscard: () => setQuickCreateOpen(false),
+    fallbackFocusRef: titleRef,
+  });
+
   const priorities: Task['priority'][] = ['urgent', 'high', 'medium', 'low', 'no_priority'];
   const assigneeName = displayUserName(user);
 
   return (
-    <Dialog open={quickCreateOpen} onOpenChange={(open) => setQuickCreateOpen(open)}>
+    <Dialog open={quickCreateOpen} onOpenChange={requestClose}>
       <DialogContent
         className="portal-flow-dialog flex flex-col sm:max-w-lg"
         dir={i18n.dir()}
@@ -543,7 +561,13 @@ export const QuickCreate: React.FC = () => {
                   label={field.required ? `${field.name} *` : field.name}
                   icon={SlidersHorizontal}
                 >
-                  <div className="max-w-[240px]" data-quick-create-field={field.id}>
+                  <div
+                    className="max-w-[240px]"
+                    data-quick-create-field={field.id}
+                    onInput={() => {
+                      fieldTypedRef.current = true;
+                    }}
+                  >
                     <CustomFieldInput
                       field={field}
                       value={fieldValues[field.id]}
@@ -673,6 +697,7 @@ export const QuickCreate: React.FC = () => {
               : t('flow.quickCreate.createTask')}
           </Button>
         </DialogFooter>
+        {discardPrompt}
       </DialogContent>
     </Dialog>
   );

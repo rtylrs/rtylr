@@ -9,7 +9,7 @@ import (
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
-const careersCatalogKey = "cache:careers:active"
+const careersCatalogKey = "cache:careers:live"
 
 type Service struct {
 	repo     repository

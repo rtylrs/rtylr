@@ -307,6 +307,12 @@
     "delete": "Supprimer le webhook",
     "rotate": "Renouveler le secret de signature"
   },
+  "discardInput": {
+    "title": "Abandonner votre saisie ?",
+    "description": "Elle n’est pas encore enregistrée. Si vous quittez maintenant, elle sera perdue.",
+    "discard": "Abandonner",
+    "keepEditing": "Continuer la saisie"
+  },
   "closeDialog": "Fermer la boîte de dialogue",
   "closePanel": "Fermer le panneau",
   "userMenu": "Menu utilisateur",
@@ -380,6 +386,8 @@
     "welcome": "À quoi pensez-vous ?",
     "welcomeHint": "Posez une question, explorez une idée ou travaillez avec votre entreprise.",
     "composer": "Posez votre question à Caret…",
+    "replyFailed": "Je n’ai pas pu terminer cette réponse. Rien n’a été modifié. Veuillez réessayer.",
+    "replyFailedAfterChange": "Je n’ai pas pu terminer cette réponse. Une modification a peut-être déjà été faite : vérifiez-la avant de redemander.",
     "recents": "Conversations",
     "newChat": "Nouvelle conversation",
     "search": "Rechercher des conversations",
