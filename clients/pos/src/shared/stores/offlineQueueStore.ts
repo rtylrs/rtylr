@@ -64,7 +64,10 @@ interface OfflineQueueActions {
   markFailed: (id: string, err: string, unanswered?: boolean) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, failedAttempts: number) => void;
-  /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
+  /**
+   * Recover entries stranded in 'syncing' by a crash. One without an order id
+   * may exist on the server, so it fails as unanswered instead of going again.
+   */
   requeueStalled: () => void;
   /** Persist the order id from createOrder before the charge is attempted. */
   recordServerOrderId: (id: string, serverOrderId: string) => void;
@@ -141,7 +144,12 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
         })),
       requeueStalled: () =>
         set((s) => ({
-          queue: s.queue.map((q) => (q.status === 'syncing' ? { ...q, status: 'pending' as const } : q)),
+          queue: s.queue.map((q) => {
+            if (q.status !== 'syncing') return q;
+            return q.serverOrderId
+              ? { ...q, status: 'pending' as const }
+              : { ...q, status: 'failed' as const, unanswered: true };
+          }),
         })),
       recordServerOrderId: (id, serverOrderId) =>
         set((s) => ({
