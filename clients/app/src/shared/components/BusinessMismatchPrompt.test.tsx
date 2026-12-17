@@ -74,6 +74,28 @@ describe('BusinessMismatchPrompt', () => {
     document.cookie = 'token=; Max-Age=0; path=/';
   });
 
+  it('leaves no filters of the previous person in their tab', () => {
+    // The new tab has already stored the new person, so only this tab knows.
+    localStorage.setItem('user-store', JSON.stringify({ state: { user: { id: 2 } }, version: 0 }));
+    localStorage.setItem('portal-theme', 'dark');
+    sessionStorage.setItem('crm-sales-lead-filters:101', '{"search":"vip"}');
+    capturePinnedBusinessId(tokenOf(1));
+    const keptAtReload: number[] = [];
+    render(
+      <I18nextProvider i18n={i18next}>
+        <BusinessMismatchPrompt onReload={() => keptAtReload.push(sessionStorage.length)} />
+      </I18nextProvider>
+    );
+
+    look(`token=${tokenOf(2)}; path=/`);
+
+    expect(keptAtReload).toEqual([0]);
+    expect(localStorage.getItem('portal-theme')).toBe('dark');
+    expect(localStorage.getItem('user-store')).toContain('"id":2');
+    document.cookie = 'token=; Max-Age=0; path=/';
+    localStorage.clear();
+  });
+
   it('goes away when the same session comes back, as after a refused invitation', () => {
     capturePinnedBusinessId(tokenOf(1));
     const onReload = vi.fn();
