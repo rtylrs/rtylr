@@ -142,6 +142,16 @@ func (c *LocalCache) DeleteByPattern(ctx context.Context, pattern string) int {
 		return 0
 	}
 
+	// An invalid pattern can never match, so the entries it was meant to clear
+	// would stay until they expire.
+	if _, err := path.Match(pattern, ""); err != nil {
+		logger.Ctx(ctx).Error("Invalid memory cache delete pattern",
+			logger.Error(err),
+			logger.String("pattern", pattern),
+		)
+		return 0
+	}
+
 	patterns := cachePatternVariants(pattern)
 	deleted := 0
 	seen := make(map[string]struct{})
@@ -163,15 +173,7 @@ func (c *LocalCache) DeleteByPattern(ctx context.Context, pattern string) int {
 		}
 
 		for _, currentPattern := range patterns {
-			matched, matchErr := path.Match(currentPattern, key)
-			if matchErr != nil {
-				logger.Ctx(ctx).Warn("Invalid memory cache delete pattern",
-					logger.Error(matchErr),
-					logger.String("pattern", currentPattern),
-				)
-				break
-			}
-			if !matched {
+			if matched, _ := path.Match(currentPattern, key); !matched {
 				continue
 			}
 
