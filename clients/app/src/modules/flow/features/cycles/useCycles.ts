@@ -89,33 +89,34 @@ export function useDeleteCycle() {
   });
 }
 
-function failedWith(error: unknown, status: number): boolean {
+/** Whether a failed request was refused as a conflict (HTTP 409). */
+function isConflict(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'status' in error &&
-    (error as { status?: unknown }).status === status
+    (error as { status?: unknown }).status === 409
   );
 }
 
-/** Whether a failed request was refused as a conflict (HTTP 409). */
-function isConflict(error: unknown): boolean {
-  return failedWith(error, 409);
-}
+const OUTDATED_COMPLETION_CODES: readonly unknown[] = [
+  // A task was added that has no decision.
+  'cycle_tasks_undecided',
+  // A task was finished or moved, or the next cycle was closed.
+  'cycle_decision_outdated',
+];
 
 /**
- * Whether completing a cycle was refused because its tasks are no longer the
- * ones decided on: one was added (409 with a code of its own), or one was
- * finished or its next cycle closed (400). Nothing was saved.
+ * Whether completing a cycle was refused because it changed after its tasks
+ * were decided on. Nothing was saved, and reading the tasks again helps.
  */
 export function isOutdatedCompletion(error: unknown): boolean {
-  if (failedWith(error, 400)) return true;
-  if (!isConflict(error)) return false;
+  if (typeof error !== 'object' || error === null || !('body' in error)) return false;
   const { body } = error as { body?: unknown };
   if (typeof body !== 'string') return false;
   try {
     const parsed = JSON.parse(body) as { code?: unknown } | null;
-    return parsed?.code === 'cycle_tasks_undecided';
+    return OUTDATED_COMPLETION_CODES.includes(parsed?.code);
   } catch {
     return false;
   }
