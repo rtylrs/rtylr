@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -106,21 +105,26 @@ func entryNote(entry domain.CashMovement) string {
 	return strings.Join(said, " · ")
 }
 
-// reasonCode is the shape of a built-in reason's code.
-var reasonCode = regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
+// builtInReasons are the built-in cash reasons in words, in English like the
+// rest of the journal text. The codes are those of the cash list in the
+// reasons module.
+var builtInReasons = map[string]string{
+	"small_purchase":   "Small purchase",
+	"delivery_cost":    "Delivery cost",
+	"change_for_till":  "Change for till",
+	"count_correction": "Count correction",
+}
 
-// reasonWords reads a built-in reason's code as words, in English like the
-// rest of the journal text: small_purchase is "Small purchase". Other says
-// nothing by itself, and any other reason is the owner's or cashier's own.
+// reasonWords reads a built-in reason as words. Other says nothing by itself,
+// and any other reason is the owner's or the cashier's own, kept as written.
 func reasonWords(reason string) string {
 	if reason == poshistory.ReasonOther {
 		return ""
 	}
-	if !reasonCode.MatchString(reason) {
-		return reason
+	if words, ok := builtInReasons[reason]; ok {
+		return words
 	}
-	words := strings.ReplaceAll(reason, "_", " ")
-	return strings.ToUpper(words[:1]) + words[1:]
+	return reason
 }
 
 func text(value *string) string {
