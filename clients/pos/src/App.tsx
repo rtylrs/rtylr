@@ -29,6 +29,7 @@ import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRest
 import { endPreviousPersonSession } from './shared/services/auth/previousPerson';
 import { useCloseCountNotices } from './features/close-session/useCloseCountNotices';
 import { useOfflineQueueAutoSync } from './features/offline-queue/useOfflineQueueAutoSync';
+import { useQueueWarnings } from './features/offline-queue/useQueueWarnings';
 import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
 import { buildCartContext } from './shared/services/terminal/cartContext';
@@ -59,6 +60,7 @@ const AppInner = (): React.JSX.Element => {
   useOnlineStatus();
   useOfflineQueueAutoSync();
   useCloseCountNotices();
+  useQueueWarnings();
   useTerminalHeartbeat(true);
   useStockAlerts();
   const location = useLocation();
