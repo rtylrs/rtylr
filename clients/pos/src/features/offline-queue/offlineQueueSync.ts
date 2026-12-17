@@ -5,6 +5,7 @@ import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueueEntryMeta } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
+import { isKeyAlreadyUsed } from '../../shared/utils/errorClassify';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
 import { oldestFirst } from './queueOrder';
@@ -21,9 +22,11 @@ const paymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
  * ProcessPayment answers 409 "Order is already paid" for an order it has
  * already settled. Re-issuing the charge is the expected way to recover from a
  * crash between the charge succeeding and the queue entry being marked synced,
- * so this is a success, not a failure.
+ * so this is a success, not a failure. So is a key that already paid another
+ * order: the first send of this sale got through after all.
  */
 function isAlreadyPaid(error: unknown): boolean {
+  if (isKeyAlreadyUsed(error)) return true;
   const statusCode = (error as { statusCode?: unknown } | null | undefined)?.statusCode;
   if (statusCode !== 409) return false;
   return getOneKitErrorMessage(error, '').toLowerCase().includes('already paid');
