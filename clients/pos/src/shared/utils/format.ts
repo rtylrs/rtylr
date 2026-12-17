@@ -23,6 +23,26 @@ export function formatCurrency(amount: number, currency = 'USD'): string {
   return `$${amount.toFixed(2)}`;
 }
 
+/** The most decimals the server keeps on an amount. */
+const MOST_DECIMALS = 3;
+
+/**
+ * An amount with every decimal it has. `formatCurrency` rounds to what the
+ * currency is usually shown with, none for LBP, and rounded lines do not add
+ * up to their balance.
+ */
+export function formatExactCurrency(amount: number, currency: string): string {
+  const digits = getCurrencyFormatter(currency)?.resolvedOptions().maximumFractionDigits;
+  if (digits === undefined || Number(amount.toFixed(digits)) === amount) {
+    return formatCurrency(amount, currency);
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: MOST_DECIMALS,
+  }).format(amount);
+}
+
 export function formatPercent(pct: number, digits = 0): string {
   return `${(pct * 100).toFixed(digits)}%`;
 }
