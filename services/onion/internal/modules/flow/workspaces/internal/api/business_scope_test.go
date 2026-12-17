@@ -40,10 +40,12 @@ const (
 	scopeBoth    int64 = 930301 // project member in A, admin in B
 	scopeInvitee int64 = 930401 // account used as the target of member changes
 	scopeRosterA int64 = 930402 // role member on the workspace, no project row
+	scopeUnknown int64 = 930999 // an id nobody has
 )
 
 // scopeProfiles answers like the central resolver: a role inside each business
-// the user belongs to, and "not found" everywhere else.
+// the user belongs to, "not in this business" for any other account, and "not
+// found" for an id nobody has.
 type scopeProfiles struct{}
 
 func (scopeProfiles) GetProfile(_ context.Context, userID, businessID int64) (hubprofile.Profile, error) {
@@ -56,8 +58,10 @@ func (scopeProfiles) GetProfile(_ context.Context, userID, businessID int64) (hu
 		access.IsAdmin = true
 	case businessID == scopeBusinessA && (userID == scopeLeadA || userID == scopeMemberA || userID == scopeViewerA || userID == scopeBoth || userID == scopeInvitee || userID == scopeRosterA):
 	case businessID == scopeBusinessB && userID == scopeStrayB:
-	default:
+	case userID == scopeUnknown:
 		return hubprofile.Profile{}, hubprofile.ErrUserNotFound
+	default:
+		return hubprofile.Profile{}, fmt.Errorf("%w: permission denied", hubprofile.ErrNotInBusiness)
 	}
 	return hubprofile.Profile{EffectiveAccess: &access}, nil
 }

@@ -73,7 +73,7 @@ func (s *Service) requireColleague(ctx context.Context, userID, businessID int64
 		return nil
 	}
 	_, err := s.hubProfiles.GetProfile(ctx, userID, businessID)
-	if errors.Is(err, hubprofile.ErrUserNotFound) {
+	if errors.Is(err, hubprofile.ErrUserNotFound) || errors.Is(err, hubprofile.ErrNotInBusiness) {
 		return domain.ErrNotInBusiness
 	}
 	return err

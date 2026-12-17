@@ -71,14 +71,13 @@ func memberTargetOperations() map[string]func(ctx context.Context, f *scopeFixtu
 // Only people of the active business can be put on its projects. Someone who
 // has an account elsewhere gets the answer an unknown person gets.
 func TestWorkMembersBelongToTheActiveBusiness(t *testing.T) {
-	const unknown int64 = 930999
 	shared := newScopeFixture(t)
 	asOwner := scopeCtx(scopeOwnerA, scopeBusinessA)
 	for name, run := range memberTargetOperations() {
 		t.Run(name, func(t *testing.T) {
 			f := shared.seed(t)
 			before := f.state(t)
-			missing := run(asOwner, f, unknown)
+			missing := run(asOwner, f, scopeUnknown)
 			if httpStatus(missing) != http.StatusNotFound {
 				t.Errorf("unknown person: %v (status %d), want 404", missing, httpStatus(missing))
 			}
@@ -121,7 +120,7 @@ func TestTransferProjectOwnershipRefusesBeforeItLooksAtThePerson(t *testing.T) {
 	ops := memberTargetOperations()
 	ctx := scopeCtx(scopeMemberA, scopeBusinessA)
 	for _, name := range []string{"v1 TransferProjectOwnership", "v2 TransferProjectOwnership"} {
-		for _, target := range []int64{scopeInvitee, scopeAdminB, 930999} {
+		for _, target := range []int64{scopeInvitee, scopeAdminB, scopeUnknown} {
 			assertPermissionDenied(t, ops[name](ctx, f, target), fmt.Sprintf("%s to user %d", name, target))
 		}
 	}
