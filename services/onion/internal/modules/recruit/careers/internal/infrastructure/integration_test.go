@@ -233,7 +233,7 @@ func TestCareers_GetCareerBySlug_ReturnsCareer(t *testing.T) {
 	const slug = "get-by-slug-career"
 	id, err := repo.CreateCareer(ctx, domain.RecruitCareerInput{
 		OwnerID: testutil.OwnerID, Slug: slug, Title: "Slug Career",
-		BusinessID: testutil.BusinessID,
+		BusinessID: testutil.BusinessID, IsPublished: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateCareer: %v", err)
