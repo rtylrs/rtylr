@@ -2,7 +2,6 @@ import { createOneKitClient, createRestRouteClient, oneKitResult, unwrap } from 
 import { UserServiceClient } from '@voxire/voxie/hub/user/v1/client';
 import { MembersServiceClient } from '@voxire/voxie/hub/team/members/v1/client';
 import { InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
-import { FinancialServiceClient } from '@voxire/voxie/insights/financial/v1/client';
 import { CustomerServiceClient } from '@voxire/voxie/crm/customer/v1/client';
 import { DashboardServiceClient as FinanceDashboardServiceClient } from '@voxire/voxie/finance/dashboard/v1/client';
 import { AccountServiceClient } from '@voxire/voxie/finance/account/v1/client';
@@ -26,7 +25,6 @@ export const expensesClient = createOneKitClient(ExpensesServiceClient, 'finance
 
 export const teamMembersClient = createOneKitClient(MembersServiceClient, 'finance');
 export const teamInvitationsClient = createOneKitClient(InvitationsServiceClient, 'finance');
-export const insightsFinancialClient = createOneKitClient(FinancialServiceClient, 'finance');
 export const crmCustomerClient = createOneKitClient(CustomerServiceClient, 'finance');
 
 const accountClient = createOneKitClient(AccountServiceClient, 'finance');
@@ -38,7 +36,7 @@ const quoteClient = createOneKitClient(QuoteServiceClient, 'finance');
 const reconciliationClient = createOneKitClient(ReconciliationServiceClient, 'finance');
 const recurringInvoiceClient = createOneKitClient(RecurringInvoiceServiceClient, 'finance');
 const reportClient = createOneKitClient(ReportServiceClient, 'finance');
-const statementClient = createOneKitClient(StatementServiceClient, 'finance');
+export const statementClient = createOneKitClient(StatementServiceClient, 'finance');
 const taxClient = createOneKitClient(TaxServiceClient, 'finance');
 const rest = createRestRouteClient('finance');
 
