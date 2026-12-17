@@ -6,7 +6,7 @@ import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBus
 type Status = 'pending' | 'syncing' | 'failed';
 
 /** The register session of every queued sale and cash entry of the active business. */
-function queuedMoney(): { sessionId: number; status: Status }[] {
+function queuedMoney(): { sessionId: number; status: Status; unanswered?: boolean }[] {
   const businessId = getActiveDrainBusinessId();
   const orders = useOfflineQueueStore.getState().queue.map((entry) => ({
     ...entry,
@@ -22,6 +22,16 @@ function queuedMoney(): { sessionId: number; status: Status }[] {
 /** Sales and cash entries of a session that will still be sent. A refused one will not. */
 export function countWaiting(sessionId: number): number {
   return queuedMoney().filter((item) => item.sessionId === sessionId && item.status !== 'failed').length;
+}
+
+/**
+ * Failed sales of a session that got no answer. The server may have them or
+ * not, so the cashier decides; one it refused, or from an older build, is not
+ * counted.
+ */
+export function countUnanswered(sessionId: number): number {
+  return queuedMoney().filter((item) => item.sessionId === sessionId && item.status === 'failed' && item.unanswered)
+    .length;
 }
 
 /** Sales and cash entries of a session that the server does not have, refused ones included. */
