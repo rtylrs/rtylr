@@ -60,7 +60,10 @@ async function expectQuestionThenKeep(page: Page, input: Locator, value: string)
   await expect(question(page)).toBeVisible();
   await question(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(question(page)).toBeHidden();
+  // The question's own shade fades out; a click on it would not reach the form.
+  await expect(page.locator('.fixed.inset-0[data-state="closed"]')).toHaveCount(0);
   await expect(input).toHaveValue(value);
+  await expect(input).toBeFocused();
 }
 
 test.describe('New Product', () => {
@@ -93,7 +96,6 @@ test.describe('New Product', () => {
     await page.keyboard.press('Escape');
     await captureForPR(page, `new-product-question-${page.viewportSize()!.width}`);
     await expectQuestionThenKeep(page, name(page), 'Arabica');
-    await expect(name(page)).toBeFocused();
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expectQuestionThenKeep(page, name(page), 'Arabica');
     await clickOutside(page);
