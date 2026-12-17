@@ -14,6 +14,8 @@ use onion_activity::application::{ActivityService, TenantResolver as ActivityTen
 use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
 use onion_aiquota::application::QuotaService;
 use onion_aiquota::infrastructure::SqlxQuotaRepository;
+use onion_booking_calendar::application::{BookingCalendarService, BookingCalendarTenantResolver};
+use onion_booking_calendar::infrastructure::SqlxCalendarRepository;
 use onion_booking_dashboard::application::{
     BookingDashboardService, BookingDashboardTenantResolver,
 };
@@ -109,6 +111,13 @@ impl ErpSettingsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl BookingDashboardTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl BookingCalendarTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -274,6 +283,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let booking_dashboard_router = onion_booking_dashboard::api::router(booking_dashboard_service);
+    let calendar_repo = Arc::new(SqlxCalendarRepository::new(state.database.pool().clone()));
+    let calendar_service = Arc::new(BookingCalendarService::new(
+        calendar_repo,
+        identity_adapter.clone(),
+    ));
+    let calendar_router = onion_booking_calendar::api::router(calendar_service);
     let price_list_repo = Arc::new(SqlxPriceListRepository::new(state.database.pool().clone()));
     let price_list_service = Arc::new(PriceListService::new(
         price_list_repo,
@@ -322,6 +337,7 @@ async fn run_server() -> Result<(), String> {
         .merge(crm_settings_router)
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)
+        .merge(calendar_router)
         .merge(price_list_router)
         .merge(reminder_router)
         .merge(resource_router)

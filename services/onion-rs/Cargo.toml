@@ -8,6 +8,7 @@ members = [
     "contexts/identity",
     "contexts/activity",
     "contexts/aiquota",
+    "contexts/booking-calendar",
     "contexts/booking-dashboard",
     "contexts/booking-reminders",
     "contexts/booking-resources",
