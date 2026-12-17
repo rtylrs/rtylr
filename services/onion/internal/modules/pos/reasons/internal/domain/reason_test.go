@@ -17,7 +17,7 @@ func TestDefaultsAreTheBuiltInCodesInOrder(t *testing.T) {
 			t.Fatalf("refund reason %d = %+v, want code %s", i, refund.Reasons[i], code)
 		}
 	}
-	for _, kind := range []string{KindVoid, KindRefund, KindDiscount} {
+	for _, kind := range []string{KindVoid, KindRefund, KindDiscount, KindCash} {
 		if !KnownKind(kind) || len(Defaults(kind).Reasons) == 0 {
 			t.Fatalf("%s has no built-in reasons", kind)
 		}
@@ -62,6 +62,7 @@ func TestNormalizeRefuses(t *testing.T) {
 		{"neither code nor label", KindVoid, []Reason{{Label: "   "}}, ErrReasonShape},
 		{"both code and label", KindVoid, []Reason{{Code: "customer_left", Label: "Left"}}, ErrReasonShape},
 		{"another list's code", KindVoid, []Reason{{Code: "wrong_item"}}, ErrUnknownCode},
+		{"an order reason for cash", KindCash, []Reason{{Code: "customer_left"}}, ErrUnknownCode},
 		{"made-up code", KindRefund, []Reason{{Code: "other"}}, ErrUnknownCode},
 		{"too long", KindDiscount, []Reason{{Label: strings.Repeat("é", MaxLabelLength+1)}}, ErrLabelLength},
 		{"other written out", KindDiscount, []Reason{{Label: " OTHER "}}, ErrReservedReason},
