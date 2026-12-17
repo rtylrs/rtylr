@@ -138,6 +138,9 @@ func (a *TaskAPI) CreateTask(ctx context.Context, req *flowtaskv1.CreateTaskRequ
 		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid start_date")
 	}
 
+	if err := requireTaskLabels(ctx, a.Service, businessID, 0, req.GetLabels()); err != nil {
+		return nil, err
+	}
 	input := domain.TaskInput{
 		ProjectID:      projectID,
 		WorkspaceID:    workspaceID,
@@ -232,6 +235,9 @@ func (a *TaskAPI) UpdateTask(ctx context.Context, req *flowtaskv1.UpdateTaskRequ
 		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid start_date")
 	}
 
+	if err := requireTaskLabels(ctx, a.Service, businessID, req.GetId(), body.GetLabels()); err != nil {
+		return nil, err
+	}
 	input := domain.UpdateTaskInput{
 		ID:          req.GetId(),
 		OwnerID:     authUser.UserID,

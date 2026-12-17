@@ -79,15 +79,20 @@ func TestWorkTimeV2PersistsTotalsWithoutHROnboarding(t *testing.T) {
 		_, _ = db.Exec("DELETE FROM flow_work_days WHERE business_id = ?", businessID)
 		_, _ = db.Exec("DELETE FROM hr_employees WHERE business_id = ?", businessID)
 	})
+	projectID, err := repo.CreateProject(ctx, domain.ProjectInput{OwnerID: ownerID, BusinessID: businessID, Name: "Work days", CreatedBy: ownerID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.Exec("DELETE FROM flow_projects WHERE id = ?", projectID) })
 	day, err := handler.UpsertWorkDay(ctx, &timev2.UpsertWorkDayRequest{Date: date, Timezone: "UTC", WorkMode: "onsite", StartTime: &start, EndTime: &end, BreakMinutes: 60})
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := handler.CreateWorkDayLine(ctx, &timev2.CreateWorkDayLineRequest{WorkDayId: day.WorkDay.Id, ProjectId: testutil.Int64Ptr(123), DurationMinutes: &minutes, Description: "Persistence check", ClientKey: "worktime-v2-persistence"})
+	line, err := handler.CreateWorkDayLine(ctx, &timev2.CreateWorkDayLineRequest{WorkDayId: day.WorkDay.Id, ProjectId: &projectID, DurationMinutes: &minutes, Description: "Persistence check", ClientKey: "worktime-v2-persistence"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := handler.UpdateWorkDayLine(ctx, &timev2.UpdateWorkDayLineRequest{Id: line.Line.Id, ProjectId: testutil.Int64Ptr(123), DurationMinutes: &updatedMinutes}); err != nil {
+	if _, err := handler.UpdateWorkDayLine(ctx, &timev2.UpdateWorkDayLineRequest{Id: line.Line.Id, ProjectId: &projectID, DurationMinutes: &updatedMinutes}); err != nil {
 		t.Fatal(err)
 	}
 	own, err := handler.GetWorkDay(ctx, &timev2.GetWorkDayRequest{Date: date})
@@ -107,7 +112,7 @@ func TestWorkTimeV2PersistsTotalsWithoutHROnboarding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateWorkDayLine(ctx, domain.WorkDayLineInput{BusinessID: businessID, EmployeeID: ownerID, WorkDayID: legacy.ID, Date: legacyDate, ProjectID: 123, DurationMinutes: 30, LoggedBy: colleagueID}); err != nil {
+	if _, err := svc.CreateWorkDayLine(ctx, domain.WorkDayLineInput{BusinessID: businessID, EmployeeID: ownerID, WorkDayID: legacy.ID, Date: legacyDate, ProjectID: projectID, DurationMinutes: 30, LoggedBy: colleagueID}); err != nil {
 		t.Fatal(err)
 	}
 	team, err := handler.ListTeamWorkDays(ctx, &timev2.ListTeamWorkDaysRequest{FromDate: legacyDate, ToDate: date, Limit: 50})

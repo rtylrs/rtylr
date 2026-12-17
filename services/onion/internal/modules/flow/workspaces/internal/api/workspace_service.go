@@ -175,12 +175,13 @@ func (a *WorkspaceAPI) AddWorkspaceMember(ctx context.Context, req *flowworkspac
 
 	input := domain.AddWorkspaceMemberInput{
 		WorkspaceID: req.GetWorkspaceId(),
+		BusinessID:  businessID,
 		UserID:      req.GetUserId(),
 		Role:        canonicalRole,
 	}
 
 	if err := a.Service.AddWorkspaceMember(ctx, input); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add workspace member")
+		return nil, memberError(err, "Failed to add workspace member")
 	}
 
 	return &flowworkspacev1.AddWorkspaceMemberResponse{Message: "Member added successfully"}, nil
@@ -208,7 +209,7 @@ func (a *WorkspaceAPI) RemoveWorkspaceMember(ctx context.Context, req *flowworks
 	}
 
 	if err := a.Service.RemoveWorkspaceMember(ctx, input); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove workspace member")
+		return nil, memberError(err, "Failed to remove workspace member")
 	}
 
 	wsbus.Publish(wsbus.Event{
@@ -254,7 +255,7 @@ func (a *WorkspaceAPI) UpdateWorkspaceMemberRole(ctx context.Context, req *floww
 		UserID:      req.GetUserId(),
 		Role:        role,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
+		return nil, memberError(err, "Failed to update role")
 	}
 	return &flowworkspacev1.UpdateWorkspaceMemberRoleResponse{Message: "Role updated"}, nil
 }

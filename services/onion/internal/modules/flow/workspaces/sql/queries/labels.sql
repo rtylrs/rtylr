@@ -23,6 +23,10 @@ WHERE flow_labels.id = ?
     OR EXISTS (SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id = flow_labels.workspace_id AND wm.user_id = ?)
   );
 
+-- name: GetTaskLabels :one
+SELECT labels FROM flow_tasks
+WHERE id = sqlc.arg(id) AND business_id IN (0, sqlc.arg(business_id));
+
 -- name: SetTaskLabels :execresult
 -- Authorization happens in label_service.go, which calls RequireTaskRole with
 -- FlowRoleMember before this runs. RequireTaskRole resolves a v2 task through

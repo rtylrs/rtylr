@@ -246,7 +246,7 @@ func (a *ProjectAPI) AddProjectMember(ctx context.Context, req *flowprojectv1.Ad
 		Role:       canonicalRole,
 		AddedBy:    authUser.UserID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add project member")
+		return nil, memberError(err, "Failed to add project member")
 	}
 	return &flowprojectv1.AddProjectMemberResponse{Message: "Member added"}, nil
 }
@@ -268,7 +268,7 @@ func (a *ProjectAPI) RemoveProjectMember(ctx context.Context, req *flowprojectv1
 		BusinessID: businessID,
 		UserID:     req.GetUserId(),
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove project member")
+		return nil, memberError(err, "Failed to remove project member")
 	}
 	return &flowprojectv1.RemoveProjectMemberResponse{Message: "Member removed"}, nil
 }
@@ -295,7 +295,7 @@ func (a *ProjectAPI) UpdateProjectMemberRole(ctx context.Context, req *flowproje
 		UserID:     req.GetUserId(),
 		Role:       role,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
+		return nil, memberError(err, "Failed to update role")
 	}
 	return &flowprojectv1.UpdateProjectMemberRoleResponse{Message: "Role updated"}, nil
 }
@@ -322,7 +322,7 @@ func (a *ProjectAPI) InviteProjectMember(ctx context.Context, req *flowprojectv1
 	}
 	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), businessID, req.GetEmail(), canonicalRole, authUser.UserID)
 	if err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to invite member")
+		return nil, memberError(err, "Failed to invite member")
 	}
 	if !found {
 		return nil, onekiterrors.New(http.StatusNotFound, "No user found with that email")
@@ -342,7 +342,7 @@ func (a *ProjectAPI) TransferProjectOwnership(ctx context.Context, req *flowproj
 		CallerID:   authUser.UserID,
 		BusinessID: businessID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to transfer ownership")
+		return nil, memberError(err, "Failed to transfer ownership")
 	}
 	return &flowprojectv1.TransferProjectOwnershipResponse{Message: "Ownership transferred"}, nil
 }

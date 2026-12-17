@@ -7,7 +7,7 @@ import { Milestone as MilestoneIcon, Pencil, Trash2 } from 'lucide-react';
 import { DatePicker } from '@voxire/ui';
 import type { ApiMilestone } from '../../shared/services/flowApi';
 import { useUpdateMilestone, useDeleteMilestone } from './useMilestones';
-import { useCanDeleteResource } from '../../shared/lib/currentUser';
+import { useCanContributeToProject, useCanDeleteResource } from '../../shared/lib/currentUser';
 import { onTint, withAlpha } from '../../shared/lib/colorUtils';
 import { formatDueDate } from '../../shared/lib/utils';
 import { EMPTY_TASK_FILTERS, serializeTaskFilters } from '../../shared/filters/taskFilters';
@@ -51,6 +51,7 @@ interface MilestoneCardProps {
 const MilestoneCard: React.FC<MilestoneCardProps> = ({ milestone: m, index }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const canEdit = useCanContributeToProject(m.projectId);
   const canDelete = useCanDeleteResource(m.projectId);
   const updateMilestone = useUpdateMilestone();
   const deleteMilestone = useDeleteMilestone();
@@ -206,16 +207,18 @@ const MilestoneCard: React.FC<MilestoneCardProps> = ({ milestone: m, index }) =>
               >
                 {t(`flow.milestones.status.${STATUS_LABEL_KEYS[shownStatus]}`)}
               </span>
-              <button
-                type="button"
-                onClick={startEditing}
-                aria-label={t('flow.milestones.editMilestone', { name: m.name })}
-                title={t('flowCommon.edit')}
-                className="flow-focus rounded-md p-1.5 hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-muted)' }}
-              >
-                <Pencil size={13} aria-hidden="true" />
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  aria-label={t('flow.milestones.editMilestone', { name: m.name })}
+                  title={t('flowCommon.edit')}
+                  className="flow-focus rounded-md p-1.5 hover:bg-[var(--flow-hover)]"
+                  style={{ color: 'var(--flow-text-muted)' }}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                </button>
+              )}
               {canDelete && (
                 <button
                   type="button"
@@ -266,9 +269,7 @@ const MilestoneCard: React.FC<MilestoneCardProps> = ({ milestone: m, index }) =>
           >
             <span className="flex items-center gap-3">
               {taskCount > 0 ? (
-                <span>
-                  {t('flow.milestones.taskCount', { done: doneCount, total: taskCount })}
-                </span>
+                <span>{t('flow.milestones.taskCount', { done: doneCount, total: taskCount })}</span>
               ) : (
                 <span>{t('flow.milestones.noTasksHint')}</span>
               )}

@@ -297,7 +297,7 @@ func TestTaskRelations_RejectsSelfDuplicateAndCycle(t *testing.T) {
 	}
 	// The older dependency endpoint writes the same relation and must not be a
 	// way around the check: "A depends on C" is "C blocks A".
-	if err := f.svc.AddTaskDependency(f.ctx, a, c, testutil.BusinessID); !errors.Is(err, domain.ErrRelationCycle) {
+	if err := f.svc.AddTaskDependency(f.ctx, a, c, relationOwner, testutil.BusinessID); !errors.Is(err, domain.ErrRelationCycle) {
 		t.Fatalf("cycle through AddTaskDependency = %v, want ErrRelationCycle", err)
 	}
 
