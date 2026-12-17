@@ -7,14 +7,25 @@ import { ExpensesServiceClient } from '@voxire/voxie/finance/expenses/v1/client'
 
 const expensesClient = createOneKitClient(ExpensesServiceClient, 'finance');
 
-/** The message for each code the API sends when an expense cannot be reviewed yet. */
+/** The message for each code the API sends when it refuses to change an expense. */
 const REVIEW_REFUSALS: Record<string, string> = {
   expense_not_valued: 'financeExpenses.reviewRefused.notValued',
   register_expense_not_rejectable: 'financeExpenses.reviewRefused.fromRegister',
+  register_expense_needs_review: 'financeExpenses.reviewRefused.needsReview',
+  register_expense_not_deletable: 'financeExpenses.reviewRefused.notDeletable',
+  expense_review_stale: 'financeExpenses.reviewRefused.stale',
+  invalid_exchange_rate: 'financeExpenses.reviewRefused.invalidRate',
+  exchange_rate_not_needed: 'financeExpenses.reviewRefused.rateNotNeeded',
+  expense_category_not_found: 'financeExpenses.reviewRefused.categoryGone',
+  nothing_to_correct: 'financeExpenses.reviewRefused.nothingToCorrect',
 };
 
-function reviewErrorMessage(error: unknown, t: TFunction<'financeCommon'>): string {
-  const code = (error as { code?: unknown } | null)?.code;
+function refusalCode(error: unknown): unknown {
+  return (error as { code?: unknown } | null)?.code;
+}
+
+export function expenseErrorMessage(error: unknown, t: TFunction<'financeCommon'>): string {
+  const code = refusalCode(error);
   const key = typeof code === 'string' ? REVIEW_REFUSALS[code] : undefined;
   return key ? t(key) : getOneKitErrorMessage(error, t('financeErrors.generic'));
 }
@@ -44,7 +55,7 @@ export const useApproveExpense = () => {
       toast.success(t('financeExpenses.approved'));
     },
     onError: (error) => {
-      toast.error(reviewErrorMessage(error, t));
+      toast.error(expenseErrorMessage(error, t));
     },
   });
 };
@@ -64,7 +75,60 @@ export const useRejectExpense = () => {
       toast.success(t('financeExpenses.rejected'));
     },
     onError: (error) => {
-      toast.error(reviewErrorMessage(error, t));
+      toast.error(expenseErrorMessage(error, t));
+    },
+  });
+};
+
+/** A manager's review of an expense a cashier paid at the till. */
+export interface RegisterExpenseReview {
+  id: string;
+  /** The version the manager saw, so a review made in between is not replaced. */
+  version: number;
+  /** Omitted to confirm the expense as recorded. */
+  correction?: {
+    categoryId: number | null;
+    description: string;
+    vendor: string;
+    reference: string;
+    /** Omitted to keep the value as it is. */
+    exchangeRate?: string;
+    reason: string;
+  };
+}
+
+export const useReviewRegisterExpense = () => {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation('financeCommon');
+
+  return useMutation({
+    mutationFn: ({ id, version, correction }: RegisterExpenseReview): Promise<void> =>
+      expensesClient
+        .reviewRegisterExpense({
+          id,
+          body: correction
+            ? {
+                action: 'correct',
+                reviewVersion: version,
+                ...correction,
+                categoryId:
+                  correction.categoryId != null ? String(correction.categoryId) : undefined,
+              }
+            : { action: 'confirm', reviewVersion: version },
+        })
+        .then(() => undefined),
+    onSuccess: (_data, { correction }) => {
+      toast.success(
+        t(correction ? 'financeExpenses.register.corrected' : 'financeExpenses.register.confirmed')
+      );
+    },
+    onError: (error) => {
+      toast.error(expenseErrorMessage(error, t));
+    },
+    // After a refusal too: the expense may no longer be the one on screen.
+    onSettled: (_data, _error, { id }) => {
+      invalidateExpenseQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'expense', id] });
     },
   });
 };
