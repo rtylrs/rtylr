@@ -221,6 +221,22 @@ describe('an expense from the register', () => {
     expect(mocks.review.mock.calls[0][0].correction.exchangeRate).toBe(sent);
   });
 
+  it('previews the value the server will save, to the last half cent', () => {
+    open({
+      ...unvalued,
+      amount: 0.207,
+      currency: 'KWD',
+      originalAmount: 0.207,
+      originalCurrency: 'KWD',
+    });
+    fireEvent.click(button('Correct')!);
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Exchange rate, KWD for 1 USD'), {
+      target: { value: '0.92' },
+    });
+    expect(dialog.getByText(/worth about .?\$0\.23/)).toBeInTheDocument();
+  });
+
   it('corrects the category with a reason, and sends no rate that was not touched', () => {
     open(valued);
     fireEvent.click(button('Correct')!);

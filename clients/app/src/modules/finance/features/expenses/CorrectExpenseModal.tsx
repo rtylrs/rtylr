@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { plainDecimal } from '../../../../shared/lib/decimalInput';
+import { resolveMinorUnits, valueAtRate } from '../../../../shared/lib/minorUnits';
 import Modal from '../../shared/components/Modal';
 import type { ExpenseCategory } from '../../shared/services/financeApi';
 import { useReviewRegisterExpense } from '../../shared/hooks/queries/useExpenses';
@@ -153,7 +154,12 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
                   <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--hub-text-dim)' }}>
                     {t('financeExpenses.register.valuePreview', {
                       value: isolateLtr(
-                        formatExact(paid / Number(parsedRate), register.baseCurrency)
+                        formatExact(
+                          Number(
+                            valueAtRate(paid, parsedRate, resolveMinorUnits(register.baseCurrency))
+                          ),
+                          register.baseCurrency
+                        )
                       ),
                     })}
                   </p>
