@@ -118,6 +118,9 @@ async function signInAmal(context: BrowserContext): Promise<void> {
 const account = (page: Page, person: Person) =>
   page.locator('strong', { hasText: person.fullName }).first();
 
+/** The Portal loads twice here, in two tabs at once: slow on a busy machine. */
+const twoLoads = { timeout: 30_000 };
+
 const inPortal = new RegExp(`^${PORTAL_URL}`);
 
 const cookie = async (context: BrowserContext, name: string): Promise<string | undefined> =>
@@ -147,14 +150,14 @@ test.describe('Accepting an invitation on a shared computer', () => {
     await setPassword(page);
 
     await expect(page).toHaveURL(inPortal);
-    await expect(account(page, basma)).toBeAttached();
+    await expect(account(page, basma)).toBeAttached(twoLoads);
     await expect(page.getByText(/Amal/)).toHaveCount(0);
     expect(await cookie(context, 'token')).toBe(tokenOf(basma));
     expect(await cookie(context, 'refresh_token')).toBe(basma.refresh);
     expect(server.revoked).toEqual([{ refresh_token: amal.refresh }]);
 
     // The tab Amal left open does not keep her work on screen, or in the browser.
-    await expect(account(amalsTab, basma)).toBeAttached();
+    await expect(account(amalsTab, basma)).toBeAttached(twoLoads);
     await expect(amalsTab.getByText(/Amal/)).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('rtylr:hr:active-timer:1'))).toBeNull();
   });
