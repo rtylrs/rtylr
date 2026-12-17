@@ -13,7 +13,7 @@ type repository interface {
 	ListFormFieldsByCareer(context.Context, int64) ([]domain.FormField, error)
 	CreateFormField(context.Context, domain.FormFieldInput) (int64, error)
 	UpdateFormField(context.Context, domain.FormFieldInput) error
-	DeleteFormField(context.Context, int64, int64) error
+	DeleteFormField(context.Context, domain.FormField, bool) error
 	GetFormField(context.Context, int64, int64) (domain.FormField, error)
 	ListSections(context.Context, int64, bool) ([]domain.Section, error)
 	CreateSection(context.Context, domain.SectionInput) (int64, error)

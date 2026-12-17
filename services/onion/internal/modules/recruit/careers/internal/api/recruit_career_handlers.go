@@ -150,7 +150,7 @@ func (h *CreateRecruitCareerHandler) Validate(_ context.Context, req *CreateRecr
 }
 
 func (h *CreateRecruitCareerHandler) Serve(ctx context.Context, req *CreateRecruitCareerRequest) (CreateRecruitCareerResponse, error) {
-	authUser, err := requireRecruitPermission(ctx, "recruit:jobs:manage")
+	authUser, _, err := requireJobEditor(ctx)
 	if err != nil {
 		return CreateRecruitCareerResponse{}, err
 	}
@@ -237,7 +237,7 @@ func (h *UpdateRecruitCareerHandler) Validate(_ context.Context, req *UpdateRecr
 }
 
 func (h *UpdateRecruitCareerHandler) Serve(ctx context.Context, req *UpdateRecruitCareerRequest) (UpdateRecruitCareerResponse, error) {
-	authUser, err := requireRecruitPermission(ctx, "recruit:jobs:manage")
+	authUser, draftOnly, err := requireJobEditor(ctx)
 	if err != nil {
 		return UpdateRecruitCareerResponse{}, err
 	}
@@ -271,11 +271,15 @@ func (h *UpdateRecruitCareerHandler) Serve(ctx context.Context, req *UpdateRecru
 		SalaryMax:      salaryMax,
 		SalaryCurrency: req.SalaryCurrency,
 		IsPublished:    req.IsPublished,
+		DraftOnly:      draftOnly,
 	}
 
 	if err := h.CareersService.UpdateCareer(ctx, input); err != nil {
 		if errors.Is(err, application.ErrNotFound) {
 			return UpdateRecruitCareerResponse{}, onekiterrors.New(http.StatusNotFound, "Career not found")
+		}
+		if errors.Is(err, application.ErrCareerLive) {
+			return UpdateRecruitCareerResponse{}, careerLiveError()
 		}
 		return UpdateRecruitCareerResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to update career")
 	}

@@ -83,6 +83,7 @@
     "salaryMax": "Salary max",
     "currency": "Currency",
     "publish": "Publish this role to the careers page",
+    "draftOnly": "This role is saved as a draft. A recruit manager or an admin can publish it to the careers page.",
     "cancel": "Cancel",
     "save": "Save changes",
     "create": "Create role",

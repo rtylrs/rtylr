@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CashFlow from './CashFlow';
 import { initTestI18n } from '../../shared/testing/i18n';
@@ -72,6 +72,65 @@ describe('CashFlow query states', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Please try again.');
     expect(screen.queryByText('Total inflow')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cash-flow-chart')).not.toBeInTheDocument();
+  });
+
+  it('lets the reader try again after a failure, and shows it as a live button', () => {
+    const refetch = vi.fn();
+    cashFlowMock.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      isFetching: false,
+      refetch,
+    });
+
+    render(<CashFlow />);
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    expect(button).toBeEnabled();
+    // Muted text on a grey fill is how a switched-off button looks.
+    expect(button.style.color).not.toBe('var(--hub-text-muted)');
+    fireEvent.click(button);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the button again when the connection drops after a first failure', () => {
+    const refetch = vi.fn();
+    cashFlowMock.mockReturnValue({
+      data: undefined,
+      isPending: true,
+      isError: false,
+      isPaused: true,
+      failureCount: 1,
+      isFetching: false,
+      refetch,
+    });
+
+    render(<CashFlow />);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['en', 'You don’t have access to this report'],
+    ['ar', 'ليس لديك صلاحية للوصول إلى هذا التقرير'],
+    ['fr', 'Vous n’avez pas accès à ce rapport'],
+  ])('says in %s that access is missing when the request is refused', async (lang, title) => {
+    await initTestI18n(lang);
+    cashFlowMock.mockReturnValue({
+      data: undefined,
+      error: { status: 403, code: 'FORBIDDEN', message: 'refused' },
+      isPending: false,
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+
+    render(<CashFlow />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(title);
+    expect(within(alert).getByRole('button')).toBeEnabled();
+    await initTestI18n('en');
+    expect(alert).not.toHaveTextContent('Something went wrong');
   });
 
   it('asks for the period the reader picks', () => {

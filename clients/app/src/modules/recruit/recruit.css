@@ -1,7 +1,11 @@
 :root {
   --recruit-admin-bg: var(--dash-surface);
   --recruit-admin-card: var(--dash-surface);
+  --recruit-admin-surface: var(--dash-surface);
   --recruit-admin-border: var(--dash-border);
+  --recruit-admin-border-strong: var(--dash-border);
+  --recruit-admin-selected-border: var(--dash-text);
+  --recruit-admin-success: var(--status-active);
 }
 .portal-page.is-recruit {
   padding: 0;
