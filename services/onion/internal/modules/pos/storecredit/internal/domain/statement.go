@@ -29,15 +29,16 @@ var ErrStatementTooLong = errors.New("statement period has too many lines")
 // Entries with the same non-empty Group are parts of one till payment and
 // become one line.
 type StatementEntry struct {
-	Date     time.Time
-	At       time.Time
-	Kind     string
-	Number   string
-	Method   string
-	Currency string
-	Group    string
-	Owed     currency.Amount
-	Credit   currency.Amount
+	Date      time.Time
+	At        time.Time
+	Kind      string
+	Number    string
+	Cancelled bool
+	Method    string
+	Currency  string
+	Group     string
+	Owed      currency.Amount
+	Credit    currency.Amount
 }
 
 // StatementOpening is where one currency stood before the period.
@@ -48,14 +49,16 @@ type StatementOpening struct {
 }
 
 // StatementLine is one line of a statement. Amount is what it changed the
-// balance by, and Balance where that left it.
+// balance by, and Balance where that left it. Cancelled is an order or invoice
+// that was cancelled after it received money, with that money as its amount.
 type StatementLine struct {
-	Date    time.Time
-	Kind    string
-	Number  string
-	Method  string
-	Amount  currency.Amount
-	Balance currency.Amount
+	Date      time.Time
+	Kind      string
+	Number    string
+	Cancelled bool
+	Method    string
+	Amount    currency.Amount
+	Balance   currency.Amount
 }
 
 // Statement is a customer's account in one currency. A balance is what they
@@ -105,7 +108,7 @@ func BuildStatements(openings []StatementOpening, entries []StatementEntry) []St
 		s.Credit += e.Credit
 		s.Closing = s.Owed - s.Credit
 		s.Lines = append(s.Lines, StatementLine{
-			Date: e.Date, Kind: e.Kind, Number: e.Number, Method: e.Method,
+			Date: e.Date, Kind: e.Kind, Number: e.Number, Cancelled: e.Cancelled, Method: e.Method,
 			Amount: e.Owed - e.Credit, Balance: s.Closing,
 		})
 	}

@@ -60,7 +60,7 @@ func (a *StatementAPI) GetCustomerStatement(ctx context.Context, req *posstateme
 		lines := make([]*posstatementv1.StatementLine, 0, len(s.Lines))
 		for _, l := range s.Lines {
 			lines = append(lines, &posstatementv1.StatementLine{
-				Date: l.Date.Format(time.DateOnly), Kind: l.Kind, Number: l.Number, Method: l.Method,
+				Date: l.Date.Format(time.DateOnly), Kind: l.Kind, Number: l.Number, Cancelled: l.Cancelled, Method: l.Method,
 				Amount: format(l.Amount), Balance: format(l.Balance),
 			})
 		}

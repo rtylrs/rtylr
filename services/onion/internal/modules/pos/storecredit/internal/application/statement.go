@@ -135,7 +135,7 @@ func (s *StatementService) entries(ctx context.Context, businessID int64, accoun
 		if err != nil {
 			return nil, err
 		}
-		e := domain.StatementEntry{Date: day(c.Date), At: c.RecordedAt, Kind: domain.LineInvoice, Number: c.InvoiceNumber, Currency: c.Currency, Owed: amount}
+		e := domain.StatementEntry{Date: day(c.Date), At: c.RecordedAt, Kind: domain.LineInvoice, Number: c.InvoiceNumber, Cancelled: c.Cancelled, Currency: c.Currency, Owed: amount}
 		if number := numbers[c.OrderID]; number != "" {
 			e.Kind, e.Number = domain.LineOrder, number
 		}
