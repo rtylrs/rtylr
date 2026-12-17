@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
+import { createOneKitClient, forgetBusinessContext, getOneKitErrorMessage } from '@voxire/api';
 import { AuthServiceClient } from '@voxire/voxie/common/auth/v1/client';
 import type {
   GoogleAuthRequest,
@@ -37,6 +37,8 @@ function persistSession(
   refreshToken: string | undefined
 ): boolean {
   if (!token || !refreshToken) return false;
+  // Whoever was signed in when this page loaded, the next request is not theirs.
+  forgetBusinessContext();
   setCookie('token', token, {
     days: 30,
     sameSite: 'lax',
@@ -55,18 +57,20 @@ export const useLogin = () => {
   const { login, setLoading, setError } = useUserStore();
 
   return useMutation<LoginResponse, Error, LoginRequest>({
-    mutationFn: (payload) => {
+    mutationFn: async (payload) => {
       assertContractPayload('common.auth.v1.LoginRequest', {
         ...(payload as unknown as Record<string, unknown>),
       });
-      return authClient.login(payload);
+      const session = await authClient.login(payload);
+      if (!session.token || !session.refreshToken) throw new Error('Login failed');
+      return session;
     },
     onMutate: () => {
       setLoading(true);
       setError(null);
     },
     onSuccess: (data) => {
-      if (!persistSession(login, data.token, data.refreshToken)) setError('Login failed');
+      persistSession(login, data.token, data.refreshToken);
     },
     onError: (error) => {
       setError(getOneKitErrorMessage(error, 'Login failed'));

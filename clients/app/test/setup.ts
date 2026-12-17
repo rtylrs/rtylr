@@ -120,6 +120,9 @@ Object.defineProperty(window, 'localStorage', { value: localStorageMock });
 // Mock document.cookie
 let cookieStore = '';
 Object.defineProperty(document, 'cookie', {
+  // Holds the last write only. A test that needs real cookies, several at once
+  // and able to expire, calls `installCookieJar`.
+  configurable: true,
   get: () => cookieStore,
   set: (val: string) => {
     cookieStore = val;
