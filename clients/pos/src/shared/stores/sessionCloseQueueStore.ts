@@ -39,6 +39,8 @@ export interface QueuedSessionClose {
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** Failed sends counted towards giving up; absent on an entry from an older version. */
+  failedAttempts?: number;
   status: 'pending' | 'syncing' | 'failed';
 }
 
@@ -54,6 +56,8 @@ interface SessionCloseQueueActions {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, failedAttempts: number) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
   clear: () => void;
@@ -84,7 +88,7 @@ export const useSessionCloseQueueStore = create<
           retries: 0,
           status: 'pending',
         };
-        set((state) => ({ queue: [queued, ...state.queue] }));
+        set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
       retry: (id) =>
@@ -101,6 +105,14 @@ export const useSessionCloseQueueStore = create<
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
+          ),
+        })),
+      markWaiting: (id, error, failedAttempts) =>
+        set((state) => ({
+          queue: state.queue.map((item) =>
+            item.id === id
+              ? { ...item, status: 'pending' as const, lastError: error, failedAttempts }
+              : item
           ),
         })),
       requeueStalled: () =>
