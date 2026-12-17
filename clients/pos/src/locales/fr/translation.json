@@ -390,7 +390,10 @@
       "title": "L’entreprise active a changé",
       "message": "Votre compte est passé à une autre entreprise dans un autre onglet ou une autre session. Rechargez la caisse avant de continuer pour que les ventes et les opérations de tiroir soient attribuées à la bonne entreprise.",
       "personTitle": "Une autre personne s’est connectée",
-      "personMessage": "Un autre compte s’est connecté dans ce navigateur. Rechargez la caisse et saisissez votre code PIN pour que les ventes et les opérations de tiroir soient attribuées à la bonne personne. Ce qui attend sur cette caisse reste enregistré.",
+      "personMessage": "Un autre compte s’est connecté dans ce navigateur. Rechargez la caisse et saisissez votre code PIN pour que les ventes et les opérations de tiroir soient attribuées à la bonne personne.",
+      "stored": "Ce qui attend sur cette caisse reste enregistré.",
+      "notStored": "Une partie de ce qui attend sur cette caisse n’est pas enregistrée sur cet appareil, et un rechargement la perd. Notez-la d’abord.",
+      "reloadAndLose": "Recharger et la perdre",
       "sending": "Fin de l’envoi en cours…",
       "reload": "Recharger la caisse"
     },
@@ -906,7 +909,7 @@
   },
   "offlineQueue": {
     "notStoredTitle": "Non enregistré sur cet appareil",
-    "notStored": "Le navigateur n’a pas enregistré tout ce qui attend sur cette caisse. Gardez cet onglet ouvert jusqu’à ce que la file hors ligne soit vide : un rechargement perd ce qui n’est pas enregistré.",
+    "notStored": "Le navigateur n’a pas enregistré tout ce qui attend sur cette caisse. Ouvrez la file hors ligne et appuyez sur Tout synchroniser. Si vous devez recharger, notez d’abord la vente : ce qui n’est pas enregistré est perdu.",
     "otherTabTitle": "Un autre onglet de caisse envoie depuis longtemps",
     "otherTab": "Cet onglet attend son tour. Si rien ne change, fermez l’autre onglet de caisse sur cet appareil.",
     "warningSeen": "OK",
