@@ -36,6 +36,8 @@ export interface QueuedSessionClose {
   locationId?: number | null;
   sessionId?: number | null;
   userId?: string | null;
+  /** Name of `userId` when that is the signed-in cashier. */
+  cashierName?: string;
   payload: SessionClosePayload;
   queuedAt: string;
   retries: number;
@@ -53,8 +55,16 @@ export interface CountDifference {
   recorded: number | null;
 }
 
-/** A close the server had already recorded with another count. Kept until the cashier dismisses it. */
-export interface CloseCountNotice {
+/** Who counted, and when. */
+export interface CountedBy {
+  userId?: string | null;
+  cashierName?: string;
+  countedAt?: string;
+}
+
+/** A close the server had already recorded with another count. Kept until somebody dismisses it.
+ *  One from an older version has no person. */
+export interface CloseCountNotice extends CountedBy {
   id: string;
   differences: CountDifference[];
 }
@@ -76,7 +86,7 @@ interface SessionCloseQueueActions {
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
-  addCountNotice: (differences: CountDifference[]) => void;
+  addCountNotice: (differences: CountDifference[], by?: CountedBy) => void;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedSessionClose[];
@@ -98,15 +108,18 @@ export const useSessionCloseQueueStore = create<
           typeof businessIdOrMeta === 'object' && businessIdOrMeta !== null
             ? businessIdOrMeta
             : { businessId: businessIdOrMeta };
+        const { employee } = useEmployeeSessionStore.getState();
+        const userId =
+          meta.userId ??
+          nonEmptyStringOrNull(employee?.id) ??
+          nonEmptyStringOrNull(useUserStore.getState().userId);
         const queued: QueuedSessionClose = {
           id: 'sc_' + Math.random().toString(36).slice(2, 10),
           businessId: meta.businessId ?? resolveTenantBusinessId(),
           locationId: meta.locationId ?? useTerminalContextStore.getState().locationId,
           sessionId: meta.sessionId ?? positiveIntOrNull(payload.sessionId),
-          userId:
-            meta.userId ??
-            nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
-            nonEmptyStringOrNull(useUserStore.getState().userId),
+          userId,
+          ...(employee && employee.id === userId ? { cashierName: employee.name } : {}),
           payload,
           queuedAt: new Date().toISOString(),
           retries: 0,
@@ -145,8 +158,10 @@ export const useSessionCloseQueueStore = create<
             item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
           ),
         })),
-      addCountNotice: (differences) =>
-        set((state) => ({ countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences }] })),
+      addCountNotice: (differences, by) =>
+        set((state) => ({
+          countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences, ...by }],
+        })),
       dismissCountNotice: (id) =>
         set((state) => ({ countNotices: state.countNotices.filter((notice) => notice.id !== id) })),
       latest: () => {
