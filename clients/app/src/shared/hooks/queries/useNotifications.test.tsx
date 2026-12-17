@@ -359,6 +359,24 @@ describe('notification app filter and Done', () => {
     });
   });
 
+  it('asks for what needs the reader, and keeps the server’s count', async () => {
+    mockNotificationClient.listNotifications.mockResolvedValue({
+      notifications: [{ ...sampleNotifications[0], needsAction: true }],
+      needsYouCount: 130,
+    });
+    const { result } = renderHook(() => useNotificationPages('flow', { needsYou: true }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockNotificationClient.listNotifications).toHaveBeenCalledWith({
+      limit: 100,
+      cursor: undefined,
+      app: 'flow',
+      needsYou: true,
+    });
+    expect(result.current.data?.pages[0].needsYouCount).toBe(130);
+  });
+
   it('marks a waiting item done and read at once, and rolls back on failure', async () => {
     mockNotificationClient.markNotificationDone.mockRejectedValue(new Error('offline'));
     const { wrapper, client } = createWrapperWithPages();

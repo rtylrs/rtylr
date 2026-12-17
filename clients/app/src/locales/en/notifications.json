@@ -295,8 +295,10 @@
   "filters": {
     "label": "Show",
     "all": "All",
+    "needsYou": "Needs you",
     "mentioned": "Mentions",
     "assigned": "Assigned",
+    "commented": "Comments",
     "done": "Done",
     "unreadOnly": "Unread only",
     "app": "App",
@@ -304,10 +306,12 @@
   },
   "empty": {
     "done": "Nothing done in the last 30 days.",
+    "needsYou": "Nothing is waiting for you.",
     "filtered": "Nothing matches this filter.",
     "kind": {
       "mentioned": "No mentions.",
-      "assigned": "Nothing assigned to you."
+      "assigned": "Nothing assigned to you.",
+      "commented": "No comments on tasks you follow. Comments that mention you are under Mentions."
     }
   },
   "keys": {

@@ -12,6 +12,8 @@ WHERE business_id = ? AND user_id = ?
   AND (sqlc.narg('is_read') IS NULL OR is_read = sqlc.narg('is_read'))
   -- Done history: handled needs-action rows since a time; NULL resolved_at fails it.
   AND (sqlc.narg('done_since') IS NULL OR (needs_action = TRUE AND resolved_at >= sqlc.narg('done_since')))
+  -- Needs you: asked for action and not handled yet. CountNeedsYou counts the same rows.
+  AND (sqlc.arg('needs_you') = FALSE OR (needs_action = TRUE AND resolved_at IS NULL))
   AND (
     sqlc.narg('cursor_created_at') IS NULL
     OR created_at < sqlc.narg('cursor_created_at')
@@ -19,6 +21,18 @@ WHERE business_id = ? AND user_id = ?
   )
 ORDER BY created_at DESC, id DESC
 LIMIT ?;
+
+-- How many rows ListNotifications gives with needs_you, on every page together.
+-- name: CountNeedsYou :one
+SELECT COUNT(*) FROM hub_notifications
+WHERE business_id = ? AND user_id = ?
+  AND show_in_app = TRUE
+  AND (snoozed_until IS NULL OR snoozed_until <= CURRENT_TIMESTAMP)
+  AND (sqlc.narg('app') IS NULL OR app = sqlc.narg('app'))
+  AND (sqlc.narg('event_pattern') IS NULL OR event_type LIKE sqlc.narg('event_pattern')
+       OR event_type LIKE sqlc.narg('event_pattern_also'))
+  AND (sqlc.narg('is_read') IS NULL OR is_read = sqlc.narg('is_read'))
+  AND needs_action = TRUE AND resolved_at IS NULL;
 
 -- name: ListAppNotifications :many
 SELECT id, owner_id, business_id, user_id, app, event_type, title, COALESCE(body,'') AS body, type,
