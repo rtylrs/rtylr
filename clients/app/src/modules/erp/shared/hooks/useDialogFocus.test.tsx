@@ -67,4 +67,49 @@ describe('useDialogFocus', () => {
     fireEvent.keyDown(dialog, { key: 'Tab' });
     expect(dialog).toHaveFocus();
   });
+
+  it('leaves Escape to a layer on top that already used it', () => {
+    const onClose = vi.fn();
+    render(<Harness open onClose={onClose} />);
+    const closeTopLayer = (event: KeyboardEvent): void => event.preventDefault();
+    document.addEventListener('keydown', closeTopLayer, true);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'First action' }), { key: 'Escape' });
+    document.removeEventListener('keydown', closeTopLayer, true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('leaves Escape to an open select list', () => {
+    const onClose = vi.fn();
+    const SelectHarness = () => {
+      const dialogRef = useDialogFocus<HTMLDivElement>({ open: true, onClose });
+      return (
+        <div ref={dialogRef} tabIndex={-1}>
+          <select aria-label="Category" />
+        </div>
+      );
+    };
+    render(<SelectHarness />);
+    const select = screen.getByLabelText('Category');
+    // jsdom has no select popup, so it does not know the :open state.
+    const matches = vi.spyOn(select, 'matches').mockImplementation((query) => query === ':open');
+    fireEvent.keyDown(select, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    matches.mockReturnValue(false);
+    fireEvent.keyDown(select, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('does not pull Tab out of a dialog opened on top of it', () => {
+    render(<Harness open onClose={vi.fn()} />);
+    const top = document.createElement('div');
+    top.setAttribute('role', 'dialog');
+    const button = document.createElement('button');
+    top.append(button);
+    document.body.append(top);
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Tab' });
+    expect(button).toHaveFocus();
+    top.remove();
+  });
 });

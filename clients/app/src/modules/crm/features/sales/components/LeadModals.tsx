@@ -102,7 +102,11 @@ export const ConvertLeadModal: React.FC<{
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)', lineHeight: 1.5 }}>
-          {t('crmSales.convert.explain')}
+          {t(
+            lead.email?.trim() || lead.phone?.trim()
+              ? 'crmSales.convert.explain'
+              : 'crmSales.convert.explainNoContact'
+          )}
         </p>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <input

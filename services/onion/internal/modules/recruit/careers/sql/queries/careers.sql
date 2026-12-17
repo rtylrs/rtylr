@@ -10,7 +10,7 @@ SELECT
     details,
     is_active
  FROM careers
-WHERE is_active = true
+WHERE is_active = true AND is_published = true
 ORDER BY created_at DESC
 LIMIT 100;
 

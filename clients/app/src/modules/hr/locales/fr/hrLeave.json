@@ -35,6 +35,7 @@
   "balances": {
     "emptyTitle": "Aucun solde de congé",
     "emptyDescription": "Vos soldes de congé apparaîtront une fois les types configurés.",
+    "noEmployeeProfile": "Votre compte n'est pas encore associé à un profil employé, vous n'avez donc aucun solde de congé. Demandez à un administrateur RH de vous ajouter dans RH > Personnel.",
     "daysLeft": "jours restants",
     "entitled": "Droit",
     "used": "Utilisé",
@@ -53,6 +54,7 @@
     "notes": "Notes",
     "notesPlaceholder": "Notes supplémentaires (facultatif)",
     "submit": "Soumettre la demande",
+    "noEmployeeProfile": "Vous ne pouvez pas soumettre de demande de congé car votre compte n'est pas encore associé à un profil employé. Demandez à un administrateur RH de vous ajouter dans RH > Personnel.",
     "errorPastDate": "Les dates de congé ne peuvent pas être dans le passé",
     "errorOverlap": "Cette plage de dates chevauche une demande de congé approuvée existante"
   },
