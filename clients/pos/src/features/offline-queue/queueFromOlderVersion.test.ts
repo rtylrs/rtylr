@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServer, server } from '../../test/fakeTillServer';
+import { openOlderTab } from '../../test/olderTill';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -101,16 +102,30 @@ describe('a queue written by the version before this one', () => {
   it('sends nothing again after that version ran in between and sent it', async () => {
     const orders = useOfflineQueueStore;
     const stays = orders.getState().enqueue({ sessionId: '10', items: [], notes: 'stays' });
-    const sent = orders.getState().enqueue({ sessionId: '10', items: [], notes: 'sent by the older version' });
-    for (const queue of [[stays, sent], [stays]]) {
-      localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue }, version: 0 }));
-      await orders.persist.rehydrate();
-    }
+    orders.getState().enqueue({ sessionId: '10', items: [], notes: 'sent by the older version' });
+    localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue: [stays] }, version: 0 }));
+    vi.resetModules();
+    const reloaded = (await import('../../shared/stores/offlineQueueStore')).useOfflineQueueStore;
+    const { sendWaiting: send } = await import('./sendQueues');
+    await reloaded.persist.rehydrate();
 
-    await sendWaiting();
+    await send();
 
     expect(server.orders).toEqual(['stays']);
-    expect(orders.getState().queue).toEqual([]);
+    expect(reloaded.getState().queue).toMatchObject([
+      { order: { notes: 'sent by the older version' }, status: 'failed', unanswered: true },
+    ]);
+  });
+
+  it('brings none of 400 sales back when an open tab of that version still has them all', async () => {
+    const older = await openOlderTab();
+    for (let i = 0; i < 400; i += 1) older.getState().enqueue({ sessionId: '10', items: [], notes: String(i) });
+    const orders = useOfflineQueueStore;
+    await orders.persist.rehydrate();
+    expect(orders.getState().queue).toHaveLength(400);
+    orders.getState().clear();
+    older.getState().setOnline(false);
+    expect(orders.getState().latest()).toEqual([]);
   });
 
   it('leaves a queue the version before can read', () => {

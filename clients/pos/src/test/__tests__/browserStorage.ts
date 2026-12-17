@@ -20,7 +20,7 @@ export function shareStorageBetweenTabs(): void {
   const listen = window.addEventListener.bind(window);
   vi.spyOn(window, 'addEventListener').mockImplementation((type: string, heard: EventListenerOrEventListenerObject) => {
     listen(type, heard);
-    if (type === 'storage') closeTabs.push(() => window.removeEventListener(type, heard));
+    if (['storage', 'online', 'offline'].includes(type)) closeTabs.push(() => window.removeEventListener(type, heard));
   });
   const tell = (key: string, newValue: string | null): void =>
     queueMicrotask(() => window.dispatchEvent(new StorageEvent('storage', { key, newValue })));

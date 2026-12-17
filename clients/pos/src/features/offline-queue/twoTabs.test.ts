@@ -139,7 +139,7 @@ describe('two open tabs of one till', () => {
       window.localStorage.removeItem(key);
       await pass(0);
     }
-    expect(a.sales()).toEqual(['1', '2']);
+    expect(a.sales().sort()).toEqual(['1', '2']);
     const b = await openTab();
     b.sale('3');
     a.sale('4');

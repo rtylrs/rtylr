@@ -380,7 +380,7 @@ describe('offline queue sync under network failures', () => {
     api.createOrder.mockClear();
     api.processPayment.mockRejectedValueOnce(apiError(409, 'Order is already paid'));
     useOfflineQueueStore.setState({
-      queue: [{ ...queued, serverOrderId: '501', retries: 1, status: 'syncing' }],
+      queue: [{ ...queued, id: 'oq_stored_before_the_crash', serverOrderId: '501', retries: 1, status: 'syncing' }],
     });
 
     const result = await syncPendingOfflineOrders();
