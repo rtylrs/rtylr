@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hasBusinessMismatch, onBusinessMismatch, startWorkspaceSessionWatcher } from '@voxire/api';
+import { clearPreviousPersonTab } from '../services/previousPerson';
 
 interface BusinessMismatchPromptProps {
   onReload?: () => void;
@@ -18,7 +19,10 @@ export function BusinessMismatchPrompt({ onReload = reloadPage }: BusinessMismat
     });
     // Another person's work must not stay on screen until someone presses a button.
     const stopWatcher = startWorkspaceSessionWatcher({
-      onPersonChanged: onReload,
+      onPersonChanged: () => {
+        clearPreviousPersonTab();
+        onReload();
+      },
       onSessionBack: () => setVisible(false),
     });
     return () => {
