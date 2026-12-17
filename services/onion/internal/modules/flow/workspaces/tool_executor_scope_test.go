@@ -242,6 +242,33 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 		}
 	})
 
+	t.Run("project under another key", func(t *testing.T) {
+		for _, tc := range []struct {
+			input map[string]any
+			want  string
+		}{
+			{map[string]any{"project": ""}, "my tasks"},
+			{map[string]any{"project": " ", "project_name": ""}, "my tasks"},
+			{map[string]any{"project": float64(0)}, "my tasks"},
+			{map[string]any{"project": float64(home)}, "home"},
+			{map[string]any{"project": float64(away)}, "refused"},
+			{map[string]any{"project": "Create tool"}, "refused"},
+			{map[string]any{"project_name": "Create tool"}, "refused"},
+		} {
+			tc.input["title"] = "Another key"
+			got := "refused"
+			if out, _, err := m.ExecuteCaretTool(owner, createTaskToolName, tc.input); err == nil {
+				got = "my tasks"
+				if out["task"].(map[string]any)["project_id"] == home {
+					got = "home"
+				}
+			}
+			if got != tc.want {
+				t.Errorf("%v: %s, want %s", tc.input, got, tc.want)
+			}
+		}
+	})
+
 	t.Run("no project goes to My Tasks", func(t *testing.T) {
 		out, _, err := m.ExecuteCaretTool(asToolUser(toolNobody, toolHome, create), createTaskToolName, map[string]any{
 			"title": "My own", "assignee_id": "me",

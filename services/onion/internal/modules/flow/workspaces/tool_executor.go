@@ -147,6 +147,28 @@ func invalidTask(message string) error {
 	return onekiterrors.New(http.StatusBadRequest, message)
 }
 
+// taskProjectID reads the project a task is meant for. Under another key only a
+// number counts: text there can be a name, and dropping it would file the task
+// in My tasks.
+func taskProjectID(input map[string]any) (int64, error) {
+	id, err := int64Value(input["project_id"])
+	if err != nil || id != 0 {
+		return id, err
+	}
+	for _, key := range []string{"project", "project_name"} {
+		if text, isText := input[key].(string); isText {
+			if strings.TrimSpace(text) != "" {
+				return 0, errors.New("the project is not given by its number")
+			}
+			continue
+		}
+		if id, err = int64Value(input[key]); err != nil || id != 0 {
+			return id, err
+		}
+	}
+	return 0, nil
+}
+
 func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any) (map[string]any, error) {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil || authUser.UserID <= 0 {
@@ -170,12 +192,9 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 		return nil, invalidTask("The priority must be none, low, medium, high or urgent")
 	}
 
-	projectID, err := int64Value(input["project_id"])
-	// A project given under another name would otherwise be dropped, and the
-	// task would go to My tasks.
-	named := projectID == 0 && (input["project"] != nil || input["project_name"] != nil)
-	if err != nil || projectID < 0 || named {
-		return nil, invalidTask("Give the project by its number, not its name. The number is in the project's address")
+	projectID, err := taskProjectID(input)
+	if err != nil || projectID < 0 {
+		return nil, invalidTask("Give the project by its number. The number is in the project's address")
 	}
 	if projectID == 0 {
 		// X2: no workspace to file into. Passing 0 is what the v2 task API does
