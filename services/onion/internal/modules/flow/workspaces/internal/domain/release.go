@@ -21,6 +21,9 @@ const (
 // MaxReleaseVersionLength matches flow_releases.version.
 const MaxReleaseVersionLength = 100
 
+// MaxReleaseURLLength matches flow_releases.url.
+const MaxReleaseURLLength = 500
+
 var (
 	ErrInvalidReleaseVersion = errors.New("release version must be 1 to 100 characters")
 	ErrReleaseHasNoTasks     = errors.New("a release needs at least one task that is not released yet")
