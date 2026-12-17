@@ -39,6 +39,11 @@ pub struct ReceiptData {
     pub cashier_name: Option<String>,
     pub table_number: Option<String>,
     pub items: Vec<ReceiptItem>,
+    /// What the customer wrote on the whole order, printed under the items.
+    #[serde(default)]
+    pub order_note: Option<String>,
+    #[serde(default)]
+    pub delivery_address: Option<String>,
     pub subtotal: f64,
     pub tax_amount: f64,
     pub discount_amount: f64,
@@ -152,6 +157,15 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
         }
 
         write_note(&mut buf, "  * ", item.notes.as_deref());
+    }
+
+    let mut order_notes: Vec<u8> = Vec::new();
+    write_note(&mut order_notes, "Note: ", data.order_note.as_deref());
+    write_note(&mut order_notes, "Delivery address: ", data.delivery_address.as_deref());
+    if !order_notes.is_empty() {
+        text(&mut buf, &"-".repeat(RECEIPT_WIDTH));
+        push(&mut buf, LF);
+        push(&mut buf, &order_notes);
     }
 
     // Totals
@@ -269,6 +283,8 @@ mod tests {
                 modifiers: vec!["Extra shot".to_string()],
                 notes: None,
             }],
+            order_note: None,
+            delivery_address: None,
             subtotal: 7.00,
             tax_amount: 0.63,
             discount_amount: 0.0,
@@ -342,10 +358,45 @@ mod tests {
     }
 
     #[test]
+    fn prints_the_notes_and_the_address_between_the_items_and_the_totals() {
+        let mut r = sample_receipt();
+        r.items[0].notes = Some("no sugar".to_string());
+        r.order_note = Some("Ring twice\nبدون مكسرات".to_string());
+        r.delivery_address = Some("12 Hamra Street".to_string());
+        let data = build_receipt(&r);
+
+        let rule = "-".repeat(RECEIPT_WIDTH);
+        let expected = format!(
+            "  * no sugar\n{rule}\nNote: Ring twice\nبدون مكسرات\nDelivery address: 12 Hamra Street\n{rule}\nSubtotal"
+        );
+        assert!(contains(&data, expected.as_bytes()));
+    }
+
+    #[test]
+    fn a_receipt_without_notes_has_no_notes_block() {
+        let mut r = sample_receipt();
+        r.order_note = Some("  ".to_string());
+        let data = build_receipt(&r);
+
+        let rule = "-".repeat(RECEIPT_WIDTH);
+        assert!(contains(&data, format!("  + Extra shot\n{rule}\nSubtotal").as_bytes()));
+        assert!(!contains(&data, b"Note:"));
+    }
+
+    #[test]
     fn an_item_note_cannot_send_the_printer_a_command() {
         let mut r = sample_receipt();
         r.items[0].notes = Some("\x1Bp\x00\x19\x7Fhi".to_string());
         assert!(contains(&build_receipt(&r), b"  * phi\n"));
+    }
+
+    #[test]
+    fn an_order_note_cannot_send_the_printer_a_command() {
+        let mut r = sample_receipt();
+        r.order_note = Some("\x1Bp\x00\x19\x7Fhi".to_string());
+        let data = build_receipt(&r);
+
+        assert!(contains(&data, b"Note: phi\n"));
     }
 
     #[test]

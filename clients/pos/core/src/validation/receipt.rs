@@ -168,6 +168,8 @@ mod tests {
                 modifiers: vec![],
                 notes: None,
             }],
+            order_note: None,
+            delivery_address: None,
             subtotal: 7.00,
             tax_amount: 0.63,
             discount_amount: 0.0,
@@ -189,6 +191,7 @@ mod tests {
     fn a_long_customer_note_does_not_stop_the_receipt() {
         let mut r = good_receipt();
         r.items[0].notes = Some("بدون بصل ".repeat(50));
+        r.order_note = Some("x".repeat(5000));
         assert!(validate_receipt(&r).is_ok());
     }
 
