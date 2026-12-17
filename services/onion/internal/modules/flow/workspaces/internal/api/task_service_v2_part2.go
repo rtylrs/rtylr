@@ -120,6 +120,9 @@ func (a *TaskAPIV2) CreateTask(ctx context.Context, req *flowtaskv2.CreateTaskRe
 	if req.GetStatus() != "" && !domain.IsValidTaskStatus(req.GetStatus()) {
 		return nil, onekiterrors.New(http.StatusBadRequest, "Invalid status")
 	}
+	if err := requireTaskLabels(ctx, a.Service, businessID, 0, req.GetLabels()); err != nil {
+		return nil, err
+	}
 	input := domain.TaskInput{
 		ProjectID:      projectID,
 		OwnerID:        caller.UserID,
@@ -307,6 +310,9 @@ func (a *TaskAPIV2) UpdateTask(ctx context.Context, req *flowtaskv2.UpdateTaskRe
 		if err := a.requireOpenProjectCycle(ctx, businessID, *body.CycleId, detail.Task.ProjectID); err != nil {
 			return nil, err
 		}
+	}
+	if err := requireTaskLabels(ctx, a.Service, businessID, req.GetId(), body.GetLabels()); err != nil {
+		return nil, err
 	}
 	input := domain.UpdateTaskInput{
 		SectionID:        body.SectionId,

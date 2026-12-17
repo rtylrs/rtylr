@@ -99,6 +99,7 @@ type MilestoneInput struct {
 
 type UpdateMilestoneInput struct {
 	ID          int64
+	ProjectID   int64
 	ActorID     int64
 	BusinessID  int64
 	Name        string

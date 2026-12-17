@@ -27,13 +27,13 @@ const (
 )
 
 // scopeResolver answers like the central resolver: an access level in each
-// business the user belongs to and "not found" in every other.
+// business the user belongs to and "not in this business" in every other.
 type scopeResolver map[int64]map[int64]authorization.EffectiveAccess
 
 func (r scopeResolver) GetProfile(_ context.Context, userID, businessID int64) (hubprofile.Profile, error) {
 	access, ok := r[businessID][userID]
 	if !ok {
-		return hubprofile.Profile{}, hubprofile.ErrUserNotFound
+		return hubprofile.Profile{}, hubprofile.ErrNotInBusiness
 	}
 	return hubprofile.Profile{EffectiveAccess: &access}, nil
 }

@@ -479,9 +479,19 @@ func TestV1CreateLabelPersistsBusinessScope(t *testing.T) {
 // The label set must differ from the task's current one: the UPDATE reports
 // zero changed rows when the value is identical, and requireAffected reads that
 // as a denial — which would let these tests pass without proving anything.
-func (f *roleFixture) setTaskLabelsAs(userID, taskID int64) error {
+// newLabel adds a label to the fixture's business.
+func (f *roleFixture) newLabel(t *testing.T) int64 {
+	t.Helper()
+	db := testutil.OpenDB(t)
+	id := scopeExec(t, db, "INSERT INTO flow_labels (workspace_id, business_id, name, color) VALUES (0, ?, 'Role test', '#111111')", testutil.BusinessID)
+	t.Cleanup(func() { _, _ = db.Exec("DELETE FROM flow_labels WHERE id = ?", id) })
+	return id
+}
+
+func (f *roleFixture) setTaskLabelsAs(t *testing.T, userID, taskID int64) error {
+	t.Helper()
 	_, err := f.labelAPI.SetTaskLabels(ctxAs(userID), &flowlabelv1.SetTaskLabelsRequest{
-		TaskId: testutil.Int64Ptr(taskID), LabelIds: []int64{101, 102},
+		TaskId: testutil.Int64Ptr(taskID), LabelIds: []int64{f.newLabel(t), f.newLabel(t)},
 	})
 	return err
 }
@@ -499,13 +509,13 @@ func (f *roleFixture) addWorkspaceMember(t *testing.T, userID int64, role string
 func TestTaskRole_WorkspaceViewerCannotSetTaskLabels(t *testing.T) {
 	f := newRoleFixture(t)
 	f.addWorkspaceMember(t, roleStrangerID, domain.FlowRoleViewer)
-	assertPermissionDenied(t, f.setTaskLabelsAs(roleStrangerID, f.newTask(t)), "workspace viewer SetTaskLabels")
+	assertPermissionDenied(t, f.setTaskLabelsAs(t, roleStrangerID, f.newTask(t)), "workspace viewer SetTaskLabels")
 }
 
 func TestTaskRole_WorkspaceMemberCanSetTaskLabels(t *testing.T) {
 	f := newRoleFixture(t)
 	f.addWorkspaceMember(t, roleStrangerID, domain.FlowRoleMember)
-	if err := f.setTaskLabelsAs(roleStrangerID, f.newTask(t)); err != nil {
+	if err := f.setTaskLabelsAs(t, roleStrangerID, f.newTask(t)); err != nil {
 		t.Fatalf("workspace member SetTaskLabels: expected success, got %v", err)
 	}
 }

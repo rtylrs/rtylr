@@ -23,7 +23,7 @@ DELETE FROM flow_workspaces WHERE id = ? AND business_id = ?;
 INSERT INTO flow_workspace_members (workspace_id, user_id, role) VALUES (?, ?, ?)
 ON DUPLICATE KEY UPDATE role = VALUES(role);
 
--- name: RemoveWorkspaceMember :exec
+-- name: RemoveWorkspaceMember :execrows
 DELETE FROM flow_workspace_members WHERE workspace_id = ? AND user_id = ?;
 
 -- name: CreateProject :execresult

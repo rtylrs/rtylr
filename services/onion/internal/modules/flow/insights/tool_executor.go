@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 )
 
@@ -14,15 +16,23 @@ const (
 	getFlowRoadmapToolName      = "flow.get_roadmap"
 )
 
+// insightToolPermissions is the permission each tool takes: the one Flow asks
+// for on the page that shows the same figures. A tool absent from it never
+// runs.
+var insightToolPermissions = map[string]string{
+	getFlowInsightsToolName:     "flow:tasks:view",
+	getFlowTeamWorkloadToolName: "flow:team:manage",
+	getFlowRoadmapToolName:      "flow:projects:view",
+}
+
 func (m *Module) ExecuteCaretTool(ctx context.Context, name string, _ map[string]any) (map[string]any, bool, error) {
-	businessID, err := flowInsightsToolBusinessID(ctx)
+	permission, known := insightToolPermissions[name]
+	if !known {
+		return nil, false, nil
+	}
+	userID, businessID, err := flowInsightsToolIdentity(ctx, permission)
 	if err != nil {
-		switch name {
-		case getFlowInsightsToolName, getFlowTeamWorkloadToolName, getFlowRoadmapToolName:
-			return nil, true, err
-		default:
-			return nil, false, nil
-		}
+		return nil, true, err
 	}
 
 	switch name {
@@ -42,7 +52,7 @@ func (m *Module) ExecuteCaretTool(ctx context.Context, name string, _ map[string
 			"returned": len(workload.Members),
 		}, true, nil
 	case getFlowRoadmapToolName:
-		roadmap, err := m.service.GetRoadmap(ctx, businessID)
+		roadmap, err := m.service.GetRoadmapForUser(ctx, businessID, userID)
 		if err != nil {
 			return nil, true, err
 		}
@@ -55,14 +65,20 @@ func (m *Module) ExecuteCaretTool(ctx context.Context, name string, _ map[string
 	}
 }
 
-func flowInsightsToolBusinessID(ctx context.Context) (int64, error) {
+// flowInsightsToolIdentity returns the caller and their active business once
+// they hold permission with a Flow assignment scope, as Flow's own tools ask.
+func flowInsightsToolIdentity(ctx context.Context, permission string) (userID, businessID int64, err error) {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil || authUser.UserID <= 0 {
-		return 0, errors.New("authentication is required")
+		return 0, 0, errors.New("authentication is required")
 	}
-	businessID, err := tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
+	if !authPkg.HasAppPermission(authUser, authorization.AppFlow, permission) ||
+		!authPkg.HasAnyAppScope(authUser, authorization.AppFlow) {
+		return 0, 0, onekiterrors.PermissionDenied()
+	}
+	businessID, err = tenant.ResolveBusinessID(ctx, authUser.BusinessID, authUser.UserID)
 	if err != nil {
-		return 0, errors.New("business context is required")
+		return 0, 0, errors.New("business context is required")
 	}
-	return businessID, nil
+	return authUser.UserID, businessID, nil
 }
