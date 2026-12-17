@@ -917,3 +917,38 @@ describe('creating orders fails while everything else works', () => {
     expect(orders.getState().queue).toMatchObject([{ status: 'failed' }]);
   });
 });
+
+describe('the session list fails while everything else works', () => {
+  beforeEach(() => {
+    server.before = (call) => {
+      if (call === 'sessions') throw apiError(500, 'Failed to list sessions');
+    };
+  });
+
+  it('sends a sale, a cash entry and a close by their own buttons', async () => {
+    const sale = queueOrder('1');
+    const entry = queueEntry('entry-1');
+    const close = queueClose();
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      expect(await result.current.retry(sale.id)).toBe(true);
+      expect(await result.current.retryCashMovement(entry.id)).toBe(true);
+      expect(await result.current.retrySessionClose(close.id)).toEqual({ sent: true });
+    });
+    expect(server.paid).toEqual(['501']);
+    expect(server.entries).toHaveLength(1);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('still does not count a failed try of an entry while the list does not answer', async () => {
+    const entry = queueEntry('entry-1');
+    server.before = () => {
+      throw apiError(500, 'Internal error');
+    };
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      await result.current.retryCashMovement(entry.id);
+    });
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending', failedAttempts: 0 }]);
+  });
+});
