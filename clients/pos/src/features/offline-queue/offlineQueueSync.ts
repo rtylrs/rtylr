@@ -174,10 +174,30 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
   });
 }
 
-/** Sends every waiting order; `includeFailed` also sends the ones that failed before. */
+/** How long sales rest after the 2nd and the 3rd of them got no answer. */
+const REST_MS = [0, 0, 5 * 60_000, 15 * 60_000];
+const RECENT_MS = 60 * 60_000;
+
+/**
+ * The server can answer and still fail to create orders. Each sale tried then
+ * is left to the cashier, so after a few of them the others rest for a while
+ * instead of going the same way one by one.
+ */
+function restsAfterFailures(entries: OfflineQueuedOrder[], now: number): boolean {
+  const ages = entries
+    .filter((entry) => entry.status === 'failed' && entry.unanswered && entry.failedAt)
+    .map((entry) => now - Date.parse(entry.failedAt ?? ''))
+    .filter((age) => age >= 0 && age < RECENT_MS);
+  return Math.min(...ages) < REST_MS[Math.min(ages.length, REST_MS.length - 1)];
+}
+
+/**
+ * Sends every waiting order; `includeFailed` also sends the ones that failed
+ * before, and `byHand` does not wait for a rest to end.
+ */
 export async function syncPendingOfflineOrders(
   syncOrder: SyncOrder = replayQueuedOrder,
-  includeFailed = false
+  { includeFailed = false, byHand = false }: { includeFailed?: boolean; byHand?: boolean } = {}
 ): ReturnType<typeof syncQueuedOrders> {
   return runExclusiveDrain('orders', () => {
     const activeBusinessId = getActiveDrainBusinessId();
@@ -186,13 +206,14 @@ export async function syncPendingOfflineOrders(
     }
     // Recover entries stranded in 'syncing' by a crash before filtering.
     useOfflineQueueStore.getState().requeueStalled();
-    const eligible = useOfflineQueueStore
+    const own = useOfflineQueueStore
       .getState()
-      .queue.filter(
-        (entry) =>
-          (entry.status === 'pending' || includeFailed) &&
-          entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
-      );
+      .queue.filter((entry) => entryMatchesActiveBusiness(entry.businessId, activeBusinessId));
+    const resting = !byHand && restsAfterFailures(own, Date.now());
+    const eligible = own.filter(
+      (entry) =>
+        (entry.status === 'pending' || includeFailed) && !(resting && !entry.serverOrderId)
+    );
     return sendOrders(oldestFirst(eligible), syncOrder);
   });
 }

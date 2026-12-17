@@ -32,9 +32,9 @@ interface SyncQueuedOrdersResult {
 
 /**
  * A sale that gets no answer may exist on the server, so it cannot be sent
- * again by itself. The server is therefore asked before the first sale, and
- * again after one that failed: while it does not answer, the rest stay as they
- * are.
+ * again by itself. The server is therefore asked before the first sale, and the
+ * pass ends at the first one that fails that way: whatever it was would meet
+ * the rest too, and they stay as they are.
  */
 export async function syncQueuedOrders({
   entries,
@@ -70,8 +70,10 @@ export async function syncQueuedOrders({
       if (unanswered || isSignedOutError(error)) gate?.lost();
       // Read again: the server may have given the order its id before it failed.
       const kept = await keepWaiting?.(readEntry?.(current.id) ?? current, error, message);
-      if (!kept) markFailed(current.id, message, unanswered);
       result.failed += 1;
+      if (kept) continue;
+      markFailed(current.id, message, unanswered);
+      if (unanswered) break;
     }
   }
 

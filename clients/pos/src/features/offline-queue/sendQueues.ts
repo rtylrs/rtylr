@@ -42,16 +42,21 @@ async function step<T>(send: () => Promise<T>): Promise<T | null> {
   }
 }
 
-async function sendMoney(includeFailedOrders: boolean): Promise<SendResult> {
-  const orders = await step(() => syncPendingOfflineOrders(undefined, includeFailedOrders));
+interface WhichSales {
+  includeFailed?: boolean;
+  byHand?: boolean;
+}
+
+async function sendMoney(sales: WhichSales): Promise<SendResult> {
+  const orders = await step(() => syncPendingOfflineOrders(undefined, sales));
   if (orders?.stopped) return total(orders);
   const entries = await step(() => syncPendingCashMovements());
   return total(orders, entries);
 }
 
-async function sendInOrder(includeFailedOrders: boolean): Promise<PassResult> {
+async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
-  const money = await sendMoney(includeFailedOrders);
+  const money = await sendMoney(sales);
   const photos = await step(() => withinLimit(syncPendingReceiptPhotos()));
   const closes = await step(() => syncPendingSessionCloses());
   return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
@@ -70,7 +75,7 @@ function total(...results: (SendResult | null)[]): SendResult {
 
 /** Sends what is waiting. Calls that arrive together share one pass. */
 export function sendWaiting(): Promise<PassResult> {
-  return runExclusiveDrain('automatic', () => alone(() => sendInOrder(false)));
+  return runExclusiveDrain('automatic', () => alone(() => sendInOrder({})));
 }
 
 /**
@@ -79,7 +84,7 @@ export function sendWaiting(): Promise<PassResult> {
  * the entry again, and the register may have kept selling.
  */
 export function sendAll(): Promise<SendResult> {
-  return alone(() => sendInOrder(true));
+  return alone(() => sendInOrder({ includeFailed: true, byHand: true }));
 }
 
 /**
@@ -87,7 +92,7 @@ export function sendAll(): Promise<SendResult> {
  * waiting after `limitMs`, so a stuck request never keeps the register open.
  */
 export async function sendBeforeClose(limitMs = 20_000): Promise<void> {
-  await step(() => withinLimit(alone(() => sendMoney(false)), limitMs));
+  await step(() => withinLimit(alone(() => sendMoney({ byHand: true })), limitMs));
 }
 
 /** Another send, perhaps in another tab, finished the entry while its button waited for its turn. */
@@ -117,7 +122,7 @@ export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
     const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);
-      await sendMoney(false);
+      await sendMoney({ byHand: true });
       const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }
