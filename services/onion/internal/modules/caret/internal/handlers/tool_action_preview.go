@@ -4,26 +4,38 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	echoapp "github.com/voxire/onion/internal/modules/caret/internal/application"
+	"github.com/voxire/onion/internal/platform/utils/stringutils"
 )
 
 const maxToolPreviewDetails = 5
 
-func buildToolActionPreview(tool ToolDef, input map[string]any) string {
-	if (tool.Scope != "write" || tool.Personal) && !tool.RequiresApproval {
-		return ""
-	}
+// maxToolPreviewValue is how many characters of one value a prompt shows.
+const maxToolPreviewValue = 80
 
+func buildToolActionPreview(tool ToolDef, input map[string]any) string {
+	return toolProposal(tool, input, "").Prompt
+}
+
+// toolProposal words a write for the person who has to allow it. described is
+// the action as its module puts it; without one the fields are listed.
+func toolProposal(tool ToolDef, input map[string]any, described string) echoapp.ToolProposal {
+	if (tool.Scope != "write" || tool.Personal) && !tool.RequiresApproval {
+		return echoapp.ToolProposal{}
+	}
 	if preview := buddyRoutinePreview(tool.Name, input); preview != "" {
-		return preview
+		return echoapp.ToolProposal{Action: strings.TrimPrefix(preview, "I'll "), Prompt: preview}
 	}
-	action := friendlyToolAction(tool)
-	details := previewInputDetails(input)
-	if details == "" {
-		return fmt.Sprintf("I am about to %s. Confirm before I make any changes.", action)
+	action := echoapp.SanitizeUserInput(described, echoapp.MaxToolStringValueLen)
+	if action == "" {
+		action = friendlyToolAction(tool)
+		if details := previewInputDetails(input); details != "" {
+			action += ": " + details
+		}
 	}
-	return fmt.Sprintf("I am about to %s: %s. Confirm before I make any changes.", action, details)
+	return echoapp.ToolProposal{Action: action, Prompt: fmt.Sprintf("I am about to %s. Confirm before I make any changes.", action)}
 }
 
 func friendlyToolAction(tool ToolDef) string {
@@ -139,11 +151,11 @@ func humanizePreviewKey(key string) string {
 func previewValue(value any) string {
 	switch v := value.(type) {
 	case string:
-		return quotePreviewValue(echoapp.SanitizeUserInput(v, 80))
+		return quotePreviewValue(v)
 	case fmt.Stringer:
-		return quotePreviewValue(echoapp.SanitizeUserInput(v.String(), 80))
+		return quotePreviewValue(v.String())
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool:
-		return echoapp.SanitizeUserInput(fmt.Sprint(v), 80)
+		return fmt.Sprint(v)
 	case []any:
 		return fmt.Sprintf("%d items", len(v))
 	case map[string]any:
@@ -152,16 +164,16 @@ func previewValue(value any) string {
 		}
 		return fmt.Sprintf("%d fields", len(v))
 	default:
-		return quotePreviewValue(echoapp.SanitizeUserInput(fmt.Sprint(v), 80))
+		return quotePreviewValue(fmt.Sprint(v))
 	}
 }
 
 func quotePreviewValue(value string) string {
-	value = strings.TrimSpace(value)
+	value = echoapp.SanitizeUserInput(value, echoapp.MaxToolStringValueLen)
 	if value == "" {
 		return ""
 	}
-	return fmt.Sprintf("%q", value)
+	return stringutils.Quote(value, maxToolPreviewValue)
 }
 
 // buddyRoutinePreview reads a routine change back in plain words, so the
@@ -174,13 +186,17 @@ func buddyRoutinePreview(name string, input map[string]any) string {
 	case "buddy.create_routine":
 		text := "I'll set up a routine"
 		if title != "" {
-			text += fmt.Sprintf(" called %q", title)
+			text += " called " + quotePreviewValue(title)
 		}
 		if every != "" {
 			text += ", " + every
 		}
 		if first, ok := input["first_run_at"].(string); ok && strings.TrimSpace(first) != "" {
-			text += ", starting " + strings.TrimSpace(first)
+			first = strings.TrimSpace(first)
+			if _, err := time.Parse(time.RFC3339, first); err != nil {
+				first = quotePreviewValue(first)
+			}
+			text += ", starting " + first
 		}
 		return text + ". It runs on its own and posts in your Buddy chat."
 	case "buddy.update_routine":

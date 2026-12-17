@@ -118,6 +118,9 @@ func taskListConditions(scopeCol string, scopeVal int64, filter domain.ListTasks
 	} else if filter.ActiveOnly {
 		conds = append(conds, sq.Expr("t.status NOT IN ('done', 'cancelled')"))
 	}
+	if filter.HideArchived {
+		conds = append(conds, sq.Expr("COALESCE(t.archived, FALSE) = FALSE"))
+	}
 	if filter.AssigneeID != nil {
 		conds = append(conds, sq.Eq{"t.assignee_id": *filter.AssigneeID})
 	}

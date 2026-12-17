@@ -66,22 +66,24 @@ func (a *RuntimeAPI) recordDecision(ctx context.Context, sessionID string, resp 
 	}
 }
 
+// decisionNote is the sentence the chat keeps about a decision. A failure keeps
+// the reason the person was given, which is already safe to read.
 func decisionNote(resp ToolDecisionResponse) string {
-	action := strings.TrimSpace(resp.Preview)
+	action := strings.TrimRight(strings.TrimSpace(resp.Action), ".")
+	message := strings.TrimSpace(resp.Message)
 	if action == "" {
-		action = resp.Tool.Name
+		return message
 	}
 	switch {
 	case resp.Status == "denied":
 		return "Skipped at your request: " + action + ". No changes were made."
 	case resp.Executed:
-		note := "Done: " + action + "."
-		if message := strings.TrimSpace(resp.Message); message != "" && message != action {
-			note += " " + message
+		if message == toolSucceededMessage {
+			message = ""
 		}
-		return note
+		return strings.TrimSpace("Done: " + action + ". " + message)
 	default:
-		return ""
+		return strings.TrimSpace("Not done: " + action + ". " + message)
 	}
 }
 
