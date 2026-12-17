@@ -42,6 +42,7 @@ const CYCLES = [
     goal: 'Ship the planning screen',
     scope: 2,
     completed: 1,
+    totals: { backlog: 1, done: 1 },
     estimate_minutes: 540,
     carried_over: [{ from_cycle_id: '49', from_cycle_name: 'Sprint 3', task_ids: ['101'] }],
   },
@@ -53,6 +54,7 @@ const CYCLES = [
     start_date: '2026-12-07',
     end_date: '2026-12-18',
     scope: 1,
+    totals: { backlog: 1 },
   },
 ];
 
@@ -111,7 +113,9 @@ test.describe('Flow - Project Backlog', () => {
     await page.route(/localhost:9999\/flow\/project\/v2\/projects\/members(\?.*)?$/, (route) =>
       route.fulfill({
         json: {
-          members: [{ id: '1', project_id: '1', user_id: '1001', name: 'Test Owner', role: 'admin' }],
+          members: [
+            { id: '1', project_id: '1', user_id: '1001', name: 'Test Owner', role: 'admin' },
+          ],
           pagination: { total: 1 },
         },
       })
@@ -196,6 +200,77 @@ test.describe('Flow - Project Backlog', () => {
       task_id: '104',
       cycle_id: '51',
       before_task_id: '103',
+    });
+  });
+
+  test('completing with a filter on asks about hidden and added tasks @screenshots', async ({
+    page,
+  }, testInfo) => {
+    const ask = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+      task_id: id,
+      title,
+      ...extra,
+    });
+    let unfinished = [
+      ask('101', 'Wire the move endpoint'),
+      ask('105', 'Check the empty state', { parent_title: 'Wire the move endpoint' }),
+      ask('106', 'Old import idea', { archived: true }),
+    ];
+    const sent: unknown[] = [];
+    await page.route(/localhost:9999\/flow\/cycle\/v2\/cycles\/50\/unfinished-tasks/, (route) =>
+      route.fulfill({ json: { tasks: unfinished, pagination: { total: unfinished.length } } })
+    );
+    await page.route(/localhost:9999\/flow\/cycle\/v2\/cycles\/50\/complete$/, (route) => {
+      sent.push(JSON.parse(route.request().postData() ?? '{}'));
+      if (sent.length > 1) return route.fulfill({ json: { cycle: CYCLES[0] } });
+      unfinished = [...unfinished, ask('107', 'Reply to the last review')];
+      return route.fulfill({
+        status: 409,
+        json: {
+          message: '1 unfinished task has no decision.',
+          code: 'cycle_tasks_undecided',
+          missing_count: 1,
+        },
+      });
+    });
+    const shot = (name: string) => captureForPR(page, `flow-${name}-${testInfo.project.name}`);
+
+    await page.goto(`${FLOW_URL}/p/1/backlog`);
+    const active = page.locator('[data-backlog-section="50"]');
+    await expect(active.getByText('9h committed of 64h available')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('textbox', { name: /^Search tasks by title/ }).fill('capacity');
+    await expect(active.getByText('Showing 0 of 2 tasks')).toBeVisible();
+    await expect(active.getByText('9h committed of 64h available')).toBeVisible();
+    await expect(active.getByText('No task here matches the filter.')).toBeVisible();
+    await shot('backlog-filtered');
+
+    await active.getByRole('button', { name: 'Complete cycle' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Subtask of Wire the move endpoint')).toBeVisible();
+    await expect(dialog.getByText('Archived')).toBeVisible();
+    await shot('complete-cycle');
+
+    await dialog.getByRole('button', { name: 'Complete cycle' }).click();
+    await expect(dialog.getByText(/^1 task was added to this cycle/)).toBeVisible();
+    await expect(dialog.getByText('Reply to the last review')).toBeVisible();
+    await shot('complete-cycle-added');
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(overflows).toBe(false);
+
+    await dialog.getByRole('button', { name: 'Complete cycle' }).click();
+    await expect(dialog).toBeHidden();
+    expect(sent[1]).toEqual({
+      id: '50',
+      decisions: [
+        { task_id: '101', decision: 'move', to_cycle_id: '51' },
+        { task_id: '105', decision: 'move', to_cycle_id: '51' },
+        { task_id: '106', decision: 'backlog' },
+        { task_id: '107', decision: 'move', to_cycle_id: '51' },
+      ],
     });
   });
 });

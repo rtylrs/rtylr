@@ -65,6 +65,17 @@ describe('KDSScreen', () => {
     expect(screen.getByRole('button', { name: 'Mark Served' })).toBeTruthy();
   });
 
+  it('shows the order note and item notes on the ticket', () => {
+    const withNotes = ticket('1', 'new');
+    withNotes.note = 'Nut allergy';
+    withNotes.items[0].notes = 'no pickles';
+    ordersState.orders = [withNotes, ticket('2', 'new')];
+    render(<KDSScreen />);
+
+    expect(screen.getAllByRole('note').map((box) => box.textContent)).toEqual(['Order note: Nut allergy']);
+    expect(screen.getByText('no pickles')).toBeTruthy();
+  });
+
   it('renders the kitchen display in Arabic', async () => {
     await switchLanguage('ar');
     ordersState.orders = [ticket('1', 'new')];

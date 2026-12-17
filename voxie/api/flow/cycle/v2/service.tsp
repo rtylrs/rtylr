@@ -40,6 +40,14 @@ interface CycleService {
   @route("/cycles/{id}/start")
   startCycle(...StartCycleRequest): StartCycleResponse;
 
+  /**
+   * listUnfinishedCycleTasks lists the tasks completeCycle needs a decision
+   * for, subtasks and archived tasks included.
+   */
+  @get
+  @route("/cycles/{id}/unfinished-tasks")
+  listUnfinishedCycleTasks(...ListUnfinishedCycleTasksRequest): ListUnfinishedCycleTasksResponse;
+
   /** completeCycle completes a cycle and settles every unfinished task in one write. */
   @post
   @route("/cycles/{id}/complete")

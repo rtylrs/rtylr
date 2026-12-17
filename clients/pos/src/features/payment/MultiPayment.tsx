@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import OrderNotes from '../../shared/components/OrderNotes';
 import PaymentMethodTile from '../../shared/components/PaymentMethodTile';
 import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
@@ -19,6 +20,7 @@ import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { isCounterTicketOrder } from '../rennili/counterTicket';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 import { isOrderFinalized } from '../../shared/utils/orderStatus';
 import type { OrderStatus } from '../../shared/types/pos';
 
@@ -415,6 +417,7 @@ const MultiPaymentScreen: React.FC = () => {
               </div>
               <span className="text-xs text-pos-muted">#{order.orderNumber || order.id}</span>
             </div>
+            <OrderNotes {...parseOrderNotes(order.notes)} className="mb-3" />
             {(order.items ?? []).length > 0 ? (
               <ul className="space-y-2">
                 {(order.items ?? []).map((item) => (

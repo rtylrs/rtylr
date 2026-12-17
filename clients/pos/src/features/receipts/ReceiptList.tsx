@@ -36,9 +36,11 @@ const ReceiptsScreen: React.FC = () => {
       .getOrderDetail({ orderId: selected.id })
       .then((res) => {
         if (cancelled || !res.order) return;
-        const hydrated = buildReceiptFromOrder(res.order);
+        const { items, note, deliveryAddress } = buildReceiptFromOrder(res.order);
         setSelected((current) =>
-          current && current.id === selected.id ? { ...current, items: hydrated.items } : current
+          current && current.id === selected.id
+            ? { ...current, items, note, deliveryAddress }
+            : current
         );
       })
       .catch(() => {

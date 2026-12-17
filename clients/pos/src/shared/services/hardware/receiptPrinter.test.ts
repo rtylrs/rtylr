@@ -47,6 +47,18 @@ describe('printReceipt payload', () => {
     });
   });
 
+  it('sends the order note and the delivery address as their own fields', async () => {
+    await printReceipt(
+      { type: 'network', host: '10.0.0.5' },
+      { ...receipt, orderNote: 'Ring twice', deliveryAddress: '12 Hamra Street' },
+    );
+
+    expect(sentReceipt()).toMatchObject({
+      order_note: 'Ring twice',
+      delivery_address: '12 Hamra Street',
+    });
+  });
+
   it('sends nulls when the order has no ticket, which the native side reads as no QR', async () => {
     await printReceipt({ type: 'windows', printerName: 'Default' }, receipt);
 

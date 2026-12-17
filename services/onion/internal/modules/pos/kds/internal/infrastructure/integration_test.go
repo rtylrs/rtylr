@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/pos/kds/internal/domain"
@@ -193,5 +194,55 @@ func TestKDS_ListActiveOrders_EachItemHasPositiveOrZeroQuantity(t *testing.T) {
 				t.Errorf("order[%d].Items[%d].Quantity = %f, want >= 0", i, j, item.Quantity)
 			}
 		}
+	}
+}
+
+func TestKDS_ListActiveOrders_CarriesOrderAndItemNotes(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	const businessID int64 = 981_406_217
+	testutil.EnsureBusiness(t, db, businessID, testutil.OwnerID)
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE oi FROM pos_order_items oi JOIN pos_orders o ON o.id = oi.order_id WHERE o.business_id = ?`, businessID)
+		_, _ = db.Exec(`DELETE FROM pos_orders WHERE business_id = ?`, businessID)
+		_, _ = db.Exec(`DELETE FROM businesses WHERE id = ?`, businessID)
+	})
+
+	insert := func(number string, notes, itemNotes any) {
+		t.Helper()
+		res, err := db.Exec(`INSERT INTO pos_orders (owner_id, business_id, order_number, type, status, subtotal, total, notes)
+			VALUES (?, ?, ?, 'takeaway', 'confirmed', 5, 5, ?)`, businessID, businessID, number, notes)
+		if err != nil {
+			t.Fatalf("insert order %s: %v", number, err)
+		}
+		orderID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatalf("order id for %s: %v", number, err)
+		}
+		if _, err := db.Exec(`INSERT INTO pos_order_items (order_id, name, quantity, unit_price, total, notes)
+			VALUES (?, 'Burger', 1, 5, 5, ?)`, orderID, itemNotes); err != nil {
+			t.Fatalf("insert item for %s: %v", number, err)
+		}
+	}
+	insert("KDS-NOTE-1", "بدون بصل\nDisplay currency: USD", "no pickles")
+	insert("KDS-NOTE-2", nil, nil)
+
+	orders, err := repo.ListActiveOrders(context.Background(), businessID)
+	if err != nil {
+		t.Fatalf("ListActiveOrders: %v", err)
+	}
+	got := map[string][2]string{}
+	for _, o := range orders {
+		if len(o.Items) != 1 {
+			t.Fatalf("order %s has %d items, want 1", o.OrderNumber, len(o.Items))
+		}
+		got[o.OrderNumber] = [2]string{o.Notes, o.Items[0].Notes}
+	}
+	want := map[string][2]string{
+		"KDS-NOTE-1": {"بدون بصل\nDisplay currency: USD", "no pickles"},
+		"KDS-NOTE-2": {"", ""},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("notes = %v, want %v", got, want)
 	}
 }

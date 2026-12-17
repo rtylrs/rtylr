@@ -54,6 +54,7 @@ function normalizeReceipt(receipt: Receipt): Receipt | null {
       name: item.name.trim(),
       qty: positiveInteger(item.qty),
       price: nonNegativeNumber(item.price),
+      note: textOrNull(item.note),
     })),
     payments: receipt.payments.map((payment) => ({
       ...payment,

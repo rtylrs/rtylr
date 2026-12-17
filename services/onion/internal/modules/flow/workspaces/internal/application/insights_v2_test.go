@@ -94,7 +94,10 @@ func TestInsightsV2SeriesOverVisibleProjects(t *testing.T) {
 	if _, err := f.svc.StartCycle(f.ctx, domain.StartCycleInput{ID: closed, BusinessID: v2Business, Today: start}); err != nil {
 		t.Fatalf("StartCycle: %v", err)
 	}
-	if _, err := f.svc.CompleteCycle(f.ctx, domain.CompleteCycleInput{ID: closed, BusinessID: v2Business, ActorID: v2UserA}); err != nil {
+	if _, err := f.svc.CompleteCycle(f.ctx, domain.CompleteCycleInput{
+		ID: closed, BusinessID: v2Business, ActorID: v2UserA,
+		Decisions: []domain.CycleTaskDecision{{TaskID: p.open, Decision: domain.CycleDecisionBacklog}},
+	}); err != nil {
 		t.Fatalf("CompleteCycle: %v", err)
 	}
 

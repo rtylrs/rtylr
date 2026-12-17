@@ -517,6 +517,7 @@ type repository interface {
 	SetTaskStoryPoints(ctx context.Context, businessID, taskID int64, points *int32) error
 	UpdateProjectPointsScale(ctx context.Context, id, businessID int64, scale string) error
 	StartCycle(ctx context.Context, in domain.StartCycleInput) error
+	ListUnfinishedCycleTasks(ctx context.Context, businessID, cycleID, limit, offset int64) ([]domain.UnfinishedCycleTask, int64, error)
 	CompleteCycle(ctx context.Context, in domain.CompleteCycleInput) ([]domain.CompletedCycleTask, error)
 	MoveCycleTask(ctx context.Context, in domain.MoveCycleTaskInput) (domain.MovedCycleTask, error)
 	AttachTaskCycles(ctx context.Context, tasks []domain.Task) error

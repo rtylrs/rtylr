@@ -79,6 +79,8 @@ mod tests {
                 modifiers: vec!["Extra shot".to_string()],
                 notes: None,
             }],
+            order_note: None,
+            delivery_address: None,
             subtotal: 7.00,
             tax_amount: 0.63,
             discount_amount: 0.0,
@@ -194,6 +196,28 @@ mod tests {
         store.extend_from_slice(url.as_bytes());
         assert!(received.windows(store.len()).any(|w| w == store.as_slice()));
         assert!(String::from_utf8_lossy(&received).contains("ORD-20261201-0042"));
+    }
+
+    #[test]
+    fn network_receipt_carries_the_order_note_from_the_frontend_payload() {
+        let receipt: ReceiptData = serde_json::from_value(payload(serde_json::json!({
+            "order_note": "Ring twice",
+            "delivery_address": "12 Hamra Street",
+        })))
+        .unwrap();
+        let (result, received) = with_tcp_mock(|port| {
+            print_receipt(
+                PrinterConfig {
+                    transport: "network".to_string(),
+                    target: "127.0.0.1".to_string(),
+                    port: Some(port as u32),
+                },
+                receipt,
+            )
+        });
+        assert!(result.is_ok(), "{:?}", result);
+        let text = String::from_utf8_lossy(&received);
+        assert!(text.contains("Note: Ring twice\nDelivery address: 12 Hamra Street\n"));
     }
 
     #[test]

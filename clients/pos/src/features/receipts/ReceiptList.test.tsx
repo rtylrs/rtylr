@@ -1,0 +1,63 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useReceiptsStore } from '../../shared/stores/receiptsStore';
+
+const getOrderDetail = vi.hoisted(() => vi.fn());
+const listReceipts = vi.hoisted(() => vi.fn());
+
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
+  createOneKitClient: () => ({ getOrderDetail, listReceipts }),
+}));
+vi.mock('../../layouts/ScreenLayout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+import ReceiptList from './ReceiptList';
+
+beforeEach(() => {
+  useReceiptsStore.getState().clear();
+  getOrderDetail.mockReset();
+  listReceipts.mockReset().mockResolvedValue({ receipts: [] });
+});
+
+afterEach(() => cleanup());
+
+it('shows what the customer wrote on a receipt from the server', async () => {
+  listReceipts.mockResolvedValue({
+    receipts: [{ id: '42', orderNumber: 'ORD-42', total: 10, paidAt: '2026-12-17T08:00:00Z' }],
+  });
+  getOrderDetail.mockResolvedValue({
+    order: {
+      id: '42',
+      total: 10,
+      items: [{ name: 'Burger', quantity: 1, unitPrice: 10, notes: 'no onion' }],
+      notes: 'Ring twice\nDelivery address: 12 Hamra Street\nDisplay currency: USD',
+    },
+  });
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-42/));
+
+  for (const words of ['no onion', 'Ring twice', '12 Hamra Street']) {
+    expect(await screen.findByText(words)).toBeTruthy();
+  }
+});
+
+it('shows what the customer wrote on a receipt this till kept', async () => {
+  useReceiptsStore.getState().add({
+    id: '43',
+    orderId: 'ORD-43',
+    total: 10,
+    printedAt: '2026-12-17T08:00:00Z',
+    items: [{ name: 'Burger', qty: 1, price: 10, note: 'no onion' }],
+    note: 'Ring twice',
+    payments: [],
+  });
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-43/));
+
+  expect(screen.getByText('no onion')).toBeTruthy();
+  expect(screen.getByText('Ring twice')).toBeTruthy();
+  expect(getOrderDetail).not.toHaveBeenCalled();
+});

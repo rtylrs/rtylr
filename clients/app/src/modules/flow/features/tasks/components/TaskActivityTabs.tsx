@@ -88,6 +88,11 @@ export function describeActivity(
   if (isStatusAction(action)) {
     return t('flow.taskDetail.statusChanged', { from: oldVal, to: newVal });
   }
+  if (action === 'cycle_changed') {
+    return a.newValue
+      ? t('flow.taskDetail.cycleChanged', { from: a.oldValue, to: a.newValue })
+      : t('flow.taskDetail.cycleChangedToBacklog', { from: a.oldValue });
+  }
   if (action === 'priority_changed' || action === 'priority_change') {
     return t('flow.taskDetail.priorityChanged', { from: oldVal, to: newVal });
   }
@@ -123,6 +128,7 @@ function activityIcon(action: string): React.ComponentType<{ size?: number }> {
   if (action.includes('title')) return Type;
   if (action.includes('due_date')) return CalendarIcon;
   if (action.includes('label')) return Tag;
+  if (action.includes('cycle')) return Timer;
   return Activity;
 }
 

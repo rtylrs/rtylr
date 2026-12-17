@@ -516,6 +516,11 @@
     }
   },
   "orders": {
+    "notes": {
+      "item": "⁨{{item}}⁩: ⁨{{note}}⁩",
+      "order": "ملاحظة الطلب: ⁨{{note}}⁩",
+      "address": "عنوان التوصيل: ⁨{{address}}⁩"
+    },
     "title": "الطلبات",
     "orderNumber": "الطلب رقم ⁨{{number}}⁩",
     "scopes": {
