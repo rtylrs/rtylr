@@ -78,7 +78,7 @@ fn format_rfc3339_nano(now: chrono::DateTime<Utc>) -> String {
 }
 
 async fn publish_contact_outbox(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     subject_id: i64,
     input: &WaitlistInput,
