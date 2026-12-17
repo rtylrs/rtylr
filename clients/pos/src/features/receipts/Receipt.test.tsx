@@ -79,13 +79,17 @@ describe('order placed screen', () => {
   });
 
   it('shows and prints what the customer wrote', async () => {
-    store.receipts = [
+    const { useReceiptsStore } = await vi.importActual<
+      typeof import('../../shared/stores/receiptsStore')
+    >('../../shared/stores/receiptsStore');
+    useReceiptsStore.getState().add(
       receipt({
         items: [{ name: 'Flat white', qty: 1, price: 4.5, note: 'no sugar' }],
         note: 'Ring twice',
         deliveryAddress: '12 Hamra Street',
       }),
-    ];
+    );
+    store.receipts = useReceiptsStore.getState().receipts;
     render(<Receipt />);
 
     for (const words of ['no sugar', 'Ring twice', '12 Hamra Street']) {
