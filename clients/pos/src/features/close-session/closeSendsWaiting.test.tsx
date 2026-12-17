@@ -131,6 +131,23 @@ describe('closing with entries that were not sent', () => {
     expect(server.log.slice(-1)).toEqual(['close:10']);
   });
 
+  it('keeps the count as typed while it sends before closing', async () => {
+    let down = true;
+    server.before = () => {
+      if (down) throw droppedConnection();
+    };
+    useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [] });
+    render(<CloseSessionScreen />);
+    await screen.findByText(/1 sale or cash entry of this session is not sent yet/);
+
+    down = false;
+    count('200');
+    pressClose();
+    expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', true);
+    await waitFor(() => expect(server.closes).toMatchObject([{ closingFloat: 200 }]));
+    await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', false));
+  });
+
   it('asks before it closes without a sale that got no answer', async () => {
     server.before = (call, name) => {
       if (call === 'order' && name === 'first') throw droppedConnection();
