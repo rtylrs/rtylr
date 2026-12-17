@@ -231,18 +231,6 @@ func (a *CycleAPI) UpdateCycle(ctx context.Context, req *flowcyclev1.UpdateCycle
 		return nil, onekiterrors.New(http.StatusBadRequest, "end_date cannot be before start_date")
 	}
 
-	// This endpoint has no decisions to give, so it may only complete a cycle
-	// whose tasks are all finished.
-	if req.GetStatus() == domain.CycleStatusCompleted && existing.Status != domain.CycleStatusCompleted {
-		_, unfinished, listErr := a.Service.ListUnfinishedCycleTasks(ctx, businessID, existing.ID, 1, 0)
-		if listErr != nil {
-			return nil, cyclePlanningError(ctx, "UpdateCycle", listErr)
-		}
-		if unfinished > 0 {
-			return nil, cyclePlanningError(ctx, "UpdateCycle", &domain.CycleUndecidedError{Missing: int(unfinished)})
-		}
-	}
-
 	name := req.GetName()
 	if name == "" {
 		// The generated v1 request uses scalar strings, so an omitted name and
@@ -251,12 +239,27 @@ func (a *CycleAPI) UpdateCycle(ctx context.Context, req *flowcyclev1.UpdateCycle
 		name = existing.Name
 	}
 
+	// This endpoint has no decisions to give, so it may only complete a cycle
+	// whose tasks are all finished. CompleteCycle checks that and writes the
+	// status under one lock.
+	status := req.GetStatus()
+	if status == domain.CycleStatusCompleted && existing.Status != domain.CycleStatusCompleted {
+		if _, err := a.Service.CompleteCycle(ctx, domain.CompleteCycleInput{ID: existing.ID, BusinessID: businessID, ActorID: authUser.UserID}); err != nil {
+			return nil, cyclePlanningError(ctx, "UpdateCycle", err)
+		}
+		// An update that changes no column is read as a refusal below.
+		if name == existing.Name && (end.IsZero() || end.Equal(existing.EndDate)) {
+			return &flowcyclev1.UpdateCycleResponse{}, nil
+		}
+		status = ""
+	}
+
 	if err := a.Service.UpdateCycle(ctx, domain.UpdateCycleInput{
 		ID:         req.GetId(),
 		ActorID:    authUser.UserID,
 		BusinessID: businessID,
 		Name:       name,
-		Status:     req.GetStatus(),
+		Status:     status,
 		EndDate:    end,
 	}); err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
