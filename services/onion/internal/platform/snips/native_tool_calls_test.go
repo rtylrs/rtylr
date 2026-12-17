@@ -65,3 +65,35 @@ func TestStripNativeToolCallsKeepsTheProse(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// What two live chats showed as their answer: two bars on each side, once with
+// spaces between them, and a call with its fields in an object of their own.
+const (
+	doubledBarsCall = "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"flow.list_tasks\">\n" +
+		"<｜｜DSML｜｜ parameter name=\"assignee_id\" string=\"true\">me</｜｜DSML｜｜ parameter>\n" +
+		"<｜｜DSML｜｜ parameter name=\"active_only\" string=\"false\">true</｜｜DSML｜｜ parameter>\n" +
+		"<｜｜DSML｜｜ parameter name=\"limit\" string=\"false\">1</｜｜DSML｜｜ parameter>\n" +
+		"<｜｜DSML｜｜ parameter name=\"page\" string=\"false\">1</｜｜DSML｜｜ parameter>\n" +
+		"</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	spacedBarsCall = "< | | DSML | | calls>\n< | | DSML | | invoke name=\"business.find\">\n" +
+		"< | | DSML | | parameter name=\"input\" string=\"false\">{\"query\": \"[coworker test] bin check\"}</ | | DSML | | parameter>\n" +
+		"</ | | DSML | | invoke>\n</ | | DSML | | calls>"
+)
+
+func TestParseNativeToolCallsAcceptsMoreThanOneBar(t *testing.T) {
+	for markup, want := range map[string]NativeToolCall{
+		doubledBarsCall: {Name: "flow.list_tasks", Input: map[string]any{"assignee_id": "me", "active_only": true, "limit": 1.0, "page": 1.0}},
+		spacedBarsCall:  {Name: "business.find", Input: map[string]any{"input": map[string]any{"query": "[coworker test] bin check"}}},
+	} {
+		if start := NativeToolCallStart("Let me look.\n" + markup); start != len("Let me look.\n") {
+			t.Errorf("start = %d for %q", start, markup)
+		}
+		calls, end, ok := ParseNativeToolCalls(markup+" after", false)
+		if !ok || end != len(markup) || !reflect.DeepEqual(calls, []NativeToolCall{want}) {
+			t.Errorf("calls = %#v, end = %d of %d, ok = %v", calls, end, len(markup), ok)
+		}
+		if got := StripNativeToolCalls("Before " + markup + "after"); got != "Before after" {
+			t.Errorf("stripped = %q", got)
+		}
+	}
+}

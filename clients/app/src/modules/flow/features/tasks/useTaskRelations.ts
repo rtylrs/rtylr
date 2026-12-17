@@ -8,6 +8,7 @@ import {
   type ApiRelationType,
   type ApiTaskRelationGroup,
 } from '../../shared/services/flowApi';
+import { isConflict } from '../../shared/lib/isConflict';
 
 const t = (key: string): string => i18next.t(key) as string;
 
@@ -42,9 +43,9 @@ function invalidateBothEnds(qc: QueryClient, taskIds: string[]) {
  * blocks link would close a loop, and 400 for a task linked to itself.
  */
 function relationErrorMessage(error: unknown): string {
-  const status = (error as { status?: unknown } | null)?.status;
-  if (status === 409) return t('flow.taskDetail.relationConflict');
-  if (status === 400) return t('flow.taskDetail.relationSelf');
+  if (isConflict(error)) return t('flow.taskDetail.relationConflict');
+  if ((error as { status?: unknown } | null)?.status === 400)
+    return t('flow.taskDetail.relationSelf');
   return t('flowToasts.task.updateFailed');
 }
 

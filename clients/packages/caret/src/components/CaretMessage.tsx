@@ -19,7 +19,7 @@ function messageBlocks(message: CaretMessageType): ContentBlock[] {
 function blocksToText(blocks: ContentBlock[]): string {
   return blocks
     .map((block) => {
-      if (block.type === 'text') return block.content;
+      if (block.type === 'text' || block.type === 'notice') return block.content;
       if (block.type === 'thinking') return '';
       return '[business check]';
     })
