@@ -34,6 +34,8 @@ export interface StatementLine {
   kind: StatementKind;
   number: string | null;
   method: StatementMethod | null;
+  /** An order or invoice cancelled after it received money, which is its amount. */
+  cancelled: boolean;
   /** Above zero adds to what the customer owes, below zero takes from it. */
   amount: number;
   balance: number;
@@ -90,6 +92,7 @@ export function toCustomerStatement(res: GetCustomerStatementResponse): Customer
         kind: oneOf(STATEMENT_KINDS, line.kind) ?? 'credit_change',
         number: line.number || null,
         method: oneOf(STATEMENT_METHODS, line.method),
+        cancelled: line.cancelled ?? false,
         amount: amount(line.amount),
         balance: amount(line.balance),
       })),
