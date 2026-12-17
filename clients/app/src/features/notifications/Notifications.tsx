@@ -30,6 +30,7 @@ const Notifications: React.FC = () => {
   const touch = useMediaQuery('(max-width: 900px)');
   const navigate = useNavigate();
   const search = useSearch({ from: '/business/notifications' });
+  // The header sums up everything, whatever filter is on. The list below counts what it shows.
   const { data } = useNotificationPages();
   const { data: waiting } = useNotificationPages(undefined, { needsYou: true });
   const markAll = useMarkAllNotificationsRead();
