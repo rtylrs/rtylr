@@ -120,6 +120,28 @@ func TestATopUpFromTheSafeTellsFinanceWhereTheCashCameFrom(t *testing.T) {
 	}
 }
 
+// The fact says why in words, so the journal never shows a reason's code.
+func TestTheFactSaysWhyTheCashMovedInWords(t *testing.T) {
+	db := testutil.OpenDB(t)
+	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	service := application.NewService(context.Background(), infrastructure.NewRepository(db), usdBase)
+	service.SetFinancePosting(postingFor(a.businessID))
+	cashAPI := NewCashAPI(service)
+	cashAPI.History = &memoryHistory{}
+	req := entryRequest(a, fmt.Sprintf("words-%d", time.Now().UnixNano()), "cash_out", 6)
+	reason, note := "small_purchase", "Lemons"
+	req.Reason, req.Note = &reason, &note
+
+	res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), req)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	facts := financeFacts(t, db, a.businessID, res.GetEntry().GetId())
+	if len(facts) != 1 || facts[0].entry.Description != "Small purchase · Lemons" {
+		t.Fatalf("facts %+v, want one that says Small purchase · Lemons", facts)
+	}
+}
+
 func TestOnlyABusinessThatPostsRegisterEntriesPublishesFacts(t *testing.T) {
 	db := testutil.OpenDB(t)
 	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")

@@ -466,6 +466,8 @@ pub fn register_entry_request(
         customer_id: None,
         description: None,
         exchange_rate: p.exchange_rate.clone().filter(|r| !r.trim().is_empty()),
+        // The native POS has no reason picker yet.
+        note: None,
         occurred_at: p.occurred_at.clone(),
         // The native POS has no PIN sign-in wired yet, so its entries are
         // recorded under the device account until it sends a PIN token.

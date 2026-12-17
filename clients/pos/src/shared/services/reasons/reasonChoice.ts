@@ -1,7 +1,7 @@
 import type { ReasonList } from "@voxire/voxie/pos/reason/v1/types";
 
 /** The lists a cashier picks a reason from. */
-export type ReasonKind = "void" | "refund" | "discount";
+export type ReasonKind = "void" | "refund" | "discount" | "cash";
 
 /** The reason a cashier picks when none on the owner's list fits; it needs a note. */
 export const OTHER_REASON = "other";
@@ -29,6 +29,12 @@ export const BUILT_IN_REASONS: Record<ReasonKind, readonly string[]> = {
     "service_recovery",
     "promotion",
     "manager_offer",
+  ],
+  cash: [
+    "small_purchase",
+    "delivery_cost",
+    "change_for_till",
+    "count_correction",
   ],
 };
 
@@ -67,9 +73,13 @@ export const NO_CHOICE: ReasonChoice = { reason: "", note: "" };
 /**
  * The reasons offered, in the owner's order, with Other always last. A list
  * that could not be read offers Other alone. Two reasons that would send the
- * same value are offered once.
+ * same value are offered once. The reason already picked stays on offer when
+ * the owner's list changes under the cashier.
  */
-export function reasonOptions(list: ReasonList | undefined): ReasonOption[] {
+export function reasonOptions(
+  list: Pick<ReasonList, "reasons"> | undefined,
+  picked = "",
+): ReasonOption[] {
   const seen = new Set<string>([OTHER_REASON]);
   const options: ReasonOption[] = [];
   for (const reason of list?.reasons ?? []) {
@@ -80,6 +90,7 @@ export function reasonOptions(list: ReasonList | undefined): ReasonOption[] {
       reason.code ? { value, code: reason.code } : { value, label: value },
     );
   }
+  if (picked && !seen.has(picked)) options.push({ value: picked });
   options.push({ value: OTHER_REASON });
   return options;
 }
@@ -96,7 +107,7 @@ export function choiceReady(choice: ReasonChoice): boolean {
   return !needsNote(choice) || choice.note.trim() !== "";
 }
 
-/** The reason and note as an order change sends them; no note when it is blank. */
+/** The reason and note as they are sent; no note when it is blank. */
 export function choicePayload(choice: ReasonChoice): {
   reason: string;
   note?: string;

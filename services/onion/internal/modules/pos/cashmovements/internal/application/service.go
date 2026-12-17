@@ -145,7 +145,7 @@ func invalidatePosCashMovementsScope(ctx context.Context, businessID int64) {
 }
 
 func (s *Service) ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error) {
-	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v4", sessionID))
+	key := cacheKeys.Scoped(posCashMovementsScope, businessID, fmt.Sprintf("sess=%d|domain=v5", sessionID))
 	return cacher.Of[[]domain.CashMovement]().GetOrComputeSingle(ctx, key,
 		func(ctx context.Context) ([]domain.CashMovement, error) {
 			return s.repo.ListBySession(ctx, businessID, sessionID)

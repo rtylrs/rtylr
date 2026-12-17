@@ -25,6 +25,13 @@ vi.mock('../../close-session/closeSessionWorkflow', async (importOriginal) => ({
   resolveOpenSessionId: vi.fn(async () => 10),
 }));
 vi.mock('../../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+vi.mock('../../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'cash', reasons: [{ code: 'small_purchase' }, { label: 'Bank run' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 vi.mock('./receiptPhotoQueue', () => ({ keepReceiptPhoto, forgetReceiptPhoto }));
 vi.mock('@voxire/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/api')>()),
@@ -42,7 +49,7 @@ function openPaidOut(): void {
   render(<RegisterScreen />);
   fireEvent.click(screen.getByRole('button', { name: /^Other payout/ }));
   fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12' } });
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Light bulbs' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Small purchase' }));
 }
 
 function pickPhoto(file: File): void {

@@ -98,6 +98,23 @@ func historyEvent(entry domain.CashMovement, action string) poshistory.Event {
 	return event
 }
 
+// maxHistoryReason is the longest reason a History line keeps, in characters.
+const maxHistoryReason = 255
+
+// historyReason is an entry's reason as its History line keeps it. An entry
+// may hold a longer one than a line can, and a line that failed to write
+// would fail an entry whose cash has already moved, so the end is cut off.
+// The entry keeps the whole reason.
+func historyReason(reason *string) string {
+	if reason == nil {
+		return ""
+	}
+	if runes := []rune(*reason); len(runes) > maxHistoryReason {
+		return string(runes[:maxHistoryReason-1]) + "…"
+	}
+	return *reason
+}
+
 // recordedEvent is the History line for a new Register entry. It names the
 // people stored on the entry, so a retried create records the first attempt.
 func recordedEvent(entry domain.CashMovement) poshistory.Event {
@@ -106,6 +123,10 @@ func recordedEvent(entry domain.CashMovement) poshistory.Event {
 	event.PosUserID = entry.PosUserID
 	if entry.RecordedByUserID != nil {
 		event.RecordedByUserID = *entry.RecordedByUserID
+	}
+	event.Reason = historyReason(entry.Reason)
+	if entry.Note != nil {
+		event.Note = *entry.Note
 	}
 	event.After = historyState(entry)
 	return event
@@ -183,10 +204,7 @@ func swappedEvent(swap domain.CurrencySwap) poshistory.Event {
 	if swap.Out.RecordedByUserID != nil {
 		event.RecordedByUserID = *swap.Out.RecordedByUserID
 	}
-	event.Reason = ""
-	if swap.Out.Reason != nil {
-		event.Reason = *swap.Out.Reason
-	}
+	event.Reason = historyReason(swap.Out.Reason)
 	event.After = swapState{SwapKey: swap.Key, Out: swapLeg(swap.Out), In: swapLeg(swap.In)}
 	return event
 }

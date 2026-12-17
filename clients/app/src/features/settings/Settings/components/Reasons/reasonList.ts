@@ -1,7 +1,7 @@
 import type { ReasonList, SaveReason } from '@voxire/voxie/pos/reason/v1/types';
 
 /** The lists the owner edits, in the order the page shows them. */
-export const REASON_KINDS = ['void', 'refund', 'discount'] as const;
+export const REASON_KINDS = ['void', 'refund', 'discount', 'cash'] as const;
 export type ReasonKind = (typeof REASON_KINDS)[number];
 
 /** The server's limits on one list. */
