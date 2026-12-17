@@ -170,7 +170,7 @@ func (a *InvitationsAPI) BulkInvite(ctx context.Context, req *hubteaminvitations
 			inviteLink := config.AuthAppURL + "/invite/" + r.Token
 			if emailErr := a.Service.EnqueueInviteEmail(ctx, actorID, businessID, r.Email, inviteLink); emailErr != nil {
 				logger.Ctx(ctx).Warn("failed to enqueue bulk invite email",
-					logger.String("email", r.Email), logger.Error(emailErr))
+					logger.Any("user_id", r.UserID), logger.Error(emailErr))
 				message = "invitation created but the invitation email could not be sent"
 			}
 		}
