@@ -23,6 +23,8 @@ import (
 const (
 	caretTaskBusiness int64 = 991360
 	caretTaskSecret         = "caret-task-test-secret-key-32bytes"
+	// caretModelFails at the end of an answer breaks the stream off there.
+	caretModelFails = "<<the stream breaks off>>"
 )
 
 // caretRoutes is the whole API behind its real middleware, with a scripted
@@ -37,6 +39,11 @@ type caretRoutes struct {
 	// after is what the model says once it has answered with reply; empty
 	// repeats reply.
 	after string
+	// script answers the turns of one reply before reply does, and turns keeps
+	// what the model was asked. pieces cuts an answer into that many runes.
+	script []string
+	turns  []string
+	pieces int
 	// businessID is the active business and sessionID the chat of the last reply.
 	businessID int64
 	sessionID  string
@@ -54,16 +61,35 @@ func newCaretRoutes(t *testing.T) *caretRoutes {
 		// A chat is titled in the background, and must not take the next reply.
 		text := "A chat"
 		if !strings.Contains(string(request), "Write a title for this chat") {
-			text = c.reply
-			if c.after != "" {
-				c.reply = c.after
+			c.turns = append(c.turns, string(request))
+			if len(c.script) > 0 {
+				text, c.script = c.script[0], c.script[1:]
+			} else {
+				text = c.reply
+				if c.after != "" {
+					c.reply = c.after
+				}
 			}
 		}
-		chunk, _ := json.Marshal(map[string]any{
-			"id": "c1", "object": "chat.completion.chunk", "model": "gpt-4o-mini",
-			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": text}, "finish_reason": "stop"}},
-		})
-		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+		text, fails := strings.CutSuffix(text, caretModelFails)
+		runes := []rune(text)
+		for len(runes) > 0 {
+			n := len(runes)
+			if c.pieces > 0 {
+				n = min(n, c.pieces)
+			}
+			chunk, _ := json.Marshal(map[string]any{
+				"id": "c1", "object": "chat.completion.chunk", "model": "gpt-4o-mini",
+				"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": string(runes[:n])}}},
+			})
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", chunk)
+			runes = runes[n:]
+		}
+		if fails {
+			_, _ = fmt.Fprint(w, "data: {\"error\":{\"message\":\"provider overloaded\"}}\n\n")
+			return
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	t.Cleanup(model.Close)
 
@@ -158,6 +184,7 @@ func (c *caretRoutes) post(path string, body any) *httptest.ResponseRecorder {
 
 type caretEvent struct {
 	Type      string         `json:"type"`
+	Name      string         `json:"name"`
 	BlockID   string         `json:"block_id"`
 	SessionID string         `json:"session_id"`
 	Mode      string         `json:"mode"`
@@ -167,6 +194,7 @@ type caretEvent struct {
 	Summary   string         `json:"summary"`
 	Output    map[string]any `json:"output"`
 	Error     string         `json:"error"`
+	Code      string         `json:"code"`
 }
 
 // ask sends a message the model answers with reply, and returns the events.

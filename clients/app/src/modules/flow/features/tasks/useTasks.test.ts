@@ -28,7 +28,8 @@ vi.mock('../../shared/stores/flowStore', () => ({
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   unwrap: vi.fn((val) => val),
 }));
 
@@ -374,6 +375,31 @@ describe('a task the recycle bin refuses', () => {
     expect(toast.error).toHaveBeenCalledOnce();
     expect(toast.error).toHaveBeenCalledWith(i18next.t(key));
   });
+
+  // The prompt to reload already says that the business changed in another tab.
+  it.each([
+    ['new task', 'createTask', useCreateTask, { title: 'x' }, 'createFailed'],
+    [
+      'restored task',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: false } },
+      'updateFailed',
+    ],
+  ] as const)(
+    'does not blame it for a changed business: %s',
+    async (_name, call, hook, input, key) => {
+      vi.mocked(flowApi[call]).mockRejectedValue(
+        Object.assign(new Error('refused'), { status: 409, body: '{"code":"business_mismatch"}' })
+      );
+      const { result } = renderHook(
+        () => hook() as { mutateAsync: (v: unknown) => Promise<unknown> },
+        { wrapper: createWrapper() }
+      );
+      await act(() => result.current.mutateAsync(input).catch(() => undefined));
+      expect(toast.error).toHaveBeenCalledWith(i18next.t(`flowToasts.task.${key}`));
+    }
+  );
 
   // A cycle that was completed meanwhile is a conflict too.
   it('does not blame the recycle bin for another conflict', async () => {

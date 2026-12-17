@@ -16,6 +16,8 @@ export interface CaretHost {
   renderPage?: (spec: CaretPageSpec) => ReactNode;
   /** Opens a page of the app without leaving the chat. */
   openPage?: (spec: CaretPageSpec) => void;
+  /** The app's own wording for a reply that failed, by the notice's code. */
+  replyFailures?: { texts: Record<string, string>; tryAgain: string };
 }
 
 const CaretHostContext = createContext<CaretHost>({});

@@ -71,6 +71,19 @@ function storedBlocks(raw: string | undefined, index: number): ContentBlock[] {
       return;
     }
     if (
+      block.type === "notice" &&
+      typeof block.code === "string" &&
+      typeof block.content === "string"
+    ) {
+      blocks.push({
+        id,
+        type: "notice",
+        code: block.code,
+        content: block.content,
+      });
+      return;
+    }
+    if (
       block.type === "tool_call" &&
       typeof block.name === "string" &&
       typeof block.status === "string" &&
@@ -91,7 +104,11 @@ function storedBlocks(raw: string | undefined, index: number): ContentBlock[] {
       });
     }
   });
-  return blocks.some((block) => block.type === "text") ? blocks : [];
+  return blocks.some(
+    (block) => block.type === "text" || block.type === "notice",
+  )
+    ? blocks
+    : [];
 }
 
 function isStoredImage(

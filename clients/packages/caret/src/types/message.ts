@@ -29,7 +29,21 @@ export interface ToolCallBlock {
   requiresApproval?: boolean;
 }
 
-export type ContentBlock = TextBlock | ThinkingBlock | ToolCallBlock;
+/** Says in one sentence why a reply has no answer. */
+export interface NoticeBlock {
+  id: string;
+  type: "notice";
+  /** What went wrong, for the host app's own wording. */
+  code: string;
+  /** English wording, for a code the host app does not know. */
+  content: string;
+}
+
+export type ContentBlock =
+  | TextBlock
+  | ThinkingBlock
+  | ToolCallBlock
+  | NoticeBlock;
 
 export interface CaretImageAttachment {
   name: string;

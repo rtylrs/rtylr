@@ -15,6 +15,8 @@ export interface MessageBubbleProps {
   onApproveTool?: (id: string) => void;
   onDenyTool?: (id: string) => void;
   onRetry?: () => void;
+  /** Asks the same question again after a reply that failed. */
+  onTryAgain?: () => void;
   /** Rates this reply; see MessageActions. */
   onRate?: (messageId: string, rating: ReplyRating, reason?: string) => void;
 }
@@ -46,6 +48,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onApproveTool,
   onDenyTool,
   onRetry,
+  onTryAgain,
   onRate,
 }) => {
   const isUser = message.role === "user";
@@ -137,6 +140,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           onApprove={onApproveTool}
           onDeny={onDenyTool}
           showThinking={showThinking}
+          onTryAgain={isStreaming ? undefined : onTryAgain}
         />
         {isStreaming && <StreamingOrb hasText={text.trim().length > 0} />}
       </div>
