@@ -682,7 +682,7 @@ const OrdersScreen: React.FC = () => {
               <p className="text-center text-xs text-pos-muted py-4">{t('orders.receiptDialog.loading')}</p>
             ) : (
               <div id="order-receipt-target">
-                <ReceiptPreview receipt={activeReceipt} businessName={businessName} showNotes />
+                <ReceiptPreview receipt={activeReceipt} businessName={businessName} />
               </div>
             )}
             <div className="flex flex-wrap gap-2">

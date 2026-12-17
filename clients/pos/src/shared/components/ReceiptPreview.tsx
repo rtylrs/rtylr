@@ -15,16 +15,9 @@ interface ReceiptPreviewProps {
   businessName?: string;
   /** Shows the Rennili QR the printed receipt carries. */
   renniliUrl?: string | null;
-  /** Off where the desktop printer prints the receipt, since it prints no notes. */
-  showNotes?: boolean;
 }
 
-const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
-  receipt,
-  businessName,
-  renniliUrl,
-  showNotes = false,
-}) => {
+const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, renniliUrl }) => {
   const footer = useSettingsStore((s) => s.receiptFooter);
   const numbers = receiptOrderNumbers(receipt);
   return (
@@ -45,7 +38,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </span>
               <span>{formatCurrency(it.price * it.qty)}</span>
             </div>
-            {showNotes && it.note && (
+            {it.note && (
               <p className="ps-3 text-[10px] whitespace-pre-line break-words">
                 * <bdi>{it.note}</bdi>
               </p>
@@ -53,7 +46,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           </div>
         ))}
       </div>
-      {showNotes && (receipt.note || receipt.deliveryAddress) && (
+      {(receipt.note || receipt.deliveryAddress) && (
         <>
           <div className="border-t border-dashed border-black my-2" />
           {receipt.note && (
