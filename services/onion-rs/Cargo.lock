@@ -1028,6 +1028,7 @@ dependencies = [
  "chrono",
  "onion-activity",
  "onion-aiquota",
+ "onion-booking-appointments",
  "onion-booking-calendar",
  "onion-booking-dashboard",
  "onion-booking-reminders",
@@ -1046,6 +1047,21 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-booking-appointments"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
  "tokio",
  "voxie-contracts",
 ]
@@ -1136,7 +1152,6 @@ dependencies = [
  "onion-platform",
  "serde",
  "serde_json",
- "sha2",
  "sqlx",
  "tokio",
  "voxie-contracts",
@@ -1238,6 +1253,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "subtle",
  "tokio",

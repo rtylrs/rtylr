@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod authorization;
+pub mod booking_outbox;
 pub mod config;
 pub mod database;
 pub mod errors;

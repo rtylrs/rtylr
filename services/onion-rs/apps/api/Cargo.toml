@@ -11,6 +11,7 @@ axum.workspace = true
 chrono.workspace = true
 onion-activity = { path = "../../contexts/activity" }
 onion-aiquota = { path = "../../contexts/aiquota" }
+onion-booking-appointments = { path = "../../contexts/booking-appointments" }
 onion-booking-calendar = { path = "../../contexts/booking-calendar" }
 onion-booking-dashboard = { path = "../../contexts/booking-dashboard" }
 onion-booking-reminders = { path = "../../contexts/booking-reminders" }

@@ -124,6 +124,13 @@ impl BookingCalendarTenantResolver for IdentityAdapter {
 }
 
 #[async_trait::async_trait]
+impl BookingAppointmentsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
 impl PriceListTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
@@ -289,6 +296,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let calendar_router = onion_booking_calendar::api::router(calendar_service);
+    let appointment_repo = Arc::new(SqlxAppointmentRepository::new(
+        state.database.pool().clone(),
+    ));
+    let appointment_service = Arc::new(BookingAppointmentsService::new(
+        appointment_repo,
+        identity_adapter.clone(),
+    ));
+    let appointment_router = onion_booking_appointments::api::router(appointment_service);
     let price_list_repo = Arc::new(SqlxPriceListRepository::new(state.database.pool().clone()));
     let price_list_service = Arc::new(PriceListService::new(
         price_list_repo,
@@ -338,6 +353,7 @@ async fn run_server() -> Result<(), String> {
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)
         .merge(calendar_router)
+        .merge(appointment_router)
         .merge(price_list_router)
         .merge(reminder_router)
         .merge(resource_router)

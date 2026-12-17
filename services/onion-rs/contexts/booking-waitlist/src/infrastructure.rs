@@ -1,16 +1,15 @@
 use async_trait::async_trait;
 use chrono::{NaiveDateTime, Utc};
-use sha2::{Digest, Sha256};
-use sqlx::mysql::{MySqlPool, MySqlTransaction};
+use onion_platform::booking_outbox::{
+    format_rfc3339_nano, publish_customer_contact, CustomerContact,
+};
+use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
 use crate::application::WaitlistRepository;
 use crate::domain::{
     parse_preferred_date, parse_preferred_time, WaitlistEntry, WaitlistError, WaitlistInput,
 };
-
-const OUTBOX_EVENT_TYPE: &str = "customer_contact_captured";
-const OUTBOX_SUBJECT_TYPE: &str = "booking_waitlist";
 
 #[derive(Clone)]
 pub struct SqlxWaitlistRepository {
@@ -37,82 +36,6 @@ fn optional_id(value: i64) -> Option<i64> {
     } else {
         Some(value)
     }
-}
-
-fn go_json_string(value: &str) -> String {
-    serde_json::to_string(value)
-        .unwrap_or_else(|_| "\"\"".to_string())
-        .replace('<', "\\u003c")
-        .replace('>', "\\u003e")
-        .replace('&', "\\u0026")
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029")
-}
-
-fn contact_payload(input: &WaitlistInput) -> String {
-    format!(
-        "{{\"name\":{},\"email\":{},\"phone\":{},\"total_spent\":0,\"count_visit\":false}}",
-        go_json_string(&input.customer_name),
-        go_json_string(&input.customer_email),
-        go_json_string(&input.customer_phone),
-    )
-}
-
-fn contact_dedupe_key(subject_id: i64, payload: &str) -> String {
-    let digest = Sha256::digest(payload.as_bytes());
-    let mut hex = String::with_capacity(24);
-    for byte in digest.iter().take(12) {
-        hex.push_str(&format!("{byte:02x}"));
-    }
-    format!("customer-contact:{OUTBOX_SUBJECT_TYPE}:{subject_id}:{hex}")
-}
-
-fn format_rfc3339_nano(now: chrono::DateTime<Utc>) -> String {
-    let nanos = now.timestamp_subsec_nanos();
-    let base = now.format("%Y-%m-%dT%H:%M:%S").to_string();
-    if nanos == 0 {
-        return format!("{base}Z");
-    }
-    let fraction = format!("{nanos:09}");
-    format!("{base}.{}Z", fraction.trim_end_matches('0'))
-}
-
-async fn publish_contact_outbox(
-    tx: &mut MySqlTransaction<'_>,
-    business_id: i64,
-    subject_id: i64,
-    input: &WaitlistInput,
-    dedupe_suffix: Option<String>,
-) -> Result<(), WaitlistError> {
-    let payload = contact_payload(input);
-    let mut dedupe_key = contact_dedupe_key(subject_id, &payload);
-    if let Some(suffix) = dedupe_suffix {
-        dedupe_key.push(':');
-        dedupe_key.push_str(&suffix);
-    }
-    if dedupe_key.len() > 183 {
-        return Err(WaitlistError::Other(
-            "booking fact dedupe key exceeds archive capacity".to_string(),
-        ));
-    }
-    let occurred_at = Utc::now().naive_utc();
-    sqlx::query(
-        "INSERT INTO booking_outbox \
-           (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE id = id",
-    )
-    .bind(business_id)
-    .bind(OUTBOX_EVENT_TYPE)
-    .bind(OUTBOX_SUBJECT_TYPE)
-    .bind(subject_id)
-    .bind(payload)
-    .bind(dedupe_key)
-    .bind(occurred_at)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| WaitlistError::Other(error.to_string()))?;
-    Ok(())
 }
 
 #[async_trait]
@@ -221,7 +144,20 @@ impl WaitlistRepository for SqlxWaitlistRepository {
         .await
         .map_err(|error| WaitlistError::Other(error.to_string()))?;
         let id = result.last_insert_id() as i64;
-        publish_contact_outbox(&mut tx, business_id, id, input, None).await?;
+        publish_customer_contact(
+            &mut tx,
+            business_id,
+            "booking_waitlist",
+            id,
+            &CustomerContact {
+                name: &input.customer_name,
+                email: &input.customer_email,
+                phone: &input.customer_phone,
+            },
+            None,
+        )
+        .await
+        .map_err(WaitlistError::Other)?;
         tx.commit()
             .await
             .map_err(|error| WaitlistError::Other(error.to_string()))?;
@@ -272,7 +208,20 @@ impl WaitlistRepository for SqlxWaitlistRepository {
             }
         }
         let suffix = format_rfc3339_nano(Utc::now());
-        publish_contact_outbox(&mut tx, business_id, id, input, Some(suffix)).await?;
+        publish_customer_contact(
+            &mut tx,
+            business_id,
+            "booking_waitlist",
+            id,
+            &CustomerContact {
+                name: &input.customer_name,
+                email: &input.customer_email,
+                phone: &input.customer_phone,
+            },
+            Some(suffix),
+        )
+        .await
+        .map_err(WaitlistError::Other)?;
         tx.commit()
             .await
             .map_err(|error| WaitlistError::Other(error.to_string()))?;
