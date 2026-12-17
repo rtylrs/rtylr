@@ -37,6 +37,9 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
   const response = opts
     ? await sessionClient.closeSession(request, opts)
     : await sessionClient.closeSession(request);
+  // After a switch to another business this close is still unsent in its own,
+  // so it goes again there and the same counts come back.
+  if (businessId && businessId !== getActiveDrainBusinessId()) return;
   noteOtherCount(request, response?.counts);
 };
 
