@@ -1,7 +1,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { droppedConnection, resetServer, server } from '../../test/fakeTillServer';
+import { apiError, droppedConnection, resetServer, server } from '../../test/fakeTillServer';
 import { switchLanguage } from '../../test/i18n';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
@@ -153,23 +153,25 @@ describe('the queue screen', () => {
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
 
-  it('says why a close is not sent yet', async () => {
+  it('says what a close waits for, and sends it without that only after asking', async () => {
     server.before = (call) => {
-      if (call === 'entry') throw droppedConnection();
+      if (call === 'entry') throw apiError(500, 'Internal error');
     };
     queue({ client_entry_id: 'entry-1' }, false);
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
     render(<OfflineQueueScreen />);
 
-    // The close is listed before the cash entries.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]);
-
-    await waitFor(() =>
-      expect(toastMock.warning).toHaveBeenCalledWith(
-        'Not closed yet: 1 sale or cash entry of this session has to be sent first.'
-      )
-    );
+    const reason = screen.getByText('Not closed yet: 1 sale or cash entry of this session has to be sent first.');
+    const retry = within(reason.closest('li') as HTMLElement).getByRole('button', { name: 'Retry' });
+    fireEvent.click(retry);
+    expect(within(await screen.findByRole('dialog')).getByText('Close with 1 unsent entry?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(server.closes).toHaveLength(0);
+
+    fireEvent.click(retry);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
   });
 
   it('says why a close is not sent past a sale with no answer, and closes when its Retry is pressed', async () => {

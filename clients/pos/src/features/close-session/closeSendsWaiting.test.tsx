@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   apiError,
   droppedConnection,
+  fakeTillClient,
   resetServer,
   server,
   TEST_SESSION_ID,
@@ -61,7 +62,7 @@ beforeEach(() => {
   setTestBusinessToken(101);
   cash.setState({ queue: [] });
   useOfflineQueueStore.setState({ queue: [], online: true });
-  useSessionCloseQueueStore.setState({ queue: [] });
+  useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
   useUserStore.setState({ userId: TEST_STAFF_ID });
   useRegisterSessionStore.getState().setActiveSession({ id: TEST_SESSION_ID, openingFloat: 200 });
   useCashDrawerStore.setState({ sessionId: TEST_SESSION_ID, openingFloat: 200, movements: [], opened: true });
@@ -210,6 +211,21 @@ describe('closing with entries that were not sent', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(async () => expect(await expected()).toBe('$150.00'));
+  });
+
+  it('keeps both counts when the session turns out to be closed with another one', async () => {
+    render(<CloseSessionScreen />);
+    await expected();
+    count('180');
+    vi.spyOn(fakeTillClient(), 'closeSession').mockResolvedValueOnce({
+      counts: [{ currency: 'USD', expected: 200, counted: 90 }],
+    });
+    pressClose();
+    await waitFor(() =>
+      expect(useSessionCloseQueueStore.getState().countNotices).toMatchObject([
+        { differences: [{ currency: 'USD', sent: 180, recorded: 90 }] },
+      ])
+    );
   });
 
   it('closes at once when nothing waits', async () => {
