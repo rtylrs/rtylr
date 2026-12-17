@@ -6,6 +6,7 @@ import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
+import { OTHER_REASON } from '../../shared/services/reasons/reasonChoice';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate, formatTime } from '../../shared/utils/format';
@@ -137,6 +138,8 @@ const LineRow: React.FC<{
     line.employeeName ?? t('history.unknownPerson', { id: line.employeeId }),
     registerName(line, registers, t),
     reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
+    // A drop or a top-up has no reason, and Other says nothing without its note.
+    !reason || reason === OTHER_REASON ? line.note || null : null,
   ].filter((part): part is string => part !== null);
   return (
     <button
@@ -167,7 +170,9 @@ const LineRow: React.FC<{
       <span className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-pos-muted">
         {details.map((part, index) => (
           <React.Fragment key={`${index}-${part}`}>
-            <span dir="auto">{part}</span>
+            <span dir="auto" className="line-clamp-2 min-w-0 break-words">
+              {part}
+            </span>
             <span aria-hidden="true">·</span>
           </React.Fragment>
         ))}
@@ -201,9 +206,10 @@ const LineDetail: React.FC<{
   onClose: () => void;
 }> = ({ line, registers, onClose }) => {
   const { t, i18n } = useTranslation();
-  const rows = recordRows(line);
+  // The reason is shown above the record, so the record does not repeat it.
+  const rows = recordRows(line).filter((row) => row.field !== 'reason' || !line.reason);
   const shown = (field: RecordField, value: string): string => {
-    const key = valueKey(field, value);
+    const key = field === 'reason' ? reasonKey(line, value) : valueKey(field, value);
     return key ? t(key) : value;
   };
   return (

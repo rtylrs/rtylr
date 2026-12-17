@@ -103,4 +103,47 @@ func TestEveryMemberReadsTheirBusinessReasons(t *testing.T) {
 	}
 }
 
+// The cash list is guarded like the others: only whoever manages the business
+// settings saves it, and a cashier reads it.
+func TestWhoMayReadAndSaveTheCashReasons(t *testing.T) {
+	t.Cleanup(tenant.SetScopeResolver(memberOf{}))
+	role := func(change func(*authorization.EffectiveAccess)) context.Context {
+		ctx := signedIn()
+		user, _ := authPkg.GetAuthUser(ctx)
+		change(user.EffectiveAccess)
+		return ctx
+	}
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		save bool
+	}{
+		{"the owner", role(func(a *authorization.EffectiveAccess) { a.IsOwner = true }), true},
+		{"an admin", role(func(a *authorization.EffectiveAccess) { a.IsAdmin = true }), true},
+		{"a member who manages settings", signedIn(ManagePermission), true},
+		{"a member who only views settings", signedIn("hub:business:settings:view"), false},
+		{"a cashier", role(func(a *authorization.EffectiveAccess) {
+			a.Apps = []authorization.EffectiveAppAccess{{AppID: authorization.AppPOS, Licensed: true, HasAccess: true, Permissions: []string{"pos:register:use"}}}
+		}), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &recordingRepo{}
+			api := NewReasonAPI(application.NewService(repo))
+			got, err := api.GetReasonList(tc.ctx, &posreasonv1.GetReasonListRequest{Kind: "cash"})
+			if err != nil || len(got.GetList().GetReasons()) == 0 || repo.readBusiness != callerBusinessID {
+				t.Fatalf("read = %+v, %v, want their own business's list", got.GetList(), err)
+			}
+			_, err = api.SaveReasonList(tc.ctx, &posreasonv1.SaveReasonListRequest{Kind: "cash", Body: &posreasonv1.SaveReasonListBody{
+				Reasons: []*posreasonv1.SaveReason{{Label: strPtr("Bank run")}},
+			}})
+			if tc.save && (err != nil || repo.saved == nil || repo.saved.BusinessID != callerBusinessID) {
+				t.Fatalf("save = %v, stored %+v", err, repo.saved)
+			}
+			if !tc.save && (!isStatus(err, http.StatusForbidden) || repo.saved != nil) {
+				t.Fatalf("save = %v, stored %+v, want it refused", err, repo.saved)
+			}
+		})
+	}
+}
+
 func strPtr(s string) *string { return &s }

@@ -142,7 +142,7 @@
     "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
   },
   "reasons": {
-    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse ou y applique une remise. Chaque choix figure sur la ligne de la commande dans l’historique.",
+    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse, y applique une remise ou enregistre un mouvement d’espèces. Chaque choix figure sur la ligne correspondante de l’historique.",
     "loading": "Chargement des motifs",
     "loadFailed": "Impossible de charger ces motifs.",
     "retry": "Réessayer",
@@ -159,6 +159,10 @@
       "discount": {
         "title": "Remise sur une commande",
         "description": "Proposés lorsqu’un caissier accorde une remise sur une commande."
+      },
+      "cash": {
+        "title": "Entrée d’espèces et Autre sortie",
+        "description": "Proposés lorsqu’un caissier enregistre « Entrée d’espèces » ou « Autre sortie » à la caisse."
       }
     },
     "other": "Autre",
@@ -201,6 +205,12 @@
         "service_recovery": "Geste commercial",
         "promotion": "Promotion",
         "manager_offer": "Offre du responsable"
+      },
+      "cash": {
+        "small_purchase": "Petit achat",
+        "delivery_cost": "Livraison ou transport",
+        "change_for_till": "Monnaie pour la caisse",
+        "count_correction": "Correction d’un comptage"
       }
     }
   },

@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/voxire/onion/internal/modules/pos/audit"
 	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/testutil"
 	poscashv1 "github.com/voxire/voxie/gen/go/pos/cash/v1"
@@ -299,5 +302,35 @@ func TestASwapReplayedFromAnotherSessionAtTheLocationIsNotFound(t *testing.T) {
 	}
 	if n := countSwapLegs(t, db, a.businessID, first.GetSwapKey()); n != 2 {
 		t.Fatalf("legs under the key = %d, want the first session's 2", n)
+	}
+}
+
+// A swap may hold a longer reason than a History line can. The line keeps its
+// start, so the swap is answered and not retried forever; the entries keep
+// the whole reason.
+func TestASwapWithALongReasonIsRecorded(t *testing.T) {
+	cashAPI, _ := currencyAPI(t, lebanonAndKuwait())
+	db := testutil.OpenDB(t)
+	a := seedRegisterTenant(t, db, testutil.OwnerID, "USD")
+	cashAPI.History = audit.NewModule(context.Background(), db).History()
+	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM pos_audit_log WHERE session_id = ?`, a.sessionID) })
+
+	req := swapRequest(a, "USD", 10, "LBP", 895000)
+	long := strings.Repeat("é", 300)
+	req.Reason = &long
+	res, err := cashAPI.CreateCurrencySwap(registerCtx(a, "pos:register:use"), req)
+	if err != nil {
+		t.Fatalf("swap: %v", err)
+	}
+	if res.GetSwap().GetOutLeg().GetReason() != long || res.GetSwap().GetInLeg().GetReason() != long {
+		t.Fatal("a leg lost part of its reason")
+	}
+	var shown string
+	if err := db.QueryRow(`SELECT reason FROM pos_audit_log WHERE business_id = ? AND session_id = ? AND action = ?`,
+		a.businessID, a.sessionID, poshistory.ActionRegisterCurrencySwapped).Scan(&shown); err != nil {
+		t.Fatal(err)
+	}
+	if utf8.RuneCountInString(shown) != maxHistoryReason || !strings.HasPrefix(shown, "éé") || !strings.HasSuffix(shown, "…") {
+		t.Fatalf("the line has %d characters: %q", utf8.RuneCountInString(shown), shown)
 	}
 }

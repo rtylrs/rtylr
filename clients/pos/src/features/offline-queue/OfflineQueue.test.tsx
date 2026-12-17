@@ -59,7 +59,7 @@ describe('OfflineQueueScreen', () => {
           retries: 0,
           status: 'pending',
           action: 'paid_out',
-          payload: { amount: 4, reason: 'Milk' },
+          payload: { amount: 4, reason: 'small_purchase', note: 'Milk' },
         },
       ],
       totalQueued: 2,
@@ -79,6 +79,8 @@ describe('OfflineQueueScreen', () => {
 
     expect(screen.getByText('Order · 2 items')).toBeTruthy();
     expect(screen.getByText('Cash movement · paid out')).toBeTruthy();
+    expect(screen.getByText('Small purchase')).toBeTruthy();
+    expect(screen.getByText('Milk')).toBeTruthy();
     expect(screen.getByText('Offline')).toBeTruthy();
   });
 
