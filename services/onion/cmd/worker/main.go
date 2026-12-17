@@ -50,6 +50,8 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/team"
 	teamadapters "github.com/voxire/onion/internal/modules/organization/team/adapters"
 	"github.com/voxire/onion/internal/modules/pager"
+	"github.com/voxire/onion/internal/modules/pos/audit"
+	"github.com/voxire/onion/internal/modules/pos/cashmovements"
 	"github.com/voxire/onion/internal/modules/pos/giftcards"
 	"github.com/voxire/onion/internal/modules/pos/locations"
 	"github.com/voxire/onion/internal/modules/recruit/voxhire"
@@ -357,13 +359,21 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	invoicesModule.SetCustomerSnapshotProvider(customersModule.SnapshotProvider())
 	webhooksModule := webhooks.NewModule(ctx, db)
 	webhooksModule.SetNotificationContactResolver(teamModule.GetActiveMemberContact)
+	currenciesModule := orgcurrency.NewModule(db, businessModule.ReportingCurrency)
+	// A manager's review of a till expense reaches its Register entry and the
+	// POS History from here when the API could not deliver it.
+	expensesModule := expenses.NewModule(ctx, db)
+	expensesModule.SetRegisterReviews(
+		cashmovements.NewModule(ctx, db, currenciesModule).WithHistory(audit.NewModule(ctx, db).History()),
+		currenciesModule, scopes.NewReader(db).BusinessUserName,
+	)
 	return &jobModules{
-		Currencies:        orgcurrency.NewModule(db, businessModule.ReportingCurrency),
+		Currencies:        currenciesModule,
 		Pager:             pager.NewModule(ctx, db, businessModule),
 		Notifications:     notificationsModule,
 		Invoices:          invoicesModule,
 		Journal:           journalModule,
-		Expenses:          expenses.NewModule(ctx, db),
+		Expenses:          expensesModule,
 		CaretBuddy:        buddy.NewModule(ctx, db),
 		Automations:       automations.NewModule(ctx, db, automationContacts),
 		Customers:         customersModule,

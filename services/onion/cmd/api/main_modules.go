@@ -508,6 +508,8 @@ func initializeModules(ctx context.Context) *apiModules {
 	// An expense paid at the till becomes a Finance expense. Port in
 	// contracts/pos; expenses implements it; neither module imports the other.
 	posCashMovementsModule.SetRegisterExpenses(expensesModule)
+	// A manager's review of one comes back the same way.
+	expensesModule.SetRegisterReviews(posCashMovementsModule, currenciesModule, scopes.NewReader(dbclient.Pool()).BusinessUserName)
 	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
 	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
