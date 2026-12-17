@@ -48,10 +48,8 @@ describe('a queue written by the version before this one', () => {
   it('is read, and sent oldest first', async () => {
     setState({ queue: [] });
     getState().enqueue({ action: 'drop', payload: { branch_id: 4, session_id: 10, employee_id: 7, amount: 1 } });
-    const key = Object.keys(localStorage).find((name) => name.includes('pos-cash-movement-queue'));
-    if (!key) throw new Error('The queue was not stored');
     localStorage.setItem(
-      key,
+      'pos-cash-movement-queue:101',
       JSON.stringify({
         state: {
           queue: [
@@ -78,8 +76,6 @@ describe('a queue written by the version before this one', () => {
   ])('holds a close behind a failed sale only when it failed for want of an answer: %s', async (lastError, closed) => {
     const orders = useOfflineQueueStore;
     orders.getState().enqueue({ sessionId: '10', items: [] });
-    const key = Object.keys(localStorage).find((name) => name.includes('pos-offline-queue'));
-    if (!key) throw new Error('The queue was not stored');
     const sale = {
       id: 'oq_old',
       businessId: '101',
@@ -94,7 +90,7 @@ describe('a queue written by the version before this one', () => {
       tender: { paymentMethod: 'cash', amountPaid: 8, localOrderId: 'local-1' },
       idempotencyKey: 'key-1',
     };
-    localStorage.setItem(key, JSON.stringify({ state: { queue: [sale] }, version: 0 }));
+    localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue: [sale] }, version: 0 }));
     await orders.persist.rehydrate();
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
 
@@ -102,5 +98,29 @@ describe('a queue written by the version before this one', () => {
 
     expect(server.closes).toHaveLength(closed);
     expect(orders.getState().queue).toMatchObject([{ id: 'oq_old', status: 'failed' }]);
+  });
+
+  it('sends nothing again after that version ran in between and sent it', async () => {
+    const orders = useOfflineQueueStore;
+    const stays = orders.getState().enqueue({ sessionId: '10', items: [], notes: 'stays' });
+    orders.getState().enqueue({ sessionId: '10', items: [], notes: 'sent by the older version' });
+    localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue: [stays] }, version: 0 }));
+    await orders.persist.rehydrate();
+
+    await sendWaiting();
+
+    expect(server.orders).toEqual(['stays']);
+    expect(orders.getState().queue).toEqual([]);
+  });
+
+  it('leaves a queue the version before can read', () => {
+    const orders = useOfflineQueueStore;
+    const first = orders.getState().enqueue({ sessionId: '10', items: [] });
+    const second = orders.getState().enqueue({ sessionId: '10', items: [] });
+    orders.getState().markSynced(first.id);
+    orders.getState().markFailed(second.id, 'Out of stock');
+    const { state, version } = JSON.parse(localStorage.getItem('pos-offline-queue:101') ?? '{}');
+    expect(version).toBe(0);
+    expect(state.queue).toMatchObject([{ id: second.id, status: 'failed', lastError: 'Out of stock' }]);
   });
 });
