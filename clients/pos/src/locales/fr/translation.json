@@ -111,7 +111,8 @@
     "figuresChanged": "Les espèces attendues ont changé. Vérifiez-les, puis clôturez à nouveau.",
     "closeAnyway": "Clôturer quand même",
     "otherCountTitle": "Cette caisse était déjà clôturée avec un autre comptage",
-    "otherCount": "Le serveur a enregistré {{recorded}}. Votre comptage était de {{sent}} et n’a pas été enregistré. Prévenez un responsable.",
+    "otherCount": "Le serveur a enregistré {{recorded}}. Comptage envoyé depuis cette caisse : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
+    "otherCountBy": "Le serveur a enregistré {{recorded}}. Comptage de {{name}}, {{when}} : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
     "notCounted": "{{currency}} non compté",
     "otherCountSeen": "OK",
     "zeroTitle": "Clôturer avec {{amount}} d’espèces comptées ?",
@@ -388,6 +389,9 @@
     "businessMismatch": {
       "title": "L’entreprise active a changé",
       "message": "Votre compte est passé à une autre entreprise dans un autre onglet ou une autre session. Rechargez la caisse avant de continuer pour que les ventes et les opérations de tiroir soient attribuées à la bonne entreprise.",
+      "personTitle": "Une autre personne s’est connectée",
+      "personMessage": "Un autre compte s’est connecté dans ce navigateur. Rechargez la caisse et saisissez votre code PIN pour que les ventes et les opérations de tiroir soient attribuées à la bonne personne. Ce qui attend sur cette caisse reste enregistré.",
+      "sending": "Fin de l’envoi en cours…",
       "reload": "Recharger la caisse"
     },
     "help": {
