@@ -38,7 +38,7 @@ const quoteClient = createOneKitClient(QuoteServiceClient, 'finance');
 const reconciliationClient = createOneKitClient(ReconciliationServiceClient, 'finance');
 const recurringInvoiceClient = createOneKitClient(RecurringInvoiceServiceClient, 'finance');
 const reportClient = createOneKitClient(ReportServiceClient, 'finance');
-const statementClient = createOneKitClient(StatementServiceClient, 'finance');
+export const statementClient = createOneKitClient(StatementServiceClient, 'finance');
 const taxClient = createOneKitClient(TaxServiceClient, 'finance');
 const rest = createRestRouteClient('finance');
 

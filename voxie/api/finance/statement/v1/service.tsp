@@ -14,4 +14,9 @@ interface StatementService {
   @get
   @route("/cash-flow")
   getCashFlow(...GetCashFlowRequest): GetCashFlowResponse;
+
+  /** Returns the money in and out day by day for the Cash flow screen. */
+  @get
+  @route("/cash-flow/daily")
+  getDailyCashFlow(...GetDailyCashFlowRequest): GetDailyCashFlowResponse;
 }

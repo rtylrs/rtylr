@@ -30,53 +30,94 @@ func (r *Repository) ListFormFieldsByCareer(ctx context.Context, careerID int64)
 	return formFieldsFromCareerRows(rows), nil
 }
 
+// changeQuestions runs write on the questions of a posting. With draftOnly the
+// posting stays locked until the write is stored, so nobody can publish it
+// between the check and the write.
+func (r *Repository) changeQuestions(ctx context.Context, businessID, careerID int64, draftOnly bool, write func(*sqlc.Queries) error) error {
+	if !draftOnly {
+		return write(r.queries)
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	queries := r.queries.WithTx(tx)
+	live, err := queries.LockCareerForQuestions(ctx, sqlc.LockCareerForQuestionsParams{ID: careerID, BusinessID: businessID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrCareerNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if live {
+		return domain.ErrCareerLive
+	}
+	if err := write(queries); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (r *Repository) CreateFormField(ctx context.Context, in domain.FormFieldInput) (int64, error) {
-	result, err := r.queries.CreateFormField(ctx, sqlc.CreateFormFieldParams{
-		CareerID:    in.CareerID,
-		OwnerID:     in.OwnerID,
-		BusinessID:  in.BusinessID,
-		Kind:        in.Kind,
-		Label:       in.Label,
-		Placeholder: nullStr(in.Placeholder),
-		Required:    in.Required,
-		OptionsJson: jsonBytesFromString(in.OptionsJSON),
-		Position:    in.Position,
+	var id int64
+	err := r.changeQuestions(ctx, in.BusinessID, in.CareerID, in.DraftOnly, func(queries *sqlc.Queries) error {
+		result, err := queries.CreateFormField(ctx, sqlc.CreateFormFieldParams{
+			CareerID:    in.CareerID,
+			OwnerID:     in.OwnerID,
+			BusinessID:  in.BusinessID,
+			Kind:        in.Kind,
+			Label:       in.Label,
+			Placeholder: nullStr(in.Placeholder),
+			Required:    in.Required,
+			OptionsJson: jsonBytesFromString(in.OptionsJSON),
+			Position:    in.Position,
+		})
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		return err
 	})
-	if err != nil {
-		return 0, err
-	}
-	return result.LastInsertId()
+	return id, err
 }
 
+// UpdateFormField expects in.CareerID to be the posting the stored field
+// belongs to.
 func (r *Repository) UpdateFormField(ctx context.Context, in domain.FormFieldInput) error {
-	return r.queries.UpdateFormField(ctx, sqlc.UpdateFormFieldParams{
-		Kind:        in.Kind,
-		Label:       in.Label,
-		Placeholder: nullStr(in.Placeholder),
-		Required:    in.Required,
-		OptionsJson: jsonBytesFromString(in.OptionsJSON),
-		Position:    in.Position,
-		ID:          in.ID,
-		BusinessID:  in.BusinessID,
+	return r.changeQuestions(ctx, in.BusinessID, in.CareerID, in.DraftOnly, func(queries *sqlc.Queries) error {
+		return queries.UpdateFormField(ctx, sqlc.UpdateFormFieldParams{
+			Kind:        in.Kind,
+			Label:       in.Label,
+			Placeholder: nullStr(in.Placeholder),
+			Required:    in.Required,
+			OptionsJson: jsonBytesFromString(in.OptionsJSON),
+			Position:    in.Position,
+			ID:          in.ID,
+			BusinessID:  in.BusinessID,
+		})
 	})
 }
 
-func (r *Repository) DeleteFormField(ctx context.Context, businessID, fieldID int64) error {
-	result, err := r.queries.DeleteFormField(ctx, sqlc.DeleteFormFieldParams{
-		ID:         fieldID,
-		BusinessID: businessID,
+func (r *Repository) DeleteFormField(ctx context.Context, field domain.FormField, draftOnly bool) error {
+	return r.changeQuestions(ctx, field.BusinessID, field.CareerID, draftOnly, func(queries *sqlc.Queries) error {
+		result, err := queries.DeleteFormField(ctx, sqlc.DeleteFormFieldParams{
+			ID:         field.ID,
+			BusinessID: field.BusinessID,
+		})
+		if err != nil {
+			return err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return ErrFormFieldNotFound
+		}
+		return nil
 	})
-	if err != nil {
-		return err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return ErrFormFieldNotFound
-	}
-	return nil
 }
 
 func (r *Repository) GetFormField(ctx context.Context, businessID, fieldID int64) (domain.FormField, error) {

@@ -14,6 +14,7 @@ WHERE business_id = sqlc.arg(business_id)
   AND expense_date >= sqlc.arg(date_from)
   AND expense_date <= sqlc.arg(date_to);
 
+-- One row per day of the range, so a limit would drop the days at its end.
 -- name: InsightsPaidInvoicesByDay :many
 SELECT reporting_date AS day,
        COALESCE(SUM(total), 0) AS amount
@@ -23,8 +24,7 @@ WHERE business_id = sqlc.arg(business_id)
   AND reporting_date >= sqlc.arg(date_from)
   AND reporting_date <= sqlc.arg(date_to)
 GROUP BY day
-ORDER BY day ASC
-LIMIT 200;
+ORDER BY day ASC;
 
 -- name: InsightsExpensesByDay :many
 SELECT DATE(expense_date) AS day,

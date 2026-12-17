@@ -54,6 +54,23 @@ func featurePermissionForRequest(method, path string) (authorization.AppID, stri
 	return "", "", false
 }
 
+// alternateFeaturePermissions lists the permissions that open a route as well
+// as the one featurePermissionForRequest names. The handler still decides what
+// each of them may do there.
+func alternateFeaturePermissions(method, path string) []string {
+	path = strings.ToLower(strings.TrimRight(path, "/"))
+	method = strings.ToUpper(method)
+	switch {
+	case strings.HasPrefix(path, "/erp/warehouse") && method == http.MethodGet:
+		// Stock transfers, receiving and stock takes pick from this list.
+		return []string{"erp:inventory:view", "erp:inventory:transfer"}
+	case path == "/recruit/careers" && (method == http.MethodPost || method == http.MethodPut):
+		// People who draft postings; archiving one is a DELETE here.
+		return []string{"recruit:jobs:create"}
+	}
+	return nil
+}
+
 // The AI subsystem (the echo module: /caret, /ai, and the hub.caret.v1 and
 // hub.ai.v1 contract routes) is mounted outside every application prefix, so
 // appForPath and the per-app matchers below used to claim none of it and a
@@ -135,6 +152,8 @@ func financeFeaturePermission(method, path string) (string, bool) {
 			return "finance:bills:view", true
 		}
 		return "finance:bills:manage", true
+	case path == "/finance/statement/v1/cash-flow/daily":
+		return "finance:reports:view", true
 	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"):
 		if method == http.MethodGet {
 			return "finance:accounts:view", true

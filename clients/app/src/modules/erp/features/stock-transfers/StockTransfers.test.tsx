@@ -96,6 +96,39 @@ describe('StockTransfers', () => {
     expect(screen.queryByRole('button', { name: 'New Transfer' })).not.toBeInTheDocument();
   });
 
+  it('names the warehouses for someone who only sees stock, and offers nothing to change', () => {
+    mocks.effectiveAccess = createEffectiveAccess('erp', { permissions: ['erp:inventory:view'] });
+    mocks.useStockTransfers.mockReturnValue({
+      data: {
+        stockTransfers: [
+          { id: '9', fromWarehouseId: '1', toWarehouseId: '2', status: 'in_transit', items: [] },
+        ],
+        hasMore: false,
+      },
+      isLoading: false,
+      isError: false,
+      refetch: mocks.refetch,
+    });
+    render(<StockTransfers />);
+
+    expect(screen.getByText('Main warehouse')).toBeInTheDocument();
+    expect(screen.getByText('Overflow warehouse')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New Transfer' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Receive stock transfer #9' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('lets someone who moves stock but does not manage warehouses fill in the form', () => {
+    mocks.effectiveAccess = createEffectiveAccess('erp', {
+      permissions: ['erp:inventory:view', 'erp:inventory:transfer'],
+    });
+    render(<StockTransfers />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'New Transfer' })[0]);
+    expect(screen.getAllByRole('option', { name: 'Main warehouse' })).toHaveLength(2);
+  });
+
   it('offers a receive action for a transfer and sends the received status', async () => {
     mocks.useStockTransfers.mockReturnValue({
       data: {
@@ -186,6 +219,7 @@ describe('StockTransfers empty state', () => {
     const title = screen.getByText('No transfers');
     const emptyState = title.parentElement as HTMLElement;
 
+    expect(screen.queryByText('Create your first stock transfer')).not.toBeInTheDocument();
     expect(
       within(emptyState).queryByRole('button', { name: 'New Transfer' })
     ).not.toBeInTheDocument();

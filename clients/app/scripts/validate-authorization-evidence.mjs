@@ -19,17 +19,17 @@ function fail(message) {
   failures.push(message);
 }
 
-if (matrix.records.length !== 104)
-  fail(`expected 104 matrix records, got ${matrix.records.length}`);
+if (matrix.records.length !== 105)
+  fail(`expected 105 matrix records, got ${matrix.records.length}`);
 if (actionColumns.length !== 22) fail(`expected 22 action columns, got ${actionColumns.length}`);
-if (coverage.recordCount !== 104) fail(`coverage recordCount is ${coverage.recordCount}`);
+if (coverage.recordCount !== 105) fail(`coverage recordCount is ${coverage.recordCount}`);
 if (coverage.actionColumnCount !== 22)
   fail(`coverage actionColumnCount is ${coverage.actionColumnCount}`);
 
 const applicableRecords = matrix.records.filter((record) => !publicMenu.has(record.permissionKey));
 const publicRecords = matrix.records.filter((record) => publicMenu.has(record.permissionKey));
-if (applicableRecords.length !== 102)
-  fail(`expected 102 applicable records, got ${applicableRecords.length}`);
+if (applicableRecords.length !== 103)
+  fail(`expected 103 applicable records, got ${applicableRecords.length}`);
 if (publicRecords.length !== 2) fail(`expected 2 public Menu records, got ${publicRecords.length}`);
 if (
   JSON.stringify(publicRecords.map((record) => record.permissionKey).sort()) !==
@@ -72,8 +72,8 @@ const directFiles = execFileSync('rg', ['--files', 'internal/modules'], {
   .map((file) => file.trim().replaceAll(path.sep, '/'))
   .filter((file) => /\/direct_(authorization_matrix|sensitive_authorization)_test\.go$/.test(file))
   .filter(Boolean);
-if (directFiles.length !== 36)
-  fail(`expected 36 direct operation test files, got ${directFiles.length}`);
+if (directFiles.length !== 39)
+  fail(`expected 39 direct operation test files, got ${directFiles.length}`);
 
 for (const record of applicableRecords) {
   const refs = record.testReferences ?? [];
@@ -90,11 +90,11 @@ for (const record of applicableRecords) {
 }
 
 const ledger = coverage.evidenceLedger ?? [];
-if (ledger.length !== 102) fail(`expected 102 evidence ledger rows, got ${ledger.length}`);
+if (ledger.length !== 103) fail(`expected 103 evidence ledger rows, got ${ledger.length}`);
 if ((coverage.uncoveredActions ?? []).length !== 0)
   fail(`uncovered actions remain: ${coverage.uncoveredActions.join(', ')}`);
-if (coverage.directPermissionCount !== 102)
-  fail(`expected 102 direct permissions, got ${coverage.directPermissionCount}`);
+if (coverage.directPermissionCount !== 103)
+  fail(`expected 103 direct permissions, got ${coverage.directPermissionCount}`);
 if (coverage.notApplicablePermissionCount !== 2)
   fail(`expected 2 not-applicable permissions, got ${coverage.notApplicablePermissionCount}`);
 

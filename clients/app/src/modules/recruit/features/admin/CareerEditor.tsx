@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogTitle } from '../../../../shared/components/ui/dialog';
 
+import { useRecruitPermission } from '../../shared/hooks/useRecruitPermission';
 import type { RecruitCareer } from '../../shared/lib/types';
 import FormFieldsEditor from './FormFieldsEditor';
 
@@ -50,6 +51,7 @@ export const WORK_MODES = [
 
 const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSave }) => {
   const { t } = useTranslation('recruitCommon');
+  const canPublish = useRecruitPermission('recruit:jobs:publish');
   const [title, setTitle] = useState(career?.title ?? '');
   const [slug, setSlug] = useState(career?.slug ?? '');
   const [department, setDepartment] = useState(career?.department ?? '');
@@ -190,15 +192,21 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
               </Field>
             </div>
 
-            <label className="flex items-center gap-2 pt-2">
-              <input
-                type="checkbox"
-                checked={isPublished}
-                onChange={(e) => setIsPublished(e.target.checked)}
-                className="h-4 w-4"
-              />
-              <span className="text-sm">{t('recruitAdmin.careerEditor.publish')}</span>
-            </label>
+            {canPublish || career?.isPublished ? (
+              <label className="flex items-center gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  checked={isPublished}
+                  onChange={(e) => setIsPublished(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span className="text-sm">{t('recruitAdmin.careerEditor.publish')}</span>
+              </label>
+            ) : (
+              <p className="pt-2 text-sm text-[var(--dash-text-muted)]">
+                {t('recruitAdmin.careerEditor.draftOnly')}
+              </p>
+            )}
 
             {/* Custom application questions - only editable after the
               role exists. For new roles, the admin saves first, reopens

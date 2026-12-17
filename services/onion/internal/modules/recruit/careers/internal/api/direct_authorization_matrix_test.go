@@ -14,6 +14,10 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 			response, err := (&ListRecruitCareersHandler{CareersService: newCareersTestService(testutil.DirectAuthorizationDB(ctx))}).Serve(ctx, &ListRecruitCareersRequest{PublishedOnly: "true"})
 			return response, err
 		}},
+		{Name: "recruit jobs create", App: authorization.AppRecruit, Permission: "recruit:jobs:create", Call: func(ctx context.Context) (any, error) {
+			response, err := (&CreateRecruitCareerHandler{CareersService: newCareersTestService(testutil.DirectAuthorizationDB(ctx))}).Serve(ctx, &CreateRecruitCareerRequest{Slug: "direct-authorization-draft-2026", Title: "Authorization Draft", Details: "Authorization draft details"})
+			return response, err
+		}},
 		{Name: "recruit jobs manage", App: authorization.AppRecruit, Permission: "recruit:jobs:manage", Call: func(ctx context.Context) (any, error) {
 			response, err := (&CreateRecruitCareerHandler{CareersService: newCareersTestService(testutil.DirectAuthorizationDB(ctx))}).Serve(ctx, &CreateRecruitCareerRequest{Slug: "direct-authorization-create-2026", Title: "Authorization Probe", Details: "Authorization probe details"})
 			return response, err
