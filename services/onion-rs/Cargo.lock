@@ -1029,6 +1029,7 @@ dependencies = [
  "onion-activity",
  "onion-aiquota",
  "onion-booking-dashboard",
+ "onion-booking-reminders",
  "onion-cache",
  "onion-crm-feedback",
  "onion-crm-settings",
@@ -1047,6 +1048,21 @@ dependencies = [
 
 [[package]]
 name = "onion-booking-dashboard"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-booking-reminders"
 version = "0.1.0"
 dependencies = [
  "async-trait",
