@@ -27,6 +27,8 @@ import {
   useCycles,
   useMoveCycleTask,
   useStartCycle,
+  isOutdatedCompletion,
+  useUnfinishedCycleTasks,
 } from '../cycles/useCycles';
 import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
@@ -40,7 +42,6 @@ import {
   capacityTone,
   hoursLabel,
   planMove,
-  taskBucket,
   type BacklogSection,
 } from './backlog/backlogModel';
 import { CompleteCycleDialog, StartCycleDialog } from './backlog/CycleDialogs';
@@ -113,18 +114,14 @@ const ProjectBacklog: React.FC = () => {
   const mappedTasks = useMemo(() => apiTasks.map(apiTaskToTask), [apiTasks]);
   const filters = useProjectTaskFilters(projectId, mappedTasks);
   const { matchingIds } = filters;
-  const visibleTasks = useMemo(
-    () => (matchingIds === null ? mappedTasks : mappedTasks.filter((x) => matchingIds.has(x.id))),
-    [mappedTasks, matchingIds]
-  );
   const statusesById = useMemo(
     () => new Map<string, ApiStatus>((rawStatuses ?? []).map((s) => [s.id, s])),
     [rawStatuses]
   );
   const cycles = useMemo(() => cyclesQuery.data ?? [], [cyclesQuery.data]);
   const sections = useMemo(
-    () => buildBacklogSections(cycles, visibleTasks, statusesById),
-    [cycles, visibleTasks, statusesById]
+    () => buildBacklogSections(cycles, mappedTasks, statusesById, matchingIds),
+    [cycles, mappedTasks, statusesById, matchingIds]
   );
   const activeCycle = cycles.find((c) => c.status === 'active');
   const upcoming = sections.filter((s) => s.cycle?.status === 'upcoming');
@@ -135,6 +132,7 @@ const ProjectBacklog: React.FC = () => {
   const createCycle = useCreateCycle();
   const [starting, setStarting] = useState<ApiCycle | null>(null);
   const [completing, setCompleting] = useState<ApiCycle | null>(null);
+  const unfinishedQuery = useUnfinishedCycleTasks(completing?.id);
 
   // ── Drag ────────────────────────────────────────────────────────────────
   const rootRef = useRef<HTMLDivElement>(null);
@@ -283,11 +281,6 @@ const ProjectBacklog: React.FC = () => {
     );
   };
 
-  const completingSection = sections.find((s) => s.id === completing?.id);
-  const unfinished = (completingSection?.tasks ?? []).filter((task) => {
-    const bucket = taskBucket(task, statusesById);
-    return bucket !== 'done' && bucket !== 'cancelled';
-  });
   const nextForCompleting = upcoming.find((s) => s.id !== completing?.id)?.cycle;
 
   return (
@@ -344,7 +337,10 @@ const ProjectBacklog: React.FC = () => {
               onRowKeyDown={(e, task) => onRowKeyDown(e, task, section)}
               suppressClick={() => justDraggedRef.current}
               onStart={() => setStarting(section.cycle ?? null)}
-              onComplete={() => setCompleting(section.cycle ?? null)}
+              onComplete={() => {
+                completeCycle.reset();
+                setCompleting(section.cycle ?? null);
+              }}
               onCreate={() =>
                 useFlowStore.getState().setQuickCreateOpen(true, undefined, section.id || undefined)
               }
@@ -368,7 +364,11 @@ const ProjectBacklog: React.FC = () => {
       />
       <CompleteCycleDialog
         cycle={completing}
-        unfinished={unfinished}
+        unfinished={unfinishedQuery.data}
+        loadFailed={hasQueryFailed(unfinishedQuery)}
+        refreshing={unfinishedQuery.isFetching}
+        outdated={isOutdatedCompletion(completeCycle.error)}
+        onRetry={() => void unfinishedQuery.refetch()}
         nextCycle={nextForCompleting}
         pending={completeCycle.isPending}
         onOpenChange={(open) => !open && setCompleting(null)}
@@ -416,7 +416,7 @@ const BacklogSectionView: React.FC<SectionViewProps> = ({
   onCreate,
 }) => {
   const { t, i18n } = useTranslation();
-  const { cycle, totals, tasks } = section;
+  const { cycle, totals, tasks, hiddenCount } = section;
   const [collapsed, setCollapsed] = useState(false);
   const [showCapacity, setShowCapacity] = useState(false);
   const capacityQuery = useCycleCapacity(cycle?.id);
@@ -491,7 +491,12 @@ const BacklogSectionView: React.FC<SectionViewProps> = ({
             </h2>
             {cycle && <CycleBadge cycle={cycle} compact showState />}
             <span className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-              {t('flow.backlog.taskCount', { count: tasks.length })}
+              {hiddenCount > 0
+                ? t('flow.backlog.shownCount', {
+                    shown: tasks.length,
+                    count: tasks.length + hiddenCount,
+                  })
+                : t('flow.backlog.taskCount', { count: tasks.length })}
             </span>
           </div>
           {cycle && (cycle.startDate || cycle.endDate) && (
@@ -646,7 +651,11 @@ const BacklogSectionView: React.FC<SectionViewProps> = ({
                 border: `1px dashed ${withAlpha('var(--flow-text-dim)', 40)}`,
               }}
             >
-              {cycle ? t('flow.backlog.emptyCycle') : t('flow.backlog.emptyBacklog')}
+              {hiddenCount > 0
+                ? t('flow.backlog.noMatch')
+                : cycle
+                  ? t('flow.backlog.emptyCycle')
+                  : t('flow.backlog.emptyBacklog')}
             </p>
           )}
           {tasks.map((task, i) => {

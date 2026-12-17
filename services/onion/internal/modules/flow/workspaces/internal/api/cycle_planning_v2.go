@@ -10,6 +10,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"github.com/voxire/onion/internal/platform/wsbus"
 	flowcyclev2 "github.com/voxire/voxie/gen/go/flow/cycle/v2"
 )
@@ -19,11 +20,27 @@ import (
 // task. Every lookup is scoped by the caller's business, and a cycle of another
 // business answers 404 rather than 403 so ids do not leak.
 
+// WriteCycleError writes an error with its code and counts. The generated
+// default keeps only the message, and the Portal acts on the code.
+func WriteCycleError(w http.ResponseWriter, r *http.Request, e *flowcyclev2.ServerError) {
+	status, _, message, _, violations, cause := e.Parts()
+	serverHttp.WriteContractError(w, r, status, message, violations, cause)
+}
+
 // cyclePlanningError maps a planning error onto the HTTP status the client
 // can act on. Anything unknown is a 500.
 func cyclePlanningError(ctx context.Context, operation string, err error) error {
 	var decision *domain.CycleDecisionError
+	var undecided *domain.CycleUndecidedError
 	switch {
+	case errors.As(err, &undecided):
+		return onekiterrors.NewWithDetails(http.StatusConflict, undecided.Error(), map[string]any{
+			"code": "cycle_tasks_undecided", "missing_count": undecided.Missing,
+		})
+	case errors.As(err, &decision) && decision.Outdated:
+		return onekiterrors.NewWithDetails(http.StatusBadRequest, decision.Reason, map[string]any{
+			"code": "cycle_decision_outdated",
+		})
 	case errors.As(err, &decision):
 		return onekiterrors.New(http.StatusBadRequest, decision.Reason)
 	case errors.Is(err, domain.ErrCycleNotFound), errors.Is(err, domain.ErrProjectNotFound):
@@ -125,7 +142,8 @@ func (a *CycleAPIV2) DeleteCycle(ctx context.Context, req *flowcyclev2.DeleteCyc
 
 // UpdateCycle edits name, dates and goal. A status change goes through the
 // same rules as StartCycle and CompleteCycle, so this older entry point cannot
-// open a second active cycle or strand unfinished tasks.
+// open a second active cycle or strand unfinished tasks. Completing comes
+// first: it can be refused, and a refusal must leave the other fields alone.
 func (a *CycleAPIV2) UpdateCycle(ctx context.Context, req *flowcyclev2.UpdateCycleRequest) (*flowcyclev2.UpdateCycleResponse, error) {
 	start, err := parseCycleDate(req.GetStartDate(), "start_date")
 	if err != nil {
@@ -154,6 +172,12 @@ func (a *CycleAPIV2) UpdateCycle(ctx context.Context, req *flowcyclev2.UpdateCyc
 	if !effectiveStart.IsZero() && !effectiveEnd.IsZero() && effectiveEnd.Before(effectiveStart) {
 		return nil, onekiterrors.New(http.StatusBadRequest, "end_date cannot be before start_date")
 	}
+	status := req.GetStatus()
+	if status == domain.CycleStatusCompleted && existing.Status != domain.CycleStatusCompleted {
+		if _, err := a.Service.CompleteCycle(ctx, domain.CompleteCycleInput{ID: req.GetId(), BusinessID: businessID, ActorID: actorID}); err != nil {
+			return nil, cyclePlanningError(ctx, "UpdateCycle", err)
+		}
+	}
 	name := strings.TrimSpace(req.GetName())
 	if err := a.Service.UpdateCycleV2(ctx, domain.UpdateCycleV2Input{
 		ID: req.GetId(), BusinessID: businessID, Name: name,
@@ -162,14 +186,10 @@ func (a *CycleAPIV2) UpdateCycle(ctx context.Context, req *flowcyclev2.UpdateCyc
 		return nil, cyclePlanningError(ctx, "UpdateCycle", err)
 	}
 
-	switch req.GetStatus() {
-	case "", existing.Status:
+	switch status {
+	case "", existing.Status, domain.CycleStatusCompleted:
 	case domain.CycleStatusActive:
 		if _, err := a.Service.StartCycle(ctx, domain.StartCycleInput{ID: req.GetId(), BusinessID: businessID}); err != nil {
-			return nil, cyclePlanningError(ctx, "UpdateCycle", err)
-		}
-	case domain.CycleStatusCompleted:
-		if _, err := a.Service.CompleteCycle(ctx, domain.CompleteCycleInput{ID: req.GetId(), BusinessID: businessID, ActorID: actorID}); err != nil {
 			return nil, cyclePlanningError(ctx, "UpdateCycle", err)
 		}
 	default:
@@ -202,6 +222,27 @@ func (a *CycleAPIV2) StartCycle(ctx context.Context, req *flowcyclev2.StartCycle
 	}
 	publishCycleEvent("cycle.started", c, req.GetId())
 	return &flowcyclev2.StartCycleResponse{Cycle: toContractCycleV2(cycle)}, nil
+}
+
+func (a *CycleAPIV2) ListUnfinishedCycleTasks(ctx context.Context, req *flowcyclev2.ListUnfinishedCycleTasksRequest) (*flowcyclev2.ListUnfinishedCycleTasksResponse, error) {
+	c, err := a.authorizeCycle(ctx, req.GetId(), domain.FlowRoleViewer)
+	if err != nil {
+		return nil, err
+	}
+	page, limit, offset := resolvePagination(req.GetPage(), req.GetLimit())
+	tasks, total, err := a.Service.ListUnfinishedCycleTasks(ctx, c.BusinessID, req.GetId(), int64(limit), offset)
+	if err != nil {
+		return nil, cyclePlanningError(ctx, "ListUnfinishedCycleTasks", err)
+	}
+	out := make([]*flowcyclev2.UnfinishedCycleTask, 0, len(tasks))
+	for _, task := range tasks {
+		out = append(out, &flowcyclev2.UnfinishedCycleTask{
+			TaskId: task.TaskID, Title: task.Title, ParentTitle: task.ParentTitle, Archived: task.Archived,
+		})
+	}
+	return &flowcyclev2.ListUnfinishedCycleTasksResponse{
+		Tasks: out, Pagination: buildPagination(page, limit, total, len(out)),
+	}, nil
 }
 
 func (a *CycleAPIV2) CompleteCycle(ctx context.Context, req *flowcyclev2.CompleteCycleRequest) (*flowcyclev2.CompleteCycleResponse, error) {
