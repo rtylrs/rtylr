@@ -83,6 +83,10 @@ type Event struct {
 	After  any
 	// CorrectsID is the earlier line this one corrects.
 	CorrectsID *int64
+	// CorrectsKey names that line by its Key when its id is not at hand. The
+	// recorder looks it up in the same business. A line that is not found
+	// leaves the new one without a link.
+	CorrectsKey string
 	// Key identifies the event so a retried write lands once per business,
 	// such as the action and the record id.
 	Key string

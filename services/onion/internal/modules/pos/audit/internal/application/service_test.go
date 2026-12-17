@@ -18,6 +18,7 @@ type mockRepo struct {
 	listErr   error
 	createErr error
 	created   int
+	lineErr   error
 }
 
 type pagedMockRepo struct {
@@ -41,6 +42,10 @@ func (m *mockRepo) Create(_ context.Context, _ domain.AuditLogInput) (int64, err
 
 func (m *mockRepo) HistoryAfter(_ context.Context, _ int64, _ string) (json.RawMessage, bool, error) {
 	return nil, false, nil
+}
+
+func (m *mockRepo) HistoryLineID(_ context.Context, _ int64, _ string) (int64, bool, error) {
+	return 0, false, m.lineErr
 }
 
 func (m *mockRepo) PlacesInBusiness(_ context.Context, _, _ int64, _ *int64) (bool, error) {
@@ -114,5 +119,16 @@ func TestListPageCapsLimitAndProvidesContinuation(t *testing.T) {
 	}
 	if repo.filter.Limit != 51 {
 		t.Fatalf("query limit = %d, want 51", repo.filter.Limit)
+	}
+}
+
+// A link that cannot be looked up never costs the line itself.
+func TestRecord_KeepsTheLineWhenItsLinkCannotBeRead(t *testing.T) {
+	repo := &mockRepo{lineErr: errors.New("the database is away")}
+	err := (&Service{repo: repo}).Record(context.Background(), poshistory.Event{
+		BusinessID: 1, BranchID: 2, EmployeeID: 3, Action: "a", EntityType: "b", Key: "k", CorrectsKey: "before",
+	})
+	if err != nil || repo.created != 1 {
+		t.Fatalf("%d lines, %v", repo.created, err)
 	}
 }
