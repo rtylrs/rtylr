@@ -1,4 +1,6 @@
 import type { CreateRegisterEntryRequest } from '@voxire/voxie/pos/cash/v1/types';
+import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
+import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
 
 /**
@@ -29,6 +31,10 @@ interface FakeTillServer {
   log: string[];
   entries: CreateRegisterEntryRequest[];
   closes: CloseSessionRequest[];
+  /** The notes of every order created; the first one gets the id 501. */
+  orders: string[];
+  /** The id of every order charged. */
+  paid: string[];
   /** Runs before a call is answered; throw from it to make the call fail. */
   before: (call: Call, name: string) => void;
 }
@@ -39,6 +45,8 @@ export const server: FakeTillServer = {
   log: [],
   entries: [],
   closes: [],
+  orders: [],
+  paid: [],
   before: () => undefined,
 };
 
@@ -49,6 +57,8 @@ export function resetServer(): void {
     log: [],
     entries: [],
     closes: [],
+    orders: [],
+    paid: [],
     before: () => undefined,
   });
 }
@@ -104,14 +114,16 @@ const client = {
     server.closes.push(request);
     return {};
   },
-  createOrder: async () => {
+  createOrder: async (request: CreateOrderRequest) => {
     server.log.push('order');
-    server.before('order', '');
-    return { orderId: '501' };
+    server.before('order', request.notes ?? '');
+    server.orders.push(request.notes ?? '');
+    return { orderId: String(500 + server.orders.length) };
   },
-  processPayment: async () => {
+  processPayment: async (request: ProcessPaymentRequest) => {
     server.log.push('charge');
-    server.before('charge', '');
+    server.before('charge', String(request.orderId));
+    server.paid.push(String(request.orderId));
     return {};
   },
 };
