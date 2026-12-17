@@ -53,6 +53,7 @@ func (r *Repository) ListActiveOrders(ctx context.Context, businessID int64) ([]
 			TableID:      row.TableID.Int64,
 			CustomerName: row.CustomerName.String,
 			KitchenNotes: row.KitchenNotes.String,
+			Notes:        row.Notes.String,
 			CreatedAt:    row.CreatedAt.Time,
 			OwnerID:      row.OwnerID,
 			BusinessID:   row.BusinessID,
