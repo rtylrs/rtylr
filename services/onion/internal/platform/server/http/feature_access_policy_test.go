@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -537,5 +538,30 @@ func TestFlowFeaturePermission_AttachmentsRequireTaskEdit(t *testing.T) {
 	createPerm, createOK := flowFeaturePermission(http.MethodPost, "/flow/task/v2/tasks")
 	if !createOK || createPerm != "flow:tasks:create" {
 		t.Fatalf("POST /flow/task/v2/tasks permission = %q (%t), want flow:tasks:create", createPerm, createOK)
+	}
+}
+
+// Some routes open for more than one permission. The extra ones reach only the
+// methods they are meant for.
+func TestAlternateFeaturePermissions(t *testing.T) {
+	stock := []string{"erp:inventory:view", "erp:inventory:transfer"}
+	drafts := []string{"recruit:jobs:create"}
+	for _, tc := range []struct {
+		method, path string
+		want         []string
+	}{
+		{"GET", "/erp/warehouse/v1/warehouses", stock},
+		{"POST", "/erp/warehouse/v1/warehouses", nil},
+		{"PUT", "/erp/warehouse/v1/warehouses/3", nil},
+		{"DELETE", "/erp/warehouse/v1/warehouses/3", nil},
+		{"POST", "/recruit/careers", drafts},
+		{"PUT", "/recruit/careers/", drafts},
+		{"DELETE", "/recruit/careers", nil},
+		{"PUT", "/recruit/customization", nil},
+		{"GET", "/finance/tax/v1/tax", nil},
+	} {
+		if got := alternateFeaturePermissions(tc.method, tc.path); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
 	}
 }
