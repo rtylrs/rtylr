@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 /**
@@ -73,22 +74,16 @@ export const AuthField: React.FC<FieldProps> = ({
   </FieldShell>
 );
 
-interface PasswordFieldProps extends Omit<FieldProps, 'type'> {
-  showLabel?: string;
-  hideLabel?: string;
-}
-
-/** Password input with a show/hide toggle. Labels default to the old literals. */
-export const AuthPasswordField: React.FC<PasswordFieldProps> = ({
+/** Password input with a show/hide toggle. */
+export const AuthPasswordField: React.FC<Omit<FieldProps, 'type'>> = ({
   id,
   label,
   error,
   labelAside,
   className,
-  showLabel = 'Show',
-  hideLabel = 'Hide',
   ...input
 }) => {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
     <FieldShell id={id} label={label} labelAside={labelAside} error={error}>
@@ -98,16 +93,17 @@ export const AuthPasswordField: React.FC<PasswordFieldProps> = ({
           type={visible ? 'text' : 'password'}
           aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={inputClass(!!error, `pr-14 ${className ?? ''}`)}
+          className={inputClass(!!error, `pe-20 ${className ?? ''}`)}
           {...input}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? `${hideLabel} password` : `${showLabel} password`}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 rounded-md px-2.5 text-xs font-medium text-[#777] hover:bg-black/[0.04] hover:text-[#111] transition-colors"
+          aria-label={t(visible ? 'auth.common.hidePassword' : 'auth.common.showPassword')}
+          aria-controls={id}
+          className="absolute end-1.5 top-1/2 -translate-y-1/2 h-8 rounded-md px-2.5 text-xs font-medium text-[#777] hover:bg-black/[0.04] hover:text-[#111] transition-colors"
         >
-          {visible ? hideLabel : showLabel}
+          {t(visible ? 'auth.common.hide' : 'auth.common.show')}
         </button>
       </div>
     </FieldShell>
