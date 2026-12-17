@@ -308,3 +308,24 @@ describe('Flow task edits across several projects', () => {
     expect(result.current('p1')).toBe(false);
   });
 });
+
+describe('a project in the recycle bin', () => {
+  it.each([{ isOwner: true }, { isAdmin: true }, {}])(
+    'takes no new tasks from %j, and keeps the ones it has editable',
+    (role) => {
+      const permissions = ['flow:projects:view', 'flow:tasks:create', 'flow:tasks:edit'];
+      useUserStore.setState({
+        user: { id: 7, effectiveAccess: createEffectiveAccess('flow', { permissions, ...role }) },
+      });
+      const read = () =>
+        renderHook(() => ({ create: useCanCreateTask('p1'), edit: useCanEditTask('p1') }), {
+          wrapper,
+        }).result.current;
+
+      mocks.project.mockReturnValue({ id: 'p1', archivedAt: '2026-12-17T09:00:00Z' });
+      expect(read()).toEqual({ create: false, edit: true });
+      mocks.project.mockReturnValue({ id: 'p1' });
+      expect(read()).toEqual({ create: true, edit: true });
+    }
+  );
+});
