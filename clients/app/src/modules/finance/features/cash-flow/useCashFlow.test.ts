@@ -13,10 +13,13 @@ vi.mock('../../shared/lib/clients', () => ({
   statementClient: {
     getDailyCashFlow: vi.fn(),
   },
+  insightsFinancialClient: {
+    getCashFlowAnalytics: vi.fn(),
+  },
 }));
 
 import { useCashFlow } from './useCashFlow';
-import { statementClient } from '../../shared/lib/clients';
+import { insightsFinancialClient, statementClient } from '../../shared/lib/clients';
 
 const createWrapper = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -93,6 +96,27 @@ describe('useCashFlow', () => {
     const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(TypeError);
+  });
+
+  it('reads the Insights address while the server does not know the new one', async () => {
+    vi.mocked(statementClient.getDailyCashFlow).mockRejectedValue({ status: 404 });
+    vi.mocked(insightsFinancialClient.getCashFlowAnalytics).mockResolvedValue({
+      analytics: { trend: [{ date: '2026-03-01', inflow: 8000, outflow: 5000 }] },
+    } as never);
+    const { result } = renderHook(() => useCashFlow({ period: 'year' }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(insightsFinancialClient.getCashFlowAnalytics).toHaveBeenCalledWith({ period: 'year' });
+    expect(result.current.data).toEqual([{ month: '2026-03-01', inflow: 8000, outflow: 5000 }]);
+  });
+
+  it.each([403, 500])('does not ask Insights after a %s', async (status) => {
+    vi.mocked(statementClient.getDailyCashFlow).mockRejectedValue({ status });
+    const { result } = renderHook(() => useCashFlow(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toEqual({ status });
+    expect(insightsFinancialClient.getCashFlowAnalytics).not.toHaveBeenCalled();
   });
 
   it('starts in loading state', () => {
