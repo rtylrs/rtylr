@@ -1,17 +1,37 @@
 import path from 'node:path';
 import i18next from 'i18next';
 import { initTestI18nFrom } from '../../../test/i18nTestInstance';
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 import type { Notification } from '../../shared/schemas/notifications';
+import type { NotificationsSearch } from './views';
 
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
 
+// The page keeps its filters in the address; this stands in for it.
+const address = vi.hoisted(() => ({
+  search: {} as NotificationsSearch,
+  listeners: new Set<() => void>(),
+}));
+const navigate = (options: { to: string; search?: NotificationsSearch }) => {
+  navigateMock(options);
+  if (options.to !== '/notifications') return;
+  address.search = options.search ?? {};
+  address.listeners.forEach((notify) => notify());
+};
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => navigateMock,
+  useNavigate: () => navigate,
+  useSearch: () =>
+    useSyncExternalStore(
+      (notify) => {
+        address.listeners.add(notify);
+        return () => address.listeners.delete(notify);
+      },
+      () => address.search
+    ),
 }));
 
 const makeNotification = (overrides: Partial<Notification>): Notification => ({
@@ -108,6 +128,7 @@ vi.mock('../../shared/hooks/queries/useNotifications', () => ({
   useNotifications: () => ({ data: [] }),
   useNotificationPages: (...args: unknown[]) => {
     pagesArgs.push(args);
+    const needsYou = Boolean((args[1] as { needsYou?: boolean } | undefined)?.needsYou);
     return {
       data: notificationsData.pages,
       isLoading: notificationsData.isLoading,
@@ -115,7 +136,7 @@ vi.mock('../../shared/hooks/queries/useNotifications', () => ({
       fetchNextPage: vi.fn(),
       hasNextPage: false,
       isFetchingNextPage: false,
-      refetch: notificationsData.refetch,
+      refetch: needsYou ? vi.fn() : notificationsData.refetch,
     };
   },
   useBulkNotifications: () => ({ mutate: bulkMock, isPending: false }),
@@ -140,6 +161,7 @@ beforeEach(() => {
   notificationsData.isLoading = false;
   notificationsData.isError = false;
   pagesArgs.length = 0;
+  address.search = {};
   prefs.pausedUntil = null;
 });
 

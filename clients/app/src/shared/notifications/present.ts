@@ -52,6 +52,20 @@ export function needsYou(notification: Pick<Notification, 'needsAction' | 'done'
   return notification.needsAction && !notification.done;
 }
 
+/**
+ * How many wait for the reader, from a needs-you list. The server counts every
+ * page; a reply without a count leaves the rows that are loaded.
+ */
+export function waitingCount(
+  pages: { notifications: Notification[]; needsYouCount?: number }[] | undefined
+): number {
+  return (
+    pages?.[0]?.needsYouCount ??
+    pages?.reduce((sum, page) => sum + page.notifications.filter(needsYou).length, 0) ??
+    0
+  );
+}
+
 /** An update row: the newest notification about a record, plus the rest. */
 export type UpdateRow = {
   notification: Notification;

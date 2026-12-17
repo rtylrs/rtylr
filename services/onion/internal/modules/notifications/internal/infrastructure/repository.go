@@ -40,25 +40,19 @@ func (r *Repository) List(ctx context.Context, businessID, userID int64) ([]doma
 }
 
 func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, filter domain.ListFilter, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error) {
+	pattern, also := kindPatterns(filter.Kind)
 	params := sqlc.ListNotificationsParams{
-		BusinessID:      businessID,
-		UserID:          userID,
-		App:             sql.NullString{String: filter.App, Valid: filter.App != ""},
-		DoneSince:       nullTime(filter.DoneSince),
-		Limit:           limit,
-		CursorCreatedAt: nullTime(cursorCreatedAt),
-		CursorID:        nullInt64(cursorID),
-	}
-	if filter.Kind != "" {
-		// Kinds come from a fixed list, so the pattern has no wildcards of its own.
-		params.EventPattern = sql.NullString{String: "%." + filter.Kind, Valid: true}
-		// A keyword match reads as a mention, so the Mentions view lists it.
-		if filter.Kind == "mentioned" {
-			params.EventPatternAlso = sql.NullString{String: "%.keyword", Valid: true}
-		}
-	}
-	if filter.Unread {
-		params.IsRead = sql.NullBool{Bool: false, Valid: true}
+		BusinessID:       businessID,
+		UserID:           userID,
+		App:              sql.NullString{String: filter.App, Valid: filter.App != ""},
+		EventPattern:     pattern,
+		EventPatternAlso: also,
+		IsRead:           unreadOnly(filter),
+		DoneSince:        nullTime(filter.DoneSince),
+		NeedsYou:         filter.NeedsYou,
+		Limit:            limit,
+		CursorCreatedAt:  nullTime(cursorCreatedAt),
+		CursorID:         nullInt64(cursorID),
 	}
 	rows, err := r.queries.ListNotifications(ctx, params)
 	if err != nil {
@@ -72,6 +66,38 @@ func (r *Repository) ListPage(ctx context.Context, businessID, userID int64, fil
 	}
 
 	return notifications, nil
+}
+
+// CountNeedsYou is how many of the person's notifications still wait for them,
+// narrowed by the filter's app, kind and unread.
+func (r *Repository) CountNeedsYou(ctx context.Context, businessID, userID int64, filter domain.ListFilter) (int64, error) {
+	pattern, also := kindPatterns(filter.Kind)
+	return r.queries.CountNeedsYou(ctx, sqlc.CountNeedsYouParams{
+		BusinessID:       businessID,
+		UserID:           userID,
+		App:              sql.NullString{String: filter.App, Valid: filter.App != ""},
+		EventPattern:     pattern,
+		EventPatternAlso: also,
+		IsRead:           unreadOnly(filter),
+	})
+}
+
+// kindPatterns match an event type by its last part. Kinds come from a fixed
+// list, so the pattern has no wildcards of its own.
+func kindPatterns(kind string) (pattern, also sql.NullString) {
+	if kind == "" {
+		return pattern, also
+	}
+	pattern = sql.NullString{String: "%." + kind, Valid: true}
+	// A keyword match reads as a mention, so the Mentions view lists it.
+	if kind == "mentioned" {
+		also = sql.NullString{String: "%.keyword", Valid: true}
+	}
+	return pattern, also
+}
+
+func unreadOnly(filter domain.ListFilter) sql.NullBool {
+	return sql.NullBool{Bool: false, Valid: filter.Unread}
 }
 
 // CreateEvent stores one recipient's copy of an event. It reports false when

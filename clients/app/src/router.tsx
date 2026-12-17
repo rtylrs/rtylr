@@ -21,6 +21,7 @@ import { createHrRoutes } from './modules/hr/routes';
 import { createFinanceRoutes } from './modules/finance/routes';
 import { createErpRoutes } from './modules/erp/routes';
 import { createInsightsRoutes } from './modules/insights/routes';
+import { notificationsSearchSchema } from './features/notifications/views';
 import { createSettingsRoutes } from './features/settings/settingsRoutes';
 import { openInSettingsModal } from './features/settings/settingsModalStore';
 import { requireDashManagement } from './shared/utils/requireDashManagement';
@@ -308,6 +309,7 @@ const auditRoute = createRoute({
 const notificationsRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/notifications',
+  validateSearch: notificationsSearchSchema,
   component: () => wrap(<Notifications />),
 });
 

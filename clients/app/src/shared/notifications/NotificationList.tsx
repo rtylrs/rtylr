@@ -20,7 +20,7 @@ import {
   useUnmute,
 } from '../hooks/queries/useNotificationPreferences';
 import type { Notification } from '../schemas/notifications';
-import { buildSections, needsYou } from './present';
+import { buildSections, needsYou, waitingCount } from './present';
 import { NotificationRow } from './NotificationRow';
 import { canReply, sendReply } from './reply';
 import { resolveNotificationTarget } from './target';
@@ -37,7 +37,7 @@ import './notifications.css';
 export type NotificationListProps = {
   /** Only this app's notifications; every app when omitted. */
   app?: string;
-  /** Kind, unread or the Done history. */
+  /** Kind, unread, what needs the reader, or the Done history. */
   filter?: NotificationFilter;
   /** Phone layout: bigger targets, Done under the text, swipe to mark read. */
   touch?: boolean;
@@ -90,8 +90,17 @@ export const NotificationList: React.FC<NotificationListProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useNotificationPages(app, filter);
+  const main = useNotificationPages(app, filter);
+  // "Needs you" at the top asks the server as the filter does, so an old item
+  // shows there however many newer updates sit in front of it.
+  const sectioned = !filter.done && !filter.needsYou;
+  const top = useNotificationPages(app, { ...filter, needsYou: true }, sectioned);
+  const waiting = filter.needsYou ? main : top;
+  const isLoading = main.isLoading || (sectioned && top.isLoading);
+  const refetch = () => {
+    void main.refetch();
+    if (sectioned) void top.refetch();
+  };
   const markRead = useMarkNotificationRead();
   const markManyRead = useMarkNotificationsRead();
   const markDone = useMarkNotificationDone();
@@ -109,9 +118,17 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   const bulkSnoozeAnchor = useRef<HTMLButtonElement>(null);
 
   const notifications = useMemo(
-    () => data?.pages.flatMap((page) => page.notifications) ?? [],
-    [data]
+    () => main.data?.pages.flatMap((page) => page.notifications) ?? [],
+    [main.data]
   );
+  const waitingItems = useMemo(
+    () =>
+      filter.done
+        ? []
+        : (waiting.data?.pages.flatMap((page) => page.notifications) ?? []).filter(needsYou),
+    [waiting.data, filter.done]
+  );
+  const needsTotal = waitingCount(waiting.data?.pages);
 
   // The rows in the order they show: what needs the reader, then updates. The
   // Done history is one plain list.
@@ -126,15 +143,15 @@ export const NotificationList: React.FC<NotificationListProps> = ({
       }));
       return { needsRows: [] as Row[], updateRows: flat, rows: flat };
     }
-    const sections = buildSections(notifications);
-    const needs: Row[] = sections.needsYou.map((n) => ({
+    const needs: Row[] = waitingItems.map((n) => ({
       notification: n,
       folded: [],
       waiting: true,
       unread: !n.read,
       ids: [n.id],
     }));
-    const updates: Row[] = sections.updates.map((u) => ({
+    const listed = filter.needsYou ? [] : buildSections(notifications).updates;
+    const updates: Row[] = listed.map((u) => ({
       notification: u.notification,
       folded: u.folded,
       waiting: false,
@@ -148,9 +165,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
       updateRows: shownUpdates,
       rows: [...shownNeeds, ...shownUpdates],
     };
-  }, [notifications, filter.done, limit]);
-
-  const needsTotal = useMemo(() => notifications.filter(needsYou).length, [notifications]);
+  }, [notifications, waitingItems, filter.done, filter.needsYou, limit]);
 
   // Forget selections and the cursor for rows that left the list.
   useEffect(() => {
@@ -163,7 +178,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   }, [rows, activeId]);
 
   // A new filter starts fresh.
-  const filterKey = `${app ?? ''}|${filter.kind ?? ''}|${filter.unread ?? ''}|${filter.done ?? ''}`;
+  const filterKey = `${app ?? ''}|${filter.kind ?? ''}|${filter.unread ?? ''}|${filter.done ?? ''}|${filter.needsYou ?? ''}`;
   useEffect(() => {
     setSelected(new Set());
     setActiveId(null);
@@ -359,7 +374,10 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   }
 
   // A failed load is said as such: an empty list would claim there is nothing.
-  if (isError && notifications.length === 0) {
+  if (
+    (main.isError && notifications.length === 0) ||
+    (sectioned && top.isError && top.data === undefined)
+  ) {
     return (
       <div className="notif-ui">
         <div className="notif-error" role="alert">
@@ -367,7 +385,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
             <strong>{t('notifications.loadFailedTitle')}</strong>
             <p>{t('notifications.loadFailedDescription')}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          <Button variant="outline" size="sm" onClick={refetch}>
             {t('notifications.retry')}
           </Button>
         </div>
@@ -375,27 +393,49 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     );
   }
 
-  if (notifications.length === 0) {
+  const moreWaiting = !limit && !filter.done && waiting.hasNextPage;
+  const moreUpdates = !limit && !filter.needsYou && main.hasNextPage;
+
+  if (rows.length === 0 && !moreWaiting && !moreUpdates) {
+    // With a second filter on top, the plain text would claim too much.
+    const narrowed = Boolean((filter.kind || filter.needsYou) && (filter.unread || app));
     const description = filter.done
       ? t('notifications.empty.done')
-      : filter.kind
-        ? t(`notifications.empty.kind.${filter.kind}`, {
-            defaultValue: t('notifications.empty.filtered'),
-          })
-        : filter.unread
-          ? t('notifications.emptyNoUnreadDescription')
-          : t('notifications.emptyNoneDescription');
+      : narrowed
+        ? t('notifications.empty.filtered')
+        : filter.needsYou
+          ? t('notifications.empty.needsYou')
+          : filter.kind
+            ? t(`notifications.empty.kind.${filter.kind}`, {
+                defaultValue: t('notifications.empty.filtered'),
+              })
+            : filter.unread
+              ? t('notifications.emptyNoUnreadDescription')
+              : t('notifications.emptyNoneDescription');
     return (
       <div className="p-4">
         <EmptyState
           icon={Bell}
           title={t('notifications.emptyAllCaughtUpTitle')}
           description={description}
-          action={{ label: t('common.refresh'), onClick: () => void refetch() }}
+          action={{ label: t('common.refresh'), onClick: refetch }}
         />
       </div>
     );
   }
+
+  const loadMore = (list: typeof main) => (
+    <div className="px-2 py-3 flex justify-center">
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => void list.fetchNextPage()}
+        disabled={list.isFetchingNextPage}
+      >
+        {t('notifications.loadMore')}
+      </Button>
+    </div>
+  );
 
   const renderRow = (row: Row) => {
     const id = row.notification.id;
@@ -524,13 +564,14 @@ export const NotificationList: React.FC<NotificationListProps> = ({
         </section>
       ) : (
         <>
-          {needsRows.length > 0 && (
+          {(needsRows.length > 0 || moreWaiting) && (
             <section aria-labelledby="notif-needs-you">
               <h3 id="notif-needs-you" className="notif-section">
                 {t('notifications.needsYou')}
                 <span className="notif-section-count">{needsTotal}</span>
               </h3>
               <div role="list">{needsRows.map(renderRow)}</div>
+              {moreWaiting && loadMore(waiting)}
             </section>
           )}
           {updateRows.length > 0 && (
@@ -543,18 +584,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
           )}
         </>
       )}
-      {!limit && hasNextPage && (
-        <div className="px-2 py-3 flex justify-center">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-          >
-            {t('notifications.loadMore')}
-          </Button>
-        </div>
-      )}
+      {moreUpdates && loadMore(main)}
     </div>
   );
 };

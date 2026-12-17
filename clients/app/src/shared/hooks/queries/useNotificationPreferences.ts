@@ -5,7 +5,7 @@ import type {
   GetPreferencesResponse,
 } from '@voxire/voxie/hub/notification/v1/types';
 import { notificationClient } from '../../lib/clients';
-import { notificationPagesKey } from './useNotifications';
+import { dropCached } from './useNotifications';
 
 export type Channel = 'in_app' | 'email' | 'push';
 
@@ -260,22 +260,7 @@ export const useSnoozeNotification = () => {
     onMutate: async ({ id, until }) => {
       if (!until) return;
       await qc.cancelQueries({ queryKey: ['notifications'] });
-      qc.setQueryData<{ id: string }[]>(['notifications'], (old) =>
-        old?.filter((n) => n.id !== id)
-      );
-      qc.setQueriesData<{ pages: { notifications: { id: string }[] }[] }>(
-        { queryKey: notificationPagesKey().slice(0, 2) },
-        (old) =>
-          old
-            ? {
-                ...old,
-                pages: old.pages.map((page) => ({
-                  ...page,
-                  notifications: page.notifications.filter((n) => n.id !== id),
-                })),
-              }
-            : old
-      );
+      dropCached(qc, [id]);
     },
     onSettled: refresh,
   });
