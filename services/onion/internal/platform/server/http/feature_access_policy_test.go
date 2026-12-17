@@ -28,6 +28,7 @@ func TestFinanceAndCRMFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 		{http.MethodGet, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:view"},
 		{http.MethodPost, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:manage"},
 		{http.MethodGet, "/finance/statement/v1/balance-sheet", authorization.AppFinance, "finance:accounts:view"},
+		{http.MethodGet, "/finance/statement/v1/cash-flow/daily", authorization.AppFinance, "finance:reports:view"},
 		{http.MethodPut, "/finance/bank_account/v1/bank-accounts/9", authorization.AppFinance, "finance:bank_feeds:manage"},
 		{http.MethodGet, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:view"},
 		{http.MethodPut, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:create"},

@@ -147,6 +147,8 @@ func financeFeaturePermission(method, path string) (string, bool) {
 			return "finance:bills:view", true
 		}
 		return "finance:bills:manage", true
+	case path == "/finance/statement/v1/cash-flow/daily":
+		return "finance:reports:view", true
 	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"):
 		if method == http.MethodGet {
 			return "finance:accounts:view", true

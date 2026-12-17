@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	financecontract "github.com/voxire/onion/internal/contracts/finance"
 )
 
 type mockRepo struct {
@@ -42,6 +45,10 @@ func (m *mockRepo) SumPayables(_ context.Context, _ int64) (float64, error) {
 
 func (m *mockRepo) SumPaidInvoicesInRange(_ context.Context, _ int64, _, _ string) (float64, error) {
 	return m.inflow, m.rangeErr
+}
+
+func (m *mockRepo) CashFlowByDay(_ context.Context, _ int64, _, _ time.Time) ([]financecontract.CashFlowDay, error) {
+	return nil, nil
 }
 
 func (m *mockRepo) SumExpensesInRange(_ context.Context, _ int64, _, _ string) (float64, error) {
