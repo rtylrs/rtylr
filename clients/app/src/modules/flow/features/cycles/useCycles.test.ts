@@ -98,6 +98,16 @@ describe('useCreateCycle', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['cycles'] });
   });
 
+  it('says that the project is in the recycle bin', async () => {
+    (flowApi.createCycle as unknown as Mock).mockRejectedValue({ status: 409 });
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useCreateCycle(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ name: 'Sprint 1' }).catch(() => {});
+    });
+    expect(toast.error).toHaveBeenCalledWith('flowToasts.task.restoreProjectFirst');
+  });
+
   it('shows an error toast and does not invalidate when the create call fails', async () => {
     (flowApi.createCycle as unknown as Mock).mockRejectedValue(new Error('boom'));
     const { wrapper, client } = createWrapper();
