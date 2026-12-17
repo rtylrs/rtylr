@@ -432,3 +432,83 @@ func TestReleaseChangelogOffWithTheFlag(t *testing.T) {
 		t.Fatalf("saving with releases off: %v", err)
 	}
 }
+
+// A link longer than flow_releases.url still ships the release, without the
+// link. The delivery used to fail, and so did every redelivery of it.
+func TestReleaseKeepsADeployWhoseLinkDoesNotFit(t *testing.T) {
+	f := newReleaseFixture(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	deploy := func(id, pr int64, link string) domain.Release {
+		t.Helper()
+		f.newTask(fmt.Sprintf("Task %d", pr), pr)
+		sha := fmt.Sprintf("sha-%d", id)
+		f.deliver("pull_request", ghMergedPullRequestBody(pr, t0, fmt.Sprintf("m%d", pr)))
+		f.app.contains[fmt.Sprintf("m%d...%s", pr, sha)] = true
+		body := ghProductionStatusBody(9001, id, "production", fmt.Sprintf("v%d", id), sha, true, t0.Add(time.Hour))
+		f.deliver("deployment_status", strings.Replace(body, "https://acme.example", link, 1))
+		for _, rel := range f.releases(t) {
+			if rel.Version == fmt.Sprintf("v%d", id) {
+				return rel
+			}
+		}
+		t.Fatalf("deploy %d made no release", id)
+		return domain.Release{}
+	}
+	fits := "https://acme.example/" + strings.Repeat("a", domain.MaxReleaseURLLength-len("https://acme.example/"))
+	if rel := deploy(61, 21, fits); rel.URL != fits || len(rel.Tasks) != 1 {
+		t.Fatalf("a link that just fits: url of %d characters, %d tasks", len(rel.URL), len(rel.Tasks))
+	}
+	if rel := deploy(62, 22, fits+"a"); rel.URL != "" || len(rel.Tasks) != 1 {
+		t.Fatalf("a link one too long: url %q, %d tasks, want none and 1", rel.URL, len(rel.Tasks))
+	}
+}
+
+// GitHub closes a delivery after 10 seconds and does not send it again by
+// itself, so a first deploy with many merged pull requests must not check them
+// one after the other.
+func TestReleaseChecksManyPullRequestsWithinGitHubsTimeLimit(t *testing.T) {
+	f := newReleaseFixture(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for pr := int64(1); pr <= domain.MaxReleaseCandidates; pr++ {
+		f.newTask(fmt.Sprintf("Task %d", pr), pr)
+		f.deliver("pull_request", ghMergedPullRequestBody(pr, t0, fmt.Sprintf("m%d", pr)))
+		f.app.contains[fmt.Sprintf("m%d...sha-many", pr)] = true
+	}
+	f.app.delay = 300 * time.Millisecond
+	started := time.Now()
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 71, "production", "v2", "sha-many", true, t0.Add(time.Hour)))
+	took := time.Since(started)
+	t.Logf("%d pull requests at %s each: answered in %s", domain.MaxReleaseCandidates, f.app.delay, took)
+	if took > 10*time.Second {
+		t.Fatalf("answered in %s, GitHub waits 10s", took)
+	}
+	if got := f.releases(t); len(got) != 1 || len(got[0].Tasks) != domain.MaxReleaseCandidates {
+		t.Fatalf("releases = %+v, want one with every task", got)
+	}
+}
+
+// When GitHub does not answer the checks, the delivery still ends in time and
+// releases nothing, and the next deploy picks the work up.
+func TestReleaseChecksGiveUpOnASlowGitHub(t *testing.T) {
+	f := newReleaseFixture(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	task := f.newTask("Checkout", 31)
+	f.deliver("pull_request", ghMergedPullRequestBody(31, t0, "m31"))
+	f.app.contains["m31...sha-slow"], f.app.contains["m31...sha-next"] = true, true
+
+	f.app.delay = 12 * time.Second
+	started := time.Now()
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 81, "production", "v3", "sha-slow", true, t0.Add(time.Hour)))
+	if took := time.Since(started); took > 10*time.Second {
+		t.Fatalf("answered in %s, GitHub waits 10s", took)
+	}
+	if v := f.releasedIn(t, task); v != "" {
+		t.Fatalf("an unconfirmed pull request was released in %q", v)
+	}
+
+	f.app.delay = 0
+	f.deliver("deployment_status", ghProductionStatusBody(9001, 82, "production", "v4", "sha-next", true, t0.Add(2*time.Hour)))
+	if v := f.releasedIn(t, task); v != "v4" {
+		t.Fatalf("after the next deploy: released in %q, want v4", v)
+	}
+}

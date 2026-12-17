@@ -19,6 +19,8 @@ type fakeGitHubApp struct {
 	deleted       []int64
 	// contains answers CommitContains, keyed "base...head"; anything else is false.
 	contains map[string]bool
+	// delay is how long GitHub takes to answer CommitContains.
+	delay time.Duration
 }
 
 func (f *fakeGitHubApp) InstallURL(state string) string {
@@ -37,7 +39,14 @@ func (f *fakeGitHubApp) ListInstallationRepositories(_ context.Context, id int64
 	return f.repos[id], nil
 }
 
-func (f *fakeGitHubApp) CommitContains(_ context.Context, _ int64, _, base, head string) (bool, error) {
+func (f *fakeGitHubApp) CommitContains(ctx context.Context, _ int64, _, base, head string) (bool, error) {
+	if f.delay > 0 {
+		select {
+		case <-time.After(f.delay):
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
 	return f.contains[base+"..."+head], nil
 }
 
