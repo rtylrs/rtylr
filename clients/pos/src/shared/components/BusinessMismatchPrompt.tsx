@@ -1,29 +1,59 @@
-import { useEffect, useState } from 'react';
-import { hasBusinessMismatch, onBusinessMismatch } from '@voxire/api';
+import React, { useEffect, useState } from 'react';
+import { hasBusinessMismatch, onBusinessMismatch, readTokenUserId } from '@voxire/api';
 import { useTranslation } from 'react-i18next';
+import { isSending, whenSent } from '../../features/offline-queue/sendQueues';
+import { getCookie } from '../services/api/cookies';
 
 interface BusinessMismatchPromptProps {
   onReload?: () => void;
 }
 
-export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps) {
+type Changed = 'business' | 'person';
+
+const signedInPerson = (): string | null => readTokenUserId(getCookie('token'));
+
+/**
+ * Asks for a reload once this tab no longer belongs to the sign-in of the
+ * browser: the business changed, or another person signed in. Nothing reloads
+ * by itself, because a sale may be on the screen.
+ */
+export function BusinessMismatchPrompt({
+  onReload = () => window.location.reload(),
+}: BusinessMismatchPromptProps): React.JSX.Element | null {
   const { t } = useTranslation();
-  const [visible, setVisible] = useState(() => hasBusinessMismatch());
+  const [changed, setChanged] = useState<Changed | null>(() => (hasBusinessMismatch() ? 'business' : null));
+  const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
-    return onBusinessMismatch(() => {
-      setVisible(true);
-    });
+    let person = signedInPerson();
+    const isAnotherPerson = (): boolean => {
+      const now = signedInPerson();
+      person ??= now;
+      return now !== null && now !== person;
+    };
+    const look = (): void => {
+      if (document.visibilityState === 'visible' && isAnotherPerson()) setChanged((shown) => shown ?? 'person');
+    };
+    const stop = onBusinessMismatch(({ expectedBusinessId, actualBusinessId }) =>
+      setChanged(expectedBusinessId === actualBusinessId && isAnotherPerson() ? 'person' : 'business')
+    );
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
   }, []);
 
-  if (!visible) return null;
+  if (!changed) return null;
 
-  const handleReload = () => {
-    if (onReload) {
-      onReload();
-      return;
+  const reload = async (): Promise<void> => {
+    if (isSending()) {
+      setFinishing(true);
+      await whenSent();
     }
-    window.location.reload();
+    onReload();
   };
 
   return (
@@ -32,57 +62,25 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
       aria-modal="true"
       aria-labelledby="pos-business-mismatch-title"
       aria-describedby="pos-business-mismatch-description"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.5rem',
-        backgroundColor: 'rgba(15, 23, 42, 0.72)',
-      }}
+      className={`fixed inset-0 z-[99999] flex items-center justify-center p-6 ${
+        changed === 'person' ? 'bg-pos-bg' : 'bg-black/70'
+      }`}
     >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '28rem',
-          borderRadius: '0.75rem',
-          padding: '1.5rem',
-          backgroundColor: 'var(--bg-primary, #ffffff)',
-          color: 'var(--text-primary, #0f172a)',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35)',
-        }}
-      >
-        <h2
-          id="pos-business-mismatch-title"
-          style={{ margin: '0 0 0.75rem', fontSize: '1.125rem', fontWeight: 600 }}
-        >
-          {t('shared.businessMismatch.title')}
+      <div className="w-full max-w-md rounded-xl border border-pos-border bg-pos-card p-6 text-pos-text shadow-2xl">
+        <h2 id="pos-business-mismatch-title" className="mb-3 text-lg font-semibold">
+          {t(changed === 'person' ? 'shared.businessMismatch.personTitle' : 'shared.businessMismatch.title')}
         </h2>
-        <p
-          id="pos-business-mismatch-description"
-          style={{ margin: '0 0 1.25rem', fontSize: '0.9375rem', lineHeight: 1.5 }}
-        >
-          {t('shared.businessMismatch.message')}
+        <p id="pos-business-mismatch-description" className="mb-5 text-[15px] leading-normal">
+          {t(changed === 'person' ? 'shared.businessMismatch.personMessage' : 'shared.businessMismatch.message')}
         </p>
         <button
           type="button"
           autoFocus
-          onClick={handleReload}
-          style={{
-            width: '100%',
-            padding: '0.625rem 1rem',
-            borderRadius: '0.5rem',
-            border: 'none',
-            backgroundColor: 'var(--accent-primary, #111827)',
-            color: '#ffffff',
-            fontSize: '0.9375rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          disabled={finishing}
+          onClick={() => void reload()}
+          className="h-12 w-full rounded-lg bg-pos-text font-bold text-pos-bg disabled:opacity-50"
         >
-          {t('shared.businessMismatch.reload')}
+          {t(finishing ? 'shared.businessMismatch.sending' : 'shared.businessMismatch.reload')}
         </button>
       </div>
     </div>

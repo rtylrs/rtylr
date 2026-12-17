@@ -4,7 +4,7 @@ import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueue
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
-import { runExclusiveDrain, runNextDrain } from './drainGuard';
+import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
@@ -32,6 +32,12 @@ interface PassResult extends SendResult {
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
 const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+
+/** Whether this tab is sending, or waits for its turn to. */
+export const isSending = (): boolean => isDraining(ALL_QUEUES);
+
+/** Resolves once this tab sends nothing. */
+export const whenSent = (): Promise<void> => runNextDrain(ALL_QUEUES, async () => undefined);
 
 /** One step of a pass. Whatever goes wrong in it, the next step still runs. */
 async function step<T>(send: () => Promise<T>): Promise<T | null> {
