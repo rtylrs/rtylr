@@ -61,6 +61,10 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
+use onion_store_payments::infrastructure::SqlxPaymentMethodRepository;
+use onion_store_shipping::application::{StoreShippingService, StoreShippingTenantResolver};
+use onion_store_shipping::infrastructure::SqlxShippingMethodRepository;
 use onion_store_storefronts::application::{StorefrontsService, StorefrontsTenantResolver};
 use onion_store_storefronts::infrastructure::SqlxStorefrontRepository;
 use onion_store_themes::application::{StoreThemesService, StoreThemesTenantResolver};
