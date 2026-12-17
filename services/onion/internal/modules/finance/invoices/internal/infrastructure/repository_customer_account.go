@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
+	"github.com/voxire/onion/internal/modules/finance/invoices/internal/domain"
 	"github.com/voxire/onion/internal/modules/finance/invoices/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/currency"
 )
@@ -39,17 +40,17 @@ func (r *Repository) CustomerAccount(ctx context.Context, businessID, customerID
 	}
 	// Each sum names a currency as one of its invoices typed it, so "usd" and
 	// "USD" have to be matched by code.
-	paidBefore := make(map[string]string, len(paid))
+	paidIn := make(map[string]sqlc.SumCustomerAccountPaymentsRow, len(paid))
 	for _, row := range paid {
-		paidBefore[currency.Normalize(row.Currency)] = row.Paid
+		paidIn[currency.Normalize(row.Currency)] = row
 	}
 	// A payment is always on one of these invoices, so its currency is here.
 	for _, row := range charged {
 		total := poscontract.CustomerAccountTotal{
-			Currency: row.Currency, ChargedBefore: row.Charged, PaidBefore: "0", DueNow: row.Due,
+			Currency: row.Currency, ChargedBefore: row.ChargedBefore, PaidBefore: "0", Charged: row.Charged, Paid: "0", DueNow: row.Due,
 		}
-		if before, ok := paidBefore[currency.Normalize(row.Currency)]; ok {
-			total.PaidBefore = before
+		if p, ok := paidIn[currency.Normalize(row.Currency)]; ok {
+			total.PaidBefore, total.Paid = p.PaidBefore, p.Paid
 		}
 		account.Totals = append(account.Totals, total)
 	}
@@ -70,9 +71,11 @@ func (r *Repository) CustomerAccount(ctx context.Context, businessID, customerID
 		return poscontract.CustomerAccount{}, poscontract.ErrCustomerAccountTooLong
 	}
 	for _, row := range charges {
+		status := string(row.Status.FinanceInvoicesStatus)
 		charge := poscontract.CustomerAccountCharge{
 			InvoiceNumber: row.InvoiceNumber, Date: row.IssueDate, RecordedAt: row.CreatedAt.Time,
-			Currency: row.Currency, Amount: row.Total,
+			Currency: row.Currency, Amount: row.Charged,
+			Cancelled: status == domain.StatusVoid || status == domain.StatusCancelled,
 		}
 		if row.SourceType.String == sourcePOSOrder {
 			charge.OrderID = row.SourceID.Int64

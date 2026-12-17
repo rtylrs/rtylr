@@ -20,21 +20,25 @@ type CustomerAccountPeriod struct {
 }
 
 // CustomerAccountTotal is one currency's part of a customer's account:
-// what they were charged and paid before the period, and what their invoices
-// still have due today. Amounts are exact decimal strings.
+// what they were charged and paid before the period and in all, and what
+// Finance still collects from them today. Amounts are exact decimal strings.
 type CustomerAccountTotal struct {
 	Currency      string
 	ChargedBefore string
 	PaidBefore    string
+	Charged       string
+	Paid          string
 	DueNow        string
 }
 
 // CustomerAccountCharge is an invoice that added to what a customer owes.
 // OrderID is the POS order put on their account, or zero for any other
-// invoice.
+// invoice. Cancelled is one voided or cancelled after it received money: its
+// amount is that money, not the invoice's total.
 type CustomerAccountCharge struct {
 	InvoiceNumber string
 	OrderID       int64
+	Cancelled     bool
 	Date          time.Time
 	RecordedAt    time.Time
 	Currency      string
