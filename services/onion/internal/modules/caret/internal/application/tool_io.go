@@ -11,8 +11,8 @@ import (
 var camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 // normalizeToolInput gives every executor one stable shape even when a model
-// emits common camelCase aliases or wraps write fields in an object of their
-// own. It is intentionally conservative: it never invents IDs or values.
+// emits common camelCase aliases or wraps the fields in an object of their own.
+// It is intentionally conservative: it never invents IDs or values.
 func NormalizeToolInput(name string, input map[string]any) map[string]any {
 	if len(input) == 0 {
 		return map[string]any{}
@@ -24,23 +24,30 @@ func NormalizeToolInput(name string, input map[string]any) map[string]any {
 			out[canonical] = normalizeToolValue(value)
 		}
 	}
-	if tool, ok := ToolByName(name); ok && tool.Scope == "write" {
-		for unwrapToolInput(out) {
+	if tool, ok := ToolByName(name); ok {
+		for unwrapToolInput(out, toolFieldsNamedLikeWrappers[tool.Name]) {
 		}
 	}
 	return out
 }
 
-// toolInputWrappers are keys a model puts around the fields of a write. No
-// write tool has a field of its own with one of these names.
+// toolInputWrappers are keys a model puts around the fields of a call. No write
+// tool may have a field of its own with one of these names.
 var toolInputWrappers = []string{"input", "fields", "data", "payload", "record"}
+
+// toolFieldsNamedLikeWrappers names the one field a lookup has that is called
+// like a wrapper. It is left as it came.
+var toolFieldsNamedLikeWrappers = map[string]string{
+	"documents.map_form_fields": "fields",
+	"utilities.statistics":      "data",
+}
 
 // unwrapToolInput takes one layer of wrappers off, so that what a person is
 // shown is what runs. A key beside the wrapper wins over the same key inside.
-func unwrapToolInput(out map[string]any) (unwrapped bool) {
+func unwrapToolInput(out map[string]any, ownField string) (unwrapped bool) {
 	for _, wrapper := range toolInputWrappers {
 		nested, ok := out[wrapper].(map[string]any)
-		if !ok {
+		if !ok || wrapper == ownField {
 			continue
 		}
 		delete(out, wrapper)

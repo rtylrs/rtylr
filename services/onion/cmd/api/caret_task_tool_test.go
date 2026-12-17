@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"strconv"
@@ -33,6 +34,9 @@ type caretRoutes struct {
 	token   string
 	userID  int64
 	reply   string
+	// after is what the model says once it has answered with reply; empty
+	// repeats reply.
+	after string
 	// businessID is the active business and sessionID the chat of the last reply.
 	businessID int64
 	sessionID  string
@@ -44,11 +48,20 @@ func newCaretRoutes(t *testing.T) *caretRoutes {
 	dbclient.UseForTesting(db)
 	c := &caretRoutes{t: t, db: db, businessID: caretTaskBusiness}
 
-	model := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
+	model := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
+		request, _ := io.ReadAll(r.Body)
+		// A chat is titled in the background, and must not take the next reply.
+		text := "A chat"
+		if !strings.Contains(string(request), "Write a title for this chat") {
+			text = c.reply
+			if c.after != "" {
+				c.reply = c.after
+			}
+		}
 		chunk, _ := json.Marshal(map[string]any{
 			"id": "c1", "object": "chat.completion.chunk", "model": "gpt-4o-mini",
-			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": c.reply}, "finish_reason": "stop"}},
+			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": text}, "finish_reason": "stop"}},
 		})
 		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
 	}))
@@ -151,6 +164,8 @@ type caretEvent struct {
 	Input     map[string]any `json:"input"`
 	Preview   string         `json:"preview"`
 	Delta     string         `json:"delta"`
+	Summary   string         `json:"summary"`
+	Output    map[string]any `json:"output"`
 	Error     string         `json:"error"`
 }
 
@@ -185,12 +200,21 @@ type caretDecision struct {
 	Output   map[string]any `json:"output"`
 }
 
+func caretMarker(name string, input map[string]any) string {
+	marker, _ := json.Marshal(map[string]any{"name": name, "input": input})
+	return "<tool>" + string(marker) + "</tool>"
+}
+
 // propose has the model propose flow.create_task. It returns the proposal a
 // person gets to allow, if there is one, and the text of the reply.
 func (c *caretRoutes) propose(input map[string]any) (proposal *caretEvent, text string) {
 	c.t.Helper()
-	marker, _ := json.Marshal(map[string]any{"name": "flow.create_task", "input": input})
-	for _, event := range c.ask("<tool>" + string(marker) + "</tool>") {
+	return c.proposeTool("flow.create_task", input)
+}
+
+func (c *caretRoutes) proposeTool(name string, input map[string]any) (proposal *caretEvent, text string) {
+	c.t.Helper()
+	for _, event := range c.ask(caretMarker(name, input)) {
 		if event.Type == "tool_call" {
 			proposal = &event
 		}

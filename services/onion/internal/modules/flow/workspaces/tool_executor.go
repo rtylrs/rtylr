@@ -76,15 +76,19 @@ func (m *Module) executeListTasksTool(ctx context.Context, input map[string]any)
 	// to the caller's business and filters row by row on what the caller can
 	// actually open, which is stricter than the workspace listing this replaced.
 	offset := (parsed.Page - 1) * parsed.Limit
+	// An archived task keeps its open status, but My tasks does not show it.
+	done := parsed.Status == domain.TaskStatusDone || parsed.Status == domain.TaskStatusCancelled
+	hideArchived := parsed.ActiveOnly || (parsed.Status != "" && !done)
 	tasks, total, err := m.service.ListTasksV2(ctx, authUser.UserID, businessID, domain.ListTasksFilter{
-		ProjectID:  parsed.ProjectID,
-		Status:     parsed.Status,
-		AssigneeID: parsed.AssigneeID,
-		Priority:   parsed.Priority,
-		ActiveOnly: parsed.ActiveOnly,
-		Compact:    parsed.Compact,
-		Limit:      parsed.Limit,
-		Offset:     offset,
+		ProjectID:    parsed.ProjectID,
+		Status:       parsed.Status,
+		AssigneeID:   parsed.AssigneeID,
+		Priority:     parsed.Priority,
+		ActiveOnly:   parsed.ActiveOnly,
+		HideArchived: hideArchived,
+		Compact:      parsed.Compact,
+		Limit:        parsed.Limit,
+		Offset:       offset,
 	})
 	if err != nil {
 		return nil, err

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	echoapp "github.com/voxire/onion/internal/modules/caret/internal/application"
+	"github.com/voxire/onion/internal/platform/utils/stringutils"
 )
 
 const maxToolPreviewDetails = 5
@@ -149,11 +151,11 @@ func humanizePreviewKey(key string) string {
 func previewValue(value any) string {
 	switch v := value.(type) {
 	case string:
-		return quotePreviewValue(cutPreviewValue(v))
+		return quotePreviewValue(v)
 	case fmt.Stringer:
-		return quotePreviewValue(cutPreviewValue(v.String()))
+		return quotePreviewValue(v.String())
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool:
-		return cutPreviewValue(fmt.Sprint(v))
+		return fmt.Sprint(v)
 	case []any:
 		return fmt.Sprintf("%d items", len(v))
 	case map[string]any:
@@ -162,24 +164,16 @@ func previewValue(value any) string {
 		}
 		return fmt.Sprintf("%d fields", len(v))
 	default:
-		return quotePreviewValue(cutPreviewValue(fmt.Sprint(v)))
+		return quotePreviewValue(fmt.Sprint(v))
 	}
-}
-
-func cutPreviewValue(value string) string {
-	value = echoapp.SanitizeUserInput(value, echoapp.MaxToolStringValueLen)
-	if runes := []rune(value); len(runes) > maxToolPreviewValue {
-		return strings.TrimSpace(string(runes[:maxToolPreviewValue])) + "..."
-	}
-	return value
 }
 
 func quotePreviewValue(value string) string {
-	value = strings.TrimSpace(value)
+	value = echoapp.SanitizeUserInput(value, echoapp.MaxToolStringValueLen)
 	if value == "" {
 		return ""
 	}
-	return fmt.Sprintf("%q", value)
+	return stringutils.Quote(value, maxToolPreviewValue)
 }
 
 // buddyRoutinePreview reads a routine change back in plain words, so the
@@ -192,13 +186,17 @@ func buddyRoutinePreview(name string, input map[string]any) string {
 	case "buddy.create_routine":
 		text := "I'll set up a routine"
 		if title != "" {
-			text += fmt.Sprintf(" called %q", title)
+			text += " called " + quotePreviewValue(title)
 		}
 		if every != "" {
 			text += ", " + every
 		}
 		if first, ok := input["first_run_at"].(string); ok && strings.TrimSpace(first) != "" {
-			text += ", starting " + strings.TrimSpace(first)
+			first = strings.TrimSpace(first)
+			if _, err := time.Parse(time.RFC3339, first); err != nil {
+				first = quotePreviewValue(first)
+			}
+			text += ", starting " + first
 		}
 		return text + ". It runs on its own and posts in your Buddy chat."
 	case "buddy.update_routine":
