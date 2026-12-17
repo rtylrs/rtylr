@@ -4,8 +4,10 @@ import {
   apiError,
   droppedConnection,
   fakeTillClient,
+  keyConflict,
   resetServer,
   server,
+  STILL_PROCESSING,
   TEST_SESSION_ID,
 } from '../../test/fakeTillServer';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
@@ -96,7 +98,7 @@ beforeEach(() => {
   clearTestBusinessToken();
   setTestBusinessToken(101);
   cash.setState({ queue: [] });
-  closes.setState({ queue: [] });
+  closes.setState({ queue: [], countNotices: [] });
   orders.setState({ queue: [], online: true });
 });
 
@@ -187,17 +189,20 @@ describe('trying again', () => {
 
   it('waits longer after each failed try, and stops once nothing waits', async () => {
     let down = true;
+    let contacts = 0;
     server.before = () => {
-      if (down) throw droppedConnection();
+      if (!down) return;
+      contacts += 1;
+      throw droppedConnection();
     };
     queueEntry('entry-1');
     await startAutoSync();
 
     const perWindow: number[] = [];
     for (let i = 0; i < 4; i += 1) {
-      const before = sent('entry').length;
+      const before = contacts;
       await pass(2 * MINUTE);
-      perWindow.push(sent('entry').length - before);
+      perWindow.push(contacts - before);
     }
     expect(perWindow[0]).toBeGreaterThan(perWindow[3]);
 
@@ -227,11 +232,12 @@ describe('trying again', () => {
   });
 
   it('never sends an entry without an id twice, because the server would record it twice', async () => {
-    server.before = () => {
-      throw droppedConnection();
-    };
+    const cashPickup = vi.fn().mockRejectedValue(droppedConnection());
+    Object.assign(fakeTillClient(), { cashPickup });
     queueEntry(null, { amount: 5 });
     await startAutoSync();
+    await pass(10 * MINUTE);
+    expect(cashPickup).toHaveBeenCalledTimes(1);
     expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
   });
 
@@ -292,9 +298,11 @@ describe('a close waits for its session', () => {
 
     await startAutoSync();
     expect(server.closes).toHaveLength(0);
-    await pass(30 * MINUTE);
+    await pass(40 * MINUTE);
 
-    expect(sent('entry')).toHaveLength(5);
+    const tries = sent('entry').length;
+    await pass(60 * MINUTE);
+    expect(sent('entry')).toHaveLength(tries);
     expect(cash.getState().queue).toMatchObject([{ status: 'failed', lastError: 'Internal error' }]);
     expect(server.closes).toHaveLength(1);
   });
@@ -482,7 +490,7 @@ describe('sales and a close when the server cannot be reached', () => {
     threeSales();
     const close = queueClose();
 
-    expect(await pressClose(close.id)).toMatchObject({ sent: false, waiting: 3 });
+    expect(await pressClose(close.id)).toMatchObject({ sent: false, left: 3 });
     expect(statuses()).toEqual(['pending', 'pending', 'pending']);
     expect(sent('close')).toEqual([]);
 
@@ -546,7 +554,7 @@ describe('sales and a close when the server cannot be reached', () => {
       if (call === 'order') throw droppedConnection();
     };
 
-    expect(await pressClose(close.id)).toMatchObject({ sent: false, unanswered: 1 });
+    expect(await pressClose(close.id)).toMatchObject({ sent: false, left: 1 });
     expect(sent('close')).toEqual([]);
     expect(await pressClose(close.id)).toEqual({ sent: true });
   });
@@ -655,7 +663,7 @@ describe('a till whose sign-in has expired', () => {
     queueEntry('entry-1');
     queueClose();
     await startAutoSync();
-    await pass(30 * MINUTE);
+    await pass(40 * MINUTE);
     expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
     expect(server.closes).toHaveLength(1);
   });
@@ -671,7 +679,7 @@ describe('a close whose answer was lost', () => {
     });
   };
 
-  it('is done once the server shows the session closed with the same count', async () => {
+  it('is done once the server answers the second send', async () => {
     loseTheAnswer();
     queueClose();
     await startAutoSync();
@@ -681,14 +689,30 @@ describe('a close whose answer was lost', () => {
     expect(closes.getState().queue).toEqual([]);
   });
 
-  it('fails when the session was closed with another count', async () => {
+  it('keeps both counts for the cashier when the session was closed with another count', async () => {
+    queueEntry('lira', { currency: 'LBP', amount: 895000 });
+    await startAutoSync();
     server.open = false;
     server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 90 });
+    queueClose([{ currency: 'LBP', counted: 5000 }]);
+    await pass(MINUTE);
+    expect(closes.getState().queue).toEqual([]);
+    expect(closes.getState().countNotices).toMatchObject([
+      {
+        differences: [
+          { currency: 'USD', sent: 150, recorded: 90 },
+          { currency: 'LBP', sent: 5000, recorded: null },
+        ],
+      },
+    ]);
+  });
+
+  it('says nothing when the server has the same count', async () => {
+    loseTheAnswer();
     queueClose();
     await startAutoSync();
-    expect(closes.getState().queue).toMatchObject([
-      { status: 'failed', lastError: 'Session not found or already closed' },
-    ]);
+    await pass(5 * MINUTE);
+    expect(closes.getState().countNotices).toEqual([]);
   });
 });
 
@@ -715,5 +739,128 @@ describe('a till that stopped while it was sending a sale', () => {
     expect(sent('order')).toEqual([]);
     expect(server.paid).toEqual(['501']);
     expect(orders.getState().queue).toEqual([]);
+  });
+});
+
+describe('an answer that comes too late to charge', () => {
+  /** Creates the order at once, but gives its answer only when told. */
+  const answerOrderLate = () => {
+    const { createOrder } = fakeTillClient();
+    let answer = (): void => undefined;
+    vi.spyOn(fakeTillClient(), 'createOrder').mockImplementationOnce(async (request) => {
+      const created = await createOrder(request);
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return created;
+    });
+    return async () => {
+      answer();
+      await pass(0);
+    };
+  };
+
+  it('charges nothing more once the Retry has finished the sale', async () => {
+    server.forgetsKeys = true;
+    const answer = answerOrderLate();
+    const sale = queueOrder('late');
+    await startAutoSync();
+    await pass(MINUTE);
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      await result.current.retry(sale.id);
+    });
+    expect(server.paid).toEqual(['502']);
+
+    await answer();
+    expect(sent('charge')).toHaveLength(1);
+    expect(server.paid).toEqual(['502']);
+  });
+
+  it('does not charge a sale that was cleared while it was being sent', async () => {
+    const answer = answerOrderLate();
+    queueOrder('cleared');
+    await startAutoSync();
+    const { result } = renderHook(() => useOfflineQueue());
+    act(() => result.current.clear());
+
+    await answer();
+    expect(sent('charge')).toEqual([]);
+  });
+});
+
+describe('what the server says about a payment key', () => {
+  it('waits when the first charge is still being processed, and holds the close', async () => {
+    let processing = true;
+    server.before = (call) => {
+      if (call === 'charge' && processing) throw keyConflict(STILL_PROCESSING);
+    };
+    queueOrder('1');
+    queueClose();
+    await startAutoSync();
+    expect(orders.getState().queue).toMatchObject([{ status: 'pending', serverOrderId: '501' }]);
+    expect(server.closes).toHaveLength(0);
+
+    processing = false;
+    await pass(5 * MINUTE);
+    expect(server.paid).toEqual(['501']);
+    expect(orders.getState().queue).toEqual([]);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('takes a key that already paid another order as a sale that is settled', async () => {
+    const sale = queueOrder('paid on another order');
+    orders.getState().recordServerOrderId(sale.id, '502');
+    server.paymentKeys.set(sale.idempotencyKey ?? '', '501');
+    await startAutoSync();
+    expect(server.paid).toEqual([]);
+    expect(orders.getState().queue).toEqual([]);
+  });
+});
+
+describe('how long an entry is tried', () => {
+  it('keeps an entry that gets a 500 for half an hour before its close goes without it', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw apiError(500, 'Internal error');
+    };
+    queueEntry('bad');
+    queueClose();
+    await startAutoSync();
+    await pass(29 * MINUTE);
+    expect(sent('entry').length).toBeGreaterThan(5);
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
+    expect(server.closes).toHaveLength(0);
+
+    server.before = () => undefined;
+    await pass(5 * MINUTE);
+    expect(server.entries).toHaveLength(1);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('stops at the first cash entry that gets no answer', async () => {
+    const create = vi
+      .spyOn(fakeTillClient(), 'createRegisterEntry')
+      .mockImplementation(() => new Promise(() => undefined));
+    queueEntry('1');
+    queueEntry('2');
+    queueEntry('3');
+    server.before = (call) => {
+      if (call === 'sessions' && create.mock.calls.length > 0) throw droppedConnection();
+    };
+    await startAutoSync();
+    await pass(MINUTE);
+    await pass(10_000);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(cash.getState().queue.map((entry) => entry.status)).toEqual(['pending', 'pending', 'pending']);
+  });
+
+  it('never loses an entry without an id to an outage', async () => {
+    server.before = () => {
+      throw droppedConnection();
+    };
+    queueEntry(null, { amount: 5 });
+    await startAutoSync();
+    await pass(20 * MINUTE);
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
   });
 });

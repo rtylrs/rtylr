@@ -12,16 +12,19 @@ interface SeenRequest {
   body: Record<string, unknown>;
 }
 
+/** Every write sent. The question whether the server answers is a read, and is left out. */
 function captureRequests(): SeenRequest[] {
   const seen: SeenRequest[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const headers = new Headers(init?.headers);
+    const answer = new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if ((init?.method ?? 'GET') === 'GET') return answer;
     seen.push({
       url: String(input),
       businessId: headers.get(BUSINESS_ID_HEADER),
       body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
     });
-    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return answer;
   });
   return seen;
 }

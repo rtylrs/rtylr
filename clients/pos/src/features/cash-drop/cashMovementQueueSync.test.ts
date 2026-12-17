@@ -14,9 +14,14 @@ beforeEach(() => {
   clearTestBusinessToken();
   setTestBusinessToken(101);
   setState({ queue: [] });
+  // The server answers when the queue asks whether it is there.
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   clearTestBusinessToken();
 });
 

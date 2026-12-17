@@ -71,7 +71,11 @@ describe('a queue written by the version before this one', () => {
     expect(getState().queue).toMatchObject([{ id: 'cm_entry-failed', status: 'failed' }]);
   });
 
-  it('does not hold a close for a failed sale that carries no mark', async () => {
+  it.each([
+    ['Failed to fetch', 0],
+    ['Request failed with status 502', 0],
+    ['Out of stock', 1],
+  ])('holds a close behind a failed sale only when it failed for want of an answer: %s', async (lastError, closed) => {
     const orders = useOfflineQueueStore;
     orders.getState().enqueue({ sessionId: '10', items: [] });
     const key = Object.keys(localStorage).find((name) => name.includes('pos-offline-queue'));
@@ -86,7 +90,7 @@ describe('a queue written by the version before this one', () => {
       queuedAt: '2026-12-16T09:00:00.000Z',
       retries: 1,
       status: 'failed',
-      lastError: 'Failed to fetch',
+      lastError,
       tender: { paymentMethod: 'cash', amountPaid: 8, localOrderId: 'local-1' },
       idempotencyKey: 'key-1',
     };
@@ -96,7 +100,7 @@ describe('a queue written by the version before this one', () => {
 
     await sendWaiting();
 
-    expect(server.closes).toHaveLength(1);
+    expect(server.closes).toHaveLength(closed);
     expect(orders.getState().queue).toMatchObject([{ id: 'oq_old', status: 'failed' }]);
   });
 });
