@@ -83,8 +83,13 @@ async function serve(context: BrowserContext): Promise<Server> {
   await on('/hub/team/invitations/v1/invitations/verify', (route) =>
     route.fulfill({
       json: used
-        ? { valid: false }
-        : { valid: true, email: basma.email, full_name: basma.fullName },
+        ? { accepted: true }
+        : {
+            valid: true,
+            email: basma.email,
+            full_name: basma.fullName,
+            business_name: 'Northwind',
+          },
     })
   );
   await on('/common/auth/v1/invite/accept', (route) => {
@@ -191,17 +196,88 @@ test.describe('Accepting an invitation on a shared computer', () => {
     await expect(account(page, basma)).toBeAttached();
   });
 
-  test('the notice fits a phone, in Arabic too', async ({ context, page }) => {
+  test('a used link says so, and leaves the choice of account to the person', async ({
+    context,
+    page,
+  }) => {
     await serve(context);
     await signInAmal(context);
-    await context.addCookies([{ name: 'language', value: 'ar', url: AUTH_URL, sameSite: 'Lax' }]);
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(INVITE);
+    await expect(page.getByText('Northwind invited you to join their team')).toBeVisible();
+    await setPassword(page);
+    await expect(account(page, basma)).toBeAttached(twoLoads);
 
-    await expect(page.getByRole('status')).toContainText(amal.email);
-    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-    ).toBe(true);
+    await page.goto(INVITE);
+    await expect(
+      page.getByRole('heading', { name: 'This invitation was already accepted' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: `Continue as ${basma.email}` }).click();
+    await expect(page).toHaveURL(inPortal);
+
+    await page.goto(INVITE);
+    await page.getByRole('button', { name: 'Sign in with another account' }).click();
+    await expect(page.locator('#login-email')).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Create one' })).toHaveCount(0);
+    expect(await cookie(context, 'token')).toBeUndefined();
   });
+
+  for (const language of ['en', 'ar', 'fr']) {
+    test(`every state of the link fits a phone (${language})`, async ({ context, page }) => {
+      await serve(context);
+      await signInAmal(context);
+      await context.addCookies([
+        { name: 'language', value: language, url: AUTH_URL, sameSite: 'Lax' },
+      ]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const expectToFit = async (): Promise<void> => {
+        await expect(page.locator('html')).toHaveAttribute(
+          'dir',
+          language === 'ar' ? 'rtl' : 'ltr'
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+        ).toBe(true);
+      };
+
+      await page.goto(INVITE);
+      await expect(page.getByRole('status')).toContainText(amal.email);
+      await expectToFit();
+
+      // The button that shows the password stays clear of what is typed.
+      const password = page.locator('#invite-password');
+      const clear = await password.evaluate((input) => {
+        const button = input.parentElement?.querySelector('button')?.getBoundingClientRect();
+        const { paddingLeft, paddingRight } = getComputedStyle(input);
+        const box = input.getBoundingClientRect();
+        if (!button) return false;
+        return (
+          button.right <= box.left + parseFloat(paddingLeft) ||
+          button.left >= box.right - parseFloat(paddingRight)
+        );
+      });
+      expect(clear).toBe(true);
+
+      for (const answer of [{ accepted: true }, {}]) {
+        await context.route('**/invitations/v1/invitations/verify', (route) =>
+          route.fulfill({ json: answer })
+        );
+        await page.goto(INVITE);
+        await expect(page.locator('h2')).toBeVisible();
+        await expect(password).toHaveCount(0);
+        await expectToFit();
+      }
+    });
+  }
+});
+
+test('the sign-up fields keep one column at every width', async ({ page }) => {
+  await page.goto(`${AUTH_URL}/register`);
+  const left = (id: string): Promise<number> =>
+    page.locator(id).evaluate((field) => field.getBoundingClientRect().left);
+  await expect(page.locator('#register-name')).toBeVisible();
+
+  for (const width of [390, 639, 640, 1023, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await left('#register-name'), `at ${width} px`).toBe(await left('#register-business'));
+  }
 });
