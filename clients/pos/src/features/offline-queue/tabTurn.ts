@@ -1,4 +1,5 @@
 import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
+import { reportWaitsForTab } from '../../shared/stores/queueWarningStore';
 
 /**
  * Two open tabs of one till share its queues, and both would create the same
@@ -14,6 +15,9 @@ const NAME = 'rtylr-pos-sending';
  */
 const SETTLE_MS = 250;
 
+/** After this long the cashier is told that another tab holds the turn. */
+const LONG_WAIT_MS = 3 * 60_000;
+
 let keepsTurn = (): boolean => true;
 
 /**
@@ -21,6 +25,17 @@ let keepsTurn = (): boolean => true;
  * without the browser's lock. Ask before each send, and then send nothing more.
  */
 export const hasTurn = (): boolean => keepsTurn();
+
+/** Waits for the turn, and tells the cashier when that takes long. */
+async function waitFor<T>(turn: Promise<T>): Promise<T> {
+  const long = setTimeout(() => reportWaitsForTab(true), LONG_WAIT_MS);
+  try {
+    return await turn;
+  } finally {
+    clearTimeout(long);
+    reportWaitsForTab(false);
+  }
+}
 
 interface Turn {
   giveUp: () => void;
@@ -34,7 +49,7 @@ let held: Turn | null = null;
  * its turn up. Call it for one send of this tab at a time.
  */
 export async function inTurn<T>(send: () => Promise<T>): Promise<T> {
-  const turn = held ?? (await browserTurn());
+  const turn = held ?? (await waitFor(browserTurn()));
   if (!turn) return underLease(send);
   held = turn;
   clearTimeout(turn.ending);
@@ -112,7 +127,7 @@ async function underLease<T>(send: () => Promise<T>): Promise<T> {
   window.addEventListener('pagehide', onLeave);
   let renewing: ReturnType<typeof setInterval> | undefined;
   try {
-    if (await takeLease()) {
+    if (await waitFor(takeLease())) {
       keepsTurn = holdsLease;
       // Never taken back: a tab that slept past its time finds another one sending.
       renewing = setInterval(() => holdsLease() && writeLease(), RENEW_MS);
