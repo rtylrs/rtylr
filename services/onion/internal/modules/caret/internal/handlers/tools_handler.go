@@ -55,7 +55,13 @@ type ToolDecisionResponse struct {
 	Preview    string         `json:"preview,omitempty"`
 	Output     map[string]any `json:"output,omitempty"`
 	DurationMs int64          `json:"duration_ms,omitempty"`
+	// Action is what was decided, in a few words, for the note in the chat. It
+	// is empty when the decision matched no open proposal.
+	Action string `json:"-"`
 }
+
+// toolSucceededMessage is the answer for a tool that has none of its own.
+const toolSucceededMessage = "Tool executed successfully."
 
 func (h *ListToolsHandler) Serve(_ context.Context, req *ListToolsRequest) (ListToolsResponse, error) {
 	if req == nil {
@@ -111,9 +117,12 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 		}
 	}
 
+	req.Input = echoapp.NormalizeToolInput(tool.Name, req.Input)
+	proposal := toolProposal(tool, req.Input, "")
 	if decision == "deny" {
 		if h.RequirePendingApproval {
-			if err := echoapp.ConsumePendingToolApproval(ctx, req.ToolCallID, tool, req.Input, ""); err != nil {
+			var err error
+			if proposal, err = echoapp.ConsumePendingToolApproval(ctx, req.ToolCallID, tool, req.Input, ""); err != nil {
 				return ToolDecisionResponse{ToolCallID: req.ToolCallID, Status: "error", Message: "This tool proposal is no longer valid. No changes were made.", Tool: tool}, nil
 			}
 		}
@@ -125,12 +134,12 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 			Message:    "Tool request denied. No changes were made.",
 			Executed:   false,
 			Tool:       tool,
-			Preview:    buildToolActionPreview(tool, req.Input),
+			Preview:    proposal.Prompt,
+			Action:     proposal.Action,
 		}, nil
 	}
 
 	mode := echoapp.ParseMode(req.Mode)
-	req.Input = echoapp.NormalizeToolInput(tool.Name, req.Input)
 	if !echoapp.ToolAllowedForMode(mode, tool) {
 		h.logDecision(ctx, req, tool, "mode_rejected", false)
 		return ToolDecisionResponse{
@@ -139,7 +148,7 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 			Message:    "This mode cannot run that action. Switch to Agent mode for changes.",
 			Executed:   false,
 			Tool:       tool,
-			Preview:    buildToolActionPreview(tool, req.Input),
+			Preview:    proposal.Prompt,
 		}, nil
 	}
 	if err := echoapp.ValidateToolInvocation(mode, tool, req.Input); err != nil {
@@ -150,11 +159,12 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 			Message:    "The requested tool inputs were invalid. No changes were made.",
 			Executed:   false,
 			Tool:       tool,
-			Preview:    buildToolActionPreview(tool, req.Input),
+			Preview:    proposal.Prompt,
 		}, nil
 	}
 	if h.RequirePendingApproval {
-		if err := echoapp.ConsumePendingToolApproval(ctx, req.ToolCallID, tool, req.Input, mode); err != nil {
+		shown, err := echoapp.ConsumePendingToolApproval(ctx, req.ToolCallID, tool, req.Input, mode)
+		if err != nil {
 			h.logDecision(ctx, req, tool, "approval_rejected", false)
 			return ToolDecisionResponse{
 				ToolCallID: req.ToolCallID,
@@ -162,9 +172,10 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 				Message:    "This tool proposal is no longer valid or was already used. No changes were made.",
 				Executed:   false,
 				Tool:       tool,
-				Preview:    buildToolActionPreview(tool, req.Input),
+				Preview:    proposal.Prompt,
 			}, nil
 		}
+		proposal = shown
 	}
 
 	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
@@ -178,7 +189,8 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 			Message:    reason + " No confirmed changes were made.",
 			Executed:   false,
 			Tool:       tool,
-			Preview:    buildToolActionPreview(tool, req.Input),
+			Preview:    proposal.Prompt,
+			Action:     proposal.Action,
 			DurationMs: duration.Milliseconds(),
 			Output: map[string]any{
 				"error": reason,
@@ -187,7 +199,7 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 	}
 	if executed {
 		h.logDecision(ctx, req, tool, "executed", true)
-		message := "Tool executed successfully."
+		message := toolSucceededMessage
 		if outputMessage, ok := stringValue(output["message"]); ok && outputMessage != "" {
 			message = outputMessage
 		}
@@ -197,7 +209,8 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 			Message:    message,
 			Executed:   true,
 			Tool:       tool,
-			Preview:    buildToolActionPreview(tool, req.Input),
+			Preview:    proposal.Prompt,
+			Action:     proposal.Action,
 			Output:     output,
 			DurationMs: duration.Milliseconds(),
 		}, nil
@@ -214,7 +227,8 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 		Message:    message,
 		Executed:   false,
 		Tool:       tool,
-		Preview:    buildToolActionPreview(tool, req.Input),
+		Preview:    proposal.Prompt,
+		Action:     proposal.Action,
 	}, nil
 }
 

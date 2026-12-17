@@ -77,6 +77,13 @@ type streamEventRenderer struct {
 	// followUps are the next questions the model suggested, sent as their
 	// own event when the reply finishes rather than shown as text.
 	followUps []string
+	// refusal is why the latest proposal was not offered. refusedIn and
+	// offeredIn are the turns of the last refusal and the last proposal, and
+	// answerFrom is where the text after the refused turn starts.
+	refusal              string
+	turn                 int
+	refusedIn, offeredIn int
+	answerFrom           int
 }
 
 type streamRendererOption func(*streamEventRenderer)
@@ -419,16 +426,24 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 	if !requiresApproval && len(r.executors) == 0 {
 		return nil
 	}
-	preview := buildToolActionPreview(def, call.Input)
 
 	blockID := newCaretBlockID("tool")
 	if !requiresApproval {
-		return r.emitReadToolMarker(blockID, call, preview)
+		return r.emitReadToolMarker(blockID, call, buildToolActionPreview(def, call.Input))
 	}
-	if err := echoapp.RegisterPendingToolApproval(r.ctx, blockID, def, call.Input, r.mode); err != nil {
+	if r.failures[call.Name] >= maxToolFailures {
+		return r.emitToolExecutionNotice(call, "blocked", call.Name+" already failed twice in this reply; say what is missing instead.", "")
+	}
+	described, err := echoapp.DescribeTool(r.toolContext(), r.executors, call.Name, call.Input)
+	if err != nil {
+		return r.refuseProposal(call, err)
+	}
+	proposal := toolProposal(def, call.Input, described)
+	if err := echoapp.RegisterPendingToolApproval(r.ctx, blockID, def, call.Input, r.mode, proposal); err != nil {
 		return r.emitToolExecutionNotice(call, "error", "I could not create a safe approval request for that action. No changes were made.", "approval request registry is full")
 	}
 	r.pendingApprovals++
+	r.offeredIn = r.turn
 
 	return WriteEvent(r.w, r.flush, StreamEvent{
 		Type:             EventToolCall,
@@ -437,9 +452,54 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 		Name:             call.Name,
 		Mode:             string(r.mode),
 		Input:            call.Input,
-		Preview:          preview,
+		Preview:          proposal.Prompt,
 		RequiresApproval: requiresApproval,
 	})
+}
+
+func (r *streamEventRenderer) toolContext() context.Context {
+	if r.ctx == nil {
+		return context.Background()
+	}
+	return r.ctx
+}
+
+// refuseProposal answers a write that could not run with the reason instead of
+// asking a person to allow it. The model gets the reason too and may try again.
+func (r *streamEventRenderer) refuseProposal(call ToolCallMarker, err error) error {
+	logger.Ctx(r.toolContext()).Warn("caret tool proposal refused", logger.String("tool_name", call.Name), logger.Error(err))
+	if r.failures == nil {
+		r.failures = map[string]int{}
+	}
+	r.failures[call.Name]++
+	reason := publicToolReason(err)
+	r.refusal, r.refusedIn = reason+" No changes were made.", r.turn
+	return r.emitToolExecutionNotice(call, "error", "I could not prepare that action.", reason)
+}
+
+// nextTurn marks that the model is about to answer what came back so far.
+func (r *streamEventRenderer) nextTurn() {
+	if r.refusal != "" && r.refusedIn == r.turn && r.fullResponse != nil {
+		r.answerFrom = r.fullResponse.Len()
+	}
+	r.turn++
+}
+
+// explainRefusal gives the reason for a refused proposal when the model never
+// did: it wrote nothing afterwards and proposed nothing better.
+func (r *streamEventRenderer) explainRefusal() error {
+	if r.refusal == "" || r.fullResponse == nil {
+		return nil
+	}
+	answered := r.refusedIn < r.turn && (r.offeredIn > r.refusedIn || strings.TrimSpace(r.fullResponse.String()[r.answerFrom:]) != "")
+	if answered {
+		return nil
+	}
+	text := r.refusal
+	if strings.TrimSpace(r.fullResponse.String()) != "" {
+		text = "\n\n" + text
+	}
+	return r.AppendServerText(text)
 }
 
 func (r *streamEventRenderer) emitReadToolMarker(blockID string, call ToolCallMarker, preview string) error {

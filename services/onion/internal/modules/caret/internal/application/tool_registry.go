@@ -172,7 +172,7 @@ var seedTools = []ToolDef{
 	{Name: "hr.list_attendance", Description: "List attendance records for an employee.", Module: "hr", Scope: "read"},
 	{Name: "hr.get_location_attendance", Description: "Get branch attendance records for a day.", Module: "hr", Scope: "read", InputHint: `{"location_id":"id from hr.list_locations","date":"YYYY-MM-DD"}`},
 	{Name: "hr.create_employee", Description: "Create an HR employee record.", Module: "hr", Scope: "write", RequiresApproval: true},
-	{Name: "flow.list_tasks", Description: "List Flow tasks.", Module: "flow", Scope: "read"},
+	{Name: "flow.list_tasks", Description: "List Flow tasks.", Module: "flow", Scope: "read", InputHint: `{"assignee_id":"optional: me for the person's own tasks, or a user id number","active_only":"optional: true for open tasks","status":"optional: todo|in_progress|done|cancelled","priority":"optional: none|low|medium|high|urgent","project_id":"optional project id number","limit":number,"page":number}`},
 	{Name: "flow.get_task", Description: "Get a Flow task by ID, including subtasks, comments, and recent activity.", Module: "flow", Scope: "read"},
 	{Name: "flow.get_insights", Description: "Get Flow task velocity, completion, overdue, status, and priority metrics.", Module: "flow", Scope: "read"},
 	{Name: "flow.get_team_workload", Description: "Get Flow workload distribution by team member.", Module: "flow", Scope: "read"},
