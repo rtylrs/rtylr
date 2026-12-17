@@ -75,6 +75,17 @@ UPDATE invite_tokens
 SET used_at = NOW()
 WHERE token = ? AND used_at IS NULL AND expires_at > NOW();
 
+-- Whoever is removed from a business cannot come back with an older link.
+-- name: ExpireOpenInvitations :exec
+UPDATE invite_tokens
+SET expires_at = NOW() - INTERVAL 1 DAY
+WHERE business_id = ? AND user_id = ? AND used_at IS NULL AND expires_at > NOW();
+
+-- name: UseUpOpenInvitations :exec
+UPDATE invite_tokens
+SET used_at = NOW()
+WHERE business_id = ? AND user_id = ? AND used_at IS NULL AND expires_at > NOW();
+
 -- name: ReleaseInviteToken :exec
 -- Reverts the single-use claim made by ConsumeInviteToken when a later step of
 -- the accept flow fails, so a failed accept leaves the invitation retryable
