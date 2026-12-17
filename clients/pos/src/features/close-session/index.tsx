@@ -95,6 +95,8 @@ const CloseSessionScreen: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [confirmUnsent, setConfirmUnsent] = useState(false);
+  // The count cannot change between the press and the close it leads to.
+  const [checking, setChecking] = useState(false);
   const cashQueue = useCashMovementQueueStore((s) => s.queue);
   const orderQueue = useOfflineQueueStore((s) => s.queue);
   const failedEntries = cashQueue.filter(
@@ -180,8 +182,10 @@ const CloseSessionScreen: React.FC = () => {
   // anything is closed, so the cashier always confirms what is on the screen.
   const sendLeftBehind = async () => {
     const shown = figuresKey(expectedCash, otherCurrencies);
+    setChecking(true);
     const { cash, unsent: left } = await readFigures();
     if (!mountedRef.current) return;
+    setChecking(false);
     if (figuresKey(cash?.expectedCash ?? deviceExpectedCash, cash?.otherCurrencies) !== shown) {
       toast.info(t('closeSession.figuresChanged'));
     } else if (left > 0) {
@@ -273,8 +277,9 @@ const CloseSessionScreen: React.FC = () => {
             inputMode="decimal"
             value={actualCash}
             onChange={(e) => setActualCash(e.target.value)}
+            disabled={busy || checking}
             placeholder="0.00"
-            className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25"
+            className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25 disabled:opacity-50"
           />
         </div>
         {otherCurrencies.length > 0 && (
@@ -298,10 +303,11 @@ const CloseSessionScreen: React.FC = () => {
                     inputMode="decimal"
                     step={10 ** -minorUnitsOf(other.currency)}
                     value={typed}
+                    disabled={busy || checking}
                     onChange={(e) =>
                       setOtherCounts((prev) => ({ ...prev, [other.currency]: e.target.value }))
                     }
-                    className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-white/25"
+                    className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-white/25 disabled:opacity-50"
                   />
                   {hasCount && (
                     <p className="mt-1 text-xs text-pos-muted">
@@ -331,7 +337,7 @@ const CloseSessionScreen: React.FC = () => {
         )}
         <button
           onClick={requestClose}
-          disabled={busy || sending}
+          disabled={busy || sending || checking}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
           {busy ? t('closeSession.closing') : t('closeSession.submit')}
