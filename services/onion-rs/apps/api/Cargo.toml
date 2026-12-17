@@ -26,6 +26,7 @@ onion-erp-settings = { path = "../../contexts/erp-settings" }
 onion-identity = { path = "../../contexts/identity" }
 onion-integrations = { path = "../../contexts/integrations" }
 onion-platform = { path = "../../crates/platform" }
+onion-support-canned = { path = "../../contexts/support-canned" }
 onion-support-settings = { path = "../../contexts/support-settings" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 serde.workspace = true

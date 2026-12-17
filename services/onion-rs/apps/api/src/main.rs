@@ -59,6 +59,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_support_canned::application::SupportCannedService;
+use onion_support_canned::infrastructure::SqlxCannedResponseRepository;
 use onion_support_settings::application::{SettingsTenantResolver, SupportSettingsService};
 use onion_support_settings::infrastructure::SqlxSupportSettingsRepository;
 use serde::Serialize;
@@ -357,6 +359,11 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let integration_router = onion_integrations::api::router(integration_service);
+    let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
+        state.database.pool().clone(),
+    ));
+    let canned_service = Arc::new(SupportCannedService::new(canned_repo));
+    let canned_router = onion_support_canned::api::router(canned_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -381,6 +388,7 @@ async fn run_server() -> Result<(), String> {
         .merge(booking_service_router)
         .merge(waitlist_router)
         .merge(integration_router)
+        .merge(canned_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

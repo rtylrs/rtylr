@@ -20,6 +20,7 @@ members = [
     "contexts/erp-price-lists",
     "contexts/erp-settings",
     "contexts/integrations",
+    "contexts/support-canned",
     "contexts/support-settings",
     "apps/api",
 ]
