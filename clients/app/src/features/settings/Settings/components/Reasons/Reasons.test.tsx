@@ -34,6 +34,7 @@ const BUILT_IN: Record<string, string[]> = {
     'manager_decision',
   ],
   discount: ['regular_customer', 'service_recovery', 'promotion', 'manager_offer'],
+  cash: ['small_purchase', 'delivery_cost', 'change_for_till', 'count_correction'],
 };
 
 function neverSaved(kind: string): ReasonList {
@@ -89,6 +90,22 @@ describe('Reason lists in Dash', () => {
     expect(await screen.findByRole('region', { name: 'Refunding an order' })).toBeTruthy();
     expect(await screen.findByRole('region', { name: 'Discounting an order' })).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
+
+  it('names the cash list after the two types at the till that ask for it', async () => {
+    signIn({ isOwner: true });
+    renderPage();
+    const card = await screen.findByRole('region', { name: 'Cash in and Other payout' });
+    await within(card).findByText('Other');
+    const rows = within(card)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows.slice(0, -1)).toEqual([
+      'Small purchase',
+      'Delivery or transport',
+      'Change for the till',
+      'Correcting a count',
+    ]);
   });
 
   it('saves the whole edited list from the version it was opened at', async () => {
@@ -169,7 +186,8 @@ describe('Reason lists in Dash', () => {
     const user = userEvent.setup();
     renderPage();
     const card = await voidCard();
-    expect(client.getReasonList).toHaveBeenCalledTimes(3);
+    const lists = Object.keys(BUILT_IN).length;
+    expect(client.getReasonList).toHaveBeenCalledTimes(lists);
     client.getReasonList.mockResolvedValue({
       list: { ...neverSaved('void'), version: 1, reasons: [{ label: 'Spilled drink' }] },
     });
@@ -177,7 +195,7 @@ describe('Reason lists in Dash', () => {
     await user.click(within(card).getByRole('button', { name: 'Remove Customer left' }));
     await user.click(within(card).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(client.getReasonList).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(client.getReasonList).toHaveBeenCalledTimes(lists + 1));
     expect(client.getReasonList).toHaveBeenLastCalledWith({ kind: 'void' });
     expect(await within(card).findByRole('button', { name: 'Remove Spilled drink' })).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
