@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../shared/components/ui/dialog';
+import { useDiscardGuard } from '../../../../shared/hooks/useDiscardGuard';
 import { useParams, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useProjects } from '../../features/projects/useProjects';
 import { apiProjectToProject } from '../lib/projectMapper';
@@ -301,11 +302,21 @@ export const QuickCreate: React.FC = () => {
     }
   };
 
+  const initialFields = JSON.stringify(initialFieldValues(projectFields));
+  // Picks that "Create more" carries over to the next task do not count.
+  const { requestClose, discardPrompt } = useDiscardGuard({
+    hasInput: () =>
+      title.trim() !== '' ||
+      (description.trim() !== '' && !templated) ||
+      JSON.stringify(fieldValues) !== initialFields,
+    onDiscard: () => setQuickCreateOpen(false),
+  });
+
   const priorities: Task['priority'][] = ['urgent', 'high', 'medium', 'low', 'no_priority'];
   const assigneeName = displayUserName(user);
 
   return (
-    <Dialog open={quickCreateOpen} onOpenChange={(open) => setQuickCreateOpen(open)}>
+    <Dialog open={quickCreateOpen} onOpenChange={requestClose}>
       <DialogContent
         className="portal-flow-dialog flex flex-col sm:max-w-lg"
         dir={i18n.dir()}
@@ -663,6 +674,7 @@ export const QuickCreate: React.FC = () => {
               : t('flow.quickCreate.createTask')}
           </Button>
         </DialogFooter>
+        {discardPrompt}
       </DialogContent>
     </Dialog>
   );
