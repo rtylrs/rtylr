@@ -1,0 +1,187 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  apiError,
+  droppedConnection,
+  resetServer,
+  server,
+  TEST_SESSION_ID,
+  TEST_STAFF_ID,
+} from '../../test/fakeTillServer';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useUserStore } from '../../shared/stores/userStore';
+import CloseSessionScreen from './index';
+
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
+
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
+  createOneKitClient: (await import('../../test/fakeTillServer')).fakeTillClient,
+}));
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+vi.mock('../../layouts/ScreenLayout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('../day-summary/useDaySummary', () => ({ useDaySummary: () => ({ summary: null }) }));
+
+const cash = useCashMovementQueueStore;
+
+const queueExpense = (clientEntryId: string | null = 'expense-50') =>
+  cash.getState().enqueue({
+    action: 'paid_out',
+    payload: {
+      branch_id: 4,
+      session_id: TEST_SESSION_ID,
+      employee_id: 7,
+      amount: 50,
+      currency: 'USD',
+      ...(clientEntryId ? { client_entry_id: clientEntryId } : {}),
+    },
+  });
+
+const expected = async (): Promise<string | null | undefined> =>
+  (await screen.findByText('Expected cash in drawer')).nextElementSibling?.textContent;
+
+const count = (amount: string) =>
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: amount } });
+
+const pressClose = () => fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetServer();
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
+  cash.setState({ queue: [] });
+  useOfflineQueueStore.setState({ queue: [], online: true });
+  useSessionCloseQueueStore.setState({ queue: [] });
+  useUserStore.setState({ userId: TEST_STAFF_ID });
+  useRegisterSessionStore.getState().setActiveSession({ id: TEST_SESSION_ID, openingFloat: 200 });
+  useCashDrawerStore.setState({ sessionId: TEST_SESSION_ID, openingFloat: 200, movements: [], opened: true });
+});
+
+afterEach(() => {
+  cleanup();
+  clearTestBusinessToken();
+});
+
+describe('closing with entries that were not sent', () => {
+  it('sends a waiting expense first and shows the new figure before the cashier confirms', async () => {
+    queueExpense();
+    render(<CloseSessionScreen />);
+
+    expect(screen.queryByText('$200.00')).toBeNull();
+    expect(await expected()).toBe('$150.00');
+    expect(server.closes).toHaveLength(0);
+
+    count('150');
+    pressClose();
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    expect(server.entries).toHaveLength(1);
+  });
+
+  it('says how many are not sent, and closes only on "Close anyway"', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw droppedConnection();
+    };
+    queueExpense();
+    render(<CloseSessionScreen />);
+
+    expect(await expected()).toBe('$200.00');
+    expect(screen.getByText(/1 sale or cash entry of this session is not sent yet/)).toBeTruthy();
+
+    count('150');
+    pressClose();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Close with 1 unsent entry?')).toBeTruthy();
+    expect(server.closes).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close anyway' }));
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Session closed'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', false));
+    expect(toastMock.info).not.toHaveBeenCalled();
+  });
+
+  it('shows new figures instead of closing when the entry goes through on the second try', async () => {
+    let down = true;
+    server.before = (call) => {
+      if (call === 'entry' && down) throw droppedConnection();
+    };
+    queueExpense();
+    render(<CloseSessionScreen />);
+    expect(await expected()).toBe('$200.00');
+
+    down = false;
+    count('150');
+    pressClose();
+
+    await waitFor(async () => expect(await expected()).toBe('$150.00'));
+    expect(toastMock.info).toHaveBeenCalledWith('The expected cash changed. Check it, then close again.');
+    expect(server.closes).toHaveLength(0);
+
+    pressClose();
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+  });
+
+  it('reads the figures again when the till sends the entry in the background', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw droppedConnection();
+    };
+    const queued = queueExpense();
+    render(<CloseSessionScreen />);
+    expect(await expected()).toBe('$200.00');
+
+    server.openingCash = 150;
+    cash.getState().markSynced(queued.id);
+
+    await waitFor(async () => expect(await expected()).toBe('$150.00'));
+    expect(screen.queryByText(/not sent yet/)).toBeNull();
+  });
+
+  it('offers to send a failed entry of this session, and never sends it by itself', async () => {
+    const queued = queueExpense();
+    cash.getState().markFailed(queued.id, 'Failed to fetch');
+    render(<CloseSessionScreen />);
+
+    expect(await expected()).toBe('$200.00');
+    expect(server.entries).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(async () => expect(await expected()).toBe('$150.00'));
+  });
+
+  it('closes at once when nothing waits', async () => {
+    render(<CloseSessionScreen />);
+    expect(await expected()).toBe('$200.00');
+    count('200');
+    pressClose();
+    await waitFor(() => expect(server.closes).toHaveLength(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the close waiting behind an unsent entry when the close itself cannot be sent', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw droppedConnection();
+      if (call === 'close') throw apiError(503, 'Unavailable');
+    };
+    queueExpense();
+    render(<CloseSessionScreen />);
+    expect(await expected()).toBe('$200.00');
+    count('150');
+    pressClose();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+    await waitFor(() => expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1));
+    expect(useSessionCloseQueueStore.getState().queue[0]).toMatchObject({
+      status: 'pending',
+      payload: { sessionId: TEST_SESSION_ID, closingFloat: 150 },
+    });
+  });
+});
