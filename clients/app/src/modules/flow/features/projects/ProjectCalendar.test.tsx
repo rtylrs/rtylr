@@ -338,6 +338,30 @@ describe('ProjectCalendar planning (T-612)', () => {
     expect(panel).not.toHaveTextContent('Filtered out');
   });
 
+  it.each([
+    ['desktop', DESKTOP_WIDTH],
+    ['phone', MOBILE_WIDTH],
+  ])('leaves archived tasks off the %s calendar', (_name, width) => {
+    setViewportWidth(width);
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    tasksData.data = [
+      { id: 't1', title: 'Still open', status: 'todo', dueDate: iso, priority: 'medium' },
+      {
+        id: 't2',
+        title: 'Put away',
+        status: 'todo',
+        dueDate: iso,
+        priority: 'medium',
+        archived: true,
+      },
+    ];
+    render(<ProjectCalendar />);
+
+    expect(screen.getByText('Still open')).toBeInTheDocument();
+    expect(screen.queryByText('Put away')).toBeNull();
+  });
+
   it('does not let a viewer drag a task', () => {
     canEditState.value = false;
     const today = new Date();

@@ -7,6 +7,10 @@ import { useUserStore } from '../../../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../../../shared/utils/canAccessPortalPath';
 import { canFlowPermission } from '../lib/roleUtils';
 
+const TYPING_ROLES = ['textbox', 'searchbox', 'combobox', 'listbox', 'menu']
+  .map((role) => `[role="${role}"]`)
+  .join(',');
+
 // Keyboard shortcuts: global.
 // c = new task, / = the page's filter search or the command bar, g i = inbox, g m = my tasks, cmd+k = command bar
 export function useKeyboardShortcuts() {
@@ -30,8 +34,10 @@ export function useKeyboardShortcuts() {
       return (
         tag === 'INPUT' ||
         tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
         target.isContentEditable ||
-        target.getAttribute('role') === 'textbox'
+        // A letter typed in a list or a menu jumps to the item it starts.
+        target.closest(TYPING_ROLES) !== null
       );
     };
 

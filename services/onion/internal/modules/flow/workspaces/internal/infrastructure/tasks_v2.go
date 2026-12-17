@@ -28,6 +28,11 @@ func projectVisibilityExpr(callerID int64, includeAll bool) squirrel.Sqlizer {
 	)
 }
 
+// notInArchivedProject keeps a task whose project is not in the recycle bin, or
+// that has no project.
+var notInArchivedProject = squirrel.Expr(
+	"NOT EXISTS (SELECT 1 FROM flow_projects ap WHERE ap.id = t.project_id AND ap.archived_at IS NOT NULL)")
+
 // GetTasksByBusinessV2 lists business-wide tasks under the visibility model.
 // With a ProjectID filter it behaves like the v1 project listing; without one
 // it spans every visible project in the business, replacing v1's
@@ -36,6 +41,11 @@ func (r *Repository) GetTasksByBusinessV2(ctx context.Context, filter domain.Lis
 	conds := taskListConditions("t.business_id", filter.BusinessID, filter)
 	if filter.ProjectID != 0 {
 		conds = append(conds, squirrel.Eq{"t.project_id": filter.ProjectID})
+	} else {
+		// A project in the recycle bin takes its work off every list that spans
+		// projects. Tasks archived on their own stay: the Archive page is built
+		// from this list.
+		conds = append(conds, squirrel.Or{squirrel.Eq{"t.archived": true}, notInArchivedProject})
 	}
 	if vis := projectVisibilityExpr(callerID, includeAll); vis != nil {
 		conds = append(conds, vis)

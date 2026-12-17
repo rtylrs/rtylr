@@ -91,7 +91,8 @@ func (s *Service) ReorderProjectStatuses(ctx context.Context, projectID, callerI
 
 // DeleteProjectStatus removes a status, moving its tasks to moveToID, and
 // returns how many moved. A status with tasks needs a target; the project's
-// last done status cannot be deleted.
+// last done status cannot be deleted. Each task that moves gets a History line,
+// as if the caller had moved it.
 func (s *Service) DeleteProjectStatus(ctx context.Context, id, moveToID, callerID, businessID int64) (int64, error) {
 	existing, err := s.repo.GetStatusByID(ctx, id, businessID)
 	if err != nil {
@@ -109,7 +110,7 @@ func (s *Service) DeleteProjectStatus(ctx context.Context, id, moveToID, callerI
 				logger.Error(err))
 		}
 	}
-	moved, err := s.repo.DeleteStatus(ctx, id, businessID, moveToID)
+	moved, err := s.repo.DeleteStatus(ctx, id, businessID, moveToID, callerID)
 	if err != nil {
 		return 0, err
 	}
@@ -147,6 +148,7 @@ func (s *Service) SetTaskStatus(ctx context.Context, taskID, statusID, callerID,
 			return "", err
 		}
 		announceUnblocked(callerID)
+		s.recordStatusChange(ctx, task, callerID)
 		return task.Status, nil
 	}
 
@@ -167,6 +169,7 @@ func (s *Service) SetTaskStatus(ctx context.Context, taskID, statusID, callerID,
 		return "", err
 	}
 	announceUnblocked(callerID)
+	s.recordStatusChange(ctx, task, callerID)
 	if task.Status != status.LegacyStatus {
 		task.Status = status.LegacyStatus
 		s.announceStatusChange(ctx, task, callerID, status.LegacyStatus)
