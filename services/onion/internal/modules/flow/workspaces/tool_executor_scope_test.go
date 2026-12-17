@@ -3,6 +3,7 @@ package workspaces
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/application"
@@ -193,8 +194,8 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 			before := rows()
 			tc.input["title"] = tc.name
 			_, _, err := m.ExecuteCaretTool(tc.ctx, createTaskToolName, tc.input)
-			if err == nil || err.Error() != "permission denied" {
-				t.Errorf("err = %v, want permission denied", err)
+			if want := "You can't add tasks to that project, or it doesn't exist"; err == nil || err.Error() != want {
+				t.Errorf("err = %v, want %q", err, want)
 			}
 			if after := rows(); after != before {
 				t.Errorf("tasks and members went from %v to %v", before, after)
@@ -239,6 +240,47 @@ func TestCreateTaskToolChecksWhatItIsGiven(t *testing.T) {
 		}
 		if n := toolCount(t, db, "SELECT COUNT(*) FROM flow_project_members WHERE project_id = ? AND user_id = ?", home, toolColleague); n != 1 {
 			t.Errorf("the assignee holds %d member rows, want 1", n)
+		}
+	})
+
+	t.Run("project under another key", func(t *testing.T) {
+		for _, tc := range []struct {
+			input map[string]any
+			want  string
+		}{
+			{map[string]any{"project": ""}, "my tasks"},
+			{map[string]any{"project": " ", "project_name": ""}, "my tasks"},
+			{map[string]any{"project": float64(0)}, "my tasks"},
+			{map[string]any{"project": "0", "project_name": "0"}, "my tasks"},
+			{map[string]any{"project": float64(home)}, "home"},
+			{map[string]any{"project": float64(away)}, "refused"},
+			{map[string]any{"project": "Create tool"}, "refused"},
+			{map[string]any{"project_name": "Create tool"}, "refused"},
+			{map[string]any{"project_name": float64(home)}, "refused"},
+			{map[string]any{"project_id": float64(home), "project": float64(home)}, "home"},
+			{map[string]any{"project_id": float64(home), "project": float64(other)}, "refused"},
+			{map[string]any{"project_id": float64(home), "project": "Create tool"}, "home"},
+		} {
+			tc.input["title"] = "Another key"
+			got := "refused"
+			if out, _, err := m.ExecuteCaretTool(owner, createTaskToolName, tc.input); err == nil {
+				got = "my tasks"
+				if out["task"].(map[string]any)["project_id"] == home {
+					got = "home"
+				}
+			}
+			if got != tc.want {
+				t.Errorf("%v: %s, want %s", tc.input, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("title length counts characters", func(t *testing.T) {
+		for length, want := range map[int]bool{500: true, 501: false} {
+			_, _, err := m.ExecuteCaretTool(owner, createTaskToolName, map[string]any{"title": strings.Repeat("م", length), "project_id": home})
+			if (err == nil) != want {
+				t.Errorf("%d characters: err = %v, want allowed %v", length, err, want)
+			}
 		}
 	})
 

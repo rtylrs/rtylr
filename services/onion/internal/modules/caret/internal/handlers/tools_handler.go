@@ -170,17 +170,18 @@ func (h *ToolDecisionHandler) Serve(ctx context.Context, req *ToolDecisionReques
 	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 	output, executed, duration, err := echoapp.ExecuteToolWithTimeout(ctx, h.executorChain(), tool.Name, req.Input)
 	if err != nil {
-		h.logDecision(ctx, req, tool, "execution_failed", false)
+		h.logDecision(ctx, req, tool, "execution_failed", false, logger.Error(err))
+		reason := publicToolReason(err)
 		return ToolDecisionResponse{
 			ToolCallID: req.ToolCallID,
 			Status:     "error",
-			Message:    "Tool execution failed. No confirmed changes were made.",
+			Message:    reason + " No confirmed changes were made.",
 			Executed:   false,
 			Tool:       tool,
 			Preview:    buildToolActionPreview(tool, req.Input),
 			DurationMs: duration.Milliseconds(),
 			Output: map[string]any{
-				"error": userFacingToolError(err),
+				"error": reason,
 			},
 		}, nil
 	}
@@ -226,6 +227,23 @@ func (h *ToolDecisionHandler) executorChain() []ToolExecutor {
 	return out
 }
 
+// publicToolReason is the part of err a person may read: a client error's own
+// message, which is written for them, or a plain word on time. Any other error
+// can carry internal text, so it only goes to the log.
+func publicToolReason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "It took too long and was stopped."
+	}
+	if errors.Is(err, context.Canceled) {
+		return "The request was interrupted."
+	}
+	var public *onekiterrors.Error
+	if errors.As(err, &public) && public.HTTPStatusCode() >= http.StatusBadRequest && public.HTTPStatusCode() < http.StatusInternalServerError {
+		return strings.TrimSuffix(strings.TrimSpace(public.GetMessage()), ".") + "."
+	}
+	return "Tool execution failed."
+}
+
 func userFacingToolError(err error) string {
 	if err == nil {
 		return ""
@@ -245,7 +263,7 @@ func userFacingToolError(err error) string {
 	return message
 }
 
-func (h *ToolDecisionHandler) logDecision(ctx context.Context, req *ToolDecisionRequest, tool ToolDef, status string, executed bool) {
+func (h *ToolDecisionHandler) logDecision(ctx context.Context, req *ToolDecisionRequest, tool ToolDef, status string, executed bool, extra ...logger.Field) {
 	fields := []logger.Field{
 		logger.String("tool_call_id", req.ToolCallID),
 		logger.String("tool_name", tool.Name),
@@ -270,7 +288,7 @@ func (h *ToolDecisionHandler) logDecision(ctx context.Context, req *ToolDecision
 		)
 	}
 
-	logger.Ctx(ctx).Info("caret tool decision recorded", fields...)
+	logger.Ctx(ctx).Info("caret tool decision recorded", append(fields, extra...)...)
 }
 
 func toolDecisionValidationError(message string) error {
