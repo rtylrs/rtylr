@@ -134,7 +134,7 @@ func (h *CreateFormFieldHandler) Validate(_ context.Context, req *CreateFormFiel
 }
 
 func (h *CreateFormFieldHandler) Serve(ctx context.Context, req *CreateFormFieldRequest) (CreateFormFieldResponse, error) {
-	authUser, permErr := requireRecruitPermission(ctx, "recruit:jobs:manage")
+	authUser, draftOnly, permErr := requireJobEditor(ctx)
 	if permErr != nil {
 		return CreateFormFieldResponse{}, permErr
 	}
@@ -153,8 +153,12 @@ func (h *CreateFormFieldHandler) Serve(ctx context.Context, req *CreateFormField
 		Required:    req.Required,
 		OptionsJSON: req.OptionsJSON,
 		Position:    req.Position,
+		DraftOnly:   draftOnly,
 	}
 	fieldID, err := h.CareersService.CreateFormField(ctx, in)
+	if errors.Is(err, application.ErrCareerLive) {
+		return CreateFormFieldResponse{}, careerLiveError()
+	}
 	if err != nil {
 		return CreateFormFieldResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to create field")
 	}
@@ -202,7 +206,7 @@ func (h *UpdateFormFieldHandler) Validate(_ context.Context, req *UpdateFormFiel
 }
 
 func (h *UpdateFormFieldHandler) Serve(ctx context.Context, req *UpdateFormFieldRequest) (UpdateFormFieldResponse, error) {
-	authUser, permErr := requireRecruitPermission(ctx, "recruit:jobs:manage")
+	authUser, draftOnly, permErr := requireJobEditor(ctx)
 	if permErr != nil {
 		return UpdateFormFieldResponse{}, permErr
 	}
@@ -222,10 +226,14 @@ func (h *UpdateFormFieldHandler) Serve(ctx context.Context, req *UpdateFormField
 		Required:    req.Required,
 		OptionsJSON: req.OptionsJSON,
 		Position:    req.Position,
+		DraftOnly:   draftOnly,
 	}
 	if err := h.CareersService.UpdateFormField(ctx, in); err != nil {
 		if errors.Is(err, application.ErrNotFound) {
 			return UpdateFormFieldResponse{}, onekiterrors.New(http.StatusNotFound, "Field not found")
+		}
+		if errors.Is(err, application.ErrCareerLive) {
+			return UpdateFormFieldResponse{}, careerLiveError()
 		}
 		return UpdateFormFieldResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to update field")
 	}
@@ -256,7 +264,7 @@ func (h *DeleteFormFieldHandler) Validate(_ context.Context, req *DeleteFormFiel
 }
 
 func (h *DeleteFormFieldHandler) Serve(ctx context.Context, req *DeleteFormFieldRequest) (DeleteFormFieldResponse, error) {
-	authUser, permErr := requireRecruitPermission(ctx, "recruit:jobs:manage")
+	authUser, draftOnly, permErr := requireJobEditor(ctx)
 	if permErr != nil {
 		return DeleteFormFieldResponse{}, permErr
 	}
@@ -264,9 +272,12 @@ func (h *DeleteFormFieldHandler) Serve(ctx context.Context, req *DeleteFormField
 	if bizErr != nil {
 		return DeleteFormFieldResponse{}, onekiterrors.PermissionDenied()
 	}
-	if err := h.CareersService.DeleteFormField(ctx, businessID, req.ID); err != nil {
+	if err := h.CareersService.DeleteFormField(ctx, businessID, req.ID, draftOnly); err != nil {
 		if errors.Is(err, application.ErrNotFound) {
 			return DeleteFormFieldResponse{}, onekiterrors.New(http.StatusNotFound, "Field not found")
+		}
+		if errors.Is(err, application.ErrCareerLive) {
+			return DeleteFormFieldResponse{}, careerLiveError()
 		}
 		return DeleteFormFieldResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to delete field")
 	}

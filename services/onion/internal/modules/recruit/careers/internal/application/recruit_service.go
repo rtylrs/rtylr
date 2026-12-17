@@ -78,10 +78,28 @@ func (s *Service) UpdateCareer(ctx context.Context, in domain.RecruitCareerInput
 		in.Slug = slugify(in.Title)
 	}
 	if err := s.repo.UpdateCareer(ctx, in); err != nil {
-		if errors.Is(err, domain.ErrCareerNotFound) {
-			return ErrNotFound
+		if !errors.Is(err, domain.ErrCareerNotFound) {
+			return err
 		}
+		// No row changed: the posting is missing, live and off limits, or saved
+		// exactly as it was.
+		return s.requireEditable(ctx, in.BusinessID, in.ID, in.DraftOnly)
+	}
+	return nil
+}
+
+// requireEditable returns ErrNotFound when the business has no such posting,
+// and ErrCareerLive when it is live and only drafts may change.
+func (s *Service) requireEditable(ctx context.Context, businessID, careerID int64, draftOnly bool) error {
+	career, err := s.repo.GetCareerByID(ctx, businessID, careerID)
+	if errors.Is(err, domain.ErrCareerNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
 		return err
+	}
+	if draftOnly && career.IsPublished {
+		return ErrCareerLive
 	}
 	return nil
 }
@@ -169,6 +187,9 @@ func (s *Service) UpdateSubmissionStatus(ctx context.Context, businessID, submis
 // expected to exist isn't in the database. The handler translates this
 // into a 404.
 var ErrNotFound = errors.New("not found")
+
+// ErrCareerLive refuses a change that may only touch drafts.
+var ErrCareerLive = errors.New("posting is live")
 
 var (
 	slugInvalid  = regexp.MustCompile(`[^a-z0-9-]+`)

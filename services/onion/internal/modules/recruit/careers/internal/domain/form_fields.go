@@ -37,4 +37,6 @@ type FormFieldInput struct {
 	Required    bool
 	OptionsJSON string
 	Position    int32
+	// DraftOnly refuses to change the questions of a posting that is live.
+	DraftOnly bool
 }

@@ -59,9 +59,14 @@ func featurePermissionForRequest(method, path string) (authorization.AppID, stri
 // each of them may do there.
 func alternateFeaturePermissions(method, path string) []string {
 	path = strings.ToLower(strings.TrimRight(path, "/"))
-	if strings.HasPrefix(path, "/erp/warehouse") && strings.ToUpper(method) == http.MethodGet {
+	method = strings.ToUpper(method)
+	switch {
+	case strings.HasPrefix(path, "/erp/warehouse") && method == http.MethodGet:
 		// Stock transfers, receiving and stock takes pick from this list.
 		return []string{"erp:inventory:view", "erp:inventory:transfer"}
+	case path == "/recruit/careers" && (method == http.MethodPost || method == http.MethodPut):
+		// People who draft postings; archiving one is a DELETE here.
+		return []string{"recruit:jobs:create"}
 	}
 	return nil
 }

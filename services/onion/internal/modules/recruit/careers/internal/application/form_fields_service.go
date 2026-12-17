@@ -24,10 +24,7 @@ func (s *Service) CreateFormField(ctx context.Context, in domain.FormFieldInput)
 	// the caller's tenant before writing. Without this scoped read, an attacker
 	// can attach a field to another tenant's career and render it on their
 	// public application page.
-	if _, err := s.repo.GetCareerByID(ctx, in.BusinessID, in.CareerID); err != nil {
-		if errors.Is(err, domain.ErrCareerNotFound) {
-			return 0, ErrNotFound
-		}
+	if err := s.requireEditable(ctx, in.BusinessID, in.CareerID, in.DraftOnly); err != nil {
 		return 0, err
 	}
 
@@ -61,16 +58,26 @@ func (s *Service) GetFormField(ctx context.Context, businessID, fieldID int64) (
 }
 
 func (s *Service) UpdateFormField(ctx context.Context, in domain.FormFieldInput) error {
-	if _, err := s.repo.GetFormField(ctx, in.BusinessID, in.ID); err != nil {
-		if errors.Is(err, domain.ErrFormFieldNotFound) {
-			return ErrNotFound
-		}
+	if err := s.requireEditableField(ctx, in.BusinessID, in.ID, in.DraftOnly); err != nil {
 		return err
 	}
 	return s.repo.UpdateFormField(ctx, in)
 }
 
-func (s *Service) DeleteFormField(ctx context.Context, businessID, fieldID int64) error {
+// requireEditableField checks the posting the stored field belongs to, not the
+// one a request names.
+func (s *Service) requireEditableField(ctx context.Context, businessID, fieldID int64, draftOnly bool) error {
+	field, err := s.GetFormField(ctx, businessID, fieldID)
+	if err != nil || !draftOnly {
+		return err
+	}
+	return s.requireEditable(ctx, businessID, field.CareerID, true)
+}
+
+func (s *Service) DeleteFormField(ctx context.Context, businessID, fieldID int64, draftOnly bool) error {
+	if err := s.requireEditableField(ctx, businessID, fieldID, draftOnly); err != nil {
+		return err
+	}
 	err := s.repo.DeleteFormField(ctx, businessID, fieldID)
 	if errors.Is(err, domain.ErrFormFieldNotFound) {
 		return ErrNotFound

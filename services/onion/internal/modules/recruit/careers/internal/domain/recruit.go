@@ -54,6 +54,8 @@ type RecruitCareerInput struct {
 	SalaryMax      money.Amount
 	SalaryCurrency string
 	IsPublished    bool
+	// DraftOnly refuses to change a posting that is live.
+	DraftOnly bool
 }
 
 // Customization is the per-business branding config. A business that
