@@ -136,7 +136,9 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
       markFailed: (id, err, unanswered = false) =>
         set((s) => ({
           queue: s.queue.map((q) =>
-            q.id === id ? { ...q, status: 'failed' as const, lastError: err, unanswered } : q
+            q.id === id
+              ? { ...q, status: 'failed' as const, lastError: err, unanswered, failedAt: new Date().toISOString() }
+              : q
           ),
         })),
       markWaiting: (id, error, tries) =>

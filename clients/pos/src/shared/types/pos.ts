@@ -218,6 +218,8 @@ export interface OfflineQueuedOrder {
   failingSince?: string;
   /** The last send got no answer, so the server may have the sale; absent on an entry from an older build. */
   unanswered?: boolean;
+  /** When that send failed. */
+  failedAt?: string;
   status: 'pending' | 'syncing' | 'failed';
   /**
    * Optional only because an entry persisted by an older build has none: this
