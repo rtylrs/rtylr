@@ -184,6 +184,17 @@ describe('TaskActivityTabs', () => {
     );
   });
 
+  it('names the cycle a task left and where it went', () => {
+    const moved = (id: number, newValue: string) => ({
+      ...activity(id, 'cycle_changed', newValue, '2026-11-18T10:00:00Z'),
+      oldValue: 'Sprint 1',
+    });
+    renderTabs({ activity: [moved(1, 'Sprint 2'), moved(2, '')] });
+    fireEvent.click(screen.getByRole('tab', { name: 'flow.taskDetail.activityTabs.history' }));
+    expect(within(panel()).getByText(/cycleChanged\(Sprint 1\|Sprint 2\)/)).toBeInTheDocument();
+    expect(within(panel()).getByText(/cycleChangedToBacklog\(Sprint 1\)/)).toBeInTheDocument();
+  });
+
   it('lists the task time entries under Time', () => {
     renderTabs();
     const time = screen.getByRole('tab', { name: /flow\.taskDetail\.activityTabs\.time/ });

@@ -513,6 +513,8 @@ describe('flowApi cycle planning', () => {
       beforeTaskId: '3',
       afterTaskId: undefined,
     });
+    await flowApi.getUnfinishedCycleTasks('5', 2);
+    expect(cycleV2.listUnfinishedCycleTasks).toHaveBeenCalledWith({ id: '5', page: 2, limit: 500 });
     await flowApi.getCycleCapacity('5');
     expect(cycleV2.getCycleCapacity).toHaveBeenCalledWith({ id: '5' });
   });

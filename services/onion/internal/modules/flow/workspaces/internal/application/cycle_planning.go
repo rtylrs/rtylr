@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
@@ -66,11 +67,19 @@ func (s *Service) StartCycle(ctx context.Context, in domain.StartCycleInput) (do
 	return s.repo.GetCycleV2(ctx, in.BusinessID, in.ID)
 }
 
-// CompleteCycle completes a cycle, settles its unfinished tasks and returns the
-// completed cycle.
+// ListUnfinishedCycleTasks lists, in plan order, the tasks CompleteCycle needs a
+// decision for.
+func (s *Service) ListUnfinishedCycleTasks(ctx context.Context, businessID, cycleID, limit, offset int64) ([]domain.UnfinishedCycleTask, int64, error) {
+	return s.repo.ListUnfinishedCycleTasks(ctx, businessID, cycleID, limit, offset)
+}
+
+// CompleteCycle completes a cycle, settles its unfinished tasks by their
+// decisions and returns the completed cycle. It changes nothing and returns a
+// domain.CycleUndecidedError when an unfinished task has no decision.
 func (s *Service) CompleteCycle(ctx context.Context, in domain.CompleteCycleInput) (domain.Cycle, error) {
-	if len(in.Decisions) > domain.MaxCycleTaskBatch {
-		return domain.Cycle{}, domain.ErrInvalidCycleRequest
+	if len(in.Decisions) > domain.MaxCycleDecisions {
+		reason := fmt.Sprintf("A cycle with more than %d unfinished tasks cannot be completed. Finish some or move them out first.", domain.MaxCycleDecisions)
+		return domain.Cycle{}, &domain.CycleDecisionError{Reason: reason}
 	}
 	if _, err := s.repo.CompleteCycle(ctx, in); err != nil {
 		return domain.Cycle{}, err
