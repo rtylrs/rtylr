@@ -572,7 +572,10 @@
       "label": "Reçu de la commande n° {{number}}",
       "title": "Reçu · n° {{number}}",
       "close": "Fermer le reçu",
-      "loading": "Chargement des articles…"
+      "loading": "Chargement des articles…",
+      "unpaid": "Cette commande n’est pas encore payée.",
+      "partlyPaid": "Cette commande est partiellement payée. Reste à payer : {{amount}}",
+      "refunded": "Cette commande a été remboursée."
     },
     "held": {
       "title": "Commandes en attente",
