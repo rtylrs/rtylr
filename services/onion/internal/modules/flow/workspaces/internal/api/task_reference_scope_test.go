@@ -95,6 +95,9 @@ func TestTaskLabelsBelongToTheActiveBusiness(t *testing.T) {
 		if err := set([]int64{deleted, home}); err != nil {
 			t.Errorf("%s: own label beside one already there: %v", name, err)
 		}
+		if err := set([]int64{deleted, home}); err != nil {
+			t.Errorf("%s: the same labels again: %v", name, err)
+		}
 		if got := f.taskLabels(t); !slices.Equal(got, []int64{deleted, home}) {
 			t.Errorf("%s: labels = %v, want %v", name, got, []int64{deleted, home})
 		}
