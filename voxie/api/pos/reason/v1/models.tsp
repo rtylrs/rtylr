@@ -13,7 +13,7 @@ model Reason {
 
 /** The reasons offered for one kind of action, in the owner's order. The till always adds Other after them, which needs a note. Version 0 means the owner never saved this list, so the built-in reasons are offered. */
 model ReasonList {
-  /** void, refund or discount. */
+  /** void, refund, discount, or cash for an entry at the Register. */
   kind: string;
 
   version: int64;

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/voxire/onion/internal/modules/pos/reasons/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/reasons/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/reasons/internal/infrastructure"
 	"github.com/voxire/onion/internal/testutil"
@@ -95,6 +96,34 @@ func TestReasonListVersionsBelongToOneBusiness(t *testing.T) {
 	}
 	if stillA.Version != 2 || len(stillA.Reasons) != 0 {
 		t.Fatalf("business A after B's save = %+v, want its own version 2", stillA)
+	}
+}
+
+// The cash list is kept like the others: each business has its own, and a
+// saved list never changes an earlier version.
+func TestCashReasonsBelongToOneBusiness(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	a, b := testutil.BusinessID, testutil.OtherBusinessID
+	cleanLists(t, db, a, b)
+	service := application.NewService(infrastructure.NewRepository(db))
+
+	if _, err := service.Save(ctx, domain.SaveInput{BusinessID: a, UserID: 7, Kind: domain.KindCash, Reasons: []domain.Reason{{Label: "Bank run"}, {Code: "change_for_till"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ours, err := service.Get(ctx, a, domain.KindCash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ours.Version != 1 || len(ours.Reasons) != 2 || ours.Reasons[0] != (domain.Reason{Label: "Bank run"}) {
+		t.Fatalf("business A's cash list = %+v, want the two it saved", ours)
+	}
+	theirs, err := service.Get(ctx, b, domain.KindCash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if theirs.Version != 0 || len(theirs.Reasons) != 4 || theirs.Reasons[0].Code != "small_purchase" {
+		t.Fatalf("business B's cash list = %+v, want the built-in reasons", theirs)
 	}
 }
 

@@ -7,6 +7,7 @@ import { useCashDrawerStore, type CashMovement } from '../../shared/stores/cashD
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
+import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { fetchSessionCash } from '../close-session/sessionCash';
@@ -78,6 +79,9 @@ const RegisterScreen: React.FC = () => {
   const locationId = useTerminalContextStore((s) => s.locationId);
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
+  // Read when the screen opens, so a till that goes offline later still offers it.
+  // A server that gives the cash list also takes notes.
+  const takesNotes = useReasonList('cash').list !== undefined;
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
   const types = availableRegisterTypes(currencies.length);
@@ -181,6 +185,7 @@ const RegisterScreen: React.FC = () => {
                 type={{ ...current, action: current.action }}
                 currencies={currencies}
                 drawerCurrency={drawerCurrency}
+                takesNotes={takesNotes}
               />
             ) : (
               <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />

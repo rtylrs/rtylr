@@ -157,6 +157,9 @@ describe('a flagged rate line', () => {
     expect(reasonKey({ action: 'order.voided' }, 'wrong_item')).toBeNull();
     expect(reasonKey({ action: 'order.discounted' }, 'Spilled drink')).toBeNull();
     expect(reasonKey({ action: 'order.item_voided' }, 'customer_left')).toBeNull();
+    expect(reasonKey({ action: 'register.entry.recorded' }, 'small_purchase')).toBe('reasons.cash.small_purchase');
+    expect(reasonKey({ action: 'register.entry.receipt_attached' }, 'other')).toBe('reasons.other');
+    expect(reasonKey({ action: 'register.currency.swapped' }, 'small_purchase')).toBeNull();
   });
 });
 

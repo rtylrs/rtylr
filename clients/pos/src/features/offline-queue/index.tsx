@@ -7,6 +7,7 @@ import EmptyState from '../../shared/components/EmptyState';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
+import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import type { QueuedCashMovementAction } from '../../shared/stores/cashMovementQueueStore';
 
 type QueueStatus = 'pending' | 'syncing' | 'failed';
@@ -35,6 +36,12 @@ const OfflineQueueScreen: React.FC = () => {
       case 'failed':
         return t('offlineQueue.status.failed');
     }
+  };
+
+  /** A built-in reason in words; anything else is shown as written. */
+  const cashReason = (reason: string): string => {
+    const key = builtInReasonKey('cash', reason);
+    return key ? t(key) : reason;
   };
 
   const cashActionLabel = (action: QueuedCashMovementAction): string => {
@@ -211,7 +218,14 @@ const OfflineQueueScreen: React.FC = () => {
                     })}
                   </div>
                   {q.payload.reason && (
-                    <div className="text-xs text-pos-muted mt-1">{q.payload.reason}</div>
+                    <div className="text-xs text-pos-muted mt-1 break-words">
+                      <bdi>{cashReason(q.payload.reason)}</bdi>
+                    </div>
+                  )}
+                  {q.payload.note && (
+                    <div className="text-xs text-pos-muted mt-1 break-words">
+                      <bdi>{q.payload.note}</bdi>
+                    </div>
                   )}
                   {q.lastError && (
                     <div className="text-xs text-destructive mt-1">{q.lastError}</div>
