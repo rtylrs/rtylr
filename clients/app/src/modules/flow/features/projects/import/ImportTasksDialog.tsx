@@ -13,7 +13,7 @@ import {
 } from '../../../../../shared/components/ui/dialog';
 import { Button } from '../../../../../shared/components/ui/button';
 import { buildCsv, downloadCsv } from '../../../../../shared/lib/csv';
-import { useImportTasks } from '../../tasks/useTasks';
+import { newTaskFailure, useImportTasks } from '../../tasks/useTasks';
 import { useProjectMembers } from '../useProjectMembers';
 import { useProjectStatuses } from '../useStatuses';
 import { useFlowTeam } from '../../../shared/hooks/queries/useFlowTeam';
@@ -144,7 +144,7 @@ const ImportTasksDialog: React.FC<{
           reset();
           onOpenChange(false);
         },
-        onError: () => toast.error(t('flowToasts.task.importFailed')),
+        onError: (error) => toast.error(t(newTaskFailure(error, 'flowToasts.task.importFailed'))),
       }
     );
   };

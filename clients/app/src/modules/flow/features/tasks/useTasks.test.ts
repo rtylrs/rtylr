@@ -13,6 +13,8 @@ vi.mock('../../shared/services/flowApi', () => ({
     updateTask: vi.fn(),
     deleteTask: vi.fn(),
     updateTaskStatus: vi.fn(),
+    createSubtask: vi.fn(),
+    duplicateTask: vi.fn(),
   },
 }));
 
@@ -40,6 +42,8 @@ import {
   useDeleteTask,
   useUpdateTaskStatus,
   useBulkUpdateArchive,
+  useAddSubtask,
+  useDuplicateTask,
 } from './useTasks';
 import { flowApi } from '../../shared/services/flowApi';
 import { toast } from 'sonner';
@@ -336,5 +340,38 @@ describe('useTasks without a projectId', () => {
     await waitFor(() =>
       expect(flowApi.getTasks).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p-9' }))
     );
+  });
+});
+
+describe('a task the recycle bin refuses', () => {
+  const refused = Object.assign(new Error('refused'), { status: 409 });
+  const inBin = 'flowToasts.task.projectInBin';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['new task', 'createTask', useCreateTask, { title: 'x' }, inBin],
+    ['subtask', 'createSubtask', useAddSubtask, { taskId: '1', title: 'x' }, inBin],
+    ['duplicate', 'duplicateTask', useDuplicateTask, { id: '1' }, inBin],
+    [
+      'restored task',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: false } },
+      'flowToasts.task.restoreProjectFirst',
+    ],
+  ] as const)('gives the reason: %s', async (_name, call, hook, input, key) => {
+    vi.mocked(flowApi[call]).mockRejectedValue(refused);
+    const { result } = renderHook(
+      () => hook() as { mutateAsync: (v: unknown) => Promise<unknown> },
+      {
+        wrapper: createWrapper(),
+      }
+    );
+    await act(() => result.current.mutateAsync(input).catch(() => undefined));
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledWith(i18next.t(key));
   });
 });
