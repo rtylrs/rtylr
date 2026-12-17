@@ -4,6 +4,8 @@ import type {
   QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
+import type { KeepWaiting } from '../offline-queue/retryRule';
+import { withinLimit } from '../offline-queue/sendLimit';
 
 interface SyncQueuedCashMovementsParams {
   entries: QueuedCashMovement[];
@@ -15,6 +17,8 @@ interface SyncQueuedCashMovementsParams {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
+  /** Without it every failure is final. */
+  keepWaiting?: KeepWaiting<QueuedCashMovement>;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */
   readEntry?: (id: string) => QueuedCashMovement | undefined;
@@ -32,6 +36,7 @@ export async function syncQueuedCashMovements({
   retry,
   markSynced,
   markFailed,
+  keepWaiting,
   readEntry,
 }: SyncQueuedCashMovementsParams): Promise<SyncQueuedCashMovementsResult> {
   const result: SyncQueuedCashMovementsResult = { attempted: 0, synced: 0, failed: 0 };
@@ -45,14 +50,15 @@ export async function syncQueuedCashMovements({
 
     try {
       if (current.businessId) {
-        await syncMovement(current.action, current.payload, current.businessId);
+        await withinLimit(syncMovement(current.action, current.payload, current.businessId));
       } else {
-        await syncMovement(current.action, current.payload);
+        await withinLimit(syncMovement(current.action, current.payload));
       }
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {
-      markFailed(current.id, getOneKitErrorMessage(error, 'Sync failed'));
+      const message = getOneKitErrorMessage(error, 'Sync failed');
+      if (!(await keepWaiting?.(current, error, message))) markFailed(current.id, message);
       result.failed += 1;
     }
   }

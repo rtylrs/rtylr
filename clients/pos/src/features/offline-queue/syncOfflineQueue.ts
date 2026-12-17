@@ -1,5 +1,7 @@
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { getOneKitErrorMessage } from '@voxire/api';
+import type { KeepWaiting } from './retryRule';
+import { withinLimit } from './sendLimit';
 
 /** Replays one entry. Rejecting leaves the entry queued, never marks it synced. */
 export type SyncOrder = (entry: OfflineQueuedOrder) => Promise<void>;
@@ -10,6 +12,8 @@ interface SyncQueuedOrdersParams {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, err: string) => void;
+  /** Without it every failure is final. */
+  keepWaiting?: KeepWaiting<OfflineQueuedOrder>;
   /** Fresh store read so claims are checked against live state, not a
    *  snapshot that may already have been claimed by another runner. */
   readEntry?: (id: string) => OfflineQueuedOrder | undefined;
@@ -27,6 +31,7 @@ export async function syncQueuedOrders({
   retry,
   markSynced,
   markFailed,
+  keepWaiting,
   readEntry,
 }: SyncQueuedOrdersParams): Promise<SyncQueuedOrdersResult> {
   const result: SyncQueuedOrdersResult = { attempted: 0, synced: 0, failed: 0 };
@@ -39,11 +44,14 @@ export async function syncQueuedOrders({
     retry(current.id);
 
     try {
-      await syncOrder(current);
+      await withinLimit(syncOrder(current));
       markSynced(current.id);
       result.synced += 1;
     } catch (error) {
-      markFailed(current.id, getOneKitErrorMessage(error, 'Sync failed'));
+      const message = getOneKitErrorMessage(error, 'Sync failed');
+      // Read again: the server may have given the order its id before it failed.
+      const kept = await keepWaiting?.(readEntry?.(current.id) ?? current, error, message);
+      if (!kept) markFailed(current.id, message);
       result.failed += 1;
     }
   }

@@ -1,0 +1,104 @@
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
+import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
+import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { runExclusiveDrain, runNextDrain } from './drainGuard';
+import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
+import { getActiveDrainBusinessId } from './queueBusinessGuard';
+import { withinLimit } from './sendLimit';
+import { countWaiting } from './sessionQueue';
+
+/**
+ * Everything the till sends from its queues goes through here, one at a time
+ * and always in this order: sales, cash entries, photos, closes. The server
+ * refuses an entry once its session is closed, so the close has to be last.
+ */
+
+const ALL_QUEUES = 'all-queues';
+
+export interface SendResult {
+  attempted: number;
+  synced: number;
+  failed: number;
+}
+
+interface PassResult extends SendResult {
+  /** A photo is still waiting for a connection. */
+  photosWaiting: boolean;
+}
+
+/** One step of a pass. Whatever goes wrong in it, the next step still runs. */
+async function step<T>(send: () => Promise<T>): Promise<T | null> {
+  try {
+    return await send();
+  } catch {
+    return null;
+  }
+}
+
+async function sendMoney(includeFailedOrders: boolean): Promise<SendResult> {
+  const orders = await step(() => syncPendingOfflineOrders(undefined, includeFailedOrders));
+  const entries = await step(() => syncPendingCashMovements());
+  return total(orders, entries);
+}
+
+async function sendInOrder(includeFailedOrders: boolean): Promise<PassResult> {
+  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
+  const money = await sendMoney(includeFailedOrders);
+  const photos = await step(() => withinLimit(syncPendingReceiptPhotos()));
+  const closes = await step(() => syncPendingSessionCloses());
+  return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
+}
+
+function total(...results: (SendResult | null)[]): SendResult {
+  return results.reduce<SendResult>(
+    (sum, result) => ({
+      attempted: sum.attempted + (result?.attempted ?? 0),
+      synced: sum.synced + (result?.synced ?? 0),
+      failed: sum.failed + (result?.failed ?? 0),
+    }),
+    { attempted: 0, synced: 0, failed: 0 }
+  );
+}
+
+/** Sends what is waiting. Calls that arrive together share one pass. */
+export function sendWaiting(): Promise<PassResult> {
+  return runExclusiveDrain('automatic', () => runNextDrain(ALL_QUEUES, () => sendInOrder(false)));
+}
+
+/**
+ * "Sync all": what is waiting, and the sales that failed before. A cash entry
+ * or a close that failed before has its own button: the cashier may have typed
+ * the entry again, and the register may have kept selling.
+ */
+export function sendAll(): Promise<SendResult> {
+  return runNextDrain(ALL_QUEUES, () => sendInOrder(true));
+}
+
+/**
+ * Sends the waiting sales and cash entries ahead of a close made now. Gives up
+ * waiting after `limitMs`, so a stuck request never keeps the register open.
+ */
+export async function sendBeforeClose(limitMs = 20_000): Promise<void> {
+  await step(() => withinLimit(runNextDrain(ALL_QUEUES, () => sendMoney(false)), limitMs));
+}
+
+export function sendOneOrder(id: string): Promise<boolean> {
+  return runNextDrain(ALL_QUEUES, () => retryOfflineOrder(id));
+}
+
+export function sendOneEntry(id: string): Promise<boolean> {
+  return runNextDrain(ALL_QUEUES, () => retryCashMovement(id));
+}
+
+export type CloseRetry = { sent: true } | { sent: false; waiting: number };
+
+/** Sends one close, after what still waits in its session. */
+export function sendOneClose(id: string): Promise<CloseRetry> {
+  return runNextDrain(ALL_QUEUES, async () => {
+    await sendMoney(false);
+    if (await retrySessionClose(id)) return { sent: true };
+    const close = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id);
+    return { sent: false, waiting: close?.payload.sessionId ? countWaiting(close.payload.sessionId) : 0 };
+  });
+}
