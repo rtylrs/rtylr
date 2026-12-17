@@ -77,6 +77,29 @@ describe('buildBacklogSections', () => {
     const sections = buildBacklogSections([], [task('1', { statusId: 's-done' })], statuses);
     expect(sections[0].tasks).toHaveLength(0);
   });
+
+  it('lists only matching tasks and keeps the totals of the whole section', () => {
+    const active = {
+      ...cycle('c1', 'active', '2026-11-23'),
+      totals: { backlog: 2, done: 1 },
+      estimateMinutes: 90,
+    };
+    const tasks = [
+      task('1', { cycleId: 'c1' }),
+      task('2', { cycleId: 'c1' }),
+      task('3', { effortMinutes: 30 }),
+      task('4', { effortMinutes: 60 }),
+    ];
+    const sections = buildBacklogSections([active], tasks, noStatuses, new Set(['2', '3']));
+    expect(sections.map((s) => [s.tasks.map((x) => x.id), s.hiddenCount])).toEqual([
+      [['2'], 1],
+      [['3'], 1],
+    ]);
+    expect(sections.map((s) => s.totals)).toEqual([
+      { todo: 2, active: 0, done: 1, estimateMinutes: 90 },
+      { todo: 2, active: 0, done: 0, estimateMinutes: 90 },
+    ]);
+  });
 });
 
 describe('sectionTotals', () => {
@@ -110,6 +133,7 @@ describe('planMove', () => {
       task('3', { planRank: 3072 }),
     ],
     totals: { todo: 0, active: 0, done: 0, estimateMinutes: 0 },
+    hiddenCount: 0,
   };
 
   it('anchors before the task the drop lands on', () => {

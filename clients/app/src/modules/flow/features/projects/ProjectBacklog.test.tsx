@@ -94,7 +94,12 @@ vi.mock('../cycles/useCycles', () => ({
   }),
   useMoveCycleTask: () => ({ mutate: mutations.move }),
   useStartCycle: () => ({ mutate: mutations.start, isPending: false }),
-  useCompleteCycle: () => ({ mutate: mutations.complete, isPending: false }),
+  useCompleteCycle: () => ({ mutate: mutations.complete, reset: vi.fn(), isPending: false }),
+  useUnfinishedCycleTasks: (id?: string) => ({
+    data: id === 'active' ? [{ taskId: '1', title: 'Task 1' }] : undefined,
+    isFetching: false,
+  }),
+  isOutdatedCompletion: () => false,
   useCreateCycle: () => ({ mutate: mutations.create, isPending: false }),
 }));
 
@@ -125,6 +130,8 @@ describe('ProjectBacklog', () => {
         startDate: '2026-11-23',
         endDate: '2026-12-04',
         goal: 'Ship planning',
+        totals: { backlog: 1, done: 1 },
+        estimateMinutes: 570,
         carriedOver: [{ fromCycleId: 'old', fromCycleName: 'Sprint 3', taskIds: ['1'] }],
       },
       { id: 'next', name: 'Sprint 5', status: 'upcoming', startDate: '2026-12-07' },
@@ -193,7 +200,6 @@ describe('ProjectBacklog', () => {
       within(section('Sprint 4')).getByRole('button', { name: 'flow.backlog.completeCycle' })
     );
     const dialog = screen.getByRole('dialog');
-    // Task 2 is done, so only task 1 needs a decision.
     expect(within(dialog).getByText('Task 1')).toBeInTheDocument();
     expect(within(dialog).queryByText('Task 2')).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'flow.backlog.complete.confirm' }));

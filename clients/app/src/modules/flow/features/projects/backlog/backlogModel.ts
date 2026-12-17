@@ -25,7 +25,10 @@ export interface BacklogSection {
   id: string;
   cycle?: ApiCycle;
   tasks: Task[];
+  /** Counts every task of the section, also when a filter hides some. */
   totals: BacklogTotals;
+  /** How many tasks a filter hides from `tasks`. */
+  hiddenCount: number;
 }
 
 const LEGACY_BUCKETS: Record<string, StatusBucket> = {
@@ -81,15 +84,31 @@ export function sectionTotals(
 }
 
 /**
+ * A cycle's totals as the server counts them, which is also how it counts each
+ * member's committed time: subtasks in the cycle and estimates given in hours
+ * are in them, and the task list has neither.
+ */
+export function cycleTotals(cycle: ApiCycle): BacklogTotals {
+  return {
+    todo: cycle.totals?.backlog ?? 0,
+    active: cycle.totals?.active ?? 0,
+    done: cycle.totals?.done ?? 0,
+    estimateMinutes: cycle.estimateMinutes ?? 0,
+  };
+}
+
+/**
  * The sections in screen order: the active cycle, then upcoming cycles by start
  * date, then unplanned work. Completed cycles are history and stay on the
  * Cycles page. The unplanned section leaves out finished tasks, which nobody
- * plans; a cycle keeps them so its done count is visible.
+ * plans; a cycle keeps them so its done count is visible. With `matchingIds`
+ * only those tasks are listed, and the totals stay those of the whole section.
  */
 export function buildBacklogSections(
   cycles: readonly ApiCycle[],
   tasks: readonly Task[],
-  statusesById: ReadonlyMap<string, ApiStatus>
+  statusesById: ReadonlyMap<string, ApiStatus>,
+  matchingIds: ReadonlySet<string> | null = null
 ): BacklogSection[] {
   const open = cycles.filter((c) => c.status === 'active' || c.status === 'upcoming');
   const ordered = [...open].sort((a, b) => {
@@ -110,15 +129,20 @@ export function buildBacklogSections(
       if (bucket !== 'done' && bucket !== 'cancelled') unplanned.push(task);
     }
   }
-  const sections: BacklogSection[] = ordered.map((cycle) => {
-    const list = orderByPlanRank(byCycle.get(cycle.id) ?? []);
-    return { id: cycle.id, cycle, tasks: list, totals: sectionTotals(list, statusesById) };
-  });
-  const backlog = orderByPlanRank(unplanned);
+  const listed = (all: Task[]) => {
+    const shown = matchingIds === null ? all : all.filter((task) => matchingIds.has(task.id));
+    return { tasks: orderByPlanRank(shown), hiddenCount: all.length - shown.length };
+  };
+  const sections: BacklogSection[] = ordered.map((cycle) => ({
+    id: cycle.id,
+    cycle,
+    totals: cycleTotals(cycle),
+    ...listed(byCycle.get(cycle.id) ?? []),
+  }));
   sections.push({
     id: BACKLOG_SECTION_ID,
-    tasks: backlog,
-    totals: sectionTotals(backlog, statusesById),
+    totals: sectionTotals(unplanned, statusesById),
+    ...listed(unplanned),
   });
   return sections;
 }
@@ -136,7 +160,9 @@ const RANK_GAP = 1024;
 /**
  * What dropping `taskId` at `index` of a section (dragged task excluded from
  * the count) asks the server for. The anchor is the task the drop lands
- * before, or after when it lands at the end. The optimistic rank only has to
+ * before, or after when it lands at the end. Anchors are ids, so with a filter
+ * on the task still lands next to the one it was dropped at, whatever is
+ * hidden between. The optimistic rank only has to
  * sort correctly until the server answers.
  */
 export function planMove(section: BacklogSection, taskId: string, index: number): PlannedMove {

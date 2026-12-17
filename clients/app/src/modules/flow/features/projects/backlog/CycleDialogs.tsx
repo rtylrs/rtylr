@@ -11,8 +11,11 @@ import {
 } from '../../../../../shared/components/ui/dialog';
 import { Button } from '../../../../../shared/components/ui/button';
 import FlowSelect from '../../../shared/components/FlowSelect';
-import type { ApiCycle, ApiCycleTaskDecision } from '../../../shared/services/flowApi';
-import type { Task } from '../../../shared/stores/flowStore';
+import type {
+  ApiCycle,
+  ApiCycleTaskDecision,
+  ApiUnfinishedCycleTask,
+} from '../../../shared/services/flowApi';
 import { CYCLE_LENGTH_WEEKS } from './backlogModel';
 import { endDateForLength } from '../../cycles/cycleModel';
 
@@ -123,8 +126,14 @@ type RowChoice = 'next' | 'backlog' | 'cancel';
 
 interface CompleteCycleDialogProps {
   cycle: ApiCycle | null;
-  /** The cycle's unfinished tasks, in plan order. */
-  unfinished: Task[];
+  /** The cycle's unfinished tasks in plan order, undefined until they are read. */
+  unfinished?: ApiUnfinishedCycleTask[];
+  loadFailed: boolean;
+  /** The list is being read again. */
+  refreshing: boolean;
+  /** The last attempt was refused because the cycle's tasks had changed. */
+  outdated: boolean;
+  onRetry: () => void;
   /** Where "next cycle" sends a task; none means the option is not offered. */
   nextCycle?: ApiCycle;
   pending: boolean;
@@ -134,11 +143,17 @@ interface CompleteCycleDialogProps {
 
 /**
  * Lists every unfinished task with a choice: the next cycle (the default when
- * there is one), the backlog, or cancel. The server applies them in one write.
+ * there is one), the backlog, or cancel. The server applies them in one write,
+ * and refuses when a task was added that nobody chose for. The list then
+ * reloads, and the choices made so far stay.
  */
 export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
   cycle,
   unfinished,
+  loadFailed,
+  refreshing,
+  outdated,
+  onRetry,
   nextCycle,
   pending,
   onOpenChange,
@@ -146,11 +161,30 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
 }) => {
   const { t } = useTranslation();
   const [choices, setChoices] = useState<Record<string, RowChoice>>({});
-  const fallback: RowChoice = nextCycle ? 'next' : 'backlog';
+  const [firstIds, setFirstIds] = useState<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
-    if (cycle) setChoices({});
+    if (cycle) {
+      setChoices({});
+      setFirstIds(null);
+    }
   }, [cycle]);
+
+  useEffect(() => {
+    if (unfinished) {
+      setFirstIds((current) => current ?? new Set(unfinished.map((task) => task.taskId)));
+    }
+  }, [unfinished]);
+
+  const ready = unfinished !== undefined && !loadFailed;
+  const tasks = ready ? unfinished : [];
+  const addedCount = firstIds ? tasks.filter((task) => !firstIds.has(task.taskId)).length : 0;
+  const reloading = outdated && refreshing;
+
+  const choiceOf = (task: ApiUnfinishedCycleTask): RowChoice => {
+    const choice = choices[task.taskId] ?? (task.archived ? 'backlog' : 'next');
+    return choice === 'next' && !nextCycle ? 'backlog' : choice;
+  };
 
   const options = [
     ...(nextCycle
@@ -162,57 +196,95 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
 
   const submit = () => {
     onComplete(
-      unfinished.map((task) => {
-        const choice = choices[task.id] ?? fallback;
+      tasks.map((task) => {
+        const choice = choiceOf(task);
         if (choice === 'next' && nextCycle) {
-          return { taskId: task.id, decision: 'move', toCycleId: nextCycle.id };
+          return { taskId: task.taskId, decision: 'move', toCycleId: nextCycle.id };
         }
-        return { taskId: task.id, decision: choice === 'cancel' ? 'cancel' : 'backlog' };
+        return { taskId: task.taskId, decision: choice === 'cancel' ? 'cancel' : 'backlog' };
       })
     );
   };
+
+  let summary = t('flow.project.loading');
+  if (loadFailed) summary = t('flow.backlog.complete.loadFailed');
+  else if (ready) {
+    summary =
+      tasks.length === 0
+        ? t('flow.backlog.complete.allDone')
+        : t('flow.backlog.complete.description', { count: tasks.length });
+  }
+
+  let notice = '';
+  if (ready && !reloading) {
+    if (addedCount > 0) notice = t('flow.backlog.complete.tasksAdded', { count: addedCount });
+    else if (outdated) notice = t('flow.backlog.complete.tasksChanged');
+  }
 
   return (
     <Dialog open={cycle !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('flow.backlog.complete.title', { name: cycle?.name ?? '' })}</DialogTitle>
-          <DialogDescription>
-            {unfinished.length === 0
-              ? t('flow.backlog.complete.allDone')
-              : t('flow.backlog.complete.description', { count: unfinished.length })}
-          </DialogDescription>
+          <DialogDescription>{summary}</DialogDescription>
         </DialogHeader>
-        {unfinished.length > 0 && (
+        <p
+          role="status"
+          className={notice ? 'px-6 pb-3 text-flow-meta' : 'sr-only'}
+          style={{ color: 'var(--flow-warn-fg)' }}
+        >
+          {notice}
+        </p>
+        {tasks.length > 0 && (
           <ul className="max-h-80 space-y-1.5 overflow-y-auto px-6">
-            {unfinished.map((task) => (
-              <li key={task.id} className="flex items-center gap-2">
-                <span
-                  dir="auto"
-                  className="min-w-0 flex-1 truncate text-flow-meta"
-                  style={{ color: 'var(--flow-text)' }}
-                  title={task.title}
-                >
-                  {task.title}
-                </span>
-                <FlowSelect
-                  label={t('flow.backlog.complete.rowLabel', { title: task.title })}
-                  value={choices[task.id] ?? fallback}
-                  options={options}
-                  onChange={(value) =>
-                    setChoices((current) => ({ ...current, [task.id]: value as RowChoice }))
-                  }
-                  className="w-44 shrink-0"
-                />
-              </li>
-            ))}
+            {tasks.map((task) => {
+              const title = task.title ?? '';
+              return (
+                <li key={task.taskId} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 text-flow-meta">
+                    <span
+                      dir="auto"
+                      className="block truncate"
+                      style={{ color: 'var(--flow-text)' }}
+                      title={title}
+                    >
+                      {title}
+                    </span>
+                    {task.parentTitle && (
+                      <span className="block truncate" style={{ color: 'var(--flow-text-muted)' }}>
+                        {t('flow.backlog.complete.subtaskOf', { title: task.parentTitle })}
+                      </span>
+                    )}
+                    {task.archived && (
+                      <span className="block" style={{ color: 'var(--flow-text-muted)' }}>
+                        {t('flow.backlog.complete.archived')}
+                      </span>
+                    )}
+                  </span>
+                  <FlowSelect
+                    label={t('flow.backlog.complete.rowLabel', { title })}
+                    value={choiceOf(task)}
+                    options={options}
+                    onChange={(value) =>
+                      setChoices((current) => ({ ...current, [task.taskId]: value as RowChoice }))
+                    }
+                    className="w-44 shrink-0"
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('flow.backlog.cancel')}
           </Button>
-          <Button disabled={pending} onClick={submit}>
+          {loadFailed && (
+            <Button variant="outline" onClick={onRetry} disabled={refreshing}>
+              {t('flow.loadFailed.retry')}
+            </Button>
+          )}
+          <Button disabled={!ready || reloading || pending} onClick={submit}>
             {pending ? t('flow.backlog.complete.completing') : t('flow.backlog.complete.confirm')}
           </Button>
         </DialogFooter>
