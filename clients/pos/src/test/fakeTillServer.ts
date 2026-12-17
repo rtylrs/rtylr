@@ -81,7 +81,12 @@ const client = {
     return {
       sessions: server.open
         ? [{ id: String(TEST_SESSION_ID), status: 'open', staffId: TEST_STAFF_ID, openingFloat: server.openingCash }]
-        : [],
+        : server.closes.map((close) => ({
+            id: String(close.id),
+            status: 'closed',
+            staffId: TEST_STAFF_ID,
+            closingFloat: close.closingFloat,
+          })),
     };
   },
   getSessionCash: async () => ({
