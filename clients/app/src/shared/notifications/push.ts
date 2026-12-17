@@ -89,17 +89,34 @@ export async function disablePush(): Promise<PushState> {
   return currentPushState();
 }
 
+/** Runs a clean-up that must never hold the person up, or stop them. */
+async function forAMoment(cleanUp: Promise<unknown>, timeoutMs: number): Promise<void> {
+  try {
+    await Promise.race([cleanUp, new Promise((resolve) => window.setTimeout(resolve, timeoutMs))]);
+  } catch {
+    // Getting in or out matters more.
+  }
+}
+
+async function unsubscribeBrowser(): Promise<void> {
+  const reg = await registration();
+  const sub = reg ? await reg.pushManager.getSubscription() : null;
+  await sub?.unsubscribe();
+}
+
+/**
+ * When someone else has signed in: this browser stops getting the previous
+ * person's pushes. Only the browser can be told, since the server takes the
+ * subscription from its owner alone; it drops it at the next push, refused as gone.
+ */
+export function dropPreviousPersonPush(timeoutMs = 1500): Promise<void> {
+  return forAMoment(unsubscribeBrowser(), timeoutMs);
+}
+
 /**
  * Before signing out: this browser stops getting the person's pushes. Never
  * holds sign-out up for more than a moment.
  */
-export async function disablePushBeforeSignOut(timeoutMs = 1500): Promise<void> {
-  try {
-    await Promise.race([
-      disablePush(),
-      new Promise((resolve) => window.setTimeout(resolve, timeoutMs)),
-    ]);
-  } catch {
-    // Signing out matters more.
-  }
+export function disablePushBeforeSignOut(timeoutMs = 1500): Promise<void> {
+  return forAMoment(disablePush(), timeoutMs);
 }
