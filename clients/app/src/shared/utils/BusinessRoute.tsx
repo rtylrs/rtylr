@@ -9,6 +9,7 @@ import { useUserStore, type StoredUser } from '../stores/userStore';
 import { useConfigStore } from '../stores/configStore';
 import { userClient } from '../lib/clients';
 import { loadBusinessConfig } from '../services/loadBusinessConfig';
+import { forgetPreviousPerson, keepsAnotherPerson } from '../services/previousPerson';
 import { useBusinessFavicon } from '../hooks/useBusinessFavicon';
 import { canAccessPortalPath } from './canAccessPortalPath';
 import PortalShell from '../../shell/PortalShell';
@@ -115,9 +116,14 @@ function BusinessRoute({
       return;
     }
 
+    setLoading(true);
+    if (keepsAnotherPerson(token)) {
+      void forgetPreviousPerson();
+      return;
+    }
+
     capturePinnedBusinessId(token);
     setToken(token);
-    setLoading(true);
     setAuthLoadFailed(false);
     let leaving = false;
 

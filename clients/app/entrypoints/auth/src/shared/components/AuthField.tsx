@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 /**
  * The auth app's form primitives. Every screen used to repeat the same
@@ -114,27 +114,29 @@ export const AuthPasswordField: React.FC<PasswordFieldProps> = ({
   );
 };
 
-/** Inline status message for a form: an error, or a success confirmation. */
-export const AuthAlert: React.FC<{ tone?: 'error' | 'success'; children: React.ReactNode }> = ({
-  tone = 'error',
-  children,
-}) => (
-  <div
-    className={[
-      'flex items-start gap-2.5 rounded-[10px] px-3.5 py-3',
-      tone === 'error' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800',
-    ].join(' ')}
-    role="alert"
-    aria-live="polite"
-  >
-    {tone === 'error' ? (
-      <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-    ) : (
-      <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
-    )}
-    <p className="text-[13px] leading-relaxed">{children}</p>
-  </div>
-);
+const alertTones = {
+  error: { style: 'bg-red-50 text-red-700', Icon: AlertCircle },
+  success: { style: 'bg-emerald-50 text-emerald-800', Icon: CheckCircle2 },
+  info: { style: 'bg-black/[0.04] text-[#111]/75', Icon: Info },
+};
+
+/** Inline message for a form: an error, a confirmation, or something to know first. */
+export const AuthAlert: React.FC<{
+  tone?: keyof typeof alertTones;
+  children: React.ReactNode;
+}> = ({ tone = 'error', children }) => {
+  const { style, Icon } = alertTones[tone];
+  return (
+    <div
+      className={`flex items-start gap-2.5 rounded-[10px] px-3.5 py-3 ${style}`}
+      role={tone === 'info' ? 'status' : 'alert'}
+      aria-live="polite"
+    >
+      <Icon className="h-4 w-4 mt-0.5 shrink-0" />
+      <p className="min-w-0 break-words text-[13px] leading-relaxed">{children}</p>
+    </div>
+  );
+};
 
 /** Thin rule with a centered word, between the form and sign-in providers. */
 export const AuthDivider: React.FC<{ label: string }> = ({ label }) => (

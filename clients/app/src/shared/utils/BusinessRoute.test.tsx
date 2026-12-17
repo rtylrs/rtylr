@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import path from 'node:path';
 import React from 'react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../test/i18nTestInstance';
 import { BusinessRoute, type StandaloneSurface } from './BusinessRoute';
 import { useUserStore } from '../stores/userStore';
@@ -292,6 +292,104 @@ describe('BusinessRoute authorization', () => {
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: original });
     }
+  });
+});
+
+describe('BusinessRoute when this browser still keeps another person', () => {
+  const jwt = (userId: number, businessId: number): string =>
+    `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify({ user_id: userId, business_id: businessId })).replace(/=+$/, '')}.sig`;
+  const amal = { id: 1, email: 'amal@example.com', fullName: 'Amal', businessId: 10 };
+  const basma = { ...amal, id: 2, email: 'basma@example.com', fullName: 'Basma' };
+  const original = window.location;
+  const reload = vi.fn();
+  const unsubscribe = vi.fn(async () => true);
+
+  beforeAll(() => initTestI18nFrom(path.resolve(import.meta.dirname, '../../locales')));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    routerState.pathname = '/';
+    mockGetConfig.mockResolvedValue({ business: { name: 'Acme Corp' } });
+    mockGetMe.mockResolvedValue({
+      ...basma,
+      effectiveAccess: accessDocument({ isOwner: true }),
+    });
+    vi.stubGlobal('PushManager', function PushManager() {});
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({
+          pushManager: { getSubscription: async () => ({ unsubscribe }) },
+        }),
+      },
+    });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hostname: 'localhost', pathname: '/', search: '', hash: '', reload },
+    });
+
+    // Amal worked here and never signed out from the Portal.
+    useUserStore.setState({ user: amal });
+    localStorage.setItem('rtylr:hr:active-timer:10', '{"description":"Visit to a client"}');
+    localStorage.setItem('portal-theme', 'dark');
+    sessionStorage.setItem('crm-sales-lead-filters:10', '{"search":"vip"}');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+    Object.defineProperty(window, 'location', { configurable: true, value: original });
+  });
+
+  it('clears what they left, stops their pushes and starts again as the new person', async () => {
+    document.cookie = `token=${jwt(2, 10)}; path=/`;
+
+    render(<BusinessRoute />);
+
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('rtylr:hr:active-timer:10')).toBeNull();
+    expect(localStorage.getItem('user-store')).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem('portal-theme')).toBe('dark');
+    expect(screen.queryByTestId('outlet')).toBeNull();
+    expect(screen.queryByTestId('portal-shell')).toBeNull();
+  });
+
+  it('hides an open page as soon as it renders with the new session', async () => {
+    document.cookie = `token=${jwt(1, 10)}; path=/`;
+    mockGetMe.mockResolvedValue({
+      ...amal,
+      effectiveAccess: accessDocument({ isOwner: true }),
+    });
+    const view = render(<BusinessRoute />);
+    expect(await screen.findByTestId('outlet')).toBeTruthy();
+
+    document.cookie = `token=${jwt(2, 10)}; path=/`;
+    view.rerender(<BusinessRoute />);
+
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('outlet')).toBeNull();
+    expect(mockGetMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the drafts and filters of the same person', async () => {
+    document.cookie = `token=${jwt(1, 10)}; path=/`;
+    mockGetMe.mockResolvedValue({
+      ...amal,
+      id: '1',
+      effectiveAccess: accessDocument({ isOwner: true }),
+    });
+
+    render(<BusinessRoute />);
+
+    expect(await screen.findByTestId('outlet')).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(localStorage.getItem('rtylr:hr:active-timer:10')).not.toBeNull();
   });
 });
 

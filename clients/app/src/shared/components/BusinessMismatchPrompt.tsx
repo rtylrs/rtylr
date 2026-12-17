@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hasBusinessMismatch, onBusinessMismatch, startWorkspaceSessionWatcher } from '@voxire/api';
+import { clearPreviousPersonTab } from '../services/previousPerson';
 
 interface BusinessMismatchPromptProps {
   onReload?: () => void;
 }
 
-export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps) {
+const reloadPage = (): void => window.location.reload();
+
+export function BusinessMismatchPrompt({ onReload = reloadPage }: BusinessMismatchPromptProps) {
   const { t } = useTranslation('common');
   const [visible, setVisible] = useState(() => hasBusinessMismatch());
 
@@ -14,22 +17,21 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
     const unsubscribe = onBusinessMismatch(() => {
       setVisible(true);
     });
-    const stopWatcher = startWorkspaceSessionWatcher();
+    // Another person's work must not stay on screen until someone presses a button.
+    const stopWatcher = startWorkspaceSessionWatcher({
+      onPersonChanged: () => {
+        clearPreviousPersonTab();
+        onReload();
+      },
+      onSessionBack: () => setVisible(false),
+    });
     return () => {
       unsubscribe();
       stopWatcher();
     };
-  }, []);
+  }, [onReload]);
 
   if (!visible) return null;
-
-  const handleReload = () => {
-    if (onReload) {
-      onReload();
-      return;
-    }
-    window.location.reload();
-  };
 
   return (
     <div
@@ -77,7 +79,7 @@ export function BusinessMismatchPrompt({ onReload }: BusinessMismatchPromptProps
         <button
           type="button"
           autoFocus
-          onClick={handleReload}
+          onClick={onReload}
           style={{
             width: '100%',
             padding: '0.625rem 1rem',
