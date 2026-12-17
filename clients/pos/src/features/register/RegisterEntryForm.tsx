@@ -10,6 +10,13 @@ import { useTerminalContextStore } from '../../shared/stores/terminalContextStor
 import type { TillCurrency } from '../../shared/stores/tillCurrencyStore';
 import { formatCurrency } from '../../shared/utils/format';
 import { errorText } from '../../shared/utils/translatableError';
+import ReasonPicker from '../../shared/components/ReasonPicker';
+import {
+  MAX_NOTE_LENGTH,
+  NO_CHOICE,
+  choiceReady,
+  type ReasonChoice,
+} from '../../shared/services/reasons/reasonChoice';
 import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
@@ -53,7 +60,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
   const employee = useEmployeeSessionStore((s) => s.employee);
   const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
   const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
+  // A type that says why by itself, as a drop to the safe does, takes only the note.
+  const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const categories = useExpenseCategoryStore((s) => s.categories);
   const [categoryId, setCategoryId] = useState('');
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
@@ -78,11 +86,12 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
 
   const amountId = `register-amount-${type.id}`;
   const categoryFieldId = `register-category-${type.id}`;
-  const reasonId = `register-reason-${type.id}`;
+  const noteId = `register-note-${type.id}`;
+  const missingReason = type.needsReason && !choiceReady(choice);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || missingReason) return;
     // Whoever reviews an expense must be able to tell what it was.
     if (type.category && !categoryId && !receipt.description.trim()) {
       toast.error(
@@ -122,7 +131,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
         categoryId: type.category ? categoryId || null : null,
         action: type.action,
         amountInput: amount,
-        reason,
+        reason: choice.reason,
+        note: choice.note,
         requireReason: type.needsReason,
         source: type.source ?? null,
         drawer: { openDrawer, cashDrop, paidOut, paidIn },
@@ -151,7 +161,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
         toast.success(message);
       }
       setAmount('');
-      setReason('');
+      setChoice(NO_CHOICE);
       setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
     } catch (error) {
@@ -231,17 +241,19 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
           </select>
         </div>
       )}
-      {type.id !== 'float' && !type.category && (
+      {type.needsReason && (
+        <ReasonPicker kind="cash" value={choice} onChange={setChoice} disabled={submitting} />
+      )}
+      {type.id !== 'float' && !type.category && !type.needsReason && (
         <div className="space-y-1.5">
-          <label htmlFor={reasonId} className="block text-xs text-pos-muted uppercase">
-            {type.needsReason ? t('register.reason') : t('register.note')}
+          <label htmlFor={noteId} className="block text-xs text-pos-muted uppercase">
+            {t('register.note')}
           </label>
           <input
-            id={reasonId}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required={type.needsReason}
-            maxLength={2000}
+            id={noteId}
+            value={choice.note}
+            onChange={(e) => setChoice({ ...choice, note: e.target.value })}
+            maxLength={MAX_NOTE_LENGTH}
             className={inputClass}
           />
         </div>
@@ -257,7 +269,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({ type, currencies,
       )}
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || missingReason}
         className="w-full h-12 rounded-lg bg-pos-text text-pos-bg font-bold disabled:opacity-50"
       >
         {submitting ? t('register.saving') : t('register.save')}
