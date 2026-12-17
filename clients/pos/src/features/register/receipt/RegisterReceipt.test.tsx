@@ -35,6 +35,7 @@ import RegisterScreen from '../index';
 import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
 import { useTerminalContextStore } from '../../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
+import { useExpenseCategoryStore } from '../../../shared/stores/expenseCategoryStore';
 import { useCashDrawerStore } from '../../../shared/stores/cashDrawerStore';
 
 function openPaidOut(): void {
@@ -57,6 +58,7 @@ describe('Register receipt step', () => {
       drawerCurrency: 'USD',
       refresh: vi.fn(async () => undefined),
     });
+    useExpenseCategoryStore.setState({ categories: [], refresh: vi.fn(async () => undefined) });
     useTerminalContextStore.setState({ locationId: 4, terminalId: 2 });
     useEmployeeSessionStore.setState({
       employee: { id: '7', name: 'Fadi', operatorToken: 'signed.employee.token' } as never,

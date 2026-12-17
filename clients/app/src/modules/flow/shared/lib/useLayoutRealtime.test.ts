@@ -89,6 +89,21 @@ describe('useLayoutRealtime', () => {
       ]);
     });
 
+    it.each(['project.archived', 'project.restored', 'project.purged'])(
+      'asks for the work across projects again on %s',
+      (type) => {
+        const spy = mount('1');
+        handler?.(event({ type }));
+        expect(keys(spy)).toEqual(
+          expect.arrayContaining(
+            [['tasks'], ['my-tasks'], ['milestones'], ['cycles'], ['archived-projects']].map((k) =>
+              JSON.stringify(k)
+            )
+          )
+        );
+      }
+    );
+
     it('invalidates notifications on a notification event', () => {
       const spy = mount('1');
       handler?.(event({ topic: 'user:42', type: 'notification.created' }));

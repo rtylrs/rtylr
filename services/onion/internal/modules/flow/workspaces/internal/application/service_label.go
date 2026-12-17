@@ -322,7 +322,7 @@ func (s *Service) DeleteColumn(ctx context.Context, id, actorID, businessID int6
 	if err := s.RequireProjectRole(ctx, projectID, actorID, businessID, domain.FlowRoleMember); err != nil {
 		return err
 	}
-	return s.repo.DeleteColumn(ctx, id, projectID)
+	return s.repo.DeleteColumn(ctx, id, projectID, actorID)
 }
 
 // MoveTaskToColumn is the board's drag-and-drop write path, reached from the
@@ -356,21 +356,18 @@ func (s *Service) watchColumnUnblocks(ctx context.Context, existing domain.Task,
 	return s.watchUnblocks(ctx, existing.BusinessID, existing.ID)
 }
 
-// recordColumnStatusChange logs and announces the status change a board move
-// causes now that a column is a status. existingErr is the error from reading
-// the task before the move; without that read there is nothing to compare.
+// recordColumnStatusChange logs the status change a board move causes now that
+// a column is a status, and announces it when the built-in status changed too.
+// existingErr is the error from reading the task before the move; without that
+// read there is nothing to compare.
 func (s *Service) recordColumnStatusChange(ctx context.Context, existing domain.Task, existingErr error, actorID int64) {
 	if existingErr != nil {
 		return
 	}
-	moved, err := s.repo.GetTaskByID(ctx, existing.ID)
-	if err != nil || moved.Status == existing.Status {
-		return
+	moved := s.recordStatusChange(ctx, existing, actorID)
+	if moved.Status != existing.Status {
+		s.announceStatusChange(ctx, moved, actorID, moved.Status)
 	}
-	if actErr := s.repo.LogActivity(ctx, existing.ID, actorID, "status_changed", existing.Status, moved.Status); actErr != nil {
-		logger.Ctx(ctx).Error("MoveTaskToColumn: failed to log activity", logger.Error(actErr))
-	}
-	s.announceStatusChange(ctx, moved, actorID, moved.Status)
 }
 
 // MoveTaskToColumnOrdered is MoveTaskToColumn plus the card's position: when

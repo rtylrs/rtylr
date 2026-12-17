@@ -153,7 +153,7 @@ SELECT a.id, a.task_id, a.user_id, t.business_id,
        a.action, a.old_value, a.new_value, a.created_at
 FROM flow_task_activity a
 JOIN flow_tasks t ON t.id = a.task_id
-WHERE a.task_id = ? ORDER BY a.created_at DESC LIMIT ?;
+WHERE a.task_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?;
 
 -- name: CreateAttachment :execresult
 INSERT INTO flow_task_attachments (task_id, owner_id, business_id, name, url, size, uploaded_by)

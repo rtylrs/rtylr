@@ -96,11 +96,14 @@ export function UnscheduledPanel<T extends GridTask & { status?: string; archive
           <X size={12} />
         </button>
       </div>
-      <p className="px-3 pt-1 text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-        {anyEditable
-          ? t('flow.calendar.unscheduled.hint')
-          : t('flow.calendar.unscheduled.readOnly')}
-      </p>
+      {/* With nothing left there is no task to speak of; the list says so. */}
+      {unscheduled.length > 0 && (
+        <p className="px-3 pt-1 text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+          {anyEditable
+            ? t('flow.calendar.unscheduled.hint')
+            : t('flow.calendar.unscheduled.readOnly')}
+        </p>
+      )}
       <label className="relative mx-3 my-2 block">
         <Search
           size={12}

@@ -71,6 +71,10 @@
   "submit": "Soumettre",
   "submitting": "Envoi…",
   "pendingExplainer": "En attente d’approbation. Les rapports comme le compte de résultat et le tableau de bord comptent cette dépense une fois approuvée.",
+  "reviewRefused": {
+    "notValued": "Cette dépense n’a pas encore de taux de change. Il faut d’abord sa valeur dans la devise de votre entreprise pour l’approuver.",
+    "fromRegister": "Une dépense de la caisse ne peut pas encore être refusée. L’argent est déjà sorti du tiroir."
+  },
   "viewReceipt": "Voir le reçu",
   "noReceipt": "Aucun reçu joint.",
   "receiptUnavailable": "Le fichier du reçu est indisponible.",

@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/domain"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
@@ -75,7 +77,7 @@ func (r *Repository) GetByID(ctx context.Context, businessID, id int64) (domain.
 		}
 		return domain.Expense{}, err
 	}
-	return expenseFromGetRow(row), nil
+	return expenseFromRow(row), nil
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.ExpenseInput) (int64, error) {
@@ -88,14 +90,14 @@ func (r *Repository) Create(ctx context.Context, input domain.ExpenseInput) (int
 		OwnerID:         input.OwnerID,
 		BusinessID:      businessID,
 		CategoryID:      nullableInt64Ptr(input.CategoryID),
-		Amount:          fmtFloat(input.Amount),
+		Amount:          fmtAmount(input.Amount, input.Currency),
 		Currency:        nullableString(input.Currency),
 		Description:     input.Description,
 		Vendor:          nullableString(input.Vendor),
 		PaymentMethod:   sqlc.NullFinanceExpensesPaymentMethod{FinanceExpensesPaymentMethod: sqlc.FinanceExpensesPaymentMethod(input.PaymentMethod), Valid: input.PaymentMethod != ""},
 		ReceiptUrl:      nullableString(input.ReceiptURL),
 		IsTaxDeductible: sql.NullBool{Bool: input.IsTaxDeductible, Valid: true},
-		TaxAmount:       nullableString(fmtFloat(input.TaxAmount)),
+		TaxAmount:       nullableString(fmtAmount(input.TaxAmount, input.Currency)),
 		Notes:           nullableString(input.Notes),
 		ExpenseDate:     input.ExpenseDate,
 	})
@@ -117,14 +119,14 @@ func (r *Repository) Update(ctx context.Context, input domain.ExpenseUpdateInput
 
 	result, err := r.queries.UpdateExpense(ctx, sqlc.UpdateExpenseParams{
 		CategoryID:      nullableInt64Ptr(input.CategoryID),
-		Amount:          fmtFloat(input.Amount),
+		Amount:          fmtAmount(input.Amount, input.Currency),
 		Currency:        nullableString(input.Currency),
 		Description:     input.Description,
 		Vendor:          nullableString(input.Vendor),
 		PaymentMethod:   sqlc.NullFinanceExpensesPaymentMethod{FinanceExpensesPaymentMethod: sqlc.FinanceExpensesPaymentMethod(input.PaymentMethod), Valid: input.PaymentMethod != ""},
 		ReceiptUrl:      nullableString(input.ReceiptURL),
 		IsTaxDeductible: sql.NullBool{Bool: input.IsTaxDeductible, Valid: true},
-		TaxAmount:       nullableString(fmtFloat(input.TaxAmount)),
+		TaxAmount:       nullableString(fmtAmount(input.TaxAmount, input.Currency)),
 		Notes:           nullableString(input.Notes),
 		ExpenseDate:     input.ExpenseDate,
 		ID:              input.ID,
@@ -160,6 +162,9 @@ func (r *Repository) Delete(ctx context.Context, businessID, id int64) error {
 	}
 	if current.Status == "approved" {
 		return domain.ErrApprovedExpenseImmutable
+	}
+	if current.SourceType != "" {
+		return domain.ErrRegisterExpenseKept
 	}
 
 	result, err := r.queries.DeleteExpense(ctx, sqlc.DeleteExpenseParams{
@@ -409,6 +414,19 @@ func expenseFromRow(row sqlc.FinanceExpense) domain.Expense {
 		Status:          nullStr(row.Status),
 		CreatedAt:       nullTime(row.CreatedAt),
 		UpdatedAt:       nullTime(row.UpdatedAt),
+
+		Reference:        nullStr(row.Reference),
+		SourceType:       nullStr(row.SourceType),
+		ReviewStatus:     row.ReviewStatus,
+		OriginalCurrency: nullStr(row.OriginalCurrency),
+		ExchangeRate:     trimRate(nullStr(row.ExchangeRate)),
+	}
+	if row.SourceID.Valid {
+		e.SourceID = &row.SourceID.Int64
+	}
+	if row.OriginalAmount.Valid {
+		original := parseFloat(row.OriginalAmount.String)
+		e.OriginalAmount = &original
 	}
 	if row.CategoryID.Valid {
 		e.CategoryID = &row.CategoryID.Int64
@@ -425,31 +443,6 @@ func categoryFromRow(id, ownerID, businessID int64, name string, color sql.NullS
 		Color:      nullStr(color),
 		CreatedAt:  nullTime(createdAt),
 	}
-}
-
-func expenseFromGetRow(row sqlc.FinanceExpense) domain.Expense {
-	e := domain.Expense{
-		ID:              row.ID,
-		OwnerID:         row.OwnerID,
-		BusinessID:      row.BusinessID,
-		Amount:          parseFloat(row.Amount),
-		Currency:        nullStr(row.Currency),
-		Description:     row.Description,
-		Vendor:          nullStr(row.Vendor),
-		PaymentMethod:   nullEnumStr(row.PaymentMethod.FinanceExpensesPaymentMethod, row.PaymentMethod.Valid, "cash"),
-		ReceiptURL:      nullStr(row.ReceiptUrl),
-		IsTaxDeductible: nullBool(row.IsTaxDeductible),
-		TaxAmount:       parseFloatNull(row.TaxAmount),
-		Notes:           nullStr(row.Notes),
-		ExpenseDate:     row.ExpenseDate,
-		Status:          nullStr(row.Status),
-		CreatedAt:       nullTime(row.CreatedAt),
-		UpdatedAt:       nullTime(row.UpdatedAt),
-	}
-	if row.CategoryID.Valid {
-		e.CategoryID = &row.CategoryID.Int64
-	}
-	return e
 }
 
 // ---------------------------------------------------------------------------
@@ -481,8 +474,22 @@ func nullTime(t sql.NullTime) time.Time {
 	return time.Time{}
 }
 
-func fmtFloat(f float64) string {
-	return strconv.FormatFloat(f, 'f', 2, 64)
+// fmtAmount writes an amount with its currency's decimals, and never fewer
+// than two, so saving an expense in dinars keeps its fils.
+func fmtAmount(f float64, code string) string {
+	decimals := 2
+	if known, ok := currency.Lookup(code); ok && known.MinorUnits > decimals {
+		decimals = known.MinorUnits
+	}
+	return strconv.FormatFloat(f, 'f', decimals, 64)
+}
+
+// trimRate drops the column's trailing zeros: "89500.0000000000" is "89500".
+func trimRate(value string) string {
+	if !strings.Contains(value, ".") {
+		return value
+	}
+	return strings.TrimSuffix(strings.TrimRight(value, "0"), ".")
 }
 
 func nullBool(b sql.NullBool) bool {

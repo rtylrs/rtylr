@@ -14,11 +14,13 @@ import {
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import type { ApiTaskActivity, ApiTimeLog } from '../../../shared/services/flowApi';
 import type { Comment } from '../../../shared/stores/flowStore';
+import { TASK_STATUSES } from '../../../shared/lib/constantsFlow';
 import { formatDurationClock } from '../../../shared/lib/durationUtils';
 import { formatEntryTimestamp } from '../../../shared/lib/dateUtils';
 import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
 import { hasQueryFailed } from '../../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
+import { displayStatusName } from '../../projects/statusUtils';
 import { useTimeLogs } from '../useTimeLogs';
 
 export type ActivityTab = 'all' | 'comments' | 'history' | 'time';
@@ -27,9 +29,22 @@ const DEFAULT_TAB: ActivityTab = 'comments';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function humanizeValue(action: string, value: string): string {
+function isStatusAction(action: string): boolean {
+  return action === 'status_changed' || action === 'status_change';
+}
+
+/**
+ * Status lines hold the status's name at the time. Older ones hold the built-in
+ * status instead ("in_progress"), and keep reading the way they always have.
+ */
+function holdsStatusName(value: string): boolean {
+  return value !== '' && !(TASK_STATUSES as readonly string[]).includes(value);
+}
+
+function humanizeValue(action: string, value: string, t: TFunction): string {
   if (!value) return '-';
-  if (action.includes('status') || action === 'status_changed' || action === 'status_change') {
+  if (isStatusAction(action) && holdsStatusName(value)) return displayStatusName(value, t);
+  if (action.includes('status')) {
     return value
       .split('_')
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -51,8 +66,8 @@ export function describeActivity(
   peopleNames: Record<string, string>
 ): React.ReactNode {
   const action = a.action;
-  const oldVal = humanizeValue(action, a.oldValue);
-  const newVal = humanizeValue(action, a.newValue);
+  const oldVal = humanizeValue(action, a.oldValue, t);
+  const newVal = humanizeValue(action, a.newValue, t);
 
   if (action === 'link_added') {
     return t('flow.taskDetail.linkAdded', { value: a.newValue });
@@ -61,7 +76,16 @@ export function describeActivity(
     return t('flow.taskDetail.linkRemoved', { value: a.oldValue });
   }
 
-  if (action === 'status_changed' || action === 'status_change') {
+  if (action === 'relation_added' || action === 'relation_removed') {
+    const added = action === 'relation_added';
+    const [kind = '', task = ''] = (added ? a.newValue : a.oldValue).split(' ');
+    return t(added ? 'flow.taskDetail.relationAdded' : 'flow.taskDetail.relationRemoved', {
+      relation: t(`flow.taskDetail.relationKinds.${kind}`),
+      task,
+    });
+  }
+
+  if (isStatusAction(action)) {
     return t('flow.taskDetail.statusChanged', { from: oldVal, to: newVal });
   }
   if (action === 'priority_changed' || action === 'priority_change') {

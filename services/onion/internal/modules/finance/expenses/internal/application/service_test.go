@@ -20,6 +20,10 @@ type mockRepo struct {
 	catErr     error
 
 	pickLimit, pickOffset int
+
+	registerExpense domain.RegisterExpense
+	registerErr     error
+	filledReceipt   string
 }
 
 func (m *mockRepo) List(_ context.Context, _ int64) ([]domain.Expense, error) {
@@ -221,4 +225,14 @@ func TestGetByID_ReturnsFirstResult(t *testing.T) {
 	if got.ID != 7 {
 		t.Errorf("expected id=7, got %d", got.ID)
 	}
+}
+
+func (m *mockRepo) CreateRegisterExpense(_ context.Context, expense domain.RegisterExpense) error {
+	m.registerExpense = expense
+	return m.registerErr
+}
+
+func (m *mockRepo) FillRegisterExpenseReceipt(_ context.Context, _, _ int64, receiptURL string) error {
+	m.filledReceipt = receiptURL
+	return nil
 }

@@ -208,6 +208,8 @@
     "noOneToMention": "لا يوجد أعضاء آخرون في هذا المشروع بعد",
     "openAttachment": "فتح {{name}}",
     "attachmentPreview": "معاينة الصورة المرفقة بالحجم الكامل",
+    "addAttachment": "إضافة مرفق",
+    "uploadingAttachment": "جارٍ الرفع...",
     "openOriginal": "فتح الأصل",
     "fileUnavailable": "الملف غير متاح.",
     "development": "التطوير",
@@ -227,6 +229,8 @@
     "removeLink": "إزالة الرابط {{name}}",
     "linkAdded": "أضاف الرابط {{value}}",
     "linkRemoved": "أزال الرابط {{value}}",
+    "relationAdded": "أضاف علاقة: {{relation}} {{task}}",
+    "relationRemoved": "أزال علاقة: {{relation}} {{task}}",
     "linkState": {
       "open": "مفتوح",
       "draft": "مسودة",

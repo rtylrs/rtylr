@@ -15,6 +15,7 @@ import { tasksByLocalDay, agendaDays } from '../../shared/lib/monthGrid';
 import { CalendarAgenda } from '../../shared/components/CalendarAgenda';
 import { todayIso } from '../../shared/lib/dateUtils';
 import { apiTaskToTask } from '../../shared/lib/taskMapper';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import { useCanEditTask } from '../../shared/lib/currentUser';
 import type { ApiTask } from '../../shared/services/flowApi';
 import FilterBar from '../../shared/filters/FilterBar';
@@ -68,7 +69,8 @@ const ProjectCalendar: React.FC = () => {
     refetch: refetchProjectMetadata,
   } = useCurrentProject(projectId);
   const tasksQuery = useTasks({ projectId, activeOnly: true, compact: true });
-  const { data: apiTasks = [] } = tasksQuery;
+  const { data: listedTasks } = tasksQuery;
+  const apiTasks = useMemo(() => activeTasks(listedTasks ?? []), [listedTasks]);
   const tasksLoadFailed = hasQueryFailed(tasksQuery);
   const tasksLoading = tasksQuery.isPending && !tasksLoadFailed;
   const projectLoadFailed = projectMetadataFailed || tasksLoadFailed;

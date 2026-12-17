@@ -346,6 +346,7 @@ type repository interface {
 	ListUnblockedTasks(ctx context.Context, blockerIDs []int64, businessID int64) ([]domain.UnblockedTask, error)
 	AddWorkspaceMember(ctx context.Context, input domain.AddWorkspaceMemberInput) error
 	ArchiveProject(ctx context.Context, id, businessID int64, purgeAt *time.Time) error
+	ListProjectAssigneeIDs(ctx context.Context, projectID, businessID int64) ([]int64, error)
 	CountWorkTypeChildren(ctx context.Context, businessID, parentID int64) (int64, error)
 	CountWorkspacesByOwner(ctx context.Context, businessID int64) (int64, error)
 	CreateAttachment(ctx context.Context, input domain.TaskAttachmentInput) (int64, error)
@@ -369,10 +370,10 @@ type repository interface {
 	CreateWorkType(ctx context.Context, input domain.WorkTypeInput) (domain.WorkType, error)
 	CreateWorkspace(ctx context.Context, input domain.WorkspaceInput, isDefault bool) (int64, error)
 	DeleteAttachment(ctx context.Context, attachmentID, businessID int64) error
-	DeleteColumn(ctx context.Context, id, projectID int64) error
+	DeleteColumn(ctx context.Context, id, projectID, actorID int64) error
 	DeleteComment(ctx context.Context, commentID, userID int64) error
 	DeleteLabel(ctx context.Context, id, actorID, businessID int64) error
-	DeleteStatus(ctx context.Context, id, businessID, moveToID int64) (int64, error)
+	DeleteStatus(ctx context.Context, id, businessID, moveToID, actorID int64) (int64, error)
 	GetStatusTemplate(ctx context.Context, businessID int64) ([]domain.StatusTemplateItem, error)
 	SaveStatusTemplate(ctx context.Context, businessID int64, items []domain.StatusTemplateItem) error
 	DeleteTask(ctx context.Context, taskID, businessID int64) error

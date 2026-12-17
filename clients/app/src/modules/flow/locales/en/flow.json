@@ -196,6 +196,8 @@
     "noOneToMention": "No one else is on this project yet",
     "openAttachment": "Open {{name}}",
     "attachmentPreview": "Full-size preview of the attached image",
+    "addAttachment": "Add attachment",
+    "uploadingAttachment": "Uploading...",
     "openOriginal": "Open original",
     "fileUnavailable": "File is unavailable.",
     "development": "Development",
@@ -215,6 +217,8 @@
     "removeLink": "Remove link {{name}}",
     "linkAdded": "added link {{value}}",
     "linkRemoved": "removed link {{value}}",
+    "relationAdded": "added relation: {{relation}} {{task}}",
+    "relationRemoved": "removed relation: {{relation}} {{task}}",
     "linkState": {
       "open": "Open",
       "draft": "Draft",
