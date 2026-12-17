@@ -144,6 +144,8 @@ func (r *Repository) CreateInviteToken(ctx context.Context, userID, businessID i
 	return err
 }
 
+// GetInviteToken reads an invitation. With ErrTokenAlreadyUsed it still says
+// whose invitation it was, and to which business.
 func (r *Repository) GetInviteToken(ctx context.Context, token string) (domain.InviteToken, error) {
 	row, err := r.queries.GetInviteToken(ctx, token)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -153,19 +155,20 @@ func (r *Repository) GetInviteToken(ctx context.Context, token string) (domain.I
 		return domain.InviteToken{}, err
 	}
 
+	invite := domain.InviteToken{
+		UserID:     row.UserID,
+		BusinessID: row.BusinessID,
+		ExpiresAt:  row.ExpiresAt,
+	}
 	if row.UsedAt.Valid {
-		return domain.InviteToken{}, domain.ErrTokenAlreadyUsed
+		return invite, domain.ErrTokenAlreadyUsed
 	}
 
 	if time.Now().After(row.ExpiresAt) {
 		return domain.InviteToken{}, domain.ErrTokenExpired
 	}
 
-	return domain.InviteToken{
-		UserID:     row.UserID,
-		BusinessID: row.BusinessID,
-		ExpiresAt:  row.ExpiresAt,
-	}, nil
+	return invite, nil
 }
 
 // GetInvitingBusinessName names the business that invited the user. Without the

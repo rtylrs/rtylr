@@ -44,13 +44,17 @@ func (s *Service) VerifyInviteToken(ctx context.Context, token string) (domain.I
 // The invitation itself grants pending membership. Requiring an active
 // membership before accepting would make new invitations impossible to accept.
 func (s *Service) openInvite(ctx context.Context, token string) (domain.InviteToken, string, error) {
-	invite, err := s.repo.GetInviteToken(ctx, token)
-	if err != nil {
-		return domain.InviteToken{}, "", err
+	invite, tokenErr := s.repo.GetInviteToken(ctx, token)
+	if tokenErr != nil && !errors.Is(tokenErr, domain.ErrTokenAlreadyUsed) {
+		return domain.InviteToken{}, "", tokenErr
 	}
+	// A used link counts as accepted only while the membership it gave is there.
 	businessName, err := s.repo.GetInvitingBusinessName(ctx, invite.BusinessID, invite.UserID)
 	if err != nil {
 		return domain.InviteToken{}, "", err
+	}
+	if tokenErr != nil {
+		return domain.InviteToken{}, "", tokenErr
 	}
 	return invite, businessName, nil
 }
