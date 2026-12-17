@@ -5,11 +5,10 @@ import (
 	"database/sql"
 	"testing"
 
-	moduleinfra "github.com/voxire/onion/internal/modules/finance/expenses/internal/infrastructure"
-
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/application"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/domain"
+	moduleinfra "github.com/voxire/onion/internal/modules/finance/expenses/internal/infrastructure"
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/testutil"
