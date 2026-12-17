@@ -5,31 +5,8 @@ import (
 	"time"
 
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
-	"github.com/voxire/onion/internal/platform/currency"
+	"github.com/voxire/onion/internal/modules/pos/storecredit/internal/domain"
 )
-
-// booksOn adds up Finance's open invoices and payments and the store credit
-// ledger as they stood at the end of a day, without the statement's queries.
-func (s *till) booksOn(customerID int64, code, day string) (owed, credit currency.Amount) {
-	s.t.Helper()
-	read := func(query string, args ...any) currency.Amount {
-		var v string
-		if err := s.db.QueryRow(query, args...).Scan(&v); err != nil {
-			s.t.Fatalf("%s: %v", query, err)
-		}
-		return amount(s.t, v)
-	}
-	charged := read(`SELECT COALESCE(SUM(total), 0) FROM finance_invoices
-		WHERE business_id = ? AND customer_id = ? AND currency = ? AND issue_date <= ? AND status NOT IN ('draft', 'void', 'cancelled')`,
-		businessA, customerID, code, day)
-	paid := read(`SELECT COALESCE(SUM(p.amount), 0) FROM finance_payments p JOIN finance_invoices i ON i.id = p.invoice_id
-		WHERE i.business_id = ? AND i.customer_id = ? AND i.currency = ? AND p.payment_date <= ? AND i.status NOT IN ('draft', 'void', 'cancelled')`,
-		businessA, customerID, code, day)
-	credit = read(`SELECT COALESCE(SUM(t.amount), 0) FROM pos_store_credit_transactions t LEFT JOIN pos_cash_movements m ON m.id = t.register_entry_id
-		WHERE t.business_id = ? AND t.customer_id = ? AND t.currency = ? AND DATE(COALESCE(m.occurred_at, t.created_at)) <= ?`,
-		businessA, customerID, code, day)
-	return charged - paid, credit
-}
 
 // ledgers is a customer in two currencies, each with an account from before
 // the period: invoices paid in part, a payment larger than everything owed,
@@ -80,22 +57,35 @@ func TestStatement_MatchesFinanceAndTheLedgerInEveryPeriod(t *testing.T) {
 		`2026-12-08 payment "" "omt" -30.00 57.50`,
 	})
 
+	// A period that runs to now ends on what Finance and the ledger say. One
+	// that ended closes where the rest, which does run to now, opens.
+	byCurrency := func(from, to string) map[string]domain.Statement {
+		out := map[string]domain.Statement{}
+		for _, st := range s.read(businessA, customerA, from, to) {
+			out[st.Currency] = st
+			running := st.Opening
+			for _, l := range st.Lines {
+				if running += l.Amount; l.Balance != running {
+					t.Errorf("%s to %s in %s: line %+v leaves %s", from, to, st.Currency, l, running)
+				}
+			}
+			if running != st.Closing || st.Closing != st.Owed-st.Credit {
+				t.Errorf("%s to %s in %s: the lines add up to %s, want %s, which is %s less %s", from, to, st.Currency, running, st.Closing, st.Owed, st.Credit)
+			}
+		}
+		return out
+	}
 	for _, from := range []string{"2026-11-01", "2026-11-23", "2026-12-04", "2026-12-06"} {
-		for _, to := range []string{"2026-12-06", "2026-12-08", "2026-12-31"} {
-			for _, st := range s.read(businessA, customerA, from, to) {
-				owed, credit := s.booksOn(customerA, st.Currency, to)
-				if st.Owed != owed || st.Credit != credit || st.Closing != owed-credit {
-					t.Errorf("%s to %s in %s: owed %s, credit %s, closing %s; the books say %s and %s",
-						from, to, st.Currency, st.Owed, st.Credit, st.Closing, owed, credit)
-				}
-				running := st.Opening
-				for _, l := range st.Lines {
-					if running += l.Amount; l.Balance != running {
-						t.Errorf("%s to %s in %s: line %+v leaves %s", from, to, st.Currency, l, running)
-					}
-				}
-				if running != st.Closing {
-					t.Errorf("%s to %s in %s: the lines add up to %s, want %s", from, to, st.Currency, running, st.Closing)
+		for code, st := range byCurrency(from, "") {
+			if owed, credit := amount(t, s.financeOwes(customerA, code)), balance(t, s.credit, businessA, customerA, code); st.Owed != owed || st.Credit != credit {
+				t.Errorf("%s to now in %s: owed %s and credit %s; Finance collects %s and the ledger holds %s", from, code, st.Owed, st.Credit, owed, credit)
+			}
+		}
+		for _, to := range []string{"2026-12-06", "2026-12-08"} {
+			rest := byCurrency(date(t, to).AddDate(0, 0, 1).Format(time.DateOnly), "")
+			for code, st := range byCurrency(from, to) {
+				if rest[code].Opening != st.Closing {
+					t.Errorf("%s to %s in %s closes on %s, but the rest opens on %s", from, to, code, st.Closing, rest[code].Opening)
 				}
 			}
 		}
@@ -133,7 +123,7 @@ func TestStatement_AnInvoiceDatedLaterStaysWithItsPayment(t *testing.T) {
 		`2026-12-05 payment "" "cash" -45.00 -45.00`,
 		`2100-01-05 order "A-8800601" "" 45.00 0.00`,
 	})
-	if _, credit := s.booksOn(customerA, "USD", "2100-01-05"); credit != 0 {
+	if credit := balance(t, s.credit, businessA, customerA, "USD"); credit != 0 {
 		t.Errorf("the ledger holds %s, want nothing", credit)
 	}
 }

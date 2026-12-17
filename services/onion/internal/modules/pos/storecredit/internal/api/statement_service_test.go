@@ -100,6 +100,36 @@ func TestGetCustomerStatement_Answers(t *testing.T) {
 	}
 }
 
+// owesMore is a Finance whose invoices do not add up to what it collects.
+type owesMore struct{}
+
+func (owesMore) CustomerAccount(context.Context, int64, int64, poscontract.CustomerAccountPeriod) (poscontract.CustomerAccount, error) {
+	return poscontract.CustomerAccount{Totals: []poscontract.CustomerAccountTotal{
+		{Currency: "USD", ChargedBefore: "0", PaidBefore: "0", Charged: "0", Paid: "0", DueNow: "12.00"},
+	}}, nil
+}
+
+// A statement that does not match Finance is refused as a conflict, so the
+// till can say what to check instead of that it could not load.
+func TestGetCustomerStatement_RefusesOneThatDoesNotMatch(t *testing.T) {
+	repo := infrastructure.NewRepository(testutil.OpenDB(t))
+	credit := application.NewService(repo)
+	credit.SetCustomerExistsReader(func(context.Context, int64, int64) (bool, error) { return true, nil })
+	service := application.NewStatementService(credit, repo)
+	service.SetSources(owesMore{}, func(context.Context, int64, int64) (string, string, error) { return "Probe", "", nil })
+	ctx := auth.WithAuthUser(context.Background(), &auth.AuthUser{
+		UserID: testutil.OwnerID, BusinessID: testutil.BusinessID,
+		EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID: authorization.AppPOS, Licensed: true, HasAccess: true, Permissions: []string{"pos:register:use"},
+			PermissionScopes: map[string][]authorization.Scope{"pos:register:use": {{Type: "pos_location", ID: "3001"}}},
+		}}},
+	})
+	res, err := (&StatementAPI{Service: service}).GetCustomerStatement(ctx, &posstatementv1.GetCustomerStatementRequest{LocationId: 3001, CustomerId: probeCustomer, From: "2026-12-01"})
+	if code := statusOf(err); code != http.StatusConflict || res != nil {
+		t.Fatalf("status %d (%v) with %+v, want 409 and nothing", code, err, res)
+	}
+}
+
 // Each currency is written with its own decimals, and an amount with more
 // keeps them, so printed lines add up to the printed balance.
 func TestAmountFormat(t *testing.T) {
