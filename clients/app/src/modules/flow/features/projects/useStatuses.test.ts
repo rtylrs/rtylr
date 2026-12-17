@@ -15,7 +15,8 @@ vi.mock('../../shared/services/flowApi', () => ({
   },
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   unwrap: vi.fn((value) => value),
 }));
 
@@ -177,7 +178,8 @@ describe('status reorder', () => {
 describe('a status name that is already used', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const refused = (status: number): Error => Object.assign(new Error('refused'), { status });
+  const refused = (status: number, body = '{}'): Error =>
+    Object.assign(new Error('refused'), { status, body });
   const edit = { id: '1', name: 'Done', bucket: 'active', color: '#8b5cf6' };
 
   it.each([
@@ -192,6 +194,16 @@ describe('a status name that is already used', () => {
     });
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(message);
+  });
+
+  it('is not the answer to a changed business', async () => {
+    vi.mocked(flowApi.createStatus).mockRejectedValue(refused(409, '{"code":"business_mismatch"}'));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useCreateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ name: 'Done', bucket: 'active' }).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledWith('flowToasts.status.createFailed');
   });
 
   it.each([

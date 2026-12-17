@@ -504,8 +504,15 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     () => ({
       openPage,
       renderPage: (spec) => <PortalPageCard spec={spec} rail={railPreview} onOpen={openPage} />,
+      replyFailures: {
+        texts: {
+          reply_failed: t('common.caret.replyFailed'),
+          reply_failed_after_change: t('common.caret.replyFailedAfterChange'),
+        },
+        tryAgain: t('common.tryAgain'),
+      },
     }),
-    [openPage, railPreview]
+    [openPage, railPreview, t]
   );
   // What Caret changes shows at once: its Portal tools refresh the layout,
   // and an approved change refreshes whatever is on screen.

@@ -238,18 +238,7 @@ func (h *GenerateTextStreamHandler) ServeHTTP(rw http.ResponseWriter, r *http.Re
 	tokenChan, err := h.AiService.GenerateTextStream(ctx, enhancedPrompt)
 	if err != nil {
 		log.Error("Failed to generate text stream", logger.Error(err))
-		aicache.Record(aicache.Event{
-			Outcome:     aicache.OutcomeError,
-			Mode:        cachePlan.Mode,
-			Provider:    cachePlan.Provider,
-			Reason:      "provider stream failed to start",
-			BusinessID:  businessID,
-			UserID:      authUserID,
-			PromptChars: len(enhancedPrompt),
-		})
-		h.writeErrorResponse(w, "Failed to generate response")
-
-		return
+		tokenChan = failedStream(err)
 	}
 
 	h.streamTokensToClient(ctx, w, tokenChan, clientGone, req, businessID, authUserID, cachePlan, reservation)

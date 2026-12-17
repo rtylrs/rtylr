@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/caret/memory/internal/application"
@@ -42,5 +44,25 @@ func TestGetChatMessagesReturnsNotFoundForUnownedSession(t *testing.T) {
 	}
 	if got := httpError.HTTPStatusCode(); got != http.StatusNotFound {
 		t.Fatalf("HTTP status = %d, want %d", got, http.StatusNotFound)
+	}
+}
+
+// Chats saved before every form of call markup was recognised still hold some.
+func TestOldCallMarkupIsNotShownAgain(t *testing.T) {
+	const markup = "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"business data\">\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	blocks, err := json.Marshal(map[string]any{"blocks": []any{
+		map[string]any{"type": "text", "content": "Let me look.\n" + markup},
+		map[string]any{"type": "tool_call", "name": "flow.list_tasks", "output": json.RawMessage(`{"id":9007199254740993}`)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := messageToProto(domain.ConversationMessage{Role: "assistant", Content: "Let me look.\n" + markup, Metadata: string(blocks)})
+	if got.GetContent() != "Let me look." || strings.Contains(got.GetBlocksJson(), "DSML") || !strings.Contains(got.GetBlocksJson(), "9007199254740993") || !strings.Contains(got.GetBlocksJson(), "Let me look.") {
+		t.Errorf("content = %q, blocks = %s", got.GetContent(), got.GetBlocksJson())
+	}
+	// What the person wrote stays as they wrote it.
+	if got := messageToProto(domain.ConversationMessage{Role: "user", Content: markup}); got.GetContent() != markup {
+		t.Errorf("the person's message = %q", got.GetContent())
 	}
 }
