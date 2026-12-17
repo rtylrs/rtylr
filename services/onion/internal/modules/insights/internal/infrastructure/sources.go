@@ -76,7 +76,7 @@ type lastChange interface {
 type FinanceSource interface {
 	lastChange
 	InsightsPaidInvoicesByDay(context.Context, int64, time.Time, time.Time) (map[string]int64, error)
-	InsightsExpensesByDay(context.Context, int64, time.Time, time.Time) (map[string]int64, error)
+	CashFlowByDay(context.Context, int64, time.Time, time.Time) ([]financecontract.CashFlowDay, error)
 	InsightsExpensesByCategory(context.Context, int64, time.Time, time.Time) ([]financecontract.ExpenseCategoryTotal, error)
 	InsightsInvoiceAging(context.Context, int64) ([]financecontract.InvoiceAgingBucket, error)
 	InsightsInvoiceRevenue(context.Context, int64, time.Time, time.Time) (int64, error)

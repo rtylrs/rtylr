@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -181,7 +182,7 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 						WriteOneKitError(ctx, w, onekiterrors.PermissionDenied())
 						return
 					}
-					if appID, permission, isFeaturePath := featurePermissionForRequest(r.Method, path); isFeaturePath && !hasFeaturePermission(authUser, appID, permission) {
+					if appID, permission, isFeaturePath := featurePermissionForRequest(r.Method, path); isFeaturePath && !hasAnyFeaturePermission(authUser, appID, append(alternateFeaturePermissions(r.Method, path), permission)) {
 						WriteOneKitError(ctx, w, onekiterrors.PermissionDenied())
 						return
 					}
@@ -243,6 +244,12 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 			next.ServeHTTP(w, r.WithContext(newCtx))
 		})
 	}
+}
+
+func hasAnyFeaturePermission(user *authPkg.AuthUser, appID authorization.AppID, permissions []string) bool {
+	return slices.ContainsFunc(permissions, func(permission string) bool {
+		return hasFeaturePermission(user, appID, permission)
+	})
 }
 
 func hasFeaturePermission(user *authPkg.AuthUser, appID authorization.AppID, permission string) bool {
