@@ -11,6 +11,9 @@ use crate::hardware::escpos::{
 };
 use crate::util::fmt::{write_padded_pair, write_row, RECEIPT_WIDTH};
 use crate::util::time::format_timestamp;
+use crate::validation::text::printable_note;
+
+pub const MAX_NOTE_CHARS: usize = 500;
 
 #[derive(Deserialize)]
 pub struct ReceiptItem {
@@ -148,12 +151,7 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
             push(&mut buf, LF);
         }
 
-        if let Some(ref notes) = item.notes {
-            if !notes.is_empty() {
-                text(&mut buf, &format!("  * {}", notes));
-                push(&mut buf, LF);
-            }
-        }
+        write_note(&mut buf, "  * ", item.notes.as_deref());
     }
 
     // Totals
@@ -221,6 +219,17 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     push(&mut buf, CUT);
 
     buf
+}
+
+/// Customers write these, so they are cleaned here rather than refused.
+fn write_note(buf: &mut Vec<u8>, label: &str, note: Option<&str>) {
+    let note = printable_note(note.unwrap_or_default(), MAX_NOTE_CHARS);
+    if note.is_empty() {
+        return;
+    }
+    buf.extend_from_slice(label.as_bytes());
+    buf.extend_from_slice(note.as_bytes());
+    buf.extend_from_slice(LF);
 }
 
 /// Caption, QR, then the link in the small font for printers that skip
@@ -330,6 +339,13 @@ mod tests {
         expected.extend_from_slice(&[0x1B, 0x4D, 0x00]);
         assert!(contains(&data, &expected));
         assert!(data.ends_with(CUT));
+    }
+
+    #[test]
+    fn an_item_note_cannot_send_the_printer_a_command() {
+        let mut r = sample_receipt();
+        r.items[0].notes = Some("\x1Bp\x00\x19\x7Fhi".to_string());
+        assert!(contains(&build_receipt(&r), b"  * phi\n"));
     }
 
     #[test]

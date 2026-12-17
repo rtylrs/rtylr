@@ -143,10 +143,6 @@ fn validate_item(index: usize, item: &ReceiptItem) -> Result<(), String> {
         validate_printable(&format!("items[{}].modifiers[{}]", index, mi), m, MAX_FREE_TEXT_LEN)?;
     }
 
-    if let Some(ref notes) = item.notes {
-        validate_printable(&format!("items[{}].notes", index), notes, MAX_FREE_TEXT_LEN)?;
-    }
-
     Ok(())
 }
 
@@ -188,6 +184,13 @@ mod tests {
     }
 
     #[test] fn good_receipt_validates() { assert!(validate_receipt(&good_receipt()).is_ok()); }
+
+    #[test]
+    fn a_long_customer_note_does_not_stop_the_receipt() {
+        let mut r = good_receipt();
+        r.items[0].notes = Some("بدون بصل ".repeat(50));
+        assert!(validate_receipt(&r).is_ok());
+    }
 
     #[test]
     fn rejects_empty_business_name() {
