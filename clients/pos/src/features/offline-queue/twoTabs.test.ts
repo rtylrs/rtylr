@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { droppedConnection, fakeTillClient, resetServer, server, TEST_SESSION_ID } from '../../test/fakeTillServer';
+import { closeAllTabs, shareStorageBetweenTabs } from '../../test/__tests__/browserStorage';
 import { installFakeLocks, removeFakeLocks } from '../../test/fakeLocks';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
@@ -55,9 +56,6 @@ async function openTab() {
 const stored = (): { order: { notes: string } }[] =>
   JSON.parse(window.localStorage.getItem(STORED) ?? '{"state":{"queue":[]}}').state.queue;
 
-/** Every tab listens on this one window; a test closes its own when it ends. */
-const closeTabs: (() => void)[] = [];
-
 async function pass(ms: number): Promise<void> {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -70,22 +68,12 @@ beforeEach(() => {
   shared.client = fakeTillClient();
   clearTestBusinessToken();
   setTestBusinessToken(101);
-  const listen = window.addEventListener.bind(window);
-  vi.spyOn(window, 'addEventListener').mockImplementation((type: string, heard: EventListenerOrEventListenerObject) => {
-    listen(type, heard);
-    if (type === 'storage') closeTabs.push(() => window.removeEventListener(type, heard));
-  });
-  // A browser tells the other tabs about every write.
-  const { setItem } = window.localStorage;
-  vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, newValue) => {
-    setItem.call(window.localStorage, key, newValue);
-    queueMicrotask(() => window.dispatchEvent(new StorageEvent('storage', { key, newValue })));
-  });
+  shareStorageBetweenTabs();
 });
 
 afterEach(() => {
   cleanup();
-  closeTabs.splice(0).forEach((close) => close());
+  closeAllTabs();
   vi.restoreAllMocks();
   vi.useRealTimers();
   clearTestBusinessToken();
@@ -149,7 +137,7 @@ describe('two open tabs of one till', () => {
     a.sale('2');
     for (const key of Object.keys(window.localStorage).sort()) {
       window.localStorage.removeItem(key);
-      window.dispatchEvent(new StorageEvent('storage', { key, newValue: null }));
+      await pass(0);
     }
     expect(a.sales()).toEqual(['1', '2']);
     const b = await openTab();
@@ -254,6 +242,35 @@ describe('the turn to send in a browser without a lock', () => {
     expect(server.orders).toEqual([]);
     await pass(2 * MINUTE);
     expect(server.orders).toEqual(['1']);
+  });
+
+  it('is not taken back by a tab that slept through it, and that tab stops sending', async () => {
+    const { createOrder } = fakeTillClient();
+    let answer = (): void => undefined;
+    vi.spyOn(fakeTillClient(), 'createOrder').mockImplementationOnce(async (request) => {
+      const created = await createOrder(request);
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return created;
+    });
+    const a = await openTab();
+    for (const notes of ['1', '2', '3']) a.sale(notes);
+    a.startSending();
+    await pass(1000);
+    const others = JSON.stringify({ tab: 'other', until: Date.now() + 3 * MINUTE });
+    window.localStorage.setItem(LEASE, others);
+    await pass(20_000);
+    expect(window.localStorage.getItem(LEASE)).toBe(others);
+    answer();
+    await pass(5000);
+    expect(server.orders).toEqual(['1']);
+    expect(a.sales()).toEqual(['2', '3']);
+    expect(window.localStorage.getItem(LEASE)).toBe(others);
+
+    window.localStorage.removeItem(LEASE);
+    await pass(MINUTE);
+    expect(server.orders).toEqual(['1', '2', '3']);
   });
 
   it('is given back when the tab is closed', async () => {
