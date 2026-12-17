@@ -21,6 +21,8 @@ members = [
     "contexts/erp-settings",
     "contexts/integrations",
     "contexts/support-canned",
+    "contexts/support-customers",
+    "contexts/support-knowledge",
     "contexts/support-settings",
     "apps/api",
 ]

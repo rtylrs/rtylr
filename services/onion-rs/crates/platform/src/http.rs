@@ -176,3 +176,28 @@ pub async fn read_limited_body(body: Body, limit: usize) -> Result<Vec<u8>, Body
 pub enum BodyReadError {
     TooLargeOrInvalid,
 }
+
+/// Returns the first query value for `key`, matching Go's url.Values.Get.
+pub fn first_query_value(raw: Option<&str>, key: &str) -> Option<String> {
+    let raw = raw?;
+    url::form_urlencoded::parse(raw.as_bytes()).find_map(|(name, value)| {
+        if name == key {
+            Some(value.into_owned())
+        } else {
+            None
+        }
+    })
+}
+
+/// Decodes an optional integer query parameter using OneKit's Go error text.
+pub fn parse_query_i32(raw: Option<&str>, key: &str) -> Result<i32, Response> {
+    match first_query_value(raw, key) {
+        None => Ok(0),
+        Some(value) => value.parse::<i32>().map_err(|_| {
+            onekit_error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("invalid query parameter {key}: must be a 32-bit integer"),
+            )
+        }),
+    }
+}

@@ -27,6 +27,8 @@ onion-identity = { path = "../../contexts/identity" }
 onion-integrations = { path = "../../contexts/integrations" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }
+onion-support-customers = { path = "../../contexts/support-customers" }
+onion-support-knowledge = { path = "../../contexts/support-knowledge" }
 onion-support-settings = { path = "../../contexts/support-settings" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 serde.workspace = true
