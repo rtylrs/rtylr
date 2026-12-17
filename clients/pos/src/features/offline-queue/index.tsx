@@ -45,6 +45,8 @@ const OfflineQueueScreen: React.FC = () => {
         return t('offlineQueue.cashAction.paidOut');
       case 'paid_in':
         return t('offlineQueue.cashAction.paidIn');
+      case 'expense':
+        return t('offlineQueue.cashAction.expense');
       case 'swap':
         return t('offlineQueue.cashAction.swap');
     }

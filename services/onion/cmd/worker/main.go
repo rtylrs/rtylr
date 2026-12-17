@@ -7,6 +7,7 @@ import (
 	"github.com/voxire/onion/internal/modules/crm"
 	"github.com/voxire/onion/internal/modules/erp"
 	"github.com/voxire/onion/internal/modules/finance"
+	"github.com/voxire/onion/internal/modules/finance/expenses"
 	"github.com/voxire/onion/internal/modules/finance/invoices"
 	invoiceadapters "github.com/voxire/onion/internal/modules/finance/invoices/adapters"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
@@ -127,7 +128,7 @@ func main() {
 	platformjobs.AutoRegister(ctx, modules)
 	// Not a module, so it registers itself rather than through AutoRegister.
 	eventbus.RegisterJobs(platformjobs.DefaultRegistry(), eventbus.NewDispatcher(
-		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, modules.Invoices, modules.Journal, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
+		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, modules.Invoices, modules.Journal, modules.Expenses, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
 	).WithSources(booking.Facts(dbclient.Pool()), crm.Facts(dbclient.Pool()), erp.Facts(dbclient.Pool()), finance.Facts(dbclient.Pool()), pos.Facts(dbclient.Pool()), store.Facts(dbclient.Pool()), support.Facts(dbclient.Pool()), team.Facts(dbclient.Pool()), workspaces.Facts(dbclient.Pool())))
 	jobActivity := newWorkerJobActivity()
 	if err := trackWorkerJobs(platformjobs.DefaultRegistry(), jobActivity); err != nil {
@@ -303,6 +304,7 @@ type jobModules struct {
 	Notifications     *notifications.Module
 	Invoices          *invoices.Module
 	Journal           *journal.Module
+	Expenses          *expenses.Module
 	Currencies        *orgcurrency.Module
 }
 
@@ -361,6 +363,7 @@ func initializeJobModules(ctx context.Context) *jobModules {
 		Notifications:     notificationsModule,
 		Invoices:          invoicesModule,
 		Journal:           journalModule,
+		Expenses:          expenses.NewModule(ctx, db),
 		CaretBuddy:        buddy.NewModule(ctx, db),
 		Automations:       automations.NewModule(ctx, db, automationContacts),
 		Customers:         customersModule,

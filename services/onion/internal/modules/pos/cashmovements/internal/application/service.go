@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/currency"
+	"github.com/voxire/onion/internal/platform/logger"
 )
 
 const (
@@ -29,6 +30,61 @@ type Service struct {
 	// posting decides whether a business's Register entries post to the
 	// Finance journal, and on which day. Zero means none do.
 	posting FinancePosting
+	// expenses is Finance's side of an expense paid at the till. Nil refuses
+	// expenses.
+	expenses poscontract.RegisterExpenses
+}
+
+// SetRegisterExpenses connects expenses paid at the till to Finance.
+func (s *Service) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
+	s.expenses = expenses
+}
+
+// checkExpense refuses an expense that would not reach Finance. A category the
+// business does not have is left out rather than refused: the till only offers
+// the business's own, so it was deleted while the entry waited offline, and
+// the cash has already left the drawer. The expense reaches Finance with no
+// category, and once approved it cannot be given one.
+func (s *Service) checkExpense(ctx context.Context, input *domain.CreateCashMovementInput) error {
+	if input.Type != domain.TypeExpense {
+		return nil
+	}
+	if !input.PostToFinance || s.expenses == nil {
+		return domain.ErrExpensesUnavailable
+	}
+	if input.CategoryID == nil {
+		return nil
+	}
+	exists, err := s.expenses.ExpenseCategoryExists(ctx, input.BusinessID, *input.CategoryID)
+	if err != nil {
+		return fmt.Errorf("check expense category %d: %w", *input.CategoryID, err)
+	}
+	if !exists {
+		logger.Ctx(ctx).Warn("register expense category not found, left out",
+			logger.Any("business_id", input.BusinessID), logger.Any("category_id", *input.CategoryID))
+		input.CategoryID = nil
+	}
+	return nil
+}
+
+// recordExpense creates the entry's Finance expense, or fills in the receipt
+// photo of the one it has. It does nothing for another type of entry.
+func (s *Service) recordExpense(ctx context.Context, entry domain.CashMovement) error {
+	if entry.Type != domain.TypeExpense || s.expenses == nil {
+		return nil
+	}
+	var timezone string
+	if s.posting.Timezone != nil {
+		var err error
+		if timezone, err = s.posting.Timezone(ctx, entry.BusinessID); err != nil {
+			return fmt.Errorf("read the reporting time zone of business %d: %w", entry.BusinessID, err)
+		}
+	}
+	recorded, err := s.repo.RecordedEntry(ctx, entry.BusinessID, entry.ID, timezone)
+	if err != nil {
+		return err
+	}
+	return s.expenses.RecordRegisterExpense(ctx, entry.BusinessID, entry.ID, recorded)
 }
 
 // FinancePosting decides, per business, whether a Register entry publishes
@@ -162,6 +218,9 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 		return domain.CashMovement{}, false, err
 	}
 	input.PostToFinance, input.PostingTimezone = posts, timezone
+	if err := s.checkExpense(ctx, &input); err != nil {
+		return domain.CashMovement{}, false, err
+	}
 	id, err := s.repo.Create(ctx, input, quote.Base.Code, decision)
 	duplicate := errors.Is(err, domain.ErrDuplicateEntry)
 	if err != nil && !duplicate {
@@ -178,6 +237,12 @@ func (s *Service) CreateEntry(ctx context.Context, input domain.CreateCashMoveme
 	entry, err := s.repo.Get(ctx, input.BusinessID, id)
 	if err != nil {
 		return domain.CashMovement{}, false, err
+	}
+	// The cash has moved and the entry's fact will create the expense if this
+	// does not, so a failure here never refuses the entry.
+	if err := s.recordExpense(ctx, entry); err != nil {
+		logger.Ctx(ctx).Warn("register expense left to its fact",
+			logger.Any("business_id", entry.BusinessID), logger.Any("entry_id", entry.ID), logger.Error(err))
 	}
 	return entry, false, s.runHooks(ctx, entry)
 }
@@ -398,10 +463,14 @@ func (s *Service) AttachReceipt(ctx context.Context, businessID, branchID, id in
 		if entry.AttachmentURL == nil || *entry.AttachmentURL != attachmentURL {
 			return domain.CashMovement{}, domain.ErrReceiptAttached
 		}
-		return entry, nil
+		// An earlier attempt may have stored the photo and then failed to
+		// give it to the expense.
+		return entry, s.recordExpense(ctx, entry)
 	}
 	invalidatePosCashMovementsScope(ctx, businessID)
-	return entry, nil
+	// The entry's fact was published without this photo, so a failure is
+	// returned for the till to retry: nothing else would deliver it.
+	return entry, s.recordExpense(ctx, entry)
 }
 
 // create backs the legacy drop, pickup and adjust endpoints, which carry no
@@ -448,6 +517,7 @@ type repository interface {
 	ListBySession(ctx context.Context, businessID, sessionID int64) ([]domain.CashMovement, error)
 	ListSafeBalances(ctx context.Context, businessID, locationID int64) ([]domain.PlaceBalance, error)
 	AttachReceipt(ctx context.Context, businessID, branchID, id int64, attachmentURL string) (bool, error)
+	RecordedEntry(ctx context.Context, businessID, entryID int64, timezone string) (poscontract.RecordedRegisterEntry, error)
 }
 
 func derefID(id *int64) int64 {

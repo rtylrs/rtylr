@@ -1,12 +1,12 @@
 -- name: ListExpenses :many
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
 FROM finance_expenses
 WHERE business_id = ?
 ORDER BY expense_date DESC, id DESC
 LIMIT 500;
 
 -- name: GetExpenseByID :one
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
 FROM finance_expenses
 WHERE id = ? AND business_id = ?;
 
@@ -19,7 +19,20 @@ UPDATE finance_expenses SET category_id = ?, description = ?, amount = ?, curren
 WHERE id = ? AND business_id = ? AND status <> 'approved';
 
 -- name: DeleteExpense :execresult
-DELETE FROM finance_expenses WHERE id = ? AND business_id = ? AND status <> 'approved';
+-- An expense from the till is never deleted: the cash left the drawer, and
+-- the Register entry it came from stays.
+DELETE FROM finance_expenses WHERE id = ? AND business_id = ? AND status <> 'approved' AND source_type IS NULL;
+
+-- name: CreateRegisterExpense :execresult
+-- The unique key on the source keeps one expense per Register entry.
+INSERT INTO finance_expenses (owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?);
+
+-- name: FillRegisterExpenseReceipt :execresult
+-- A photo sent after the entry reaches its expense. One already there stays.
+UPDATE finance_expenses SET receipt_url = sqlc.arg(receipt_url)
+WHERE business_id = sqlc.arg(business_id) AND source_type = sqlc.arg(source_type) AND source_id = sqlc.arg(source_id)
+  AND (receipt_url IS NULL OR receipt_url = '');
 
 -- name: UpdateExpenseStatus :execresult
 UPDATE finance_expenses
@@ -74,7 +87,7 @@ DELETE FROM finance_expense_categories
 WHERE id = ? AND business_id = ?;
 
 -- name: SumExpensesByBusiness :one
-SELECT COALESCE(SUM(CAST(amount AS DECIMAL(14,2))), 0) AS total
+SELECT COALESCE(SUM(amount), 0) AS total
 FROM finance_expenses
 WHERE business_id = ?;
 
@@ -86,7 +99,7 @@ WHERE business_id = ?
 GROUP BY category_id;
 
 -- name: ListExpensesPaginated :many
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
 FROM finance_expenses
 WHERE business_id = ?
 ORDER BY expense_date DESC, id DESC

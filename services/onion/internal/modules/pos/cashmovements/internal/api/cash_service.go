@@ -149,6 +149,7 @@ var registerEntryTypes = map[string]bool{
 	domain.TypeCashIn:          true,
 	domain.TypeCustomerPayment: true,
 	domain.TypeCustomerDeposit: true,
+	domain.TypeExpense:         true,
 }
 
 func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.CreateRegisterEntryRequest) (*poscashv1.CreateRegisterEntryResponse, error) {
@@ -196,6 +197,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.Currency = req.GetCurrency()
 	input.TillRate = req.GetExchangeRate()
 	input.PaymentMethod = strings.TrimSpace(req.GetPaymentMethod())
+	input.CategoryID = ptrInt64(req.GetCategoryId())
 	input.Source = strings.TrimSpace(req.GetSource())
 	input.ReferenceNumber = ptrString(req.GetReferenceNumber())
 	input.ReceiptName = ptrString(req.GetReceiptName())
@@ -229,30 +231,29 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	}
 	// A retried create can carry a photo the first attempt did not, such as
 	// one uploaded while the first attempt was still on its way: it fills
-	// the stored entry's empty slot. A photo already there is kept.
+	// the stored entry's empty slot. A photo already there is kept. One an
+	// earlier retry stored is attached again, because that retry may have
+	// failed to give it to the expense or to write its line.
 	if duplicate && attachmentURL != "" {
-		photoOwed := false
-		if entry.AttachmentURL == nil {
-			attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
-			if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
-				return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
-			}
-			if attachErr == nil {
-				entry = attached
-				photoOwed = true
-			}
-		} else if *entry.AttachmentURL == attachmentURL {
-			// An earlier retry may have filled the slot and then failed to
-			// write the photo's line.
-			owed, err := a.photoLineOwed(ctx, entry)
-			if err != nil {
-				return nil, err
-			}
-			photoOwed = owed
+		stored := entry.AttachmentURL != nil
+		attached, attachErr := a.Service.AttachReceipt(ctx, businessID, req.GetBranchId(), entry.ID, attachmentURL)
+		if attachErr != nil && !errors.Is(attachErr, domain.ErrReceiptAttached) {
+			return nil, mapCashMovementError(attachErr, "Failed to attach the receipt photo")
 		}
-		if photoOwed {
-			if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
-				return nil, err
+		if attachErr == nil {
+			entry = attached
+			photoOwed := true
+			if stored {
+				owed, err := a.photoLineOwed(ctx, entry)
+				if err != nil {
+					return nil, err
+				}
+				photoOwed = owed
+			}
+			if photoOwed {
+				if err := a.record(ctx, receiptEvent(entry, actor)); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -457,6 +458,8 @@ func mapCashMovementError(err error, fallback string) error {
 		return onekiterrors.New(http.StatusNotFound, "Session not found")
 	case errors.Is(err, domain.ErrEntryNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Register entry not found")
+	case errors.Is(err, domain.ErrExpensesUnavailable):
+		return onekiterrors.New(http.StatusConflict, "Expenses are not available at this till")
 	case errors.Is(err, domain.ErrReceiptAttached):
 		return onekiterrors.New(http.StatusConflict, "This entry already has a receipt photo")
 	case errors.Is(err, domain.ErrCustomerNotFound):
@@ -509,6 +512,7 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		BaseCurrency:     movement.BaseCurrency,
 		BaseMinorUnits:   int32(movement.BaseMinorUnits),
 		PaymentMethod:    movement.PaymentMethod,
+		CategoryId:       movement.CategoryID,
 		FromPlace:        ptrString(movement.From.Kind),
 		FromPlaceId:      movement.From.ID,
 		ToPlace:          ptrString(movement.To.Kind),

@@ -14,7 +14,9 @@ import (
 )
 
 // ListUnpostedSources returns the business's approved expenses and invoice
-// payments that have no journal entry yet, oldest first.
+// payments that have no journal entry yet, oldest first. An expense paid at
+// the till is left out: its Register entry posts the cash that paid it, and
+// posting the expense too would count it twice.
 func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) ([]domain.OperationalSource, error) {
 	var out []domain.OperationalSource
 
@@ -25,7 +27,7 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 		FROM finance_expenses e
 		LEFT JOIN finance_journal_entries j
 		       ON j.business_id = e.business_id AND j.source_type = ? AND j.source_id = e.id
-		WHERE e.business_id = ? AND e.status = 'approved' AND j.id IS NULL
+		WHERE e.business_id = ? AND e.status = 'approved' AND e.source_type IS NULL AND j.id IS NULL
 		ORDER BY e.expense_date ASC, e.id ASC`, domain.SourceExpense, businessID)
 	if err != nil {
 		return nil, err

@@ -46,7 +46,7 @@ func ResolvePlaces(entryType, source, method string, sessionID, locationID int64
 			return Place{}, Place{}, fmt.Errorf("a drop always comes from the drawer")
 		}
 		return drawer, safe, nil
-	case TypeCashOut:
+	case TypeCashOut, TypeExpense:
 		if source != "" {
 			return Place{}, Place{}, fmt.Errorf("cash out always comes from the drawer")
 		}

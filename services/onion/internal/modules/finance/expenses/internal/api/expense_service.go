@@ -219,6 +219,8 @@ func (a *ExpensesAPI) DeleteExpense(ctx context.Context, req *financeexpensesv1.
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
 		case errors.Is(deleteErr, domain.ErrApprovedExpenseImmutable):
 			return nil, expenseStatusError(http.StatusConflict, "Approved expenses cannot be deleted")
+		case errors.Is(deleteErr, domain.ErrRegisterExpenseKept):
+			return nil, expenseStatusError(http.StatusConflict, "Expenses from the Register cannot be deleted")
 		}
 		return nil, expenseStatusError(http.StatusInternalServerError, "Failed to delete expense")
 	}
@@ -294,6 +296,10 @@ func (a *ExpensesAPI) UpdateExpenseStatus(ctx context.Context, req *financeexpen
 		switch {
 		case errors.Is(updateErr, domain.ErrExpenseNotFound):
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
+		case errors.Is(updateErr, domain.ErrExpenseNotValued):
+			return nil, expenseReviewRefusal("expense_not_valued", "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved")
+		case errors.Is(updateErr, domain.ErrRegisterExpenseNotRejectable):
+			return nil, expenseReviewRefusal("register_expense_not_rejectable", "An expense from the Register cannot be rejected yet. Its cash has already left the drawer")
 		case errors.Is(updateErr, domain.ErrInvalidStatusTransition):
 			return nil, expenseStatusError(http.StatusConflict, "Expense review status transitions are one-way")
 		}
@@ -422,7 +428,7 @@ func newCategoryPayload(category domain.ExpenseCategory) *financeexpensesv1.Expe
 }
 
 func newExpensePayload(expense domain.Expense) *financeexpensesv1.Expense {
-	return &financeexpensesv1.Expense{
+	payload := &financeexpensesv1.Expense{
 		Id:              expense.ID,
 		OwnerId:         expense.OwnerID,
 		CategoryId:      expense.CategoryID,
@@ -439,7 +445,24 @@ func newExpensePayload(expense domain.Expense) *financeexpensesv1.Expense {
 		Status:          expense.Status,
 		CreatedAt:       expense.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:       expense.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+		SourceId:        expense.SourceID,
+		ReviewStatus:    &expense.ReviewStatus,
+		OriginalAmount:  expense.OriginalAmount,
 	}
+	for _, field := range []struct {
+		to    **string
+		value string
+	}{
+		{&payload.Reference, expense.Reference},
+		{&payload.SourceType, expense.SourceType},
+		{&payload.OriginalCurrency, expense.OriginalCurrency},
+		{&payload.ExchangeRate, expense.ExchangeRate},
+	} {
+		if field.value != "" {
+			*field.to = &field.value
+		}
+	}
+	return payload
 }
 
 func parseExpenseDate(value string) (time.Time, error) {
@@ -476,6 +499,12 @@ func requireExpenseUserPermission(ctx context.Context, permission string) (*auth
 		return nil, onekiterrors.PermissionDenied()
 	}
 	return device.User, nil
+}
+
+// expenseReviewRefusal is a review the expense cannot have yet. The Portal
+// picks its translated message by the code.
+func expenseReviewRefusal(code, message string) error {
+	return onekiterrors.NewWithDetails(http.StatusConflict, message, map[string]any{"code": code})
 }
 
 func expenseStatusError(code int, message string) error {
