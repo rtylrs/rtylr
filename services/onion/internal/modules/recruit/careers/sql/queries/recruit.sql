@@ -71,8 +71,8 @@ SELECT
     created_at,
     updated_at
 FROM careers
-WHERE business_id = ? AND slug = ?
-ORDER BY slug ASC
+WHERE business_id = ? AND slug = ? AND is_active = true AND is_published = true
+ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
 -- name: GetRecruitCareerByID :one

@@ -35,6 +35,7 @@
   "balances": {
     "emptyTitle": "No leave balances",
     "emptyDescription": "Your leave balances will appear once leave types are configured.",
+    "noEmployeeProfile": "Your account is not linked to an employee profile yet, so you have no leave balances. Ask an HR administrator to add you under HR > Staff.",
     "daysLeft": "days left",
     "entitled": "Entitled",
     "used": "Used",
@@ -53,6 +54,7 @@
     "notes": "Notes",
     "notesPlaceholder": "Additional notes (optional)",
     "submit": "Submit Request",
+    "noEmployeeProfile": "You can't submit a leave request because your account is not linked to an employee profile yet. Ask an HR administrator to add you under HR > Staff.",
     "errorPastDate": "Leave dates cannot be in the past",
     "errorOverlap": "This date range overlaps with an existing approved leave request"
   },
