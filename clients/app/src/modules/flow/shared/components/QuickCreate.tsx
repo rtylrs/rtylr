@@ -29,6 +29,7 @@ import {
 } from '../../../../shared/components/ui/dialog';
 import { useParams, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useProjects } from '../../features/projects/useProjects';
+import { useProject } from '../../features/projects-v2/useAllProjects';
 import { apiProjectToProject } from '../lib/projectMapper';
 import { canFlowPermission } from '../lib/roleUtils';
 import { useFlowStore, Task } from '../stores/flowStore';
@@ -135,7 +136,10 @@ export const QuickCreate: React.FC = () => {
   const quickCreateCycleId = useFlowStore((state) => state.quickCreateCycleId);
   const setQuickCreateOpen = useFlowStore((state) => state.setQuickCreateOpen);
   const user = useUserStore((s) => s.user);
-  const { projectId: currentProjectId } = useParams({ strict: false });
+  const { projectId: openProjectId } = useParams({ strict: false });
+  // A project in the recycle bin takes no tasks, so the dialog starts without one.
+  const { data: openProject } = useProject(quickCreateOpen ? openProjectId : undefined);
+  const currentProjectId = openProject?.archivedAt ? undefined : openProjectId;
   const canCreate = canFlowPermission('flow:tasks:create', user?.effectiveAccess);
   const { data: availableProjects } = useProjects({
     enabled: quickCreateOpen && canFlowPermission('flow:projects:view', user?.effectiveAccess),
