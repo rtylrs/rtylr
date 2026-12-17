@@ -52,9 +52,9 @@ export function startResending(): ResendTimer {
 
   const unsubscribes = queues.map((store) =>
     store.subscribe(() => {
-      const added = queueLength() > length;
+      const changed = queueLength() !== length;
       length = queueLength();
-      if (added && !sending) {
+      if (changed && !sending) {
         gap = 0;
         cancel();
       }
