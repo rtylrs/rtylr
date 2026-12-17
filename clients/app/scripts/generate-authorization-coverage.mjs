@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const rtylrRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const onionRoot =
-  process.env.ONION_DIR ?? path.resolve(rtylrRoot, '..', '..', '..', 'services', 'onion');
+const rtylrRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const onionRoot = process.env.ONION_DIR ?? path.resolve(rtylrRoot, '..', '..', 'services', 'onion');
 const docsRoot = path.join(rtylrRoot, 'docs');
 const matrixPath = path.join(docsRoot, 'authorization-feature-matrix.json');
 const coveragePath = path.join(docsRoot, 'authorization-handler-coverage.json');
@@ -59,14 +59,14 @@ for (const relativeFile of testFiles) {
 }
 
 directTests.set('finance:bank_feeds:sensitive_view', {
-  file: 'internal/modules/finance_bank_feeds/internal/api/direct_sensitive_authorization_test.go',
+  file: 'internal/modules/finance/finance_bank_feeds/internal/api/direct_sensitive_authorization_test.go',
   test: 'TestDirectSensitiveAuthorization',
   subtest: '',
   method: 'toViewerPayload',
   delegation: false,
 });
 directTests.set('hr:employees:sensitive_view', {
-  file: 'internal/modules/hr_core/internal/api/direct_sensitive_authorization_test.go',
+  file: 'internal/modules/hr/hr_core/internal/api/direct_sensitive_authorization_test.go',
   test: 'TestDirectSensitiveAuthorization',
   subtest: '',
   method: 'employeeToProto',
