@@ -14,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/modules/caret/memory/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/snips"
 	hubmemoryv1 "github.com/voxire/voxie/gen/go/hub/memory/v1"
 )
 
@@ -59,13 +60,17 @@ func sessionMetadataBool(raw, key string) bool {
 }
 
 func messageToProto(message domain.ConversationMessage) *hubmemoryv1.ChatMessage {
+	content, blocks := message.Content, messageBlocksJSON(message.Metadata)
+	if message.Role == "assistant" {
+		content, blocks = withoutCallMarkup(content, blocks)
+	}
 	return &hubmemoryv1.ChatMessage{
 		Id:              strconv.Itoa(message.ID),
 		Role:            message.Role,
-		Content:         message.Content,
+		Content:         content,
 		CreatedAt:       message.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		AttachmentsJson: sessionImagesJSON(message.Metadata),
-		BlocksJson:      messageBlocksJSON(message.Metadata),
+		BlocksJson:      blocks,
 		ResponseMs:      messageResponseMs(message.Metadata),
 		TokensUsed:      int32(message.TokensUsed), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 	}
@@ -254,6 +259,33 @@ func messageBlocksJSON(raw string) string {
 		return ""
 	}
 	return string(metadata["blocks"])
+}
+
+// withoutCallMarkup takes the model's own call markup out of a reply that was
+// saved before that form of it was recognised.
+func withoutCallMarkup(content, blocks string) (cleanContent, cleanBlocks string) {
+	if snips.NativeToolCallStart(content) < 0 {
+		return content, blocks
+	}
+	content = strings.TrimSpace(snips.StripNativeToolCalls(content))
+	var steps []map[string]json.RawMessage
+	if json.Unmarshal([]byte(blocks), &steps) != nil {
+		return content, ""
+	}
+	for _, step := range steps {
+		var text string
+		if json.Unmarshal(step["content"], &text) != nil {
+			continue
+		}
+		if clean, err := json.Marshal(snips.StripNativeToolCalls(text)); err == nil {
+			step["content"] = clean
+		}
+	}
+	clean, err := json.Marshal(steps)
+	if err != nil {
+		return content, ""
+	}
+	return content, string(clean)
 }
 
 // messageResponseMs returns how long the reply took, capped to the contract's
