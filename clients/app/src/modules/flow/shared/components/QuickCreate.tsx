@@ -136,10 +136,9 @@ export const QuickCreate: React.FC = () => {
   const quickCreateCycleId = useFlowStore((state) => state.quickCreateCycleId);
   const setQuickCreateOpen = useFlowStore((state) => state.setQuickCreateOpen);
   const user = useUserStore((s) => s.user);
-  const { projectId: openProjectId } = useParams({ strict: false });
-  // A project in the recycle bin takes no tasks, so the dialog starts without one.
-  const { data: openProject } = useProject(quickCreateOpen ? openProjectId : undefined);
-  const currentProjectId = openProject?.archivedAt ? undefined : openProjectId;
+  const { projectId: currentProjectId } = useParams({ strict: false });
+  const { data: currentProject } = useProject(quickCreateOpen ? currentProjectId : undefined);
+  const currentProjectRecycled = Boolean(currentProject?.archivedAt);
   const canCreate = canFlowPermission('flow:tasks:create', user?.effectiveAccess);
   const { data: availableProjects } = useProjects({
     enabled: quickCreateOpen && canFlowPermission('flow:projects:view', user?.effectiveAccess),
@@ -209,6 +208,13 @@ export const QuickCreate: React.FC = () => {
       setStoryPoints('');
     }
   }, [quickCreateOpen, currentProjectId, quickCreateCycleId]);
+
+  // A project in the recycle bin takes no tasks. This can be known only after
+  // the dialog opened, so it changes the project alone and keeps what was typed.
+  useEffect(() => {
+    if (!quickCreateOpen || !currentProjectRecycled) return;
+    setProjectId((id) => (id === currentProjectId ? '' : id));
+  }, [quickCreateOpen, currentProjectId, currentProjectRecycled]);
 
   // Picking a type fills the description from the project's template (or the
   // built-in bug one) unless the user has already written something.

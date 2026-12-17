@@ -130,6 +130,18 @@ function create() {
 }
 
 describe('Quick task creation in Portal', () => {
+  it('keeps what was typed when the open project turns out to be in the recycle bin', async () => {
+    mocks.currentProjectId = '12';
+    const { rerender } = render(<QuickCreate />);
+    fillTitle();
+    mocks.recycled = true;
+    rerender(<QuickCreate />);
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0].projectId).toBeUndefined();
+  });
+
   it.each([
     [false, '12'],
     [true, undefined],
