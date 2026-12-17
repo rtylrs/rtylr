@@ -595,6 +595,18 @@ describe('leaving the New task dialog', () => {
     expect(question()).toBeInTheDocument();
   });
 
+  it('asks while a custom field is still being typed in', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [field({ id: '7', name: 'Supplier', type: 'text' })];
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByLabelText('Supplier'), 'Cedar Bakery');
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(screen.getByLabelText('Supplier')).toHaveValue('Cedar Bakery');
+  });
+
   it('closes at once over an untouched template', async () => {
     mocks.currentProjectId = '12';
     mocks.templates = [{ id: '2', projectId: '12', taskType: 'task', body: '## Task notes' }];
