@@ -45,7 +45,7 @@ func InvalidateTypedScope[M any](ctx context.Context, patterns ...string) int {
 	}
 
 	deleted := 0
-	for _, pattern := range Of[M]().transformListKeys(patterns) {
+	for _, pattern := range Of[M]().transformPatterns(patterns) {
 		deleted += cache.DeleteByPattern(ctx, pattern)
 	}
 	return deleted
@@ -57,7 +57,7 @@ func (c Cache[M]) DeleteByPattern(ctx context.Context, patterns []string) int {
 	}
 
 	deleted := 0
-	for _, pattern := range c.transformListKeys(patterns) {
+	for _, pattern := range c.transformPatterns(patterns) {
 		deleted += getRedisCache().DeleteByPattern(ctx, pattern)
 	}
 	return deleted
