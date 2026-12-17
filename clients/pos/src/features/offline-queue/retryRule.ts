@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
-import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
 import { withinLimit } from './sendLimit';
 
 /** After this many counted failures an entry is treated as refused. */
@@ -8,13 +8,13 @@ const MOST_FAILED_ATTEMPTS = 5;
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-/** Whether the server answers the till at all right now. */
-async function serverAnswers(): Promise<boolean> {
+/** Whether the server can take anything from this till right now. */
+export async function serverAnswers(): Promise<boolean> {
   try {
     await withinLimit(sessionClient.listSessions({}));
     return true;
   } catch (error) {
-    return !isRetryableTransportError(error);
+    return !isRetryableTransportError(error) && !isSignedOutError(error);
   }
 }
 
@@ -36,6 +36,7 @@ interface RetryRuleParams<T> {
 /**
  * Only a failure while the server answers other calls counts towards giving
  * up: an outage would otherwise use up the attempts of every waiting entry.
+ * A till that is signed out had nothing looked at, so any entry can go again.
  * One rule covers one pass over a queue, and asks the server at most once.
  */
 export function createRetryRule<T extends WaitingEntry>({
@@ -45,7 +46,8 @@ export function createRetryRule<T extends WaitingEntry>({
 }: RetryRuleParams<T>): KeepWaiting<T> {
   let answering: Promise<boolean> | undefined;
   return async (entry, error, message) => {
-    if (!canSendTwice(entry) || !isRetryableTransportError(error)) return false;
+    const canGoAgain = isSignedOutError(error) || (canSendTwice(entry) && isRetryableTransportError(error));
+    if (!canGoAgain) return false;
     answering ??= answers();
     const attempts = (entry.failedAttempts ?? 0) + ((await answering) ? 1 : 0);
     if (attempts >= MOST_FAILED_ATTEMPTS) return false;
