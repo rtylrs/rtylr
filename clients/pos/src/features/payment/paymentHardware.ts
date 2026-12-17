@@ -21,6 +21,8 @@ export interface PrintReceiptParams {
   orderType?: string;
   cashierName?: string;
   tableNumber?: string;
+  orderNote?: string;
+  deliveryAddress?: string;
   businessName: string;
   footerMessage?: string;
   renniliUrl?: string;
@@ -120,6 +122,8 @@ function buildReceiptData(
       modifiers: item.modifiers.map((m) => m.name),
       notes: item.notes,
     })),
+    orderNote: params.orderNote,
+    deliveryAddress: params.deliveryAddress,
     subtotal: params.subtotal,
     taxAmount: params.taxAmount,
     discountAmount: params.discountAmount,

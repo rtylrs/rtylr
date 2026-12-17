@@ -3,6 +3,7 @@ import { ChefHat } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
+import OrderNotes from '../../shared/components/OrderNotes';
 import Skeleton from '../../shared/components/Skeleton';
 import { useKDSOrders, KDSOrder } from './useKDSOrders';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
@@ -80,10 +81,16 @@ const KdsTicketCard = React.memo<KdsTicketCardProps>(function KdsTicketCard({
         {order.items.map((it, i) => (
           <li key={it.id || `${it.name}-${i}`} className="text-sm text-pos-text">
             <span className="font-semibold">{it.qty}×</span> {it.name}
-            {it.notes && <div className="text-[10px] italic text-pos-muted">{it.notes}</div>}
+            {it.notes && (
+              <p className="mt-0.5 w-fit max-w-full rounded bg-amber-500/25 px-1.5 text-sm font-semibold text-pos-text whitespace-pre-line break-words">
+                <bdi>{it.notes}</bdi>
+              </p>
+            )}
           </li>
         ))}
       </ul>
+
+      <OrderNotes note={order.note} />
 
       {order.status !== 'served' && (
         <button

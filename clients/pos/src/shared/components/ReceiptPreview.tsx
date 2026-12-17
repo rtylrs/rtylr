@@ -31,14 +31,36 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
       <div className="border-t border-dashed border-black my-2" />
       <div className="space-y-1">
         {receipt.items.map((it, idx) => (
-          <div key={idx} className="flex justify-between">
-            <span>
-              {it.qty}× {it.name}
-            </span>
-            <span>{formatCurrency(it.price * it.qty)}</span>
+          <div key={idx}>
+            <div className="flex justify-between">
+              <span>
+                {it.qty}× {it.name}
+              </span>
+              <span>{formatCurrency(it.price * it.qty)}</span>
+            </div>
+            {it.note && (
+              <p className="ps-3 text-[10px] whitespace-pre-line break-words">
+                * <bdi>{it.note}</bdi>
+              </p>
+            )}
           </div>
         ))}
       </div>
+      {(receipt.note || receipt.deliveryAddress) && (
+        <>
+          <div className="border-t border-dashed border-black my-2" />
+          {receipt.note && (
+            <p className="whitespace-pre-line break-words">
+              Note: <bdi>{receipt.note}</bdi>
+            </p>
+          )}
+          {receipt.deliveryAddress && (
+            <p className="whitespace-pre-line break-words">
+              Delivery address: <bdi>{receipt.deliveryAddress}</bdi>
+            </p>
+          )}
+        </>
+      )}
       <div className="border-t border-dashed border-black my-2" />
       <div className="flex justify-between font-bold">
         <span>Total</span>

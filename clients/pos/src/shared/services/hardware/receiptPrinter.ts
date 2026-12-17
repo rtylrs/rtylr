@@ -24,6 +24,9 @@ export interface ReceiptData {
   cashierName?: string;
   tableNumber?: string;
   items: ReceiptItem[];
+  /** What the customer wrote on the whole order, printed under the items. */
+  orderNote?: string;
+  deliveryAddress?: string;
   subtotal: number;
   taxAmount: number;
   discountAmount: number;
@@ -121,6 +124,8 @@ function toSnakeCase(receipt: ReceiptData): Record<string, unknown> {
       modifiers: item.modifiers,
       notes: item.notes ?? null,
     })),
+    order_note: receipt.orderNote ?? null,
+    delivery_address: receipt.deliveryAddress ?? null,
     subtotal: receipt.subtotal,
     tax_amount: receipt.taxAmount,
     discount_amount: receipt.discountAmount,

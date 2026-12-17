@@ -125,7 +125,9 @@ export interface Receipt {
   customerName?: string;
   emailed?: boolean;
   printedAt: string;
-  items: { name: string; qty: number; price: number }[];
+  items: { name: string; qty: number; price: number; note?: string }[];
+  note?: string;
+  deliveryAddress?: string;
   payments: PaymentEntry[];
 }
 

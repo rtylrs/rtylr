@@ -48,6 +48,21 @@ describe('useKDSOrders', () => {
     expect(result.current.orders[0].items[0].name).toBe('Burger');
   });
 
+  it('keeps the customer’s order note without the lines the server adds', async () => {
+    kdsClient.listKDSOrders.mockResolvedValue({
+      orders: [
+        { id: '1', notes: 'Nut allergy\nDelivery address: 12 Hamra St\nDisplay currency: USD' },
+        { id: '2', notes: 'Display currency: USD' },
+        { id: '3' },
+      ],
+    });
+
+    const { result } = renderHook(() => useKDSOrders());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.orders.map((order) => order.note)).toEqual(['Nut allergy', undefined, undefined]);
+  });
+
   it('passes station filter to service', async () => {
     kdsClient.listKDSOrders.mockResolvedValue({ orders: [] });
 

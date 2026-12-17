@@ -423,12 +423,13 @@ const Payment: React.FC = () => {
         ? openCounterTicket(counterTicketOrderId)
         : Promise.resolve(null);
 
+      const receipt = buildReceiptFromOrder({
+        order: { ...order, number: posOrderNumber, notes },
+        method,
+        printedAt: new Date().toISOString(),
+      });
       addReceipt({
-        ...buildReceiptFromOrder({
-          order: { ...order, number: posOrderNumber },
-          method,
-          printedAt: new Date().toISOString(),
-        }),
+        ...receipt,
         counterTicketOrderId,
       });
       resetAfterCheckout({ newOrder, clearCart });
@@ -485,6 +486,8 @@ const Payment: React.FC = () => {
             : (cashTender.change ?? 0),
         orderNumber: shortOrderNumber(fullOrderNumber),
         fullOrderNumber,
+        orderNote: receipt.note,
+        deliveryAddress: receipt.deliveryAddress,
         businessName: business.name,
         // Never hold the receipt for long: a slow ticket prints without the QR.
         renniliUrl:

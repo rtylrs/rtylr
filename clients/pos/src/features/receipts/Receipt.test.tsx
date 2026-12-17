@@ -78,6 +78,33 @@ describe('order placed screen', () => {
     });
   });
 
+  it('shows and prints what the customer wrote', async () => {
+    const { useReceiptsStore } = await vi.importActual<
+      typeof import('../../shared/stores/receiptsStore')
+    >('../../shared/stores/receiptsStore');
+    useReceiptsStore.getState().add(
+      receipt({
+        items: [{ name: 'Flat white', qty: 1, price: 4.5, note: 'no sugar' }],
+        note: 'Ring twice',
+        deliveryAddress: '12 Hamra Street',
+      }),
+    );
+    store.receipts = useReceiptsStore.getState().receipts;
+    render(<Receipt />);
+
+    for (const words of ['no sugar', 'Ring twice', '12 Hamra Street']) {
+      expect(screen.getByText(words)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Print/ }));
+    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    expect(printReceipt.mock.calls[0][1]).toMatchObject({
+      items: [{ notes: 'no sugar' }],
+      orderNote: 'Ring twice',
+      deliveryAddress: '12 Hamra Street',
+    });
+  });
+
   it('shows the Rennili QR for a counter order and prints it apart from the venue footer', async () => {
     openOrderTicket.mockResolvedValue({ publicToken: 'tok-counter' });
     store.receipts = [receipt({ counterTicketOrderId: '301' })];

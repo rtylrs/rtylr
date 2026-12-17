@@ -1,5 +1,6 @@
 import type { CheckoutPaymentMethod } from './checkoutWorkflow';
 import type { Order, PaymentMethod, Receipt } from '../../shared/types/pos';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 
 const RECEIPT_PAYMENT_METHOD: Record<CheckoutPaymentMethod, PaymentMethod> = {
   cash: 'cash',
@@ -28,6 +29,7 @@ export function buildReceiptFromOrder({
   method,
   printedAt,
 }: BuildReceiptFromOrderParams): Receipt {
+  const { note, deliveryAddress } = parseOrderNotes(order.notes);
   return {
     id: `receipt-${order.id}`,
     orderId: order.id,
@@ -38,7 +40,10 @@ export function buildReceiptFromOrder({
       name: item.name,
       qty: item.quantity,
       price: item.price,
+      note: item.notes?.trim() || undefined,
     })),
+    note: note || undefined,
+    deliveryAddress: deliveryAddress || undefined,
     payments: [
       {
         id: `payment-${order.id}`,

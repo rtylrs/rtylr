@@ -37,6 +37,24 @@ describe('receiptsStore', () => {
     expect(getState().receipts[0].id).toBe('r1');
   });
 
+  it('keeps what the customer wrote', () => {
+    act(() =>
+      getState().add(
+        makeReceipt({
+          items: [{ name: 'Burger', qty: 1, price: 10, note: ' no onion ' }],
+          note: 'Ring twice',
+          deliveryAddress: '12 Hamra Street',
+        })
+      )
+    );
+
+    expect(getState().receipts[0]).toMatchObject({
+      items: [{ note: 'no onion' }],
+      note: 'Ring twice',
+      deliveryAddress: '12 Hamra Street',
+    });
+  });
+
   it('rejects receipts without usable identity', () => {
     act(() => getState().add(makeReceipt({ id: '   ', orderId: 'o1' })));
     act(() => getState().add(makeReceipt({ id: 'r1', orderId: '   ' })));

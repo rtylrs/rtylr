@@ -10,6 +10,7 @@ type KDSOrder struct {
 	TableID      int64
 	CustomerName string
 	KitchenNotes string
+	Notes        string
 	CreatedAt    time.Time
 	OwnerID      int64
 	BusinessID   int64

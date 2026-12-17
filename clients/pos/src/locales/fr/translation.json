@@ -492,6 +492,11 @@
     }
   },
   "orders": {
+    "notes": {
+      "item": "{{item}} : {{note}}",
+      "order": "Note de commande : {{note}}",
+      "address": "Adresse de livraison : {{address}}"
+    },
     "title": "Commandes",
     "orderNumber": "Commande n° {{number}}",
     "scopes": {
