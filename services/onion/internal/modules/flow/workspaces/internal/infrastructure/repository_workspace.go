@@ -315,6 +315,7 @@ func (r *Repository) GetProjectProxyFacts(ctx context.Context, projectID int64) 
 		OwnerID:     row.OwnerID,
 		CreatedBy:   row.CreatedBy,
 		IsPersonal:  row.IsPersonal,
+		ArchivedAt:  nullTimePtr(row.ArchivedAt),
 	}, nil
 }
 
