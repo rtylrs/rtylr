@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -25,6 +26,11 @@ func (s *Service) SetTaskLabels(ctx context.Context, taskID, actorID int64, labe
 		logger.Ctx(ctx).Error("SetTaskLabels: failed to read task, my-tasks cache left to expire",
 			logger.Error(err))
 	} else {
+		// Writing the same labels changes no row, which the repository reads as
+		// a refusal.
+		if slices.Equal(existing.Labels, labelIDs) {
+			return nil
+		}
 		defer invalidateUserScope(ctx, assigneeID(existing.AssigneeID))
 	}
 
