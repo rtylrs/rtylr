@@ -73,15 +73,12 @@ export function resolveProjectRole({
   userId: string | null;
 }): FlowProjectRole | undefined {
   if (access?.isOwner || access?.isAdmin) return 'admin';
+  const isCaller = (id: unknown): boolean => userId !== null && String(id) === String(userId);
+  // Before the roster: a transfer can leave the new owner's older role there.
+  if (isCaller(project?.ownerId)) return 'admin';
   const memberRole = findProjectRole(members, userId);
   if (memberRole !== undefined) return memberRole;
-  if (
-    userId !== null &&
-    project !== undefined &&
-    (String(project.ownerId) === String(userId) || String(project.createdBy) === String(userId))
-  ) {
-    return 'admin';
-  }
+  if (isCaller(project?.createdBy)) return 'admin';
   if (members !== undefined && project !== undefined) return 'viewer';
   return undefined;
 }
@@ -167,8 +164,8 @@ export function useCanContributeToProject(projectId?: string): boolean {
  * once for the screen.
  *
  * Same rules as `useCanEditTask`, through the same `resolveProjectRole`: a hub
- * owner or admin may; otherwise the roster decides, and the project's owner
- * counts as admin when the roster does not name them. The project record comes
+ * owner or admin may, and so may the project's owner; otherwise the roster
+ * decides. The project record comes
  * from the store's project list rather than one read per project. A project
  * whose roster has not loaded, or does not name the caller, answers false. That
  * fails closed: a department manager or Flow Admin who reaches a project without

@@ -243,6 +243,21 @@ describe('Flow task edits across several projects', () => {
     expect(result.current('p1')).toBe(false);
   });
 
+  it('treats the project owner as admin when the roster still says viewer', async () => {
+    mocks.members.mockReturnValue([{ userId: '7', role: 'viewer' }]);
+    useFlowStore.setState({
+      projects: [
+        { id: 'p1', ownerId: '7' },
+        { id: 'p2', ownerId: '9', createdBy: '7' },
+      ] as unknown as ReturnType<typeof useFlowStore.getState>['projects'],
+    });
+    const { result } = renderHook(() => useCanEditTaskIn(['p1', 'p2']), { wrapper: shared });
+    await rosterLoaded();
+    expect(result.current('p1')).toBe(true);
+    // Having created it is not owning it: the role on the project decides.
+    await waitFor(() => expect(result.current('p2')).toBe(false));
+  });
+
   it('treats the project owner off the roster as admin', async () => {
     mocks.members.mockReturnValue([{ userId: '9', role: 'admin' }]);
     useFlowStore.setState({
