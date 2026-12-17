@@ -225,6 +225,48 @@ describe('HistoryScreen', () => {
     );
   });
 
+  it('names a cash entry’s built-in reason once, with its note', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          reason: 'small_purchase',
+          note: 'Lemons',
+          after: { type: 'cash_out', amount: '12.00', currency: 'USD', reason: 'small_purchase' },
+        }),
+      ])
+    );
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: /Small purchase/ }));
+    const detail = screen.getByRole('region', { name: 'Register entry recorded' });
+    expect(within(detail).getAllByText('Small purchase')).toHaveLength(1);
+    expect(within(detail).getByText('Lemons')).toBeTruthy();
+    expect(screen.queryByText(/small_purchase/)).toBeNull();
+  });
+
+  it('keeps what a cashier typed on a drop on its line, which has no reason', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          note: 'Evening drop',
+          after: { type: 'drop', amount: '80.00', currency: 'USD' },
+        }),
+      ])
+    );
+    renderScreen();
+    const row = await screen.findByRole('button', { name: /Evening drop/ });
+    expect(row.textContent).not.toContain('Reason');
+  });
+
+  it('shows an older entry’s typed reason as it was written', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({ after: { type: 'cash_out', amount: '12.00', currency: 'USD', reason: 'Milk' } }),
+      ])
+    );
+    renderScreen();
+    expect(await screen.findByRole('button', { name: /Reason: Milk/ })).toBeTruthy();
+  });
+
   it('names a built-in void reason in Arabic and keeps the note as written', async () => {
     await switchLanguage('ar');
     fetchHistoryPage.mockResolvedValue(
