@@ -14,6 +14,7 @@ onion-aiquota = { path = "../../contexts/aiquota" }
 onion-booking-dashboard = { path = "../../contexts/booking-dashboard" }
 onion-booking-reminders = { path = "../../contexts/booking-reminders" }
 onion-booking-resources = { path = "../../contexts/booking-resources" }
+onion-booking-services = { path = "../../contexts/booking-services" }
 onion-cache = { path = "../../contexts/cache" }
 onion-crm-feedback = { path = "../../contexts/crm-feedback" }
 onion-crm-settings = { path = "../../contexts/crm-settings" }
