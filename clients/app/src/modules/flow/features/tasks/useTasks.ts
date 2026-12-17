@@ -140,8 +140,10 @@ export function useUpdateTask(failedKey = 'flowToasts.task.updateFailed') {
       invalidateTaskProgress(qc);
       qc.invalidateQueries({ queryKey: ['planned-workload'] });
     },
-    onError: (error) =>
-      toast.error(t(isConflict(error) ? 'flowToasts.task.restoreProjectFirst' : failedKey)),
+    onError: (error, { data }) => {
+      const recycled = data.archived === false && isConflict(error);
+      toast.error(t(recycled ? 'flowToasts.task.restoreProjectFirst' : failedKey));
+    },
   });
 }
 

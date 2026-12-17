@@ -374,4 +374,14 @@ describe('a task the recycle bin refuses', () => {
     expect(toast.error).toHaveBeenCalledOnce();
     expect(toast.error).toHaveBeenCalledWith(i18next.t(key));
   });
+
+  // A cycle that was completed meanwhile is a conflict too.
+  it('does not blame the recycle bin for another conflict', async () => {
+    vi.mocked(flowApi.updateTask).mockRejectedValue(refused);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: createWrapper() });
+    await act(() =>
+      result.current.mutateAsync({ id: '1', data: { cycleId: '5' } }).catch(() => undefined)
+    );
+    expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.task.updateFailed'));
+  });
 });
