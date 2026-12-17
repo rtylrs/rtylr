@@ -53,7 +53,7 @@ function needsCashier({ payload }: QueuedSessionClose): boolean {
 function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
   const { retry, markSynced, markFailed, markWaiting } = useSessionCloseQueueStore.getState();
   return syncQueuedSessionCloses({
-    entries: entries.filter((entry) => !isHeld(entry)),
+    entries,
     syncClose,
     retry,
     markSynced,
@@ -80,10 +80,11 @@ export async function syncPendingSessionCloses(
         (entry) =>
           entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
       );
-    return sendCloses(oldestFirst(pending.filter((entry) => !needsCashier(entry))), syncClose);
+    return sendCloses(oldestFirst(pending.filter((entry) => !isHeld(entry) && !needsCashier(entry))), syncClose);
   });
 }
 
+/** Sends one close whatever still waits in its session: the caller has asked the cashier. */
 export async function retrySessionClose(
   id: string,
   syncClose: SyncClose = syncCloseWithApi

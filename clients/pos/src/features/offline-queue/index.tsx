@@ -11,7 +11,7 @@ import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
 import { oldestFirst } from './queueOrder';
-import { countUnanswered } from './sessionQueue';
+import { countUnanswered, countWaiting } from './sessionQueue';
 import { useQueuedCashText } from './useQueuedCashText';
 
 type QueueStatus = 'pending' | 'syncing' | 'failed';
@@ -60,6 +60,7 @@ const OfflineQueueScreen: React.FC = () => {
     sessionCloseQueue.some((q) => q.status !== 'failed');
 
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [closingWithout, setClosingWithout] = useState<{ id: string; left: number } | null>(null);
   const [flushing, setFlushing] = useState(false);
 
   const doFlush = async () => {
@@ -95,14 +96,12 @@ const OfflineQueueScreen: React.FC = () => {
     }
   };
 
-  const retryClose = async (id: string) => {
-    const result = await retrySessionClose(id);
+  const retryClose = async (id: string, anyway = false) => {
+    const result = await retrySessionClose(id, anyway);
     if (result.sent) {
       toast.success(t('offlineQueue.entrySynced'));
-    } else if (result.unanswered > 0) {
-      toast.warning(t('offlineQueue.closeNeedsYou', { count: result.unanswered }));
-    } else if (result.waiting > 0) {
-      toast.warning(t('offlineQueue.closeWaits', { count: result.waiting }));
+    } else if (result.left > 0) {
+      setClosingWithout({ id, left: result.left });
     } else {
       toast.error(t('offlineQueue.retryFailed'));
     }
@@ -176,6 +175,7 @@ const OfflineQueueScreen: React.FC = () => {
               </li>
             ))}
             {oldestFirst(sessionCloseQueue).map((q) => {
+              const waiting = q.payload.sessionId ? countWaiting(q.payload.sessionId) : 0;
               const unanswered = q.payload.sessionId ? countUnanswered(q.payload.sessionId) : 0;
               return (
                 <li
@@ -193,6 +193,11 @@ const OfflineQueueScreen: React.FC = () => {
                     </div>
                     {q.lastError && (
                       <div className="text-xs text-destructive mt-1">{q.lastError}</div>
+                    )}
+                    {waiting > 0 && (
+                      <p className="text-xs text-pos-text mt-1">
+                        {t('offlineQueue.closeWaits', { count: waiting })}
+                      </p>
                     )}
                     {unanswered > 0 && (
                       <p className="text-xs text-pos-text mt-1">
@@ -264,6 +269,19 @@ const OfflineQueueScreen: React.FC = () => {
           </ul>
         )}
       </div>
+
+      <ConfirmModal
+        open={closingWithout !== null}
+        title={t('closeSession.unsentTitle', { count: closingWithout?.left ?? 0 })}
+        message={t('closeSession.unsentMessage')}
+        confirmText={t('closeSession.closeAnyway')}
+        danger
+        onConfirm={() => {
+          if (closingWithout) void retryClose(closingWithout.id, true);
+          setClosingWithout(null);
+        }}
+        onCancel={() => setClosingWithout(null)}
+      />
 
       <ConfirmModal
         open={confirmingClear}

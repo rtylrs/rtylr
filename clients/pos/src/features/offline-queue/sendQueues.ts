@@ -92,20 +92,23 @@ export function sendOneEntry(id: string): Promise<boolean> {
   return runNextDrain(ALL_QUEUES, () => retryCashMovement(id));
 }
 
-export type CloseRetry = { sent: true } | { sent: false; waiting: number; unanswered: number };
+export type CloseRetry = { sent: true } | { sent: false; left: number };
 
 /**
- * Sends one close, after what still waits in its session. It goes past a sale
- * that got no answer, unless that happened just now and the cashier has not
- * seen it yet.
+ * Sends one close, after what still waits in its session. When something is
+ * left that the cashier has not decided about, the close stays and `left` says
+ * how many: entries still waiting, and sales that got no answer just now.
+ * `anyway` sends it without them, so nothing can hold a register open for good.
  */
-export function sendOneClose(id: string): Promise<CloseRetry> {
+export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
   return runNextDrain(ALL_QUEUES, async () => {
     const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
-    const seen = sessionId ? countUnanswered(sessionId) : 0;
-    await sendMoney(false);
-    const unanswered = sessionId ? countUnanswered(sessionId) : 0;
-    if (unanswered <= seen && (await retrySessionClose(id))) return { sent: true };
-    return { sent: false, waiting: sessionId ? countWaiting(sessionId) : 0, unanswered: Math.max(0, unanswered - seen) };
+    if (sessionId && !anyway) {
+      const seen = countUnanswered(sessionId);
+      await sendMoney(false);
+      const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
+      if (left > 0) return { sent: false, left };
+    }
+    return (await retrySessionClose(id)) ? { sent: true } : { sent: false, left: 0 };
   });
 }
