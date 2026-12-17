@@ -137,18 +137,26 @@ func (c *LocalCache) delete(ctx context.Context, keys []string) {
 	}
 }
 
+// isValidDeletePattern reports an invalid pattern once, before either cache is
+// touched. It can never match in memory, so the entries it was meant to clear
+// would stay until they expire.
+func isValidDeletePattern(ctx context.Context, pattern string) bool {
+	if _, err := path.Match(pattern, ""); err != nil {
+		logger.Ctx(ctx).Error("Invalid cache delete pattern",
+			logger.Error(err),
+			logger.String("pattern", pattern),
+		)
+		return false
+	}
+	return true
+}
+
 func (c *LocalCache) DeleteByPattern(ctx context.Context, pattern string) int {
 	if c.cache == nil || pattern == "" {
 		return 0
 	}
 
-	// An invalid pattern can never match, so the entries it was meant to clear
-	// would stay until they expire.
-	if _, err := path.Match(pattern, ""); err != nil {
-		logger.Ctx(ctx).Error("Invalid memory cache delete pattern",
-			logger.Error(err),
-			logger.String("pattern", pattern),
-		)
+	if !isValidDeletePattern(ctx, pattern) {
 		return 0
 	}
 
