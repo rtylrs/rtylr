@@ -13,7 +13,7 @@ const OTHER_TAB = 'queue-waits-for-tab';
  */
 export function useQueueWarnings(): void {
   const { t } = useTranslation();
-  const notStored = useQueueWarningStore((s) => Object.values(s.notStored).reduce((sum, count) => sum + count, 0));
+  const notStored = useQueueWarningStore((s) => Object.values(s.notStored).flat().length);
   const waitsForTab = useQueueWarningStore((s) => s.waitsForTab);
 
   useEffect(() => {

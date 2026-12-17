@@ -1,14 +1,8 @@
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
-import { getTenantKey, readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
+import { getTenantKey } from '@voxire/api';
 import { reportNotStored } from '../../stores/queueWarningStore';
 import { isPersistenceSuppressed, withPersistenceSuppressed, type posBusinessStorage } from './posTenantStorage';
-
-interface Row {
-  id: string;
-  queuedAt?: string;
-}
-
-type Lists<K extends string> = Record<K, Row[]>;
+import { parseRow, storedRows, type Lists, type Row, type Stored, type Texts } from './storedRows';
 
 interface ListStore<K extends string> {
   getState(): Lists<K>;
@@ -25,38 +19,80 @@ export interface SharedLists {
   onLatest: <T>(create: CreateStore<T>) => CreateStore<T>;
 }
 
-/** Rows as they are stored, by "list:id". */
-type Texts = Map<string, string>;
+const tries = (row: Row): number => row.retries ?? 0;
 
-/** What this version remembers about tabs that are still on a version without row keys. */
-interface OlderNotes {
-  /** The rows of the last list such a tab stored, each with a hash of its text. */
-  taken: Record<string, string>;
-  /** Rows this version has removed, the latest last. */
-  finished: string[];
+const oldestFirst = (rows: Row[]): Row[] =>
+  [...rows].sort((a, b) => (a.queuedAt ?? '').localeCompare(b.queuedAt ?? ''));
+
+/** An order id is never given up: without it the next send makes a second order. */
+function keepOrderId(text: string, other: Row): string {
+  const row = parseRow(text);
+  if (row.serverOrderId || !other.serverOrderId) return text;
+  return JSON.stringify({ ...row, serverOrderId: other.serverOrderId });
 }
 
-/** How many removed rows are remembered. A tab from before the update can bring back an older one. */
-const FINISHED_KEPT = 300;
-const OLDER = { getScopeParts: () => ['older'] };
+/**
+ * The later of two versions of a row. `last` is what this tab last saw stored:
+ * when that has not changed, the difference is this tab's own.
+ */
+function laterOf(own: string, stored: string, last: string | undefined): string {
+  if (own === stored) return own;
+  const mine = parseRow(own);
+  const theirs = parseRow(stored);
+  return stored === last || tries(mine) > tries(theirs) ? keepOrderId(own, theirs) : keepOrderId(stored, mine);
+}
 
-const scopeOf = (row: string): { getScopeParts: () => string[] } => {
-  const split = row.indexOf(':');
-  return { getScopeParts: () => [row.slice(0, split), row.slice(split + 1)] };
-};
+/**
+ * A waiting row that somebody may have sent already becomes one that was being
+ * sent. The next pass then asks the cashier about a sale, and sends an entry or
+ * a close again only where the server knows it again.
+ */
+function inDoubt(text: string): string {
+  const row = parseRow(text);
+  return row.status === 'pending' ? JSON.stringify({ ...row, status: 'syncing', retries: tries(row) + 1 }) : text;
+}
+
+/**
+ * Applies the list of a tab on an older version to `texts`. Such a tab stores
+ * only what it knows itself, with every change. So a row that is missing there
+ * may be sent, cleared, or just unknown to it, and nothing tells which. It is
+ * never removed for that: it stays, in doubt unless only this tab knew it.
+ */
+function takeOlder(texts: Texts, older: Texts, finished: Set<string>, ownSales: Set<string>): void {
+  for (const [row, text] of older) {
+    if (finished.has(row)) continue;
+    ownSales.delete(row);
+    const own = texts.get(row);
+    if (own === undefined) {
+      texts.set(row, text);
+      continue;
+    }
+    const mine = parseRow(own);
+    const theirs = parseRow(text);
+    const isSameTry = tries(theirs) === tries(mine);
+    const isOutcome = isSameTry && mine.status === 'syncing' && theirs.status !== 'syncing';
+    // Both tried it once more, and only that tab is still at it.
+    const isBeingSent = isSameTry && mine.status === 'pending' && theirs.status === 'syncing';
+    const isLater = tries(theirs) > tries(mine) || isOutcome || isBeingSent;
+    texts.set(row, isLater ? keepOrderId(text, mine) : keepOrderId(own, theirs));
+  }
+  for (const [row, own] of texts) {
+    if (!older.has(row) && !ownSales.has(row)) texts.set(row, inDoubt(own));
+  }
+}
 
 /**
  * Every open tab of the till keeps its own copy of a stored list. If each wrote
- * the whole list back, one tab would drop what another has just added and bring
- * back what it removed. So each row also has a key of its own, which only the
- * tab that changes that row writes, and a row without its key is gone.
+ * its copy back, one tab would drop what another has just added and bring back
+ * what it removed. So a tab first takes over what is stored, then makes its
+ * change, and stores rows one by one (see `storedRows`).
  *
- * The list is still written to `whole`, for a version of the till from before
- * the row keys. It is also where a row stays whose own key did not fit into a
- * full storage: `loose` says which, by their place in the list.
+ * A row is gone when it was removed on purpose: it is among the finished ones,
+ * or its key was there and is not any more. A row that is only missing stays.
  *
- * An older version writes the list without the `rows` mark, and only with what
- * that tab knows. See `takeOlder` for what is taken from it.
+ * A tab that hears of a change answers with nothing but rows that are not
+ * stored yet. Anything more, and two tabs in a full storage would answer each
+ * other for ever.
  */
 export function shareAcrossTabs<K extends string>(
   whole: typeof posBusinessStorage,
@@ -64,245 +100,144 @@ export function shareAcrossTabs<K extends string>(
   keys: readonly K[],
   store: () => ListStore<K>
 ): SharedLists {
-  /** What was stored when this tab last looked, and which of it only the list holds. */
-  let seen: Texts = new Map();
-  let loose = new Set<string>();
+  const rows = storedRows(whole, name, keys);
+  /** The business this tab last exchanged rows for, and what was stored then. */
   let seenIn: string | null = null;
-  let taken: OlderNotes['taken'] = {};
-  /** Notes a full storage refused. */
-  let unwrittenNotes: OlderNotes | null = null;
-  /** Whether a change of this tab may take the place of row keys that are only copies. */
-  let makesRoom = true;
+  let seen: Texts = new Map();
+  let seenKeys = new Set<string>();
+  /** The rows this tab had then. It removes no other ones. */
+  let held = new Set<string>();
+  /** What this tab has removed and could not store as finished yet. */
+  const finished = new Set<string>();
+  /** Sales this tab took, which no older version has seen. */
+  let ownSales = new Set<string>();
+  /** Rows of the business before this one. */
+  let elsewhere = new Set<string>();
 
   const toTexts = (lists: Lists<K>): Texts =>
     new Map(keys.flatMap((list) => lists[list].map((row) => [`${list}:${row.id}`, JSON.stringify(row)] as const)));
 
-  const toLists = (texts: Texts): Lists<K> => {
-    const lists = Object.fromEntries(keys.map((list) => [list, [] as Row[]])) as Lists<K>;
-    for (const [row, text] of texts) lists[row.slice(0, row.indexOf(':')) as K].push(JSON.parse(text) as Row);
-    return lists;
+  const see = (stored: Stored): void => {
+    seen = new Map([...stored.onlyInList, ...stored.rows]);
+    seenKeys = stored.keys;
   };
 
-  const readRows = (base: string): Texts => {
-    const rows: Texts = new Map();
-    const stored = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i));
-    for (const key of stored) {
-      const row = key?.startsWith(`${base}:`) ? key.slice(base.length + 1) : '';
-      if (!keys.some((list) => row.startsWith(`${list}:`))) continue;
-      const text = readTenantItem(name, scopeOf(row));
-      if (text !== null) rows.set(row, text);
+  const report = (texts: Texts): void =>
+    reportNotStored(
+      name,
+      [...texts].filter(([row, text]) => seen.get(row) !== text).map(([row]) => row.slice(row.indexOf(':') + 1))
+    );
+
+  const storeFinished = (stored: Stored): void => {
+    if (finished.size > 0 && rows.writeFinished([...stored.finished, ...finished])) finished.clear();
+  };
+
+  const show = (texts: Texts): void => {
+    const state = store().getState();
+    const shown = new Map(keys.flatMap((list) => state[list].map((row) => [`${list}:${row.id}`, row] as const)));
+    const lists = rows.toLists(texts);
+    for (const list of keys) {
+      lists[list] = oldestFirst(lists[list]).map((row) => {
+        const old = shown.get(`${list}:${row.id}`);
+        return old && JSON.stringify(old) === texts.get(`${list}:${row.id}`) ? old : row;
+      });
     }
-    return rows;
+    const isChanged = keys.some(
+      (list) => lists[list].length !== state[list].length || lists[list].some((row, i) => row !== state[list][i])
+    );
+    if (isChanged) withPersistenceSuppressed(() => store().setState(lists));
   };
 
-  const readNotes = (): OlderNotes => {
-    const stored = JSON.parse(readTenantItem(name, OLDER) ?? 'null') as OlderNotes | null;
-    const finished = new Set([...(stored?.finished ?? []), ...(unwrittenNotes?.finished ?? [])]);
-    return { taken: unwrittenNotes?.taken ?? stored?.taken ?? {}, finished: [...finished] };
-  };
+  /** Brings this tab and the storage together. */
+  const exchange = (base: string): void => {
+    const stored = rows.read();
+    const isEmpty = !stored.hasList && stored.keys.size === 0;
+    if (isEmpty && seenIn !== null && seenIn !== base) return;
+    if (seenIn !== base) forget(base);
+    const own: Texts = new Map([...toTexts(store().getState())].filter(([row]) => !elsewhere.has(row)));
+    const gone = new Set([...stored.finished, ...finished]);
 
-  const writeNotes = (notes: OlderNotes): void => {
-    const text = JSON.stringify({ ...notes, finished: notes.finished.slice(-FINISHED_KEPT) });
-    unwrittenNotes = put(name, text, OLDER) ? null : notes;
-  };
-
-  /** Notes what is stored, without taking anything over. */
-  const look = (base: string): { texts: Texts; keyed: Texts; list: StoredList | null } => {
-    const list = parseList(readTenantItem(name), keys);
-    const keyed = readRows(base);
     const texts: Texts = new Map();
-    if (seenIn !== base) {
-      taken = {};
-      unwrittenNotes = null;
+    for (const [row, text] of stored.rows) {
+      if (gone.has(row)) continue;
+      const mine = own.get(row);
+      texts.set(row, mine === undefined ? text : laterOf(mine, text, seen.get(row)));
     }
-    loose = new Set();
-    for (const [row, text] of list?.texts ?? []) {
-      const own = keyed.get(row);
-      if (list?.loose.has(row) || (!list?.marked && own === undefined)) {
-        texts.set(row, text);
-        loose.add(row);
-      } else if (own !== undefined) texts.set(row, own);
+    for (const [row, text] of own) {
+      const lostItsKey = stored.hasList && seenKeys.has(row) && !stored.keys.has(row);
+      if (!texts.has(row) && !gone.has(row) && !lostItsKey) texts.set(row, text);
     }
-    // A row the list has lost to another tab's write goes last, by its own time.
-    const rest = [...keyed].filter(([row]) => !texts.has(row)).map(([row, text]) => ({ row, text, at: addedAt(text) }));
-    for (const { row, text } of rest.sort((a, b) => a.at.localeCompare(b.at))) texts.set(row, text);
-    seen = texts;
+    see(stored);
+
+    const canStore = stored.hasList && !isPersistenceSuppressed();
+    if (stored.older) {
+      takeOlder(texts, stored.older, gone, ownSales);
+      if (canStore) rows.write(stored, texts);
+    } else if (canStore) rows.add(stored, texts);
+    if (canStore) {
+      for (const row of stored.keys) if (gone.has(row)) rows.removeRow(row);
+      storeFinished(stored);
+      see(rows.read());
+    }
+
+    held = new Set(texts.keys());
+    show(texts);
+    report(texts);
+  };
+
+  /** Starts with another business. What this tab still shows of the one before is not stored under this one. */
+  const forget = (base: string): void => {
+    elsewhere = seenIn === null ? new Set() : held;
     seenIn = base;
-    return { texts, keyed, list };
+    seen = new Map();
+    seenKeys = new Set();
+    held = new Set();
+    finished.clear();
+    ownSales = new Set();
   };
 
-  const putList = (texts: Texts, notKeyed: Set<string>): boolean => {
-    const rows = [...texts.keys()];
-    const places = rows.flatMap((row, place) => (notKeyed.has(row) ? [place] : []));
-    const marked = {
-      state: toLists(texts),
-      version: 0,
-      rows: true,
-      ...(places.length > 0 ? { loose: places.length === rows.length ? true : places } : {}),
-    };
-    whole?.setItem(name, marked);
-    return readTenantItem(name) === JSON.stringify(marked);
-  };
-
-  /** Stores the rows this tab has changed, each under its own key, and the list. */
-  const writeRows = (base: string, texts: Texts, gone: string[], isChanged: (row: string) => boolean): void => {
-    const keyed = readRows(base);
-    for (const row of gone) {
-      if (keyed.delete(row)) removeTenantItem(name, scopeOf(row));
-    }
-    const notKeyed = new Set<string>();
-    for (const [row, text] of texts) {
-      // Not this tab's change: another one has just changed or removed the row.
-      if (keyed.get(row) === text || !isChanged(row)) continue;
-      if (put(name, text, scopeOf(row))) keyed.set(row, text);
-      else notKeyed.add(row);
-    }
-    let stored = putList(texts, notKeyed);
-    const copies = [...texts].filter(([row, text]) => keyed.get(row) === text);
-    const dropped: [string, string][] = [];
-    while (!stored && makesRoom && copies.length > 0) {
-      for (const [row, text] of copies.splice(0, Math.max(1, dropped.length))) {
-        removeTenantItem(name, scopeOf(row));
-        notKeyed.add(row);
-        dropped.push([row, text]);
-      }
-      stored = putList(texts, notKeyed);
-    }
-    if (!stored) dropped.forEach(([row, text]) => put(name, text, scopeOf(row)));
-    look(base);
-  };
-
-  /**
-   * Takes over a list from a tab on an older version. That tab knows only what
-   * was stored when it was opened, and what it did itself. So a row it leaves
-   * out is gone only when an earlier list of an older version had it, a row
-   * this version has removed stays removed, and a copy that did not change
-   * since that earlier list changes nothing.
-   */
-  const takeOlder = (base: string, older: Texts, keyed: Texts): Texts => {
-    const notes = readNotes();
-    const finished = new Set(notes.finished);
-    const mine: Texts = new Map(keyed);
-    for (const row of loose) if (!mine.has(row)) mine.set(row, seen.get(row) ?? '');
-    const texts: Texts = new Map();
-    for (const [row, text] of older) {
-      if (finished.has(row)) continue;
-      const own = mine.get(row);
-      if (!own) texts.set(row, text);
-      else if (notes.taken[row] === hash(text)) texts.set(row, own);
-      else texts.set(row, JSON.stringify({ ...(JSON.parse(own) as Row), ...(JSON.parse(text) as Row) }));
-    }
-    const isGone = (row: string): boolean => finished.has(row) || row in notes.taken || row in taken;
-    for (const [row, own] of mine) if (own && !older.has(row) && !isGone(row)) texts.set(row, own);
-
-    taken = Object.fromEntries([...older].map(([row, text]) => [row, hash(text)]));
-    if (isPersistenceSuppressed()) return texts;
-    writeNotes({ taken, finished: notes.finished });
-    const gone = [...keyed.keys()].filter((row) => !texts.has(row));
-    writeRows(base, texts, gone, () => true);
-    return texts;
-  };
-
-  /** What is stored now, or null when there is nothing or it cannot be read. */
-  const read = (base: string): Texts | null => {
-    try {
-      const looseBefore = seenIn === base ? new Map([...loose].map((row) => [row, seen.get(row) ?? ''])) : new Map();
-      const { texts, keyed, list } = look(base);
-      if (!list && texts.size === 0) return null;
-      if (list && !list.marked) {
-        for (const [row, text] of looseBefore) if (!seen.has(row)) seen.set(row, text);
-        for (const row of looseBefore.keys()) loose.add(row);
-        return takeOlder(base, list.texts, keyed);
-      }
-      if (loose.size > 0) {
-        const { finished } = readNotes();
-        for (const row of finished) if (loose.has(row)) texts.delete(row);
-      }
-      return texts;
-    } catch {
-      return null;
-    }
-  };
-
-  const reportLost = (texts: Texts): void =>
-    reportNotStored(name, [...texts.keys()].filter((row) => !seen.has(row)).length);
-
+  /** Stores a change this tab has made. */
   const write = (lists: Lists<K>): void => {
     if (isPersistenceSuppressed()) return;
     const texts = toTexts(lists);
     const base = getTenantKey(name);
-    if (base) {
-      if (seenIn !== base) look(base);
-      const before = seen;
-      const wasLoose = loose;
-      const gone = [...before.keys()].filter((row) => !texts.has(row));
-      writeRows(base, texts, gone, (row) => before.get(row) !== texts.get(row) || wasLoose.has(row));
-      if (gone.length > 0) {
-        const notes = readNotes();
-        writeNotes({ ...notes, finished: [...new Set([...notes.finished, ...gone])] });
-      }
+    if (base && seenIn !== base) {
+      forget(base);
     }
-    reportLost(texts);
+    for (const row of elsewhere) texts.delete(row);
+    const gone = [...held].filter((row) => !texts.has(row));
+    for (const row of gone) finished.add(row);
+    for (const row of texts.keys()) {
+      if (!held.has(row)) ownSales.add(row);
+    }
+    held = new Set(texts.keys());
+    if (base) {
+      const stored = rows.read();
+      for (const row of gone) rows.removeRow(row);
+      const all: Texts = new Map([...stored.rows, ...stored.onlyInList].filter(([row]) => !finished.has(row)));
+      for (const [row, text] of texts) {
+        // Not this tab's change: another one has just changed or removed the row.
+        if (seen.get(row) !== text) all.set(row, text);
+      }
+      rows.write(stored, all);
+      storeFinished(stored);
+      see(rows.read());
+    }
+    report(texts);
   };
 
-  /**
-   * Tabs hear of every key that comes or goes. Only a change of their own makes
-   * room, or two tabs with nothing left would answer each other for ever.
-   */
   const readLatest = (): void => {
     const base = getTenantKey(name);
-    if (!base) return;
-    makesRoom = false;
-    try {
-      takeLatest(base);
-    } finally {
-      makesRoom = true;
-    }
-  };
-
-  const takeLatest = (base: string): void => {
-    const switched = seenIn !== null && seenIn !== base;
-    const before: Texts = seenIn === base ? new Map(seen) : new Map();
-    const stored = read(base);
-    // A sign-out in another tab empties the browser's storage, key by key. This
-    // tab keeps what it has and stores it again with its next change.
-    if (!stored || readTenantItem(name) === null) return;
-
-    const state = store().getState();
-    const own = new Map<string, Row>(
-      switched ? [] : keys.flatMap((list) => state[list].map((row) => [`${list}:${row.id}`, row] as const))
-    );
-    let refused = false;
-    const merged = Object.fromEntries(keys.map((list) => [list, [] as Row[]])) as Lists<K>;
-    const add = (key: string, row: Row): number => merged[key.slice(0, key.indexOf(':')) as K].push(row);
-    for (const [key, text] of stored) {
-      const row = own.get(key);
-      const isSame = row !== undefined && JSON.stringify(row) === text;
-      // Stored as this tab last saw it, so the difference is a change of its
-      // own that the browser refused.
-      const isAhead = row !== undefined && !isSame && before.get(key) === text;
-      refused ||= isAhead;
-      add(key, row && (isSame || isAhead) ? row : (JSON.parse(text) as Row));
-    }
-    // For the same reason a row that was never stored is not taken as removed.
-    for (const [key, row] of own) {
-      if (stored.has(key) || before.has(key)) continue;
-      refused = true;
-      add(key, row);
-    }
-    const isChanged = keys.some(
-      (list) => merged[list].length !== state[list].length || merged[list].some((row, i) => row !== state[list][i])
-    );
-    if (isChanged) withPersistenceSuppressed(() => store().setState(merged));
-    if (refused) write(merged);
-    else reportNotStored(name, 0);
+    if (base) exchange(base);
   };
 
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', (event) => {
+      // A sign-out in another tab empties the browser's storage. This tab keeps
+      // what it has, and stores it again with its next change.
       if (event.newValue === null && (event.key === null || event.key === seenIn)) {
         seen = new Map();
-        loose = new Set();
+        seenKeys = new Set();
       }
       if (event.key?.startsWith(`${name}:`)) readLatest();
     });
@@ -312,12 +247,12 @@ export function shareAcrossTabs<K extends string>(
     storage: {
       getItem: () => {
         const base = getTenantKey(name);
-        const texts = base && read(base);
-        reportNotStored(name, 0);
-        return texts ? { state: toLists(texts), version: 0 } : null;
+        if (!base) return null;
+        exchange(base);
+        return { state: rows.toLists(toTexts(store().getState())), version: 0 };
       },
       setItem: (_name, { state }: StorageValue<unknown>) => write(state as Lists<K>),
-      removeItem: () => write(toLists(new Map())),
+      removeItem: () => write(rows.toLists(new Map())),
     },
     readLatest,
     onLatest: (create) => (set, get) =>
@@ -325,48 +260,5 @@ export function shareAcrossTabs<K extends string>(
         readLatest();
         set(change);
       }, get),
-  };
-}
-
-/** Whether the browser took it: a full storage refuses without a word. */
-function put(name: string, text: string, scope: { getScopeParts: () => string[] }): boolean {
-  writeTenantItem(name, text, scope);
-  return readTenantItem(name, scope) === text;
-}
-
-function addedAt(text: string): string {
-  return (JSON.parse(text) as Row).queuedAt ?? '';
-}
-
-function hash(text: string): string {
-  let value = 5381;
-  for (let i = 0; i < text.length; i += 1) value = (value * 33) ^ text.charCodeAt(i);
-  return (value >>> 0).toString(36);
-}
-
-interface StoredList {
-  texts: Texts;
-  /** Written by a version that knows the row keys. */
-  marked: boolean;
-  loose: Set<string>;
-}
-
-function parseList<K extends string>(text: string | null, keys: readonly K[]): StoredList | null {
-  const value = JSON.parse(text ?? 'null') as {
-    state?: Partial<Record<K, unknown>>;
-    rows?: unknown;
-    loose?: true | number[];
-  } | null;
-  if (!value?.state) return null;
-  const { state, loose } = value;
-  const rows = keys.flatMap((key) => {
-    const list = state[key];
-    return Array.isArray(list) ? (list as Row[]).map((row) => [`${key}:${row.id}`, JSON.stringify(row)] as const) : [];
-  });
-  const places = new Set(Array.isArray(loose) ? loose : []);
-  return {
-    texts: new Map(rows),
-    marked: value.rows === true,
-    loose: new Set(rows.filter((_, place) => loose === true || places.has(place)).map(([row]) => row)),
   };
 }
