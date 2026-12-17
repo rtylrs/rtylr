@@ -82,11 +82,18 @@ model ListNotificationsRequest {
   /** The Done history instead: requests handled in the last 30 days. */
   @query("done")
   done?: boolean;
+
+  /** Only what still waits for the caller: it needs action and is not done. Not valid with done. */
+  @query("needs_you")
+  needs_you?: boolean;
 }
 
 model ListNotificationsResponse {
   notifications: Notification[];
   next_cursor: string;
+
+  /** With needs_you: how many match across every page. Otherwise 0. */
+  needs_you_count: int32;
 }
 
 model MarkAllReadRequest {}
