@@ -35,13 +35,7 @@ func (a *TaskAPIV2) DuplicateTask(ctx context.Context, req *flowtaskv2.Duplicate
 		if errors.Is(err, domain.ErrUnauthorized) {
 			return nil, onekiterrors.PermissionDenied()
 		}
-		if isFieldInputError(err) {
-			return nil, fieldError(err, "Failed to duplicate task")
-		}
-		if mapped := hierarchyError(err); mapped != nil {
-			return nil, mapped
-		}
-		return nil, workspaceInternalError(ctx, "DuplicateTask failed", err)
+		return nil, createTaskError(ctx, err, "Internal server error")
 	}
 	publishTaskEventByProject("task.created", task.ProjectID, task.ID, caller.UserID)
 	publishBusinessEvent("business.task_created", businessID, task.ID, caller.UserID)
@@ -63,6 +57,9 @@ func (a *TaskAPIV2) ImportTasks(ctx context.Context, req *flowtaskv2.ImportTasks
 		return nil, onekiterrors.PermissionDenied()
 	}
 	if err := a.Service.CheckImportProject(ctx, businessID, projectID); err != nil {
+		if errors.Is(err, domain.ErrProjectInRecycleBin) {
+			return nil, createTaskError(ctx, err, "")
+		}
 		return nil, fieldError(err, "This project cannot take imported tasks")
 	}
 
