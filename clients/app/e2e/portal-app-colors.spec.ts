@@ -98,6 +98,10 @@ for (const theme of ['light', 'dark'] as const) {
       path: `/tmp/rtylr-flow-identity-${theme}-${page.viewportSize()!.width}.png`,
     });
     await page.keyboard.press('Escape');
+    await page
+      .getByRole('dialog', { name: 'Discard what you typed?' })
+      .getByRole('button', { name: 'Discard' })
+      .click();
     await expect(dialog).not.toBeVisible();
     await expect(newTask).toBeFocused();
 

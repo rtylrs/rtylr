@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useId, useState, useMemo } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,7 @@ import {
   Skeleton,
 } from '../../shared/components/ui';
 import { todayIso } from '../../shared/lib/dateUtils';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 
 const leaveFormSchema = z.object({
   leaveTypeId: z.string().min(1),
@@ -41,7 +42,8 @@ function daysBetween(start: string, end: string): number {
 const LeaveRequestForm = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const navigate = useNavigate();
-  const { data: myEmployeeId } = useMyEmployeeId();
+  const { data: myEmployeeId, error: employeeError } = useMyEmployeeId();
+  const blockedReasonId = useId();
   const employeeId = myEmployeeId !== undefined ? String(myEmployeeId) : undefined;
   const {
     data: leaveTypes,
@@ -234,7 +236,13 @@ const LeaveRequestForm = (): React.JSX.Element => {
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
+                gap: 12,
+              }}
+            >
               <div>
                 <Label>{t('hrLeave.form.startDate')}</Label>
                 <Input
@@ -277,6 +285,18 @@ const LeaveRequestForm = (): React.JSX.Element => {
               />
             </div>
 
+            {employeeError && (
+              <p
+                id={blockedReasonId}
+                role="alert"
+                style={{ margin: 0, fontSize: 12, color: 'var(--hr-error)' }}
+              >
+                {isEmployeeProfileMissingError(employeeError)
+                  ? t('hrLeave.form.noEmployeeProfile')
+                  : t('hrTimeLogging.form.employeeLookupFailed')}
+              </p>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button type="button" variant="ghost" onClick={() => navigate({ to: '/hr/leave' })}>
                 {t('hrCommon.cancel')}
@@ -285,6 +305,7 @@ const LeaveRequestForm = (): React.JSX.Element => {
                 type="submit"
                 variant="primary"
                 disabled={createRequest.isPending || !employeeId}
+                aria-describedby={employeeError ? blockedReasonId : undefined}
               >
                 {createRequest.isPending ? t('hrCommon.loading') : t('hrLeave.form.submit')}
               </Button>

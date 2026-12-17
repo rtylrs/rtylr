@@ -37,7 +37,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
       aria-describedby={description ? descriptionId : undefined}
       data-testid="confirm-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-6"
-      style={{ background: 'var(--hub-overlay-heavy)' }}
+      style={{ background: 'var(--hub-overlay)' }}
       tabIndex={-1}
       onClick={onCancel}
     >

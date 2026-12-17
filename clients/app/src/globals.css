@@ -77,6 +77,8 @@
   --hub-input-bg: var(--dash-input-bg);
   --hub-shadow: var(--dash-shadow);
   --hub-border-focus: var(--dash-border-focus);
+  --hub-overlay: rgba(0, 0, 0, 0.5);
+  --hub-overlay-light: rgba(0, 0, 0, 0.4);
   --hub-on-accent: var(--dash-on-accent);
   --delta-up: var(--status-active);
   --delta-down: var(--status-cancelled);

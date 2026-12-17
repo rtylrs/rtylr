@@ -580,7 +580,7 @@ const Purchasing: React.FC = () => {
                       prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
                     )
                   }
-                  className="flex-1 px-2 py-1.5 rounded-lg text-xs outline-none"
+                  className="min-w-0 flex-1 px-2 py-1.5 rounded-lg text-xs outline-none"
                   style={{
                     background: 'var(--hub-input-bg)',
                     border: '1px solid var(--hub-border)',
