@@ -60,7 +60,8 @@ interface OfflineQueueActions {
   setOnline: (online: boolean) => void;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
-  markFailed: (id: string, err: string) => void;
+  /** `unanswered` when the server may have the sale all the same. */
+  markFailed: (id: string, err: string, unanswered?: boolean) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, failedAttempts: number) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
@@ -124,10 +125,10 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           ),
         })),
       markSynced: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
-      markFailed: (id, err) =>
+      markFailed: (id, err, unanswered = false) =>
         set((s) => ({
           queue: s.queue.map((q) =>
-            q.id === id ? { ...q, status: 'failed' as const, lastError: err } : q
+            q.id === id ? { ...q, status: 'failed' as const, lastError: err, unanswered } : q
           ),
         })),
       markWaiting: (id, error, failedAttempts) =>
