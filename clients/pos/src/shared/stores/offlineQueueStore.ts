@@ -61,6 +61,8 @@ interface OfflineQueueActions {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, err: string) => void;
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, failedAttempts: number) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
   /** Persist the order id from createOrder before the charge is attempted. */
@@ -111,7 +113,7 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           },
           idempotencyKey: meta?.idempotencyKey ?? crypto.randomUUID(),
         };
-        set((s) => ({ queue: [queued, ...s.queue] }));
+        set((s) => ({ queue: [...s.queue, queued] }));
         return queued;
       },
       setOnline: (online) => set({ online }),
@@ -126,6 +128,14 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
         set((s) => ({
           queue: s.queue.map((q) =>
             q.id === id ? { ...q, status: 'failed' as const, lastError: err } : q
+          ),
+        })),
+      markWaiting: (id, error, failedAttempts) =>
+        set((s) => ({
+          queue: s.queue.map((q) =>
+            q.id === id
+              ? { ...q, status: 'pending' as const, lastError: error, failedAttempts }
+              : q
           ),
         })),
       requeueStalled: () =>
