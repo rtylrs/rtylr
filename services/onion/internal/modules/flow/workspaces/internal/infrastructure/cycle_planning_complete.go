@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
+	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
@@ -53,7 +54,8 @@ func (r *Repository) ListUnfinishedCycleTasks(ctx context.Context, businessID, c
 
 // CompleteCycle closes a cycle and settles each unfinished task by its
 // decision. It refuses with a CycleUndecidedError when one has none. The close,
-// every task change and the carry-over records commit together or not at all.
+// every task change with its History line and the carry-over records commit
+// together or not at all.
 func (r *Repository) CompleteCycle(ctx context.Context, in domain.CompleteCycleInput) ([]domain.CompletedCycleTask, error) {
 	var settled []domain.CompletedCycleTask
 	err := r.inCycleTx(ctx, "CompleteCycle", func(tx *sql.Tx) error {
@@ -72,8 +74,15 @@ func (r *Repository) CompleteCycle(ctx context.Context, in domain.CompleteCycleI
 		if err != nil {
 			return err
 		}
+		before := make(map[int64]domain.Task, len(unfinished))
+		for _, task := range unfinished {
+			before[task.ID] = task
+		}
 		for _, item := range plan {
 			if err := settleCycleTask(ctx, tx, in, cycle, item); err != nil {
+				return err
+			}
+			if err := r.logSettledTask(ctx, tx, in, cycle, item, before[item.TaskID]); err != nil {
 				return err
 			}
 		}
@@ -207,6 +216,39 @@ func settleCycleTask(ctx context.Context, tx *sql.Tx, in domain.CompleteCycleInp
 (business_id, cycle_id, task_id, to_cycle_id, decision, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
 		in.BusinessID, cycle.ID, item.TaskID, toCycle, item.Decision, in.ActorID)
 	return err
+}
+
+// logSettledTask writes the task's History line: a status line for a cancelled
+// task, as cancelling it by hand does, and otherwise the cycle it left and the
+// one it went to, which is empty for the backlog. Like statuses, cycles are
+// recorded by their name at the time.
+func (r *Repository) logSettledTask(ctx context.Context, tx *sql.Tx, in domain.CompleteCycleInput, cycle cycleRow, item domain.CompletedCycleTask, before domain.Task) error {
+	action, from, to := "cycle_changed", cycle.Name, ""
+	switch item.Decision {
+	case domain.CycleDecisionCancel:
+		after, err := scanTaskStatus(tx.QueryRowContext(ctx, taskStatusColumnsSQL+`
+  FROM flow_tasks t
+  LEFT JOIN flow_statuses fs ON fs.id = t.status_id AND fs.project_id = t.project_id
+ WHERE t.id = ? AND t.business_id = ?`, item.TaskID, in.BusinessID))
+		if err != nil {
+			return err
+		}
+		var changed bool
+		action = "status_changed"
+		if from, to, changed = domain.StatusChange(before, after); !changed {
+			return nil
+		}
+	case domain.CycleDecisionMove:
+		if err := tx.QueryRowContext(ctx, "SELECT name FROM flow_cycles WHERE id = ? AND business_id = ?",
+			item.ToCycleID, in.BusinessID).Scan(&to); err != nil {
+			return err
+		}
+	}
+	return r.queries.WithTx(tx).LogActivity(ctx, sqlc.LogActivityParams{
+		TaskID: item.TaskID, UserID: in.ActorID, Action: action,
+		OldValue: sql.NullString{String: from, Valid: from != ""},
+		NewValue: sql.NullString{String: to, Valid: to != ""},
+	})
 }
 
 func requireCarryOverTarget(ctx context.Context, tx *sql.Tx, businessID int64, cycle cycleRow, item domain.CompletedCycleTask) error {
