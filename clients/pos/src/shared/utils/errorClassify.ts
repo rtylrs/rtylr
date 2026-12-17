@@ -34,6 +34,14 @@ export function isKeyAlreadyUsed(error: unknown): boolean {
   return isKeyRefusal(error, 'idempotency-key was already used with a different request');
 }
 
+const LOST_CONNECTION =
+  /failed to fetch|load failed|network ?error|network request failed|network connection was lost|timed? ?out|did not answer in time|^request failed with status (5\d\d|408|429)$/i;
+
+/** Whether an error text stored by an older version came from a send that got no answer. */
+export function readsAsLostConnection(message: string | undefined): boolean {
+  return message !== undefined && LOST_CONNECTION.test(message);
+}
+
 /** 401 messages that refuse the PIN sign-in stored with an entry, not the till's own sign-in. */
 const PIN_REFUSALS = new Set([
   'pin sign-in is not accepted here',

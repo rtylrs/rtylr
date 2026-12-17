@@ -1,6 +1,7 @@
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { readsAsLostConnection } from '../../shared/utils/errorClassify';
 import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
 
 type Status = 'pending' | 'syncing' | 'failed';
@@ -11,6 +12,7 @@ function queuedMoney(): { sessionId: number; status: Status; unanswered?: boolea
   const orders = useOfflineQueueStore.getState().queue.map((entry) => ({
     ...entry,
     sessionId: Number(entry.sessionId ?? entry.order.sessionId),
+    unanswered: entry.unanswered ?? readsAsLostConnection(entry.lastError),
   }));
   const entries = useCashMovementQueueStore.getState().queue.map((entry) => ({
     ...entry,
@@ -26,8 +28,8 @@ export function countWaiting(sessionId: number): number {
 
 /**
  * Failed sales of a session that got no answer. The server may have them or
- * not, so the cashier decides; one it refused, or from an older build, is not
- * counted.
+ * not, so the cashier decides; one it refused is not counted. A sale that
+ * failed in an older version is told apart by its stored error.
  */
 export function countUnanswered(sessionId: number): number {
   return queuedMoney().filter((item) => item.sessionId === sessionId && item.status === 'failed' && item.unanswered)
