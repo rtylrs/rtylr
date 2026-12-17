@@ -217,14 +217,15 @@ func (s *Service) taskInBusiness(ctx context.Context, taskID, userID, businessID
 // confirmed to be in businessID, or "" when they hold none.
 //
 // A flow_project_members row is only one of three ways to reach a project: the
-// owner and any member of the project's workspace reach it without one, so the
-// lookup falls back through ownership and then the workspace roster.
+// owner and any member of the project's workspace reach it without one.
+// Ownership comes first, since a transfer can leave the new owner's older role
+// in their row; the workspace roster comes last.
 func (s *Service) projectRoleFor(ctx context.Context, p domain.Project, userID, businessID int64) string {
-	if role, err := s.repo.GetProjectMemberRole(ctx, p.ID, userID); err == nil && role != "" {
-		return role
-	}
 	if p.OwnerID == userID {
 		return domain.FlowRoleAdmin
+	}
+	if role, err := s.repo.GetProjectMemberRole(ctx, p.ID, userID); err == nil && role != "" {
+		return role
 	}
 	// A department manager gets member-equivalent rights on a project someone
 	// reporting to them is involved in (M3). Member and not admin: admin would
