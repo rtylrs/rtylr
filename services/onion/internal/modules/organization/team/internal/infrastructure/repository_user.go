@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/voxire/onion/internal/modules/organization/team/internal/domain"
+	"github.com/voxire/onion/internal/modules/organization/team/internal/infrastructure/persistence/sqlc"
 )
 
 func (r *Repository) replaceUserGroupMemberships(ctx context.Context, tx *sql.Tx, businessID, actorID, userID int64, groupIDs []int64) error {
@@ -132,6 +133,9 @@ func (r *Repository) DeactivateUser(ctx context.Context, businessID, actorID, us
 			return rollback(execErr)
 		}
 	}
+	if err := r.queries.WithTx(tx).ExpireOpenInvitations(ctx, sqlc.ExpireOpenInvitationsParams{BusinessID: businessID, UserID: userID}); err != nil {
+		return rollback(err)
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO authorization_audit_events (business_id, actor_user_id, target_user_id, action, source_client) VALUES (?, ?, ?, 'member.deactivated', 'dash')`, businessID, actorID, userID); err != nil {
 		return rollback(err)
 	}
@@ -162,6 +166,9 @@ func (r *Repository) RevokeBusinessUserPermissions(ctx context.Context, business
 			return rollback(countErr)
 		}
 		changed += count
+	}
+	if err := r.queries.WithTx(tx).ExpireOpenInvitations(ctx, sqlc.ExpireOpenInvitationsParams{BusinessID: businessID, UserID: userID}); err != nil {
+		return rollback(err)
 	}
 	if changed > 0 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO authorization_audit_events (business_id, target_user_id, action, reason, source_client) VALUES (?, ?, 'member.authorization.revoked.termination', 'HR employee terminated', 'app')`, businessID, userID); err != nil {

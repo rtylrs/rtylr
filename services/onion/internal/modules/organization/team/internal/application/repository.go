@@ -30,6 +30,7 @@ type repository interface {
 	GetInviteToken(ctx context.Context, token string) (domain.InviteToken, error)
 	GetBusinessApps(ctx context.Context, businessID int64) ([]string, error)
 	GetBusinessSubscriptionInfo(ctx context.Context, businessID int64) (string, string, error)
+	GetInvitingBusinessName(ctx context.Context, businessID, userID int64) (string, error)
 	GetProvisioningStatus(ctx context.Context, userID int64) (*authorization.ProvisioningStatus, bool, error)
 	GetProvisioningStatusForBusiness(ctx context.Context, businessID, userID int64) (*authorization.ProvisioningStatus, bool, error)
 	GetStaffUserByID(ctx context.Context, businessID, userID int64) (*domain.StaffUser, error)

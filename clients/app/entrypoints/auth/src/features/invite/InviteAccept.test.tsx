@@ -323,7 +323,9 @@ describe('accepting an invitation while someone else is signed in', () => {
     open();
     await setPassword();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid or expired invitation');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your password is not set yet. Try again.'
+    );
     expect(cookie('token')).toBe(A.token);
     expect(cookie('refresh_token')).toBe(A.refresh);
     expect(calls(REVOKE)).toEqual([]);

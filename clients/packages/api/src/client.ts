@@ -114,6 +114,7 @@ export {
   readTokenUserId,
   resetBusinessContextForTests,
   tokensHaveDifferentBusiness,
+  tokensHaveDifferentPerson,
 } from './businessContext';
 export type { BusinessMismatchDetail } from './businessContext';
 

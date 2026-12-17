@@ -84,7 +84,7 @@ func (r *Repository) UpsertNormalizedAuthorization(ctx context.Context, business
 	apps = uniqueAuthorizationApps(apps)
 	for _, appID := range apps {
 		if !isTenantAppID(appID) {
-			return fmt.Errorf("invalid app id: %s", appID)
+			return &domain.UnknownAppError{AppID: appID}
 		}
 	}
 	for _, assignment := range assignments {
