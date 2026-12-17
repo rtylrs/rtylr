@@ -28,6 +28,7 @@ type repository interface {
 
 type pagedRepository interface {
 	ListPage(ctx context.Context, businessID, userID int64, filter domain.ListFilter, limit int32, cursorCreatedAt *time.Time, cursorID *int64) ([]domain.Notification, error)
+	CountNeedsYou(ctx context.Context, businessID, userID int64, filter domain.ListFilter) (int64, error)
 }
 
 type resolvingRepository interface {
@@ -47,6 +48,9 @@ const (
 type NotificationPage struct {
 	Notifications []domain.Notification
 	NextCursor    string
+	// NeedsYouCount is how many rows match on every page together, when the
+	// filter asks for NeedsYou.
+	NeedsYouCount int64
 }
 
 type Service struct {
@@ -93,8 +97,8 @@ func notificationsKey(businessID, userID int64, filter domain.ListFilter, limit 
 	if cursorID != nil {
 		cursor = strconv.FormatInt(*cursorID, 10)
 	}
-	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|app:%s|kind:%s|unread:%t|done:%t|limit:%d|cursor:%s",
-		userID, filter.App, filter.Kind, filter.Unread, filter.Done, limit, cursor))
+	return cacheKeys.Scoped("notifications", businessID, fmt.Sprintf("user:%d|app:%s|kind:%s|unread:%t|done:%t|needs:%t|limit:%d|cursor:%s",
+		userID, filter.App, filter.Kind, filter.Unread, filter.Done, filter.NeedsYou, limit, cursor))
 }
 
 func invalidateNotificationsScope(ctx context.Context, businessID, userID int64) {
@@ -121,6 +125,9 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, filter
 	if len(filter.App) > 32 {
 		return NotificationPage{}, ErrInvalidFilter
 	}
+	if filter.NeedsYou && filter.Done {
+		return NotificationPage{}, ErrInvalidFilter
+	}
 	filter.DoneSince = nil
 	if filter.Done {
 		since := s.clock().Add(-domain.DoneHistory).UTC()
@@ -144,12 +151,16 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, filter
 	}
 
 	return cacher.Of[NotificationPage]().GetOrComputeSingle(ctx,
-		notificationsKey(businessID, userID, filter, limit, id)+"|domain=v4",
+		notificationsKey(businessID, userID, filter, limit, id)+"|domain=v5",
 		func(ctx context.Context) (NotificationPage, error) {
 			var rows []domain.Notification
+			var needsYou int64
 			var err error
 			if repo, ok := s.repo.(pagedRepository); ok {
 				rows, err = repo.ListPage(ctx, businessID, userID, filter, limit+1, createdAt, id)
+				if err == nil && filter.NeedsYou {
+					needsYou, err = repo.CountNeedsYou(ctx, businessID, userID, filter)
+				}
 			} else {
 				rows, err = s.repo.List(ctx, businessID, userID)
 			}
@@ -159,7 +170,7 @@ func (s *Service) ListPage(ctx context.Context, businessID, userID int64, filter
 			if err := s.fillActorNames(ctx, businessID, rows); err != nil {
 				return NotificationPage{}, err
 			}
-			page := NotificationPage{Notifications: rows}
+			page := NotificationPage{Notifications: rows, NeedsYouCount: needsYou}
 			if int32(len(rows)) > limit { // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 				last := rows[limit-1]
 				page.Notifications = rows[:limit]
