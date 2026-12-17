@@ -117,6 +117,11 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 	if err != nil {
 		return newTask{}, invalidTask("Give the assignee by their user number, or say me")
 	}
+	if assigneeID == nil && projectID == 0 {
+		// My tasks lists what is assigned to the person, so a task left
+		// unassigned there would never show.
+		assigneeID = &authUser.UserID
+	}
 	var assignee string
 	if assigneeID != nil && *assigneeID != authUser.UserID {
 		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
