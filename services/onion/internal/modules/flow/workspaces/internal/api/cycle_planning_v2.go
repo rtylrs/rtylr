@@ -37,6 +37,10 @@ func cyclePlanningError(ctx context.Context, operation string, err error) error 
 		return onekiterrors.NewWithDetails(http.StatusConflict, undecided.Error(), map[string]any{
 			"code": "cycle_tasks_undecided", "missing_count": undecided.Missing,
 		})
+	case errors.As(err, &decision) && decision.Outdated:
+		return onekiterrors.NewWithDetails(http.StatusBadRequest, decision.Reason, map[string]any{
+			"code": "cycle_decision_outdated",
+		})
 	case errors.As(err, &decision):
 		return onekiterrors.New(http.StatusBadRequest, decision.Reason)
 	case errors.Is(err, domain.ErrCycleNotFound), errors.Is(err, domain.ErrProjectNotFound):

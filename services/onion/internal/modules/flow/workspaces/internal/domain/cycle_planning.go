@@ -45,6 +45,9 @@ var (
 type CycleDecisionError struct {
 	TaskID int64
 	Reason string
+	// Outdated means the cycle or the target changed after the decision was
+	// made, so reading the cycle again helps.
+	Outdated bool
 }
 
 func (e *CycleDecisionError) Error() string { return e.Reason }

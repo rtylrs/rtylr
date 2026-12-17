@@ -145,7 +145,7 @@ func planCycleCompletion(unfinished []domain.Task, decisions []domain.CycleTaskD
 	chosen := make(map[int64]domain.CycleTaskDecision, len(decisions))
 	for _, d := range decisions {
 		if !open[d.TaskID] {
-			return nil, &domain.CycleDecisionError{TaskID: d.TaskID, Reason: "the task is not an unfinished task of this cycle"}
+			return nil, &domain.CycleDecisionError{TaskID: d.TaskID, Reason: "the task is not an unfinished task of this cycle", Outdated: true}
 		}
 		if _, dup := chosen[d.TaskID]; dup {
 			return nil, &domain.CycleDecisionError{TaskID: d.TaskID, Reason: "the task has more than one decision"}
@@ -258,9 +258,9 @@ func requireCarryOverTarget(ctx context.Context, tx *sql.Tx, businessID int64, c
 	err := requireOpenCycle(ctx, tx, businessID, item.ToCycleID, cycle.ProjectID)
 	switch {
 	case errors.Is(err, domain.ErrCycleNotFound):
-		return &domain.CycleDecisionError{TaskID: item.TaskID, Reason: "the target cycle is not a cycle of this project"}
+		return &domain.CycleDecisionError{TaskID: item.TaskID, Reason: "the target cycle is not a cycle of this project", Outdated: true}
 	case errors.Is(err, domain.ErrCycleCompleted):
-		return &domain.CycleDecisionError{TaskID: item.TaskID, Reason: "the target cycle is completed"}
+		return &domain.CycleDecisionError{TaskID: item.TaskID, Reason: "the target cycle is completed", Outdated: true}
 	}
 	return err
 }

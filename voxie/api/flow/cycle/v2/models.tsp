@@ -296,7 +296,9 @@ model CompleteCycleRequest {
 
 /**
  * Answers 409 when unfinished tasks have no decision. Nothing is saved, and the
- * error body carries code "cycle_tasks_undecided" and missing_count.
+ * error body carries code "cycle_tasks_undecided" and missing_count. Answers 400
+ * with code "cycle_decision_outdated" when a decision names a task that is no
+ * longer unfinished in this cycle, or a target cycle that is gone or completed.
  */
 model CompleteCycleResponse {
   cycle: Cycle;
