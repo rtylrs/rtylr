@@ -16,7 +16,7 @@ function normalize(value: unknown): string {
 }
 
 function blockText(block: ContentBlock): string {
-  if (block.type === 'text' || block.type === 'thinking') return block.content;
+  if (block.type !== 'tool_call') return block.content;
   if (block.summary) return block.summary;
   if (block.error) return block.error;
   return block.name;
