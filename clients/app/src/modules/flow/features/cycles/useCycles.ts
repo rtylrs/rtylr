@@ -8,6 +8,7 @@ import type {
   ApiCycleCapacity,
   ApiCycleTaskDecision,
   ApiTask,
+  ApiUnfinishedCycleTask,
 } from '../../shared/services/flowApi';
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
@@ -88,14 +89,36 @@ export function useDeleteCycle() {
   });
 }
 
-/** Whether a failed request was refused as a conflict (HTTP 409). */
-function isConflict(error: unknown): boolean {
+function failedWith(error: unknown, status: number): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'status' in error &&
-    (error as { status?: unknown }).status === 409
+    (error as { status?: unknown }).status === status
   );
+}
+
+/** Whether a failed request was refused as a conflict (HTTP 409). */
+function isConflict(error: unknown): boolean {
+  return failedWith(error, 409);
+}
+
+/**
+ * Whether completing a cycle was refused because its tasks are no longer the
+ * ones decided on: one was added (409 with a code of its own), or one was
+ * finished or its next cycle closed (400). Nothing was saved.
+ */
+export function isOutdatedCompletion(error: unknown): boolean {
+  if (failedWith(error, 400)) return true;
+  if (!isConflict(error)) return false;
+  const { body } = error as { body?: unknown };
+  if (typeof body !== 'string') return false;
+  try {
+    const parsed = JSON.parse(body) as { code?: unknown } | null;
+    return parsed?.code === 'cycle_tasks_undecided';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -124,6 +147,30 @@ export function useStartCycle() {
   });
 }
 
+/**
+ * The tasks completing a cycle asks about, straight from the server: the task
+ * lists leave out subtasks, and the Backlog leaves out archived tasks. Read
+ * again each time the dialog opens, and on every change to the project's
+ * cycles, whose "detail" keys it shares.
+ */
+export function useUnfinishedCycleTasks(cycleId: string | undefined) {
+  return useQuery<ApiUnfinishedCycleTask[]>({
+    queryKey: ['cycles', 'detail', cycleId, 'unfinished'],
+    queryFn: async () => {
+      const all: ApiUnfinishedCycleTask[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await unwrap(flowApi.getUnfinishedCycleTasks(cycleId!, page));
+        const rows = res.tasks ?? [];
+        all.push(...rows);
+        if (rows.length === 0 || all.length >= (res.pagination?.total ?? 0)) return all;
+      }
+    },
+    enabled: cycleId !== undefined && cycleId !== '',
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 export function useCompleteCycle() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -134,7 +181,11 @@ export function useCompleteCycle() {
       invalidatePlanning(qc);
       toast.success(t('flowToasts.cycle.completed'));
     },
-    onError: () => toast.error(t('flowToasts.cycle.completeFailed')),
+    onError: (error) => {
+      // The dialog reloads its list and says what changed.
+      if (isOutdatedCompletion(error)) invalidatePlanning(qc);
+      else toast.error(t('flowToasts.cycle.completeFailed'));
+    },
   });
 }
 
