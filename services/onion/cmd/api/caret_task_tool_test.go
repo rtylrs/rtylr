@@ -95,11 +95,26 @@ func (c *caretRoutes) seedOwner() {
 		}
 	}
 	c.t.Cleanup(func() {
-		for _, table := range []string{"flow_tasks", "flow_projects", "subscriptions", "authorization_business_members", "user_provisioning_states"} {
-			_, _ = c.db.Exec("DELETE FROM "+table+" WHERE business_id = ?", caretTaskBusiness)
+		for _, query := range []string{
+			"DELETE a FROM flow_task_activity a JOIN flow_tasks t ON t.id = a.task_id WHERE t.business_id = ?",
+			"DELETE m FROM flow_project_members m JOIN flow_projects p ON p.id = m.project_id WHERE p.business_id = ?",
+			"DELETE s FROM flow_statuses s JOIN flow_projects p ON p.id = s.project_id WHERE p.business_id = ?",
+			"DELETE k FROM flow_project_columns k JOIN flow_projects p ON p.id = k.project_id WHERE p.business_id = ?",
+			"DELETE FROM flow_tasks WHERE business_id = ?",
+			"DELETE FROM flow_projects WHERE business_id = ?",
+			"DELETE FROM flow_workspaces WHERE business_id = ?",
+			"DELETE FROM subscriptions WHERE business_id = ?",
+			"DELETE FROM authorization_business_members WHERE business_id = ?",
+			"DELETE FROM user_provisioning_states WHERE business_id = ?",
+			"DELETE FROM businesses WHERE id = ?",
+		} {
+			if _, err := c.db.Exec(query, caretTaskBusiness); err != nil {
+				c.t.Errorf("cleanup %q: %v", query, err)
+			}
 		}
-		_, _ = c.db.Exec("DELETE FROM businesses WHERE id = ?", caretTaskBusiness)
-		_, _ = c.db.Exec("DELETE FROM users WHERE id = ?", c.userID)
+		if _, err := c.db.Exec("DELETE FROM users WHERE id = ?", c.userID); err != nil {
+			c.t.Errorf("cleanup user: %v", err)
+		}
 	})
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": c.userID, "business_id": caretTaskBusiness, "email": email, "iss": "onion-platform",
