@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(),
   currentProjectId: undefined as string | undefined,
+  recycled: false,
   labels: [] as Array<{ id: number; name: string; color?: string }>,
   statuses: [] as ApiStatus[],
   milestones: [] as Array<{ id: string; name: string }>,
@@ -37,6 +38,9 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../../features/projects/useProjects', () => ({
   useProjects: () => ({ data: undefined }),
+}));
+vi.mock('../../features/projects-v2/useAllProjects', () => ({
+  useProject: () => ({ data: mocks.recycled ? { archivedAt: '2026-12-17T09:00:00Z' } : undefined }),
 }));
 vi.mock('../../features/tasks/useTasks', () => ({
   useCreateTask: () => ({ mutateAsync: mocks.create, isPending: false }),
@@ -84,6 +88,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18n();
   mocks.currentProjectId = undefined;
+  mocks.recycled = false;
   mocks.labels = [];
   mocks.milestones = [];
   mocks.cycles = [];
@@ -127,6 +132,34 @@ function create() {
 }
 
 describe('Quick task creation in Portal', () => {
+  it('keeps what was typed when the open project turns out to be in the recycle bin', async () => {
+    mocks.currentProjectId = '12';
+    const { rerender } = render(<QuickCreate />);
+    fillTitle();
+    mocks.recycled = true;
+    rerender(<QuickCreate />);
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0].projectId).toBeUndefined();
+  });
+
+  it.each([
+    [false, '12'],
+    [true, undefined],
+  ])(
+    'opened from a project page (in the recycle bin: %s) it starts in %s',
+    async (recycled, id) => {
+      mocks.currentProjectId = '12';
+      mocks.recycled = recycled;
+      render(<QuickCreate />);
+      fillTitle();
+      create();
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+      expect(mocks.create.mock.calls[0][0].projectId).toBe(id);
+    }
+  );
+
   it('restores focus to the command button when the originating action disappears', async () => {
     useFlowStore.setState({ quickCreateOpen: false });
     const user = userEvent.setup();

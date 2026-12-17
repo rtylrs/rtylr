@@ -34,6 +34,8 @@
     "epicDeleted_other": "Épopée supprimée. {{count}} tâches conservées sans épopée",
     "duplicated": "Dupliquée en {{id}}",
     "duplicateFailed": "Échec de la duplication de la tâche",
+    "projectInBin": "Ce projet est dans la corbeille. Restaurez-le pour ajouter des tâches.",
+    "restoreProjectFirst": "Ce projet est dans la corbeille. Restaurez-le d’abord.",
     "imported_one": "{{count}} tâche importée",
     "imported_many": "{{count}} tâches importées",
     "imported_other": "{{count}} tâches importées",

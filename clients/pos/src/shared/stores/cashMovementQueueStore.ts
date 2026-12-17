@@ -6,6 +6,7 @@ import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
+import type { FailedTries } from '../types/pos';
 
 function positiveIntOrNull(value: unknown): number | null {
   const num = Number(value);
@@ -86,12 +87,25 @@ export interface QueuedCashMovement {
   locationId?: number | null;
   sessionId?: number | null;
   userId?: string | null;
+  /** The name behind userId when the entry was made; absent on an older entry. */
+  cashierName?: string;
   action: QueuedCashMovementAction;
   payload: CashMovementPayload;
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** Failed sends counted towards giving up; absent on an entry from an older version. */
+  failedAttempts?: number;
+  failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+}
+
+/**
+ * Whether the server recognises a second send of the same entry. An entry from
+ * before client entry ids is recorded again each time it arrives.
+ */
+export function canSendTwice({ payload }: Pick<QueuedCashMovement, 'payload'>): boolean {
+  return Boolean(payload.client_entry_id || payload.swap?.swap_key);
 }
 
 interface CashMovementQueueState {
@@ -110,7 +124,12 @@ interface CashMovementQueueActions {
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
-  /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
+  /**
+   * Reset entries stranded in 'syncing' by a crash back to 'pending', or to
+   * 'failed' when sending one twice would record it twice.
+   */
   requeueStalled: () => void;
   clear: () => void;
 }
@@ -131,10 +150,11 @@ export const useCashMovementQueueStore = create<
           positiveIntOrNull(payload.session_id) ??
           useRegisterSessionStore.getState().activeSession?.id ??
           null;
+        const employee = useEmployeeSessionStore.getState().employee;
         const resolvedUserId =
           userId ??
           nonEmptyStringOrNull(payload.employee_id) ??
-          nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
+          nonEmptyStringOrNull(employee?.id) ??
           nonEmptyStringOrNull(useUserStore.getState().userId);
 
         const queued: QueuedCashMovement = {
@@ -143,13 +163,14 @@ export const useCashMovementQueueStore = create<
           locationId: resolvedLocationId,
           sessionId: resolvedSessionId,
           userId: resolvedUserId,
+          ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
           payload,
           queuedAt: new Date().toISOString(),
           retries: 0,
           status: 'pending',
         };
-        set((state) => ({ queue: [queued, ...state.queue] }));
+        set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
       retry: (id) =>
@@ -168,10 +189,20 @@ export const useCashMovementQueueStore = create<
             item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
           ),
         })),
+      markWaiting: (id, error, tries) =>
+        set((state) => ({
+          queue: state.queue.map((item) =>
+            item.id === id
+              ? { ...item, status: 'pending' as const, lastError: error, ...tries }
+              : item
+          ),
+        })),
       requeueStalled: () =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
+            item.status !== 'syncing'
+              ? item
+              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
           ),
         })),
       clear: () => set({ queue: [] }),

@@ -96,9 +96,14 @@ describe('useLayoutRealtime', () => {
         handler?.(event({ type }));
         expect(keys(spy)).toEqual(
           expect.arrayContaining(
-            [['tasks'], ['my-tasks'], ['milestones'], ['cycles'], ['archived-projects']].map((k) =>
-              JSON.stringify(k)
-            )
+            [
+              ['tasks'],
+              ['my-tasks'],
+              ['milestones'],
+              ['cycles'],
+              ['archived-projects'],
+              ['project-v2'],
+            ].map((k) => JSON.stringify(k))
           )
         );
       }

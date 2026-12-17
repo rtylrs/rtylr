@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectViewTabs from './ProjectViewTabs';
 import { initTestI18n } from '../../shared/testing/i18n';
@@ -10,6 +10,12 @@ const state = vi.hoisted(() => ({
   canAdminister: true,
   canCreate: true,
   developer: false,
+  bin: undefined as { archivedAt?: string; purgeAt?: string } | undefined,
+  restore: vi.fn(),
+}));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: state.bin }) }));
+vi.mock('../projects-v2/useBin', () => ({
+  useRestoreProject: () => ({ mutate: state.restore, isPending: false }),
 }));
 vi.mock('../projects-v2/useDeveloperMode', () => ({
   useIsDeveloperProject: () => state.developer,
@@ -38,6 +44,8 @@ beforeEach(async () => {
   state.canAdminister = true;
   state.canCreate = true;
   state.developer = false;
+  state.bin = undefined;
+  state.restore.mockClear();
 });
 
 const mockUseFeatureFlag = vi.fn();
@@ -167,5 +175,55 @@ describe('Portal project navigation', () => {
     renderTabs();
     expect(screen.queryByRole('button', { name: 'New task' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a project in the recycle bin', () => {
+  beforeEach(() => {
+    mockUseFeatureFlag.mockReturnValue(false);
+    state.bin = { archivedAt: '2026-12-17T09:00:00Z', purgeAt: '2027-01-16T09:00:00Z' };
+  });
+
+  it.each([
+    ['en', 'This project is in the recycle bin.', 'January 16, 2027', 'Restore project'],
+    ['ar', 'هذا المشروع في سلة المحذوفات.', '16 يناير 2027', 'استعادة المشروع'],
+    ['fr', 'Ce projet est dans la corbeille.', '16 janvier 2027', 'Restaurer le projet'],
+  ])('says so, until when, and offers Restore (%s)', async (lang, notice, date, restore) => {
+    await initTestI18n(lang);
+    renderTabs();
+
+    expect(screen.getByRole('status')).toHaveTextContent(notice);
+    expect(screen.getByRole('status')).toHaveTextContent(date);
+    fireEvent.click(screen.getByRole('button', { name: restore }));
+    expect(state.restore).toHaveBeenCalledWith('2');
+  });
+
+  it('tells someone who may not restore it who can', () => {
+    state.canAdminister = false;
+    renderTabs();
+
+    expect(screen.getByRole('status')).toHaveTextContent('A project admin can restore it.');
+    expect(screen.queryByRole('button', { name: 'Restore project' })).not.toBeInTheDocument();
+  });
+
+  it('gives no date when there is none', () => {
+    state.bin = { archivedAt: '2026-12-17T09:00:00Z' };
+    renderTabs();
+
+    expect(screen.getByRole('status')).not.toHaveTextContent('permanently deleted');
+  });
+
+  // Settings reads the list of live projects, so the link would open "Project
+  // not found".
+  it('has no link to its settings', () => {
+    renderTabs();
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+  });
+
+  it('shows nothing of this on a live project', () => {
+    state.bin = {};
+    renderTabs();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 });

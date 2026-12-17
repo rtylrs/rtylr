@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"time"
 
@@ -61,7 +62,7 @@ func (r *Repository) CreateTask(ctx context.Context, input domain.TaskInput) (in
 		effortMinutes = sql.NullInt32{Int32: *input.EffortMinutes, Valid: true}
 	}
 
-	res, err := r.queries.CreateTask(ctx, sqlc.CreateTaskParams{
+	task := sqlc.CreateTaskParams{
 		ProjectID:      input.ProjectID,
 		WorkspaceID:    input.WorkspaceID,
 		OwnerID:        input.OwnerID,
@@ -83,13 +84,21 @@ func (r *Repository) CreateTask(ctx context.Context, input domain.TaskInput) (in
 		TaskType:       taskTypeOrDefault(input.TaskType),
 		EpicID:         nullInt64Ptr(input.EpicID),
 		EpicColor:      sql.NullString{String: input.EpicColor, Valid: input.EpicColor != ""},
+	}
+	var id int64
+	err = r.inLiveProject(ctx, input.ProjectID, func(tx *sql.Tx) error {
+		res, err := r.queries.WithTx(tx).CreateTask(ctx, task)
+		if err != nil {
+			return err
+		}
+		id, err = res.LastInsertId()
+		return err
 	})
-	if err != nil {
-		logger.Ctx(ctx).Error("CreateTask failed", logger.Error(err))
+	if errors.Is(err, domain.ErrProjectInRecycleBin) {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
 	if err != nil {
+		logger.Ctx(ctx).Error("CreateTask failed", logger.Error(err))
 		return 0, err
 	}
 	// A task created inside a board column takes that column's status;

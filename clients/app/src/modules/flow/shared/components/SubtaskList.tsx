@@ -21,6 +21,8 @@ interface SubtaskListProps {
   /** Deletes the subtask after the user confirms. Without it the row menu has no Delete. */
   onDelete?: (id: string) => void;
   disabled?: boolean;
+  /** False drops the add field where no task can be added; the rows stay editable. */
+  canAdd?: boolean;
 }
 
 export const SubtaskList: React.FC<SubtaskListProps> = ({
@@ -31,6 +33,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({
   onRename,
   onDelete,
   disabled,
+  canAdd = true,
 }) => {
   const { t } = useTranslation();
   const [newTitle, setNewTitle] = useState('');
@@ -218,18 +221,20 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({
         </>
       )}
 
-      <div className="flex items-center gap-2 mt-2">
-        <Plus size={12} style={{ color: 'var(--flow-text-dim)' }} />
-        <input
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-          placeholder={t('flow.taskDetail.subtaskAddPlaceholder')}
-          disabled={disabled}
-          className="flex-1 bg-transparent text-flow-meta disabled:opacity-60"
-          style={{ color: 'var(--flow-text)' }}
-        />
-      </div>
+      {canAdd && (
+        <div className="flex items-center gap-2 mt-2">
+          <Plus size={12} style={{ color: 'var(--flow-text-dim)' }} />
+          <input
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+            placeholder={t('flow.taskDetail.subtaskAddPlaceholder')}
+            disabled={disabled}
+            className="flex-1 bg-transparent text-flow-meta disabled:opacity-60"
+            style={{ color: 'var(--flow-text)' }}
+          />
+        </div>
+      )}
 
       {onDelete && (
         <ConfirmDialog

@@ -30,7 +30,7 @@ vi.mock('@voxire/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@voxire/api')>();
   return {
     ...actual,
-    createOneKitClient: () => ({ createOrder: api.createOrder, processPayment: api.processPayment }),
+    createOneKitClient: () => ({ ...api, listSessions: async () => ({ sessions: [] }) }),
   };
 });
 
@@ -295,7 +295,7 @@ describe('offline queue sync under network failures', () => {
 
     expect(result).toEqual({ attempted: 1, synced: 0, failed: 1 });
     const entry = useOfflineQueueStore.getState().queue[0];
-    expect(entry.status).toBe('failed');
+    expect(entry.status).toBe('pending');
     expect(entry.lastError).toBe('gateway timeout');
   });
 
@@ -418,7 +418,7 @@ describe('offline queue sync under network failures', () => {
   it('keeps a failed entry re-chargeable after draining other orders', async () => {
     await queueOfflineCashSale(16.2, 'local-failed');
     api.createOrder.mockResolvedValueOnce({ orderId: '501' });
-    api.processPayment.mockRejectedValueOnce(new Error('gateway timeout'));
+    api.processPayment.mockRejectedValueOnce(apiError(400, 'Payment refused'));
 
     await syncPendingOfflineOrders();
     expect(useOfflineQueueStore.getState().queue[0].status).toBe('failed');
@@ -499,7 +499,7 @@ describe('offline queue sync under network failures', () => {
           order: payload,
           queuedAt: '2026-05-13T10:00:00.000Z',
           retries: 0,
-          status: 'syncing',
+          status: 'pending',
         } as unknown as (typeof s.queue)[number],
       ],
     }));

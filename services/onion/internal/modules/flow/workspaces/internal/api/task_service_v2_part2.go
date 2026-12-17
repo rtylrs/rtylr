@@ -146,14 +146,8 @@ func (a *TaskAPIV2) CreateTask(ctx context.Context, req *flowtaskv2.CreateTaskRe
 	}
 
 	task, createErr := a.Service.CreateTask(ctx, input)
-	if isFieldInputError(createErr) {
-		return nil, fieldError(createErr, "Failed to create task")
-	}
 	if createErr != nil {
-		if mapped := hierarchyError(createErr); mapped != nil {
-			return nil, mapped
-		}
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create task")
+		return nil, createTaskError(ctx, createErr, "Failed to create task")
 	}
 	if req.MilestoneId != nil {
 		// The task already exists, so failing here would invite a retry that
@@ -356,10 +350,7 @@ func (a *TaskAPIV2) UpdateTask(ctx context.Context, req *flowtaskv2.UpdateTaskRe
 	}
 
 	if err := a.Service.UpdateTask(ctx, input, caller.UserID); err != nil {
-		if mapped := hierarchyError(err); mapped != nil {
-			return nil, mapped
-		}
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update task")
+		return nil, updateTaskError(err)
 	}
 	if body.MilestoneId != nil {
 		if err := a.Service.SetTaskMilestone(ctx, input.ID, milestoneID); err != nil {

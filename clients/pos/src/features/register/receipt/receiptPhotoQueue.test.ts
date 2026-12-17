@@ -112,6 +112,7 @@ describe("receipt photo queue", () => {
     const row = await db.registerReceipts.get("entry-0002");
     expect(row?.entryId).toBe("556");
     expect(row?.lastError).toBeUndefined();
+    expect(await syncPendingReceiptPhotos(d)).toEqual({ attached: 0, failed: 1, tryAgain: true });
   });
 
   it("drops the photo when the entry already has one", async () => {

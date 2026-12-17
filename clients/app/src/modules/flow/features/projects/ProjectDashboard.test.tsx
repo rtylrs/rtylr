@@ -103,10 +103,17 @@ vi.mock('../../../insights/shared/components/ProjectDashboardPanel', () => ({
   }) => (panelState.available ? <p>Insights panel for {projectId}</p> : <>{unavailableFallback}</>),
 }));
 
+const access = vi.hoisted(() => ({ canCreate: true }));
+vi.mock('../../shared/lib/currentUser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/lib/currentUser')>()),
+  useCanCreateTask: () => access.canCreate,
+}));
+
 import ProjectDashboard from './ProjectDashboard';
 import { useFlowStore } from '../../shared/stores/flowStore';
 
 beforeEach(() => {
+  access.canCreate = true;
   panelState.available = false;
   summaryState.statuses = [];
   summaryState.cycles = [];
@@ -352,5 +359,18 @@ describe('ProjectDashboard: project summary (T-591)', () => {
     tasksState.data = tasksState.data.map((t) => ({ ...t, estimatedHours: undefined }));
     render(<ProjectDashboard />);
     expect(screen.queryByText('flow.projectDashboard.summary.hoursTitle')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectDashboard: an empty project', () => {
+  it.each([
+    [true, 2],
+    [false, 0],
+  ])('offers Add task only where one can be added (%s)', (canCreate, count) => {
+    access.canCreate = canCreate;
+    render(<ProjectDashboard />);
+    expect(
+      screen.queryAllByRole('button', { name: 'flow.projectDashboard.addTaskCta' })
+    ).toHaveLength(count);
   });
 });
