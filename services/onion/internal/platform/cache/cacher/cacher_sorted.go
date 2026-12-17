@@ -67,6 +67,23 @@ func (c Cache[M]) transformListKeys(keys []string) []string {
 	return sliceutils.Map(keys, c.appendIdentifierPrefix)
 }
 
+// transformPatterns puts the model identifier in front of each pattern as
+// literal text, so that only the caller's own wildcards are wildcards.
+func (c Cache[M]) transformPatterns(patterns []string) []string {
+	prefix := escapePattern(c.getModelIdentifier()) + "-"
+	return sliceutils.Map(patterns, func(pattern string) string { return prefix + pattern })
+}
+
+// patternEscaper covers the characters that both path.Match and Redis read as
+// special outside a set. A lone "]" is plain text to both.
+var patternEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
+
+// escapePattern makes literal text safe to use inside a key pattern. Type names
+// need it: "[]domain.Order" would otherwise open a character set.
+func escapePattern(literal string) string {
+	return patternEscaper.Replace(literal)
+}
+
 func (c Cache[M]) transformMapKeys(keyVals map[string]M) map[string]M {
 	return maputils.MapKeys(keyVals, c.appendIdentifierPrefix)
 }

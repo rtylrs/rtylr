@@ -80,7 +80,7 @@ func (r *redisCache) DeleteByPattern(ctx context.Context, pattern string) int {
 	ctx, cancel := getInvalidationTimeoutContext(ctx)
 	defer cancel()
 
-	if pattern == "" {
+	if pattern == "" || !isValidDeletePattern(ctx, pattern) {
 		return 0
 	}
 
