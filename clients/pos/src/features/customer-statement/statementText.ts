@@ -1,5 +1,6 @@
 import { isRTL } from '@voxire/i18n';
 import { formatExactCurrency, formatShortDate } from '../../shared/utils/format';
+import { localDate } from '../day-summary/cashDrawerSummary';
 import type { CurrencyStatement, CustomerStatement, StatementLine } from './statementApi';
 
 export type Translate = (key: string, options?: Record<string, string>) => string;
@@ -17,12 +18,30 @@ export function statementDay(day: string, language: string): string {
   return formatShortDate(`${day}T12:00:00`, language);
 }
 
-/** What a line is: the order or invoice, or the payment and how it was made. */
+/**
+ * Whether a day is still to come. The server dates what happens at the till by
+ * the UTC day, which can be ahead of the till's own, so both have to be past.
+ */
+export function isLater(day: string, now: Date = new Date()): boolean {
+  return day > localDate(now) && day > now.toISOString().slice(0, 10);
+}
+
+/** The day of a line, saying so when it is still to come. */
+export function lineDay(day: string, language: string, t: Translate, now?: Date): string {
+  const date = statementDay(day, language);
+  return isLater(day, now) ? t('customerStatement.datedLater', { date }) : date;
+}
+
+/**
+ * What a line is: the order or invoice, or the payment and how it was made.
+ * One cancelled after a payment is not a sale, so it never reads as one.
+ */
 export function lineTitle(line: StatementLine, t: Translate): string {
   const what =
     line.number !== null && (line.kind === 'order' || line.kind === 'invoice')
       ? t(`customerStatement.kinds.${line.kind}Numbered`, { number: line.number })
       : t(`customerStatement.kinds.${line.kind}`);
+  if (line.cancelled) return t('customerStatement.cancelled', { what });
   return line.method === null
     ? what
     : t('customerStatement.paidBy', {
@@ -36,7 +55,7 @@ export function balanceText(
   balance: number,
   currency: string,
   t: Translate,
-  reader: 'till' | 'customer'
+  reader: 'till' | 'customer' | 'customerThen'
 ): string {
   if (balance === 0) return t('customerStatement.settled');
   const amount = formatExactCurrency(Math.abs(balance), currency);
@@ -51,7 +70,11 @@ export function signedAmount(amount: number, currency: string): string {
   return amount > 0 ? `+${value}` : `−${value}`;
 }
 
-function currencySection(statement: CurrencyStatement, language: string, t: Translate): string {
+function currencySection(
+  statement: CurrencyStatement,
+  { to, today, language, now }: StatementMessage,
+  t: Translate
+): string {
   const listed = statement.lines.slice(-MESSAGE_LINES);
   const skipped = statement.lines.length - listed.length;
   const before = skipped > 0 ? statement.lines[skipped - 1].balance : statement.opening;
@@ -62,14 +85,19 @@ function currencySection(statement: CurrencyStatement, language: string, t: Tran
     }),
     ...listed.map((line) =>
       t('customerStatement.message.line', {
-        date: statementDay(line.date, language),
+        date: lineDay(line.date, language, t, now),
         what: lineTitle(line, t),
         amount: signedAmount(line.amount, statement.currency),
       })
     ),
-    t('customerStatement.message.now', {
-      balance: balanceText(statement.closing, statement.currency, t, 'customer'),
-    }),
+    to < today
+      ? t('customerStatement.message.then', {
+          date: statementDay(to, language),
+          balance: balanceText(statement.closing, statement.currency, t, 'customerThen'),
+        })
+      : t('customerStatement.message.now', {
+          balance: balanceText(statement.closing, statement.currency, t, 'customer'),
+        }),
   ].join('\n');
 }
 
@@ -78,7 +106,10 @@ export interface StatementMessage {
   businessName: string;
   from: string;
   to: string;
+  /** The till's day. A period that ended before it closes on a past balance. */
+  today: string;
   language: string;
+  now?: Date;
 }
 
 /**
@@ -102,7 +133,7 @@ export function statementMessage(message: StatementMessage, t: Translate): strin
   ].filter((line) => line !== '');
   const text = [
     heading.join('\n'),
-    ...statement.statements.map((one) => currencySection(one, language, t)),
+    ...statement.statements.map((one) => currencySection(one, message, t)),
   ].join('\n\n');
   return isRTL(language) ? rightToLeft(text) : text;
 }
