@@ -14,6 +14,7 @@ import { localDate } from '../day-summary/cashDrawerSummary';
 import type { CurrencyStatement } from './statementApi';
 import {
   balanceText,
+  lineDay,
   lineTitle,
   signedAmount,
   statementDay,
@@ -36,7 +37,13 @@ export function defaultStatementPeriod(now: Date = new Date()): StatementPeriod 
   return { from: localDate(start), to: '' };
 }
 
-const CurrencySection: React.FC<{ statement: CurrencyStatement }> = ({ statement }) => {
+interface CurrencySectionProps {
+  statement: CurrencyStatement;
+  /** The last day of a period that ended; null while it runs to now. */
+  endedOn: string | null;
+}
+
+const CurrencySection: React.FC<CurrencySectionProps> = ({ statement, endedOn }) => {
   const { t, i18n } = useTranslation();
   const { currency } = statement;
   const headingId = `statement-${currency}`;
@@ -49,6 +56,11 @@ const CurrencySection: React.FC<{ statement: CurrencyStatement }> = ({ statement
         <h2 id={headingId} className="text-xs font-semibold text-pos-muted">
           {currency}
         </h2>
+        {endedOn !== null && (
+          <p className="text-sm text-pos-muted">
+            {t('customerStatement.balanceOn', { date: statementDay(endedOn, i18n.language) })}
+          </p>
+        )}
         <p className="text-xl font-bold tabular-nums text-pos-text">
           {balanceText(statement.closing, currency, t, 'till')}
         </p>
@@ -78,7 +90,7 @@ const CurrencySection: React.FC<{ statement: CurrencyStatement }> = ({ statement
                 {lineTitle(line, t)}
               </span>
               <time dateTime={line.date} className="text-xs text-pos-muted">
-                {statementDay(line.date, i18n.language)}
+                {lineDay(line.date, i18n.language, t)}
               </time>
             </span>
             <span className="shrink-0 text-end">
@@ -100,11 +112,12 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
   const { t, i18n } = useTranslation();
   const [period, setPeriod] = useState<StatementPeriod>(defaultStatementPeriod);
   const businessName = useSettingsStore((s) => s.business.name.trim());
-  const { statement, loading, error, tooLong, hasRegister, reload } = useCustomerStatement(
+  const { statement, loading, error, tooLong, mismatch, hasRegister, reload } = useCustomerStatement(
     customerId,
     period
   );
   const today = localDate();
+  const endedOn = period.to !== '' && period.to < today ? period.to : null;
   const hasLines = statement !== null && statement.statements.length > 0;
   const message = hasLines
     ? statementMessage(
@@ -113,6 +126,7 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
           businessName,
           from: period.from,
           to: period.to || today,
+          today,
           language: i18n.language,
         },
         t
@@ -200,8 +214,8 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
           <div className="space-y-3">
             <EmptyState
               icon={AlertTriangle}
-              title={t('customerStatement.loadFailed')}
-              message={error || undefined}
+              title={t(mismatch ? 'customerStatement.mismatch' : 'customerStatement.loadFailed')}
+              message={mismatch ? t('customerStatement.mismatchHint') : error || undefined}
             />
             <div className="flex justify-center">
               <button
@@ -216,7 +230,9 @@ const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
         ) : !hasLines ? (
           <EmptyState icon={ReceiptText} title={t('customerStatement.empty')} />
         ) : (
-          statement.statements.map((one) => <CurrencySection key={one.currency} statement={one} />)
+          statement.statements.map((one) => (
+            <CurrencySection key={one.currency} statement={one} endedOn={endedOn} />
+          ))
         )}
       </div>
     </ScreenLayout>
