@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -14,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
+	"github.com/voxire/onion/internal/platform/utils/stringutils"
 )
 
 // maxDescribedText is how many characters of a title or a name a prompt shows.
@@ -229,23 +229,8 @@ func (t newTask) describe() string {
 	return strings.Join(parts, ", ")
 }
 
-// describedText quotes text on one line and cuts it when it is long. Marks that
-// change the reading direction are dropped, so they cannot reorder the prompt.
 func describedText(text string) string {
-	text = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r), unicode.IsControl(r):
-			return ' '
-		case unicode.Is(unicode.Bidi_Control, r):
-			return -1
-		}
-		return r
-	}, text)
-	text = strings.Join(strings.Fields(text), " ")
-	if runes := []rune(text); len(runes) > maxDescribedText {
-		text = strings.TrimSpace(string(runes[:maxDescribedText])) + "..."
-	}
-	return `"` + text + `"`
+	return stringutils.Quote(text, maxDescribedText)
 }
 
 func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any) (map[string]any, error) {
