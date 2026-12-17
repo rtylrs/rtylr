@@ -114,6 +114,8 @@ export interface PaymentEntry {
   createdAt: string;
 }
 
+export type ReceiptPaymentStatus = 'unpaid' | 'partial' | 'paid' | 'refunded';
+
 export interface Receipt {
   id: string;
   orderId: string;
@@ -128,7 +130,10 @@ export interface Receipt {
   items: { name: string; qty: number; price: number; note?: string }[];
   note?: string;
   deliveryAddress?: string;
+  /** Money really taken: empty while nobody has paid. */
   payments: PaymentEntry[];
+  /** Absent on a receipt made at checkout, which is paid. */
+  paymentStatus?: ReceiptPaymentStatus;
 }
 
 export interface DaySummary {
