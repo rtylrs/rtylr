@@ -83,3 +83,42 @@ model GetCashFlowResponse {
   net_operating: float64;
   net_cash_flow: float64;
 }
+
+model GetDailyCashFlowRequest {
+  /** period is the current month, quarter or year. Empty means month. */
+  @query("period")
+  period: string;
+}
+
+/**
+ * GetDailyCashFlowResponse is the money in and out on each day of the period,
+ * the figures Insights charts as cash flow.
+ */
+model GetDailyCashFlowResponse {
+  /** inflows sums the days' inflow. */
+  inflows: float64;
+
+  /** outflows sums the days' outflow. */
+  outflows: float64;
+
+  /** net is inflows less outflows. */
+  net: float64;
+
+  /** days holds one entry per calendar day of the period, oldest first. */
+  days: DailyCashFlow[];
+}
+
+/** DailyCashFlow is one day's money in and out. */
+model DailyCashFlow {
+  /** date is the day, YYYY-MM-DD. */
+  date: string;
+
+  /** inflow is the total of invoices paid that day. */
+  inflow: float64;
+
+  /** outflow is the total of approved expenses dated that day. */
+  outflow: float64;
+
+  /** net is inflow less outflow. */
+  net: float64;
+}

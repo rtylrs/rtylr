@@ -9,18 +9,23 @@ import PeriodSelector from '../../shared/components/PeriodSelector';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { useCashFlow } from './useCashFlow';
 import { bucketCashFlow, type CashFlowPeriod } from './bucketCashFlow';
-import { cardStyle, ghostBtn } from '../../shared/lib/tokens';
+import { cardStyle, primaryBtn } from '../../shared/lib/tokens';
 import { formatMoney } from '../../shared/lib/money';
 import { useSettings } from '../../shared/lib/settings';
+import { isAccessRefused } from '../../../../shared/lib/react-query';
+import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 
 const CashFlow: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const currency = useSettings((s) => s.currency);
   const [period, setPeriod] = useState<CashFlowPeriod>('month');
-  const { data, isPending, isError, isFetching, refetch } = useCashFlow({ period });
+  const query = useCashFlow({ period });
+  const { data, isPending, isFetching, refetch } = query;
+  const failed = hasQueryFailed(query);
+  const refused = failed && isAccessRefused(query.error);
   const points = useMemo(() => data ?? [], [data]);
   const buckets = useMemo(() => bucketCashFlow(points, period), [points, period]);
-  const loading = isPending || (!data && !isError);
+  const loading = !failed && (isPending || !data);
 
   const totalIn = points.reduce((s, d) => s + d.inflow, 0);
   const totalOut = points.reduce((s, d) => s + d.outflow, 0);
@@ -64,20 +69,29 @@ const CashFlow: React.FC = () => {
         <div style={{ ...cardStyle, padding: 20 }}>
           <SkeletonRow />
         </div>
-      ) : isError ? (
+      ) : failed ? (
         <div
           role="alert"
           style={{ ...cardStyle, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={16} style={{ color: 'var(--finance-danger)' }} />
+            <AlertTriangle
+              size={16}
+              style={{ color: 'var(--finance-danger)', flexShrink: 0 }}
+              aria-hidden
+            />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--hub-text)' }}>
-              {t('financeErrors.generic')}
+              {t(refused ? 'financeErrors.reportDeniedTitle' : 'financeErrors.generic')}
             </span>
           </div>
+          {refused && (
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)', lineHeight: 1.6 }}>
+              {t('financeErrors.reportDeniedDescription')}
+            </p>
+          )}
           <button
             type="button"
-            style={{ ...ghostBtn, alignSelf: 'flex-start' }}
+            style={{ ...primaryBtn, alignSelf: 'flex-start' }}
             disabled={isFetching}
             onClick={() => void refetch()}
           >

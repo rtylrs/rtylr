@@ -95,7 +95,86 @@ describe('rows and arrows', () => {
       false
     );
     expect(dependencyArrows(rows)).toEqual([
-      { fromTaskId: 'a', toTaskId: 'b', fromRow: 0, toRow: 1, fromDay: 5, toDay: 5 },
+      { fromTaskId: 'a', toTaskId: 'b', fromRow: 0, toRow: 1, fromDay: 5, toDay: 5, late: false },
+    ]);
+  });
+});
+
+describe('late blockers', () => {
+  const lateLinks = (tasks: TimelineTask[], windowStart = '2026-11-01') =>
+    dependencyArrows(
+      flattenRows(groupBars(buildBars(tasks, windowStart), 'none', new Map(), ''), false)
+    ).map((arrow) => [arrow.fromTaskId, arrow.toTaskId, arrow.late]);
+  const blocker = (over: Partial<TimelineTask>) =>
+    task({ id: 'a', title: 'Design', startDate: '2026-11-05', dueDate: '2026-11-10', ...over });
+  const blocked = (over: Partial<TimelineTask>) =>
+    task({
+      id: 'b',
+      title: 'Build',
+      startDate: '2026-11-11',
+      dueDate: '2026-11-20',
+      dependencies: ['a'],
+      ...over,
+    });
+
+  it.each([
+    ['the day after the blocker ends', '2026-11-11', false],
+    ['the day the blocker ends', '2026-11-10', true],
+    ['before the blocker ends', '2026-11-08', true],
+    ['well after the blocker ends', '2026-11-15', false],
+  ])('a task that starts %s', (_, startDate, late) => {
+    expect(lateLinks([blocker({}), blocked({ startDate })])).toEqual([['a', 'b', late]]);
+  });
+
+  it('clears once the blocker or the blocked task is closed', () => {
+    const startDate = '2026-11-08';
+    expect(lateLinks([blocker({ done: true }), blocked({ startDate })])).toEqual([
+      ['a', 'b', false],
+    ]);
+    expect(lateLinks([blocker({}), blocked({ startDate, done: true })])).toEqual([
+      ['a', 'b', false],
+    ]);
+  });
+
+  it('reads a single date as the bar does, and has no arrow without one', () => {
+    expect(
+      lateLinks([
+        blocker({ startDate: undefined }),
+        blocked({ startDate: undefined, dueDate: '2026-11-11' }),
+      ])
+    ).toEqual([['a', 'b', false]]);
+    expect(lateLinks([blocker({ dueDate: undefined }), blocked({ dueDate: undefined })])).toEqual([
+      ['a', 'b', false],
+    ]);
+    expect(
+      lateLinks([
+        blocker({ startDate: undefined }),
+        blocked({ startDate: undefined, dueDate: '2026-11-09' }),
+      ])
+    ).toEqual([['a', 'b', true]]);
+    expect(lateLinks([blocker({ startDate: undefined, dueDate: undefined }), blocked({})])).toEqual(
+      []
+    );
+  });
+
+  it('compares the real dates of bars that begin before the window', () => {
+    const tasks = [
+      blocker({ startDate: '2026-01-05', dueDate: '2026-10-10' }),
+      blocked({ startDate: '2026-10-11' }),
+    ];
+    expect(lateLinks(tasks)).toEqual([['a', 'b', false]]);
+  });
+
+  it('marks only the late one of two blockers, and puts it last so it is drawn on top', () => {
+    expect(
+      lateLinks([
+        blocker({ dueDate: '2026-11-12' }),
+        task({ id: 'c', title: 'Copy', startDate: '2026-11-06', dueDate: '2026-11-07' }),
+        blocked({ dependencies: ['a', 'c'] }),
+      ])
+    ).toEqual([
+      ['c', 'b', false],
+      ['a', 'b', true],
     ]);
   });
 });

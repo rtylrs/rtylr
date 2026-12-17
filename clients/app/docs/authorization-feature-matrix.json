@@ -64,6 +64,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/access_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/insights/kpis/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub dashboard view",
         "internal/modules/kpis/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub dashboard view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -104,6 +105,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/members_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team view",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -144,6 +146,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/invitations_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team invite",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team invite",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -184,6 +187,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/members_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team edit clears permissions",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team edit",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -224,6 +228,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/members_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team deactivate",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub team deactivate",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -264,6 +269,7 @@
       "backendHandlerOrService": "internal/modules/roles/internal/api/permission_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles view",
         "internal/modules/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -304,6 +310,7 @@
       "backendHandlerOrService": "internal/modules/roles/internal/api/permission_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles create",
         "internal/modules/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -344,6 +351,7 @@
       "backendHandlerOrService": "internal/modules/roles/internal/api/permission_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles edit",
         "internal/modules/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles edit",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -384,6 +392,7 @@
       "backendHandlerOrService": "internal/modules/roles/internal/api/permission_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles archive",
         "internal/modules/roles/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub roles archive",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -424,6 +433,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/seat_changes.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub licenses manage",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub licenses manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -464,6 +474,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/groups_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub groups manage",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub groups manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -504,6 +515,7 @@
       "backendHandlerOrService": "internal/modules/team/internal/api/access_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub hierarchy manage",
         "internal/modules/team/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub hierarchy manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -584,6 +596,7 @@
       "backendHandlerOrService": "internal/modules/security/internal/api/security_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/security/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub security manage",
         "internal/modules/security/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub security manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -624,6 +637,7 @@
       "backendHandlerOrService": "internal/modules/api_keys/internal/api/developer_service.go",
       "frontendGate": "src/shared/utils/BusinessRoute.tsx",
       "testReferences": [
+        "internal/modules/organization/api_keys/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub api keys manage",
         "internal/modules/api_keys/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hub api keys manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -675,6 +689,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_service.go",
       "frontendGate": "pos/src/routes/AppRoutes.tsx",
       "testReferences": [
+        "internal/modules/pos/sessions/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos sessions list",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders view",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -727,6 +742,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_service.go",
       "frontendGate": "pos/src/routes/AppRoutes.tsx",
       "testReferences": [
+        "internal/modules/pos/sessions/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos session cash",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders create",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders create",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -779,6 +795,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_handlers.go",
       "frontendGate": "pos/src/features/override/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -831,6 +848,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_ext_handlers.go",
       "frontendGate": "pos/src/features/override/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void approve",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void approve",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void approve",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -883,6 +901,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_handlers.go",
       "frontendGate": "pos/src/features/refund/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -935,6 +954,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_handlers.go",
       "frontendGate": "pos/src/features/refund/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund approve",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund approve",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund approve",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -987,6 +1007,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_ext_handlers.go",
       "frontendGate": "pos/src/features/override/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void override",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void override",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders void override",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -1039,6 +1060,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_handlers.go",
       "frontendGate": "pos/src/features/refund/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund override",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund override",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders refund override",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -1091,6 +1113,7 @@
       "backendHandlerOrService": "internal/modules/pos_orders/internal/routes/handlers/order_ext_handlers.go",
       "frontendGate": "pos/src/features/discount/index.tsx",
       "testReferences": [
+        "internal/modules/pos/orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders discount",
         "internal/modules/pos_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders discount",
         "internal/modules/pos_orders/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos orders discount",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -1143,6 +1166,7 @@
       "backendHandlerOrService": "internal/modules/pos_cash_movements/internal/api/cash_service.go",
       "frontendGate": "pos/src/routes/AppRoutes.tsx",
       "testReferences": [
+        "internal/modules/pos/cashmovements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash view",
         "internal/modules/pos_cash_movements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1194,6 +1218,7 @@
       "backendHandlerOrService": "internal/modules/pos_cash_movements/internal/api/cash_service.go",
       "frontendGate": "pos/src/features/cash-drop/index.tsx",
       "testReferences": [
+        "internal/modules/pos/cashmovements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash drop",
         "internal/modules/pos_cash_movements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash drop",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1245,6 +1270,7 @@
       "backendHandlerOrService": "internal/modules/pos_cash_movements/internal/api/cash_service.go",
       "frontendGate": "pos/src/features/cash-drop/index.tsx",
       "testReferences": [
+        "internal/modules/pos/cashmovements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash pickup",
         "internal/modules/pos_cash_movements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash pickup",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1296,6 +1322,7 @@
       "backendHandlerOrService": "internal/modules/pos_cash_movements/internal/api/cash_service.go",
       "frontendGate": "pos/src/features/cash-drop/index.tsx",
       "testReferences": [
+        "internal/modules/pos/cashmovements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash approve",
         "internal/modules/pos_cash_movements/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos cash approve",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1347,6 +1374,7 @@
       "backendHandlerOrService": "internal/modules/pos_users/internal/api/user_service.go",
       "frontendGate": "pos/src/features/staff/index.tsx",
       "testReferences": [
+        "internal/modules/pos/users/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos employees manage",
         "internal/modules/pos_users/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos employees manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1398,6 +1426,7 @@
       "backendHandlerOrService": "internal/modules/pos_terminals/internal/api/terminal_service.go",
       "frontendGate": "pos/src/features/login/LocationSelect.tsx",
       "testReferences": [
+        "internal/modules/pos/terminals/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos terminals manage",
         "internal/modules/pos_terminals/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos terminals manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1449,6 +1478,7 @@
       "backendHandlerOrService": "internal/modules/pos_day_summary/internal/api/day_summary_service.go",
       "frontendGate": "pos/src/routes/AppRoutes.tsx",
       "testReferences": [
+        "internal/modules/pos/daysummary/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos reports view",
         "internal/modules/pos_day_summary/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/pos reports view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1500,6 +1530,7 @@
       "backendHandlerOrService": "internal/modules/products/internal/api/product_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products view",
         "internal/modules/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1551,6 +1582,7 @@
       "backendHandlerOrService": "internal/modules/products/internal/api/product_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products create",
         "internal/modules/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1602,6 +1634,7 @@
       "backendHandlerOrService": "internal/modules/products/internal/api/product_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products edit",
         "internal/modules/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products edit",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1653,6 +1686,7 @@
       "backendHandlerOrService": "internal/modules/products/internal/api/product_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products delete",
         "internal/modules/products/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp products delete",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1704,6 +1738,7 @@
       "backendHandlerOrService": "internal/modules/inventory/internal/api/inventory_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/inventory/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory view",
         "internal/modules/inventory/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1755,6 +1790,7 @@
       "backendHandlerOrService": "internal/modules/inventory/internal/api/inventory_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/stock_takes/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory adjust create stock take",
         "internal/modules/inventory/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory adjust",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1806,6 +1842,7 @@
       "backendHandlerOrService": "internal/modules/stock_transfers/internal/api/stock_transfer_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/stock_transfers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory transfer",
         "internal/modules/stock_transfers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory transfer",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1857,6 +1894,7 @@
       "backendHandlerOrService": "internal/modules/stock_takes/internal/api/stock_take_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/stock_takes/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory approve",
         "internal/modules/stock_takes/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp inventory approve",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1908,6 +1946,7 @@
       "backendHandlerOrService": "internal/modules/warehouses/internal/api/warehouse_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/warehouses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp warehouses manage",
         "internal/modules/warehouses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp warehouses manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -1959,6 +1998,7 @@
       "backendHandlerOrService": "internal/modules/purchase_orders/internal/api/purchase_order_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing view",
         "internal/modules/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2010,6 +2050,7 @@
       "backendHandlerOrService": "internal/modules/purchase_orders/internal/api/purchase_order_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing create",
         "internal/modules/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2061,6 +2102,7 @@
       "backendHandlerOrService": "internal/modules/purchase_orders/internal/api/purchase_order_service.go",
       "frontendGate": "src/modules/erp/shared/lib/erpPermissions.ts",
       "testReferences": [
+        "internal/modules/erp/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing approve",
         "internal/modules/purchase_orders/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/erp purchasing approve",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2111,6 +2153,7 @@
       "backendHandlerOrService": "internal/modules/invoices/internal/api/list_invoices_handler.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices view",
         "internal/modules/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2161,6 +2204,7 @@
       "backendHandlerOrService": "internal/modules/invoices/internal/api/create_invoice_handler.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices create",
         "internal/modules/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2211,6 +2255,7 @@
       "backendHandlerOrService": "internal/modules/invoices/internal/api/send_invoice_handler.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices send",
         "internal/modules/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance invoices send",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2261,6 +2306,7 @@
       "backendHandlerOrService": "internal/modules/expenses/internal/api/expense_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses view",
         "internal/modules/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2311,6 +2357,7 @@
       "backendHandlerOrService": "internal/modules/expenses/internal/api/expense_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses create",
         "internal/modules/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2361,6 +2408,7 @@
       "backendHandlerOrService": "internal/modules/expenses/internal/api/expense_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses approve",
         "internal/modules/expenses/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance expenses approve",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2411,6 +2459,7 @@
       "backendHandlerOrService": "internal/modules/finance_bank_feeds/internal/routes/handlers/handlers.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/finance_bank_feeds/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance bank feeds view",
         "internal/modules/finance_bank_feeds/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance bank feeds view",
         "internal/modules/finance_bank_feeds/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance bank feeds view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2462,6 +2511,7 @@
       "backendHandlerOrService": "internal/modules/finance_bank_feeds/internal/routes/handlers/handlers.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/finance_bank_feeds/internal/api/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization",
         "internal/modules/finance_bank_feeds/internal/api/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization",
         "internal/modules/finance_bank_feeds/internal/routes/handlers/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization/sensitive fields redacted and restored",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2513,6 +2563,7 @@
       "backendHandlerOrService": "internal/modules/finance_reconciliation/internal/api/reconciliation_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/finance_reconciliation/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reconciliation match",
         "internal/modules/finance_reconciliation/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reconciliation manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2563,6 +2614,7 @@
       "backendHandlerOrService": "internal/modules/finance_reports/internal/api/statement_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/finance_reports/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reports view",
         "internal/modules/finance_reports/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reports view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2613,6 +2665,7 @@
       "backendHandlerOrService": "internal/modules/finance_reports/internal/api/statement_service.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/finance_reports/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reports export",
         "internal/modules/finance_reports/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance reports export",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2663,6 +2716,7 @@
       "backendHandlerOrService": "internal/modules/invoices/internal/api/tax_handler.go",
       "frontendGate": "apps/finance/src/shared/lib/financePermissions.ts",
       "testReferences": [
+        "internal/modules/finance/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance tax configure",
         "internal/modules/invoices/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/finance tax configure",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -2715,6 +2769,7 @@
       "backendHandlerOrService": "internal/modules/crm_sales/internal/routes/handlers/contact_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm sales view",
         "internal/modules/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers view",
         "internal/modules/crm_sales/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2768,6 +2823,7 @@
       "backendHandlerOrService": "internal/modules/crm_sales/internal/routes/handlers/contact_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm sales create",
         "internal/modules/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers create",
         "internal/modules/crm_sales/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers create",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2821,6 +2877,7 @@
       "backendHandlerOrService": "internal/modules/crm_sales/internal/routes/handlers/contact_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm sales edit",
         "internal/modules/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers edit",
         "internal/modules/crm_sales/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers edit",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2874,6 +2931,7 @@
       "backendHandlerOrService": "internal/modules/crm_sales/internal/routes/handlers/contact_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm sales delete",
         "internal/modules/crm_sales/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers delete",
         "internal/modules/crm_sales/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers delete",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2927,6 +2985,7 @@
       "backendHandlerOrService": "internal/modules/crm_sales/internal/routes/handlers/contact_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/customers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers export",
         "internal/modules/customers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers export",
         "internal/modules/customers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm customers export",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -2980,6 +3039,7 @@
       "backendHandlerOrService": "internal/modules/campaigns/internal/routes/handlers/campaign_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns view",
         "internal/modules/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns view",
         "internal/modules/campaigns/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3033,6 +3093,7 @@
       "backendHandlerOrService": "internal/modules/campaigns/internal/routes/handlers/campaign_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns create",
         "internal/modules/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns create",
         "internal/modules/campaigns/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns create",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3086,6 +3147,7 @@
       "backendHandlerOrService": "internal/modules/campaigns/internal/routes/handlers/campaign_handlers.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns send",
         "internal/modules/campaigns/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns send",
         "internal/modules/campaigns/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm campaigns send",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3139,6 +3201,7 @@
       "backendHandlerOrService": "internal/modules/customers/internal/routes/handlers/loyalty_config_handler.go",
       "frontendGate": "src/modules/crm/shared/lib/crmPermissions.ts",
       "testReferences": [
+        "internal/modules/crm/customers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm loyalty manage",
         "internal/modules/customers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm loyalty manage",
         "internal/modules/customers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/crm loyalty manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3242,6 +3305,7 @@
       "backendHandlerOrService": "internal/modules/hr_core/internal/routes/handlers/employee_handlers.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees view",
         "internal/modules/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees view",
         "internal/modules/hr_core/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3292,6 +3356,7 @@
       "backendHandlerOrService": "internal/modules/hr_core/internal/routes/handlers/employee_handlers.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees manage",
         "internal/modules/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees manage",
         "internal/modules/hr_core/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr employees manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3342,6 +3407,7 @@
       "backendHandlerOrService": "internal/modules/hr_core/internal/routes/handlers/employee_handlers.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_core/internal/api/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization",
         "internal/modules/hr_core/internal/api/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization",
         "internal/modules/hr_core/internal/routes/handlers/direct_sensitive_authorization_test.go#TestDirectSensitiveAuthorization/sensitive fields redacted and restored",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3392,6 +3458,7 @@
       "backendHandlerOrService": "internal/modules/hr_leave/internal/api/create_leave_request_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_leave/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr leave request",
         "internal/modules/hr_leave/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr leave request",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3441,6 +3508,7 @@
       "backendHandlerOrService": "internal/modules/hr_leave/internal/api/approve_leave_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_leave/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr leave approve",
         "internal/modules/hr_leave/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr leave approve",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3490,6 +3558,7 @@
       "backendHandlerOrService": "internal/modules/hr_shifts/internal/routes/handlers/create_shift_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_shifts/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr schedules manage",
         "internal/modules/hr_shifts/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr schedules manage",
         "internal/modules/hr_shifts/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr schedules manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3540,6 +3609,7 @@
       "backendHandlerOrService": "internal/modules/hr_payroll/internal/routes/handlers/list_payroll_runs_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll view",
         "internal/modules/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll view",
         "internal/modules/hr_payroll/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3590,6 +3660,7 @@
       "backendHandlerOrService": "internal/modules/hr_payroll/internal/routes/handlers/upsert_payroll_config_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll manage",
         "internal/modules/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll manage",
         "internal/modules/hr_payroll/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3640,6 +3711,7 @@
       "backendHandlerOrService": "internal/modules/hr_payroll/internal/routes/handlers/trigger_payroll_run_handler.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll execute",
         "internal/modules/hr_payroll/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll execute",
         "internal/modules/hr_payroll/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr payroll execute",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3690,6 +3762,7 @@
       "backendHandlerOrService": "internal/modules/hr_core/internal/routes/handlers/role_handlers.go",
       "frontendGate": "apps/hr/src/shared/lib/hrPermissions.ts",
       "testReferences": [
+        "internal/modules/hr/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr roles manage",
         "internal/modules/hr_core/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr roles manage",
         "internal/modules/hr_core/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/hr roles manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -3740,6 +3813,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/project_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects view",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3789,6 +3863,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/project_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects create",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3838,6 +3913,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/project_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects edit",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects edit",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3887,6 +3963,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/project_columns_members.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects assign",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow projects assign",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3936,6 +4013,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/task_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks view",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks view",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -3985,6 +4063,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/task_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks create",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -4034,6 +4113,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/task_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks edit",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks edit",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -4083,6 +4163,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/task_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks assign",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow tasks assign",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -4132,6 +4213,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/workspace_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow team manage",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow team manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -4181,6 +4263,7 @@
       "backendHandlerOrService": "internal/modules/workspaces/internal/api/workspace_service.go",
       "frontendGate": "src/modules/flow/shared/lib/currentUser.ts",
       "testReferences": [
+        "internal/modules/flow/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow managers manage",
         "internal/modules/workspaces/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/flow managers manage",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
@@ -4767,8 +4850,49 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_career_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs view",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs view",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs view",
+        "internal/platform/authorization/feature_matrix_test.go"
+      ]
+    },
+    {
+      "app": "recruit",
+      "featureArea": "jobs",
+      "pageOrRoute": "/recruit/jobs",
+      "navigationKey": "nav:recruit:jobs",
+      "permissionKey": "recruit:jobs:create",
+      "actions": {
+        "view": false,
+        "create": true,
+        "edit": false,
+        "delete": false,
+        "archive": false,
+        "approve": false,
+        "publish": false,
+        "send": false,
+        "export": false,
+        "sensitiveData": false,
+        "assign": false,
+        "manage": false,
+        "configure": false,
+        "execute": false,
+        "override": false,
+        "invite": false,
+        "deactivate": false,
+        "void": false,
+        "refund": false,
+        "discount": false,
+        "drop": false,
+        "pickup": false
+      },
+      "scopeType": "business",
+      "standardRoles": ["Recruit Admin", "Recruit Manager", "Recruiter"],
+      "customRolesMayReceive": true,
+      "backendHandlerOrService": "internal/modules/recruit/careers/internal/api/recruit_career_handlers.go",
+      "frontendGate": "src/modules/recruit/features/admin/CareersAdmin.tsx",
+      "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs create",
         "internal/platform/authorization/feature_matrix_test.go"
       ]
     },
@@ -4814,6 +4938,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_career_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs manage",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs manage",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs manage",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -4861,6 +4986,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_career_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs publish",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs publish",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit jobs publish",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -4908,6 +5034,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_submission_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates view",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates view",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates view",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -4955,6 +5082,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_submission_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates edit",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates edit",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates edit",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -5002,6 +5130,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_upload_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates sensitive",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates sensitive",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates sensitive",
         "internal/platform/authorization/feature_matrix_test.go"
@@ -5049,6 +5178,7 @@
       "backendHandlerOrService": "internal/modules/careers/internal/routes/handlers/recruit_submission_handlers.go",
       "frontendGate": "src/modules/recruit/features/admin/AdminLayout.tsx",
       "testReferences": [
+        "internal/modules/recruit/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates export",
         "internal/modules/careers/internal/api/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates export",
         "internal/modules/careers/internal/routes/handlers/direct_authorization_matrix_test.go#TestDirectAuthorizationMatrix/recruit candidates export",
         "internal/platform/authorization/feature_matrix_test.go"

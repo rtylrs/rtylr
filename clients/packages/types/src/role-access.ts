@@ -170,6 +170,7 @@ export const KNOWN_PERMISSION_KEYS = [
   "menu:orders:view",
   "menu:analytics:view",
   "recruit:jobs:view",
+  "recruit:jobs:create",
   "recruit:jobs:manage",
   "recruit:jobs:publish",
   "recruit:candidates:view",

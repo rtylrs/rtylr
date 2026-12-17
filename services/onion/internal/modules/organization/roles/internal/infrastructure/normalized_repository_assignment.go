@@ -58,7 +58,9 @@ func (r *Repository) PreviewPermissionImpact(ctx context.Context, businessID, ro
 	for _, permission := range permissions {
 		newSet[permission] = struct{}{}
 	}
-	impact := domain.PermissionImpact{AddedPermissions: []string{}, RemovedPermissions: []string{}}
+	impact := domain.PermissionImpact{
+		AddedPermissions: []string{}, RemovedPermissions: []string{}, AffectedMemberCount: role.MemberCount,
+	}
 	for permission := range newSet {
 		if _, found := oldSet[permission]; !found {
 			impact.AddedPermissions = append(impact.AddedPermissions, permission)
@@ -71,9 +73,6 @@ func (r *Repository) PreviewPermissionImpact(ctx context.Context, businessID, ro
 	}
 	sort.Strings(impact.AddedPermissions)
 	sort.Strings(impact.RemovedPermissions)
-	if err := r.pool.QueryRowContext(ctx, `SELECT COUNT(DISTINCT id) FROM authorization_role_assignments WHERE business_id = ? AND role_id = ? AND status = 'active'`, businessID, roleID).Scan(&impact.AffectedMemberCount); err != nil {
-		return domain.PermissionImpact{}, normalizedSchemaError(err)
-	}
 	return impact, nil
 }
 

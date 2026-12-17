@@ -18,18 +18,10 @@ func (r *Repository) ArchiveNormalized(ctx context.Context, businessID, actorID,
 		_ = tx.Rollback()
 		return domain.Role{}, normalizedSchemaError(cause)
 	}
-	role, err := scanNormalizedRole(tx.QueryRowContext(ctx, `
-		SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name,
-		       r.description, r.scope_rules, r.level, r.parent_role_id,
-		       r.is_system, r.is_archived, r.lifecycle, r.version,
-		       r.created_at, r.updated_at,
-		       COUNT(DISTINCT a.id)
-		FROM authorization_roles r
-		LEFT JOIN authorization_role_assignments a
-		  ON a.role_id = r.id AND a.business_id = ? AND a.status = 'active'
+	role, err := scanNormalizedRole(tx.QueryRowContext(ctx, roleWithPeopleSQL+`
 		WHERE r.id = ? AND r.business_id = ?
 		GROUP BY r.id
-		FOR UPDATE`, businessID, roleID, businessID))
+		FOR UPDATE OF r, a`, businessID, roleID, businessID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return rollback(domain.ErrRoleNotFound)
 	}
