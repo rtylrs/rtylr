@@ -23,6 +23,7 @@ import { useTerminalContextStore } from '../../stores/terminalContextStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
+import { useReasonListStore } from '../../stores/reasonListStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../stores/registerSessionStore';
 import { useEmployeeSessionStore } from '../../stores/employeeSessionStore';
@@ -155,6 +156,21 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
+  });
+
+  it('keeps the reason lists of each business to itself and reads them back offline', async () => {
+    const list = { kind: 'cash', version: 1, builtIn: [], reasons: [{ code: '', label: 'Bank run A' }] };
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useReasonListStore.getState().keep('101', 'cash', list);
+
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useReasonListStore.getState()).toMatchObject({ businessId: null, lists: {} });
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useReasonListStore.getState()).toMatchObject({ businessId: '101', lists: { cash: list } });
   });
 
   it('records business, location, session, and user on queued items and refuses to drain before token business is known', async () => {
