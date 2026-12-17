@@ -21,6 +21,13 @@ vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../close-session/closeSessionWorkflow')>()),
   resolveOpenSessionId: vi.fn(async () => 10),
 }));
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'cash', reasons: [{ code: 'small_purchase' }, { label: 'Bank run' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
 
 import RegisterScreen from './index';
@@ -28,6 +35,7 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { switchLanguage } from '../../test/i18n';
 
@@ -105,13 +113,69 @@ describe('RegisterScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Cash in/ }));
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Change from the bank' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank run' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
     const payload = (syncMovement.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
     expect(payload.source).toBeUndefined();
-    expect(payload.reason).toBe('Change from the bank');
+    expect(payload.reason).toBe('Bank run');
+    expect(payload.note).toBeUndefined();
+  });
+
+  it('needs a reason for cash in, and a note with Other', async () => {
+    render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cash in/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: ' Found in a jacket ' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(syncMovement).toHaveBeenCalledWith(
+      'paid_in',
+      expect.objectContaining({ reason: 'other', note: 'Found in a jacket' }),
+    );
+    await waitFor(() => expect(save.disabled).toBe(true));
+    expect((screen.getByRole('radio', { name: 'Other' }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('keeps the reason and note on an entry made offline', async () => {
+    syncMovement.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    useCashMovementQueueStore.setState({ queue: [] });
+    render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /^Other payout/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Small purchase' }));
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'ليمون' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(useCashMovementQueueStore.getState().queue).toHaveLength(1));
+    expect(useCashMovementQueueStore.getState().queue[0].payload).toMatchObject({
+      amount: 6,
+      reason: 'small_purchase',
+      note: 'ليمون',
+    });
+  });
+
+  it('sends what a cashier types on a drop as its note', async () => {
+    render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /Drop to safe/ }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Evening drop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(syncMovement).toHaveBeenCalledWith(
+      'drop',
+      expect.objectContaining({ reason: null, note: 'Evening drop' }),
+    );
   });
 
   it('names the drawer currency in the toast of a business that takes one currency', async () => {

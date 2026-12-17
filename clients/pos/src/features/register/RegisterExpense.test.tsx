@@ -25,6 +25,13 @@ vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   resolveOpenSessionId: vi.fn(async () => 10),
 }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'cash', reasons: [{ code: 'small_purchase' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 vi.mock('./receipt/receiptPhotoQueue', () => ({ keepReceiptPhoto, forgetReceiptPhoto }));
 vi.mock('@voxire/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/api')>()),
@@ -150,11 +157,15 @@ describe('Register expense', () => {
     ]);
   });
 
-  it('asks for no category on any other payout', () => {
+  it('asks for no category on any other payout, and for no listed reason on an expense', () => {
     render(<RegisterScreen />);
     fireEvent.click(screen.getByRole('button', { name: /^Other payout/ }));
     expect(screen.queryByLabelText('Category')).toBeNull();
-    expect(screen.getByLabelText('Reason')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Reason' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Expense/ }));
+    expect(screen.queryByRole('group', { name: 'Reason' })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 
   it.each([
