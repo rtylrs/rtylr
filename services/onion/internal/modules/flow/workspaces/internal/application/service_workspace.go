@@ -294,11 +294,36 @@ func (s *Service) isBusinessAdministrator(ctx context.Context, userID, businessI
 // are not on can read its statuses, columns and task details. It is viewer only
 // and never widens a member or admin check: opening a project gives no write.
 func (s *Service) RequireProjectRole(ctx context.Context, projectID, userID, businessID int64, minRole string) error {
+	_, err := s.ProjectForRole(ctx, projectID, userID, businessID, minRole)
+	return err
+}
+
+// ProjectForRole is RequireProjectRole that also returns the project.
+func (s *Service) ProjectForRole(ctx context.Context, projectID, userID, businessID int64, minRole string) (domain.Project, error) {
 	p, ok := s.projectInBusiness(ctx, projectID, userID, businessID)
 	if !ok {
-		return domain.ErrUnauthorized
+		return domain.Project{}, domain.ErrUnauthorized
 	}
-	return s.requireRoleOnProject(ctx, p, userID, businessID, minRole)
+	if err := s.requireRoleOnProject(ctx, p, userID, businessID, minRole); err != nil {
+		return domain.Project{}, err
+	}
+	return p, nil
+}
+
+// ColleagueName is the name of someone in the business, or "" when no profile
+// lookup is wired.
+func (s *Service) ColleagueName(ctx context.Context, userID, businessID int64) (string, error) {
+	if s.hubProfiles == nil {
+		return "", nil
+	}
+	profile, err := s.hubProfiles.GetProfile(ctx, userID, businessID)
+	if err != nil {
+		return "", err
+	}
+	if profile.FullName != "" {
+		return profile.FullName, nil
+	}
+	return profile.Email, nil
 }
 
 func (s *Service) requireRoleOnProject(ctx context.Context, p domain.Project, userID, businessID int64, minRole string) error {
