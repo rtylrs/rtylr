@@ -124,6 +124,14 @@ type MergedPullRequest struct {
 // GitHub; older candidates wait for the next deploy or Mark released.
 const MaxReleaseCandidates = 50
 
+const (
+	// ReleaseCheckConcurrency is how many of them are checked at a time.
+	ReleaseCheckConcurrency = 10
+	// ReleaseCheckBudget bounds the checks of one deploy. GitHub drops a
+	// delivery that is not answered within 10 seconds.
+	ReleaseCheckBudget = 6 * time.Second
+)
+
 var (
 	versionLike = regexp.MustCompile(`^v?\d+(\.\d+)*([-+][0-9A-Za-z.-]+)?$`)
 	// dateLike is the name a deploy with neither a version nor a commit gets.

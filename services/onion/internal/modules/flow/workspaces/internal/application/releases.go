@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/wsbus"
@@ -84,28 +86,43 @@ func (s *Service) attachTaskReleases(ctx context.Context, tasks []domain.Task) e
 // it started, and, when the GitHub App is configured, with their merge commit
 // contained in what shipped. A rollback, a redeploy of an older commit or a
 // hotfix branch then releases only what it really contains. A PR GitHub
-// cannot confirm is left for the next deploy rather than stamped wrongly.
+// cannot confirm in time is left for the next deploy rather than stamped
+// wrongly.
 func (s *Service) pullRequestsShippedBy(ctx context.Context, inst domain.GitHubInstallation, repositoryID int64, repoFullName, head string, startedAt time.Time) ([]int64, error) {
 	candidates, err := s.repo.UnreleasedMergedPullRequests(ctx, inst.BusinessID, repositoryID, startedAt, domain.MaxReleaseCandidates)
 	if err != nil {
 		return nil, err
 	}
+	contained := make([]bool, len(candidates))
+	if !s.githubConfigured() || repoFullName == "" {
+		for i := range contained {
+			contained[i] = true
+		}
+	} else {
+		checkCtx, cancel := context.WithTimeout(ctx, domain.ReleaseCheckBudget)
+		defer cancel()
+		var checks errgroup.Group
+		checks.SetLimit(domain.ReleaseCheckConcurrency)
+		for i, pr := range candidates {
+			if pr.MergeCommitSHA == "" {
+				continue
+			}
+			checks.Go(func() error {
+				contains, err := s.github.app.CommitContains(checkCtx, inst.InstallationID, repoFullName, pr.MergeCommitSHA, head)
+				if err != nil {
+					logger.Ctx(ctx).Warn("could not check a pull request against a deploy",
+						logger.String("pr", strconv.FormatInt(pr.Number, 10)), logger.Error(err))
+					return nil
+				}
+				contained[i] = contains
+				return nil
+			})
+		}
+		_ = checks.Wait()
+	}
 	var shipped []int64
-	for _, pr := range candidates {
-		if !s.githubConfigured() || repoFullName == "" {
-			shipped = append(shipped, pr.Number)
-			continue
-		}
-		if pr.MergeCommitSHA == "" {
-			continue
-		}
-		contains, err := s.github.app.CommitContains(ctx, inst.InstallationID, repoFullName, pr.MergeCommitSHA, head)
-		if err != nil {
-			logger.Ctx(ctx).Warn("could not check a pull request against a deploy",
-				logger.String("pr", strconv.FormatInt(pr.Number, 10)), logger.Error(err))
-			continue
-		}
-		if contains {
+	for i, pr := range candidates {
+		if contained[i] {
 			shipped = append(shipped, pr.Number)
 		}
 	}
