@@ -65,10 +65,10 @@ func TestAnExpenseWithNoValueIsCountedAndNotAddedToWhatIsWaiting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if pl.PendingExpenses != want.sum || int64(pl.PendingExpenseCount) != want.count {
+		if pl.PendingExpenses != want.sum || pl.PendingExpenseCount != want.count {
 			t.Errorf("business %d: the P&L has %v over %d waiting, want %v over %d", business, pl.PendingExpenses, pl.PendingExpenseCount, want.sum, want.count)
 		}
-		if dash.PendingExpenses != want.sum || int64(dash.PendingExpenseCount) != want.count {
+		if dash.PendingExpenses != want.sum || dash.PendingExpenseCount != want.count {
 			t.Errorf("business %d: the dashboard has %v over %d waiting, want %v over %d", business, dash.PendingExpenses, dash.PendingExpenseCount, want.sum, want.count)
 		}
 	}
