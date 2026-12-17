@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Expense } from '../../shared/services/financeApi';
-import { formatMoney, type Currency } from '../../shared/lib/money';
+import { resolveMinorUnits } from '../../../../shared/lib/minorUnits';
 
 /** The values finance_expenses.payment_method accepts, in the order offered. */
 export const PAYMENT_METHODS = ['card', 'cash', 'bank_transfer', 'other'] as const;
@@ -24,19 +24,18 @@ export function needsRegisterReview(
   return isFromRegister(expense) && expense.reviewStatus === 'pending';
 }
 
-/** An amount with all of its currency's decimals: a dinar has three. */
+/**
+ * An amount with all of its currency's decimals: a dinar has three. A code the
+ * browser cannot format is written in front of the number as it came.
+ */
 export function formatExact(amount: number, currency: string): string {
-  let digits = 2;
+  const digits = Math.max(2, resolveMinorUnits(currency));
+  const decimals = { minimumFractionDigits: digits, maximumFractionDigits: digits };
   try {
-    const { maximumFractionDigits = 2 } = new Intl.NumberFormat('en', {
-      style: 'currency',
-      currency,
-    }).resolvedOptions();
-    digits = Math.max(digits, maximumFractionDigits);
+    return amount.toLocaleString('en-US', { style: 'currency', currency, ...decimals });
   } catch {
-    // Not a currency code the browser knows: two decimals, as everywhere else.
+    return `${currency} ${amount.toLocaleString('en-US', decimals)}`.trim();
   }
-  return formatMoney(amount, currency as Currency, digits);
 }
 
 /** Keeps an amount in one piece, sign first, inside an Arabic sentence. */
