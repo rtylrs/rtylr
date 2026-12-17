@@ -17,6 +17,9 @@ type ListFilter struct {
 	Done bool
 	// DoneSince is where the Done history starts; the service sets it.
 	DoneSince *time.Time
+	// NeedsYou keeps what still waits for the reader: it needs action and is
+	// not resolved yet, read or unread.
+	NeedsYou bool
 }
 
 // DoneHistory is how far back the Done list goes.

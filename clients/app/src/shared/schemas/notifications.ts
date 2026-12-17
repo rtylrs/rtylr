@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const appEnum = z.enum(['dash', 'pos', 'erp', 'hr', 'crm', 'finance', 'flow']);
+const appEnum = z.enum(['dash', 'pos', 'erp', 'hr', 'crm', 'finance', 'flow', 'recruit']);
 const notifTypeEnum = z.enum(['info', 'success', 'warning', 'error']);
 // int64 ids arrive as strings; "0" means none.
 const optionalId = z

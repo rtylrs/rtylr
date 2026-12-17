@@ -156,3 +156,25 @@ func TestResolveSubjectNeedsASubject(t *testing.T) {
 		t.Fatal("want an error without a subject id")
 	}
 }
+
+// Pages are cached under their filter; two filters sharing a key would show
+// one list under the other's name.
+func TestEveryFilterHasItsOwnCachedPage(t *testing.T) {
+	seen := map[string]domain.ListFilter{}
+	for _, filter := range []domain.ListFilter{
+		{},
+		{NeedsYou: true},
+		{Done: true},
+		{Unread: true},
+		{NeedsYou: true, Unread: true},
+		{Kind: "commented"},
+		{App: "flow"},
+		{App: "flow", NeedsYou: true},
+	} {
+		key := notificationsKey(1, 2, filter, 50, nil)
+		if other, taken := seen[key]; taken {
+			t.Errorf("%+v and %+v share the key %q", filter, other, key)
+		}
+		seen[key] = filter
+	}
+}
