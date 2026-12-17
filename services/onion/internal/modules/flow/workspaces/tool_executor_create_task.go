@@ -102,6 +102,9 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 		if roleErr != nil {
 			return newTask{}, onekiterrors.New(http.StatusForbidden, "You can't add tasks to that project, or it doesn't exist")
 		}
+		if p.ArchivedAt != nil {
+			return newTask{}, invalidTask(domain.RecycledProjectTakesNoTasks)
+		}
 		if p.IsPersonal && p.OwnerID == authUser.UserID {
 			projectID = 0
 		} else {
@@ -246,6 +249,9 @@ func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any
 		return nil, err
 	}
 	task, err := m.service.CreateTask(ctx, asked.input)
+	if errors.Is(err, domain.ErrProjectInRecycleBin) {
+		return nil, invalidTask(domain.RecycledProjectTakesNoTasks)
+	}
 	if err != nil {
 		return nil, err
 	}
