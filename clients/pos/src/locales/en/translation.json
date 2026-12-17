@@ -892,6 +892,11 @@
     }
   },
   "offlineQueue": {
+    "notStoredTitle": "Not saved on this device",
+    "notStored": "The browser did not store everything that waits on this till. Keep this tab open until Offline Queue is empty: a reload loses what is not saved.",
+    "otherTabTitle": "Another till tab has been sending for a long time",
+    "otherTab": "This tab waits for it. If nothing changes, close the other till tab on this device.",
+    "warningSeen": "OK",
     "title": "Offline Queue",
     "online": "Online",
     "syncAll": "Sync All",
