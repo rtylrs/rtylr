@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { switchLanguage } from '../../test/i18n';
 import type { CustomerStatement, StatementQuery } from './statementApi';
 
 const { flag, shell, fetchCustomerStatement } = vi.hoisted(() => ({
@@ -47,8 +48,8 @@ const rania: CustomerStatement = {
       owed: 4.88,
       storeCredit: 3,
       lines: [
-        { date: '2026-12-10', kind: 'payment', number: null, method: 'cash', amount: -4, balance: 4.88 },
-        { date: '2026-12-11', kind: 'deposit', number: null, method: 'omt', amount: -3, balance: 1.88 },
+        { date: '2026-12-10', kind: 'payment', number: null, method: 'cash', cancelled: false, amount: -4, balance: 4.88 },
+        { date: '2026-12-11', kind: 'deposit', number: null, method: 'omt', cancelled: false, amount: -3, balance: 1.88 },
       ],
     },
   ],
@@ -76,6 +77,7 @@ describe('CustomerStatementScreen', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    return switchLanguage('en');
   });
 
   it('shows the balance, what makes it up and every line', async () => {
@@ -156,6 +158,58 @@ describe('CustomerStatementScreen', () => {
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
     expect(await screen.findByText('Rania Haddad')).toBeTruthy();
     expect(screen.queryByText('Too many entries for one statement')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'This statement does not match Finance', 'Check the customer’s invoices in Finance.', 'Try again', 'Copy message'],
+    ['fr', 'Ce relevé ne correspond pas à Finance', 'Vérifiez les factures du client dans Finance.', 'Réessayer', 'Copier le message'],
+    ['ar', 'كشف الحساب لا يطابق المالية', 'راجع فواتير العميل في المالية.', 'إعادة المحاولة', 'نسخ الرسالة'],
+  ] as const)('never offers to send a statement that does not match Finance (%s)', async (language, title, hint, retry, copy) => {
+    await switchLanguage(language);
+    fetchCustomerStatement.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status 409'), { statusCode: 409 })
+    );
+    open();
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button', { name: copy })).toBeNull();
+    // Once the invoices are corrected, the same period can be read.
+    fireEvent.click(screen.getByRole('button', { name: retry }));
+    expect(await screen.findByRole('button', { name: copy })).toBeTruthy();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  it('names the day of a balance from a period that ended', async () => {
+    open();
+    expect(await screen.findByText('Rania Haddad')).toBeTruthy();
+    expect(screen.queryByText(/^Balance on/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-11-30' } });
+    expect(await screen.findByText('Balance on 11/30/2025')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Send on WhatsApp' });
+    const text = new URL(link.getAttribute('href') ?? '').searchParams.get('text');
+    expect(text).toContain('Balance on 11/30/2025: You owed $1.88');
+    expect(text).not.toContain('You owe $1.88');
+  });
+
+  it('marks a line dated later and one cancelled after a payment', async () => {
+    const [usd] = rania.statements;
+    fetchCustomerStatement.mockResolvedValue({
+      ...rania,
+      statements: [
+        {
+          ...usd,
+          lines: [
+            { date: '2025-12-01', kind: 'order', number: 'A-1', method: null, cancelled: true, amount: 4, balance: 4 },
+            { date: '2100-01-05', kind: 'invoice', number: 'INV-2', method: null, cancelled: false, amount: 9, balance: 13 },
+          ],
+        },
+      ],
+    });
+    open();
+    expect(await screen.findByText('Order A-1, cancelled after a payment')).toBeTruthy();
+    expect(screen.getByText('1/5/2100, dated later')).toBeTruthy();
+    expect(screen.getByText('12/1/2025')).toBeTruthy();
   });
 
   it('reads nothing while the flag is off', () => {
