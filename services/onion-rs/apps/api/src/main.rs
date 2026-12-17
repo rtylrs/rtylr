@@ -22,6 +22,10 @@ use onion_booking_reminders::application::{
     BookingRemindersService, BookingRemindersTenantResolver,
 };
 use onion_booking_reminders::infrastructure::SqlxReminderRepository;
+use onion_booking_resources::application::{
+    BookingResourcesService, BookingResourcesTenantResolver,
+};
+use onion_booking_resources::infrastructure::SqlxResourceRepository;
 use onion_crm_feedback::application::FeedbackService;
 use onion_crm_feedback::application::FeedbackTenantResolver;
 use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
@@ -113,6 +117,13 @@ impl PriceListTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl BookingRemindersTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl BookingResourcesTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -255,6 +266,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let reminder_router = onion_booking_reminders::api::router(reminder_service);
+    let resource_repo = Arc::new(SqlxResourceRepository::new(state.database.pool().clone()));
+    let resource_service = Arc::new(BookingResourcesService::new(
+        resource_repo,
+        identity_adapter.clone(),
+    ));
+    let resource_router = onion_booking_resources::api::router(resource_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -273,6 +290,7 @@ async fn run_server() -> Result<(), String> {
         .merge(booking_dashboard_router)
         .merge(price_list_router)
         .merge(reminder_router)
+        .merge(resource_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

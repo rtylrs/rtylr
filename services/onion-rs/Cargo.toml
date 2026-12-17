@@ -10,6 +10,7 @@ members = [
     "contexts/aiquota",
     "contexts/booking-dashboard",
     "contexts/booking-reminders",
+    "contexts/booking-resources",
     "contexts/crm-feedback",
     "contexts/crm-settings",
     "contexts/erp-price-lists",
