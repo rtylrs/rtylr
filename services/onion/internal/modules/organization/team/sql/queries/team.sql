@@ -59,6 +59,14 @@ INSERT INTO invite_tokens (user_id, business_id, token, expires_at) VALUES (?, ?
 -- name: GetInviteToken :one
 SELECT user_id, business_id, expires_at, used_at FROM invite_tokens WHERE token = ?;
 
+-- The business an invitation is from, while it still offers the membership.
+-- name: GetInvitingBusinessName :one
+SELECT business.name
+FROM businesses AS business
+JOIN authorization_business_members AS member
+  ON member.business_id = business.id AND member.user_id = ? AND member.status <> 'revoked'
+WHERE business.id = ?;
+
 -- name: MarkInviteTokenUsed :exec
 UPDATE invite_tokens SET used_at = NOW() WHERE token = ?;
 

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -9,27 +10,29 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/logger"
-	"github.com/voxire/onion/internal/platform/tenant"
 	"github.com/voxire/onion/internal/platform/utils/passwordutils"
 )
 
-// VerifyInviteToken checks if the token is valid and returns the user info along with their app access list.
-func (s *Service) VerifyInviteToken(ctx context.Context, token string) (int64, string, string, []string, error) {
-	invite, err := s.repo.GetInviteToken(ctx, token)
+// VerifyInviteToken says who an open invitation is for and which business it
+// comes from. For a link that cannot be accepted it says only why:
+// ErrTokenAlreadyUsed, ErrTokenExpired or ErrInviteNotFound.
+func (s *Service) VerifyInviteToken(ctx context.Context, token string) (domain.InviteDetails, error) {
+	invite, businessName, err := s.openInvite(ctx, token)
 	if err != nil {
-		return 0, "", "", nil, err
+		return domain.InviteDetails{}, err
 	}
-
 	email, fullName, _, err := s.repo.GetUserByID(ctx, invite.UserID)
-	if err != nil {
-		return 0, "", "", nil, err
+	if errors.Is(err, domain.ErrUserNotFound) {
+		return domain.InviteDetails{}, domain.ErrInviteNotFound
 	}
-
-	return invite.UserID, email, fullName, []string{}, nil
+	if err != nil {
+		return domain.InviteDetails{}, err
+	}
+	return domain.InviteDetails{Email: email, FullName: fullName, BusinessName: businessName}, nil
 }
 
-// resolveInviteBusinessID returns the business recorded on the invitation,
-// which must still exist.
+// openInvite returns an invitation that can be accepted now, with the name of
+// its business, which must still exist and still offer the membership.
 //
 // The invite row is the authoritative binding: InviteUser records the business
 // it granted access in, so that is what the accept activates. It does not
@@ -40,14 +43,16 @@ func (s *Service) VerifyInviteToken(ctx context.Context, token string) (int64, s
 //
 // The invitation itself grants pending membership. Requiring an active
 // membership before accepting would make new invitations impossible to accept.
-func (s *Service) resolveInviteBusinessID(ctx context.Context, invite domain.InviteToken) (int64, error) {
-	if invite.BusinessID <= 0 {
-		return 0, tenant.ErrNoBusinessScope
+func (s *Service) openInvite(ctx context.Context, token string) (domain.InviteToken, string, error) {
+	invite, err := s.repo.GetInviteToken(ctx, token)
+	if err != nil {
+		return domain.InviteToken{}, "", err
 	}
-	if _, _, err := s.repo.GetBusinessByID(ctx, invite.BusinessID); err != nil {
-		return 0, err
+	businessName, err := s.repo.GetInvitingBusinessName(ctx, invite.BusinessID, invite.UserID)
+	if err != nil {
+		return domain.InviteToken{}, "", err
 	}
-	return invite.BusinessID, nil
+	return invite, businessName, nil
 }
 
 // AcceptInvite sets the user's password and marks the token as used.
@@ -56,21 +61,17 @@ func (s *Service) AcceptInvite(ctx context.Context, token, password string) (int
 		return 0, err
 	}
 
-	invite, err := s.repo.GetInviteToken(ctx, token)
-	if err != nil {
-		return 0, err
-	}
-	userID := invite.UserID
-
 	// Resolve and verify the business before the token is claimed: an
 	// invitation whose tenant cannot be verified must not write anything at
 	// all, so this runs ahead of every write below.
-	businessID, err := s.resolveInviteBusinessID(ctx, invite)
+	invite, _, err := s.openInvite(ctx, token)
 	if err != nil {
-		logger.Ctx(ctx).Error("failed to resolve business for accepted invitation",
-			logger.Int("user_id", int(userID)), logger.Int("business_id", int(invite.BusinessID)), logger.Error(err))
-		return 0, fmt.Errorf("resolve business for accepted invitation: %w", err)
+		if !domain.IsInviteRefusal(err) {
+			logger.Ctx(ctx).Error("failed to look up the invitation to accept", logger.Error(err))
+		}
+		return 0, err
 	}
+	userID, businessID := invite.UserID, invite.BusinessID
 
 	hash, err := passwordutils.HashPassword(password)
 	if err != nil {

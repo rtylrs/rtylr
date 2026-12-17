@@ -84,15 +84,23 @@ func (a *InvitationsAPI) InviteUser(ctx context.Context, req *hubteaminvitations
 }
 
 func (a *InvitationsAPI) VerifyInvite(ctx context.Context, req *hubteaminvitationsv1.VerifyInviteRequest) (*hubteaminvitationsv1.VerifyInviteResponse, error) {
-	_, email, fullName, _, err := a.Service.VerifyInviteToken(ctx, req.GetToken())
-	if err != nil {
-		return &hubteaminvitationsv1.VerifyInviteResponse{Valid: false}, nil
+	invite, err := a.Service.VerifyInviteToken(ctx, req.GetToken())
+	switch {
+	case errors.Is(err, domain.ErrTokenAlreadyUsed):
+		// Whose account it opened stays unsaid: the link alone proves nothing now.
+		return &hubteaminvitationsv1.VerifyInviteResponse{Accepted: true}, nil
+	case domain.IsInviteRefusal(err):
+		return &hubteaminvitationsv1.VerifyInviteResponse{}, nil
+	case err != nil:
+		logger.Ctx(ctx).Error("failed to check an invitation", logger.Error(err))
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Could not check the invitation")
 	}
 
 	return &hubteaminvitationsv1.VerifyInviteResponse{
-		Email:    email,
-		FullName: fullName,
-		Valid:    true,
+		Email:        invite.Email,
+		FullName:     invite.FullName,
+		BusinessName: invite.BusinessName,
+		Valid:        true,
 	}, nil
 }
 
