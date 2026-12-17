@@ -266,6 +266,8 @@ describe('The "Needs you" filter', () => {
     fireEvent.change(screen.getByLabelText('App'), { target: { value: 'hr' } });
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
     expect(await needsHeading()).toHaveTextContent('Needs you1');
+    // The header still sums up every app.
+    expect(screen.getByText(/2 waiting for you/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Unread only'));
     expect(await screen.findByText('Nothing matches this filter.')).toBeInTheDocument();
