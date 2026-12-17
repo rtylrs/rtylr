@@ -1,0 +1,243 @@
+name: Till App Release
+
+# Builds the installed POS (clients/pos, Tauri) for macOS, Windows and Linux.
+# A plain run only builds installers to test. With `publish` on, it also puts
+# them on pos-downloads.rtylr.com, where every installed till finds the update
+# within four hours, installs it and restarts by itself. Raise the version in
+# clients/pos first: tills ignore a version that is not newer than theirs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to every installed till
+        type: boolean
+        default: false
+
+concurrency:
+  group: till-app-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Check the release and generate contracts
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read the version
+        id: version
+        working-directory: clients/pos
+        run: |
+          version=$(node scripts/release-version.mjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check that tills can take this release
+        if: inputs.publish
+        working-directory: clients/pos
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Publish from main only."
+            exit 1
+          fi
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set. Tills refuse an unsigned update."
+            exit 1
+          fi
+          curl -fsS https://pos-downloads.rtylr.com/latest.json -o live.json
+          node scripts/release-version.mjs --newer-than live.json
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/onion/go.mod
+          cache: false
+
+      - name: Generate contracts
+        run: make -C voxie generate
+
+      - name: Upload contracts
+        uses: actions/upload-artifact@v4
+        with:
+          name: till-contracts
+          path: clients/packages/contracts/src
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS Apple Silicon
+            os: macos-15
+            target: aarch64-apple-darwin
+          - label: Windows
+            os: windows-2025
+            target: x86_64-pc-windows-msvc
+          - label: Linux
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+            librsvg2-dev patchelf libfuse2 libudev-dev
+
+      - name: Download contracts
+        uses: actions/download-artifact@v4
+        with:
+          name: till-contracts
+          path: clients/packages/contracts/src
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: clients/pos/core -> target
+
+      - name: Install dependencies
+        working-directory: clients
+        run: pnpm install --frozen-lockfile
+
+      - name: Test the native code
+        working-directory: clients/pos/core
+        run: cargo test --locked --target ${{ matrix.target }}
+
+      # Only a publishing run signs, so a test run needs no key.
+      - name: Build the installers
+        working-directory: clients/pos
+        shell: bash
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          TARGET: ${{ matrix.target }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.publish && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.publish && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.voxire.com/' }}
+          VITE_APP_ENV: production
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+        run: |
+          args=(--target "$TARGET")
+          if [ "$PUBLISH" != true ]; then
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            args+=(--config core/tauri.unsigned.conf.json)
+          fi
+          pnpm tauri build "${args[@]}"
+
+      - name: Collect the installers
+        working-directory: clients/pos
+        run: node scripts/collect-installers.mjs core/target/${{ matrix.target }}/release/bundle till-installers ${{ needs.prepare.outputs.version }}
+
+      - name: Upload the installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: till-${{ matrix.target }}
+          path: clients/pos/till-installers
+          if-no-files-found: error
+
+  publish:
+    name: Publish to tills
+    if: inputs.publish
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: clients/pos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: till-*-*-*
+          merge-multiple: true
+          path: clients/pos/desktop-downloads
+
+      - name: Write the update file
+        run: node scripts/make-latest-json.mjs desktop-downloads ${{ needs.prepare.outputs.version }}
+
+      - name: Prepare the download site
+        env:
+          DOWNLOADS_BASE_URL: https://pos-downloads.rtylr.com
+          DOWNLOADS_ASSETS_BASE_URL: https://pos-download-assets.rtylr.com
+        run: node scripts/prepare-desktop-downloads.mjs desktop-downloads desktop-public
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::101533649486:role/rtylr-pos-downloads-publisher
+          aws-region: eu-west-1
+
+      - name: Upload the installers to S3
+        run: |
+          for file in desktop-downloads/*; do
+            name=$(basename "$file")
+            case "$name" in
+              latest.json) continue ;;
+              *.dmg) content_type="application/x-apple-diskimage" ;;
+              *.exe) content_type="application/vnd.microsoft.portable-executable" ;;
+              *.msi) content_type="application/x-msi" ;;
+              *.deb) content_type="application/vnd.debian.binary-package" ;;
+              *.rpm) content_type="application/x-rpm" ;;
+              *.app.tar.gz) content_type="application/gzip" ;;
+              *.sig) content_type="text/plain" ;;
+              *) content_type="application/octet-stream" ;;
+            esac
+            aws s3 cp "$file" "s3://rtylr-pos-downloads/${name}" \
+              --content-type "$content_type" \
+              --cache-control "public, max-age=31536000, immutable"
+          done
+
+      # Last, so tills hear of the update only once its files are in place.
+      - name: Deploy the download site
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 pages deploy desktop-public --project-name rtylr-pos-downloads --branch main --commit-dirty=true
