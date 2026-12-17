@@ -90,7 +90,8 @@ func (s *Service) CreateEmployeeForWriter(
 // UpdateEmployeeForWriter updates an employee once the caller is confirmed to
 // administer employee records. It guards compensation and status alike: the
 // request body carries salary, hourly_rate, overtime_rate and status, so there
-// is no lesser write to allow through.
+// is no lesser write to allow through. The save replaces the whole row, so
+// fields the caller is never sent keep their stored value.
 func (s *Service) UpdateEmployeeForWriter(
 	ctx context.Context,
 	ownerID, callerUserID int64,
@@ -99,7 +100,19 @@ func (s *Service) UpdateEmployeeForWriter(
 	if !canManage(ctx, s, ownerID, callerUserID, permissionManageEmployees) {
 		return nil, domain.ErrPermissionDenied
 	}
-	return s.UpdateEmployee(ctx, ownerID, emp)
+	stored, err := s.repo.GetEmployee(ctx, ownerID, emp.ID)
+	if err != nil {
+		return nil, err
+	}
+	if stored == nil {
+		return nil, domain.ErrEmployeeNotFound
+	}
+	updated, err := s.UpdateEmployee(ctx, ownerID, keepWithheldFields(ctx, emp, *stored, callerUserID))
+	if err != nil || updated == nil {
+		return updated, err
+	}
+	gated := maskPersonalDetails(*updated, callerUserID, canViewPersonalDetails(ctx))
+	return &gated, nil
 }
 
 // DeactivateEmployeeForWriter terminates an employee without exposing the
