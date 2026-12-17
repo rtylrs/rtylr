@@ -44,6 +44,29 @@ it('shows what the customer wrote on a receipt from the server', async () => {
   }
 });
 
+it('takes the payment of a server receipt from the order, so an unpaid one shows none', async () => {
+  listReceipts.mockResolvedValue({
+    receipts: [
+      { id: '44', orderNumber: 'ORD-44', total: 4.5, paymentMethod: 'cash', createdAt: '2026-12-17T08:00:00Z' },
+    ],
+  });
+  getOrderDetail.mockResolvedValue({
+    order: {
+      id: '44',
+      total: 4.5,
+      paymentMethod: 'cash',
+      paymentStatus: 'unpaid',
+      amountPaid: 0,
+      items: [{ name: 'Burger', quantity: 1, unitPrice: 4.5 }],
+    },
+  });
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-44/));
+
+  expect(await screen.findByText('NOT PAID')).toBeTruthy();
+  expect(screen.queryByText('cash')).toBeNull();
+});
+
 it('shows what the customer wrote on a receipt this till kept', async () => {
   useReceiptsStore.getState().add({
     id: '43',
