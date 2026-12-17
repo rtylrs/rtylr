@@ -170,6 +170,19 @@ func TestStatement_IsRefusedWhenStoreCreditDoesNotMatch(t *testing.T) {
 	}
 }
 
+// Store credit in a currency the customer has no changes in would be on no
+// statement at all, so it has to be refused and not left out.
+func TestStatement_IsRefusedWhenOnlyTheBalancesHaveACurrency(t *testing.T) {
+	for _, to := range []string{"", "2026-12-08"} {
+		s := newTill(t)
+		s.ledgers()
+		s.exec(`INSERT INTO pos_store_credit (business_id, customer_id, currency, balance) VALUES (?, ?, 'EUR', 3)`, businessA, customerA)
+		if _, err := s.statements.Statement(context.Background(), businessA, customerA, date(t, "2026-12-01"), date(t, to)); !errors.Is(err, domain.ErrStatementMismatch) {
+			t.Errorf("to %q: err = %v, want ErrStatementMismatch", to, err)
+		}
+	}
+}
+
 // noBalances is a store credit ledger whose balances cannot be read.
 type noBalances struct{ *infrastructure.Repository }
 
@@ -177,9 +190,10 @@ func (noBalances) Balances(context.Context, int64, int64) ([]domain.Balance, err
 	return nil, errors.New("balances are down")
 }
 
+// The customer only owes, so without the check the statement would look right.
 func TestStatement_IsNotShownUnchecked(t *testing.T) {
 	s := newTill(t)
-	s.ledgers()
+	s.order(businessA, customerA, 8800701, "2026-12-02", "USD", "100.00")
 	statements := application.NewStatementService(s.credit, noBalances{infrastructure.NewRepository(s.db)})
 	statements.SetSources(s.finance, func(context.Context, int64, int64) (string, string, error) { return "A", "", nil })
 	for _, to := range []time.Time{{}, date(t, "2026-12-08")} {
