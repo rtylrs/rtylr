@@ -6,6 +6,7 @@ import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
+import { OTHER_REASON } from '../../shared/services/reasons/reasonChoice';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate, formatTime } from '../../shared/utils/format';
@@ -136,8 +137,9 @@ const LineRow: React.FC<{
   const details = [
     line.employeeName ?? t('history.unknownPerson', { id: line.employeeId }),
     registerName(line, registers, t),
-    // A drop or a top-up has no reason, only what the cashier typed.
-    reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : line.note || null,
+    reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
+    // A drop or a top-up has no reason, and Other says nothing without its note.
+    !reason || reason === OTHER_REASON ? line.note || null : null,
   ].filter((part): part is string => part !== null);
   return (
     <button

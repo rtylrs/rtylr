@@ -257,6 +257,22 @@ describe('HistoryScreen', () => {
     expect(row.textContent).not.toContain('Reason');
   });
 
+  it('says what Other was on its line', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          reason: 'other',
+          note: 'Found in a jacket',
+          after: { type: 'cash_in', amount: '20.00', currency: 'USD', reason: 'other' },
+        }),
+        line({ id: '2', reason: 'other', after: { type: 'cash_in', amount: '5.00', currency: 'USD' } }),
+      ])
+    );
+    renderScreen();
+    expect(await screen.findByRole('button', { name: /Reason: Other.*Found in a jacket/ })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Reason: Other/ })).toHaveLength(2);
+  });
+
   it('shows an older entry’s typed reason as it was written', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([
