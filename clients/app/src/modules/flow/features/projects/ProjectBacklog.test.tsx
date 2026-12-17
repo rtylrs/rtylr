@@ -69,6 +69,8 @@ vi.mock('./useCurrentProject', () => ({
     refetch: vi.fn(),
   }),
 }));
+const bin = vi.hoisted(() => ({ archivedAt: undefined as string | undefined }));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: bin }) }));
 vi.mock('./useStatuses', () => ({ useProjectStatuses: () => ({ data: [] }) }));
 
 const data = vi.hoisted(() => ({
@@ -177,6 +179,13 @@ describe('ProjectBacklog', () => {
     data.tasks = [...data.tasks, apiTask('6', { archived: true })];
     render(<ProjectBacklog />);
     expect(screen.getByLabelText('tasks')).toHaveTextContent('5');
+  });
+
+  it('offers no new cycle in the recycle bin', () => {
+    bin.archivedAt = '2026-12-17T09:00:00Z';
+    render(<ProjectBacklog />);
+    bin.archivedAt = undefined;
+    expect(screen.queryByRole('button', { name: /createCycle/ })).not.toBeInTheDocument();
   });
 
   it('does not start a second cycle while one is active', () => {
