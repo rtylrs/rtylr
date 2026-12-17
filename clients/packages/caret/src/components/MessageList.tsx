@@ -12,6 +12,16 @@ export interface MessageListProps {
   onApproveTool?: (id: string) => void;
   onDenyTool?: (id: string) => void;
   onRateMessage?: (messageId: string, rating: ReplyRating, reason?: string) => void;
+  /** Sends a question again after its reply failed. */
+  onAskAgain?: (prompt: string) => void;
+}
+
+/** The question to send again. One with a file has to be sent by hand, since
+ *  the file is no longer here. */
+function repeatablePrompt(message?: CaretMessage): string | undefined {
+  if (message?.role !== "user" || message.attachments?.length) return undefined;
+  if (message.content?.includes("\n\n[Attached file ")) return undefined;
+  return message.content?.trim() || undefined;
 }
 
 export const MessageList: React.FC<MessageListProps> = ({
@@ -22,6 +32,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   onApproveTool,
   onDenyTool,
   onRateMessage,
+  onAskAgain,
 }) => {
   const scrollRef = useScrollToBottom<HTMLDivElement>(
     [messages.length, isStreaming],
@@ -43,6 +54,9 @@ export const MessageList: React.FC<MessageListProps> = ({
       {messages.map((msg, i) => {
         const isLastAssistant =
           i === messages.length - 1 && msg.role === "assistant";
+        const question = isLastAssistant
+          ? repeatablePrompt(messages[i - 1])
+          : undefined;
         return (
           <MessageBubble
             key={msg.id}
@@ -52,6 +66,9 @@ export const MessageList: React.FC<MessageListProps> = ({
             onApproveTool={onApproveTool}
             onDenyTool={onDenyTool}
             onRate={onRateMessage}
+            onTryAgain={
+              onAskAgain && question ? () => onAskAgain(question) : undefined
+            }
           />
         );
       })}

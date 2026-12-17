@@ -854,6 +854,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
                   onApproveTool={onApprove}
                   onDenyTool={onDeny}
                   onRateMessage={rateMessage}
+                  onAskAgain={sendPromptWithIntent}
                 />
               )}
             </div>
