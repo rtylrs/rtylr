@@ -16,6 +16,7 @@ import {
   peekPinnedBusinessId,
   readTokenBusinessId,
   tokensHaveDifferentBusiness,
+  tokensHaveDifferentPerson,
 } from './businessContext';
 
 const getBaseUrl = (): string => {
@@ -103,12 +104,14 @@ export {
   BUSINESS_ID_HEADER,
   BUSINESS_MISMATCH_CODE,
   capturePinnedBusinessId,
+  forgetBusinessContext,
   hasBusinessMismatch,
   isBusinessMismatchResponse,
   notifyBusinessMismatch,
   onBusinessMismatch,
   peekPinnedBusinessId,
   readTokenBusinessId,
+  readTokenUserId,
   resetBusinessContextForTests,
   tokensHaveDifferentBusiness,
 } from './businessContext';
@@ -141,6 +144,9 @@ setSessionRefresh(async (signal) => {
     typeof data.token !== 'string' ||
     !data.token
   ) return 'unavailable';
+  // Someone else signed in, or out, while this was on its way: the answer
+  // belongs to the session that asked, and writing it would bring them back.
+  if (getRefreshToken() !== refreshToken) return 'unavailable';
   setAccessToken(data.token);
   // The flags read with the expired token may have fallen back to the public ones.
   refreshServerFlags();
@@ -451,7 +457,8 @@ export function createApiClient(appId: string): AxiosInstance {
             !ended &&
             refreshedToken &&
             refreshedToken !== sentToken &&
-            tokensHaveDifferentBusiness(sentToken, refreshedToken)
+            (tokensHaveDifferentBusiness(sentToken, refreshedToken) ||
+              tokensHaveDifferentPerson(sentToken, refreshedToken))
           ) {
             notifyBusinessMismatch({
               reason: 'token_refresh',
@@ -638,7 +645,8 @@ export function createOneKitFetch(appId: string): typeof fetch {
           token &&
           refreshedToken &&
           refreshedToken !== token &&
-          tokensHaveDifferentBusiness(token, refreshedToken)
+          (tokensHaveDifferentBusiness(token, refreshedToken) ||
+            tokensHaveDifferentPerson(token, refreshedToken))
         ) {
           notifyBusinessMismatch({
             reason: 'token_refresh',

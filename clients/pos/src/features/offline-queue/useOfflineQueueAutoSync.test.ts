@@ -6,7 +6,10 @@ const { drains, activeBusiness } = vi.hoisted(() => ({
     orders: vi.fn(async () => undefined),
     closes: vi.fn(async () => undefined),
     cash: vi.fn(async () => undefined),
-    receipts: vi.fn(async () => undefined),
+    receipts: vi.fn<() => Promise<{ attached: number; failed: number; tryAgain?: boolean }>>(async () => ({
+      attached: 0,
+      failed: 0,
+    })),
   },
   activeBusiness: { id: '101' as string | null },
 }));
@@ -15,7 +18,10 @@ vi.mock('./offlineQueueSync', () => ({ syncPendingOfflineOrders: drains.orders }
 vi.mock('../close-session/sessionCloseQueueSync', () => ({ syncPendingSessionCloses: drains.closes }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncPendingCashMovements: drains.cash }));
 vi.mock('../register/receipt/receiptPhotoQueue', () => ({ syncPendingReceiptPhotos: drains.receipts }));
-vi.mock('./queueBusinessGuard', () => ({ getActiveDrainBusinessId: () => activeBusiness.id }));
+vi.mock('./queueBusinessGuard', () => ({
+  getActiveDrainBusinessId: () => activeBusiness.id,
+  entryMatchesActiveBusiness: (entry: string | null, active: string | null) => entry === active,
+}));
 vi.mock('../../shared/services/storage/tenantHydration', () => ({
   getHydratedBusinessId: () => '101',
   onHydratedBusinessChange: () => () => undefined,
@@ -49,18 +55,20 @@ describe('useOfflineQueueAutoSync receipt photos', () => {
     vi.clearAllMocks();
   });
 
-  it('sends waiting receipt photos when the till comes online and again on reconnect', () => {
+  it('sends waiting receipt photos when the till comes online and again on reconnect', async () => {
     renderHook(() => useOfflineQueueAutoSync());
+    await vi.waitFor(() => expect(drains.closes).toHaveBeenCalledTimes(1));
     expect(drains.receipts).toHaveBeenCalledTimes(1);
 
     act(() => {
       window.dispatchEvent(new Event('rtylr-offline-queue-reconnected'));
     });
-    expect(drains.receipts).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(drains.receipts).toHaveBeenCalledTimes(2));
   });
 
-  it('sends waiting receipt photos again at each PIN sign-in', () => {
+  it('sends waiting receipt photos again at each PIN sign-in', async () => {
     renderHook(() => useOfflineQueueAutoSync());
+    await vi.waitFor(() => expect(drains.closes).toHaveBeenCalledTimes(1));
     expect(drains.receipts).toHaveBeenCalledTimes(1);
 
     act(() => {
@@ -76,9 +84,19 @@ describe('useOfflineQueueAutoSync receipt photos', () => {
     expect(drains.cash).toHaveBeenCalledTimes(1);
   });
 
-  it('sends nothing while no business is active', () => {
+  it('tries a photo again later when its connection failed', async () => {
+    vi.useFakeTimers();
+    drains.receipts.mockResolvedValueOnce({ attached: 0, failed: 1, tryAgain: true });
+    renderHook(() => useOfflineQueueAutoSync());
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(drains.receipts).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('sends nothing while no business is active', async () => {
     activeBusiness.id = null;
     renderHook(() => useOfflineQueueAutoSync());
+    await act(async () => Promise.resolve());
     expect(drains.receipts).not.toHaveBeenCalled();
   });
 });

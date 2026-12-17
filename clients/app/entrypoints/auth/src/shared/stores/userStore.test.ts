@@ -1,19 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const { mockGetCookie, mockRemoveCookie, mockSetCookie, mockGetDefaultCookieDomain } = vi.hoisted(
-  () => ({
+const { mockGetCookie, mockHoldSession, mockRevoke } = vi.hoisted(() => {
+  const mockRevoke = vi.fn();
+  return {
     mockGetCookie: vi.fn<(name: string) => string | null>(() => null),
-    mockRemoveCookie: vi.fn(),
-    mockSetCookie: vi.fn(),
-    mockGetDefaultCookieDomain: vi.fn<() => string | undefined>(() => undefined),
-  })
-);
+    mockHoldSession: vi.fn(() => ({ revoke: mockRevoke, restore: vi.fn() })),
+    mockRevoke,
+  };
+});
 
 vi.mock('@voxire/auth', () => ({
-  setCookie: mockSetCookie,
-  removeCookie: mockRemoveCookie,
   getCookie: mockGetCookie,
-  getDefaultCookieDomain: mockGetDefaultCookieDomain,
+  holdSession: mockHoldSession,
 }));
 
 import { useUserStore } from './userStore';
@@ -102,10 +100,11 @@ describe('userStore (auth)', () => {
     expect(token).toBeNull();
   });
 
-  it('logout calls removeCookie', () => {
+  it('logout takes the session off this browser and ends it on the server', () => {
     getState().login();
     getState().logout();
 
-    expect(mockRemoveCookie).toHaveBeenCalledWith('token', { domain: undefined });
+    expect(mockHoldSession).toHaveBeenCalledTimes(1);
+    expect(mockRevoke).toHaveBeenCalledTimes(1);
   });
 });
