@@ -6,7 +6,7 @@ import { runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
-import { countWaiting } from './sessionQueue';
+import { countUnanswered, countWaiting } from './sessionQueue';
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
@@ -91,14 +91,20 @@ export function sendOneEntry(id: string): Promise<boolean> {
   return runNextDrain(ALL_QUEUES, () => retryCashMovement(id));
 }
 
-export type CloseRetry = { sent: true } | { sent: false; waiting: number };
+export type CloseRetry = { sent: true } | { sent: false; waiting: number; unanswered: number };
 
-/** Sends one close, after what still waits in its session. */
+/**
+ * Sends one close, after what still waits in its session. It goes past a sale
+ * that got no answer, unless that happened just now and the cashier has not
+ * seen it yet.
+ */
 export function sendOneClose(id: string): Promise<CloseRetry> {
   return runNextDrain(ALL_QUEUES, async () => {
+    const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
+    const seen = sessionId ? countUnanswered(sessionId) : 0;
     await sendMoney(false);
-    if (await retrySessionClose(id)) return { sent: true };
-    const close = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id);
-    return { sent: false, waiting: close?.payload.sessionId ? countWaiting(close.payload.sessionId) : 0 };
+    const unanswered = sessionId ? countUnanswered(sessionId) : 0;
+    if (unanswered <= seen && (await retrySessionClose(id))) return { sent: true };
+    return { sent: false, waiting: sessionId ? countWaiting(sessionId) : 0, unanswered: Math.max(0, unanswered - seen) };
   });
 }
