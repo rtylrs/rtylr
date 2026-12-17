@@ -189,7 +189,7 @@ func (s *Service) UpdateSubmissionStatus(ctx context.Context, businessID, submis
 var ErrNotFound = errors.New("not found")
 
 // ErrCareerLive refuses a change that may only touch drafts.
-var ErrCareerLive = errors.New("posting is live")
+var ErrCareerLive = domain.ErrCareerLive
 
 var (
 	slugInvalid  = regexp.MustCompile(`[^a-z0-9-]+`)
