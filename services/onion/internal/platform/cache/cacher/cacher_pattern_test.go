@@ -3,6 +3,7 @@ package cacher
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path"
@@ -163,7 +164,7 @@ func TestDeleteByPatternReportsAnInvalidPatternOnce(t *testing.T) {
 	if deleted := GetInMemoryCache(ctx).DeleteByPattern(ctx, "[]broken:*"); deleted != 0 {
 		t.Fatalf("deleted = %d, want 0", deleted)
 	}
-	if got := strings.Count(logs.String(), "Invalid memory cache delete pattern"); got != 1 {
+	if got := strings.Count(logs.String(), "Invalid cache delete pattern"); got != 1 {
 		t.Fatalf("invalid pattern was logged %d times, want once:\n%s", got, logs.String())
 	}
 	if !strings.Contains(logs.String(), "level=ERROR") {
@@ -177,7 +178,67 @@ func TestDeleteByPatternReportsAnInvalidPatternOnAnEmptyCache(t *testing.T) {
 	ctx = logger.WithLogger(ctx, slog.New(slog.NewTextHandler(&logs, nil)))
 
 	GetInMemoryCache(ctx).DeleteByPattern(ctx, "[]broken:*")
-	if !strings.Contains(logs.String(), "Invalid memory cache delete pattern") {
+	if !strings.Contains(logs.String(), "Invalid cache delete pattern") {
 		t.Fatal("an invalid pattern passed in silence because the cache was empty")
+	}
+}
+
+// scanRecorder answers every Redis command itself and keeps the SCAN patterns,
+// so what Redis is asked for can be checked without a server.
+type scanRecorder struct{ patterns []string }
+
+func (r *scanRecorder) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (r *scanRecorder) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (r *scanRecorder) ProcessHook(redis.ProcessHook) redis.ProcessHook {
+	return func(_ context.Context, cmd redis.Cmder) error {
+		if args := cmd.Args(); cmd.Name() == "scan" && len(args) > 3 {
+			r.patterns = append(r.patterns, fmt.Sprint(args[3]))
+		}
+		return nil
+	}
+}
+
+func newRecordedRedisCache(t *testing.T) (*redisCache, *scanRecorder) {
+	t.Helper()
+	recorder := &scanRecorder{}
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0", DisableIdentity: true})
+	client.AddHook(recorder)
+	t.Cleanup(func() { _ = client.Close() })
+	return &redisCache{redisCacheCluster: client}, recorder
+}
+
+func TestRedisIsAskedForTheEscapedTypeName(t *testing.T) {
+	ctx := initTestCache(t)
+	cache, recorder := newRecordedRedisCache(t)
+	previous := redisCacheInstance
+	redisCacheInstance = cache
+	t.Cleanup(func() { redisCacheInstance = previous })
+
+	InvalidateTypedScope[[]patternRow](ctx, "pattern_test:1:*")
+	if got := strings.Join(recorder.patterns, "\n"); !strings.Contains(got, `\[]cacher.patternRow-pattern_test:1:*`) {
+		t.Fatalf("no SCAN pattern has the type name escaped:\n%s", got)
+	}
+}
+
+func TestRedisIsNotScannedWithAnInvalidPattern(t *testing.T) {
+	ctx := initTestCache(t)
+	var logs bytes.Buffer
+	ctx = logger.WithLogger(ctx, slog.New(slog.NewTextHandler(&logs, nil)))
+	cache, recorder := newRecordedRedisCache(t)
+
+	for _, pattern := range []string{"[]broken:*", `broken:\`} {
+		if deleted := cache.DeleteByPattern(ctx, pattern); deleted != 0 {
+			t.Errorf("deleted = %d for %q, want 0", deleted, pattern)
+		}
+	}
+	if len(recorder.patterns) != 0 {
+		t.Errorf("Redis was scanned with %q", recorder.patterns)
+	}
+	if got := strings.Count(logs.String(), "Invalid cache delete pattern"); got != 2 {
+		t.Errorf("invalid patterns were logged %d times, want once each:\n%s", got, logs.String())
 	}
 }
