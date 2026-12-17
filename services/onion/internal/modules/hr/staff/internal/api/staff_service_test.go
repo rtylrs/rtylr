@@ -127,6 +127,7 @@ func TestNewStaffPayloadIncludesSensitiveDetailForOwnRecord(t *testing.T) {
 		Address:               "12 Cedar St",
 		EmergencyContactName:  "Sam Employee",
 		EmergencyContactPhone: "+1-555-0100",
+		Notes:                 "Written by HR",
 	}
 
 	payload := newStaffPayload(staff, false, 700)
@@ -135,6 +136,9 @@ func TestNewStaffPayloadIncludesSensitiveDetailForOwnRecord(t *testing.T) {
 	}
 	if payload.Address != "12 Cedar St" || payload.EmergencyContactName != "Sam Employee" || payload.EmergencyContactPhone != "+1-555-0100" {
 		t.Fatalf("own record should show contact detail even without manage_employees/manage_payroll: %+v", payload)
+	}
+	if payload.Notes != "" {
+		t.Fatalf("own record must not carry HR notes: %+v", payload)
 	}
 }
 
