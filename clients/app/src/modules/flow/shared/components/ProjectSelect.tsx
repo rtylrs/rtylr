@@ -23,10 +23,14 @@ export const ProjectSelect: React.FC<ProjectSelectProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useClickOutside(rootRef, close);
-  useEscapeToClose(open, () => {
-    close();
-    triggerRef.current?.focus();
-  });
+  useEscapeToClose(
+    open,
+    () => {
+      close();
+      triggerRef.current?.focus();
+    },
+    rootRef
+  );
   const projects = useFlowStore((state) => state.projects);
   const current = projects.find((p) => p.id === value);
 

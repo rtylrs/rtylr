@@ -73,11 +73,15 @@ const DatePicker = ({
     };
   }, [open]);
 
-  useEscapeToClose(open, () => {
-    setOpen(false);
-    triggerRef.current?.focus();
-    requestAnimationFrame(() => triggerRef.current?.focus());
-  });
+  useEscapeToClose(
+    open,
+    () => {
+      setOpen(false);
+      triggerRef.current?.focus();
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    },
+    containerRef,
+  );
 
   const display = value
     ? formatValue
