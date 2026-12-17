@@ -28,6 +28,7 @@ type Module struct {
 	service   *application.Service
 	register  *application.RegisterService
 	posCharge *application.POSChargeService
+	account   poscontract.CustomerAccountReader
 	gate      *posoperator.Gate
 }
 
@@ -82,6 +83,7 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 		service:   application.NewService(repo, sendInvoiceEmail).WithCustomerPayments(repo),
 		register:  application.NewRegisterService(repo),
 		posCharge: application.NewPOSChargeService(repo),
+		account:   repo,
 	}
 }
 
@@ -175,6 +177,14 @@ func (m *Module) ApplyCustomerPayment(ctx context.Context, businessID int64, p p
 	}
 	result.Applied = applied.String()
 	return result, nil
+}
+
+var _ poscontract.CustomerAccountReader = (*Module)(nil)
+
+// CustomerAccount reads what a customer was charged and paid, for the
+// statement a till shows them.
+func (m *Module) CustomerAccount(ctx context.Context, businessID, customerID int64, period poscontract.CustomerAccountPeriod) (poscontract.CustomerAccount, error) {
+	return m.account.CustomerAccount(ctx, businessID, customerID, period)
 }
 
 // DispatchEvent turns a POS order put on a customer's account into its

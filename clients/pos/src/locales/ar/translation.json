@@ -723,7 +723,74 @@
     "loyaltyPoints_many": "⁨{{count}}⁩ نقطة ولاء",
     "loyaltyPoints_other": "⁨{{count}}⁩ نقطة ولاء",
     "attach": "ربط",
-    "attachedState": "مرتبط"
+    "attachedState": "مرتبط",
+    "statement": "كشف حساب",
+    "statementOf": "كشف حساب ⁨{{name}}⁩"
+  },
+  "customerStatement": {
+    "title": "كشف حساب",
+    "from": "من",
+    "to": "إلى",
+    "sendWhatsApp": "إرسال عبر واتساب",
+    "copy": "نسخ الرسالة",
+    "copied": "تم نسخ الرسالة",
+    "copyFailed": "تعذّر نسخ الرسالة",
+    "noRegister": "لم يُضبط هذا الجهاز كصندوق بعد",
+    "loadFailed": "تعذّر تحميل كشف الحساب",
+    "tooLong": "الحركات كثيرة على كشف واحد",
+    "tooLongHint": "اختر فترة أقصر: تاريخ «من» أحدث أو تاريخ «إلى» أقدم.",
+    "mismatch": "كشف الحساب لا يطابق المالية",
+    "mismatchHint": "راجع فواتير العميل في المالية.",
+    "retry": "إعادة المحاولة",
+    "empty": "لا توجد حركات في حساب هذا العميل خلال هذه الفترة",
+    "opening": "الرصيد السابق",
+    "balanceOn": "الرصيد في ⁨{{date}}⁩",
+    "settled": "لا شيء مستحق",
+    "breakdown": "⁨{{owed}}⁩ على الحساب، ناقص ⁨{{credit}}⁩ من رصيد العميل",
+    "paidBy": "‏⁨{{what}}⁩، ⁨{{method}}⁩",
+    "cancelled": "‏⁨{{what}}⁩، إلغاء بعد دفعة",
+    "datedLater": "‏⁨{{date}}⁩، بتاريخ لاحق",
+    "till": {
+      "owes": "عليه ⁨{{amount}}⁩",
+      "holds": "له رصيد ⁨{{amount}}⁩"
+    },
+    "customer": {
+      "owes": "عليكم ⁨{{amount}}⁩",
+      "holds": "لكم رصيد ⁨{{amount}}⁩"
+    },
+    "customerThen": {
+      "owes": "كان عليكم ⁨{{amount}}⁩",
+      "holds": "كان لكم رصيد ⁨{{amount}}⁩"
+    },
+    "kinds": {
+      "order": "طلب على الحساب",
+      "orderNumbered": "طلب ⁨{{number}}⁩",
+      "invoice": "فاتورة",
+      "invoiceNumbered": "فاتورة ⁨{{number}}⁩",
+      "payment": "دفعة",
+      "deposit": "عربون",
+      "credit_used": "استخدام من الرصيد",
+      "reversal": "تصحيح الرصيد",
+      "credit_change": "تعديل الرصيد"
+    },
+    "methods": {
+      "cash": "نقدًا",
+      "card": "بالبطاقة",
+      "whish": "عبر Whish",
+      "omt": "عبر OMT",
+      "bank_transfer": "بتحويل مصرفي",
+      "cheque": "بشيك",
+      "online": "عبر الإنترنت",
+      "other": "بطريقة أخرى"
+    },
+    "message": {
+      "title": "كشف حساب ⁨{{name}}⁩",
+      "period": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
+      "before": "الرصيد السابق: ⁨{{balance}}⁩",
+      "line": "⁨{{date}}⁩ · ⁨{{what}}⁩: ⁨{{amount}}⁩",
+      "now": "الرصيد: ⁨{{balance}}⁩",
+      "then": "الرصيد في ⁨{{date}}⁩: ⁨{{balance}}⁩"
+    }
   },
   "tables": {
     "actions": {
