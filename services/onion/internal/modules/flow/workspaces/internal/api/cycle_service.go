@@ -231,6 +231,18 @@ func (a *CycleAPI) UpdateCycle(ctx context.Context, req *flowcyclev1.UpdateCycle
 		return nil, onekiterrors.New(http.StatusBadRequest, "end_date cannot be before start_date")
 	}
 
+	// This endpoint has no decisions to give, so it may only complete a cycle
+	// whose tasks are all finished.
+	if req.GetStatus() == domain.CycleStatusCompleted && existing.Status != domain.CycleStatusCompleted {
+		_, unfinished, listErr := a.Service.ListUnfinishedCycleTasks(ctx, businessID, existing.ID, 1, 0)
+		if listErr != nil {
+			return nil, cyclePlanningError(ctx, "UpdateCycle", listErr)
+		}
+		if unfinished > 0 {
+			return nil, cyclePlanningError(ctx, "UpdateCycle", &domain.CycleUndecidedError{Missing: int(unfinished)})
+		}
+	}
+
 	name := req.GetName()
 	if name == "" {
 		// The generated v1 request uses scalar strings, so an omitted name and
