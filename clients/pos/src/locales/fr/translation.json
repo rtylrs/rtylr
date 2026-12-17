@@ -905,6 +905,11 @@
     }
   },
   "offlineQueue": {
+    "notStoredTitle": "Non enregistré sur cet appareil",
+    "notStored": "Le navigateur n’a pas enregistré tout ce qui attend sur cette caisse. Gardez cet onglet ouvert jusqu’à ce que la file hors ligne soit vide : un rechargement perd ce qui n’est pas enregistré.",
+    "otherTabTitle": "Un autre onglet de caisse envoie depuis longtemps",
+    "otherTab": "Cet onglet attend son tour. Si rien ne change, fermez l’autre onglet de caisse sur cet appareil.",
+    "warningSeen": "OK",
     "title": "File hors ligne",
     "online": "En ligne",
     "syncAll": "Tout synchroniser",
