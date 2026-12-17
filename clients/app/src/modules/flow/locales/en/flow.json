@@ -1130,7 +1130,8 @@
     "unscheduled_other": "{{count}} tasks without dates:",
     "more_one": "and {{count}} more",
     "more_other": "and {{count}} more",
-    "barLabel": "{{title}}, {{start}} to {{end}}"
+    "barLabel": "{{title}}, {{start}} to {{end}}",
+    "startsBeforeBlockerEnds": "Starts before the end of {{blockers}}"
   },
   "projectDashboard": {
     "pageTitle": "Project dashboard · rtylr",
