@@ -73,9 +73,13 @@ export const NO_CHOICE: ReasonChoice = { reason: "", note: "" };
 /**
  * The reasons offered, in the owner's order, with Other always last. A list
  * that could not be read offers Other alone. Two reasons that would send the
- * same value are offered once.
+ * same value are offered once. The reason already picked stays on offer when
+ * the owner's list changes under the cashier.
  */
-export function reasonOptions(list: ReasonList | undefined): ReasonOption[] {
+export function reasonOptions(
+  list: Pick<ReasonList, "reasons"> | undefined,
+  picked = "",
+): ReasonOption[] {
   const seen = new Set<string>([OTHER_REASON]);
   const options: ReasonOption[] = [];
   for (const reason of list?.reasons ?? []) {
@@ -86,6 +90,7 @@ export function reasonOptions(list: ReasonList | undefined): ReasonOption[] {
       reason.code ? { value, code: reason.code } : { value, label: value },
     );
   }
+  if (picked && !seen.has(picked)) options.push({ value: picked });
   options.push({ value: OTHER_REASON });
   return options;
 }
