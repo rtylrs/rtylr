@@ -119,8 +119,11 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
     }
     // Persisted before the charge. A crash from here on replays this charge,
     // which MarkOrderPaid makes a no-op, instead of creating a second sale.
-    useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
-    orderId = createdId;
+    // An answer that comes after a Retry finds the order the Retry made: both
+    // charge that one, so the sale is never charged on two orders.
+    const stored = useOfflineQueueStore.getState().queue.find((q) => q.id === entry.id)?.serverOrderId;
+    orderId = stored ?? createdId;
+    if (!stored) useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
   }
 
   try {
