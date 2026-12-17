@@ -14,6 +14,9 @@ var (
 	ErrUnauthorized      = errors.New("unauthorized")
 	ErrMemberNotFound    = errors.New("member not found")
 	ErrNotInBusiness     = errors.New("no such person in this business")
+	// ErrProjectInRecycleBin refuses a task for a project that has to be
+	// restored before it takes any.
+	ErrProjectInRecycleBin = errors.New("project is in the recycle bin")
 )
 
 // ─────────────────────────────────────────────

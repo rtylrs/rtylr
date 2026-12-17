@@ -11,6 +11,7 @@ import type {
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 import { fetchAllMyTasks } from './useMyIssues';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
+import { isConflict } from '../../shared/lib/isConflict';
 import { invalidatePlanning } from '../cycles/useCycles';
 
 const t = (key: string, opts?: Record<string, unknown>): string => i18next.t(key, opts) as string;
@@ -86,6 +87,14 @@ export function useTaskDetails(ids: string[]) {
   });
 }
 
+/**
+ * The toast for a task that was not added. The server answers 409 only for a
+ * project in the recycle bin.
+ */
+export function newTaskFailure(error: unknown, failedKey: string): string {
+  return isConflict(error) ? 'flowToasts.task.projectInBin' : failedKey;
+}
+
 export function useCreateTask() {
   const qc = useQueryClient();
   return useMutation({
@@ -116,11 +125,12 @@ export function useCreateTask() {
     onSuccess: () => {
       invalidateTaskProgress(qc);
     },
-    onError: () => toast.error(t('flowToasts.task.createFailed')),
+    onError: (error) => toast.error(t(newTaskFailure(error, 'flowToasts.task.createFailed'))),
   });
 }
 
-export function useUpdateTask() {
+/** `failedKey` names the error toast, so the Archive page can say "restore". */
+export function useUpdateTask(failedKey = 'flowToasts.task.updateFailed') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<ApiTask> }) => {
@@ -130,7 +140,10 @@ export function useUpdateTask() {
       invalidateTaskProgress(qc);
       qc.invalidateQueries({ queryKey: ['planned-workload'] });
     },
-    onError: () => toast.error(t('flowToasts.task.updateFailed')),
+    onError: (error, { data }) => {
+      const recycled = data.archived === false && isConflict(error);
+      toast.error(t(recycled ? 'flowToasts.task.restoreProjectFirst' : failedKey));
+    },
   });
 }
 
@@ -394,7 +407,7 @@ export function useAddSubtask() {
       qc.invalidateQueries({ queryKey: ['projects'] });
       qc.invalidateQueries({ queryKey: ['projects-v2'] });
     },
-    onError: () => toast.error(t('flowToasts.subtask.addFailed')),
+    onError: (error) => toast.error(t(newTaskFailure(error, 'flowToasts.subtask.addFailed'))),
   });
 }
 
@@ -428,7 +441,7 @@ export function useDuplicateTask() {
       qc.invalidateQueries({ queryKey: ['milestones'] });
       qc.invalidateQueries({ queryKey: ['epic-rollups'] });
     },
-    onError: () => toast.error(t('flowToasts.task.duplicateFailed')),
+    onError: (error) => toast.error(t(newTaskFailure(error, 'flowToasts.task.duplicateFailed'))),
   });
 }
 

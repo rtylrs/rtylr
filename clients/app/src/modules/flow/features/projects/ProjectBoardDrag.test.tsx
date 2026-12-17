@@ -23,6 +23,8 @@ const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // The project bell reads the caller's levels from the server; it has its own tests.
 // The Releases tab reads developer mode (T-378); these screens test other things.
 vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: undefined }) }));
+vi.mock('./components/RecycleBinNotice', () => ({ default: () => null }));
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),

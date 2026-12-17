@@ -43,6 +43,8 @@
     "epicDeleted_other": "حُذفت الملحمة. بقيت {{count}} مهمة بلا ملحمة",
     "duplicated": "تم التكرار باسم {{id}}",
     "duplicateFailed": "فشل تكرار المهمة",
+    "projectInBin": "هذا المشروع في سلة المحذوفات. استعده لإضافة مهام.",
+    "restoreProjectFirst": "هذا المشروع في سلة المحذوفات. استعده أولًا.",
     "imported_zero": "لم تُستورد أي مهمة",
     "imported_one": "تم استيراد مهمة واحدة",
     "imported_two": "تم استيراد مهمتين",
