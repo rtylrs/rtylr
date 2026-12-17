@@ -235,7 +235,8 @@ func (s *Service) fillActorNames(ctx context.Context, businessID int64, rows []d
 	return nil
 }
 
-// Resolve is the reader pressing Done on a needs-action notification.
+// Resolve is the reader pressing Done on a needs-action notification. Their
+// other open tabs are told to refresh.
 func (s *Service) Resolve(ctx context.Context, businessID, userID, notificationID int64) error {
 	repo, ok := s.repo.(resolvingRepository)
 	if !ok {
@@ -245,6 +246,11 @@ func (s *Service) Resolve(ctx context.Context, businessID, userID, notificationI
 		return err
 	}
 	invalidateNotificationsScope(ctx, businessID, userID)
+	wsbus.Publish(wsbus.Event{
+		Topic:    fmt.Sprintf("user:%d", userID),
+		Type:     "notification.updated",
+		EntityID: userID,
+	})
 	return nil
 }
 
