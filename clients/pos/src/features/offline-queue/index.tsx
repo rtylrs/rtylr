@@ -218,11 +218,13 @@ const OfflineQueueScreen: React.FC = () => {
                     })}
                   </div>
                   {q.payload.reason && (
-                    <div className="text-xs text-pos-muted mt-1">{cashReason(q.payload.reason)}</div>
+                    <div className="text-xs text-pos-muted mt-1 break-words">
+                      <bdi>{cashReason(q.payload.reason)}</bdi>
+                    </div>
                   )}
                   {q.payload.note && (
-                    <div className="text-xs text-pos-muted mt-1 break-words" dir="auto">
-                      {q.payload.note}
+                    <div className="text-xs text-pos-muted mt-1 break-words">
+                      <bdi>{q.payload.note}</bdi>
                     </div>
                   )}
                   {q.lastError && (
