@@ -380,7 +380,10 @@
       "title": "Active business changed",
       "message": "Your account switched to a different business in another tab or session. Reload POS before continuing so sales and drawer actions go to the right business.",
       "personTitle": "Someone else signed in",
-      "personMessage": "Another account signed in on this browser. Reload POS and enter your PIN, so that sales and drawer actions go under the right person. What waits on this till stays saved.",
+      "personMessage": "Another account signed in on this browser. Reload POS and enter your PIN, so that sales and drawer actions go under the right person.",
+      "stored": "What waits on this till stays saved.",
+      "notStored": "Something that waits on this till is not saved on this device, and a reload loses it. Write it down first.",
+      "reloadAndLose": "Reload and lose it",
       "sending": "Finishing what is being sent…",
       "reload": "Reload POS"
     },
@@ -893,7 +896,7 @@
   },
   "offlineQueue": {
     "notStoredTitle": "Not saved on this device",
-    "notStored": "The browser did not store everything that waits on this till. Keep this tab open until Offline Queue is empty: a reload loses what is not saved.",
+    "notStored": "The browser did not store everything that waits on this till. Open Offline Queue and press Sync All. If you must reload, write the sale down first: what is not saved is lost.",
     "otherTabTitle": "Another till tab has been sending for a long time",
     "otherTab": "This tab waits for it. If nothing changes, close the other till tab on this device.",
     "warningSeen": "OK",
