@@ -217,7 +217,8 @@ mod tests {
         });
         assert!(result.is_ok(), "{:?}", result);
         let text = String::from_utf8_lossy(&received);
-        assert!(text.contains("Note: Ring twice\nDelivery address: 12 Hamra Street\n"));
+        assert!(text.contains("| Ring twice "));
+        assert!(text.contains("Delivery address: 12 Hamra Street\n"));
     }
 
     #[test]

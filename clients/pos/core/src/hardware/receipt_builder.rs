@@ -9,7 +9,7 @@ use crate::hardware::escpos::{
     write_qr_code, ALIGN_CENTER, ALIGN_LEFT, BOLD_OFF, BOLD_ON, CHAR_SIZE_1X, CHAR_SIZE_2X, CUT,
     DRAWER_PIN2, DRAWER_PIN5, FEED_4, FONT_A, FONT_B, INIT, LF, SIZE_DOUBLE, SIZE_NORMAL,
 };
-use crate::util::fmt::{write_padded_pair, write_row, RECEIPT_WIDTH};
+use crate::util::fmt::{wrap_text, write_padded_pair, write_row, RECEIPT_WIDTH};
 use crate::util::time::format_timestamp;
 use crate::validation::text::printable_note;
 
@@ -105,8 +105,10 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     }
     push(&mut buf, LF);
 
-    // Order meta
     push(&mut buf, ALIGN_LEFT);
+    write_order_note(&mut buf, data.order_note.as_deref());
+
+    // Order meta
 
     if let Some(ref ot) = data.order_type {
         text(&mut buf, ot);
@@ -156,16 +158,15 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
             push(&mut buf, LF);
         }
 
-        write_note(&mut buf, "  * ", item.notes.as_deref());
+        write_item_note(&mut buf, item.notes.as_deref());
     }
 
-    let mut order_notes: Vec<u8> = Vec::new();
-    write_note(&mut order_notes, "Note: ", data.order_note.as_deref());
-    write_note(&mut order_notes, "Delivery address: ", data.delivery_address.as_deref());
-    if !order_notes.is_empty() {
+    let address = customer_text(data.delivery_address.as_deref());
+    if !address.is_empty() {
         text(&mut buf, &"-".repeat(RECEIPT_WIDTH));
         push(&mut buf, LF);
-        push(&mut buf, &order_notes);
+        text(&mut buf, &format!("Delivery address: {}", address));
+        push(&mut buf, LF);
     }
 
     // Totals
@@ -236,13 +237,52 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
 }
 
 /// Customers write these, so they are cleaned here rather than refused.
-fn write_note(buf: &mut Vec<u8>, label: &str, note: Option<&str>) {
-    let note = printable_note(note.unwrap_or_default(), MAX_NOTE_CHARS);
+fn customer_text(value: Option<&str>) -> String {
+    printable_note(value.unwrap_or_default(), MAX_NOTE_CHARS).replace('\t', " ")
+}
+
+/// Under its item, in bold, with later lines lined up under the first.
+fn write_item_note(buf: &mut Vec<u8>, note: Option<&str>) {
+    const MARK: &str = "  >> ";
+    let note = customer_text(note);
     if note.is_empty() {
         return;
     }
-    buf.extend_from_slice(label.as_bytes());
-    buf.extend_from_slice(note.as_bytes());
+    buf.extend_from_slice(BOLD_ON);
+    for (i, line) in wrap_text(&note, RECEIPT_WIDTH - MARK.len()).iter().enumerate() {
+        let start = if i == 0 { MARK } else { "     " };
+        buf.extend_from_slice(start.as_bytes());
+        buf.extend_from_slice(line.as_bytes());
+        buf.extend_from_slice(LF);
+    }
+    buf.extend_from_slice(BOLD_OFF);
+}
+
+/// A framed note, then a blank line. The side borders need one column per
+/// character, which only plain ASCII promises: a note in Arabic, or with an
+/// accent or an emoji, keeps the lines above and below it and no sides.
+fn write_order_note(buf: &mut Vec<u8>, note: Option<&str>) {
+    const TITLE: &str = "ORDER NOTE";
+    let note = customer_text(note);
+    if note.is_empty() {
+        return;
+    }
+    let inner = RECEIPT_WIDTH - 4;
+    let edge = format!("+{}+\n", "-".repeat(RECEIPT_WIDTH - 2));
+    let sides = note.is_ascii();
+
+    buf.extend_from_slice(BOLD_ON);
+    buf.extend_from_slice(edge.as_bytes());
+    for line in std::iter::once(TITLE.to_string()).chain(wrap_text(&note, inner)) {
+        if sides {
+            buf.extend_from_slice(format!("| {line:<inner$} |").as_bytes());
+        } else {
+            buf.extend_from_slice(line.as_bytes());
+        }
+        buf.extend_from_slice(LF);
+    }
+    buf.extend_from_slice(edge.as_bytes());
+    buf.extend_from_slice(BOLD_OFF);
     buf.extend_from_slice(LF);
 }
 
@@ -358,18 +398,54 @@ mod tests {
     }
 
     #[test]
-    fn prints_the_notes_and_the_address_between_the_items_and_the_totals() {
+    fn frames_the_order_note_between_the_order_number_and_the_items() {
         let mut r = sample_receipt();
-        r.items[0].notes = Some("no sugar".to_string());
-        r.order_note = Some("Ring twice\nبدون مكسرات".to_string());
-        r.delivery_address = Some("12 Hamra Street".to_string());
+        r.order_note = Some("Ring twice, the bell is broken so please knock\nThanks".to_string());
         let data = build_receipt(&r);
 
+        let expected = [
+            "\x1B\x45\x01+----------------------------------------+",
+            "| ORDER NOTE                             |",
+            "| Ring twice, the bell is broken so      |",
+            "| please knock                           |",
+            "| Thanks                                 |",
+            "+----------------------------------------+",
+            "\x1B\x45\x00\n",
+        ]
+        .join("\n");
+        let at = position(&data, expected.as_bytes()).expect("the framed note");
+        assert!(position(&data, b"Order #").unwrap() < at);
+        assert!(at < position(&data, b"Espresso").unwrap());
+    }
+
+    #[test]
+    fn an_arabic_order_note_has_no_side_borders_to_misalign() {
+        let mut r = sample_receipt();
+        r.order_note = Some("بدون مكسرات".to_string());
+        let data = build_receipt(&r);
+
+        let edge = format!("+{}+", "-".repeat(RECEIPT_WIDTH - 2));
+        assert!(contains(&data, format!("{edge}\nORDER NOTE\nبدون مكسرات\n{edge}\n").as_bytes()));
+    }
+
+    #[test]
+    fn an_item_note_is_bold_and_its_lines_stay_under_each_other() {
+        let mut r = sample_receipt();
+        r.items[0].notes = Some("no sugar and please make it extra hot today".to_string());
+        assert!(contains(
+            &build_receipt(&r),
+            b"\x1B\x45\x01  >> no sugar and please make it extra hot\n     today\n\x1B\x45\x00"
+        ));
+    }
+
+    #[test]
+    fn prints_the_delivery_address_between_the_items_and_the_totals() {
+        let mut r = sample_receipt();
+        r.delivery_address = Some("12 Hamra Street".to_string());
+
         let rule = "-".repeat(RECEIPT_WIDTH);
-        let expected = format!(
-            "  * no sugar\n{rule}\nNote: Ring twice\nبدون مكسرات\nDelivery address: 12 Hamra Street\n{rule}\nSubtotal"
-        );
-        assert!(contains(&data, expected.as_bytes()));
+        let expected = format!("{rule}\nDelivery address: 12 Hamra Street\n{rule}\nSubtotal");
+        assert!(contains(&build_receipt(&r), expected.as_bytes()));
     }
 
     #[test]
@@ -380,23 +456,22 @@ mod tests {
 
         let rule = "-".repeat(RECEIPT_WIDTH);
         assert!(contains(&data, format!("  + Extra shot\n{rule}\nSubtotal").as_bytes()));
-        assert!(!contains(&data, b"Note:"));
+        assert!(!contains(&data, b"ORDER NOTE"));
+        assert!(!contains(&data, b">>"));
     }
 
     #[test]
     fn an_item_note_cannot_send_the_printer_a_command() {
         let mut r = sample_receipt();
         r.items[0].notes = Some("\x1Bp\x00\x19\x7Fhi".to_string());
-        assert!(contains(&build_receipt(&r), b"  * phi\n"));
+        assert!(contains(&build_receipt(&r), b"  >> phi\n"));
     }
 
     #[test]
     fn an_order_note_cannot_send_the_printer_a_command() {
         let mut r = sample_receipt();
         r.order_note = Some("\x1Bp\x00\x19\x7Fhi".to_string());
-        let data = build_receipt(&r);
-
-        assert!(contains(&data, b"Note: phi\n"));
+        assert!(contains(&build_receipt(&r), b"\n| phi "));
     }
 
     #[test]
