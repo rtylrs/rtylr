@@ -122,3 +122,15 @@ describe('SubtaskList row actions (T-353)', () => {
     expect(screen.getByText('Write copy')).toBeTruthy();
   });
 });
+
+describe('SubtaskList where no task can be added', () => {
+  it('drops the add field and keeps the rows editable', () => {
+    render(<SubtaskList subtasks={subtasks} {...handlers} canAdd={false} />);
+
+    expect(
+      screen.queryByPlaceholderText('flow.taskDetail.subtaskAddPlaceholder')
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    expect(handlers.onToggle).toHaveBeenCalledWith('s1');
+  });
+});

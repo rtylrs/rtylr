@@ -112,9 +112,12 @@ type ImportTaskRow struct {
 	Subtasks []string
 }
 
-// CheckImportProject reports a project setting that would refuse every row,
-// such as a required custom field with no default, before anything is written.
+// CheckImportProject reports what would refuse every row, such as the recycle
+// bin or a required custom field with no default, before anything is written.
 func (s *Service) CheckImportProject(ctx context.Context, businessID, projectID int64) error {
+	if err := s.refuseRecycledProject(ctx, projectID); err != nil {
+		return err
+	}
 	_, err := s.fieldValuesForNewTask(ctx, businessID, projectID, nil)
 	return err
 }

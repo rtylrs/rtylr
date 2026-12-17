@@ -187,7 +187,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const removeAttachmentMut = useRemoveAttachment();
 
   const taskProjectId = detail?.task?.projectId;
-  const canDuplicate = useCanCreateTask(taskProjectId);
+  const canAddTasks = useCanCreateTask(taskProjectId);
   const duplicateTask = useDuplicateTask();
   const isDeveloperProject = useIsDeveloperProject(taskProjectId);
   const pointsScale = useProjectPointsScale(taskProjectId);
@@ -519,7 +519,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               <Copy size={11} />
               <span className="hidden sm:inline">{t('flow.taskDetail.copyId')}</span>
             </button>
-            {canDuplicate && (
+            {canAddTasks && (
               <button
                 type="button"
                 disabled={duplicateTask.isPending}
@@ -666,6 +666,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                   })
                 }
                 disabled={!canEdit}
+                canAdd={canAddTasks}
               />
             </section>
 

@@ -27,7 +27,7 @@ vi.mock('@voxire/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@voxire/api')>();
   return {
     ...actual,
-    createOneKitClient: () => ({ createOrder: api.createOrder, processPayment: api.processPayment }),
+    createOneKitClient: () => ({ ...api, listSessions: async () => ({ sessions: [] }) }),
   };
 });
 

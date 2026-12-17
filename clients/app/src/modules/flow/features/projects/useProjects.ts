@@ -68,6 +68,7 @@ export function useArchiveProject() {
       // Its tasks, cycles and milestones leave the lists that span projects.
       invalidateTaskProgress(qc);
       void qc.invalidateQueries({ queryKey: ['archived-projects'] });
+      void qc.invalidateQueries({ queryKey: ['project-v2'] });
 
       // Ruling P3: state the scheduled permanent-deletion date explicitly. The
       // date is only knowable after the archive, because the server stamps

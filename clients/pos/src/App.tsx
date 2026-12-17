@@ -26,6 +26,7 @@ import {
   useStockAlerts,
 } from './shared/hooks';
 import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRestore';
+import { useCloseCountNotices } from './features/close-session/useCloseCountNotices';
 import { useOfflineQueueAutoSync } from './features/offline-queue/useOfflineQueueAutoSync';
 import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
@@ -56,6 +57,7 @@ const AppInner = (): React.JSX.Element => {
   usePinSignInExpiry();
   useOnlineStatus();
   useOfflineQueueAutoSync();
+  useCloseCountNotices();
   useTerminalHeartbeat(true);
   useStockAlerts();
   const location = useLocation();

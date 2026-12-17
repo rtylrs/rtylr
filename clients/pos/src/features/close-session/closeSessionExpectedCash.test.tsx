@@ -9,7 +9,8 @@ const enqueue = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({ closeSession }),
 }));
 

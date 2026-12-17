@@ -15,3 +15,9 @@ export function runExclusiveDrain<T>(key: string, fn: () => Promise<T>): Promise
   inFlight.set(key, promise);
   return promise;
 }
+
+/** Like `runExclusiveDrain`, but waits for a running one and then runs `fn` itself. */
+export async function runNextDrain<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  while (inFlight.has(key)) await inFlight.get(key)?.catch(() => undefined);
+  return runExclusiveDrain(key, fn);
+}

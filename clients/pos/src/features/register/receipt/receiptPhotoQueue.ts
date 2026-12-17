@@ -103,7 +103,12 @@ export async function forgetUnrecordedReceiptPhotos(
   if (orphaned.length > 0) await db.registerReceipts.bulkDelete(orphaned);
 }
 
-type DrainResult = { attached: number; failed: number };
+type DrainResult = {
+  attached: number;
+  failed: number;
+  /** Set when the connection failed on a photo that can go on the next try. */
+  tryAgain?: boolean;
+};
 
 // Set by every trigger and cleared when a drain starts. A trigger that arrives
 // while a drain is running joins it, so the flag is still set when that drain
@@ -122,7 +127,11 @@ export function syncPendingReceiptPhotos(
   }).then(async (result) => {
     if (!drainRequested) return result;
     const more = await syncPendingReceiptPhotos(deps);
-    return { attached: result.attached + more.attached, failed: result.failed + more.failed };
+    return {
+      attached: result.attached + more.attached,
+      failed: result.failed + more.failed,
+      ...(more.tryAgain ? { tryAgain: true } : {}),
+    };
   });
 }
 
@@ -154,7 +163,9 @@ async function drainOnce(deps: ReceiptPhotoDeps): Promise<DrainResult> {
         // photo for another location may still go through, so only this one
         // waits for a sign-in that can.
         continue;
-      } else if (!isRetryableTransportError(error)) {
+      } else if (isRetryableTransportError(error)) {
+        result.tryAgain = true;
+      } else {
         // A refusal that will not change on retry (a link the server does
         // not accept, an entry it cannot find) stays on the device with its
         // reason instead of being sent again on every reconnect.

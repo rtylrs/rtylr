@@ -3,7 +3,6 @@ import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueue
 import {
   buildRegisterEntryRequest,
   retryCashMovement,
-  syncAllCashMovements,
   syncCashMovementWithApi,
   syncPendingCashMovements,
 } from './cashMovementQueueSync';
@@ -15,9 +14,14 @@ beforeEach(() => {
   clearTestBusinessToken();
   setTestBusinessToken(101);
   setState({ queue: [] });
+  // The server answers when the queue asks whether it is there.
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   clearTestBusinessToken();
 });
 
@@ -41,20 +45,6 @@ describe('cashMovementQueueSync', () => {
     expect(getState().queue.map((item) => item.id)).toEqual([failed.id]);
   });
 
-  it('syncs failed cash movements during manual sync all', async () => {
-    const failed = getState().enqueue({
-      action: 'paid_out',
-      payload: { branch_id: 1, session_id: 10, employee_id: 1, amount: 5, reason: 'Petty cash' },
-    });
-    getState().markFailed(failed.id, 'offline');
-    const syncMovement = vi.fn(async () => undefined);
-
-    const result = await syncAllCashMovements(syncMovement);
-
-    expect(result).toEqual({ attempted: 1, synced: 1, failed: 0 });
-    expect(getState().queue).toEqual([]);
-  });
-
   it('retries one cash movement by id', async () => {
     const queued = getState().enqueue({
       action: 'drop',
@@ -65,6 +55,17 @@ describe('cashMovementQueueSync', () => {
 
     expect(synced).toBe(true);
     expect(getState().queue).toEqual([]);
+  });
+
+  it('never sends a failed entry without an id again', async () => {
+    const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10 };
+    const noId = getState().enqueue({ action: 'drop', payload });
+    getState().markFailed(noId.id, 'Failed to fetch');
+    const syncMovement = vi.fn(async () => undefined);
+
+    expect(await retryCashMovement(noId.id, syncMovement)).toBe(false);
+    expect(syncMovement).not.toHaveBeenCalled();
+    expect(getState().queue).toMatchObject([{ id: noId.id, status: 'failed' }]);
   });
 
   it('stores paid out as cash_out and paid in as cash_in', () => {
@@ -147,10 +148,9 @@ describe('cashMovementQueueSync', () => {
     });
 
     expect(result).toEqual({ attempted: 2, synced: 2, failed: 0 });
-    // The queue sends the newest entry first.
     expect(sent).toEqual([
-      { clientEntryId: 'new-entry-0001', type: 'cash_out', reason: 'small_purchase', note: 'Lemons' },
       { clientEntryId: 'older-entry-1', type: 'cash_out', reason: undefined, note: undefined },
+      { clientEntryId: 'new-entry-0001', type: 'cash_out', reason: 'small_purchase', note: 'Lemons' },
     ]);
   });
 

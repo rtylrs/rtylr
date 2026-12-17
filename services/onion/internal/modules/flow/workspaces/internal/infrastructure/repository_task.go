@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 
 	sq "github.com/Masterminds/squirrel"
@@ -164,7 +165,23 @@ func (r *Repository) UpdateTask(ctx context.Context, input domain.UpdateTaskInpu
 		return err
 	}
 
-	_, err = r.pool.ExecContext(ctx, q, args...)
+	restoreIn := int64(0)
+	if input.Archived != nil && !*input.Archived {
+		if restoreIn, err = r.archivedTaskProject(ctx, input.ID, input.BusinessID); err != nil {
+			return err
+		}
+	}
+	if restoreIn != 0 {
+		err = r.inLiveProject(ctx, restoreIn, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, q, args...)
+			return err
+		})
+	} else {
+		_, err = r.pool.ExecContext(ctx, q, args...)
+	}
+	if errors.Is(err, domain.ErrProjectInRecycleBin) {
+		return err
+	}
 	if err != nil {
 		logger.Ctx(ctx).Error("UpdateTask failed", logger.Error(err))
 		return err

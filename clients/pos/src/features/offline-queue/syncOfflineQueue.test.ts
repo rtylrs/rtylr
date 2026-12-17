@@ -49,6 +49,7 @@ describe('syncQueuedOrders', () => {
     const markFailed = vi.fn();
     // oneKit ApiError shape: the backend message lives in a JSON body string.
     const rejection = Object.assign(new Error('Request failed with status 422'), {
+      statusCode: 422,
       body: JSON.stringify({ message: 'Out of stock' }),
     });
 
@@ -61,7 +62,7 @@ describe('syncQueuedOrders', () => {
     });
 
     expect(result).toEqual({ attempted: 1, synced: 0, failed: 1 });
-    expect(markFailed).toHaveBeenCalledWith('q1', 'Out of stock');
+    expect(markFailed).toHaveBeenCalledWith('q1', 'Out of stock', false);
   });
 
   it('skips entries already marked syncing', async () => {
