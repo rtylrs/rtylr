@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/voxire/onion/internal/modules/finance/internal/outbox/persistence/sqlc"
@@ -22,6 +23,12 @@ func Publish(ctx context.Context, tx *sql.Tx, event eventbus.Event) error {
 		return errors.New("finance fact dedupe key exceeds archive capacity")
 	}
 	return sqlc.New(tx).InsertFact(ctx, sqlc.InsertFactParams{BusinessID: record.BusinessID, EventType: record.Type, SubjectType: record.SubjectType, SubjectID: record.SubjectID, Payload: record.Payload, DedupeKey: record.DedupeKey, OccurredAt: record.OccurredAt})
+}
+
+// Payload reads back a fact the business published, whether or not it was
+// relayed. It returns sql.ErrNoRows for a key the business never used.
+func Payload(ctx context.Context, db *sql.DB, businessID int64, dedupeKey string) (json.RawMessage, error) {
+	return sqlc.New(db).FactPayload(ctx, sqlc.FactPayloadParams{BusinessID: businessID, DedupeKey: dedupeKey})
 }
 
 type Source struct{ queries *sqlc.Queries }
