@@ -16,6 +16,9 @@ model StatementLine {
   /** number is the order or invoice number the line is about; empty when it is about neither. */
   number: string;
 
+  /** cancelled is true for an order or invoice that was cancelled after it received money. Its amount is the money it received, so it owes nothing. */
+  cancelled: boolean;
+
   /** method is how the money was paid, such as "cash", "card", "whish" or "omt"; empty when no money changed hands or the method is not known. */
   method: string;
 
