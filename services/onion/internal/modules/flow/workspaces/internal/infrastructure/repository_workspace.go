@@ -309,6 +309,7 @@ func (r *Repository) GetProjectProxyFacts(ctx context.Context, projectID int64) 
 	}
 	return domain.Project{
 		ID:          projectID,
+		Name:        row.Name,
 		WorkspaceID: row.WorkspaceID,
 		BusinessID:  row.BusinessID,
 		OwnerID:     row.OwnerID,

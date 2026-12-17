@@ -45,6 +45,34 @@ type ToolExecutor interface {
 	ExecuteCaretTool(ctx context.Context, name string, input map[string]any) (output map[string]any, executed bool, err error)
 }
 
+// ToolDescriber is an executor that can say what a write will do before a
+// person allows it. It reads the input the way the run does, so an error means
+// the call would fail and is not worth asking about.
+type ToolDescriber interface {
+	DescribeCaretTool(ctx context.Context, name string, input map[string]any) (action string, described bool, err error)
+}
+
+// DescribeTool returns the described action, or "" when no executor has one.
+func DescribeTool(ctx context.Context, executors []ToolExecutor, name string, input map[string]any) (action string, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			action, err = "", fmt.Errorf("tool describer panic: %v", recovered)
+		}
+	}()
+	callCtx, cancel := context.WithTimeout(ctx, ToolExecutionTimeout)
+	defer cancel()
+	for _, executor := range executors {
+		describer, ok := executor.(ToolDescriber)
+		if !ok {
+			continue
+		}
+		if action, described, err := describer.DescribeCaretTool(callCtx, name, input); err != nil || described {
+			return action, err
+		}
+	}
+	return "", nil
+}
+
 type ToolCallExecutionState = toolCallExecutionState
 
 func NewToolCallExecutionState() *ToolCallExecutionState { return newToolCallExecutionState() }

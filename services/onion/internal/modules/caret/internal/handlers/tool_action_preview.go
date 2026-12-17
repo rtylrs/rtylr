@@ -10,20 +10,30 @@ import (
 
 const maxToolPreviewDetails = 5
 
-func buildToolActionPreview(tool ToolDef, input map[string]any) string {
-	if (tool.Scope != "write" || tool.Personal) && !tool.RequiresApproval {
-		return ""
-	}
+// maxToolPreviewValue is how many characters of one value a prompt shows.
+const maxToolPreviewValue = 80
 
+func buildToolActionPreview(tool ToolDef, input map[string]any) string {
+	return toolProposal(tool, input, "").Prompt
+}
+
+// toolProposal words a write for the person who has to allow it. described is
+// the action as its module puts it; without one the fields are listed.
+func toolProposal(tool ToolDef, input map[string]any, described string) echoapp.ToolProposal {
+	if (tool.Scope != "write" || tool.Personal) && !tool.RequiresApproval {
+		return echoapp.ToolProposal{}
+	}
 	if preview := buddyRoutinePreview(tool.Name, input); preview != "" {
-		return preview
+		return echoapp.ToolProposal{Action: strings.TrimPrefix(preview, "I'll "), Prompt: preview}
 	}
-	action := friendlyToolAction(tool)
-	details := previewInputDetails(input)
-	if details == "" {
-		return fmt.Sprintf("I am about to %s. Confirm before I make any changes.", action)
+	action := echoapp.SanitizeUserInput(described, echoapp.MaxToolStringValueLen)
+	if action == "" {
+		action = friendlyToolAction(tool)
+		if details := previewInputDetails(input); details != "" {
+			action += ": " + details
+		}
 	}
-	return fmt.Sprintf("I am about to %s: %s. Confirm before I make any changes.", action, details)
+	return echoapp.ToolProposal{Action: action, Prompt: fmt.Sprintf("I am about to %s. Confirm before I make any changes.", action)}
 }
 
 func friendlyToolAction(tool ToolDef) string {
@@ -139,11 +149,11 @@ func humanizePreviewKey(key string) string {
 func previewValue(value any) string {
 	switch v := value.(type) {
 	case string:
-		return quotePreviewValue(echoapp.SanitizeUserInput(v, 80))
+		return quotePreviewValue(cutPreviewValue(v))
 	case fmt.Stringer:
-		return quotePreviewValue(echoapp.SanitizeUserInput(v.String(), 80))
+		return quotePreviewValue(cutPreviewValue(v.String()))
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool:
-		return echoapp.SanitizeUserInput(fmt.Sprint(v), 80)
+		return cutPreviewValue(fmt.Sprint(v))
 	case []any:
 		return fmt.Sprintf("%d items", len(v))
 	case map[string]any:
@@ -152,8 +162,16 @@ func previewValue(value any) string {
 		}
 		return fmt.Sprintf("%d fields", len(v))
 	default:
-		return quotePreviewValue(echoapp.SanitizeUserInput(fmt.Sprint(v), 80))
+		return quotePreviewValue(cutPreviewValue(fmt.Sprint(v)))
 	}
+}
+
+func cutPreviewValue(value string) string {
+	value = echoapp.SanitizeUserInput(value, echoapp.MaxToolStringValueLen)
+	if runes := []rune(value); len(runes) > maxToolPreviewValue {
+		return strings.TrimSpace(string(runes[:maxToolPreviewValue])) + "..."
+	}
+	return value
 }
 
 func quotePreviewValue(value string) string {

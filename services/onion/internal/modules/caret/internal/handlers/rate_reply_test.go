@@ -119,12 +119,28 @@ func TestDecisionsAreRecordedInTheirChat(t *testing.T) {
 	history := &recordingHistory{}
 	api := &RuntimeAPI{History: history}
 	ctx := authPkg.WithAuthUser(context.Background(), &authPkg.AuthUser{UserID: 3, BusinessID: 1})
-	api.recordDecision(ctx, "s1", ToolDecisionResponse{Status: "success", Executed: true, Preview: "Create task \"Call Acme\" due Friday", Message: "Task created."})
-	api.recordDecision(ctx, "s1", ToolDecisionResponse{Status: "denied", Preview: "Delete product Latte"})
-	api.recordDecision(ctx, "", ToolDecisionResponse{Status: "success", Executed: true, Preview: "x"})
-	api.recordDecision(ctx, "s1", ToolDecisionResponse{Status: "error", Preview: "y"})
-	if len(history.notes) != 2 || history.notes[0] != `assistant: Done: Create task "Call Acme" due Friday. Task created.` || history.notes[1] != "assistant: Skipped at your request: Delete product Latte. No changes were made." {
-		t.Fatalf("notes = %q", history.notes)
+	const action = `create the task "Call Acme", due 2027-01-31`
+	for _, tc := range []struct {
+		resp ToolDecisionResponse
+		want string
+	}{
+		{ToolDecisionResponse{Status: "success", Executed: true, Action: action, Message: toolSucceededMessage}, `Done: create the task "Call Acme", due 2027-01-31.`},
+		{ToolDecisionResponse{Status: "success", Executed: true, Action: action, Message: "Invoice 12 was sent."}, `Done: create the task "Call Acme", due 2027-01-31. Invoice 12 was sent.`},
+		{ToolDecisionResponse{Status: "denied", Action: action}, `Skipped at your request: create the task "Call Acme", due 2027-01-31. No changes were made.`},
+		{ToolDecisionResponse{Status: "error", Action: action, Message: "The task needs a title. No confirmed changes were made."}, `Not done: create the task "Call Acme", due 2027-01-31. The task needs a title. No confirmed changes were made.`},
+		// Nothing was proposed under this id any more, so the note claims no action.
+		{ToolDecisionResponse{Status: "error", Message: "This tool proposal is no longer valid."}, "This tool proposal is no longer valid."},
+	} {
+		history.notes = nil
+		api.recordDecision(ctx, "s1", tc.resp)
+		if len(history.notes) != 1 || history.notes[0] != "assistant: "+tc.want {
+			t.Errorf("%+v:\n got %q\nwant %q", tc.resp, history.notes, tc.want)
+		}
+	}
+	history.notes = nil
+	api.recordDecision(ctx, "", ToolDecisionResponse{Status: "success", Executed: true, Action: action})
+	if len(history.notes) != 0 {
+		t.Errorf("recorded without a chat: %q", history.notes)
 	}
 }
 
