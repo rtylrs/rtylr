@@ -57,7 +57,9 @@ func ApplyExpenseReview(ctx context.Context, service *application.Service, histo
 }
 
 // reviewedEvent is the History line for one review. Its key carries the
-// version, so a second correction has its own line.
+// version, so a second correction has its own line. Like every other line it
+// is dated when it is written: a review that reached the POS late shows on the
+// day it arrived, and Finance keeps the time it was made.
 func reviewedEvent(entry domain.CashMovement, review poscontract.RegisterExpenseReview) poshistory.Event {
 	event := historyEvent(entry, poshistory.ActionRegisterEntryReviewed)
 	// It corrects the review before it, or the entry as it was recorded.
