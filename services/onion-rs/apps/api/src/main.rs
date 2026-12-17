@@ -14,6 +14,10 @@ use onion_activity::application::{ActivityService, TenantResolver as ActivityTen
 use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
 use onion_aiquota::application::QuotaService;
 use onion_aiquota::infrastructure::SqlxQuotaRepository;
+use onion_booking_appointments::application::{
+    BookingAppointmentsService, BookingAppointmentsTenantResolver,
+};
+use onion_booking_appointments::infrastructure::SqlxAppointmentRepository;
 use onion_booking_calendar::application::{BookingCalendarService, BookingCalendarTenantResolver};
 use onion_booking_calendar::infrastructure::SqlxCalendarRepository;
 use onion_booking_dashboard::application::{
