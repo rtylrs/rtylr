@@ -19,12 +19,9 @@ export interface BusinessMismatchDetail {
 
 type BusinessMismatchListener = (detail: BusinessMismatchDetail) => void;
 
-/**
- * Extracts the positive integer `business_id` claim from a JWT payload without
- * verifying the signature. Returns null when the token or claim is absent or
- * malformed.
- */
-export const readTokenBusinessId = (token: string | null | undefined): string | null => {
+type TokenIdClaim = 'business_id' | 'user_id';
+
+const readTokenId = (token: string | null | undefined, claim: TokenIdClaim): string | null => {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length < 2 || !parts[1]) return null;
@@ -33,8 +30,8 @@ export const readTokenBusinessId = (token: string | null | undefined): string | 
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
     const decoded = atob(padded);
     const payload: unknown = JSON.parse(decoded);
-    if (!payload || typeof payload !== 'object' || !('business_id' in payload)) return null;
-    const raw = (payload as { business_id?: unknown }).business_id;
+    if (!payload || typeof payload !== 'object') return null;
+    const raw = (payload as Partial<Record<TokenIdClaim, unknown>>)[claim];
     if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
       return String(raw);
     }
@@ -46,6 +43,28 @@ export const readTokenBusinessId = (token: string | null | undefined): string | 
   } catch {
     return null;
   }
+};
+
+/**
+ * Extracts the positive integer `business_id` claim from a JWT payload without
+ * verifying the signature. Returns null when the token or claim is absent or
+ * malformed.
+ */
+export const readTokenBusinessId = (token: string | null | undefined): string | null =>
+  readTokenId(token, 'business_id');
+
+/** The `user_id` claim, read the same way: who the token belongs to. */
+export const readTokenUserId = (token: string | null | undefined): string | null =>
+  readTokenId(token, 'user_id');
+
+/** True when both tokens say whose they are, and it is not the same person. */
+export const tokensHaveDifferentPerson = (
+  previousToken: string | null | undefined,
+  nextToken: string | null | undefined
+): boolean => {
+  const previousUserId = readTokenUserId(previousToken);
+  const nextUserId = readTokenUserId(nextToken);
+  return previousUserId !== null && nextUserId !== null && previousUserId !== nextUserId;
 };
 
 /**
@@ -64,6 +83,7 @@ export const tokensHaveDifferentBusiness = (
 };
 
 let pinnedBusinessId: string | null = null;
+let pinnedUserId: string | null = null;
 let lastMismatch: BusinessMismatchDetail | null = null;
 const mismatchListeners = new Set<BusinessMismatchListener>();
 
@@ -71,15 +91,13 @@ const mismatchListeners = new Set<BusinessMismatchListener>();
  * Captures the tab's business id once from the supplied token (or cookie
  * reader). Once latched to a positive business id, subsequent calls never
  * overwrite it so a stale tab continues announcing the business it actually
- * loaded until the page reloads.
+ * loaded until the page reloads. The person is latched with it.
  */
 export function capturePinnedBusinessId(tokenOrReader?: string | null | (() => string | null)): string | null {
-  if (pinnedBusinessId !== null) return pinnedBusinessId;
+  if (pinnedBusinessId !== null && pinnedUserId !== null) return pinnedBusinessId;
   const token = typeof tokenOrReader === 'function' ? tokenOrReader() : tokenOrReader;
-  const parsed = readTokenBusinessId(token);
-  if (parsed !== null) {
-    pinnedBusinessId = parsed;
-  }
+  pinnedUserId ??= readTokenUserId(token);
+  pinnedBusinessId ??= readTokenBusinessId(token);
   return pinnedBusinessId;
 }
 
@@ -125,10 +143,19 @@ export function onBusinessMismatch(listener: BusinessMismatchListener): () => vo
   };
 }
 
+/**
+ * Lets go of the business and person this tab loaded under. Only for a page that
+ * has just started a new session: the next request latches whoever signed in.
+ */
+export function forgetBusinessContext(): void {
+  pinnedBusinessId = null;
+  pinnedUserId = null;
+  lastMismatch = null;
+}
+
 /** Test seam: reset latched business id and mismatch state between tests. */
 export function resetBusinessContextForTests(): void {
-  pinnedBusinessId = null;
-  lastMismatch = null;
+  forgetBusinessContext();
   mismatchListeners.clear();
 }
 
@@ -239,14 +266,30 @@ function readCookieTokenRaw(): string | null {
  * BroadcastChannel, localStorage storage events, focus/visibility, and a light
  * cookie check) and raises the business mismatch prompt before this tab sends
  * any stale request.
+ *
+ * `onPersonChanged` is called once when someone else is signed in on this
+ * browser, in any business: what the tab shows is not theirs to see.
  */
-export function startWorkspaceSessionWatcher(options?: { pollIntervalMs?: number }): () => void {
+export function startWorkspaceSessionWatcher(options?: {
+  pollIntervalMs?: number;
+  onPersonChanged?: () => void;
+}): () => void {
   if (typeof window === 'undefined') return () => undefined;
 
   const pollIntervalMs = options?.pollIntervalMs ?? 2000;
+  let personChanged = false;
+
+  const checkPerson = (): void => {
+    if (!options?.onPersonChanged || personChanged || pinnedUserId === null) return;
+    const actual = readTokenUserId(readCookieTokenRaw());
+    if (actual === null || actual === pinnedUserId) return;
+    personChanged = true;
+    options.onPersonChanged();
+  };
 
   const checkCookie = (): void => {
-    if (hasBusinessMismatch()) return;
+    checkPerson();
+    if (personChanged || hasBusinessMismatch()) return;
     const expected = peekPinnedBusinessId();
     if (expected === null) return;
     const actual = readTokenBusinessId(readCookieTokenRaw());
@@ -260,7 +303,8 @@ export function startWorkspaceSessionWatcher(options?: { pollIntervalMs?: number
   };
 
   const handleSessionEvent = (raw: unknown): void => {
-    if (hasBusinessMismatch()) return;
+    checkPerson();
+    if (personChanged || hasBusinessMismatch()) return;
     const expected = peekPinnedBusinessId();
     if (expected === null) return;
     if (!raw || typeof raw !== 'object') {
