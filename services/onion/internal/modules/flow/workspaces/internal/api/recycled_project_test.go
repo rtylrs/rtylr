@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/api"
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -227,5 +228,48 @@ func TestRecycledProjectCanStillBeReadEditedRestoredAndPurged(t *testing.T) {
 	}
 	if total, _ := f.projectTasks(t); total != 0 {
 		t.Errorf("%d tasks outlived the purge", total)
+	}
+}
+
+// The project goes to the recycle bin after the request has checked it and
+// before the task is written: the write waits for the archive, then refuses.
+func TestTaskIsRefusedWhenItsProjectIsRecycledMeanwhile(t *testing.T) {
+	for name, pick := range map[string]int{"new task": 0, "restore an archived task": 7} {
+		t.Run(name, func(t *testing.T) {
+			f := newRoleFixture(t)
+			parent, archived := f.newTask(t), f.newTask(t)
+			f.archiveTask(t, archived)
+			way := f.waysIn(parent, archived)[pick]
+			if way.name != name {
+				t.Fatalf("picked %q", way.name)
+			}
+
+			tx, err := testutil.OpenDB(t).Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback() //nolint:errcheck // a no-op after the commit
+			if _, err := tx.Exec("UPDATE flow_projects SET archived_at = NOW() WHERE id = ?", f.projID); err != nil {
+				t.Fatal(err)
+			}
+			answer := make(chan error, 1)
+			go func() { answer <- way.call(ctxAs(roleMemberID)) }()
+			select {
+			case err := <-answer:
+				t.Fatalf("answered before the archive was settled: %v", err)
+			case <-time.After(2 * time.Second):
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+
+			var public *onekiterrors.PublicError
+			if err := <-answer; !errors.As(err, &public) || public.PublicMessage() != way.want {
+				t.Errorf("%v, want %q", err, way.want)
+			}
+			if total, gone := f.projectTasks(t); total != 2 || gone != 1 {
+				t.Errorf("the project holds %d tasks, %d archived, want 2 and 1", total, gone)
+			}
+		})
 	}
 }
