@@ -21,6 +21,7 @@ import { useDeleteRelease, useProjectReleases, type ProjectRelease } from './use
 import { useIsDeveloperProject } from '../projects-v2/useDeveloperMode';
 import { PreviewRouteUnavailable } from '../../shared/components/PreviewRouteUnavailable';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import MarkReleasedDialog from './releases/MarkReleasedDialog';
 import ChangelogDialog from './releases/ChangelogDialog';
 
@@ -83,7 +84,7 @@ const ProjectReleases: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={tasksQuery.data?.length ?? 0}
+        taskCount={activeTasks(tasksQuery.data ?? []).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
         rightSlot={
           canMark ? (

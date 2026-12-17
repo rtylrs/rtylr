@@ -55,7 +55,14 @@ export function useCreateCycle() {
       return unwrap(flowApi.createCycle(data));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cycles'] }),
-    onError: () => toast.error(t('flowToasts.cycle.createFailed')),
+    onError: (error) =>
+      toast.error(
+        t(
+          isConflict(error)
+            ? 'flowToasts.task.restoreProjectFirst'
+            : 'flowToasts.cycle.createFailed'
+        )
+      ),
   });
 }
 

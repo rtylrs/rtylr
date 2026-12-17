@@ -732,7 +732,7 @@ const ProjectSettings: React.FC = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Trash2 size={16} style={{ color: 'var(--flow-danger-fg)' }} aria-hidden />
-                {t('flow.projectSettings.deleteDialogTitle')}
+                {t('flow.projectSettings.archiveConfirm')}
               </DialogTitle>
               <DialogDescription>
                 {t('flow.projectSettings.deleteDialogPrefix')} <strong>{project?.name}</strong>

@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	binRefusesNewTasks     = "This project is in the recycle bin. Restore it to add tasks."
-	binRefusesArchivedTask = "This project is in the recycle bin. Restore it first."
+	binRefusesNewTasks = "This project is in the recycle bin. Restore it to add tasks."
+	binRestoreFirst    = "This project is in the recycle bin. Restore it first."
 )
 
 func (f *roleFixture) archiveTask(t *testing.T, taskID int64) {
@@ -50,17 +50,26 @@ func (f *roleFixture) projectTasks(t *testing.T) (total, archived int) {
 	return total, archived
 }
 
-type putTask struct {
+func (f *roleFixture) projectCycles(t *testing.T) (total int) {
+	t.Helper()
+	if err := testutil.OpenDB(t).QueryRow("SELECT COUNT(*) FROM flow_cycles WHERE project_id = ?", f.projID).Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	return total
+}
+
+type wayIn struct {
 	name string
 	want string
 	call func(ctx context.Context) error
 }
 
-// waysIn is every request that puts a task in a project or brings one back.
-func (f *roleFixture) waysIn(parent, archived int64) []putTask {
+// waysIn is every request that puts a task or a cycle in a project, or brings a
+// task back.
+func (f *roleFixture) waysIn(parent, archived int64) []wayIn {
 	v2 := api.NewTaskAPIV2(f.service)
 	live := false
-	return []putTask{
+	return []wayIn{
 		{"new task", binRefusesNewTasks, func(ctx context.Context) error {
 			_, err := v2.CreateTask(ctx, &taskv2.CreateTaskRequest{ProjectId: f.projID, Title: "New"})
 			return err
@@ -89,18 +98,22 @@ func (f *roleFixture) waysIn(parent, archived int64) []putTask {
 			_, err := v2.ImportTasks(ctx, &taskv2.ImportTasksRequest{ProjectId: f.projID, Rows: []*taskv2.ImportTaskRow{{Title: "New"}}})
 			return err
 		}},
-		{"restore an archived task", binRefusesArchivedTask, func(ctx context.Context) error {
+		{"restore an archived task", binRestoreFirst, func(ctx context.Context) error {
 			_, err := v2.UpdateTask(ctx, &taskv2.UpdateTaskRequest{Id: archived, Body: &taskv2.UpdateTaskBody{Archived: &live}})
 			return err
 		}},
-		{"restore an archived task, v1", binRefusesArchivedTask, func(ctx context.Context) error {
+		{"restore an archived task, v1", binRestoreFirst, func(ctx context.Context) error {
 			_, err := f.taskAPI.UpdateTask(ctx, &taskv1.UpdateTaskRequest{Id: archived, Body: &taskv1.UpdateTaskBody{Archived: &live}})
+			return err
+		}},
+		{"new cycle", binRestoreFirst, func(ctx context.Context) error {
+			_, err := api.NewCycleAPIV2(f.service).CreateCycle(ctx, &flowcyclev2.CreateCycleRequest{ProjectId: &f.projID, Name: "New", StartDate: "2027-01-04", EndDate: "2027-01-15"})
 			return err
 		}},
 	}
 }
 
-func TestRecycledProjectTakesNoTasks(t *testing.T) {
+func TestRecycledProjectTakesNothingNew(t *testing.T) {
 	f := newRoleFixture(t)
 	parent, archived := f.newTask(t), f.newTask(t)
 	f.archiveTask(t, archived)
@@ -123,6 +136,9 @@ func TestRecycledProjectTakesNoTasks(t *testing.T) {
 	}
 	if total, gone := f.projectTasks(t); total != 2 || gone != 1 {
 		t.Errorf("the project holds %d tasks, %d archived, want 2 and 1", total, gone)
+	}
+	if n := f.projectCycles(t); n != 0 {
+		t.Errorf("the project holds %d cycles, want none", n)
 	}
 
 	// A task without a project goes to My tasks, whatever is in the bin.
@@ -232,9 +248,9 @@ func TestRecycledProjectCanStillBeReadEditedRestoredAndPurged(t *testing.T) {
 }
 
 // The project goes to the recycle bin after the request has checked it and
-// before the task is written: the write waits for the archive, then refuses.
-func TestTaskIsRefusedWhenItsProjectIsRecycledMeanwhile(t *testing.T) {
-	for name, pick := range map[string]int{"new task": 0, "restore an archived task": 7} {
+// before anything is written: the write waits for the archive, then refuses.
+func TestNothingIsAddedWhenItsProjectIsRecycledMeanwhile(t *testing.T) {
+	for name, pick := range map[string]int{"new task": 0, "restore an archived task": 7, "new cycle": 9} {
 		t.Run(name, func(t *testing.T) {
 			f := newRoleFixture(t)
 			parent, archived := f.newTask(t), f.newTask(t)
@@ -269,6 +285,9 @@ func TestTaskIsRefusedWhenItsProjectIsRecycledMeanwhile(t *testing.T) {
 			}
 			if total, gone := f.projectTasks(t); total != 2 || gone != 1 {
 				t.Errorf("the project holds %d tasks, %d archived, want 2 and 1", total, gone)
+			}
+			if n := f.projectCycles(t); n != 0 {
+				t.Errorf("the project holds %d cycles, want none", n)
 			}
 		})
 	}
