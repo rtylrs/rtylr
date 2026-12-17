@@ -109,7 +109,8 @@
     "figuresChanged": "The expected cash changed. Check it, then close again.",
     "closeAnyway": "Close anyway",
     "otherCountTitle": "This register was already closed with another count",
-    "otherCount": "The server has {{recorded}}. Your count was {{sent}}, and it was not saved. Tell a manager.",
+    "otherCount": "The server has {{recorded}}. Count sent from this till: {{sent}}. It was not saved. A manager should check it.",
+    "otherCountBy": "The server has {{recorded}}. Count by {{name}}, {{when}}: {{sent}}. It was not saved. A manager should check it.",
     "notCounted": "{{currency}} not counted",
     "otherCountSeen": "OK",
     "zeroTitle": "Close with {{amount}} counted cash?",
@@ -378,6 +379,9 @@
     "businessMismatch": {
       "title": "Active business changed",
       "message": "Your account switched to a different business in another tab or session. Reload POS before continuing so sales and drawer actions go to the right business.",
+      "personTitle": "Someone else signed in",
+      "personMessage": "Another account signed in on this browser. Reload POS and enter your PIN, so that sales and drawer actions go under the right person. What waits on this till stays saved.",
+      "sending": "Finishing what is being sent…",
       "reload": "Reload POS"
     },
     "help": {
