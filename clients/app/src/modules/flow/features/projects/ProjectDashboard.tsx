@@ -18,6 +18,7 @@ import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import ProjectDashboardPanel from '../../../insights/shared/components/ProjectDashboardPanel';
 import { useEpicRollups } from '../tasks/useTasks';
+import { useCanCreateTask } from '../../shared/lib/currentUser';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import EpicProgressBar, {
   EpicProgressModeSelect,
@@ -58,6 +59,13 @@ import {
 const ProjectDashboard: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { projectId = '' } = useParams({ strict: false });
+  const canAddTasks = useCanCreateTask(projectId);
+  const addTask = canAddTasks
+    ? {
+        label: t('flow.projectDashboard.addTaskCta'),
+        onClick: () => useFlowStore.getState().setQuickCreateOpen(true),
+      }
+    : undefined;
 
   useProjectRealtime(projectId);
 
@@ -253,10 +261,7 @@ const ProjectDashboard: React.FC = () => {
               icon={ListTodo}
               title={t('flow.projectDashboard.noTasksYet')}
               description={t('flow.projectDashboard.noTasksYetDescription')}
-              action={{
-                label: t('flow.projectDashboard.addTaskCta'),
-                onClick: () => useFlowStore.getState().setQuickCreateOpen(true),
-              }}
+              action={addTask}
               size="compact"
             />
           ) : (
@@ -290,10 +295,7 @@ const ProjectDashboard: React.FC = () => {
             <EmptyState
               icon={ListTodo}
               title={t('flow.projectDashboard.noTasksYet')}
-              action={{
-                label: t('flow.projectDashboard.addTaskCta'),
-                onClick: () => useFlowStore.getState().setQuickCreateOpen(true),
-              }}
+              action={addTask}
               size="compact"
             />
           ) : (
