@@ -64,6 +64,16 @@ afterEach(() => {
   locationState.state = null;
 });
 
+it('shows the order note and delivery address before payment', async () => {
+  getOrderDetail.mockResolvedValue({
+    order: order({ notes: 'Ring the bell\nDelivery address: 12 Hamra St\nDisplay currency: USD' }),
+  });
+  render(<MultiPayment />);
+
+  const box = await screen.findByRole('note');
+  expect(box.textContent).toBe('Order note: Ring the bellDelivery address: 12 Hamra St');
+});
+
 describe('Rennili after a multi-pay or split ticket payment', () => {
   it('ends a counter order on the order placed screen with its ticket', async () => {
     getOrderDetail.mockResolvedValue({ order: order() });

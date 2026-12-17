@@ -19,11 +19,13 @@ import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import SearchBar from '../../shared/components/SearchBar';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
+import OrderNotes from '../../shared/components/OrderNotes';
 import OrderStatusBadge from '../../shared/components/OrderStatusBadge';
 import ReceiptPreview from '../../shared/components/ReceiptPreview';
 import PrintButton from '../../shared/components/PrintButton';
 import type { OrderStatus, Receipt } from '../../shared/types/pos';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
@@ -558,7 +560,7 @@ const OrdersScreen: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-pos-text">
                             {formatCurrency(o.total ?? 0)}
                           </span>
@@ -608,6 +610,7 @@ const OrdersScreen: React.FC = () => {
                         <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '', i18n.language)}</div>
                         {preview && <div className="text-xs text-pos-muted truncate">{preview}</div>}
                       </div>
+                      <OrderNotes {...parseOrderNotes(o.notes)} items={o.items} className="mt-2" />
                     </li>
                   );
                 })}

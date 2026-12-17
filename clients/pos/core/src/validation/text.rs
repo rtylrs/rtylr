@@ -50,7 +50,6 @@ pub fn validate_optional(label: &str, value: &Option<String>, max_len: usize) ->
 /// Strip forbidden control bytes instead of erroring. Use this on text
 /// arriving from frontends we don't fully trust (e.g. customer-facing
 /// inputs at a kiosk) when erroring would block checkout.
-#[allow(dead_code)] // exposed for upcoming kiosk / CFD input paths
 pub fn sanitize_printable(value: &str) -> String {
     value
         .chars()
@@ -60,6 +59,18 @@ pub fn sanitize_printable(value: &str) -> String {
                 && b != 0x7F // DEL
         })
         .collect()
+}
+
+/// A note a customer wrote, ready to print: control bytes out, and cut to
+/// `max_chars`, since a long note must not stop the receipt.
+pub fn printable_note(value: &str, max_chars: usize) -> String {
+    let clean = sanitize_printable(value);
+    let note = clean.trim();
+    if note.chars().count() <= max_chars {
+        return note.to_string();
+    }
+    let cut: String = note.chars().take(max_chars).collect();
+    format!("{}...", cut.trim_end())
 }
 
 #[cfg(test)]
@@ -102,5 +113,13 @@ mod tests {
         let s = "a\x07b\tc\nd\x1Be";
         let cleaned = sanitize_printable(s);
         assert_eq!(cleaned, "ab\tc\nde");
+    }
+
+    #[test]
+    fn printable_note_drops_printer_commands_and_cuts_long_text() {
+        assert_eq!(printable_note(" no onion\x1Bp\x1D \n", 100), "no onionp");
+        assert_eq!(printable_note("بدون بصل", 8), "بدون بصل");
+        assert_eq!(printable_note("بدون بصل", 4), "بدون...");
+        assert_eq!(printable_note("\x1B\n ", 100), "");
     }
 }

@@ -2,6 +2,7 @@ import { createOneKitClient } from '@voxire/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KDSServiceClient } from '@voxire/voxie/pos/kds/v1/client';
 import { useUserStore } from '../../shared/stores/userStore';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 import { useKdsStream } from './useKdsStream';
 
 export interface KDSOrder {
@@ -9,6 +10,7 @@ export interface KDSOrder {
   number: string;
   station: string;
   items: { id: string; orderId: string; name: string; qty: number; course?: string; notes?: string }[];
+  note?: string;
   status: 'new' | 'cooking' | 'ready' | 'served';
   createdAt: string;
   elapsedSeconds?: number;
@@ -68,6 +70,7 @@ export function useKDSOrders(station?: string) {
             qty: item.quantity || 1,
             notes: item.notes || undefined,
           })),
+          note: parseOrderNotes(order.notes).note || undefined,
           status: kdsStatus(order.status ?? ''),
           createdAt: order.createdAt || new Date().toISOString(),
         }))
