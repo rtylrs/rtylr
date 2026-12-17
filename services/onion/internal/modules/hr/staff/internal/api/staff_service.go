@@ -31,7 +31,7 @@ func (a *StaffAPI) ListStaff(ctx context.Context, req *hrstaffv1.ListStaffReques
 	}
 	device := authPkg.DeviceCtx(ctx)
 
-	if accessErr := checkDirectoryAccess(ctx, a.permissions, businessID, device.User.UserID); accessErr != nil {
+	if accessErr := checkStaffListAccess(ctx, a.permissions, businessID, device.User.UserID); accessErr != nil {
 		return nil, accessErr
 	}
 

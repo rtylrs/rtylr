@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -90,6 +91,27 @@ func checkDirectoryAccess(ctx context.Context, permissions PermissionProvider, b
 		return errDirectoryPermissionMissing
 	}
 	return nil
+}
+
+// checkStaffListAccess is the directory rule with one exception: whoever holds
+// hr:employees:manage in the HR app of this business reads the staff list while
+// the directory is off, because HR needs its own people to plan a shift. The
+// switch exists to keep contact details inside HR, and they stay there. The
+// HR-internal roles and ListStaffDirectory keep the plain rule.
+func checkStaffListAccess(ctx context.Context, permissions PermissionProvider, businessID, userID int64) error {
+	err := checkDirectoryAccess(ctx, permissions, businessID, userID)
+	if errors.Is(err, errDirectoryDisabled) && managesEmployeesOf(ctx, businessID) {
+		return nil
+	}
+	return err
+}
+
+func managesEmployeesOf(ctx context.Context, businessID int64) bool {
+	user := authPkg.DeviceCtx(ctx).User
+	return user != nil && user.EffectiveAccess != nil &&
+		user.EffectiveAccess.BusinessID == businessID &&
+		authPkg.HasAnyAppScope(user, authorization.AppHR) &&
+		authPkg.HasAppPermission(user, authorization.AppHR, "hr:employees:manage")
 }
 
 // sensitiveDetailPermissionKeys gates every staff field a casual directory
