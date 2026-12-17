@@ -44,6 +44,8 @@ use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
 use onion_crm_settings::application::CrmSettingsService;
 use onion_crm_settings::application::CrmSettingsTenantResolver;
 use onion_crm_settings::infrastructure::SqlxCrmSettingsRepository;
+use onion_crm_templates::application::{TemplatesService, TemplatesTenantResolver};
+use onion_crm_templates::infrastructure::SqlxTemplateRepository;
 use onion_erp_price_lists::application::{PriceListService, PriceListTenantResolver};
 use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
@@ -113,6 +115,13 @@ impl SettingsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl CrmSettingsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TemplatesTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -297,6 +306,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let crm_settings_router = onion_crm_settings::api::router(crm_settings_service);
+    let template_repo = Arc::new(SqlxTemplateRepository::new(state.database.pool().clone()));
+    let template_service = Arc::new(TemplatesService::new(
+        template_repo,
+        identity_adapter.clone(),
+    ));
+    let template_router = onion_crm_templates::api::router(template_service);
     let erp_settings_repo = Arc::new(SqlxErpSettingsRepository::new(
         state.database.pool().clone(),
     ));
@@ -399,6 +414,7 @@ async fn run_server() -> Result<(), String> {
         .merge(feedback_router)
         .merge(support_settings_router)
         .merge(crm_settings_router)
+        .merge(template_router)
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)
         .merge(calendar_router)

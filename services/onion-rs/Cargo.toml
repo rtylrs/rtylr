@@ -17,6 +17,7 @@ members = [
     "contexts/booking-waitlist",
     "contexts/crm-feedback",
     "contexts/crm-settings",
+    "contexts/crm-templates",
     "contexts/erp-price-lists",
     "contexts/erp-settings",
     "contexts/integrations",

@@ -145,6 +145,9 @@ fn feature_permission_for_request(
     if lower.starts_with("/hub/dashboard") {
         return Some((APP_HUB, "hub:dashboard:view"));
     }
+    if lower.contains("/crm/template") {
+        return Some((APP_CRM, "crm:templates:manage"));
+    }
     if lower.contains("/crm/feedback") {
         return Some((APP_CRM, "crm:customers:view"));
     }
