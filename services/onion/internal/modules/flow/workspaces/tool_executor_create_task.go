@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
-	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/hubprofile"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
+	"github.com/voxire/onion/internal/platform/utils/stringutils"
 )
 
 // maxDescribedText is how many characters of a title or a name a prompt shows.
@@ -127,9 +127,12 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 		if permErr := requireFlowToolPermission(ctx, assignTaskToolPermission); permErr != nil {
 			return newTask{}, permErr
 		}
-		if assignee, err = m.service.ColleagueName(ctx, *assigneeID, businessID); err != nil {
-			logger.Ctx(ctx).Warn("assistant task assignee was not found", logger.Error(err))
+		assignee, err = m.service.ColleagueName(ctx, *assigneeID, businessID)
+		if errors.Is(err, hubprofile.ErrUserNotFound) || errors.Is(err, hubprofile.ErrNotInBusiness) {
 			return newTask{}, invalidTask("That assignee was not found in this business")
+		}
+		if err != nil {
+			return newTask{}, fmt.Errorf("look up the assignee: %w", err)
 		}
 	}
 	dueDate, err := optionalToolDate(input["due_date"])
@@ -148,8 +151,12 @@ func (m *Module) readNewTask(ctx context.Context, input map[string]any) (newTask
 	if err != nil {
 		return newTask{}, invalidTask("Give the labels by their numbers")
 	}
-	if labelErr := m.service.RequireLabelsInBusiness(ctx, businessID, labels); labelErr != nil {
+	err = m.service.RequireLabelsInBusiness(ctx, businessID, labels)
+	if errors.Is(err, domain.ErrUnauthorized) {
 		return newTask{}, invalidTask("One or more labels were not found")
+	}
+	if err != nil {
+		return newTask{}, fmt.Errorf("look up the labels: %w", err)
 	}
 
 	return newTask{
@@ -229,23 +236,8 @@ func (t newTask) describe() string {
 	return strings.Join(parts, ", ")
 }
 
-// describedText quotes text on one line and cuts it when it is long. Marks that
-// change the reading direction are dropped, so they cannot reorder the prompt.
 func describedText(text string) string {
-	text = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r), unicode.IsControl(r):
-			return ' '
-		case unicode.Is(unicode.Bidi_Control, r):
-			return -1
-		}
-		return r
-	}, text)
-	text = strings.Join(strings.Fields(text), " ")
-	if runes := []rune(text); len(runes) > maxDescribedText {
-		text = strings.TrimSpace(string(runes[:maxDescribedText])) + "..."
-	}
-	return `"` + text + `"`
+	return stringutils.Quote(text, maxDescribedText)
 }
 
 func (m *Module) executeCreateTaskTool(ctx context.Context, input map[string]any) (map[string]any, error) {

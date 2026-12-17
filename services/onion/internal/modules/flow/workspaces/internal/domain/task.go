@@ -248,6 +248,8 @@ type ListTasksFilter struct {
 	AssigneeID  *int64
 	Priority    string
 	ActiveOnly  bool
+	// HideArchived leaves out tasks archived on their own.
+	HideArchived bool
 	// Blocked narrows to blocked (true) or unblocked (false) tasks; nil is both.
 	Blocked *bool
 	Compact bool

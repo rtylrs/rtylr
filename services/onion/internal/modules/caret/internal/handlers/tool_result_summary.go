@@ -64,6 +64,9 @@ func summarizeToolResult(name string, input, output map[string]any, status, erro
 			return clampToolSummary("No " + label + " found.")
 		}
 		summary := fmt.Sprintf("Found %d %s.", count, label)
+		if total, ok := numericValue(output["total"]); ok && output["has_more"] == true && total > float64(count) {
+			summary = fmt.Sprintf("Found %s %s, %d shown.", formatToolNumber(total), label, count)
+		}
 		if first != "" {
 			summary += " First: " + first + "."
 		}
