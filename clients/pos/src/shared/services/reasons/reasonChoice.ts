@@ -1,7 +1,7 @@
 import type { ReasonList } from "@voxire/voxie/pos/reason/v1/types";
 
 /** The lists a cashier picks a reason from. */
-export type ReasonKind = "void" | "refund" | "discount";
+export type ReasonKind = "void" | "refund" | "discount" | "cash";
 
 /** The reason a cashier picks when none on the owner's list fits; it needs a note. */
 export const OTHER_REASON = "other";
@@ -29,6 +29,12 @@ export const BUILT_IN_REASONS: Record<ReasonKind, readonly string[]> = {
     "service_recovery",
     "promotion",
     "manager_offer",
+  ],
+  cash: [
+    "small_purchase",
+    "delivery_cost",
+    "change_for_till",
+    "count_correction",
   ],
 };
 
@@ -96,7 +102,7 @@ export function choiceReady(choice: ReasonChoice): boolean {
   return !needsNote(choice) || choice.note.trim() !== "";
 }
 
-/** The reason and note as an order change sends them; no note when it is blank. */
+/** The reason and note as they are sent; no note when it is blank. */
 export function choicePayload(choice: ReasonChoice): {
   reason: string;
   note?: string;
