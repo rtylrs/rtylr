@@ -11,6 +11,7 @@ func TestInputHintsMatchWhatToolsNeed(t *testing.T) {
 		"insights.get_dashboard": `{}`,
 		"insights.get_cash_flow": `"start_date"`,
 		"hr.get_leave_balances":  `"employee_id"`,
+		"flow.create_task":       `"project_id"`,
 	} {
 		tool, ok := ToolByName(name)
 		if !ok || !strings.Contains(tool.InputHint, want) {
