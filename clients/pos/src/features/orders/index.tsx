@@ -19,11 +19,13 @@ import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import SearchBar from '../../shared/components/SearchBar';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
+import OrderNotes from '../../shared/components/OrderNotes';
 import OrderStatusBadge from '../../shared/components/OrderStatusBadge';
 import ReceiptPreview from '../../shared/components/ReceiptPreview';
 import PrintButton from '../../shared/components/PrintButton';
 import type { OrderStatus, Receipt } from '../../shared/types/pos';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
@@ -608,6 +610,7 @@ const OrdersScreen: React.FC = () => {
                         <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '', i18n.language)}</div>
                         {preview && <div className="text-xs text-pos-muted truncate">{preview}</div>}
                       </div>
+                      <OrderNotes {...parseOrderNotes(o.notes)} items={o.items} className="mt-2" />
                     </li>
                   );
                 })}
@@ -679,7 +682,7 @@ const OrdersScreen: React.FC = () => {
               <p className="text-center text-xs text-pos-muted py-4">{t('orders.receiptDialog.loading')}</p>
             ) : (
               <div id="order-receipt-target">
-                <ReceiptPreview receipt={activeReceipt} businessName={businessName} />
+                <ReceiptPreview receipt={activeReceipt} businessName={businessName} showNotes />
               </div>
             )}
             <div className="flex flex-wrap gap-2">
