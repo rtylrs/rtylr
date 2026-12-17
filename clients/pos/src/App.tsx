@@ -26,6 +26,7 @@ import {
   useStockAlerts,
 } from './shared/hooks';
 import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRestore';
+import { endPreviousPersonSession } from './shared/services/auth/previousPerson';
 import { useCloseCountNotices } from './features/close-session/useCloseCountNotices';
 import { useOfflineQueueAutoSync } from './features/offline-queue/useOfflineQueueAutoSync';
 import { reportReactError } from './shared/services/observability/appErrors';
@@ -123,6 +124,7 @@ const AppShell = (): React.JSX.Element => {
     const start = async (): Promise<void> => {
       if (pinnedBusinessId) {
         await hydratePosBusinessStores(pinnedBusinessId);
+        endPreviousPersonSession(cookieToken ?? token);
         if (active) {
           setHydratedBusinessId(pinnedBusinessId);
         }
