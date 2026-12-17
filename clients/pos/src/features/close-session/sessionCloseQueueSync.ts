@@ -10,7 +10,7 @@ import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import { oldestFirst } from '../offline-queue/queueOrder';
 import { createRetryRule } from '../offline-queue/retryRule';
-import { countWaiting } from '../offline-queue/sessionQueue';
+import { countUnanswered, countWaiting } from '../offline-queue/sessionQueue';
 import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
@@ -41,8 +41,13 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId) => {
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */
-function isHeld(close: QueuedSessionClose): boolean {
-  return close.payload.sessionId != null && countWaiting(close.payload.sessionId) > 0;
+function isHeld({ payload }: QueuedSessionClose): boolean {
+  return payload.sessionId != null && countWaiting(payload.sessionId) > 0;
+}
+
+/** Only its own button sends a close past a sale that got no answer. */
+function needsCashier({ payload }: QueuedSessionClose): boolean {
+  return payload.sessionId != null && countUnanswered(payload.sessionId) > 0;
 }
 
 function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
@@ -75,7 +80,7 @@ export async function syncPendingSessionCloses(
         (entry) =>
           entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
       );
-    return sendCloses(oldestFirst(pending), syncClose);
+    return sendCloses(oldestFirst(pending.filter((entry) => !needsCashier(entry))), syncClose);
   });
 }
 
