@@ -55,6 +55,12 @@ WHERE id = ? AND business_id = ?
 ORDER BY id ASC
 LIMIT 1;
 
+-- name: LockCareerForQuestions :one
+SELECT is_published
+FROM careers
+WHERE id = ? AND business_id = ?
+FOR UPDATE;
+
 -- name: CreateFormField :execresult
 INSERT INTO careers_form_fields (
     career_id,
