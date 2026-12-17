@@ -8,7 +8,7 @@ import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
 import { oldestFirst } from './queueOrder';
-import { createRetryRule } from './retryRule';
+import { createRetryRule, serverAnswers } from './retryRule';
 import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
@@ -160,6 +160,7 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder) {
     // Without an id from the server the first send may have created the order,
     // and a second one would leave an extra unpaid order behind.
     keepWaiting: createRetryRule({ canSendTwice: (entry) => Boolean(entry.serverOrderId), markWaiting }),
+    serverAnswers,
     readEntry: (id) => useOfflineQueueStore.getState().queue.find((q) => q.id === id),
   });
 }
