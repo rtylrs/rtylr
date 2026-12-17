@@ -284,6 +284,9 @@ func (a *CycleAPIV2) CreateCycle(ctx context.Context, req *flowcyclev2.CreateCyc
 		if errors.Is(err, application.ErrInvalidCycleDates) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "start_date and end_date are invalid")
 		}
+		if errors.Is(err, domain.ErrProjectInRecycleBin) {
+			return nil, projectInRecycleBin()
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create cycle")
 	}
 	publishCycleEvent("cycle.created", cycleCaller{UserID: caller.UserID, BusinessID: businessID, ProjectID: req.GetProjectId()}, cycle.ID)

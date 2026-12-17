@@ -1148,7 +1148,8 @@
     "more_one": "et {{count}} de plus",
     "more_many": "et {{count}} de plus",
     "more_other": "et {{count}} de plus",
-    "barLabel": "{{title}}, du {{start}} au {{end}}"
+    "barLabel": "{{title}}, du {{start}} au {{end}}",
+    "startsBeforeBlockerEnds": "Commence avant la fin de {{blockers}}"
   },
   "projectDashboard": {
     "pageTitle": "Tableau de bord du projet · rtylr",
@@ -1198,9 +1199,8 @@
     "archiveAction": "Archiver",
     "archiveConfirm": "Archiver le projet",
     "archiveNotice": "L'archivage déplace le projet vers la corbeille. Il reste restaurable jusqu'à l'expiration de la rétention.",
-    "deleteDialogPrefix": "Cette action archive définitivement",
-    "deleteDialogSuffix": " et toutes ses tâches. Pour confirmer, saisissez à nouveau le nom du projet ci-dessous.",
-    "deleteDialogTitle": "Supprimer le projet",
+    "deleteDialogPrefix": "Cette action déplace",
+    "deleteDialogSuffix": " et toutes ses tâches vers la corbeille. Vous pouvez le restaurer à partir de là. Pour confirmer, saisissez à nouveau le nom du projet ci-dessous.",
     "deleteGateReason": "Seuls les administrateurs du projet peuvent supprimer ce projet.",
     "deleteHeading": "Supprimer ce projet",
     "descriptionPlaceholder": "Ajouter une description…",

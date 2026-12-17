@@ -46,6 +46,7 @@ vi.mock('../../shared/lib/currentUser', () => ({
   useCanEditTask: () => true,
   useCanCreateTask: () => true,
 }));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: undefined }) }));
 vi.mock('./useCurrentProject', () => ({
   useCurrentProject: () => ({
     project: { id: 'p1', name: 'Web', color: 'var(--accent)' },
