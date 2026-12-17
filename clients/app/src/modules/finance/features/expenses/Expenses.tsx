@@ -69,7 +69,7 @@ function formatTotal(rows: Expense[], home: Currency): string {
   if (totals.size === 0) return formatMoney(0, home);
   return [...totals]
     .sort(([a], [b]) => (a === home ? -1 : b === home ? 1 : a.localeCompare(b)))
-    .map(([currency, amount]) => formatMoney(amount, currency as Currency))
+    .map(([currency, amount]) => formatExact(amount, currency))
     .join(' + ');
 }
 

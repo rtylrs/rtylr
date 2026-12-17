@@ -269,6 +269,9 @@ describe('Expenses', () => {
     render(<Expenses />);
     const row = screen.getByText('Ice').closest('tr')!;
     expect(within(row).getByText(/3\.077/)).toBeInTheDocument();
+    // The card above the list adds up what the rows show.
+    expect(screen.getAllByText(/3\.077/).length).toBeGreaterThan(1);
+    expect(screen.queryByText(/3\.08/)).not.toBeInTheDocument();
   });
 
   it('shows a reader without the permission that it is to review, with no link to do it', () => {
