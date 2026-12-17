@@ -11,8 +11,8 @@ import (
 var camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 // normalizeToolInput gives every executor one stable shape even when a model
-// emits common camelCase aliases or wraps write fields in a fields/data
-// object. It is intentionally conservative: it never invents IDs or values.
+// emits common camelCase aliases or wraps write fields in an object of their
+// own. It is intentionally conservative: it never invents IDs or values.
 func NormalizeToolInput(name string, input map[string]any) map[string]any {
 	if len(input) == 0 {
 		return map[string]any{}
@@ -25,19 +25,33 @@ func NormalizeToolInput(name string, input map[string]any) map[string]any {
 		}
 	}
 	if tool, ok := ToolByName(name); ok && tool.Scope == "write" {
-		for _, wrapper := range []string{"fields", "data", "payload", "record"} {
-			nested, ok := out[wrapper].(map[string]any)
-			if !ok {
-				continue
-			}
-			for key, value := range nested {
-				if _, exists := out[key]; !exists {
-					out[key] = value
-				}
-			}
+		for unwrapToolInput(out) {
 		}
 	}
 	return out
+}
+
+// toolInputWrappers are keys a model puts around the fields of a write. No
+// write tool has a field of its own with one of these names.
+var toolInputWrappers = []string{"input", "fields", "data", "payload", "record"}
+
+// unwrapToolInput takes one layer of wrappers off, so that what a person is
+// shown is what runs. A key beside the wrapper wins over the same key inside.
+func unwrapToolInput(out map[string]any) (unwrapped bool) {
+	for _, wrapper := range toolInputWrappers {
+		nested, ok := out[wrapper].(map[string]any)
+		if !ok {
+			continue
+		}
+		delete(out, wrapper)
+		for key, value := range nested {
+			if _, exists := out[key]; !exists {
+				out[key] = value
+			}
+		}
+		unwrapped = true
+	}
+	return unwrapped
 }
 
 func canonicalToolFieldName(key string) string {
