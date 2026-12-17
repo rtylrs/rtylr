@@ -221,6 +221,7 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := flowcyclev2.RegisterCycleServiceServer(
 		api.NewCycleAPIV2(m.service),
 		flowcyclev2.WithMux(mux),
+		flowcyclev2.WithErrorWriter(api.WriteCycleError),
 	); err != nil {
 		panic(fmt.Errorf("register flow cycle v2: %w", err))
 	}

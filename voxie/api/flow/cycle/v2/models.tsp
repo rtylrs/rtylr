@@ -165,7 +165,8 @@ model UpdateCycleRequest {
   /**
    * status is kept for older clients. Use startCycle and completeCycle to move
    * a cycle through its lifecycle; they enforce one active cycle per project
-   * and settle unfinished tasks.
+   * and settle unfinished tasks. "completed" answers 409, with nothing saved,
+   * while the cycle has unfinished tasks.
    */
   status: string;
 
@@ -227,6 +228,38 @@ model StartCycleResponse {
   cycle: Cycle;
 }
 
+model ListUnfinishedCycleTasksRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** The current result page. */
+  @query("page")
+  page: int32;
+
+  /** The maximum number of records to return. */
+  @query("limit")
+  limit: int32;
+}
+
+model UnfinishedCycleTask {
+  @encode(string)
+  task_id: int64;
+
+  title: string;
+
+  /** parent_title is the parent task's title. Empty unless the task is a subtask. */
+  parent_title: string;
+
+  archived: boolean;
+}
+
+model ListUnfinishedCycleTasksResponse {
+  /** tasks are in plan order. */
+  tasks: UnfinishedCycleTask[];
+  pagination: PaginationResponse;
+}
+
 /**
  * CycleTaskDecision says what happens to one unfinished task when its cycle is
  * completed.
@@ -254,13 +287,17 @@ model CompleteCycleRequest {
   id: int64;
 
   /**
-   * decisions covers the cycle's unfinished tasks (status bucket backlog or
-   * active). A task left out goes back to the backlog. A decision for a task
+   * decisions names every unfinished task of the cycle (status bucket backlog
+   * or active), as listUnfinishedCycleTasks returns them. A decision for a task
    * that is finished or not in the cycle is rejected and nothing is saved.
    */
   decisions: CycleTaskDecision[];
 }
 
+/**
+ * Answers 409 when unfinished tasks have no decision. Nothing is saved, and the
+ * error body carries code "cycle_tasks_undecided" and missing_count.
+ */
 model CompleteCycleResponse {
   cycle: Cycle;
 }
