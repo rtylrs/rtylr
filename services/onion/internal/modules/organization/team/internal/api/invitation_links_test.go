@@ -139,6 +139,37 @@ func TestAcceptInviteRefusesAWithdrawnInvitation(t *testing.T) {
 	}
 }
 
+// When HR ends somebody's employment, their open invitation ends too, and does
+// not open again with a later invitation.
+func TestTerminationEndsAnOpenInvitation(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	service := application.NewService(ctx, moduleinfra.NewRepository(db))
+	api := NewInvitationsAPI(service)
+	_, businessID := seedBulkInviteTenant(t, db)
+	_, otherBusinessID := seedBulkInviteTenant(t, db)
+	link := seedInvitationLink(t, db, businessID, "pending", time.Now().Add(time.Hour))
+	elsewhere := seedInvitationLink(t, db, otherBusinessID, "pending", time.Now().Add(time.Hour))
+
+	for _, userID := range []int64{link.userID, elsewhere.userID} {
+		if err := service.RevokeAccessForTerminated(ctx, businessID, userID); err != nil {
+			t.Fatalf("RevokeAccessForTerminated: %v", err)
+		}
+	}
+	if _, err := db.ExecContext(ctx,
+		"UPDATE authorization_business_members SET status = 'pending' WHERE business_id = ? AND user_id = ?",
+		businessID, link.userID); err != nil {
+		t.Fatalf("invite again: %v", err)
+	}
+
+	for token, want := range map[string]bool{link.token: false, elsewhere.token: true} {
+		got, err := api.VerifyInvite(ctx, &hubteaminvitationsv1.VerifyInviteRequest{Token: token})
+		if err != nil || got.Valid != want {
+			t.Errorf("VerifyInvite(%s) = %+v, %v, want valid %t", token, got, err, want)
+		}
+	}
+}
+
 // An invitation that could not be read is not the same as one that is not valid.
 func TestVerifyInviteReportsThatItCouldNotCheck(t *testing.T) {
 	db := testutil.OpenDB(t)
