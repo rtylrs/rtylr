@@ -199,8 +199,11 @@ SELECT COUNT(*) FROM finance_invoices WHERE business_id = ? AND customer_id = ?;
 
 -- cross-schema read from expenses — reports count approved expenses only, so
 -- the ones still awaiting approval are reported beside the totals instead.
+-- An expense from the till with no rate still stands in the currency that was
+-- paid. It is counted, and its amount is left out until it has a value in the
+-- business's own currency.
 -- name: SumPendingExpenses :one
-SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS expense_count
+SELECT COALESCE(SUM(CASE WHEN source_type IS NOT NULL AND currency = original_currency THEN 0 ELSE amount END),0) AS total, COUNT(*) AS expense_count
 FROM finance_expenses
 WHERE business_id = ? AND status = 'pending' AND expense_date BETWEEN ? AND ?;
 
