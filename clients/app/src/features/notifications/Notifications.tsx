@@ -1,5 +1,6 @@
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { CheckCheck, Keyboard } from 'lucide-react';
@@ -14,40 +15,45 @@ import {
 import {
   useMarkAllNotificationsRead,
   useNotificationPages,
-  type NotificationFilter,
 } from '../../shared/hooks/queries/useNotifications';
 import { NotificationList } from '../../shared/notifications/NotificationList';
 import { PauseControl } from '../../shared/notifications/PauseControl';
-import { needsYou } from '../../shared/notifications/present';
+import { waitingCount } from '../../shared/notifications/present';
 import { useMediaQuery } from '@voxire/utils';
 import '../../shared/notifications/notifications.css';
-import { SHORTCUTS, VIEWS, type View } from './views';
+import { filterFor, SHORTCUTS, VIEWS, type NotificationsSearch } from './views';
 
 export { resolveNotificationTarget } from '../../shared/notifications/target';
 
 const Notifications: React.FC = () => {
   const { t } = useTranslation();
   const touch = useMediaQuery('(max-width: 900px)');
+  const navigate = useNavigate();
+  const search = useSearch({ from: '/business/notifications' });
   const { data } = useNotificationPages();
+  const { data: waiting } = useNotificationPages(undefined, { needsYou: true });
   const markAll = useMarkAllNotificationsRead();
-  const [view, setView] = useState<View>('all');
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const [app, setApp] = useState('');
   const [help, setHelp] = useState(false);
+
+  const view = search.view ?? 'all';
+  const unreadOnly = search.unread ?? false;
+  const app = search.app ?? '';
+  const show = (change: NotificationsSearch) =>
+    void navigate({ to: '/notifications', search: { ...search, ...change } });
 
   const notifications = useMemo(
     () => data?.pages.flatMap((page) => page.notifications) ?? [],
     [data]
   );
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const waitingCount = notifications.filter(needsYou).length;
   // Only offer an app filter once there is more than one app to choose from.
-  const apps = useMemo(() => [...new Set(notifications.map((n) => n.app))].sort(), [notifications]);
+  // What waits can be older than the loaded updates, so its apps count too.
+  const apps = useMemo(() => {
+    const items = [...notifications, ...(waiting?.pages.flatMap((p) => p.notifications) ?? [])];
+    return [...new Set<string>([...items.map((n) => n.app), ...(app ? [app] : [])])].sort();
+  }, [notifications, waiting, app]);
 
-  const filter: NotificationFilter =
-    view === 'done'
-      ? { done: true }
-      : { kind: view === 'all' ? undefined : view, unread: unreadOnly || undefined };
+  const filter = filterFor(view, unreadOnly);
 
   return (
     <>
@@ -57,8 +63,11 @@ const Notifications: React.FC = () => {
           title={t('common.nav.notifications')}
           // Counts only once the list has loaded, so it never claims zero first.
           description={
-            data
-              ? t('notifications.summary', { unread: unreadCount, waiting: waitingCount })
+            data && waiting
+              ? t('notifications.summary', {
+                  unread: unreadCount,
+                  waiting: waitingCount(waiting.pages),
+                })
               : undefined
           }
           actions={
@@ -87,7 +96,7 @@ const Notifications: React.FC = () => {
                 role="tab"
                 aria-selected={view === value}
                 className={view === value ? 'is-on' : ''}
-                onClick={() => setView(value)}
+                onClick={() => show({ view: value === 'all' ? undefined : value })}
               >
                 {t(`notifications.filters.${value}`)}
               </button>
@@ -98,12 +107,12 @@ const Notifications: React.FC = () => {
               <input
                 type="checkbox"
                 checked={unreadOnly}
-                onChange={(event) => setUnreadOnly(event.target.checked)}
+                onChange={(event) => show({ unread: event.target.checked || undefined })}
               />
               {t('notifications.filters.unreadOnly')}
             </label>
           )}
-          {(apps.length > 1 || app) && (
+          {(apps.length > 1 || app !== '') && (
             <>
               <label className="sr-only" htmlFor="notif-app-filter">
                 {t('notifications.filters.app')}
@@ -112,7 +121,7 @@ const Notifications: React.FC = () => {
                 id="notif-app-filter"
                 className="notif-filter-select"
                 value={app}
-                onChange={(event) => setApp(event.target.value)}
+                onChange={(event) => show({ app: event.target.value || undefined })}
               >
                 <option value="">{t('notifications.filters.allApps')}</option>
                 {apps.map((value) => (
