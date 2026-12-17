@@ -42,6 +42,8 @@ interface RecordCashDrawerActionParams {
   source?: "safe" | null;
   /** False where the type itself says why, as a drop to the safe does. Defaults to true. */
   requireReason?: boolean;
+  /** What the cashier added to the reason. */
+  note?: string;
   /** The paper receipt's reference, issuer and what it was for. */
   receipt?: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description">;
   /** The Finance category of an expense. */
@@ -212,6 +214,7 @@ export async function processCashDrawerAction({
   currency,
   source,
   requireReason,
+  note,
   receipt,
   categoryId,
   clientEntryId: givenClientEntryId,
@@ -251,6 +254,7 @@ export async function processCashDrawerAction({
     employee_id: employeeId,
     amount: prepared.amount,
     reason: prepared.reason || null,
+    ...(note?.trim() ? { note: note.trim() } : {}),
     client_entry_id: clientEntryId,
     occurred_at: occurredAt,
     operator_token: context.operatorToken ?? null,
