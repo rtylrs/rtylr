@@ -28,6 +28,18 @@ export interface SharedLists {
 /** Rows as they are stored, by "list:id". */
 type Texts = Map<string, string>;
 
+/** What this version remembers about tabs that are still on a version without row keys. */
+interface OlderNotes {
+  /** The rows of the last list such a tab stored, each with a hash of its text. */
+  taken: Record<string, string>;
+  /** Rows this version has removed, the latest last. */
+  finished: string[];
+}
+
+/** How many removed rows are remembered. A tab from before the update can bring back an older one. */
+const FINISHED_KEPT = 300;
+const OLDER = { getScopeParts: () => ['older'] };
+
 const scopeOf = (row: string): { getScopeParts: () => string[] } => {
   const split = row.indexOf(':');
   return { getScopeParts: () => [row.slice(0, split), row.slice(split + 1)] };
@@ -43,8 +55,8 @@ const scopeOf = (row: string): { getScopeParts: () => string[] } => {
  * the row keys. It is also where a row stays whose own key did not fit into a
  * full storage: `loose` says which, by their place in the list.
  *
- * An older version writes the list without the `rows` mark, and then the list
- * is right and the keys are made again from it.
+ * An older version writes the list without the `rows` mark, and only with what
+ * that tab knows. See `takeOlder` for what is taken from it.
  */
 export function shareAcrossTabs<K extends string>(
   whole: typeof posBusinessStorage,
@@ -56,6 +68,9 @@ export function shareAcrossTabs<K extends string>(
   let seen: Texts = new Map();
   let loose = new Set<string>();
   let seenIn: string | null = null;
+  let taken: OlderNotes['taken'] = {};
+  /** Notes a full storage refused. */
+  let unwrittenNotes: OlderNotes | null = null;
   /** Whether a change of this tab may take the place of row keys that are only copies. */
   let makesRoom = true;
 
@@ -80,11 +95,26 @@ export function shareAcrossTabs<K extends string>(
     return rows;
   };
 
+  const readNotes = (): OlderNotes => {
+    const stored = JSON.parse(readTenantItem(name, OLDER) ?? 'null') as OlderNotes | null;
+    const finished = new Set([...(stored?.finished ?? []), ...(unwrittenNotes?.finished ?? [])]);
+    return { taken: unwrittenNotes?.taken ?? stored?.taken ?? {}, finished: [...finished] };
+  };
+
+  const writeNotes = (notes: OlderNotes): void => {
+    const text = JSON.stringify({ ...notes, finished: notes.finished.slice(-FINISHED_KEPT) });
+    unwrittenNotes = put(name, text, OLDER) ? null : notes;
+  };
+
   /** Notes what is stored, without taking anything over. */
   const look = (base: string): { texts: Texts; keyed: Texts; list: StoredList | null } => {
     const list = parseList(readTenantItem(name), keys);
     const keyed = readRows(base);
     const texts: Texts = new Map();
+    if (seenIn !== base) {
+      taken = {};
+      unwrittenNotes = null;
+    }
     loose = new Set();
     for (const [row, text] of list?.texts ?? []) {
       const own = keyed.get(row);
@@ -142,21 +172,51 @@ export function shareAcrossTabs<K extends string>(
     look(base);
   };
 
-  /** Takes over a list from a tab on an older version. */
+  /**
+   * Takes over a list from a tab on an older version. That tab knows only what
+   * was stored when it was opened, and what it did itself. So a row it leaves
+   * out is gone only when an earlier list of an older version had it, a row
+   * this version has removed stays removed, and a copy that did not change
+   * since that earlier list changes nothing.
+   */
   const takeOlder = (base: string, older: Texts, keyed: Texts): Texts => {
-    if (isPersistenceSuppressed()) return older;
-    const gone = [...keyed.keys()].filter((row) => !older.has(row));
-    writeRows(base, older, gone, () => true);
-    return older;
+    const notes = readNotes();
+    const finished = new Set(notes.finished);
+    const mine: Texts = new Map(keyed);
+    for (const row of loose) if (!mine.has(row)) mine.set(row, seen.get(row) ?? '');
+    const texts: Texts = new Map();
+    for (const [row, text] of older) {
+      if (finished.has(row)) continue;
+      const own = mine.get(row);
+      if (!own) texts.set(row, text);
+      else if (notes.taken[row] === hash(text)) texts.set(row, own);
+      else texts.set(row, JSON.stringify({ ...(JSON.parse(own) as Row), ...(JSON.parse(text) as Row) }));
+    }
+    const isGone = (row: string): boolean => finished.has(row) || row in notes.taken || row in taken;
+    for (const [row, own] of mine) if (own && !older.has(row) && !isGone(row)) texts.set(row, own);
+
+    taken = Object.fromEntries([...older].map(([row, text]) => [row, hash(text)]));
+    if (isPersistenceSuppressed()) return texts;
+    writeNotes({ taken, finished: notes.finished });
+    const gone = [...keyed.keys()].filter((row) => !texts.has(row));
+    writeRows(base, texts, gone, () => true);
+    return texts;
   };
 
   /** What is stored now, or null when there is nothing or it cannot be read. */
   const read = (base: string): Texts | null => {
     try {
+      const looseBefore = seenIn === base ? new Map([...loose].map((row) => [row, seen.get(row) ?? ''])) : new Map();
       const { texts, keyed, list } = look(base);
       if (!list && texts.size === 0) return null;
       if (list && !list.marked) {
+        for (const [row, text] of looseBefore) if (!seen.has(row)) seen.set(row, text);
+        for (const row of looseBefore.keys()) loose.add(row);
         return takeOlder(base, list.texts, keyed);
+      }
+      if (loose.size > 0) {
+        const { finished } = readNotes();
+        for (const row of finished) if (loose.has(row)) texts.delete(row);
       }
       return texts;
     } catch {
@@ -177,6 +237,10 @@ export function shareAcrossTabs<K extends string>(
       const wasLoose = loose;
       const gone = [...before.keys()].filter((row) => !texts.has(row));
       writeRows(base, texts, gone, (row) => before.get(row) !== texts.get(row) || wasLoose.has(row));
+      if (gone.length > 0) {
+        const notes = readNotes();
+        writeNotes({ ...notes, finished: [...new Set([...notes.finished, ...gone])] });
+      }
     }
     reportLost(texts);
   };
@@ -272,6 +336,12 @@ function put(name: string, text: string, scope: { getScopeParts: () => string[] 
 
 function addedAt(text: string): string {
   return (JSON.parse(text) as Row).queuedAt ?? '';
+}
+
+function hash(text: string): string {
+  let value = 5381;
+  for (let i = 0; i < text.length; i += 1) value = (value * 33) ^ text.charCodeAt(i);
+  return (value >>> 0).toString(36);
 }
 
 interface StoredList {
