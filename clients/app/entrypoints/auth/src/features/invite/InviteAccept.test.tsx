@@ -384,7 +384,8 @@ describe('an invitation whose password is already set', () => {
 
     expect(await screen.findByText(/Your password has been set/)).toBeInTheDocument();
     expect(screen.queryByText('Invalid invitation')).toBeNull();
-    expect(calls(VERIFY)).toHaveLength(1);
+    // On the first load and just before the password was sent, never after it.
+    expect(calls(VERIFY)).toHaveLength(2);
   });
 
   it('still refuses a link that was never valid', async () => {
