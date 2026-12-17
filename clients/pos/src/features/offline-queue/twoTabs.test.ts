@@ -267,6 +267,17 @@ describe('the turn to send in a browser without a lock', () => {
     expect(window.localStorage.getItem(LEASE)).toBeNull();
   });
 
+  it('is given back when the tab is closed right after it took it', async () => {
+    const a = await openTab();
+    a.sale('1');
+    a.startSending();
+    await pass(100);
+    expect(window.localStorage.getItem(LEASE)).not.toBeNull();
+    expect(server.orders).toEqual([]);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(window.localStorage.getItem(LEASE)).toBeNull();
+  });
+
   it('is kept through a send of a minute, and given back after it', async () => {
     server.before = (call) => {
       if (call === 'order') throw droppedConnection();

@@ -94,6 +94,24 @@ function giveUpLease(): void {
 }
 
 async function underLease<T>(send: () => Promise<T>): Promise<T> {
+  // From the start: a tab closed right after it took the turn gives it back too.
+  const onLeave = (event: PageTransitionEvent): void => {
+    if (!event.persisted) giveUpLease();
+  };
+  window.addEventListener('pagehide', onLeave);
+  let renewing: ReturnType<typeof setInterval> | undefined;
+  try {
+    await takeLease();
+    renewing = setInterval(writeLease, RENEW_MS);
+    return await send();
+  } finally {
+    clearInterval(renewing);
+    window.removeEventListener('pagehide', onLeave);
+    giveUpLease();
+  }
+}
+
+async function takeLease(): Promise<void> {
   for (;;) {
     const holder = readLease();
     if (holder && holder.tab !== tab) {
@@ -102,20 +120,8 @@ async function underLease<T>(send: () => Promise<T>): Promise<T> {
     }
     writeLease();
     // A browser that stores nothing shares no queue between its tabs either.
-    if (!readLease()) return send();
+    if (!readLease()) return;
     await wait(SETTLE_MS);
-    if (readLease()?.tab === tab) break;
-  }
-  const renewing = setInterval(writeLease, RENEW_MS);
-  const onLeave = (event: PageTransitionEvent): void => {
-    if (!event.persisted) giveUpLease();
-  };
-  window.addEventListener('pagehide', onLeave);
-  try {
-    return await send();
-  } finally {
-    clearInterval(renewing);
-    window.removeEventListener('pagehide', onLeave);
-    giveUpLease();
+    if (readLease()?.tab === tab) return;
   }
 }
