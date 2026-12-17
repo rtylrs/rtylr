@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
@@ -137,7 +138,7 @@ interface CashMovementQueueActions {
 }
 
 const STORED_AS = 'pos-cash-movement-queue';
-const tabs: SharedLists = shareAcrossTabs(STORED_AS, ['queue'], () => useCashMovementQueueStore);
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useCashMovementQueueStore);
 
 export const useCashMovementQueueStore = create<
   CashMovementQueueState & CashMovementQueueActions

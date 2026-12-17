@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
@@ -83,7 +84,7 @@ interface OfflineQueueActions {
 }
 
 const STORED_AS = 'pos-offline-queue';
-const tabs: SharedLists = shareAcrossTabs(STORED_AS, ['queue'], () => useOfflineQueueStore);
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useOfflineQueueStore);
 
 export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActions>()(
   persist(

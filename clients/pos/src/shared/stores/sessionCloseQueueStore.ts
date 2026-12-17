@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
@@ -94,7 +95,7 @@ interface SessionCloseQueueActions {
 }
 
 const STORED_AS = 'pos-session-close-queue';
-const tabs: SharedLists = shareAcrossTabs(STORED_AS, ['queue', 'countNotices'], () => useSessionCloseQueueStore);
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue', 'countNotices'], () => useSessionCloseQueueStore);
 
 export const useSessionCloseQueueStore = create<
   SessionCloseQueueState & SessionCloseQueueActions
