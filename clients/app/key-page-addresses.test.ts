@@ -32,3 +32,28 @@ describe('the pages of the apps', () => {
     expect(cleanAddresses(path.replace(/\$\w+/g, KEY))).not.toContain(KEY);
   });
 });
+
+// The same for the API: error reports name the requests before an error.
+describe('the routes of the API', () => {
+  const contracts = join(dirname(fileURLToPath(import.meta.url)), '../../voxie/api');
+  const keyRoutes = readdirSync(contracts, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('service.tsp'))
+    .flatMap((file) => {
+      const source = readFileSync(join(contracts, file), 'utf8');
+      const [service, ...routes] = [...source.matchAll(/@route\("([^"]+)"\)/g)].map(
+        (match) => match[1]
+      );
+      return routes
+        .filter((route) => /\{\w*(?:token|secret)\w*\}/i.test(route))
+        .map((route) => service + route);
+    });
+
+  it('finds them', () => {
+    expect(keyRoutes).toContain('/pager/v1/public/tickets/{public_token}');
+  });
+
+  it.each(keyRoutes)('hides the key of %s', (route) => {
+    const address = `https://api.example.com${route.replace(/\{\w+\}/g, KEY)}`;
+    expect(cleanAddresses(address)).not.toContain(KEY);
+  });
+});

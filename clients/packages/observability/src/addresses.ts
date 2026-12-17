@@ -4,6 +4,10 @@ const REMOVED = "removed";
 const KEY_PAGE =
   /(^|[\s"'`(=,#]|:\/\/[^/\s"'`?#]+)(\/(?:invite|verify|t|pager\/t)\/)([^/?#\s"'`)]+)/g;
 
+/** Routes of the API with a key in the middle: a pager ticket, a gift card. */
+const KEY_ROUTE =
+  /(\/pager\/v1\/public\/tickets\/|\/pos\/gift-card\/v1\/gift-cards\/)[^/?#\s"'`)]+/g;
+
 const PARAMETER = /(^|[?&#;])([\w.[\]-]{1,64})=([^&#\s"'`<>]*)/g;
 
 /** Parameters that work as a key, or say who somebody is. */
@@ -40,6 +44,7 @@ export function cleanAddresses(text: string): string {
     .replace(KEY_PAGE, (whole, before: string, page: string, key: string) =>
       /^\d+$/.test(key) ? whole : `${before}${page}${REMOVED}`,
     )
+    .replace(KEY_ROUTE, `$1${REMOVED}`)
     .replace(EMAIL_IN_PATH, `/${REMOVED}`);
 }
 

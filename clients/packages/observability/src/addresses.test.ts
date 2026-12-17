@@ -17,6 +17,18 @@ describe("cleanAddresses", () => {
     ],
     [`/pager/t/${KEY}`, "/pager/t/removed"],
     [
+      `https://api.example.com/pager/v1/public/tickets/${KEY}`,
+      "https://api.example.com/pager/v1/public/tickets/removed",
+    ],
+    [
+      `https://api.example.com/pager/v1/public/tickets/${KEY}/acknowledge`,
+      "https://api.example.com/pager/v1/public/tickets/removed/acknowledge",
+    ],
+    [
+      "https://api.example.com/pos/gift-card/v1/gift-cards/4008123412341234/redeem",
+      "https://api.example.com/pos/gift-card/v1/gift-cards/removed/redeem",
+    ],
+    [
       `/password-reset/confirm?token=${KEY}`,
       "/password-reset/confirm?token=removed",
     ],
