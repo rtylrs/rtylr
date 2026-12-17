@@ -206,7 +206,7 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
     );
   };
 
-  let summary = t('flow.project.loading');
+  let summary = t('flow.backlog.complete.loading');
   if (loadFailed) summary = t('flow.backlog.complete.loadFailed');
   else if (ready) {
     summary =
