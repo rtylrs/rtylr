@@ -18,7 +18,6 @@ type mockRepo struct {
 	billableMinutes int64
 	invoice         *domain.Invoice
 	expenses        []domain.Expense
-	expense         *domain.Expense
 	categories      []domain.ExpenseCategory
 	taxConfigs      []domain.TaxConfig
 	items           []domain.InvoiceItem
@@ -140,17 +139,9 @@ func (m *mockRepo) ListExpenses(_ context.Context, _, _ int64, _, _, _ string, _
 	return m.expenses, m.err
 }
 
-func (m *mockRepo) GetExpenseByID(_ context.Context, _, _ int64) (*domain.Expense, error) {
-	return m.expense, m.err
-}
-
 func (m *mockRepo) CreateExpense(_ context.Context, _ int64, _ domain.Expense) (int64, error) {
 	return m.generatedID, m.err
 }
-
-func (m *mockRepo) UpdateExpense(_ context.Context, _ int64, _ domain.Expense) error { return m.err }
-
-func (m *mockRepo) DeleteExpense(_ context.Context, _, _ int64) error { return m.err }
 
 func (m *mockRepo) ListExpenseCategories(_ context.Context, _ int64) ([]domain.ExpenseCategory, error) {
 	return m.categories, m.err

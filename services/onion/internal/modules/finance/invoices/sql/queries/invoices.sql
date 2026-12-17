@@ -121,32 +121,12 @@ WHERE business_id = ? AND invoice_id = ? AND reference = ?;
 
 -- cross-schema read from expenses — count tenant expenses for invoice reporting.
 
--- cross-schema read from expenses — resolve an expense referenced by invoice reporting.
--- name: GetExpenseByID :one
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor,
-       payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at,
-       reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
-FROM finance_expenses
-WHERE id = ? AND business_id = ?;
-
 -- cross-schema write to expenses — create expense data exposed by invoice flows.
 -- name: CreateExpense :execresult
 INSERT INTO finance_expenses
   (owner_id, business_id, category_id, description, amount, currency, expense_date, vendor,
    payment_method, receipt_url, is_tax_deductible, tax_amount, notes)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?);
-
--- cross-schema write to expenses — update expense data exposed by invoice flows.
--- name: UpdateExpense :exec
-UPDATE finance_expenses SET
-  category_id = ?, description = ?, amount = ?, currency = ?, expense_date = ?,
-  vendor = ?, payment_method = ?, receipt_url = ?, is_tax_deductible = ?,
-  tax_amount = ?, notes = ?
-WHERE id = ? AND business_id = ?;
-
--- cross-schema write to expenses — remove expense data exposed by invoice flows.
--- name: DeleteExpense :exec
-DELETE FROM finance_expenses WHERE id = ? AND business_id = ?;
 
 -- cross-schema read from expenses — expose expense categories for invoice forms.
 -- name: ListExpenseCategories :many
