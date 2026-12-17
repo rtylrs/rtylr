@@ -121,7 +121,7 @@ func (r *Repository) DeleteColumn(ctx context.Context, id, actorID int64) error 
 	if err != nil {
 		return err
 	}
-	_, err = r.DeleteStatus(ctx, id, businessID, 0)
+	_, err = r.DeleteStatus(ctx, id, businessID, 0, actorID)
 	return err
 }
 
@@ -151,18 +151,32 @@ func (r *Repository) MoveTaskToColumn(ctx context.Context, taskID, columnID, act
 		logger.Ctx(ctx).Error("MoveTaskToColumn failed", logger.Error(err))
 		return err
 	}
-	if err := requireAffected(res); err != nil {
+	if err := requireMoved(ctx, r.pool, res, taskID, columnID, actorID); err != nil {
 		return err
 	}
 	return syncTaskFromSection(ctx, r.pool, taskID)
 }
 
 // moveTaskAccessSQL is moveTaskToColumnSQL's WHERE clause as a SELECT, taking
-// the same arguments minus the leading section_id. The ordered path uses it to
-// tell "not permitted" from "nothing to change": a same-column reorder inside
-// the second the row was last touched updates zero rows, which the plain
-// affected-row check would misreport as unauthorized.
+// the same arguments minus the leading section_id.
 var moveTaskAccessSQL = "SELECT 1 FROM flow_tasks " + moveTaskToColumnSQL[strings.Index(moveTaskToColumnSQL, "WHERE"):] + " FOR UPDATE"
+
+// requireMoved tells "not permitted" from "nothing to change" after
+// moveTaskToColumnSQL: a move to the same column inside the second the row was
+// last touched updates zero rows, which the plain affected-row check would
+// misreport as unauthorized.
+func requireMoved(ctx context.Context, q sqlRunner, res sql.Result, taskID, columnID, actorID int64) error {
+	err := requireAffected(res)
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		return err
+	}
+	var one int
+	scanErr := q.QueryRowContext(ctx, moveTaskAccessSQL, moveTaskToColumnArgs(taskID, columnID, actorID)[1:]...).Scan(&one)
+	if errors.Is(scanErr, sql.ErrNoRows) {
+		return domain.ErrUnauthorized
+	}
+	return scanErr
+}
 
 func moveTaskToColumnArgs(taskID, columnID, actorID int64) []any {
 	var sectionID sql.NullInt64
@@ -204,18 +218,8 @@ func (r *Repository) MoveTaskToColumnOrdered(ctx context.Context, taskID, column
 		logger.Ctx(ctx).Error("MoveTaskToColumnOrdered: move failed", logger.Error(err))
 		return err
 	}
-	if err := requireAffected(res); err != nil {
-		if !errors.Is(err, domain.ErrUnauthorized) {
-			return err
-		}
-		var one int
-		scanErr := tx.QueryRowContext(ctx, moveTaskAccessSQL, moveTaskToColumnArgs(taskID, columnID, actorID)[1:]...).Scan(&one)
-		if errors.Is(scanErr, sql.ErrNoRows) {
-			return domain.ErrUnauthorized
-		}
-		if scanErr != nil {
-			return scanErr
-		}
+	if err := requireMoved(ctx, tx, res, taskID, columnID, actorID); err != nil {
+		return err
 	}
 
 	var projectID int64

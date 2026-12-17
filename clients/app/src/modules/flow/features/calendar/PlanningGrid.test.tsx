@@ -293,6 +293,15 @@ describe('PlanningGrid for someone who cannot edit', () => {
 });
 
 describe('UnscheduledPanel', () => {
+  it('says once that nothing is left, rather than that the reader cannot schedule', () => {
+    render(
+      <Harness tasks={[{ id: 't1', title: 'Dated', projectId: 'p', dueDate: '2026-11-16' }]} />
+    );
+    expect(screen.getAllByText('flow.calendar.unscheduled.empty')).toHaveLength(1);
+    expect(screen.queryByText('flow.calendar.unscheduled.readOnly')).toBeNull();
+    expect(screen.queryByText('flow.calendar.unscheduled.hint')).toBeNull();
+  });
+
   it('lists only open tasks with no dates, and searches them by title', () => {
     render(
       <Harness

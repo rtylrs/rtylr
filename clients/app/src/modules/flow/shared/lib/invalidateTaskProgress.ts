@@ -2,18 +2,20 @@ import type { QueryClient } from '@tanstack/react-query';
 
 /**
  * Every cached view whose numbers come from task status, archiving or cycle
- * membership: task lists, cycle and epic totals, project progress and the
- * Insights dashboards. A write that can change "% done" anywhere calls this
+ * membership: task lists, an open task's History, cycle and epic totals,
+ * planned workload, project progress and the Insights dashboards. A write that can change "% done" anywhere calls this
  * so no screen keeps a stale figure until its staleTime lapses.
  */
 const TASK_PROGRESS_KEYS = [
   'tasks',
   'my-tasks',
   'task',
+  'task-activity',
   'epic-rollups',
   'cycles',
   'cycle-capacity',
   'milestones',
+  'planned-workload',
   'projects',
   'projects-v2',
   'project-overview',

@@ -218,7 +218,8 @@ SELECT m.id, m.project_id, m.name,
 FROM flow_milestones m
 LEFT JOIN flow_projects p ON p.id = m.project_id
 WHERE m.business_id = ?
-  AND (? = 0 OR m.project_id = ?)
+  -- Across projects, a project in the recycle bin takes its milestones along.
+  AND ((? = 0 AND p.archived_at IS NULL) OR m.project_id = ?)
   AND (? = 1 OR EXISTS (SELECT 1 FROM flow_projects p
         WHERE p.id = m.project_id
           AND (p.created_by = ? OR p.owner_id = ?

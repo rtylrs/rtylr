@@ -203,7 +203,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         uploaded.url
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      setError(err instanceof Error ? err.message : t('flowToasts.attachment.addFailed'));
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -311,7 +311,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         }}
       >
         <Upload size={12} />
-        {uploading ? 'Uploading...' : 'Add attachment'}
+        {uploading ? t('flow.taskDetail.uploadingAttachment') : t('flow.taskDetail.addAttachment')}
       </button>
       {error && (
         <p className="mt-1 text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>

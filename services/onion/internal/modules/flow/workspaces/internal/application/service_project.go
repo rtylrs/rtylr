@@ -19,7 +19,24 @@ func (s *Service) DeleteProject(ctx context.Context, id, businessID int64) error
 	// Archive now carries recycle-bin semantics: stamp the permanent-deletion
 	// deadline from the retention setting so every client sees the same clock.
 	deadline := binPurgeDeadline(time.Now().UTC())
-	return s.repo.ArchiveProject(ctx, id, businessID, &deadline)
+	if err := s.repo.ArchiveProject(ctx, id, businessID, &deadline); err != nil {
+		return err
+	}
+	s.evictProjectAssignees(ctx, id, businessID)
+	return nil
+}
+
+// evictProjectAssignees drops the cached My tasks pages of everyone with a task
+// in the project, since archiving or restoring it changes what they list.
+func (s *Service) evictProjectAssignees(ctx context.Context, projectID, businessID int64) {
+	assignees, err := s.repo.ListProjectAssigneeIDs(ctx, projectID, businessID)
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to read project assignees, My tasks stays cached until it expires", logger.Error(err))
+		return
+	}
+	for _, userID := range assignees {
+		invalidateUserScope(ctx, userID)
+	}
 }
 
 func (s *Service) ListProjectMembers(ctx context.Context, projectID, limit, offset int64) ([]domain.ProjectMember, int64, error) {
@@ -283,15 +300,12 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 	// existing value would otherwise log a spurious "changed to empty" entry.
 	//
 	// The entries are computed here, from existing versus input, and written
-	// only once the update has landed. Each LogActivity is its own write with
-	// no transaction around it, so writing them first left false history behind
-	// every time the update then failed: the task stayed as it was and its
-	// Activity tab claimed changes that never happened.
+	// only once the update has landed (the status one is computed then too).
+	// Each LogActivity is its own write with no transaction around it, so
+	// writing them first left false history behind every time the update then
+	// failed: the task stayed as it was and its Activity tab claimed changes
+	// that never happened.
 	var activity []taskActivityEntry
-
-	if input.Status != "" && existing.Status != input.Status {
-		activity = append(activity, taskActivityEntry{"status_changed", existing.Status, input.Status})
-	}
 
 	if input.Priority != "" && existing.Priority != input.Priority {
 		activity = append(activity, taskActivityEntry{"priority_changed", existing.Priority, input.Priority})
@@ -347,9 +361,10 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 	dueChanged, dueValue := dueDateChange(existing.DueDate, input.DueDate, input.ClearDueDate)
 	titleChanged := input.Title != "" && input.Title != existing.Title
 
-	// Both a status and a column write can close the task.
+	// Both a status and a column write can move the task, or close it.
+	writesStatus := input.Status != "" || input.SectionID != nil
 	announceUnblocked := func(int64) {}
-	if input.Status != "" || input.SectionID != nil {
+	if writesStatus {
 		announceUnblocked = s.watchUnblocks(ctx, input.BusinessID, input.ID)
 	}
 
@@ -362,6 +377,13 @@ func (s *Service) UpdateTask(ctx context.Context, input domain.UpdateTaskInput, 
 			return pinErr
 		}
 		defer invalidateUserScope(ctx, userID)
+	}
+
+	// Which status the task landed on is known only now: the project picks it.
+	if writesStatus {
+		if _, entry, changed := s.statusChangeEntry(ctx, existing); changed {
+			activity = append([]taskActivityEntry{entry}, activity...)
+		}
 	}
 
 	// The only place UpdateTask writes activity, and it is past the point of

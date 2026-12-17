@@ -173,6 +173,7 @@
   "status": {
     "created": "Status created",
     "createFailed": "Failed to create status",
+    "nameTaken": "A status with this name already exists in this project.",
     "updateFailed": "Failed to update status",
     "deleted": "Status deleted",
     "deleteFailed": "Failed to delete status",
