@@ -14,6 +14,14 @@ export function keepsAnotherPerson(token: string): boolean {
 }
 
 /**
+ * Clears what only this tab keeps, such as filters and searches, when someone
+ * else has signed in from another tab. What the tabs share may already be theirs.
+ */
+export function clearPreviousPersonTab(): void {
+  window.sessionStorage.clear();
+}
+
+/**
  * Leaves nothing of the previous person in this browser: their pushes, their
  * stored work and, by reloading, everything still in memory.
  */
