@@ -17,6 +17,8 @@ export interface CustomerStatementState {
   error: string | null;
   /** The period holds more than one statement takes, so reading it again cannot help. */
   tooLong: boolean;
+  /** The statement does not match Finance, so the server would not show it. */
+  mismatch: boolean;
   /** False on a device that is not set up as a register yet. */
   hasRegister: boolean;
   reload: () => void;
@@ -24,9 +26,11 @@ export interface CustomerStatementState {
 
 /** The server's answer for a period it will not cut short. */
 const TOO_LONG = 422;
+/** The server's answer for a statement that does not match the balances. */
+const MISMATCH = 409;
 
-function isTooLong(e: unknown): boolean {
-  return Boolean(e && typeof e === 'object' && 'statusCode' in e && e.statusCode === TOO_LONG);
+function hasStatus(e: unknown, status: number): boolean {
+  return Boolean(e && typeof e === 'object' && 'statusCode' in e && e.statusCode === status);
 }
 
 export function useCustomerStatement(
@@ -39,6 +43,7 @@ export function useCustomerStatement(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
   // A slower read for an earlier period never replaces the current one.
   const generation = useRef(0);
 
@@ -47,6 +52,7 @@ export function useCustomerStatement(
     setStatement(null);
     setError(null);
     setTooLong(false);
+    setMismatch(false);
     if (!locationId) {
       setLoading(false);
       return;
@@ -58,7 +64,8 @@ export function useCustomerStatement(
     } catch (e) {
       if (current === generation.current) {
         setError(getOneKitErrorMessage(e, ''));
-        setTooLong(isTooLong(e));
+        setTooLong(hasStatus(e, TOO_LONG));
+        setMismatch(hasStatus(e, MISMATCH));
       }
     } finally {
       if (current === generation.current) setLoading(false);
@@ -77,6 +84,7 @@ export function useCustomerStatement(
     loading,
     error,
     tooLong,
+    mismatch,
     hasRegister: Boolean(locationId),
     reload: () => void load(),
   };
