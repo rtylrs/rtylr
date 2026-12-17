@@ -39,6 +39,10 @@
     "permissionCount": "{{count}} permissions",
     "permissionCount_one": "{{count}} permission",
     "permissionCount_other": "{{count}} permissions",
+    "archiveTitle": "Archive {{name}}?",
+    "archivePeople_zero": "Nobody has this role.",
+    "archivePeople_one": "{{count}} person has this role and loses it.",
+    "archivePeople_other": "{{count}} people have this role and lose it.",
     "highImpact": "High impact",
     "sensitive": "Sensitive"
   },
