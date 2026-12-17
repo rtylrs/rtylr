@@ -61,6 +61,10 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_store_storefronts::application::{StorefrontsService, StorefrontsTenantResolver};
+use onion_store_storefronts::infrastructure::SqlxStorefrontRepository;
+use onion_store_themes::application::{StoreThemesService, StoreThemesTenantResolver};
+use onion_store_themes::infrastructure::SqlxThemeRepository;
 use onion_support_canned::application::SupportCannedService;
 use onion_support_canned::infrastructure::SqlxCannedResponseRepository;
 use onion_support_customers::application::SupportCustomersService;
@@ -192,6 +196,20 @@ impl BookingWaitlistTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl IntegrationsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl StoreThemesTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl StorefrontsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -400,6 +418,18 @@ async fn run_server() -> Result<(), String> {
     let support_ticket_repo = Arc::new(SqlxTicketRepository::new(state.database.pool().clone()));
     let support_ticket_service = Arc::new(SupportTicketsService::new(support_ticket_repo));
     let support_ticket_router = onion_support_tickets::api::router(support_ticket_service);
+    let store_theme_repo = Arc::new(SqlxThemeRepository::new(state.database.pool().clone()));
+    let store_theme_service = Arc::new(StoreThemesService::new(
+        store_theme_repo,
+        identity_adapter.clone(),
+    ));
+    let store_theme_router = onion_store_themes::api::router(store_theme_service);
+    let storefront_repo = Arc::new(SqlxStorefrontRepository::new(state.database.pool().clone()));
+    let storefront_service = Arc::new(StorefrontsService::new(
+        storefront_repo,
+        identity_adapter.clone(),
+    ));
+    let storefront_router = onion_store_storefronts::api::router(storefront_service);
 
     let router = Router::new()
         .route("/", get(root))
@@ -430,6 +460,8 @@ async fn run_server() -> Result<(), String> {
         .merge(support_article_router)
         .merge(support_inbox_router)
         .merge(support_ticket_router)
+        .merge(store_theme_router)
+        .merge(storefront_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))

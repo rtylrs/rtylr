@@ -39,3 +39,18 @@ pub fn encode_go_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Er
     out.push(b'\n');
     Ok(out)
 }
+
+/// Serializes a float the way Go's encoding/json does for whole values.
+pub struct GoFloat(pub f64);
+
+impl Serialize for GoFloat {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        if self.0.is_finite() && self.0.fract() == 0.0 && self.0.abs() < 1e15 {
+            return serializer.serialize_i64(self.0 as i64);
+        }
+        serializer.serialize_f64(self.0)
+    }
+}
