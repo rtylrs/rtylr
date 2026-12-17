@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServer, server } from '../../test/fakeTillServer';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { sendWaiting } from './sendQueues';
 import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 
 vi.mock('@voxire/api', async (importOriginal) => ({
@@ -37,6 +40,8 @@ describe('a queue written by the version before this one', () => {
   afterEach(() => {
     localStorage.clear();
     setState({ queue: [] });
+    useOfflineQueueStore.setState({ queue: [] });
+    useSessionCloseQueueStore.setState({ queue: [] });
     clearTestBusinessToken();
   });
 
@@ -64,5 +69,34 @@ describe('a queue written by the version before this one', () => {
 
     expect(server.entries.map((entry) => entry.clientEntryId)).toEqual(['entry-old', 'entry-new']);
     expect(getState().queue).toMatchObject([{ id: 'cm_entry-failed', status: 'failed' }]);
+  });
+
+  it('does not hold a close for a failed sale that carries no mark', async () => {
+    const orders = useOfflineQueueStore;
+    orders.getState().enqueue({ sessionId: '10', items: [] });
+    const key = Object.keys(localStorage).find((name) => name.includes('pos-offline-queue'));
+    if (!key) throw new Error('The queue was not stored');
+    const sale = {
+      id: 'oq_old',
+      businessId: '101',
+      locationId: 4,
+      sessionId: 10,
+      userId: '7',
+      order: { sessionId: '10', items: [] },
+      queuedAt: '2026-12-16T09:00:00.000Z',
+      retries: 1,
+      status: 'failed',
+      lastError: 'Failed to fetch',
+      tender: { paymentMethod: 'cash', amountPaid: 8, localOrderId: 'local-1' },
+      idempotencyKey: 'key-1',
+    };
+    localStorage.setItem(key, JSON.stringify({ state: { queue: [sale] }, version: 0 }));
+    await orders.persist.rehydrate();
+    useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
+
+    await sendWaiting();
+
+    expect(server.closes).toHaveLength(1);
+    expect(orders.getState().queue).toMatchObject([{ id: 'oq_old', status: 'failed' }]);
   });
 });

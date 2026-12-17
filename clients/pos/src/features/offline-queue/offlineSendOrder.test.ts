@@ -63,9 +63,9 @@ const queueClose = (counts?: { currency: string; counted: number }[]) =>
     ...(counts ? { counts } : {}),
   });
 
-const queueOrder = () =>
+const queueOrder = (notes = '') =>
   orders.getState().enqueue(
-    { sessionId: String(TEST_SESSION_ID), locationId: '4', paymentMethod: 'cash', items: [] },
+    { sessionId: String(TEST_SESSION_ID), locationId: '4', paymentMethod: 'cash', items: [], notes },
     { tender: { paymentMethod: 'cash', amountPaid: 30, localOrderId: 'local-1' } }
   );
 
@@ -102,6 +102,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   clearTestBusinessToken();
 });
@@ -322,7 +323,6 @@ describe('a close waits for its session', () => {
     queueClose();
     await startAutoSync();
     await pass(60 * MINUTE);
-    vi.restoreAllMocks();
     expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
     expect(server.closes).toHaveLength(1);
   });
@@ -399,7 +399,7 @@ describe('one send at a time', () => {
       await new Promise<void>((resolve) => {
         answer = resolve;
       });
-      return createOrder();
+      return createOrder({});
     });
 
     let retried: Promise<boolean> = Promise.resolve(false);
@@ -417,5 +417,246 @@ describe('one send at a time', () => {
     expect(slow).toHaveBeenCalledTimes(1);
     expect(sent('charge')).toHaveLength(1);
     expect(orders.getState().queue).toEqual([]);
+  });
+});
+
+describe('sales and a close when the server cannot be reached', () => {
+  let down = true;
+  const threeSales = () => ['first', 'second', 'third'].map((notes) => queueOrder(notes));
+  const statuses = () => orders.getState().queue.map((order) => order.status);
+  const pressClose = async (id: string) => {
+    const { result } = renderHook(() => useOfflineQueue());
+    let answer: Awaited<ReturnType<typeof result.current.retrySessionClose>> | undefined;
+    await act(async () => {
+      answer = await result.current.retrySessionClose(id);
+    });
+    return answer;
+  };
+  const retrySale = async (id: string) => {
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      await result.current.retry(id);
+    });
+  };
+  /** The connection goes while the first sale is being sent, and stays down. */
+  const dropDuringFirstSale = () => {
+    down = false;
+    server.before = (call) => {
+      if (call === 'order' && server.orders.length === 0) down = true;
+      if (down) throw droppedConnection();
+    };
+  };
+  const comeBack = () => {
+    down = false;
+    server.before = () => undefined;
+  };
+
+  beforeEach(() => {
+    down = true;
+    server.before = () => {
+      if (down) throw droppedConnection();
+    };
+  });
+
+  it.each([
+    ['automatic sync', startAutoSync, () => pass(5 * MINUTE)],
+    ['Sync all', syncAll, syncAll],
+  ])('sends every sale before the close once it is back: %s', async (_name, send, sendAgain) => {
+    threeSales();
+    queueClose();
+
+    await send();
+    await pass(60 * MINUTE);
+    expect(sent('order')).toEqual([]);
+    expect(statuses()).toEqual(['pending', 'pending', 'pending']);
+
+    comeBack();
+    await sendAgain();
+    expect(server.orders).toEqual(['first', 'second', 'third']);
+    expect(server.paid).toEqual(['501', '502', '503']);
+    expect(server.log.filter((line) => line !== 'photos').slice(-1)).toEqual(['close:10']);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it("sends every sale before the close once it is back: the close's own button", async () => {
+    threeSales();
+    const close = queueClose();
+
+    expect(await pressClose(close.id)).toMatchObject({ sent: false, waiting: 3 });
+    expect(statuses()).toEqual(['pending', 'pending', 'pending']);
+    expect(sent('close')).toEqual([]);
+
+    comeBack();
+    expect(await pressClose(close.id)).toEqual({ sent: true });
+    expect(server.paid).toEqual(['501', '502', '503']);
+    expect(server.log.slice(-1)).toEqual(['close:10']);
+  });
+
+  it('stops at the sale that dropped, and holds the close until the cashier sends it', async () => {
+    const [first] = threeSales();
+    queueClose();
+    dropDuringFirstSale();
+
+    await startAutoSync();
+    expect(sent('order')).toHaveLength(1);
+    expect(statuses()).toEqual(['failed', 'pending', 'pending']);
+
+    comeBack();
+    await pass(60 * MINUTE);
+    expect(server.orders).toEqual(['second', 'third']);
+    expect(server.closes).toHaveLength(0);
+
+    await retrySale(first.id);
+    await pass(MINUTE / 2);
+    expect(server.orders).toEqual(['second', 'third', 'first']);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('sends a dropped sale with Sync all, and then the close', async () => {
+    threeSales();
+    queueClose();
+    dropDuringFirstSale();
+    await syncAll();
+    expect(sent('order')).toHaveLength(1);
+
+    comeBack();
+    await syncAll();
+    expect(server.orders).toEqual(['first', 'second', 'third']);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it("lets the close's own button go past a sale that had no answer", async () => {
+    queueOrder('dropped');
+    const close = queueClose();
+    dropDuringFirstSale();
+    await startAutoSync();
+    comeBack();
+    await pass(10 * MINUTE);
+    expect(sent('close')).toEqual([]);
+
+    expect(await pressClose(close.id)).toEqual({ sent: true });
+    expect(server.closes).toHaveLength(1);
+    expect(statuses()).toEqual(['failed']);
+  });
+
+  it('does not close past a sale that dropped during the same press', async () => {
+    queueOrder('dropped');
+    const close = queueClose();
+    server.before = (call) => {
+      if (call === 'order') throw droppedConnection();
+    };
+
+    expect(await pressClose(close.id)).toMatchObject({ sent: false, unanswered: 1 });
+    expect(sent('close')).toEqual([]);
+    expect(await pressClose(close.id)).toEqual({ sent: true });
+  });
+
+  it.each([
+    ['automatic sync', startAutoSync],
+    ['Sync all', syncAll],
+  ])('does not hold the close for a sale the server refused: %s', async (_name, send) => {
+    server.before = (call, name) => {
+      if (call === 'order' && name === 'second') throw apiError(400, 'Product not found');
+    };
+    threeSales();
+    queueClose();
+    await send();
+    expect(server.orders).toEqual(['first', 'third']);
+    expect(statuses()).toEqual(['failed']);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('treats a sale cut off by the time limit as one with no answer', async () => {
+    const create = vi.spyOn(fakeTillClient(), 'createOrder').mockImplementation(() => {
+      down = true;
+      return new Promise(() => undefined);
+    });
+    down = false;
+    threeSales();
+    queueClose();
+    await startAutoSync();
+    await pass(2 * MINUTE);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(statuses()).toEqual(['failed', 'pending', 'pending']);
+
+    create.mockRestore();
+    comeBack();
+    await pass(10 * MINUTE);
+    expect(server.orders).toEqual(['second', 'third']);
+    expect(server.closes).toHaveLength(0);
+  });
+
+  it('charges one order when the first answer arrives after a Retry', async () => {
+    comeBack();
+    const { createOrder } = fakeTillClient();
+    let answerLate = (): void => undefined;
+    vi.spyOn(fakeTillClient(), 'createOrder').mockImplementationOnce(async (request) => {
+      const created = await createOrder(request);
+      await new Promise<void>((resolve) => {
+        answerLate = resolve;
+      });
+      return created;
+    });
+    const slow = vi.spyOn(fakeTillClient(), 'createOrder');
+    const sale = queueOrder('late');
+    await startAutoSync();
+    await pass(MINUTE);
+    expect(statuses()).toEqual(['failed']);
+
+    slow.mockImplementationOnce(async (request) => {
+      const created = await createOrder(request);
+      answerLate();
+      await pass(0);
+      return created;
+    });
+    await retrySale(sale.id);
+
+    expect(server.orders).toHaveLength(2);
+    expect(new Set(server.paid).size).toBe(1);
+    expect(orders.getState().queue).toEqual([]);
+  });
+});
+
+describe('a till whose sign-in has expired', () => {
+  it('keeps every entry and sale waiting, and sends them after signing in', async () => {
+    let signedIn = false;
+    server.before = () => {
+      if (!signedIn) throw apiError(401, 'Unauthorized');
+    };
+    queueOrder('sale');
+    queueEntry('entry-1');
+    queueEntry('entry-2');
+    queueClose();
+    await startAutoSync();
+    await pass(60 * MINUTE);
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending' }, { status: 'pending' }]);
+    expect(orders.getState().queue).toMatchObject([{ status: 'pending' }]);
+
+    signedIn = true;
+    await pass(5 * MINUTE);
+    expect(server.orders).toEqual(['sale']);
+    expect(server.entries).toHaveLength(2);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('marks an entry failed when the server refuses the PIN sign-in it was made with', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw apiError(401, 'PIN sign-in has expired: enter your PIN again');
+    };
+    queueEntry('entry-1');
+    await startAutoSync();
+    expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
+  });
+
+  it('gives up on an entry that alone gets a 401, so it cannot hold the close for ever', async () => {
+    server.before = (call) => {
+      if (call === 'entry') throw apiError(401, 'Unauthorized');
+    };
+    queueEntry('entry-1');
+    queueClose();
+    await startAutoSync();
+    await pass(30 * MINUTE);
+    expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
+    expect(server.closes).toHaveLength(1);
   });
 });
