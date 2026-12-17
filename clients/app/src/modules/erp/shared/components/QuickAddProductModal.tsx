@@ -94,6 +94,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   // user has already typed, so payloads are applied only while untouched.
   const editedProductIdRef = useRef<string | undefined>(undefined);
   const formTouchedRef = useRef(false);
+  // Changes whenever the form closes, so that an upload or save that finishes
+  // later leaves the next form alone.
+  const formRoundRef = useRef(0);
   // Counts discarded edits: each one puts the saved product back in the form.
   const [discardedEdits, setDiscardedEdits] = useState(0);
   const markFormTouched = (): void => {
@@ -228,6 +231,8 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
 
   const resetAndClose = (): void => {
     formTouchedRef.current = false;
+    formRoundRef.current += 1;
+    setUploadingImage(false);
     if (!isEdit) {
       setName('');
       setSku('');
@@ -291,14 +296,17 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
 
   const handleImageUpload = async (file?: File | null): Promise<void> => {
     if (!file) return;
+    const round = formRoundRef.current;
     setUploadingImage(true);
     try {
       const uploaded = await uploadAsset(file);
+      if (round !== formRoundRef.current) return;
       setImageUrl(uploaded.url);
     } catch (err) {
+      if (round !== formRoundRef.current) return;
       toast.error(err instanceof Error ? err.message : 'Upload failed');
     } finally {
-      setUploadingImage(false);
+      if (round === formRoundRef.current) setUploadingImage(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
     }
   };
@@ -359,9 +367,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       openingWarehouseId: !isEdit && hasOpeningStock && warehouseId ? warehouseId : undefined,
     };
 
+    const round = formRoundRef.current;
     const onSuccess = (): void => {
       toast.success(t('erp.products.toast.created', { name }));
-      resetAndClose();
+      if (round === formRoundRef.current) resetAndClose();
     };
     const onError = (): void => {
       toast.error(t('erp.products.toast.createFailed'));

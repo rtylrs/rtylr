@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import path from 'node:path';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   fullProduct: undefined as unknown,
   createMutate: vi.fn(),
   updateMutate: vi.fn(),
+  uploadAsset: vi.fn(),
 }));
 
 vi.mock('../../features/products/useProducts', () => ({
@@ -31,7 +32,7 @@ vi.mock('../../features/warehouses/useWarehouses', () => ({
   useWarehouses: () => ({ data: [], isLoading: false }),
 }));
 vi.mock('../hooks/queries/useErpSettings', () => ({ useErpSettings: () => ({ data: {} }) }));
-vi.mock('@voxire/api', () => ({ uploadAsset: vi.fn() }));
+vi.mock('@voxire/api', () => ({ uploadAsset: mocks.uploadAsset }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const product: Product = {
@@ -201,5 +202,36 @@ describe('closing the New Product dialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(question()).toBeNull();
     expect(modal()).toBeNull();
+  });
+
+  it('drops a picture that arrives after the form was discarded', async () => {
+    let arrive: (asset: { url: string }) => void = () => undefined;
+    mocks.uploadAsset.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    await openModal();
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!picker) throw new Error('no file input');
+    await userEvent.upload(picker, new File(['x'], 'milk.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => arrive({ url: 'https://cdn.example.test/milk.png' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add product' }));
+    expect(screen.queryByDisplayValue('https://cdn.example.test/milk.png')).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('leaves a newly opened form alone when an earlier save finishes', async () => {
+    mocks.createMutate.mockImplementation(() => undefined);
+    await openModal();
+    await userEvent.type(screen.getByTestId('qap-name'), 'Oat milk');
+    await userEvent.type(screen.getByTestId('qap-sku'), 'OAT-1');
+    await userEvent.selectOptions(screen.getByTestId('qap-category'), 'Drinks');
+    await userEvent.click(screen.getByTestId('qap-submit'));
+    const [, callbacks] = mocks.createMutate.mock.lastCall as [unknown, { onSuccess: () => void }];
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add product' }));
+    await userEvent.type(screen.getByTestId('qap-name'), 'Rice milk');
+    act(() => callbacks.onSuccess());
+    expect(screen.getByTestId('qap-name')).toHaveValue('Rice milk');
   });
 });
