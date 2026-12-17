@@ -1,5 +1,5 @@
 // Package domain holds the reason lists a cashier picks from when voiding,
-// refunding or discounting an order.
+// refunding or discounting an order, or moving cash at the Register.
 package domain
 
 import (
@@ -15,6 +15,8 @@ const (
 	KindVoid     = "void"
 	KindRefund   = "refund"
 	KindDiscount = "discount"
+	// KindCash is for cash put in or taken out at the Register.
+	KindCash = "cash"
 )
 
 // MaxReasons is the most reasons one list may hold, so every list is read
@@ -41,6 +43,7 @@ var builtIn = map[string][]string{
 	KindVoid:     {"entered_by_mistake", "customer_changed_mind", "customer_left", "kitchen_problem"},
 	KindRefund:   {"customer_complaint", "wrong_item", "quality_issue", "service_delay", "manager_decision"},
 	KindDiscount: {"regular_customer", "service_recovery", "promotion", "manager_offer"},
+	KindCash:     {"small_purchase", "delivery_cost", "change_for_till", "count_correction"},
 }
 
 // Reason is one reason: a built-in code, or the owner's own label.

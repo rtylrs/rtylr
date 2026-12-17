@@ -1268,7 +1268,6 @@
     "amount": "Amount",
     "category": "Category",
     "chooseCategory": "Choose a category",
-    "reason": "Reason",
     "note": "Note (optional)",
     "save": "Save",
     "saving": "Saving…",
@@ -1498,6 +1497,12 @@
       "service_recovery": "Making up for a problem",
       "promotion": "Promotion",
       "manager_offer": "Manager's offer"
+    },
+    "cash": {
+      "small_purchase": "Small purchase",
+      "delivery_cost": "Delivery or transport",
+      "change_for_till": "Change for the till",
+      "count_correction": "Correcting a count"
     }
   }
 }

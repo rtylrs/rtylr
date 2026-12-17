@@ -185,6 +185,7 @@ func cashMovementToolPayload(movement domain.CashMovement) map[string]any {
 		"type":        movement.Type,
 		"amount":      movement.Amount.Float64(),
 		"reason":      posCashToolOptionalString(movement.Reason),
+		"note":        posCashToolOptionalString(movement.Note),
 		"approved_by": posCashToolOptionalID(movement.ApprovedBy),
 		"created_at":  formatPosCashToolTime(movement.CreatedAt),
 	}

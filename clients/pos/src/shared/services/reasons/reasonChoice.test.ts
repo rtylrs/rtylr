@@ -26,6 +26,22 @@ describe("reason choices", () => {
     ]);
   });
 
+  it("keeps offering the reason picked when the owner's list changes under it", () => {
+    expect(
+      reasonOptions({ reasons: [{ code: "small_purchase" }] }, "Bank run"),
+    ).toEqual([
+      { value: "small_purchase", code: "small_purchase" },
+      { value: "Bank run" },
+      { value: OTHER_REASON },
+    ]);
+    expect(reasonOptions({ reasons: [] }, OTHER_REASON)).toEqual([
+      { value: OTHER_REASON },
+    ]);
+    expect(reasonOptions({ reasons: [] }, "")).toEqual([
+      { value: OTHER_REASON },
+    ]);
+  });
+
   it("offers Other alone when the list could not be read", () => {
     expect(reasonOptions(undefined)).toEqual([{ value: OTHER_REASON }]);
   });

@@ -1336,7 +1336,6 @@
     "amount": "المبلغ",
     "category": "الفئة",
     "chooseCategory": "اختر فئة",
-    "reason": "السبب",
     "note": "ملاحظة (اختيارية)",
     "save": "حفظ",
     "saving": "جارٍ الحفظ…",
@@ -1566,6 +1565,12 @@
       "service_recovery": "تعويض عن مشكلة",
       "promotion": "عرض ترويجي",
       "manager_offer": "عرض من المدير"
+    },
+    "cash": {
+      "small_purchase": "مشتريات صغيرة",
+      "delivery_cost": "توصيل أو نقل",
+      "change_for_till": "فكّة للصندوق",
+      "count_correction": "تصحيح العدّ"
     }
   }
 }

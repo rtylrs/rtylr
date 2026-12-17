@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +100,68 @@ func TestRegisterEntriesReachTheJournalThroughTheOutboxAndTheDispatcher(t *testi
 	}
 	if drawers != 3 {
 		t.Fatalf("%d drawer accounts, want one per currency", drawers)
+	}
+}
+
+// The journal keeps all a cashier may type, up to every limit at once in the
+// widest characters, so long words never hold cash out of the books.
+func TestALongNoteReachesTheJournalWhole(t *testing.T) {
+	db := testutil.OpenDB(t)
+	ctx := context.Background()
+	business := int64(991_700_000) + time.Now().UnixNano()%100_000
+	a := seedRegisterTenant(t, db, business, "USD")
+	t.Cleanup(func() { cleanupFinance(db, business) })
+
+	service := application.NewService(ctx, infrastructure.NewRepository(db), usdBase)
+	service.SetFinancePosting(postingFor(business))
+	cashAPI := NewCashAPI(service)
+	cashAPI.History = &memoryHistory{}
+
+	arabic, widest := strings.Repeat("م", 1000), func(n int) string { return strings.Repeat("🍋", n) }
+	want := map[int64]string{}
+	for i, sent := range []struct{ kind, reason, description, note, journal string }{
+		{"cash_out", "small_purchase", "", arabic, ": Small purchase · " + arabic},
+		{"cash_out", widest(2000), "b" + widest(1999), "c" + widest(999), ": " + widest(2000) + " · b" + widest(1999) + " · c" + widest(999)},
+		{"cash_in", "other", "", "After the long ones", ": After the long ones"},
+	} {
+		req := entryRequest(a, fmt.Sprintf("e2e-long-%d-%d", i, time.Now().UnixNano()), sent.kind, 5)
+		req.Reason, req.Description, req.Note = &sent.reason, &sent.description, &sent.note
+		res, err := cashAPI.CreateRegisterEntry(registerCtx(a, "pos:register:use"), req)
+		if err != nil {
+			t.Fatalf("entry %d: %v", i, err)
+		}
+		want[res.GetEntry().GetId()] = sent.journal
+	}
+
+	accountsModule := accounts.NewModule(ctx, db)
+	journalModule := journal.NewModule(ctx, db)
+	journalModule.SetLedgerAccountProvider(accountsModule.LedgerAccountProvider())
+	journalModule.SetRegisterAccountProvider(accountsModule.RegisterAccountProvider())
+	dispatcher := eventbus.NewDispatcher(db, journalModule).WithSources(pos.Facts(db))
+	for range 50 {
+		if pending(t, db, business) == 0 {
+			break
+		}
+		if _, err := dispatcher.DispatchBatch(ctx); err != nil {
+			t.Logf("dispatch batch: %v", err)
+		}
+	}
+
+	if lines := journalLines(t, db, business); len(lines) != 2*len(want) {
+		t.Errorf("%d journal lines, want two for each of %d entries", len(lines), len(want))
+	}
+	for id, text := range want {
+		var got string
+		if err := db.QueryRow(`SELECT description FROM finance_journal_entries WHERE business_id = ? AND source_type = 'pos_register_entry' AND source_id = ?`, business, id).Scan(&got); err != nil {
+			t.Errorf("entry %d is not in the journal: %v", id, err)
+			continue
+		}
+		if !strings.HasSuffix(got, text) {
+			t.Errorf("entry %d: the journal keeps %d characters, want the %d typed", id, len([]rune(got)), len([]rune(text)))
+		}
+	}
+	if n := pending(t, db, business); n != 0 {
+		t.Errorf("%d facts are still waiting", n)
 	}
 }
 

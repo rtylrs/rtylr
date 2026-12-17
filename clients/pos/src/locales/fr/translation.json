@@ -1285,7 +1285,6 @@
     "amount": "Montant",
     "category": "Catégorie",
     "chooseCategory": "Choisir une catégorie",
-    "reason": "Motif",
     "note": "Note (facultative)",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
@@ -1515,6 +1514,12 @@
       "service_recovery": "Geste commercial",
       "promotion": "Promotion",
       "manager_offer": "Offre du responsable"
+    },
+    "cash": {
+      "small_purchase": "Petit achat",
+      "delivery_cost": "Livraison ou transport",
+      "change_for_till": "Monnaie pour la caisse",
+      "count_correction": "Correction d’un comptage"
     }
   }
 }

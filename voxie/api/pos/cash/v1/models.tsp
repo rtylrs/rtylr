@@ -99,6 +99,10 @@ model CashMovement {
 
   description?: string;
   reason?: string;
+
+  /** note is what the cashier added to the reason. */
+  note?: string;
+
   review_status: string;
 
   @encode(string)
@@ -178,8 +182,13 @@ model CreateRegisterEntryRequest {
   @maxLength(2000)
   description?: string;
 
+  /** reason is why the cash moved: a built-in code or the owner's own words from the business's cash reason list, or "other". Types that say why by themselves send none. It is never checked against the list, which may have changed since the cash moved. */
   @maxLength(2000)
   reason?: string;
+
+  /** note is what the cashier added to the reason. The till asks for one with "other"; an entry without it is still recorded, since the cash has already moved. */
+  @maxLength(1000)
+  note?: string;
 
   /** occurred_at is when the entry was made on the device (RFC 3339); it defaults to now. */
   occurred_at?: string;

@@ -55,7 +55,7 @@ const ReasonPicker: React.FC<ReasonPickerProps> = ({
           </p>
         ) : null}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {reasonOptions(list).map((option) => {
+          {reasonOptions(list, value.reason).map((option) => {
             const picked = value.reason === option.value;
             return (
               <label

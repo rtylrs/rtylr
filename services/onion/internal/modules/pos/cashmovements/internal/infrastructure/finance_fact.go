@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/cashmovements/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/modules/pos/internal/outbox"
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
 // publishRegisterEntry records, in the entry's own transaction, the fact
@@ -91,11 +93,38 @@ func localDate(t time.Time, timezone string) string {
 	return t.In(zone).Format(time.DateOnly)
 }
 
+// entryNote is what Finance reads about why the cash moved: the reason in
+// words, what it was for, and the cashier's note.
 func entryNote(entry domain.CashMovement) string {
-	if note := text(entry.Description); note != "" {
-		return note
+	var said []string
+	for _, part := range []string{reasonWords(text(entry.Reason)), text(entry.Description), text(entry.Note)} {
+		if part != "" && !slices.Contains(said, part) {
+			said = append(said, part)
+		}
 	}
-	return text(entry.Reason)
+	return strings.Join(said, " · ")
+}
+
+// builtInReasons are the built-in cash reasons in words, in English like the
+// rest of the journal text. The codes are those of the cash list in the
+// reasons module.
+var builtInReasons = map[string]string{
+	"small_purchase":   "Small purchase",
+	"delivery_cost":    "Delivery cost",
+	"change_for_till":  "Change for till",
+	"count_correction": "Count correction",
+}
+
+// reasonWords reads a built-in reason as words. Other says nothing by itself,
+// and any other reason is the owner's or the cashier's own, kept as written.
+func reasonWords(reason string) string {
+	if reason == poshistory.ReasonOther {
+		return ""
+	}
+	if words, ok := builtInReasons[reason]; ok {
+		return words
+	}
+	return reason
 }
 
 func text(value *string) string {

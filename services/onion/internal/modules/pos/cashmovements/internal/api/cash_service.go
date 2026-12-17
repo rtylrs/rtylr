@@ -203,6 +203,7 @@ func (a *CashAPI) CreateRegisterEntry(ctx context.Context, req *poscashv1.Create
 	input.ReceiptName = ptrString(req.GetReceiptName())
 	input.AttachmentURL = ptrString(attachmentURL)
 	input.Description = ptrString(req.GetDescription())
+	input.Note = ptrString(strings.TrimSpace(req.GetNote()))
 	input.OccurredAt = occurredAt
 
 	entry, duplicate, createErr := a.Service.CreateEntry(ctx, input)
@@ -522,6 +523,7 @@ func cashMovementToProto(movement domain.CashMovement) *poscashv1.CashMovement {
 		AttachmentUrl:    movement.AttachmentURL,
 		Description:      movement.Description,
 		Reason:           movement.Reason,
+		Note:             movement.Note,
 		ReviewStatus:     movement.ReviewStatus,
 		ApprovedBy:       movement.ApprovedBy,
 		CreatedAt:        movement.CreatedAt.UTC().Format(time.RFC3339),

@@ -123,6 +123,37 @@ describe('cashMovementQueueSync', () => {
     expect(buildRegisterEntryRequest('drop', { ...payload, operator_token: null }).operatorToken).toBeUndefined();
   });
 
+  it('sends the note the cashier added to the reason', () => {
+    const payload = { branch_id: 4, session_id: 10, employee_id: 1, amount: 5, client_entry_id: 'entry-0004' };
+    expect(buildRegisterEntryRequest('paid_out', { ...payload, note: 'Lemons' }).note).toBe('Lemons');
+    expect(buildRegisterEntryRequest('paid_out', payload).note).toBeUndefined();
+  });
+
+  it('replays a reason and note made offline, and an older entry that has neither', async () => {
+    const entry = { branch_id: 4, session_id: 10, employee_id: 1, amount: 5 };
+    getState().enqueue({ action: 'paid_out', payload: { ...entry, client_entry_id: 'older-entry-1' } });
+    getState().enqueue({
+      action: 'paid_out',
+      payload: { ...entry, client_entry_id: 'new-entry-0001', reason: 'small_purchase', note: 'Lemons' },
+    });
+    const sent: object[] = [];
+    const result = await syncPendingCashMovements(async (action, payload) => {
+      if (action === 'swap' || !payload.client_entry_id) throw new Error('Not a Register entry');
+      const { clientEntryId, type, reason, note } = buildRegisterEntryRequest(action, {
+        ...payload,
+        client_entry_id: payload.client_entry_id,
+      });
+      sent.push({ clientEntryId, type, reason, note });
+    });
+
+    expect(result).toEqual({ attempted: 2, synced: 2, failed: 0 });
+    // The queue sends the newest entry first.
+    expect(sent).toEqual([
+      { clientEntryId: 'new-entry-0001', type: 'cash_out', reason: 'small_purchase', note: 'Lemons' },
+      { clientEntryId: 'older-entry-1', type: 'cash_out', reason: undefined, note: undefined },
+    ]);
+  });
+
   it('sends where cash in came from, so a top-up leaves the safe', () => {
     const payload = { branch_id: 4, session_id: 10, employee_id: 1, amount: 5, client_entry_id: 'entry-0003' };
     expect(buildRegisterEntryRequest('paid_in', { ...payload, source: 'safe' }).source).toBe('safe');

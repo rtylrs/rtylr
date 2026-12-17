@@ -339,11 +339,13 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   };
 }
 
-/** The reason list each order change picks from. */
+/** The reason list each order change or cash entry picks from. */
 const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'order.voided': 'void',
   'order.refunded': 'refund',
   'order.discounted': 'discount',
+  'register.entry.recorded': 'cash',
+  'register.entry.receipt_attached': 'cash',
 };
 
 /**
@@ -357,7 +359,7 @@ export function personName(line: Pick<HistoryLine, 'employeeName' | 'after'>): s
 
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, and an order change gives a built-in reason's code. Anything else is
+ * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
  * free text and is shown as written.
  */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
