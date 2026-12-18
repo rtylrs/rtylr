@@ -805,6 +805,7 @@ async fn run_server() -> Result<(), String> {
         push_key,
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
+    let public_orders = onion_pos_orders::api::public_router(orders.clone());
     let observer = Arc::new(pager.clone());
     let kds_service = Arc::new(KdsService::new(
         kds_repo,
@@ -945,6 +946,7 @@ async fn run_server() -> Result<(), String> {
         .merge(notification_inbox)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .merge(public_pager)
+        .merge(public_orders)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

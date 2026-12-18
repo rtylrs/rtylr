@@ -3084,6 +3084,7 @@ dependencies = [
  "chrono",
  "onion-platform",
  "sqlx",
+ "subtle",
  "voxie-contracts",
 ]
 

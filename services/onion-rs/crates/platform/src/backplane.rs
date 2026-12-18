@@ -54,6 +54,30 @@ pub struct Backplane {
 }
 
 impl Backplane {
+    pub async fn cached_string(&self, key: &str) -> Option<String> {
+        let key = format!("string-{key}");
+        let lookup = async {
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    continue;
+                };
+                match redis::cmd("GET")
+                    .arg(&key)
+                    .query_async::<Option<String>>(&mut conn)
+                    .await
+                {
+                    Ok(Some(value)) if value.starts_with('"') => {
+                        return serde_json::from_str(&value).ok()
+                    }
+                    Ok(Some(value)) => return Some(value),
+                    Ok(None) => return None,
+                    Err(_) => continue,
+                }
+            }
+            None
+        };
+        timeout(Duration::from_secs(3), lookup).await.ok().flatten()
+    }
     pub fn from_env() -> Result<Self, String> {
         if !env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true") {
             return Ok(Self { nodes: Vec::new() });
@@ -161,6 +185,25 @@ mod tests {
         let mut receiver = client.get_async_pubsub().await.unwrap();
         receiver.subscribe("wsbus-events").await.unwrap();
         let backplane = Backplane::new(vec![client]);
+        for encoded in ["synthetic", r#""synthetic""#] {
+            redis::cmd("SET")
+                .arg("string-pos:public-order-token:7:9")
+                .arg(encoded)
+                .query_async::<()>(&mut conn)
+                .await
+                .unwrap();
+            assert_eq!(
+                backplane
+                    .cached_string("pos:public-order-token:7:9")
+                    .await
+                    .as_deref(),
+                Some("synthetic")
+            );
+            assert_eq!(
+                backplane.cached_string("pos:public-order-token:8:9").await,
+                None
+            );
+        }
         for key in [
             "cache:user:7:profile",
             "typed:cache:user:7:inbox",

@@ -9,6 +9,18 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn public_status(&self, business: i64, id: i64) -> Result<(String, String), OrderError> {
+        let (number, status) = sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT order_number,status FROM pos_orders WHERE business_id=? AND id=? LIMIT 1",
+        )
+        .bind(business)
+        .bind(id)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| OrderError::Internal)?
+        .ok_or(OrderError::Missing)?;
+        Ok((number, status.unwrap_or_default()))
+    }
     async fn held(&self, business: i64) -> Result<Vec<crate::domain::Order>, OrderError> {
         reads::held(&self.0, business)
             .await

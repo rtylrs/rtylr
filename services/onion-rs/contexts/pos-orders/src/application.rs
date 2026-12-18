@@ -20,6 +20,7 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn public_status(&self, business: i64, id: i64) -> Result<(String, String), OrderError>;
     async fn held(&self, business: i64) -> Result<Vec<crate::domain::Order>, OrderError>;
     async fn hold(&self, business: i64, id: i64, reason: &str) -> Result<(), OrderError>;
     async fn detail(&self, business: i64, id: i64) -> Result<crate::domain::Order, OrderError>;
@@ -46,6 +47,24 @@ pub struct Orders {
 }
 
 impl Orders {
+    pub async fn public_status(
+        &self,
+        business: i64,
+        id: i64,
+        token: &str,
+    ) -> Result<(String, String), OrderError> {
+        use subtle::ConstantTimeEq;
+        let key = format!("pos:public-order-token:{business}:{id}");
+        let expected = self
+            .backplane
+            .cached_string(&key)
+            .await
+            .ok_or(OrderError::Missing)?;
+        if token.is_empty() || !bool::from(expected.as_bytes().ct_eq(token.as_bytes())) {
+            return Err(OrderError::Missing);
+        }
+        self.repository.public_status(business, id).await
+    }
     pub async fn set_item(
         &self,
         business: i64,

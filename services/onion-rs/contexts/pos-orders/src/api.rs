@@ -27,6 +27,58 @@ struct Api {
     tenant: Arc<dyn TenantResolver>,
     observer: Arc<dyn OrderObserver>,
 }
+pub fn public_router(orders: Orders) -> Router {
+    Router::new()
+        .route(
+            "/pos/orders/v1/orders/{order_id}/public-status",
+            get(public_status),
+        )
+        .with_state(orders)
+}
+async fn public_status(
+    State(orders): State<Orders>,
+    Path(id): Path<String>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    use onion_platform::http::{first_query_value, parse_query_i64};
+    use voxie_contracts::contracts::pos::orders::v1::types::{
+        GetPublicOrderStatusRequest, GetPublicOrderStatusResponse,
+    };
+    let query = raw.as_deref();
+    let mut checks = ContractChecks::default();
+    let req = GetPublicOrderStatusRequest {
+        order_id: checks.positive_path_id("order_id", &id)?,
+        business_id: first_query_value(query, "business_id")
+            .map(|_| parse_query_i64(query, "business_id"))
+            .transpose()?,
+        public_token: first_query_value(query, "public_token").unwrap_or_default(),
+    };
+    checks.required_positive("business_id", req.business_id);
+    checks.required("public_token", &req.public_token);
+    checks.finish()?;
+    let (order_number, status) = orders
+        .public_status(
+            req.business_id.unwrap_or_default(),
+            req.order_id,
+            &req.public_token,
+        )
+        .await
+        .map_err(|e| {
+            match e {
+                OrderError::Missing => ApiError::not_found("Order not found"),
+                _ => ApiError::internal("Failed to fetch order status"),
+            }
+            .into_response()
+        })?;
+    Ok(json_response(
+        StatusCode::OK,
+        &GetPublicOrderStatusResponse {
+            order_id: req.order_id,
+            order_number,
+            status,
+        },
+    ))
+}
 pub fn router(
     orders: Orders,
     tenant: Arc<dyn TenantResolver>,
