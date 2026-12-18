@@ -640,6 +640,10 @@ async fn run_server() -> Result<(), String> {
         store: onion_finance_accounts::infrastructure::Store(state.database.pool().clone()),
     });
     let accounts = onion_finance_accounts::api::router(ledger.clone());
+    let insights = onion_insights::api::router(Arc::new(onion_insights::application::Insights {
+        tenant: identity_adapter.clone(),
+        store: onion_insights::infrastructure::Store(state.database.pool().clone()),
+    }));
     let finance_reports =
         onion_finance_reports::api::router(Arc::new(onion_finance_reports::application::Reports {
             ledger,
@@ -1081,6 +1085,7 @@ async fn run_server() -> Result<(), String> {
         .merge(finance_bills_router)
         .merge(accounts)
         .merge(finance_reports)
+        .merge(insights)
         .merge(recurring)
         .merge(invoices)
         .merge(expense_router)

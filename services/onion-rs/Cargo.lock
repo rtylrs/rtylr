@@ -2114,6 +2114,7 @@ dependencies = [
  "onion-hr-training",
  "onion-hub-onboarding",
  "onion-identity",
+ "onion-insights",
  "onion-integrations",
  "onion-notifications",
  "onion-organization-addons",
@@ -2967,6 +2968,19 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+]
+
+[[package]]
+name = "onion-insights"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "onion-finance-reports",
+ "onion-platform",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
 ]
 
 [[package]]

@@ -1,0 +1,68 @@
+use crate::{application::Insights, domain::period};
+use axum::{
+    extract::{RawQuery, State},
+    http::StatusCode,
+    response::Response,
+    routing::get,
+    Extension, Router,
+};
+use onion_platform::{
+    auth::AuthUser,
+    http::{first_query_value, json_response, onekit_error_response},
+};
+use std::sync::Arc;
+pub fn router(s: Arc<Insights>) -> Router {
+    Router::new()
+        .route("/insights/financial/v1/cash-flow", get(series::<true>))
+        .route("/insights/financial/v1/expenses", get(series::<false>))
+        .route("/insights/financial/v1/invoice-aging", get(aging))
+        .with_state(s)
+}
+async fn business(s: &Insights, u: &AuthUser, key: &str) -> Result<i64, Response> {
+    s.business(u, key).await.ok_or_else(|| {
+        onekit_error_response(
+            StatusCode::FORBIDDEN,
+            "You don't have permission to access this resource",
+        )
+    })
+}
+fn failure(m: &str) -> Response {
+    onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, m)
+}
+async fn aging(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "insights:financial:view").await?;
+    let result = s
+        .store
+        .aging(b)
+        .await
+        .map_err(|_| failure("Failed to load invoice aging"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+async fn series<const CASH: bool>(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "insights:financial:view").await?;
+    let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
+    let r = period(&raw, chrono::Utc::now().date_naive(), CASH)
+        .ok_or_else(|| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid period"))?;
+    if CASH {
+        let result = s
+            .store
+            .flow(b, r)
+            .await
+            .map_err(|_| failure("Failed to load cash flow analytics"))?;
+        Ok(json_response(StatusCode::OK, &result))
+    } else {
+        let result = s
+            .store
+            .expenses(b, r)
+            .await
+            .map_err(|_| failure("Failed to load expense analytics"))?;
+        Ok(json_response(StatusCode::OK, &result))
+    }
+}
