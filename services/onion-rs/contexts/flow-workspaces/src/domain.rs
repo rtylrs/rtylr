@@ -3,6 +3,12 @@ pub mod comments;
 pub mod fields;
 pub mod links;
 pub mod releases;
+pub fn task_type(value: &str) -> Result<(), &'static str> {
+    match value {
+        "task" | "bug" | "feature" | "chore" | "spike" | "epic" => Ok(()),
+        _ => Err("task_type must be one of task, bug, feature, chore, spike, epic"),
+    }
+}
 pub enum ProjectSetting {
     Visibility(String),
     Developer(bool),

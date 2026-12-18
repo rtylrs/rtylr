@@ -35,10 +35,15 @@ mod project_members;
 mod projects;
 mod releases;
 mod statuses;
+mod task_templates;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v2/tasks/templates",
+            get(task_templates::list).put(task_templates::set),
+        )
         .route(
             "/flow/project/v2/projects/purged/{id}",
             axum::routing::delete(projects::purge),

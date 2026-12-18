@@ -18,6 +18,7 @@ mod projects;
 mod releases;
 mod statuses;
 mod task_events;
+mod task_templates;
 mod views;
 mod work_types;
 pub struct Store(pub sqlx::MySqlPool);

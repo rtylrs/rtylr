@@ -29,6 +29,21 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         )
         .await?;
     assert_eq!(s.project(127, id).await?.member_count, 1);
+    let template = s
+        .save_task_template(c, id, "bug", " Steps ")
+        .await?
+        .unwrap();
+    assert_eq!(template.body, " Steps ");
+    assert_eq!(
+        s.save_task_template(c, id, "bug", "Reproduce")
+            .await?
+            .unwrap()
+            .id,
+        template.id
+    );
+    assert!(s.task_templates(128, id).await?.is_empty());
+    assert!(s.save_task_template(c, id, "bug", "  ").await?.is_none());
+    assert!(s.task_templates(127, id).await?.is_empty());
     assert!(matches!(
         s.purge_project(c, id).await,
         Err(Error::Conflict(_))
