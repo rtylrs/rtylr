@@ -1,0 +1,18 @@
+[package]
+name = "onion-pos-store-credit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-pos-orders = { path = "../pos-orders" }
+onion-pos-sessions = { path = "../pos-sessions" }
+sqlx.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true

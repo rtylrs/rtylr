@@ -848,6 +848,13 @@ async fn run_server() -> Result<(), String> {
         logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
     });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
+    let statements =
+        onion_pos_store_credit::api::router(onion_pos_store_credit::application::Statements {
+            tenant: identity_adapter.clone(),
+            orders: orders.clone(),
+            gate: gate.clone(),
+            ledger: onion_pos_store_credit::infrastructure::Ledger(state.database.pool().clone()),
+        });
     let order_router =
         onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, gate);
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
@@ -959,6 +966,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_access_router)
         .merge(pos_users_router)
         .merge(audit_router)
+        .merge(statements)
         .merge(pos_locations_router)
         .merge(pos_terminals_router)
         .merge(floors_router)

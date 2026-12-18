@@ -1,0 +1,11 @@
+CREATE TABLE finance_invoices(id BIGINT,business_id BIGINT,customer_id BIGINT,invoice_number TEXT,issue_date DATE,created_at TIMESTAMP,currency CHAR(3),status VARCHAR(30),source_type TEXT,source_id BIGINT,total DECIMAL(15,2),amount_due DECIMAL(15,2));
+CREATE TABLE finance_payments(id BIGINT,business_id BIGINT,invoice_id BIGINT,reference TEXT,method TEXT,payment_date DATE,amount DECIMAL(15,2),created_at TIMESTAMP);
+CREATE TABLE pos_orders(id BIGINT,business_id BIGINT,order_number TEXT);
+CREATE TABLE pos_cash_movements(id BIGINT,business_id BIGINT,occurred_at DATETIME,type TEXT,payment_method TEXT);
+CREATE TABLE pos_store_credit_transactions(id BIGINT,business_id BIGINT,customer_id BIGINT,type TEXT,currency CHAR(3),amount DECIMAL(19,3),client_ref TEXT,created_at TIMESTAMP,register_entry_id BIGINT,order_id BIGINT);
+CREATE TABLE pos_store_credit(business_id BIGINT,customer_id BIGINT,currency CHAR(3),balance DECIMAL(19,3));
+INSERT INTO finance_invoices VALUES(2,1,7,'INV','2026-01-01',NOW(),'USD','paid',NULL,NULL,5,0),(3,2,7,'OTHER','2026-01-01',NOW(),'USD','sent',NULL,NULL,80,80);
+INSERT INTO finance_payments VALUES(4,1,2,'pos-register-9','cash','2026-01-05',5,NOW());
+INSERT INTO pos_cash_movements VALUES(9,1,'2026-01-05 12:00:00','customer_payment','cash');
+INSERT INTO pos_store_credit_transactions VALUES(1,1,7,'deposit','USD',1.25,'pos-register-9','2026-01-06 04:00:00',9,NULL);
+INSERT INTO pos_store_credit VALUES(1,7,'USD',1.25),(2,7,'USD',99);

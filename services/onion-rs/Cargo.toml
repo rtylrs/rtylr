@@ -44,6 +44,7 @@ members = [
     "contexts/pos-access",
     "contexts/pos-users",
     "contexts/pos-audit",
+    "contexts/pos-store-credit",
     "contexts/pos-dashboard",
     "contexts/pos-day-summary",
     "contexts/pos-floors",
