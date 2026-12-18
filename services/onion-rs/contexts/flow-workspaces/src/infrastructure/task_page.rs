@@ -3,6 +3,54 @@ use crate::domain::releases::version_name;
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
 impl Store {
+    pub async fn legacy_project_member(
+        &self,
+        c: crate::domain::Caller,
+        p: i64,
+    ) -> sqlx::Result<bool> {
+        Ok(sqlx::query("SELECT p.id FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
+        LEFT JOIN flow_workspace_members wm ON wm.workspace_id=w.id AND wm.user_id=?
+        LEFT JOIN flow_project_members pm ON pm.project_id=p.id AND pm.user_id=?
+        WHERE p.id=? AND IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),w.business_id=? OR (COALESCE(w.business_id,0)=0 AND ? IN (p.owner_id,p.created_by)),p.business_id=?)
+        AND (p.owner_id=? OR pm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)")
+        .bind(c.user).bind(c.user).bind(p).bind(c.business).bind(c.user).bind(c.business).bind(c.user).fetch_optional(&self.0).await?.is_some())
+    }
+    pub async fn legacy_task_ids(
+        &self,
+        b: i64,
+        w: i64,
+        f: &voxie_contracts::contracts::flow::task::v1::types::ListTasksRequest,
+        page: &super::Page,
+    ) -> sqlx::Result<(Vec<i64>, i64)> {
+        let p = f.project_id.unwrap_or_default();
+        let (column, key, order) = if p == 0 && w != 0 {
+            ("workspace_id", w, "created_at DESC")
+        } else {
+            ("project_id", p, "sort_order,created_at")
+        };
+        let scope=format!(" FROM flow_tasks WHERE business_id=? AND {column}=? AND parent_task_id IS NULL AND (?='' OR status=?) AND (?='' OR priority=?) AND (? IS NULL OR assignee_id=?)");
+        let count = format!("SELECT COUNT(*){scope}");
+        let rows = format!("SELECT id{scope} ORDER BY {order} LIMIT ? OFFSET ?");
+        let bind = |sql| {
+            sqlx::query(sql)
+                .bind(b)
+                .bind(key)
+                .bind(&f.status)
+                .bind(&f.status)
+                .bind(&f.priority)
+                .bind(&f.priority)
+                .bind(f.assignee_id)
+                .bind(f.assignee_id)
+        };
+        let total = bind(&count).fetch_one(&self.0).await?.try_get(0)?;
+        let ids = bind(&rows)
+            .bind(page.limit)
+            .bind(page.offset().min(i32::MAX.into()))
+            .try_map(|r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0))
+            .fetch_all(&self.0)
+            .await?;
+        Ok((ids, total))
+    }
     pub async fn task_workspaces(
         &self,
         b: i64,

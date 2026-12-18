@@ -1,4 +1,106 @@
 use super::*;
+pub async fn list(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let q = raw.as_deref();
+    let page = page(q)?;
+    let text = |key| first_query_value(q, key).unwrap_or_default();
+    let filter = v1::ListTasksRequest {
+        project_id: optional(q, "project_id")?,
+        assignee_id: optional(q, "assignee_id")?,
+        status: text("status"),
+        priority: text("priority"),
+        ..Default::default()
+    };
+    let c = projects::caller(&s, &u, "flow:tasks:view").await?;
+    let raw = text("workspace_id");
+    let workspace = if raw.is_empty() {
+        0
+    } else {
+        views::workspace(&s, c.business, c.user, &raw)
+            .await
+            .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid workspace_id"))?
+    };
+    let project = filter.project_id.unwrap_or_default();
+    if project != 0
+        && !s
+            .store
+            .legacy_project_member(c, project)
+            .await
+            .unwrap_or(false)
+    {
+        return Err(denied());
+    }
+    let fail = || failure("Failed to list tasks");
+    let (ids, total) = s
+        .store
+        .legacy_task_ids(c.business, workspace, &filter, &page)
+        .await
+        .map_err(|_| fail())?;
+    let mut tasks = s
+        .store
+        .task_page(c.business, c.user, &ids)
+        .await
+        .map_err(|_| fail())?;
+    identify(&s, c.business, &mut tasks, [])
+        .await
+        .map_err(|_| fail())?;
+    let tasks = legacy_tasks(&s, c.business, tasks)
+        .await
+        .map_err(|_| fail())?;
+    let pagination = Some(Box::new(page.response(total, tasks.len())));
+    Ok(json_response(
+        StatusCode::OK,
+        &v1::ListTasksResponse { tasks, pagination },
+    ))
+}
+pub(super) async fn identify(
+    s: &Workspaces,
+    b: i64,
+    tasks: &mut [v2::FlowTask],
+    extra: impl IntoIterator<Item = i64>,
+) -> Result<std::collections::HashMap<i64, (String, String)>, String> {
+    let users = tasks
+        .iter()
+        .filter_map(|t| t.assignee_id)
+        .chain(extra)
+        .filter(|u| *u > 0)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut names = std::collections::HashMap::new();
+    for user in users {
+        names.insert(
+            user,
+            s.identity
+                .member_contact(b, user)
+                .await?
+                .unwrap_or_default(),
+        );
+    }
+    for task in tasks {
+        if let Some((name, _)) = task.assignee_id.and_then(|id| names.get(&id)) {
+            task.assignee_name.clone_from(name);
+            task.assignee_initials = crate::domain::task_initials(name);
+        }
+    }
+    Ok(names)
+}
+pub(super) async fn legacy_tasks(
+    s: &Workspaces,
+    b: i64,
+    tasks: Vec<v2::FlowTask>,
+) -> sqlx::Result<Vec<v1::Task>> {
+    let ids = tasks.iter().map(|t| t.id).collect::<Vec<_>>();
+    let workspaces = s.store.task_workspaces(b, &ids).await?;
+    Ok(tasks
+        .into_iter()
+        .map(|t| {
+            let workspace = workspaces.get(&t.id).copied().unwrap_or_default();
+            legacy(t, workspace)
+        })
+        .collect())
+}
 use crate::domain::Caller;
 use voxie_contracts::contracts::flow::task::{v1::types as v1, v2::types as v2};
 pub async fn search<const V2: bool>(

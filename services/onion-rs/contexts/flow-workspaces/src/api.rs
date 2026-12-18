@@ -43,6 +43,7 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/task/v1/tasks", get(task_search::list))
         .route(
             "/flow/task/v1/tasks/{task_id}/status",
             axum::routing::patch(statuses::legacy::<false>),

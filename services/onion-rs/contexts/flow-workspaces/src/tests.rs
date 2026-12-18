@@ -519,6 +519,17 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         .await
         .unwrap();
     let (assigned, total) = s.assigned_ids(81, 9, &page).await.unwrap();
+    let filter = voxie_contracts::contracts::flow::task::v1::types::ListTasksRequest {
+        project_id: Some(project),
+        assignee_id: Some(9),
+        ..Default::default()
+    };
+    assert!(s.legacy_project_member(caller, project).await.unwrap());
+    assert_eq!(
+        s.legacy_task_ids(81, 0, &filter, &page).await.unwrap(),
+        (vec![dependent], 1)
+    );
+    assert_eq!(s.legacy_task_ids(82, 0, &filter, &page).await.unwrap().1, 0);
     assert_eq!(total, 1);
     let tasks = s.task_page(81, 9, &assigned).await.unwrap();
     assert_eq!(tasks[0].story_points, Some(5));

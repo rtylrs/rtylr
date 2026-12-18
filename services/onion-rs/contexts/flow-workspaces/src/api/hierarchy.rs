@@ -35,29 +35,13 @@ pub async fn detail<const V2: bool>(
         .await
         .map_err(|_| fail())?;
     activity.truncate(50);
-    let users = tasks
+    let users = comments
         .iter()
-        .filter_map(|t| t.assignee_id)
-        .chain(comments.iter().map(|v| v.user_id))
-        .chain(activity.iter().map(|v| v.user_id))
-        .filter(|u| *u > 0)
-        .collect::<std::collections::BTreeSet<_>>();
-    let mut names = std::collections::HashMap::new();
-    for user in users {
-        let contact = s
-            .identity
-            .member_contact(c.business, user)
-            .await
-            .map_err(|_| fail())?
-            .unwrap_or_default();
-        names.insert(user, contact);
-    }
-    for task in &mut tasks {
-        if let Some((name, _)) = task.assignee_id.and_then(|id| names.get(&id)) {
-            task.assignee_name.clone_from(name);
-            task.assignee_initials = task_initials(name);
-        }
-    }
+        .map(|v| v.user_id)
+        .chain(activity.iter().map(|v| v.user_id));
+    let names = task_search::identify(&s, c.business, &mut tasks, users)
+        .await
+        .map_err(|_| fail())?;
     let display = |id: &i64| {
         names
             .get(id)
@@ -75,16 +59,10 @@ pub async fn detail<const V2: bool>(
     }
     if !V2 {
         use voxie_contracts::contracts::flow::task::v1::types as v1;
-        let ids = tasks.iter().map(|t| t.id).collect::<Vec<_>>();
-        let workspaces = s
-            .store
-            .task_workspaces(c.business, &ids)
+        let mut tasks = task_search::legacy_tasks(&s, c.business, tasks)
             .await
-            .map_err(|_| fail())?;
-        let mut tasks = tasks.into_iter().map(|t| {
-            let workspace = workspaces.get(&t.id).copied().unwrap_or_default();
-            task_search::legacy(t, workspace)
-        });
+            .map_err(|_| fail())?
+            .into_iter();
         let task = tasks.next().map(Box::new);
         let comments = comments
             .into_iter()
