@@ -23,7 +23,7 @@ pub(super) async fn fact(
         .bind(chrono::Utc::now().naive_utc()).execute(conn).await?;
     Ok(())
 }
-pub(crate) async fn inventory(
+pub(super) async fn inventory(
     conn: &mut MySqlConnection,
     business: i64,
     id: i64,

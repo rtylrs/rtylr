@@ -72,8 +72,6 @@ use onion_organization_apps::application::AppsService;
 use onion_organization_apps::infrastructure::SqlxAppRepository;
 use onion_organization_billing::application::BillingService;
 use onion_organization_billing::infrastructure::SqlxBillingRepository;
-use onion_organization_subscriptions::application::SubscriptionsService;
-use onion_organization_subscriptions::infrastructure::SqlxSubscriptionRepository;
 use onion_platform::config::{self, AppConfig};
 use onion_platform::database::Database;
 use onion_platform::http::{
@@ -936,15 +934,6 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let store_orders_router = onion_store_orders::api::router(store_order_service);
-    let organization_subscription_repo = Arc::new(SqlxSubscriptionRepository::new(
-        state.database.pool().clone(),
-    ));
-    let organization_subscription_service = Arc::new(SubscriptionsService::new(
-        organization_subscription_repo,
-        backplane.clone(),
-    ));
-    let organization_subscriptions_router =
-        onion_organization_subscriptions::api::router(organization_subscription_service);
 
     let push_key = onion_platform::webpush::public_key();
     let notifications =
@@ -1177,7 +1166,6 @@ async fn run_server() -> Result<(), String> {
         .merge(store_categories_router)
         .merge(store_products_router)
         .merge(store_orders_router)
-        .merge(organization_subscriptions_router)
         .merge(onion_pager::api::staff_router(pager))
         .merge(order_router)
         .merge(notifications)

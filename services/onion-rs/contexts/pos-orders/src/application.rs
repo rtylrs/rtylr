@@ -22,26 +22,6 @@ pub trait OrderObserver: Send + Sync {
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
     async fn deliver(&self, business: i64, id: i64) -> Result<(), String>;
-    async fn paddle_order(
-        &self,
-        business: i64,
-        order_id: i64,
-    ) -> Result<Option<crate::domain::paddle::PaddleOrder>, String>;
-    async fn set_paddle_transaction_id(
-        &self,
-        business: i64,
-        order_id: i64,
-        tx_id: &str,
-    ) -> Result<(), String>;
-    async fn is_paddle_event_processed(&self, tx_id: &str) -> Result<bool, String>;
-    async fn record_paddle_event_processed(
-        &self,
-        tx_id: &str,
-        event_type: &str,
-        owner_id: i64,
-    ) -> Result<(), String>;
-    async fn get_order_id_by_paddle_tx(&self, tx_id: &str) -> Result<Option<(i64, i64)>, String>;
-    async fn mark_order_paid_by_paddle_tx(&self, tx_id: &str) -> Result<i64, String>;
     async fn pay(
         &self,
         business: i64,
@@ -278,7 +258,6 @@ impl Orders {
     }
 }
 pub mod checkout;
-pub mod paddle;
 pub mod resume;
 pub fn can_view(user: &AuthUser) -> bool {
     can_view_pos(user) || user.has_app_permission(APP_MENU, "menu:orders:view")

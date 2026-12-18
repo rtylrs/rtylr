@@ -18,7 +18,6 @@ use onion_platform::{
 use std::sync::Arc;
 mod adjustments;
 mod legacy;
-mod paddle;
 pub fn operator_header(request: &Request) -> String {
     legacy::operator(request)
 }
@@ -220,7 +219,6 @@ pub fn router(
     Router::new()
         .route("/pos/orders/{id}/resume", put(legacy::resume))
         .merge(settlement::routes())
-        .merge(paddle::routes())
         .route(
             "/pos/orders/discounts/v1/orders/{order_id}/discount",
             axum::routing::post(adjustments::discount),

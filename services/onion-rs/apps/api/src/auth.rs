@@ -30,8 +30,6 @@ const ANONYMOUS_ROUTES: &[&str] = &[
     "/newsletter",
     "/analytics/event",
     "/metrics",
-    "/pos/payments/webhook",
-    "/subscriptions/paddle-webhook",
 ];
 
 const PROVISIONING_PATHS: &[&str] = &[
