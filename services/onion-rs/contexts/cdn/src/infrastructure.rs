@@ -1,3 +1,4 @@
+use crate::transform::Transform;
 use crate::{
     application::{Analyzer, Catalog, File},
     domain::Access,
@@ -11,6 +12,27 @@ pub struct SqlCatalog(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Catalog for SqlCatalog {
+    async fn lookup(&self, file: &File, key: &str) -> Result<Option<String>, String> {
+        sqlx::query_scalar("SELECT t.storage_key FROM cdn_transformations t
+            JOIN cdn_files f ON f.id=t.file_id WHERE f.business_id=? AND f.file_uuid=? AND t.cache_key=?")
+            .bind(file.business).bind(&file.uuid).bind(key).fetch_optional(&self.0).await.map_err(|e|e.to_string())
+    }
+    async fn record(
+        &self,
+        file: &File,
+        key: &str,
+        path: &str,
+        params: &Transform,
+    ) -> Result<(), String> {
+        if file.business <= 0 {
+            return Err("missing file owner".into());
+        }
+        sqlx::query("INSERT IGNORE INTO cdn_transformations (file_id,cache_key,width,height,format,quality,fit,storage_key)
+            SELECT f.id,?,?,?,?,?,?,? FROM cdn_files f WHERE f.file_uuid=? AND f.business_id=?")
+            .bind(key).bind(params.width).bind(params.height).bind(&params.format).bind(params.quality).bind(&params.fit).bind(path)
+            .bind(&file.uuid).bind(file.business).execute(&self.0).await.map_err(|e|e.to_string())?;
+        Ok(())
+    }
     async fn insert(&self, file: &File, public: bool) -> Result<(), String> {
         sqlx::query("INSERT INTO cdn_files (file_uuid,business_id,is_public,storage_key,mime_type,size,original_filename)
             VALUES (?,?,?,?,?,?,?)")
@@ -97,14 +119,12 @@ impl Sidecar {
     }
 }
 
-#[async_trait::async_trait]
-impl Analyzer for Sidecar {
-    async fn analyze(&self, key: &str, metric: &str, x: &str, y: &str) -> io::Result<Vec<u8>> {
+impl Sidecar {
+    async fn stage(&self, key: &str) -> io::Result<tempfile::TempPath> {
         let storage = self
             .storage
             .as_ref()
             .ok_or_else(|| io::Error::other("storage unavailable"))?;
-        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
         let directory = self
             .socket
             .parent()
@@ -112,7 +132,57 @@ impl Analyzer for Sidecar {
         let (file, path) = tempfile::NamedTempFile::new_in(directory)?.into_parts();
         let mut writer = tokio::fs::File::from_std(file);
         storage.download(key, &mut writer).await?;
-        drop(writer);
+        Ok(path)
+    }
+
+    async fn run(&self, args: &[&str]) -> io::Result<Vec<u8>> {
+        #[cfg(unix)]
+        {
+            onion_platform::media::run(&self.socket, args).await
+        }
+        #[cfg(not(unix))]
+        {
+            Err(io::Error::other("media sidecar requires Unix"))
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Analyzer for Sidecar {
+    async fn transform(&self, source: &str, target: &str, params: &Transform) -> io::Result<()> {
+        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
+        let input = self.stage(source).await?;
+        let output = tempfile::NamedTempFile::new_in(
+            input
+                .parent()
+                .ok_or_else(|| io::Error::other("missing media directory"))?,
+        )?
+        .into_temp_path();
+        let invalid = || io::Error::other("invalid media path");
+        self.run(&[
+            "transform",
+            "--input",
+            input.to_str().ok_or_else(invalid)?,
+            "--output",
+            output.to_str().ok_or_else(invalid)?,
+            "--chain",
+            &params.chain,
+            "--format",
+            &params.format,
+            "--quality",
+            &params.quality.to_string(),
+        ])
+        .await?;
+        let data = tokio::fs::read(&output).await?;
+        self.storage
+            .as_ref()
+            .ok_or_else(|| io::Error::other("storage unavailable"))?
+            .upload(target, &params.mime(), data.into())
+            .await
+    }
+    async fn analyze(&self, key: &str, metric: &str, x: &str, y: &str) -> io::Result<Vec<u8>> {
+        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
+        let path = self.stage(key).await?;
         let input = path
             .to_str()
             .ok_or_else(|| io::Error::other("invalid media path"))?;
@@ -127,13 +197,6 @@ impl Analyzer for Sidecar {
                 }
             }
         }
-        #[cfg(unix)]
-        {
-            onion_platform::media::run(&self.socket, &args).await
-        }
-        #[cfg(not(unix))]
-        {
-            Err(io::Error::other("media sidecar requires Unix"))
-        }
+        self.run(&args).await
     }
 }

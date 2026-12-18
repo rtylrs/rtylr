@@ -6,4 +6,5 @@ pub mod moderation;
 mod purge;
 mod responsive;
 mod signing;
+pub mod transform;
 mod upload;

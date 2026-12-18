@@ -803,6 +803,7 @@ async fn run_server() -> Result<(), String> {
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
+        transforms: Default::default(),
         moderator: onion_cdn::moderation::Moderator::from_env(),
         max_upload: config::env_trimmed("CDN_MAX_UPLOAD_MB")
             .parse::<usize>()

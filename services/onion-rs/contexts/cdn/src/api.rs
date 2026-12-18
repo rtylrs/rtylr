@@ -24,7 +24,7 @@ pub fn router(service: Delivery) -> Router {
         .route("/capabilities", get(capabilities))
         .route("/videos/info", get(video_info))
         .route("/files/{id}", get(file).fallback(purge_file))
-        .route("/images/{id}", axum::routing::any(purge_file))
+        .route("/images/{id}", get(transformed).fallback(purge_file))
         .route(
             "/upload",
             axum::routing::post(upload)
@@ -330,6 +330,131 @@ async fn sign(
     Ok(no_store(&result))
 }
 
+fn conditional(headers: &HeaderMap, tag: &str) -> bool {
+    let value = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default()
+        .trim();
+    value == "*"
+        || value
+            .split(',')
+            .map(str::trim)
+            .any(|s| s.strip_prefix("W/").unwrap_or(s) == tag)
+}
+
+fn delivery_cache(access: &crate::domain::Access, uri: &axum::http::Uri) -> String {
+    if !matches!(access, crate::domain::Access::Signed) {
+        return IMMUTABLE.into();
+    }
+    let remaining = first_query_value(uri.query(), "expires")
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .unwrap_or_default()
+        - chrono::Utc::now().timestamp();
+    if remaining > 0 {
+        format!("private, max-age={remaining}")
+    } else {
+        "private, no-store".into()
+    }
+}
+
+async fn transformed(
+    State(service): State<Arc<Delivery>>,
+    Path(id): Path<String>,
+    OriginalUri(uri): OriginalUri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    use crate::transform::{Query, Transform};
+    let raw = uri.query().unwrap_or_default();
+    let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8_lossy();
+    let access = service
+        .access(bearer(&headers), &path, raw)
+        .await
+        .map_err(|msg| error(StatusCode::FORBIDDEN, msg))?;
+    let accept = headers
+        .get(header::ACCEPT)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    let Some(params) = Transform::parse(&Query::parse(raw), accept, false)
+        .map_err(|msg| error(StatusCode::BAD_REQUEST, &msg))?
+    else {
+        let location = format!("{}/files/{}", service.base_url, id);
+        let escaped = location
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&#34;")
+            .replace('\'', "&#39;");
+        return Response::builder()
+            .status(StatusCode::TEMPORARY_REDIRECT)
+            .header(header::LOCATION, location)
+            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .body(axum::body::Body::from(format!(
+                "<a href=\"{escaped}\">Temporary Redirect</a>.\n\n"
+            )))
+            .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid url"));
+    };
+    let cache = delivery_cache(&access, &uri);
+    let file = service
+        .catalog
+        .file(access, &id)
+        .await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"))?
+        .ok_or_else(|| error(StatusCode::NOT_FOUND, "file not found"))?;
+    let tag = format!("\"{}\"", params.key(&file.uuid));
+    let mut response = Response::builder()
+        .header(header::ETAG, &tag)
+        .header(header::CACHE_CONTROL, cache)
+        .header(
+            "surrogate-key",
+            format!(
+                "cdn-file-{} cdn-variant-{}",
+                file.uuid,
+                params.key("variant")
+            ),
+        )
+        .header("voxire-cdn-transform", &params.chain);
+    if params.vary {
+        response = response.header(header::VARY, "Accept")
+    }
+    let failed = || {
+        error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "image transformation failed",
+        )
+    };
+    if conditional(&headers, &tag) {
+        return response
+            .status(StatusCode::NOT_MODIFIED)
+            .body(axum::body::Body::empty())
+            .map_err(|_| failed());
+    }
+    response = response.header(header::CONTENT_TYPE, params.mime());
+    if method == axum::http::Method::HEAD {
+        return response
+            .body(axum::body::Body::empty())
+            .map_err(|_| failed());
+    }
+    let storage = service.storage.as_ref().ok_or_else(|| {
+        error(
+            StatusCode::NOT_IMPLEMENTED,
+            "image storage is not configured",
+        )
+    })?;
+    let key = service
+        .transformed(file, params)
+        .await
+        .map_err(|_| failed())?;
+    let object = storage.get(&key).await.map_err(|_| failed())?;
+    if object.meta.size > 0 {
+        response = response.header(header::CONTENT_LENGTH, object.meta.size)
+    }
+    response
+        .body(axum::body::Body::from_stream(object.into_stream()))
+        .map_err(|_| failed())
+}
+
 async fn file(
     State(service): State<Arc<Delivery>>,
     Path(id): Path<String>,
@@ -345,20 +470,7 @@ async fn file(
         Ok(access) => access,
         Err(message) => return error(StatusCode::FORBIDDEN, message),
     };
-    let cache = match access {
-        crate::domain::Access::Signed => {
-            let remaining = first_query_value(uri.query(), "expires")
-                .and_then(|v| v.trim().parse::<i64>().ok())
-                .unwrap_or_default()
-                - chrono::Utc::now().timestamp();
-            if remaining > 0 {
-                format!("private, max-age={remaining}")
-            } else {
-                "private, no-store".into()
-            }
-        }
-        _ => IMMUTABLE.into(),
-    };
+    let cache = delivery_cache(&access, &uri);
     let meta = match service.catalog.file(access, &id).await {
         Ok(Some(meta)) => meta,
         Ok(None) => return error(StatusCode::NOT_FOUND, "file not found"),
@@ -378,18 +490,8 @@ async fn file(
             created.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
         );
     }
-    let conditional = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or_default()
-        .trim();
     let mut size = meta.size;
-    let body = if conditional == "*"
-        || conditional
-            .split(',')
-            .map(str::trim)
-            .any(|s| s.strip_prefix("W/").unwrap_or(s) == tag)
-    {
+    let body = if conditional(&headers, &tag) {
         response = response.status(StatusCode::NOT_MODIFIED);
         size = 0;
         axum::body::Body::empty()

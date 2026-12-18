@@ -1,4 +1,5 @@
 use crate::domain::{signed, Access, INPUTS, METRICS};
+use crate::transform::Transform;
 use onion_platform::{auth::JwtHelper, tenant::TenantResolver};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -15,6 +16,14 @@ pub struct File {
 
 #[async_trait::async_trait]
 pub trait Catalog: Send + Sync {
+    async fn lookup(&self, file: &File, key: &str) -> Result<Option<String>, String>;
+    async fn record(
+        &self,
+        file: &File,
+        key: &str,
+        path: &str,
+        params: &Transform,
+    ) -> Result<(), String>;
     async fn insert(&self, file: &File, public: bool) -> Result<(), String>;
     async fn upload_key(&self, hash: &str) -> Option<(i64, i64)>;
     async fn file(&self, access: Access, id: &str) -> Result<Option<File>, String>;
@@ -24,10 +33,17 @@ pub trait Catalog: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Analyzer: Send + Sync {
+    async fn transform(
+        &self,
+        source: &str,
+        target: &str,
+        params: &Transform,
+    ) -> std::io::Result<()>;
     async fn analyze(&self, key: &str, metric: &str, x: &str, y: &str) -> std::io::Result<Vec<u8>>;
 }
 
 pub struct Delivery {
+    pub transforms: TransformJobs,
     pub moderator: crate::moderation::Moderator,
     pub max_upload: usize,
     pub catalog: Arc<dyn Catalog>,
@@ -39,6 +55,60 @@ pub struct Delivery {
     pub api_key: String,
     pub base_url: String,
     pub development: bool,
+}
+
+type Job = tokio::sync::watch::Receiver<Option<Result<String, String>>>;
+
+#[derive(Default)]
+pub struct TransformJobs(tokio::sync::Mutex<std::collections::HashMap<String, Job>>);
+
+impl Delivery {
+    pub async fn transformed(
+        self: &Arc<Self>,
+        file: File,
+        params: Transform,
+    ) -> Result<String, String> {
+        let key = params.key(&file.uuid);
+        if let Some(hit) = self.catalog.lookup(&file, &key).await? {
+            return Ok(hit);
+        }
+        let mut jobs = self.transforms.0.lock().await;
+        let mut receiver = jobs
+            .entry(key.clone())
+            .or_insert_with(|| {
+                let (sender, receiver) = tokio::sync::watch::channel(None);
+                let service = self.clone();
+                // Generation outlives a disconnected request while other readers wait.
+                tokio::spawn(async move {
+                    let result = async {
+                        if let Some(hit) = service.catalog.lookup(&file, &key).await? {
+                            return Ok(hit);
+                        }
+                        let path =
+                            format!("transformed/{}/{}.{}", file.uuid, key, params.extension());
+                        service
+                            .analyzer
+                            .transform(&file.key, &path, &params)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        service.catalog.record(&file, &key, &path, &params).await?;
+                        Ok(path)
+                    }
+                    .await;
+                    sender.send_replace(Some(result));
+                    service.transforms.0.lock().await.remove(&key);
+                });
+                receiver
+            })
+            .clone();
+        drop(jobs);
+        let result = receiver
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|e| e.to_string())?
+            .clone();
+        result.ok_or("missing transformation result")?
+    }
 }
 
 pub enum CredentialError {
