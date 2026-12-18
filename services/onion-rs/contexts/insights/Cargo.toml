@@ -16,6 +16,7 @@ uuid = { version = "1", features = ["v4"] }
 onion-platform = { path = "../../crates/platform" }
 onion-finance-reports = { path = "../finance-reports" }
 onion-flow-insights = { path = "../flow-insights" }
+onion-crm-sales = { path = "../crm-sales" }
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 

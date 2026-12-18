@@ -12,6 +12,20 @@ mod schedules;
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
 pub struct Store(pub sqlx::MySqlPool);
 impl Store {
+    pub(crate) async fn dashboard_totals(
+        &self,
+        b: i64,
+        start: chrono::NaiveDateTime,
+        end: chrono::NaiveDateTime,
+    ) -> sqlx::Result<(i64, i64, i64, i64)> {
+        let revenue = self.paid(b, start.date(), end.date()).await?;
+        let (orders,customers,expenses)=sqlx::query_as("SELECT
+            (SELECT COUNT(*) FROM pos_orders WHERE business_id=? AND created_at BETWEEN ? AND ?),
+            (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at BETWEEN ? AND ?),
+            CAST(COALESCE(SUM(amount),0) AS DOUBLE) FROM finance_expenses WHERE business_id=? AND status='approved' AND expense_date BETWEEN ? AND ?")
+            .bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).fetch_one(&self.0).await?;
+        Ok((revenue, orders, customers, cents(expenses)))
+    }
     pub async fn settings(&self, b: i64) -> sqlx::Result<InsightsSettings> {
         use sqlx::types::Json;
         let row=sqlx::query_as::<_,(String,String,String,String,bool,Json<Option<Vec<String>>>,Json<Option<Vec<String>>>)>("SELECT default_period,default_currency,fiscal_year_start,timezone,compare_previous,dashboard_widgets,favorite_reports FROM insights_settings WHERE business_id=?").bind(b).fetch_optional(&self.0).await?;

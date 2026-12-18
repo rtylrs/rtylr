@@ -48,7 +48,7 @@ impl Store {
         .collect();
         Ok(GetRevenueByAppResponse { apps })
     }
-    async fn paid(&self, b: i64, start: NaiveDate, end: NaiveDate) -> sqlx::Result<i64> {
+    pub(crate) async fn paid(&self, b: i64, start: NaiveDate, end: NaiveDate) -> sqlx::Result<i64> {
         sqlx::query_scalar("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND COALESCE(paid_date,issue_date) BETWEEN ? AND ?").bind(b).bind(start).bind(end).fetch_one(&self.0).await.map(cents)
     }
     pub async fn compare(

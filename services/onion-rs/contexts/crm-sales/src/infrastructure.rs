@@ -48,6 +48,7 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
 pub struct SqlSales(pub MySqlPool);
 mod activity;
 mod contracts;
+mod dashboard;
 mod deals;
 use crate::domain::deals::Board;
 use voxie_contracts::contracts::crm::sales::v1::types::{

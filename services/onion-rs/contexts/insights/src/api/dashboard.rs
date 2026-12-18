@@ -1,5 +1,29 @@
 use super::*;
 const VIEW: &str = "insights:dashboard:view";
+pub async fn summary(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, VIEW).await?;
+    let result = s
+        .store
+        .summary(b, chrono::Utc::now().naive_utc())
+        .await
+        .map_err(|_| failure("Failed to load insights dashboard"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+pub async fn sales(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, VIEW).await?;
+    let result = s
+        .store
+        .sales(b, chrono::Utc::now().naive_utc())
+        .await
+        .map_err(|_| failure("Failed to load sales summary"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
 pub async fn delivery(
     State(s): State<Arc<Insights>>,
     Extension(u): Extension<AuthUser>,

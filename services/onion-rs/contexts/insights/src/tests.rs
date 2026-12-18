@@ -183,6 +183,42 @@ async fn schedules_preserve_omitted_activation_and_tenant_ownership() -> sqlx::R
 use crate::{domain::period, infrastructure::Store};
 #[tokio::test]
 #[ignore = "isolated Insights schema"]
+async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() -> sqlx::Result<()> {
+    let s = Store(
+        sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect("mysql://root:fixture@127.0.0.1:33306/reports")
+            .await?,
+    );
+    sqlx::raw_sql("CREATE TEMPORARY TABLE crm_deals(business_id BIGINT,billing VARCHAR(12),value DECIMAL(14,2),status VARCHAR(12),closed_at DATETIME);
+        INSERT INTO crm_deals VALUES(1,'monthly',8,'open',NULL),(1,'monthly',1,'won','2024-02-05'),(1,'yearly',6,'won','2024-01-03'),(1,'monthly',9,'won','2024-01-29'),(2,'monthly',8,'open',NULL);
+        CREATE TEMPORARY TABLE crm_contracts(business_id BIGINT,billing VARCHAR(12),value DECIMAL(14,2),mrr DECIMAL(14,2),signed_at DATE,start_date DATE,end_date DATE);
+        INSERT INTO crm_contracts VALUES(1,'yearly',120,0,'2024-01-03',NULL,NULL),(1,'monthly',12,10,'2024-02-01',NULL,NULL),(1,'monthly',17,0,NULL,NULL,NULL);
+        CREATE TEMPORARY TABLE finance_invoices(business_id BIGINT,status VARCHAR(12),total DECIMAL(14,2),paid_date DATE,issue_date DATE);
+        INSERT INTO finance_invoices VALUES(1,'paid',20,'2024-02-08',NULL),(1,'paid',10,NULL,'2024-01-02');
+        CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE);
+        INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01'),(1,'approved',5,'2024-01-01'),(1,'pending',20,'2024-02-02');
+        CREATE TEMPORARY TABLE pos_orders(business_id BIGINT,created_at DATETIME);
+        CREATE TEMPORARY TABLE crm_customers(business_id BIGINT,created_at DATETIME);
+        INSERT INTO pos_orders VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00')").execute(&s.0).await?;
+    let now = "2024-02-10T12:00:00".parse().unwrap();
+    let result = s.sales(1, now).await?;
+    assert_eq!(
+        (result.open_pipeline_value, result.recent_won_deal_count),
+        (9600, 3)
+    );
+    assert_eq!(result.won.unwrap().delta_pct, 100.);
+    let mrr = result.mrr.unwrap();
+    assert_eq!((mrr.value, mrr.delta_pct), (2000, 100.));
+    let summary = s.summary(1, now).await?;
+    assert_eq!(summary.orders.unwrap().value, 1);
+    assert_eq!(summary.revenue.unwrap().delta_pct, 100.);
+    let margin = summary.margin.unwrap();
+    assert_eq!((margin.value, margin.delta_pct), (75., 50.));
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
 async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx::Result<()> {
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
     sqlx::raw_sql("CREATE TABLE flow_tasks(id BIGINT PRIMARY KEY,business_id BIGINT,project_id BIGINT,status VARCHAR(32),status_id BIGINT,assignee_id BIGINT,created_at DATETIME,completed_at DATETIME,due_date DATE,archived BOOLEAN,parent_task_id BIGINT);

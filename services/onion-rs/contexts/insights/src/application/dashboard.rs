@@ -18,6 +18,52 @@ pub fn metric(value: i64, prior: i64) -> Option<Box<InsightsMetricCard>> {
     }))
 }
 impl Store {
+    pub async fn summary(
+        &self,
+        b: i64,
+        now: NaiveDateTime,
+    ) -> sqlx::Result<GetDashboardSummaryResponse> {
+        let [(start, end), (a, z)] = windows(now);
+        let (r, o, c, e) = self.dashboard_totals(b, start, end).await?;
+        let (rp, op, cp, ep) = self.dashboard_totals(b, a, z).await?;
+        let margin = |revenue: i64, expense: i64| {
+            if revenue > 0 {
+                (revenue - expense) as f64 / revenue as f64 * 100.
+            } else {
+                0.
+            }
+        };
+        let value = margin(r, e);
+        let prior = margin(rp, ep);
+        let delta_pct = if prior == 0. {
+            0.
+        } else {
+            (value - prior) / prior * 100.
+        };
+        Ok(GetDashboardSummaryResponse {
+            revenue: metric(r, rp),
+            orders: metric(o, op),
+            customers: metric(c, cp),
+            margin: Some(Box::new(InsightsPctCard { value, delta_pct })),
+        })
+    }
+    pub async fn sales(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetSalesSummaryResponse> {
+        let [(start, end), (a, z)] = windows(now);
+        let sales = onion_crm_sales::infrastructure::SqlSales(self.0.clone());
+        let (open_deal_count, open_pipeline_value) = sales.pipeline_total(b).await?;
+        let (_, won) = sales.won_between(b, start, end).await?;
+        let (_, prior) = sales.won_between(b, a, z).await?;
+        let (recent_won_deal_count, _) = sales.won_between(b, a, end).await?;
+        let (active_contract_count, mrr, previous) = sales.recurring_revenue(b, start, end).await?;
+        Ok(GetSalesSummaryResponse {
+            open_pipeline_value,
+            open_deal_count,
+            won: metric(won, prior),
+            recent_won_deal_count,
+            mrr: metric(mrr, previous),
+            active_contract_count,
+        })
+    }
     pub async fn delivery(&self, b: i64) -> sqlx::Result<GetInsightsResponse> {
         let d = Reader(&self.0).delivery(b).await?;
         Ok(GetInsightsResponse {

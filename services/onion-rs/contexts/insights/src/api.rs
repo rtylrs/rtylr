@@ -21,6 +21,8 @@ mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route("/insights/dashboard/v1/summary", get(dashboard::summary))
+        .route("/insights/dashboard/v1/sales", get(dashboard::sales))
         .route("/insights/dashboard/v1/insights", get(dashboard::delivery))
         .route("/insights/dashboard/v1/roadmap", get(dashboard::roadmap))
         .route("/insights/dashboard/v1/workload", get(dashboard::workload))
