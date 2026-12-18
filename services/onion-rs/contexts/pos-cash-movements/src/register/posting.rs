@@ -3,74 +3,10 @@ use super::{
     CashMovement,
 };
 use serde_json::json;
-use sqlx::{MySqlConnection, Row};
+use sqlx::MySqlConnection;
 
-fn rollout(salt: &str, b: i64, percent: i64) -> bool {
-    let hash = format!("{salt}:business:{b}")
-        .bytes()
-        .fold(2166136261u32, |h, v| {
-            (h ^ u32::from(v)).wrapping_mul(16777619)
-        });
-    i64::from(hash % 100) < percent
-}
-fn matches(b: &str, attr: &str, op: &str, value: &str) -> bool {
-    let present = attr == "business_id";
-    let listed = || value.split(',').any(|v| v.trim() == b);
-    let op = op.trim().to_ascii_lowercase();
-    match op.as_str() {
-        "neq" => !present || b != value,
-        "nin" => !present || !listed(),
-        _ if !present => false,
-        "exists" => true,
-        "" | "eq" => b == value,
-        "in" => listed(),
-        "contains" => b.contains(value),
-        "prefix" => b.starts_with(value),
-        "suffix" => b.ends_with(value),
-        "regex" => regex::Regex::new(value).is_ok_and(|re| re.is_match(b)),
-        _ => match (b.parse::<f64>(), value.trim().parse::<f64>()) {
-            (Ok(a), Ok(n)) => match op.as_str() {
-                "gt" => a > n,
-                "lt" => a < n,
-                "gte" => a >= n,
-                "lte" => a <= n,
-                _ => false,
-            },
-            _ => false,
-        },
-    }
-}
 pub async fn enabled(conn: &mut MySqlConnection, b: i64) -> sqlx::Result<bool> {
-    let key = "app.pos.register";
-    let Some(percent)=sqlx::query_scalar::<_,i64>("SELECT CAST(rollout_percentage AS SIGNED) FROM feature_flags WHERE feature_key=? AND enabled=1")
-        .bind(key).fetch_optional(&mut *conn).await? else{return Ok(false)};
-    let rules=sqlx::query("SELECT CAST(r.id AS SIGNED) id,CAST(r.rollout_percentage AS SIGNED) pct,c.attribute,c.operator,c.value
-        FROM feature_rules r LEFT JOIN feature_rule_conditions c ON c.rule_id=r.id WHERE r.feature_key=? AND r.enabled=1 ORDER BY r.priority,r.id")
-        .bind(key).fetch_all(conn).await?;
-    let mut current = None;
-    let mut matched = true;
-    for row in rules {
-        let id = row.try_get::<i64, _>("id")?;
-        if current.map(|(i, _)| i) != Some(id) {
-            if let Some((prev, pct)) = current.filter(|_| matched) {
-                return Ok(rollout(&format!("{key}:rule:{prev}"), b, pct));
-            }
-            current = Some((id, row.try_get::<i64, _>("pct")?));
-            matched = true;
-        }
-        if let Some(attr) = row.try_get::<Option<&str>, _>("attribute")? {
-            matched &= matches(
-                &b.to_string(),
-                attr,
-                row.try_get("operator")?,
-                row.try_get("value")?,
-            )
-        }
-    }
-    if let Some((prev, pct)) = current.filter(|_| matched) {
-        return Ok(rollout(&format!("{key}:rule:{prev}"), b, pct));
-    }
-    Ok(rollout(key, b, percent))
+    onion_platform::feature_flags::register_enabled(conn, b, 0).await
 }
 pub async fn publish(
     conn: &mut MySqlConnection,

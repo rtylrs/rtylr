@@ -10,7 +10,6 @@ async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
-regex.workspace = true
 onion-pos-orders = { path = "../pos-orders" }
 onion-pos-store-credit = { path = "../pos-store-credit" }
 onion-pos-sessions = { path = "../pos-sessions" }

@@ -6,6 +6,7 @@ use onion_finance_reports::{domain::Range, infrastructure::Store as Reports};
 mod customer;
 mod operations;
 mod products;
+mod register;
 mod revenue;
 mod schedules;
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;

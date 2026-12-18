@@ -14,11 +14,14 @@ use std::sync::Arc;
 mod customer;
 mod operations;
 mod products;
+mod register;
 mod reports;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route("/insights/register/v1/locations", get(register::locations))
+        .route("/insights/register/v1/cash-out", get(register::cash_out))
         .route(
             "/insights/report/v1/templates",
             get(reports::templates).post(reports::create_template),

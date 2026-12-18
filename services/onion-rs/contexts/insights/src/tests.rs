@@ -181,6 +181,65 @@ async fn schedules_preserve_omitted_activation_and_tenant_ownership() -> sqlx::R
     Ok(())
 }
 use crate::{domain::period, infrastructure::Store};
+
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
+    use crate::domain::{
+        register::{cash_out, Window},
+        Ranking,
+    };
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
+    sqlx::raw_sql("CREATE TABLE feature_flags(feature_key VARCHAR(64),enabled BOOLEAN,rollout_percentage INT);
+        CREATE TABLE feature_targets(feature_key VARCHAR(64),owner_id BIGINT,enabled BOOLEAN);
+        CREATE TABLE feature_rules(id BIGINT,feature_key VARCHAR(64),enabled BOOLEAN,priority INT,rollout_percentage INT);
+        CREATE TABLE feature_rule_conditions(rule_id BIGINT,attribute VARCHAR(64),operator VARCHAR(16),value VARCHAR(64));
+        INSERT INTO feature_flags VALUES('app.pos.register',FALSE,0);
+        INSERT INTO feature_targets VALUES('app.pos.register',12,TRUE);
+        INSERT INTO feature_rules VALUES(1,'app.pos.register',TRUE,1,100);
+        INSERT INTO feature_rule_conditions VALUES(1,'user_id','eq','13'),(1,'business_id','eq','1');
+        ALTER TABLE businesses ADD timezone VARCHAR(64) DEFAULT 'America/New_York';
+        CREATE TABLE pos_locations(id BIGINT,business_id BIGINT,name VARCHAR(64),currency VARCHAR(3),is_active BOOLEAN);
+        INSERT INTO pos_locations VALUES(1,1,'A','USD',NULL),(2,2,'B','USD',TRUE);
+        CREATE TABLE pos_cash_movements(business_id BIGINT,branch_id BIGINT,type VARCHAR(32),currency VARCHAR(3),amount DECIMAL(12,3),base_amount DECIMAL(12,3),base_currency VARCHAR(3),occurred_at DATETIME,created_at DATETIME,to_place VARCHAR(20),review_status VARCHAR(20));
+        INSERT INTO pos_cash_movements VALUES
+        (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved'),
+        (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved'),
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved'),
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected')").execute(&s.0).await?;
+    assert!(s.register_access(1, 12).await?);
+    assert!(!s.register_access(1, 13).await?);
+    sqlx::query("UPDATE feature_flags SET enabled=TRUE")
+        .execute(&s.0)
+        .await?;
+    assert!(s.register_access(1, 13).await?);
+    assert!(!s.register_access(2, 13).await?);
+    let page = || Ranking::new(1, 1, "", "").unwrap();
+    assert!(s.locations(1, page()).await?.locations[0].is_active);
+    assert!(s.preferences(1, Some(2)).await?.is_none());
+    let (base, tz) = s.preferences(1, Some(1)).await?.unwrap();
+    let w = Window::new(
+        chrono::Utc::now(),
+        &tz,
+        base,
+        Some(1),
+        "2024-03-10",
+        "2024-03-10",
+    )
+    .unwrap();
+    let rows = s.cash_buckets(1, &w, "type").await?;
+    let report = cash_out(w, "type".into(), page(), rows);
+    assert_eq!(
+        (report.entry_count, report.missing_base_amount_count),
+        (2, 1)
+    );
+    assert_eq!(report.groups[0].key, "cash_out");
+    assert_eq!(report.pagination.unwrap().total, 2);
+    assert_eq!(report.totals[0].amount, "500");
+    assert_eq!(report.totals[1].amount, "3.25");
+    assert_eq!(report.base_totals[0].amount, "1.025");
+    Ok(())
+}
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
 async fn financial_series_and_aging() -> sqlx::Result<()> {

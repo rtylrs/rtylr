@@ -12,6 +12,7 @@ pub mod email;
 pub mod erp_outbox;
 pub mod errors;
 pub mod feature_access;
+pub mod feature_flags;
 pub mod http;
 pub mod json;
 #[cfg(unix)]
