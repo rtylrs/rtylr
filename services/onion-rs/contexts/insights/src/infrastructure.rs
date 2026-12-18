@@ -4,8 +4,43 @@ use crate::{
 };
 use onion_finance_reports::{domain::Range, infrastructure::Store as Reports};
 mod customer;
+use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
 pub struct Store(pub sqlx::MySqlPool);
 impl Store {
+    pub async fn settings(&self, b: i64) -> sqlx::Result<InsightsSettings> {
+        use sqlx::types::Json;
+        let row=sqlx::query_as::<_,(String,String,String,String,bool,Json<Option<Vec<String>>>,Json<Option<Vec<String>>>)>("SELECT default_period,default_currency,fiscal_year_start,timezone,compare_previous,dashboard_widgets,favorite_reports FROM insights_settings WHERE business_id=?").bind(b).fetch_optional(&self.0).await?;
+        let Some((
+            default_period,
+            currency,
+            fiscal_year_start,
+            timezone,
+            compare_previous,
+            widgets,
+            reports,
+        )) = row
+        else {
+            let mut s = InsightsSettings::default();
+            crate::domain::settings_defaults(&mut s);
+            return Ok(s);
+        };
+        Ok(InsightsSettings {
+            default_period,
+            currency,
+            fiscal_year_start,
+            timezone,
+            compare_previous,
+            dashboard_widgets: widgets.0.unwrap_or_default(),
+            favorite_reports: reports.0.unwrap_or_default(),
+        })
+    }
+    pub async fn save_settings(&self, b: i64, s: &InsightsSettings) -> sqlx::Result<()> {
+        use sqlx::types::Json;
+        sqlx::query("INSERT INTO insights_settings(owner_id,business_id,default_currency,fiscal_year_start,timezone,default_period,compare_previous,dashboard_widgets,favorite_reports) VALUES(?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE default_currency=VALUES(default_currency),fiscal_year_start=VALUES(fiscal_year_start),timezone=VALUES(timezone),default_period=VALUES(default_period),compare_previous=VALUES(compare_previous),dashboard_widgets=VALUES(dashboard_widgets),favorite_reports=VALUES(favorite_reports)")
+            .bind(b).bind(b).bind(&s.currency).bind(&s.fiscal_year_start).bind(&s.timezone).bind(&s.default_period).bind(s.compare_previous).bind(Json(&s.dashboard_widgets)).bind(Json(&s.favorite_reports)).execute(&self.0).await?;
+        Ok(())
+    }
     pub async fn flow(&self, b: i64, r: Range) -> sqlx::Result<GetCashFlowAnalyticsResponse> {
         let d = Reports(self.0.clone()).daily(b, r).await?;
         let trend = d

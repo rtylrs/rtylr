@@ -12,8 +12,13 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod customer;
+use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route(
+            "/insights/setting/v1/settings",
+            get(settings).put(update_settings),
+        )
         .route(
             "/insights/customer/v1/analytics",
             get(customer::cohort::<false>),
@@ -33,6 +38,47 @@ async fn business(s: &Insights, u: &AuthUser, key: &str) -> Result<i64, Response
             "You don't have permission to access this resource",
         )
     })
+}
+async fn settings(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "insights:dashboard:view").await?;
+    let settings = s
+        .store
+        .settings(b)
+        .await
+        .map_err(|_| failure("Failed to load insights settings"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &GetInsightsSettingsResponse {
+            settings: Some(Box::new(settings)),
+        },
+    ))
+}
+async fn update_settings(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    req: axum::extract::Request,
+) -> Result<Response, Response> {
+    let f: UpdateInsightsSettingsRequest = onion_platform::http::contract_body(req).await?;
+    let mut settings = f.settings.ok_or_else(|| {
+        onion_platform::http::validation_error_response(vec!["settings is required".into()])
+    })?;
+    let b = business(&s, &u, "insights:settings:edit").await?;
+    crate::domain::settings_defaults(&mut settings);
+    crate::domain::validate_settings(&settings)
+        .map_err(|m| onekit_error_response(StatusCode::BAD_REQUEST, m))?;
+    s.store
+        .save_settings(b, &settings)
+        .await
+        .map_err(|_| failure("Failed to save insights settings"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateInsightsSettingsResponse {
+            settings: Some(settings),
+        },
+    ))
 }
 fn failure(m: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, m)

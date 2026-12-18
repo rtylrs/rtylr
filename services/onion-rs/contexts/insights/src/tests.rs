@@ -34,6 +34,29 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
     assert_eq!(ltv.segments[1].customer_count, 1);
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()> {
+    use crate::domain::validate_settings;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
+    let mut settings = s.settings(8).await?;
+    settings.fiscal_year_start = "02-30".into();
+    assert!(validate_settings(&settings).is_err());
+    settings.fiscal_year_start = "02-29".into();
+    settings.timezone = "Local".into();
+    assert!(validate_settings(&settings).is_err());
+    settings.timezone = "Asia/Beirut".into();
+    validate_settings(&settings).unwrap();
+    settings.dashboard_widgets = vec!["sales".into(), "orders".into()];
+    s.save_settings(8, &settings).await?;
+    settings.compare_previous = true;
+    s.save_settings(8, &settings).await?;
+    let saved = s.settings(8).await?;
+    assert_eq!(saved.dashboard_widgets, settings.dashboard_widgets);
+    assert!(saved.compare_previous);
+    assert!(s.settings(9).await?.dashboard_widgets.is_empty());
+    Ok(())
+}
 use crate::{domain::period, infrastructure::Store};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]

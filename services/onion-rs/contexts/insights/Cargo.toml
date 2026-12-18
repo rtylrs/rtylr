@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-finance-reports = { path = "../finance-reports" }
 sqlx.workspace = true

@@ -31,6 +31,28 @@ pub fn period(raw: &str, today: NaiveDate, calendar: bool) -> Option<Range> {
         period: raw.into(),
     })
 }
+use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
+pub fn settings_defaults(s: &mut InsightsSettings) {
+    for (field, value) in [
+        (&mut s.currency, "USD"),
+        (&mut s.timezone, "UTC"),
+        (&mut s.default_period, "this_month"),
+        (&mut s.fiscal_year_start, "01-01"),
+    ] {
+        if field.is_empty() {
+            *field = value.into()
+        }
+    }
+}
+pub fn validate_settings(s: &InsightsSettings) -> Result<(), &'static str> {
+    if parse_date_strict(&format!("2000-{}", s.fiscal_year_start)).is_none() {
+        return Err("Fiscal year start must be a valid MM-DD date");
+    }
+    if s.timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err("Timezone must be a valid IANA timezone");
+    }
+    Ok(())
+}
 pub struct Ranking {
     pub page: i32,
     pub limit: i32,
