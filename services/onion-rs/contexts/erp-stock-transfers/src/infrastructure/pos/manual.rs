@@ -65,6 +65,7 @@ pub async fn record(pool: &MySqlPool, b: i64, input: StockChange) -> Result<i64,
         channel: "pos",
         note: &input.note,
         employee: Some(input.employee),
+        created_by: Some(input.employee),
         allow_negative: false,
     };
     let id = match input.action {

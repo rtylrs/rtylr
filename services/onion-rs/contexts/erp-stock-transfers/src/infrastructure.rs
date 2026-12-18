@@ -111,6 +111,7 @@ impl SqlxStockTransferRepository {
         for product_id in product_ids {
             let quantity = quantities[&product_id];
             let out = Movement {
+                created_by: None,
                 business_id,
                 location_id: from_location_id,
                 product_id,
@@ -125,6 +126,7 @@ impl SqlxStockTransferRepository {
                 allow_negative: false,
             };
             let inbound = Movement {
+                created_by: None,
                 business_id,
                 location_id: to_location_id,
                 product_id,
@@ -519,6 +521,7 @@ async fn warehouse_location_id(
 }
 
 struct Movement<'a> {
+    created_by: Option<i64>,
     employee: Option<i64>,
     business_id: i64,
     location_id: i64,
@@ -533,6 +536,22 @@ struct Movement<'a> {
     allow_negative: bool,
 }
 pub mod pos;
+use pos::native_location;
+pub mod adjustment;
+async fn single_movement(
+    conn: &mut MySqlConnection,
+    m: &Movement<'_>,
+) -> Result<(f64, f64, i64), String> {
+    let (before, after, id, applied) = apply_movement_level_tx(conn, m).await?;
+    if applied {
+        if m.change < 0.0 {
+            consume_cost_layers_tx(conn, m, -m.change).await?;
+        } else {
+            open_cost_layers_tx(conn, m, inbound_layer_quantity(before, after), &[]).await?
+        }
+    }
+    Ok((before, after, id))
+}
 
 struct CostSlice {
     quantity: f64,
@@ -679,7 +698,7 @@ async fn apply_known(
     .bind(channel)
     .bind(null_str(movement.note))
     .bind(movement.employee)
-    .bind(movement.employee)
+    .bind(movement.created_by)
     .execute(&mut *conn)
     .await
     .map_err(|error| format!("stock_core: insert ledger: {error}"))?;

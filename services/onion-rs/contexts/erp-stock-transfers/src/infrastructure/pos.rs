@@ -1,7 +1,4 @@
-use super::{
-    apply_movement_level_tx, consume_cost_layers_tx, inbound_layer_quantity, open_cost_layers_tx,
-    warehouse_location_id, Movement,
-};
+use super::{warehouse_location_id, Movement};
 use sqlx::MySqlConnection;
 use std::collections::BTreeMap;
 
@@ -99,6 +96,13 @@ async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Resu
             .await
             .map_err(sqlx::Error::Protocol);
     }
+    native_location(conn, b, branch).await
+}
+pub(super) async fn native_location(
+    conn: &mut MySqlConnection,
+    b: i64,
+    branch: i64,
+) -> sqlx::Result<i64> {
     let (kind, source, name) = if branch == 0 {
         ("warehouse", "native", "Default Warehouse")
     } else {
@@ -125,6 +129,7 @@ async fn movement(
         ("return", "order cancellation or refund")
     };
     let m = Movement {
+        created_by: None,
         employee: None,
         business_id: b,
         location_id: location,
@@ -141,16 +146,7 @@ async fn movement(
     single(conn, &m).await.map(|_| ())
 }
 async fn single(conn: &mut MySqlConnection, m: &Movement<'_>) -> Result<i64, String> {
-    let change = m.change;
-    let (before, after, id, applied) = apply_movement_level_tx(conn, m).await?;
-    if applied {
-        if change < 0.0 {
-            consume_cost_layers_tx(conn, m, -change).await?;
-        } else {
-            open_cost_layers_tx(conn, m, inbound_layer_quantity(before, after), &[]).await?
-        }
-    }
-    Ok(id)
+    super::single_movement(conn, m).await.map(|(_, _, id)| id)
 }
 
 pub async fn apply(
@@ -253,6 +249,7 @@ pub async fn set_menu_total(
         single(
             conn,
             &Movement {
+                created_by: None,
                 business_id: b,
                 location_id: loc,
                 product_id: product,

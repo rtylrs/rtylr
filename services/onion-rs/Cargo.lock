@@ -2079,6 +2079,7 @@ dependencies = [
  "onion-crm-templates",
  "onion-erp-brands",
  "onion-erp-categories",
+ "onion-erp-inventory",
  "onion-erp-price-lists",
  "onion-erp-recipes",
  "onion-erp-settings",
@@ -2447,6 +2448,18 @@ dependencies = [
  "onion-platform",
  "serde",
  "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-erp-inventory"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-erp-stock-transfers",
+ "onion-platform",
  "sqlx",
  "tokio",
  "voxie-contracts",
