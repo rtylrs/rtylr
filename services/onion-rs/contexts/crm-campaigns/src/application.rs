@@ -13,6 +13,7 @@ const MAX_LIST_LIMIT: i32 = 100;
 
 #[async_trait]
 pub trait CampaignRepository: Send + Sync {
+    async fn failures(&self, b: i64, id: i64) -> sqlx::Result<(i64, i64)>;
     async fn list(&self, business_id: i64) -> Result<Vec<Campaign>, CampaignError>;
     async fn list_by_status(
         &self,
@@ -46,6 +47,12 @@ pub struct CampaignsService {
 pub type CampaignService = CampaignsService;
 
 impl CampaignsService {
+    pub async fn failures(&self, b: i64, id: i64) -> (i64, i64) {
+        self.repository.failures(b, id).await.unwrap_or_else(|_| {
+            eprintln!("crm: failed to get campaign send statistics");
+            (0, 0)
+        })
+    }
     pub fn new(repository: Arc<dyn CampaignRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }

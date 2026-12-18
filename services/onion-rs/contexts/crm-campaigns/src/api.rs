@@ -29,9 +29,21 @@ const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 const DEFAULT_LIST_LIMIT: i64 = 20;
 const MAX_LIST_LIMIT: i64 = 100;
+mod legacy;
 
 pub fn router(service: Arc<CampaignsService>) -> Router {
     Router::new()
+        .route("/crm/campaigns", get(legacy::list).post(legacy::create))
+        .route(
+            "/crm/campaigns/{id}",
+            get(legacy::read).put(legacy::update).delete(legacy::remove),
+        )
+        .route(
+            "/crm/campaigns/{id}/status",
+            axum::routing::put(legacy::status),
+        )
+        .route("/crm/campaigns/detail", get(legacy::detail::<true>))
+        .route("/crm/campaigns/stats", get(legacy::detail::<false>))
         .route(
             "/crm/campaign/v1/campaigns",
             get(list_campaigns).post(create_campaign),

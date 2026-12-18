@@ -8,10 +8,10 @@ use crate::domain::{Campaign, CampaignError, CampaignInput, CampaignUpdateInput}
 
 const CAMPAIGN_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, description, CAST(channel AS CHAR), \
-    CAST(status AS CHAR), segment_id, subject, content, scheduled_at, sent_at, \
+    CAST(status AS CHAR), segment_id, subject, content, CAST(scheduled_at AS DATETIME), CAST(sent_at AS DATETIME), \
     CAST(audience_count AS SIGNED), CAST(sent_count AS SIGNED), \
     CAST(delivered_count AS SIGNED), CAST(opened_count AS SIGNED), \
-    CAST(clicked_count AS SIGNED), created_at, updated_at";
+    CAST(clicked_count AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxCampaignRepository {
@@ -124,6 +124,9 @@ async fn fetch_campaigns(
 
 #[async_trait]
 impl CampaignRepository for SqlxCampaignRepository {
+    async fn failures(&self, b: i64, id: i64) -> sqlx::Result<(i64, i64)> {
+        sqlx::query_as("SELECT COUNT(IF(status='bounced',1,NULL)),COUNT(IF(status='failed',1,NULL)) FROM crm_campaign_sends WHERE business_id=? AND campaign_id=?").bind(b).bind(id).fetch_one(&self.pool).await
+    }
     async fn list(&self, business_id: i64) -> Result<Vec<Campaign>, CampaignError> {
         let query = format!(
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns WHERE business_id = ? \
