@@ -2,7 +2,7 @@ use super::{line, Store, WorkDayLine, LINE};
 use crate::domain::{Caller, DayError, LineChange};
 use sqlx::{MySqlConnection, Row};
 
-async fn readable(
+pub(in crate::infrastructure) async fn readable(
     db: &mut MySqlConnection,
     c: Caller,
     mut project: i64,

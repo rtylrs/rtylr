@@ -5,6 +5,70 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn project_statuses_keep_existing_boards_and_validate_reorders() {
+    use crate::{
+        domain::{
+            statuses::{template, Error},
+            Caller,
+        },
+        status::StatusTemplateItem as Item,
+    };
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
+    let caller = Caller {
+        user: 8,
+        business: 81,
+        admin: false,
+        team: false,
+    };
+    let project=sqlx::query("INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,81,8,8,'Project')").execute(&s.0).await.unwrap().last_insert_id() as i64;
+    let seeded = s.statuses(caller, project).await.unwrap();
+    assert_eq!(seeded.iter().filter(|s| s.is_default).count(), 1);
+    let mut items = vec![Item {
+        name: " Complete ".into(),
+        bucket: "done".into(),
+        ..Default::default()
+    }];
+    template(&mut items).unwrap();
+    s.replace_template(81, &items).await.unwrap();
+    assert_eq!(s.status_template(81).await.unwrap()[0].name, "Complete");
+    assert_eq!(s.statuses(caller, project).await.unwrap(), seeded);
+    assert!(matches!(
+        s.save_status(
+            Caller { user: 9, ..caller },
+            project,
+            None,
+            items[0].clone(),
+            true
+        )
+        .await,
+        Err(Error::Denied)
+    ));
+    let saved = s
+        .save_status(caller, project, None, items[0].clone(), true)
+        .await
+        .unwrap();
+    assert!(matches!(
+        s.save_status(caller, project, None, items[0].clone(), true)
+            .await,
+        Err(Error::Duplicate)
+    ));
+    assert!(matches!(
+        s.reorder(caller, project, &[saved.id, saved.id]).await,
+        Err(Error::Invalid(_))
+    ));
+    let mut ids = vec![saved.id];
+    ids.extend(seeded.iter().map(|v| v.id));
+    let rows = s.reorder(caller, project, &ids).await.unwrap();
+    assert!(rows[0].is_default);
+    assert_eq!(rows[0].id, saved.id);
+    assert!(rows[1..].iter().all(|v| !v.is_default));
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn saved_views_filter_private_rows_and_scope_replacements() -> sqlx::Result<()> {
     use voxie_contracts::contracts::flow::view::v2::types::View;
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);

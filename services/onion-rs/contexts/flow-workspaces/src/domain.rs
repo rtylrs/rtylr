@@ -1,5 +1,6 @@
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
 pub mod planning;
+pub mod statuses;
 pub fn clocked(start: &str, end: &str, pause: i32) -> i32 {
     fn clock(s: &str) -> Option<i32> {
         let [a, b, b':', c, d] = *s.as_bytes() else {

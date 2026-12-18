@@ -21,10 +21,21 @@ use onion_platform::{
 use std::sync::Arc;
 mod days;
 mod labels;
+mod statuses;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/status/v2/status-template",
+            get(statuses::template).put(statuses::replace),
+        )
+        .route(
+            "/flow/status/v2/statuses",
+            get(statuses::list).post(statuses::create),
+        )
+        .route("/flow/status/v2/statuses/order", put(statuses::order))
+        .route("/flow/status/v2/statuses/{id}", put(statuses::update))
         .route(
             "/flow/view/v1/views",
             get(views::list::<false>).post(views::create::<false>),
