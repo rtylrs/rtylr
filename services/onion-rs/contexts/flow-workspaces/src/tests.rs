@@ -307,12 +307,23 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         s.delete_status(caller, last.id, todo.id).await,
         Err(Error::Conflict(_))
     ));
-    sqlx::raw_sql("CREATE TABLE hub_notification_follows(business_id BIGINT,app VARCHAR(16),subject_type VARCHAR(32),subject_id BIGINT,user_id BIGINT,following BOOLEAN);
+    sqlx::raw_sql("CREATE TABLE hub_notification_follows(business_id BIGINT,app VARCHAR(16),subject_type VARCHAR(32),subject_id BIGINT,user_id BIGINT,following BOOLEAN,reason VARCHAR(16),PRIMARY KEY(business_id,app,subject_type,subject_id,user_id));
         CREATE TABLE hub_notification_levels(business_id BIGINT,app VARCHAR(16),scope_type VARCHAR(32),scope_id BIGINT,user_id BIGINT,level VARCHAR(16));").execute(&s.0).await.unwrap();
-    sqlx::query("INSERT INTO hub_notification_follows VALUES(81,'flow','task',?,9,FALSE),(81,'flow','task',?,10,TRUE)").bind(dependent).bind(dependent).execute(&s.0).await.unwrap();
+    for (user, following) in [(9, true), (9, false), (10, true)] {
+        s.follow_task(Caller { user, ..caller }, dependent, following)
+            .await
+            .unwrap()
+    }
     sqlx::query("INSERT INTO hub_notification_levels VALUES(81,'flow','project',?,10,'mute'),(81,'flow','project',?,11,'all')").bind(project).bind(project).execute(&s.0).await.unwrap();
     let notice = s.task_notice(81, dependent).await.unwrap();
-    assert_eq!(s.task_followers(81, &notice).await.unwrap(), vec![8, 11]);
+    assert_eq!(
+        s.task_followers(81, &notice, true).await.unwrap(),
+        vec![8, 11]
+    );
+    assert_eq!(
+        s.task_followers(81, &notice, false).await.unwrap(),
+        vec![8, 10, 11]
+    );
 }
 #[tokio::test]
 #[ignore = "isolated Flow schema"]

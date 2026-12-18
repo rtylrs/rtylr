@@ -22,12 +22,35 @@ impl Store {
             LEFT JOIN flow_statuses os ON os.id=other.status_id WHERE x.task_id=t.id AND x.business_id=t.business_id AND x.link_type='blocks' AND COALESCE(os.bucket,other.status,'todo') NOT IN ('done','cancelled')) ORDER BY t.id")
             .bind(b).bind(Json(blockers)).fetch_all(&self.0).await
     }
-    pub async fn task_followers(&self, b: i64, t: &TaskNotice) -> sqlx::Result<Vec<i64>> {
+    pub async fn group_members(
+        &self,
+        b: i64,
+    ) -> sqlx::Result<std::collections::BTreeMap<String, Vec<i64>>> {
+        let rows=sqlx::query_as::<_,(String,i64)>("SELECT g.name,m.user_id FROM user_groups g JOIN user_group_members m ON m.group_id=g.id AND m.business_id=g.business_id WHERE g.business_id=? ORDER BY g.id,m.user_id LIMIT 20000").bind(b).fetch_all(&self.0).await?;
+        let mut groups = std::collections::BTreeMap::<String, Vec<i64>>::new();
+        for (name, id) in rows {
+            if !name.trim().is_empty() {
+                groups.entry(name.trim().into()).or_default().push(id)
+            }
+        }
+        Ok(groups)
+    }
+    pub async fn follow_task(&self, c: Caller, id: i64, following: bool) -> sqlx::Result<()> {
+        sqlx::query("INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) VALUES(?,'flow','task',?,?,?,'manual') ON DUPLICATE KEY UPDATE following=VALUES(following),reason='manual'")
+            .bind(c.business).bind(id).bind(c.user).bind(following).execute(&self.0).await?;
+        Ok(())
+    }
+    pub async fn task_followers(
+        &self,
+        b: i64,
+        t: &TaskNotice,
+        delivery: bool,
+    ) -> sqlx::Result<Vec<i64>> {
         sqlx::query_scalar("WITH follows AS (SELECT user_id,following FROM hub_notification_follows WHERE business_id=? AND app='flow' AND subject_type='task' AND subject_id=? ORDER BY user_id LIMIT 2000),
             levels AS (SELECT user_id,level FROM hub_notification_levels WHERE business_id=? AND app='flow' AND scope_type='project' AND scope_id=? ORDER BY user_id LIMIT 5000),
             candidates AS (SELECT CAST(? AS SIGNED) user_id UNION SELECT CAST(? AS SIGNED) UNION SELECT user_id FROM follows WHERE following UNION SELECT user_id FROM levels WHERE level='all')
-            SELECT c.user_id FROM candidates c LEFT JOIN follows f ON f.user_id=c.user_id LEFT JOIN levels l ON l.user_id=c.user_id WHERE c.user_id>0 AND COALESCE(f.following,TRUE) AND COALESCE(l.level,'') NOT IN ('mute','mentions') ORDER BY c.user_id")
-            .bind(b).bind(t.id).bind(b).bind(t.project).bind(t.assignee).bind(t.reporter).fetch_all(&self.0).await
+            SELECT c.user_id FROM candidates c LEFT JOIN follows f ON f.user_id=c.user_id LEFT JOIN levels l ON l.user_id=c.user_id WHERE c.user_id>0 AND COALESCE(f.following,TRUE) AND (NOT ? OR COALESCE(l.level,'') NOT IN ('mute','mentions')) ORDER BY c.user_id")
+            .bind(b).bind(t.id).bind(b).bind(t.project).bind(t.assignee).bind(t.reporter).bind(delivery).fetch_all(&self.0).await
     }
     pub async fn task_visible(&self, c: Caller, id: i64) -> bool {
         let Ok(mut db) = self.0.acquire().await else {

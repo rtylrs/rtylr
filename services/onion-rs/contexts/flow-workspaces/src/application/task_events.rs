@@ -84,7 +84,7 @@ impl Workspaces {
         let Ok(t) = self.store.task_notice(c.business, id).await else {
             return;
         };
-        let followers = match self.store.task_followers(c.business, &t).await {
+        let followers = match self.store.task_followers(c.business, &t, true).await {
             Ok(v) => v,
             Err(e) => {
                 eprintln!("Flow follower lookup failed: {e}");
@@ -95,32 +95,34 @@ impl Workspaces {
             if user == c.user {
                 continue;
             }
-            if user != t.assignee {
-                let Ok(access) = self.identity.effective_access(c.business, user).await else {
-                    continue;
-                };
-                let admin = access.is_owner || access.is_admin;
-                let team = admin
-                    || access.apps.iter().any(|a| {
-                        a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
-                    });
-                if !self
-                    .store
-                    .task_visible(
-                        Caller {
-                            business: c.business,
-                            user,
-                            admin,
-                            team,
-                        },
-                        id,
-                    )
-                    .await
-                {
-                    continue;
-                }
+            if user != t.assignee && !self.reader(c, user, id).await {
+                continue;
             }
             self.notify_status(c, &t, user, Some(status)).await;
         }
+    }
+    pub async fn reader(&self, c: Caller, user: i64, id: i64) -> bool {
+        if user == c.user {
+            return self.store.task_visible(c, id).await;
+        }
+        let Ok(access) = self.identity.effective_access(c.business, user).await else {
+            return false;
+        };
+        let admin = access.is_owner || access.is_admin;
+        let team = admin
+            || access.apps.iter().any(|a| {
+                a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
+            });
+        self.store
+            .task_visible(
+                Caller {
+                    business: c.business,
+                    user,
+                    admin,
+                    team,
+                },
+                id,
+            )
+            .await
     }
 }

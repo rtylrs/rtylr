@@ -24,6 +24,7 @@ mod attachments;
 mod dashboard;
 mod days;
 mod fields;
+mod follows;
 mod labels;
 mod links;
 mod logs;
@@ -33,6 +34,14 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v2/follows/tasks/{task_id}",
+            get(follows::read).put(follows::write),
+        )
+        .route(
+            "/flow/task/v2/mention-groups/tasks/{task_id}",
+            get(follows::groups),
+        )
         .route("/flow/task/v2/tasks/{task_id}/links", get(links::list))
         .route(
             "/flow/task/v2/tasks/links",
