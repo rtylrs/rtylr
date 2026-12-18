@@ -39,9 +39,7 @@ pub struct Cashier {
 }
 
 pub fn staff_page(page: i32, size: i32) -> (i64, i64) {
-    let limit = if (1..=200).contains(&size) { size } else { 200 };
-    let page = page.clamp(1, i32::MAX / limit);
-    (limit.into(), ((page - 1) * limit).into())
+    onion_pos_orders::domain::register_page(page, size, 200)
 }
 
 #[cfg(test)]

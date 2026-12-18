@@ -2116,6 +2116,7 @@ dependencies = [
  "onion-pos-orders",
  "onion-pos-reasons",
  "onion-pos-receipts",
+ "onion-pos-register",
  "onion-pos-sessions",
  "onion-pos-settings",
  "onion-pos-store-credit",
@@ -3152,6 +3153,19 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-register"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "onion-erp-suppliers",
+ "onion-platform",
+ "onion-pos-orders",
+ "sqlx",
  "voxie-contracts",
 ]
 

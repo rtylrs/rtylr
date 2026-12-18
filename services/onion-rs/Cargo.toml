@@ -43,6 +43,7 @@ members = [
     "contexts/pos-combos",
     "contexts/pos-access",
     "contexts/pos-users",
+    "contexts/pos-register",
     "contexts/pos-audit",
     "contexts/pos-store-credit",
     "contexts/pos-dashboard",

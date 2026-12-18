@@ -548,16 +548,15 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let erp_suppliers_router = onion_erp_suppliers::api::router(Arc::new(
-        onion_erp_suppliers::application::SupplierService::new(
-            Arc::new(
-                onion_erp_suppliers::infrastructure::SqlxSupplierRepository::new(
-                    state.database.pool().clone(),
-                ),
+    let suppliers = Arc::new(onion_erp_suppliers::application::SupplierService::new(
+        Arc::new(
+            onion_erp_suppliers::infrastructure::SqlxSupplierRepository::new(
+                state.database.pool().clone(),
             ),
-            identity_adapter.clone(),
         ),
+        identity_adapter.clone(),
     ));
+    let erp_suppliers_router = onion_erp_suppliers::api::router(suppliers.clone());
     let erp_variants_router = onion_erp_variants::api::router(Arc::new(
         onion_erp_variants::application::VariantService::new(
             Arc::new(
@@ -831,6 +830,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     );
     let gate = Arc::new(gate);
+    let picker_router =
+        onion_pos_register::api::router(onion_pos_register::application::Register {
+            tenant: identity_adapter.clone(),
+            orders: orders.clone(),
+            gate: gate.clone(),
+            suppliers,
+            catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
+        });
     let audit_router = onion_pos_audit::api::router(onion_pos_audit::application::History {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),
@@ -968,6 +975,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_access_router)
         .merge(pos_users_router)
         .merge(register_router)
+        .merge(picker_router)
         .merge(audit_router)
         .merge(statements)
         .merge(pos_locations_router)

@@ -18,6 +18,9 @@ use onion_platform::{
 use std::sync::Arc;
 mod adjustments;
 mod legacy;
+pub fn operator_header(request: &Request) -> String {
+    legacy::operator(request)
+}
 pub async fn register_actor(
     orders: &Orders,
     change: crate::application::resume::Change<'_, ()>,

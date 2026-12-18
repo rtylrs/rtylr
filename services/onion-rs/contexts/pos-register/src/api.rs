@@ -1,0 +1,177 @@
+use crate::{application::Register, domain::Page};
+use axum::{
+    extract::{RawQuery, Request, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+    Extension, Router,
+};
+use onion_platform::{
+    auth::AuthUser,
+    errors::ApiError,
+    http::{
+        contract_body, first_query_value, json_response, parse_query_i32, parse_query_i64,
+        ContractChecks,
+    },
+};
+use onion_pos_orders::{
+    api::{operator_header, register_access, register_actor},
+    application::resume::Change,
+    domain::register_page,
+};
+use std::sync::Arc;
+use voxie_contracts::contracts::pos::supplier::v1::types::{
+    CreateRegisterSupplierRequest, CreateRegisterSupplierResponse,
+};
+
+pub fn router(service: Register) -> Router {
+    Router::new()
+        .route("/pos/expense-category/v1/categories", get(categories))
+        .route("/pos/bill/v1/open-bills", get(bills))
+        .route("/pos/invoice/v1/open-invoices", get(invoices))
+        .route(
+            "/pos/supplier/v1/suppliers",
+            get(suppliers).post(create_supplier),
+        )
+        .route("/pos/purchase-order/v1/open-orders", get(purchases))
+        .with_state(Arc::new(service))
+}
+async fn business(s: &Register, u: &AuthUser) -> Result<i64, Response> {
+    s.tenant
+        .resolve_business_id(u.business_id, u.user_id)
+        .await
+        .map_err(|_| ApiError::permission_denied().into_response())
+}
+async fn page(
+    s: &Register,
+    u: &AuthUser,
+    raw: Option<&str>,
+    req: Request,
+    party_key: Option<&str>,
+    cap: i32,
+) -> Result<Page, Response> {
+    let location = parse_query_i64(raw, "location_id")?;
+    let party = party_key
+        .map(|k| parse_query_i64(raw, k))
+        .transpose()?
+        .unwrap_or_default();
+    let (limit, offset) = register_page(
+        parse_query_i32(raw, "page")?,
+        parse_query_i32(raw, "page_size")?,
+        cap,
+    );
+    let mut checks = ContractChecks::default();
+    checks.required_positive("location_id", Some(location));
+    if let Some(key) = party_key {
+        checks.required_positive(key, Some(party))
+    }
+    checks.finish()?;
+    let business = business(s, u).await?;
+    register_access(&s.orders, &s.gate, u, business, location, req).await?;
+    Ok(Page {
+        business,
+        location,
+        party,
+        limit,
+        offset,
+    })
+}
+macro_rules! picker {
+    ($method:ident,$key:expr,$cap:literal,$message:literal) => {
+        async fn $method(
+            State(s): State<Arc<Register>>,
+            Extension(u): Extension<AuthUser>,
+            RawQuery(raw): RawQuery,
+            req: Request,
+        ) -> Result<Response, Response> {
+            let p = page(&s, &u, raw.as_deref(), req, $key, $cap).await?;
+            let result = s
+                .catalog
+                .$method(p)
+                .await
+                .map_err(|_| ApiError::internal($message).into_response())?;
+            Ok(json_response(StatusCode::OK, &result))
+        }
+    };
+}
+picker!(categories, None, 200, "Failed to list expense categories");
+picker!(bills, Some("supplier_id"), 100, "Failed to list open bills");
+picker!(
+    invoices,
+    Some("customer_id"),
+    100,
+    "Failed to list open invoices"
+);
+picker!(
+    purchases,
+    Some("supplier_id"),
+    20,
+    "Failed to list open purchase orders"
+);
+async fn suppliers(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+    req: Request,
+) -> Result<Response, Response> {
+    let p = page(&s, &u, raw.as_deref(), req, None, 100).await?;
+    let query = first_query_value(raw.as_deref(), "query").unwrap_or_default();
+    let result = s
+        .catalog
+        .suppliers(p, &query)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list suppliers").into_response())?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+async fn create_supplier(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let header = operator_header(&req);
+    let input: CreateRegisterSupplierRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive("location_id", Some(input.location_id));
+    checks.required("name", &input.name);
+    checks.finish()?;
+    let b = business(&s, &u).await?;
+    let token = input
+        .operator_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&header);
+    register_actor(
+        &s.orders,
+        Change {
+            business: b,
+            user: &u,
+            id: 0,
+            edit: (),
+            token,
+            gate: &s.gate,
+        },
+        input.location_id,
+        None,
+    )
+    .await?;
+    let name = input.name.trim();
+    let phone = input.phone.as_deref().unwrap_or_default().trim();
+    if name.is_empty() {
+        return Err(ApiError::bad_request("Supplier name is required").into_response());
+    }
+    if name.chars().count() > 255 || phone.chars().count() > 50 {
+        return Err(ApiError::bad_request("Supplier name or phone is too long").into_response());
+    }
+    let (supplier, created) = s
+        .find_or_create(b, name, phone)
+        .await
+        .map_err(|_| ApiError::internal("Failed to add supplier").into_response())?;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateRegisterSupplierResponse {
+            supplier: Some(Box::new(supplier)),
+            created,
+        },
+    ))
+}

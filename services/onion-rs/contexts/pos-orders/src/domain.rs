@@ -116,5 +116,10 @@ impl PublicSale<'_> {
 }
 pub mod adjustments;
 pub mod cash;
+pub fn register_page(page: i32, size: i32, cap: i32) -> (i64, i64) {
+    let limit = if (1..=cap).contains(&size) { size } else { cap };
+    let page = page.clamp(1, i32::MAX / limit);
+    (limit.into(), ((page - 1) * limit).into())
+}
 pub mod resume;
 pub mod settlement;
