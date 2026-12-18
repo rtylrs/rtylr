@@ -84,7 +84,7 @@ fn account_link(link: UserLink) -> v2::GitHubAccountLink {
     }
 }
 
-fn project_repositories(
+fn project_repository_payload(
     rows: Vec<crate::domain::github::ProjectRepository>,
 ) -> Vec<v2::ProjectRepository> {
     rows.into_iter()
@@ -227,7 +227,7 @@ pub async fn project_repositories(
     Ok(json_response(
         StatusCode::OK,
         &v2::ListProjectRepositoriesResponse {
-            repositories: project_repositories(rows),
+            repositories: project_repository_payload(rows),
         },
     ))
 }
@@ -249,7 +249,7 @@ pub async fn set_project_repositories(
     Ok(json_response(
         StatusCode::OK,
         &v2::SetProjectRepositoriesResponse {
-            repositories: project_repositories(rows),
+            repositories: project_repository_payload(rows),
         },
     ))
 }
