@@ -15,6 +15,17 @@ pub fn initials(name: &str) -> String {
     };
     letters.to_uppercase()
 }
+#[derive(Debug)]
+pub enum TypeError {
+    MissingParent,
+    TooDeep,
+    Database,
+}
+impl From<sqlx::Error> for TypeError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Database
+    }
+}
 pub struct Page {
     pub page: i32,
     pub limit: i32,

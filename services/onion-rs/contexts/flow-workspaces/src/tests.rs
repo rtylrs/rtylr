@@ -5,6 +5,43 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn work_type_hierarchy_and_archival() {
+    use crate::domain::TypeError;
+    use voxie_contracts::contracts::flow::time::v2::types::WorkType;
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
+    let node = |name: &str, parent_id| WorkType {
+        name: name.into(),
+        parent_id,
+        ..Default::default()
+    };
+    let root = s.save_type(51, node("Client", None)).await.unwrap();
+    let child = s
+        .save_type(51, node("Design", Some(root.id)))
+        .await
+        .unwrap();
+    assert!(matches!(
+        s.save_type(52, node("Other", Some(root.id))).await,
+        Err(TypeError::MissingParent)
+    ));
+    assert!(matches!(
+        s.save_type(51, node("Nested", Some(child.id))).await,
+        Err(TypeError::TooDeep)
+    ));
+    assert!(!s.archive_type(52, child.id).await.unwrap());
+    assert!(s.archive_type(51, child.id).await.unwrap());
+    assert!(!s.archive_type(51, child.id).await.unwrap());
+    assert_eq!(s.work_types(51, false).await.unwrap().len(), 1);
+    let all = s.work_types(51, true).await.unwrap();
+    assert!(all
+        .iter()
+        .any(|t| t.id == child.id && t.archived && t.parent_id == Some(root.id)));
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()> {
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     sqlx::raw_sql(r#"CREATE TABLE hr_employees(id BIGINT,business_id BIGINT,user_id BIGINT,first_name VARCHAR(24),last_name VARCHAR(24),status VARCHAR(24),created_at DATETIME,location_id BIGINT);

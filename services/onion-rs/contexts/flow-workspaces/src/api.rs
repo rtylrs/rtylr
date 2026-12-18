@@ -20,8 +20,25 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod labels;
+mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/time/v1/work-types",
+            get(work_types::list::<false>).post(work_types::create::<false>),
+        )
+        .route(
+            "/flow/time/v2/work-types",
+            get(work_types::list::<true>).post(work_types::create::<true>),
+        )
+        .route(
+            "/flow/time/v1/work-types/{id}",
+            put(work_types::update::<false>).delete(work_types::archive),
+        )
+        .route(
+            "/flow/time/v2/work-types/{id}",
+            put(work_types::update::<true>).delete(work_types::archive),
+        )
         .route("/flow/presence/today", get(presence))
         .route("/flow/profile/v1/profile/{user_id}", get(profile))
         .route("/flow/label/v1/tasks/labels", put(labels::set::<false>))
