@@ -69,16 +69,6 @@ fn serialize_i64_string<S: serde::Serializer>(
     serializer.serialize_str(&value.to_string())
 }
 
-fn serialize_option_i64_string<S: serde::Serializer>(
-    value: &Option<i64>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        Some(value) => serializer.serialize_str(&value.to_string()),
-        None => serializer.serialize_none(),
-    }
-}
-
 #[derive(Serialize)]
 struct JsonGiftCard {
     #[serde(serialize_with = "serialize_i64_string")]

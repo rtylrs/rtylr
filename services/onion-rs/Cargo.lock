@@ -1285,6 +1285,7 @@ dependencies = [
  "onion-organization-addons",
  "onion-organization-apps",
  "onion-organization-billing",
+ "onion-pager",
  "onion-platform",
  "onion-pos-access",
  "onion-pos-cash-movements",
@@ -1993,12 +1994,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-pager"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "serde",
+ "sqlx",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-platform"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "ipnet",
  "jsonwebtoken",
  "percent-encoding",
  "regex",

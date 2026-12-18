@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+onion-pager = { path = "../../contexts/pager" }
 onion-pos-sessions = { path = "../../contexts/pos-sessions" }
 onion-pos-receipts = { path = "../../contexts/pos-receipts" }
 onion-pos-reasons = { path = "../../contexts/pos-reasons" }

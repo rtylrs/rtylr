@@ -775,6 +775,10 @@ async fn run_server() -> Result<(), String> {
     ));
     let checkout_router = onion_store_checkout::api::router(checkout_service);
 
+    let public_pager =
+        onion_pager::api::public_router(onion_pager::application::Pager::new(Arc::new(
+            onion_pager::infrastructure::SqlxVenues(state.database.pool().clone()),
+        )));
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
@@ -858,6 +862,7 @@ async fn run_server() -> Result<(), String> {
         .merge(store_shipping_router)
         .merge(checkout_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .merge(public_pager)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))
@@ -871,15 +876,18 @@ async fn run_server() -> Result<(), String> {
         .await
         .map_err(|error| format!("failed to bind {address}: {error}"))?;
 
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = shutdown_signal() => {}
-                _ = probe_stop.notified() => {}
-            }
-        })
-        .await
-        .map_err(|error| format!("api server failed: {error}"))
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        tokio::select! {
+            _ = shutdown_signal() => {}
+            _ = probe_stop.notified() => {}
+        }
+    })
+    .await
+    .map_err(|error| format!("api server failed: {error}"))
 }
 
 async fn shutdown_signal() {

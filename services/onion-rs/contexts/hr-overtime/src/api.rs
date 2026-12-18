@@ -279,7 +279,7 @@ async fn create_overtime_request(
     if date.is_empty() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "date is required");
     }
-    if NaiveDate::parse_from_str(&date, "%Y-%m-%d").is_err() {
+    if parse_date_strict(&date).is_none() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "date must be in YYYY-MM-DD format");
     }
     if planned_extra_minutes <= 0 {

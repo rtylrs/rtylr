@@ -14,12 +14,11 @@ use onion_platform::http::{
 use serde::Serialize;
 use voxie_contracts::contracts::hr::onboarding::v1::types::{
     AddItemToChecklistTemplateRequest, AddItemToChecklistTemplateResponse, ChecklistItemPayload,
-    ChecklistTemplatePayload, CompleteChecklistItemRequest, CompleteChecklistItemResponse,
-    CreateChecklistTemplateRequest, CreateChecklistTemplateResponse, EmployeeChecklistItemPayload,
-    EmployeeChecklistPayload, GetEmployeeChecklistRequest, GetEmployeeChecklistResponse,
-    ListChecklistTemplatesResponse, ListEmployeeChecklistsResponse, TriggerChecklistRequest,
-    TriggerChecklistResponse, UpdateChecklistTemplateBody, UpdateChecklistTemplateRequest,
-    UpdateChecklistTemplateResponse,
+    ChecklistTemplatePayload, CompleteChecklistItemRequest, CreateChecklistTemplateRequest,
+    CreateChecklistTemplateResponse, EmployeeChecklistItemPayload, EmployeeChecklistPayload,
+    GetEmployeeChecklistRequest, GetEmployeeChecklistResponse, ListChecklistTemplatesResponse,
+    ListEmployeeChecklistsResponse, TriggerChecklistRequest, TriggerChecklistResponse,
+    UpdateChecklistTemplateBody, UpdateChecklistTemplateRequest, UpdateChecklistTemplateResponse,
 };
 
 use crate::application::{has_onboarding_manage_permission, OnboardingService};
@@ -296,12 +295,6 @@ struct JsonTriggerChecklistResponse {
     checklist: Option<JsonEmployeeChecklist>,
 }
 
-#[derive(Serialize)]
-struct JsonCompleteChecklistItemResponse {
-    #[serde(skip_serializing_if = "is_false")]
-    success: bool,
-}
-
 fn checklist_item_payload(record: ChecklistItemRecord) -> ChecklistItemPayload {
     ChecklistItemPayload {
         id: record.id,
@@ -457,14 +450,6 @@ fn go_trigger_checklist_response(
             .checklist
             .as_deref()
             .map(JsonEmployeeChecklist::from),
-    }
-}
-
-fn go_complete_checklist_item_response(
-    response: &CompleteChecklistItemResponse,
-) -> JsonCompleteChecklistItemResponse {
-    JsonCompleteChecklistItemResponse {
-        success: response.success,
     }
 }
 

@@ -17,7 +17,6 @@ use crate::application::SupportCannedService;
 use crate::domain::{CannedResponse as DomainCannedResponse, CannedResponseInput};
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
-const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 
 pub fn router(service: Arc<SupportCannedService>) -> Router {
     Router::new()

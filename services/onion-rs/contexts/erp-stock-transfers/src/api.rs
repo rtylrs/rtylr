@@ -19,9 +19,9 @@ use voxie_contracts::contracts::erp::stock_transfer::v1::types::{
 use crate::application::StockTransferService;
 use crate::domain::{
     is_invalid_stock_transfer_error, StockTransfer, StockTransferInput, StockTransferItem,
-    StockTransferItemInput, INSUFFICIENT_STOCK, STOCK_TRANSFER_CANCELLED, STOCK_TRANSFER_DRAFT,
-    STOCK_TRANSFER_IN_TRANSIT, STOCK_TRANSFER_NOT_FOUND, STOCK_TRANSFER_RECEIVED,
-    STOCK_TRANSFER_REFERENCE_NOT_FOUND,
+    StockTransferItemInput, INSUFFICIENT_STOCK, STOCK_TRANSFER_NOT_FOUND,
+    STOCK_TRANSFER_REFERENCE_NOT_FOUND, STOCK_TRANSFER_STATUS_CANCELLED,
+    STOCK_TRANSFER_STATUS_DRAFT, STOCK_TRANSFER_STATUS_IN_TRANSIT, STOCK_TRANSFER_STATUS_RECEIVED,
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
@@ -427,10 +427,10 @@ async fn update_stock_transfer_status(
     let status = body.status;
     if !matches!(
         status.as_str(),
-        STOCK_TRANSFER_DRAFT
-            | STOCK_TRANSFER_IN_TRANSIT
-            | STOCK_TRANSFER_RECEIVED
-            | STOCK_TRANSFER_CANCELLED
+        STOCK_TRANSFER_STATUS_DRAFT
+            | STOCK_TRANSFER_STATUS_IN_TRANSIT
+            | STOCK_TRANSFER_STATUS_RECEIVED
+            | STOCK_TRANSFER_STATUS_CANCELLED
     ) {
         return onekit_error_response(
             StatusCode::BAD_REQUEST,
