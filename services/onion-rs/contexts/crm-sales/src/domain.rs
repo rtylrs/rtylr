@@ -120,6 +120,7 @@ impl Lead {
 }
 #[derive(Debug)]
 pub enum SalesError {
+    MissingTask,
     MissingDeal,
     MissingActivity,
     Immutable,
@@ -129,6 +130,7 @@ pub enum SalesError {
     Storage,
 }
 pub mod timeline;
+pub mod work;
 impl From<sqlx::Error> for SalesError {
     fn from(_: sqlx::Error) -> Self {
         Self::Storage

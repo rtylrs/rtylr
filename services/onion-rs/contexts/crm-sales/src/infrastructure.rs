@@ -46,6 +46,7 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+mod work;
 use crate::domain::SalesError;
 async fn write(
     conn: &mut sqlx::MySqlConnection,
@@ -131,9 +132,9 @@ mod tests {
             INSERT INTO config VALUES(2,' Venue Name ',NULL,'+1 234');
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
-            CREATE TABLE crm_tasks(business_id BIGINT,lead_id BIGINT);
-            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT);
-            CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
+            CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE);
+            CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         assert_eq!(repo.reps(1).await?, [(10, String::new())]);
         assert_eq!(repo.reps(2).await?, [(20, "Ada A Test".into())]);
@@ -141,7 +142,7 @@ mod tests {
         let (a, b) = tokio::try_join!(repo.capture(2), repo.capture(2))?;
         assert_ne!(a.is_some(), b.is_some());
         let (_, id, _) = a.or(b).unwrap();
-        sqlx::query("INSERT INTO crm_deals VALUES(8,1,?)")
+        sqlx::query("INSERT INTO crm_deals(id,business_id,lead_id) VALUES(8,1,?)")
             .bind(id)
             .execute(&pool)
             .await?;
@@ -206,6 +207,82 @@ mod tests {
         let assign = crate::domain::Bulk::Assign(Some(10));
         let (changed, notices) = repo.bulk(1, &[other.id, other.id], &assign).await.unwrap();
         assert_eq!((changed, notices.len()), (1, 1));
+        use crate::domain::work::{activity, Change};
+        use voxie_contracts::contracts::crm::sales::v1::types::{
+            LogActivityRequest, SalesTaskFields,
+        };
+        let mut call = LogActivityRequest {
+            lead_id: Some(other.id),
+            r#type: "call".into(),
+            outcome: "busy".into(),
+            follow_up: Some(Box::new(SalesTaskFields {
+                due_date: "2027-01-02".into(),
+                deal_id: Some(8),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let at = activity(&mut call, 1700000000).unwrap();
+        let logged = repo.log(1, 10, call, at).await.unwrap();
+        let task = logged.follow_up.unwrap();
+        assert_eq!(task.assigned_to, Some(10));
+        assert_eq!(task.deal_id, None);
+        let worked = repo.lead(1, other.id).await?.unwrap();
+        assert_eq!(worked.status, "attempting");
+        assert_eq!(worked.attempt_count, 1);
+        assert_eq!(worked.next_follow_up.as_deref(), Some("2027-01-02"));
+        let today = crate::domain::work::today("2027-01-02");
+        assert_eq!(repo.counts(1, Some(10), today).await.unwrap().due_today, 1);
+        assert_eq!(repo.counts(1, Some(0), today).await.unwrap().due_today, 0);
+        let mut filter = voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksRequest {
+            limit: 1,
+            due: "today".into(),
+            today: today.to_string(),
+            ..Default::default()
+        };
+        crate::domain::work::filter(&mut filter).unwrap();
+        let second = repo
+            .task(
+                1,
+                10,
+                Change::Create(SalesTaskFields {
+                    lead_id: Some(other.id),
+                    title: "Second".into(),
+                    r#type: "todo".into(),
+                    due_date: today.to_string(),
+                    ..Default::default()
+                }),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let page = repo.tasks(1, filter.clone()).await.unwrap();
+        assert_eq!(page.tasks[0].company_name, "Example");
+        assert_eq!(page.tasks[0].id, task.id);
+        filter.cursor = page.next_cursor;
+        assert_eq!(repo.tasks(1, filter).await.unwrap().tasks[0].id, second.id);
+        repo.task(1, 10, Change::Delete(second.id)).await.unwrap();
+        assert!(matches!(
+            repo.task(2, 20, Change::Delete(task.id)).await,
+            Err(SalesError::MissingTask)
+        ));
+        for done in [true, false] {
+            let updated = repo
+                .task(1, 10, Change::Complete(task.id, done))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(updated.completed_at.is_some(), done);
+            assert_eq!(
+                repo.lead(1, other.id)
+                    .await?
+                    .unwrap()
+                    .next_follow_up
+                    .is_none(),
+                done
+            );
+        }
+        repo.task(1, 10, Change::Delete(task.id)).await.unwrap();
         assert_eq!(repo.bulk(1, &[other.id], &assign).await.unwrap().0, 0);
         let status = crate::domain::Bulk::Status("disqualified".into(), "Closed".into());
         assert_eq!(repo.bulk(1, &[other.id], &status).await.unwrap().0, 1);
@@ -223,7 +300,7 @@ mod tests {
             repo.remove(2, &[other.id], true).await,
             Err(SalesError::Missing)
         ));
-        sqlx::query("INSERT INTO crm_tasks VALUES(1,?),(1,?),(2,?)")
+        sqlx::query("INSERT INTO crm_tasks(business_id,lead_id) VALUES(1,?),(1,?),(2,?)")
             .bind(id)
             .bind(other.id)
             .bind(other.id)
@@ -246,6 +323,52 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn counts(
+        &self,
+        b: i64,
+        assigned: Option<i64>,
+        today: chrono::NaiveDate,
+    ) -> Result<
+        voxie_contracts::contracts::crm::sales::v1::types::GetSalesTaskCountsResponse,
+        SalesError,
+    > {
+        let (overdue,due_today,upcoming)=sqlx::query_as::<_,(i64,i64,i64)>("SELECT COUNT(IF(due_date<?,1,NULL)),COUNT(IF(due_date=?,1,NULL)),COUNT(IF(due_date>?,1,NULL)) FROM crm_tasks WHERE business_id=? AND completed_at IS NULL AND (? IS NULL OR COALESCE(assigned_to,0)=?)")
+            .bind(today).bind(today).bind(today).bind(b).bind(assigned).bind(assigned).fetch_one(&self.0).await?;
+        Ok(
+            voxie_contracts::contracts::crm::sales::v1::types::GetSalesTaskCountsResponse {
+                overdue,
+                due_today,
+                upcoming,
+            },
+        )
+    }
+    async fn tasks(
+        &self,
+        b: i64,
+        f: voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksRequest,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksResponse, SalesError>
+    {
+        work::list(&self.0, b, f).await
+    }
+    async fn task(
+        &self,
+        business: i64,
+        actor: i64,
+        change: crate::domain::work::Change,
+    ) -> Result<Option<voxie_contracts::contracts::crm::sales::v1::types::SalesTask>, SalesError>
+    {
+        work::task(&self.0, business, actor, change).await
+    }
+    async fn log(
+        &self,
+        business: i64,
+        actor: i64,
+        input: voxie_contracts::contracts::crm::sales::v1::types::LogActivityRequest,
+        at: i64,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::LogActivityResponse, SalesError>
+    {
+        work::log(&self.0, business, actor, input, at).await
+    }
     async fn timeline(
         &self,
         business: i64,

@@ -12,6 +12,17 @@ use voxie_contracts::contracts::crm::sales::v1::types::GetLeadResponse;
 use voxie_contracts::contracts::crm::sales::v1::types::{ListRepsResponse, Rep};
 pub fn router(sales: Arc<Sales>) -> Router {
     Router::new()
+        .route("/crm/sales/v1/activities", axum::routing::post(work::log))
+        .route("/crm/sales/v1/tasks", get(work::list).post(work::create))
+        .route("/crm/sales/v1/tasks/counts", get(work::counts))
+        .route(
+            "/crm/sales/v1/tasks/{id}",
+            axum::routing::put(work::edit).delete(work::delete),
+        )
+        .route(
+            "/crm/sales/v1/tasks/{id}/completion",
+            axum::routing::put(work::complete),
+        )
         .route("/crm/sales/v1/reps", get(reps))
         .route(
             "/crm/sales/v1/leads/{id}/activities",
@@ -200,6 +211,7 @@ async fn delete_activity(
 }
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::MissingTask => onekit_error_response(StatusCode::NOT_FOUND, "Task not found"),
         SalesError::MissingDeal => onekit_error_response(StatusCode::NOT_FOUND, "Deal not found"),
         SalesError::MissingActivity => {
             onekit_error_response(StatusCode::NOT_FOUND, "Activity not found")
@@ -220,6 +232,7 @@ fn fail(e: SalesError, op: &str) -> Response {
         ),
     }
 }
+mod work;
 async fn remove(
     State(s): State<Arc<Sales>>,
     Extension(u): Extension<AuthUser>,

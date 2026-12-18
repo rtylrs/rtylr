@@ -4,6 +4,33 @@ use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn counts(
+        &self,
+        b: i64,
+        assigned: Option<i64>,
+        today: chrono::NaiveDate,
+    ) -> Result<
+        voxie_contracts::contracts::crm::sales::v1::types::GetSalesTaskCountsResponse,
+        SalesError,
+    >;
+    async fn tasks(
+        &self,
+        b: i64,
+        f: voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksRequest,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksResponse, SalesError>;
+    async fn task(
+        &self,
+        business: i64,
+        actor: i64,
+        change: crate::domain::work::Change,
+    ) -> Result<Option<voxie_contracts::contracts::crm::sales::v1::types::SalesTask>, SalesError>;
+    async fn log(
+        &self,
+        business: i64,
+        actor: i64,
+        input: voxie_contracts::contracts::crm::sales::v1::types::LogActivityRequest,
+        at: i64,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::LogActivityResponse, SalesError>;
     async fn timeline(
         &self,
         business: i64,
