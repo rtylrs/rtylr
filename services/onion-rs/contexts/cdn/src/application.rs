@@ -30,6 +30,18 @@ pub struct Delivery {
     pub tenant: Arc<dyn TenantResolver>,
     pub jwt: JwtHelper,
     pub secret: String,
+    pub api_key: String,
+    pub base_url: String,
+    pub development: bool,
+}
+
+pub enum CredentialError {
+    Unauthorized,
+    Forbidden,
+}
+pub enum Writer {
+    Platform,
+    Tenant(i64),
 }
 
 impl Delivery {
@@ -42,8 +54,23 @@ impl Delivery {
         if signed(&self.secret, path, query, chrono::Utc::now().timestamp())? {
             return Ok(Access::Signed);
         }
+        Ok(Access::PublicOrTenant(self.business(token).await.ok()))
+    }
+
+    pub async fn writer(&self, token: &str) -> Result<Writer, CredentialError> {
+        use subtle::ConstantTimeEq;
+        if token.is_empty() && self.api_key.is_empty() && self.development {
+            return Err(CredentialError::Forbidden);
+        }
+        if !self.api_key.is_empty() && bool::from(self.api_key.as_bytes().ct_eq(token.as_bytes())) {
+            return Ok(Writer::Platform);
+        }
+        self.business(token).await.map(Writer::Tenant)
+    }
+
+    async fn business(&self, token: &str) -> Result<i64, CredentialError> {
         if token.is_empty() {
-            return Ok(Access::PublicOrTenant(None));
+            return Err(CredentialError::Unauthorized);
         }
         let hash = format!("{:x}", Sha256::digest(token));
         let principal = self.catalog.upload_key(&hash).await.or_else(|| {
@@ -63,7 +90,11 @@ impl Delivery {
                 .filter(|id| *id > 0),
             _ => None,
         };
-        Ok(Access::PublicOrTenant(business))
+        business.ok_or(if principal.is_some() {
+            CredentialError::Forbidden
+        } else {
+            CredentialError::Unauthorized
+        })
     }
 
     pub async fn analyze(

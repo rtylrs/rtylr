@@ -801,6 +801,7 @@ async fn run_server() -> Result<(), String> {
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
+    let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
         catalog: Arc::new(onion_cdn::infrastructure::SqlCatalog(
             state.database.pool().clone(),
@@ -815,10 +816,23 @@ async fn run_server() -> Result<(), String> {
             "onion-platform",
             config.jwt_duration,
         ),
-        secret: std::env::var("CDN_API_KEY")
-            .ok()
-            .filter(|key| !key.is_empty())
-            .unwrap_or_else(|| config.jwt_secret.clone()),
+        secret: if api_key.is_empty() {
+            config.jwt_secret.clone()
+        } else {
+            api_key.clone()
+        },
+        api_key,
+        base_url: ["UPLOAD_URL", "CDN_BASE_URL"]
+            .into_iter()
+            .map(config::env_trimmed)
+            .find(|v| !v.is_empty())
+            .unwrap_or_else(|| "https://api.voxire.com".into())
+            .trim_end_matches('/')
+            .to_owned(),
+        development: matches!(
+            config.app_env.trim().to_ascii_lowercase().as_str(),
+            "dev" | "development" | "local" | "test"
+        ),
     });
     let router = Router::new()
         .route("/", get(root))

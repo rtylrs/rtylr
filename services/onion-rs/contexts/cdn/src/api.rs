@@ -24,6 +24,7 @@ pub fn router(service: Delivery) -> Router {
         .route("/capabilities", get(capabilities))
         .route("/videos/info", get(video_info))
         .route("/files/{id}", get(file))
+        .route("/sign", axum::routing::post(sign))
         .route("/images/{id}/info", get(analyze))
         .route("/images/{id}/analyze", get(analyze))
         .with_state(Arc::new(service))
@@ -44,6 +45,62 @@ fn bearer(headers: &HeaderMap) -> &str {
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     auth.strip_prefix("Bearer ").unwrap_or(auth)
+}
+
+async fn writer(
+    service: &Delivery,
+    headers: &HeaderMap,
+) -> Result<crate::application::Writer, Response> {
+    use crate::application::CredentialError;
+    service
+        .writer(bearer(headers))
+        .await
+        .map_err(|err| match err {
+            CredentialError::Unauthorized => error(StatusCode::UNAUTHORIZED, "unauthorized"),
+            CredentialError::Forbidden => error(StatusCode::FORBIDDEN, "forbidden"),
+        })
+}
+
+fn no_store(value: &impl Serialize) -> Response {
+    let mut response = json_response(StatusCode::OK, value);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn sign(
+    State(service): State<Arc<Delivery>>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    let caller = writer(&service, request.headers()).await?;
+    if service.secret.is_empty() {
+        return Err(error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "signing is not configured",
+        ));
+    }
+    let invalid = || error(StatusCode::BAD_REQUEST, "invalid sign request");
+    let bytes = axum::body::to_bytes(request.into_body(), 4 << 20)
+        .await
+        .map_err(|_| invalid())?;
+    let input = serde_json::Deserializer::from_slice(&bytes)
+        .into_iter::<Option<crate::signing::Request>>()
+        .next()
+        .ok_or_else(invalid)?
+        .map_err(|_| invalid())?
+        .unwrap_or_default();
+    let result = service.sign(caller, input).await.map_err(|message| {
+        error(
+            if message == "file not found" {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            },
+            message,
+        )
+    })?;
+    Ok(no_store(&result))
 }
 
 async fn file(

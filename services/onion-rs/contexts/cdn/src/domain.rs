@@ -9,7 +9,7 @@ pub enum Access {
     PublicOrTenant(Option<i64>),
 }
 
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes())
         .collect::<String>()
         .replace('*', "%2A")
@@ -17,7 +17,7 @@ fn escape(value: &str) -> String {
 }
 
 pub fn signed(secret: &str, path: &str, raw: &str, now: i64) -> Result<bool, &'static str> {
-    let mut pairs: Vec<_> = url::form_urlencoded::parse(raw.as_bytes()).collect();
+    let pairs: Vec<_> = url::form_urlencoded::parse(raw.as_bytes()).collect();
     let first = |key: &str| {
         pairs
             .iter()
@@ -44,6 +44,18 @@ pub fn signed(secret: &str, path: &str, raw: &str, now: i64) -> Result<bool, &'s
     if now > expiry {
         return Err("signed url expired");
     }
+    let expected = signature(secret, path, pairs);
+    if !bool::from(sig.as_bytes().ct_eq(expected.as_bytes())) {
+        return Err("invalid signed url");
+    }
+    Ok(true)
+}
+
+pub(crate) fn signature(
+    secret: &str,
+    path: &str,
+    mut pairs: Vec<(std::borrow::Cow<'_, str>, std::borrow::Cow<'_, str>)>,
+) -> String {
     pairs.retain(|(key, _)| key != "sig");
     pairs.sort_unstable();
     let canonical = pairs
@@ -56,11 +68,7 @@ pub fn signed(secret: &str, path: &str, raw: &str, now: i64) -> Result<bool, &'s
     mac.update(path.as_bytes());
     mac.update(b"\n");
     mac.update(canonical.as_bytes());
-    let expected = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
-    if !bool::from(sig.as_bytes().ct_eq(expected.as_bytes())) {
-        return Err("invalid signed url");
-    }
-    Ok(true)
+    URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
 pub fn analysis_tag(id: &str, metric: &str) -> String {
