@@ -4,7 +4,11 @@
   color: white;
   padding-top: 80px;
 
-  h2,
+  // Leave room for the sticky header, section label and 40px entrance motion.
+  h2 {
+    scroll-margin-block-start: 168px;
+  }
+
   [id] {
     scroll-margin-block-start: 96px;
   }
