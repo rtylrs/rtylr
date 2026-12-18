@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::StatusCode;
@@ -7,10 +7,10 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_ERP;
+use onion_platform::http::valid_email;
 use onion_platform::http::{
     json_response, onekit_error_response, parse_query_i32, validation_error_response,
 };
-use regex::Regex;
 use serde::Serialize;
 use voxie_contracts::contracts::erp::supplier::v1::types::{
     CreateSupplierRequest, DeleteSupplierRequest, UpdateSupplierBody, UpdateSupplierRequest,
@@ -187,13 +187,6 @@ async fn resolve_business(
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
         .map_err(|_| permission_denied())
-}
-
-fn valid_email(value: &str) -> bool {
-    static EMAIL_PATTERN: OnceLock<Regex> = OnceLock::new();
-    EMAIL_PATTERN
-        .get_or_init(|| Regex::new(r"^[^@\s]+@[^@\s]+\.[^@\s]+$").expect("valid email regex"))
-        .is_match(value)
 }
 
 fn supplier_body_violations(name: &str, email: &str, city: &str, country: &str) -> Vec<String> {

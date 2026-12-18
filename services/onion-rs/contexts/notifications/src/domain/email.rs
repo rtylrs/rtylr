@@ -7,7 +7,7 @@ pub struct Rendered {
     pub body: String,
     pub text: String,
 }
-fn text(body: &str) -> String {
+pub fn text(body: &str) -> String {
     static RAW: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?is)<(?:style|script)\b[^>]*>.*?(?:</(?:style|script)\s*>|$)").unwrap()
     });
@@ -108,18 +108,33 @@ pub fn render(
         }
     }
     static SLOTS: LazyLock<Regex> = LazyLock::new(|| Regex::new("@([A-Z0-9]+)@").unwrap());
-    let body=SLOTS.replace_all(concat!(include_str!("email.html"),"\n"),|m:&Captures<'_>|match &m[1]{
-        "LANG"=>lang.into(),"DIR"=>dir.into(),"ALIGN"=>if lang=="ar"{"right"}else{"left"}.into(),
-        "FONT" if lang=="ar"=>r#"<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet" />"#.into(),
-        "FONT"=>String::new(),"SUBJECT"=>html(&subject),"HEADING"=>html(&heading),"ITEMS"=>items.clone(),"LINKS"=>footer.clone(),
-        "WHY"=>html(copy("why")),"SETTINGS"=>html(copy("settings")),"OPENALL"=>html(copy("openAll")),
-        key=>" ".repeat(key.trim_start_matches("SPACE").parse().unwrap()),
-    }).into_owned();
+    let content = SLOTS.replace_all(
+        include_str!("notice.html").trim_end(),
+        |m: &Captures<'_>| match &m[1] {
+            "HEADING" => html(&heading),
+            "ITEMS" => items.clone(),
+            "LINKS" => footer.clone(),
+            "WHY" => html(copy("why")),
+            "SETTINGS" => html(copy("settings")),
+            "OPENALL" => html(copy("openAll")),
+            _ => unreachable!(),
+        },
+    );
+    let body = layout(lang, dir, &subject, &content);
     Rendered {
         subject,
         text: text(&body),
         body,
     }
+}
+pub fn layout(lang: &str, dir: &str, subject: &str, content: &str) -> String {
+    static SLOTS: LazyLock<Regex> = LazyLock::new(|| Regex::new("@([A-Z0-9]+)@").unwrap());
+    SLOTS.replace_all(concat!(include_str!("email.html"),"\n"),|m:&Captures<'_>|match &m[1]{
+        "LANG"=>lang.into(),"DIR"=>dir.into(),"ALIGN"=>if lang=="ar"{"right"}else{"left"}.into(),
+        "FONT" if lang=="ar"=>r#"<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet" />"#.into(),
+        "FONT"=>String::new(),"SUBJECT"=>html(subject),"BODY"=>content.into(),
+        key=>" ".repeat(key.trim_start_matches("SPACE").parse().unwrap()),
+    }).into_owned()
 }
 #[cfg(test)]
 mod tests {

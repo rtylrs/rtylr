@@ -204,7 +204,7 @@ async fn publish_contact(
     .await
 }
 
-async fn allocate_invoice_number(
+pub async fn allocate_invoice_number(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     year: i32,

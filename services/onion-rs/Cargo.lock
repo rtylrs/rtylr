@@ -2579,7 +2579,6 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
- "regex",
  "serde",
  "serde_json",
  "sqlx",
@@ -2669,6 +2668,8 @@ name = "onion-finance-invoices"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
+ "onion-finance-quotes",
  "onion-identity",
  "onion-notifications",
  "onion-platform",

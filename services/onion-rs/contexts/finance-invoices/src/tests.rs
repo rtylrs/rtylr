@@ -55,6 +55,42 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     .await?;
     let s = Store(pool);
     use crate::domain::ProjectError;
+    use crate::wire::{CreateInvoiceRequest, InvoiceItem};
+    let mut input = CreateInvoiceRequest {
+        client_name: "Example".into(),
+        client_email: "example@example.invalid".into(),
+        currency: "USD".into(),
+        issue_date: "2026-01-01".into(),
+        due_date: "2026-01-02".into(),
+        discount_type: "fixed".into(),
+        discount_value: 0.01,
+        tax_rate: 10.,
+        items: vec![
+            InvoiceItem {
+                description: "Item".into(),
+                quantity: 1.,
+                unit_price: 1.,
+                tax_rate: 10.,
+                ..Default::default()
+            };
+            3
+        ],
+        ..Default::default()
+    };
+    let draft = s.save(5, 8, None, input.clone()).await.unwrap();
+    let inv = s.detail(5, draft).await?.invoice.unwrap();
+    assert_eq!((inv.subtotal, inv.tax_amount, inv.total), (3., 0.60, 3.59));
+    assert_eq!(inv.items[0].total, 1.09);
+    input.items.truncate(1);
+    s.save(5, 8, Some(draft), input.clone()).await.unwrap();
+    assert_eq!(s.detail(5, draft).await?.invoice.unwrap().items.len(), 1);
+    let invoice = s.detail(5, draft).await?.invoice.unwrap();
+    s.send(5, &invoice).await?;
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM email_jobs WHERE priority=5 AND to_email='example@example.invalid' AND subject=?").bind(format!("Invoice {} from rtylr",invoice.invoice_number)).fetch_one(&s.0).await?,1);
+    assert!(matches!(
+        s.save(5, 8, Some(draft), input).await,
+        Err(crate::domain::draft::Error::Locked)
+    ));
     assert!(matches!(
         s.project(1, 2, 8).await,
         Err(ProjectError::Missing)

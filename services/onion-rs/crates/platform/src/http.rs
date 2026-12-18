@@ -228,6 +228,12 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
         }),
     }
 }
+pub fn valid_email(value: &str) -> bool {
+    static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^[^@\s]+@[^@\s]+\.[^@\s]+$").expect("valid email regex")
+    });
+    PATTERN.is_match(value)
+}
 #[derive(Default)]
 pub struct ContractChecks(Vec<String>);
 
@@ -303,6 +309,11 @@ impl ContractChecks {
         self.required(field, value);
         if !value.is_empty() && !crate::dates::date_pattern(value) {
             self.0.push(format!("{field} has an invalid format"))
+        }
+    }
+    pub fn email(&mut self, field: &str, value: &str) {
+        if !value.is_empty() && !valid_email(value) {
+            self.0.push(format!("{field} must be a valid email"))
         }
     }
     pub fn range(&mut self, field: &str, value: Option<i32>, min: i32, max: i32) {

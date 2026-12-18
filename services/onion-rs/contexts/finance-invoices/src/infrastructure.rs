@@ -1,6 +1,7 @@
 use crate::{domain::Page, wire::*};
 use onion_platform::search;
 use sqlx::{mysql::MySqlRow, MySqlPool, QueryBuilder, Row};
+mod draft;
 pub struct Store(pub MySqlPool);
 const SUMMARY: &str = "SELECT id,invoice_number,client_name,COALESCE(status,'') status,
  DATE_FORMAT(issue_date,'%Y-%m-%d') issued,DATE_FORMAT(due_date,'%Y-%m-%d') due,
@@ -26,6 +27,32 @@ fn summary(r: &MySqlRow) -> sqlx::Result<InvoiceSummary> {
     })
 }
 impl Store {
+    pub async fn send(&self, b: i64, i: &InvoiceDetail) -> sqlx::Result<()> {
+        use onion_notifications::domain::{
+            delivery::html,
+            email::{layout, text},
+        };
+        use onion_platform::email::queue::{enqueue, Message};
+        sqlx::query("UPDATE finance_invoices SET status='sent' WHERE business_id=? AND id=? AND status NOT IN ('paid','partial','void','cancelled')").bind(b).bind(i.id).execute(&self.0).await?;
+        if i.client_email.is_empty() {
+            return Ok(());
+        }
+        let subject = format!("Invoice {} from rtylr", i.invoice_number);
+        let content=format!("<h1>Invoice {}</h1>\n<p>Hi {}, here's your invoice for <strong>{:.2} {}</strong>.</p>\n<p>Due by <strong>{}</strong>.</p>\n\n<p class=\"muted\">Questions? Reply to this email and we'll help you out.</p>",html(&i.invoice_number),html(&i.client_name),i.total,html(&i.currency),html(&i.due_date));
+        let body = layout("en", "ltr", &subject, &content);
+        enqueue(
+            &self.0,
+            &Message {
+                priority: 5,
+                to: i.client_email.clone(),
+                subject,
+                text: text(&body),
+                html: body,
+                ..Default::default()
+            },
+        )
+        .await
+    }
     pub async fn notice(
         &self,
         b: i64,

@@ -13,9 +13,13 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+mod draft;
 pub fn router(s: Arc<Invoices>) -> Router {
     Router::new()
-        .route("/finance/invoices/v1/invoices", get(list))
+        .route(
+            "/finance/invoices/v1/invoices",
+            get(list).post(draft::create),
+        )
         .route(
             "/finance/invoices/payments/v1/invoices/{invoice_id}/payment",
             axum::routing::post(payment),
@@ -26,8 +30,12 @@ pub fn router(s: Arc<Invoices>) -> Router {
         )
         .route("/finance/invoices/v1/invoices/billable-time", get(billable))
         .route(
+            "/finance/invoices/v1/invoices/{id}/send",
+            axum::routing::post(send),
+        )
+        .route(
             "/finance/invoices/v1/invoices/{id}",
-            get(detail).delete(delete),
+            get(detail).delete(delete).put(draft::update),
         )
         .route(
             "/finance/invoices/v1/invoices/{id}/project",
@@ -144,6 +152,41 @@ async fn payment(
         &RecordPaymentResponse {
             payment: Some(Box::new(payment)),
             message: "Payment recorded successfully".into(),
+        },
+    ))
+}
+async fn send(
+    State(s): State<Arc<Invoices>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    c.finish()?;
+    let b = access(&s, &u, "finance:invoices:send").await?;
+    let invoice = s
+        .store
+        .detail(b, id)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => missing(),
+            _ => failed("Failed to load invoice"),
+        })?
+        .invoice
+        .ok_or_else(missing)?;
+    if matches!(invoice.status.as_str(), "paid" | "cancelled" | "void") {
+        return Err(onekit_error_response(
+            StatusCode::CONFLICT,
+            "Terminal invoices cannot be sent",
+        ));
+    }
+    let result = s.store.send(b, &invoice).await;
+    s.invalidate(b).await;
+    result.map_err(|_| failed("Failed to send invoice"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SendInvoiceResponse {
+            message: "Invoice sent successfully".into(),
         },
     ))
 }

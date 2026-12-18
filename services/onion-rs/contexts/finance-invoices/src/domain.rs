@@ -25,6 +25,7 @@ pub fn method(raw: &str) -> Option<&'static str> {
         },
     )
 }
+pub mod draft;
 pub fn validate_status(status: &str) -> Result<(), &'static str> {
     match status {
         "paid" | "partial" => Err("Invoice status is set by recording a payment"),
