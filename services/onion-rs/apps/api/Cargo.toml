@@ -19,6 +19,7 @@ onion-hr-leave = { path = "../../contexts/hr-leave" }
 onion-hr-equipment = { path = "../../contexts/hr-equipment" }
 onion-finance-quotes = { path = "../../contexts/finance-quotes" }
 onion-finance-bills = { path = "../../contexts/finance-bills" }
+onion-finance-expenses = { path = "../../contexts/finance-expenses" }
 onion-erp-warehouses = { path = "../../contexts/erp-warehouses" }
 onion-erp-variants = { path = "../../contexts/erp-variants" }
 onion-erp-recipes = { path = "../../contexts/erp-recipes" }

@@ -927,6 +927,17 @@ async fn run_server() -> Result<(), String> {
         .unwrap_or_else(|| "https://api.voxire.com".into())
         .trim_end_matches('/')
         .to_owned();
+    let expense_router = onion_finance_expenses::api::router(Arc::new(
+        onion_finance_expenses::application::Expenses {
+            tenant: identity_adapter.clone(),
+            backplane: backplane.clone(),
+            files: onion_cdn::file_links::FileLinks {
+                base: cdn_base.clone(),
+                secret: cdn_secret.clone(),
+            },
+            store: onion_finance_expenses::infrastructure::Store(state.database.pool().clone()),
+        },
+    ));
     let register_router =
         onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
             files: onion_cdn::file_links::FileLinks {
@@ -1038,6 +1049,7 @@ async fn run_server() -> Result<(), String> {
         .merge(erp_catalog)
         .merge(erp_warehouses_router)
         .merge(finance_bills_router)
+        .merge(expense_router)
         .merge(finance_quotes_router)
         .merge(hr_equipment_router)
         .merge(hr_leave_router)

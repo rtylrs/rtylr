@@ -6,6 +6,9 @@ pub struct FileLinks {
     pub secret: String,
 }
 impl FileLinks {
+    pub fn is_file(&self, raw: &str) -> bool {
+        self.id(raw).is_some()
+    }
     fn id(&self, raw: &str) -> Option<String> {
         let base = Url::parse(&self.base).ok()?;
         let url = base.join(raw.trim()).ok()?;
