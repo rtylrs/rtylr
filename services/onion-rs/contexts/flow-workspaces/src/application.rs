@@ -5,6 +5,7 @@ use std::sync::Arc;
 mod comments;
 mod cycles;
 mod fields;
+mod insights;
 mod task_create;
 mod task_events;
 mod task_update;

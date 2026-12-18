@@ -3,6 +3,7 @@ pub mod comments;
 pub mod cycles;
 pub mod fields;
 pub mod hierarchy;
+pub mod insights;
 pub mod links;
 pub mod relations;
 pub mod releases;

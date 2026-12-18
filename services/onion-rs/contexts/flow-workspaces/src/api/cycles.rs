@@ -126,7 +126,7 @@ async fn authorize_cycle(s: &Workspaces, c: Caller, id: i64, role: Role) -> Resu
         return Err(cycle_error(CycleError::NotFound));
     };
     let allowed = match role {
-        Role::Viewer => s.store.sees_project(c, project).await.unwrap_or(false),
+        Role::Viewer => s.store.sees_project(c, project).await,
         Role::Member => s
             .store
             .project_writer(c, project, false)

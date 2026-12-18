@@ -29,6 +29,7 @@ mod days;
 mod fields;
 mod follows;
 mod hierarchy;
+mod insights;
 mod labels;
 mod links;
 mod logs;
@@ -74,6 +75,15 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             axum::routing::post(cycles::complete),
         )
         .route("/flow/cycle/v2/cycles/{id}/capacity", get(cycles::capacity))
+        .route("/flow/insights/v1/overview", get(insights::legacy_overview))
+        .route(
+            "/flow/insights/v1/team/workload",
+            get(insights::legacy_workload),
+        )
+        .route("/flow/insights/v1/roadmap", get(insights::legacy_roadmap))
+        .route("/flow/insights/v2/overview", get(insights::overview))
+        .route("/flow/insights/v2/team/workload", get(insights::workload))
+        .route("/flow/insights/v2/roadmap", get(insights::roadmap))
         .route(
             "/flow/task/v2/tasks/{task_id}/duplicate",
             axum::routing::post(task_create::duplicate),

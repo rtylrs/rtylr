@@ -11,6 +11,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod hierarchy;
+mod insights;
 mod labels;
 mod links;
 mod logs;
