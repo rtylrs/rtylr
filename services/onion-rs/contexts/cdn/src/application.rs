@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 pub struct File {
+    pub business: i64,
     pub uuid: String,
     pub name: String,
     pub size: i64,
@@ -16,6 +17,8 @@ pub struct File {
 pub trait Catalog: Send + Sync {
     async fn upload_key(&self, hash: &str) -> Option<(i64, i64)>;
     async fn file(&self, access: Access, id: &str) -> Result<Option<File>, String>;
+    async fn variants(&self, file: &File) -> Result<Vec<String>, String>;
+    async fn remove_variants(&self, file: &File) -> Result<u64, String>;
 }
 
 #[async_trait::async_trait]
@@ -39,9 +42,26 @@ pub enum CredentialError {
     Unauthorized,
     Forbidden,
 }
+#[derive(Clone, Copy)]
 pub enum Writer {
     Platform,
     Tenant(i64),
+}
+
+impl Writer {
+    pub fn read(self) -> Access {
+        match self {
+            Self::Platform => Access::Signed,
+            Self::Tenant(id) => Access::PublicOrTenant(Some(id)),
+        }
+    }
+    pub fn owns(self, business: i64) -> bool {
+        business > 0
+            && match self {
+                Self::Platform => true,
+                Self::Tenant(id) => id == business,
+            }
+    }
 }
 
 impl Delivery {

@@ -55,6 +55,28 @@ impl Storage {
         self.0.get(&path).await.map_err(io::Error::other)
     }
 
+    pub async fn delete(&self, key: &str) -> io::Result<()> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        self.0.delete(&path).await.map_err(io::Error::other)
+    }
+
+    pub async fn delete_prefix(&self, prefix: &str) -> io::Result<u64> {
+        let prefix = Path::parse(prefix).map_err(io::Error::other)?;
+        if prefix.as_ref().is_empty() {
+            return Err(io::Error::other("empty deletion prefix"));
+        }
+        let mut objects = self.0.list(Some(&prefix));
+        let mut count = 0;
+        while let Some(object) = objects.try_next().await.map_err(io::Error::other)? {
+            self.0
+                .delete(&object.location)
+                .await
+                .map_err(io::Error::other)?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
     pub async fn download(
         &self,
         key: &str,

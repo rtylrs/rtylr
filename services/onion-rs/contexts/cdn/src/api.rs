@@ -23,7 +23,10 @@ pub fn router(service: Delivery) -> Router {
     Router::new()
         .route("/capabilities", get(capabilities))
         .route("/videos/info", get(video_info))
-        .route("/files/{id}", get(file))
+        .route("/files/{id}", get(file).fallback(purge_file))
+        .route("/images/{id}", axum::routing::any(purge_file))
+        .route("/upload", axum::routing::any(purge_upload))
+        .route("/purge", axum::routing::post(purge_control))
         .route("/sign", axum::routing::post(sign))
         .route("/images/{id}/info", get(analyze))
         .route("/images/{id}/analyze", get(analyze))
@@ -69,6 +72,101 @@ fn no_store(value: &impl Serialize) -> Response {
     response
 }
 
+#[derive(Default, serde::Deserialize)]
+struct PurgeInput {
+    id: Option<String>,
+    url: Option<String>,
+}
+
+fn purge_error(failure: crate::purge::Failure) -> Response {
+    use crate::purge::Failure;
+    match failure {
+        Failure::Invalid => error(StatusCode::BAD_REQUEST, "invalid purge request"),
+        Failure::Missing => error(StatusCode::NOT_FOUND, "file not found"),
+        Failure::Internal => error(StatusCode::INTERNAL_SERVER_ERROR, "purge failed"),
+    }
+}
+
+async fn purge_file(
+    State(service): State<Arc<Delivery>>,
+    Path(id): Path<String>,
+    method: axum::http::Method,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    if method.as_str() != "PURGE" {
+        return Err(error(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed"));
+    }
+    let caller = writer(&service, &headers).await?;
+    Ok(no_store(
+        &service.purge_file(caller, &id).await.map_err(purge_error)?,
+    ))
+}
+
+async fn purge_upload(
+    State(service): State<Arc<Delivery>>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    if request.method().as_str() != "PURGE" {
+        return Err(error(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed"));
+    }
+    let caller = writer(&service, request.headers()).await?;
+    let query = request.uri().query();
+    let input = PurgeInput {
+        id: first_query_value(query, "id"),
+        url: first_query_value(query, "url"),
+    };
+    purge(&service, caller, input, request.headers(), "missing url").await
+}
+
+async fn purge_control(
+    State(service): State<Arc<Delivery>>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    let (parts, body) = request.into_parts();
+    let caller = writer(&service, &parts.headers).await?;
+    let input = decode(body, "invalid purge request").await?;
+    purge(&service, caller, input, &parts.headers, "missing id or url").await
+}
+
+async fn purge(
+    service: &Delivery,
+    caller: crate::application::Writer,
+    input: PurgeInput,
+    headers: &HeaderMap,
+    missing: &str,
+) -> Result<Response, Response> {
+    let id = input.id.as_deref().unwrap_or_default().trim();
+    let url = input.url.as_deref().unwrap_or_default().trim();
+    let result = if !id.is_empty() {
+        service.purge_file(caller, id).await
+    } else if !url.is_empty() {
+        let host = headers
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        service.purge_url(caller, url, host).await
+    } else {
+        return Err(error(StatusCode::BAD_REQUEST, missing));
+    };
+    Ok(no_store(&result.map_err(purge_error)?))
+}
+
+async fn decode<T: serde::de::DeserializeOwned + Default>(
+    body: axum::body::Body,
+    message: &str,
+) -> Result<T, Response> {
+    let invalid = || error(StatusCode::BAD_REQUEST, message);
+    let bytes = axum::body::to_bytes(body, 4 << 20)
+        .await
+        .map_err(|_| invalid())?;
+    Ok(serde_json::Deserializer::from_slice(&bytes)
+        .into_iter::<Option<T>>()
+        .next()
+        .ok_or_else(invalid)?
+        .map_err(|_| invalid())?
+        .unwrap_or_default())
+}
+
 async fn sign(
     State(service): State<Arc<Delivery>>,
     request: axum::extract::Request,
@@ -80,16 +178,7 @@ async fn sign(
             "signing is not configured",
         ));
     }
-    let invalid = || error(StatusCode::BAD_REQUEST, "invalid sign request");
-    let bytes = axum::body::to_bytes(request.into_body(), 4 << 20)
-        .await
-        .map_err(|_| invalid())?;
-    let input = serde_json::Deserializer::from_slice(&bytes)
-        .into_iter::<Option<crate::signing::Request>>()
-        .next()
-        .ok_or_else(invalid)?
-        .map_err(|_| invalid())?
-        .unwrap_or_default();
+    let input = decode(request.into_body(), "invalid sign request").await?;
     let result = service.sign(caller, input).await.map_err(|message| {
         error(
             if message == "file not found" {

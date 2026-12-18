@@ -72,8 +72,16 @@ pub(crate) fn signature(
 }
 
 pub fn analysis_tag(id: &str, metric: &str) -> String {
-    let hash = Sha256::digest(format!("image-analysis\0{id}\0{metric}\0"));
-    format!("\"{:.32}\"", format!("{hash:x}"))
+    format!("\"{}\"", cache_key(&["image-analysis", id, metric]))
+}
+
+pub fn cache_key(parts: &[&str]) -> String {
+    let mut digest = Sha256::new();
+    for part in parts {
+        digest.update(part.as_bytes());
+        digest.update([0]);
+    }
+    format!("{:x}", digest.finalize())[..32].to_owned()
 }
 
 pub const INPUTS: &[&str] = &[

@@ -1,6 +1,6 @@
 use crate::{
     application::{Delivery, Writer},
-    domain::{escape, signature, Access},
+    domain::{escape, signature},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,12 +128,8 @@ impl Delivery {
             }
         }
         for id in ids {
-            let access = match caller {
-                Writer::Platform => Access::Signed,
-                Writer::Tenant(id) => Access::PublicOrTenant(Some(id)),
-            };
             self.catalog
-                .file(access, &id)
+                .file(caller.read(), &id)
                 .await
                 .ok()
                 .flatten()

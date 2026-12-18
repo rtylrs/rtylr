@@ -23,7 +23,7 @@ impl Catalog for SqlCatalog {
             Access::PublicOrTenant(id) => (false, id),
         };
         let row = sqlx::query_as(
-            "SELECT storage_key,mime_type,file_uuid,original_filename,size,created_at FROM cdn_files
+            "SELECT storage_key,mime_type,file_uuid,original_filename,size,created_at,business_id FROM cdn_files
             WHERE file_uuid=? AND (? OR is_public=TRUE OR business_id=?)",
         )
         .bind(id)
@@ -32,14 +32,42 @@ impl Catalog for SqlCatalog {
         .fetch_optional(&self.0)
         .await
         .map_err(|e|e.to_string())?;
-        Ok(row.map(|(key, mime, uuid, name, size, created)| File {
-            key,
-            mime,
-            uuid,
-            name,
-            size,
-            created,
-        }))
+        Ok(
+            row.map(|(key, mime, uuid, name, size, created, business)| File {
+                business,
+                key,
+                mime,
+                uuid,
+                name,
+                size,
+                created,
+            }),
+        )
+    }
+
+    async fn variants(&self, file: &File) -> Result<Vec<String>, String> {
+        sqlx::query_scalar(
+            "SELECT t.storage_key FROM cdn_transformations t
+            JOIN cdn_files f ON f.id=t.file_id WHERE f.file_uuid=? AND f.business_id=?",
+        )
+        .bind(&file.uuid)
+        .bind(file.business)
+        .fetch_all(&self.0)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    async fn remove_variants(&self, file: &File) -> Result<u64, String> {
+        sqlx::query(
+            "DELETE t FROM cdn_transformations t
+            JOIN cdn_files f ON f.id=t.file_id WHERE f.file_uuid=? AND f.business_id=?",
+        )
+        .bind(&file.uuid)
+        .bind(file.business)
+        .execute(&self.0)
+        .await
+        .map(|r| r.rows_affected())
+        .map_err(|e| e.to_string())
     }
 }
 
