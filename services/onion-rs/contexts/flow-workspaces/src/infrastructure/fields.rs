@@ -5,6 +5,8 @@ use crate::domain::{
 };
 use serde_json::{json, Value};
 use sqlx::{types::Json, MySqlConnection, Row};
+use std::collections::HashMap;
+use voxie_contracts::contracts::flow::task::v2::types::{TaskFieldValue, TaskFieldValueInput};
 
 async fn load(
     db: &mut MySqlConnection,
@@ -28,6 +30,62 @@ async fn load(
     }).fetch_all(db).await
 }
 impl Store {
+    pub async fn write_values(
+        &self,
+        b: i64,
+        p: i64,
+        id: i64,
+        writes: Vec<(&Field, TaskFieldValueInput)>,
+    ) -> Result<HashMap<String, TaskFieldValue>, Error> {
+        let mut tx = self.0.begin().await?;
+        sqlx::query(
+            "SELECT id FROM flow_tasks WHERE business_id=? AND project_id=? AND id=? FOR UPDATE",
+        )
+        .bind(b)
+        .bind(p)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Denied)?;
+        for (f, input) in writes {
+            sqlx::query("SELECT id FROM flow_custom_fields WHERE business_id=? AND project_id=? AND id=? FOR SHARE").bind(b).bind(p).bind(f.id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
+            if input.value.is_empty() && input.values.is_empty() {
+                sqlx::query("DELETE FROM flow_task_field_values WHERE business_id=? AND task_id=? AND field_id=?").bind(b).bind(id).bind(f.id).execute(&mut *tx).await?;
+                continue;
+            }
+            let (mut text, mut number, mut date, mut json) = (None, None, None, None);
+            match f.r#type.as_str() {
+                "number" => number = Some(input.value.as_str()),
+                "checkbox" => number = Some(if input.value == "true" { "1" } else { "0" }),
+                "date" => date = Some(input.value.as_str()),
+                "multi_select" | "person" => json = Some(Json(input.values)),
+                _ => text = Some(input.value.as_str()),
+            }
+            sqlx::query("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_text,value_number,value_date,value_json) VALUES(?,?,?,?,?,?,?)
+               ON DUPLICATE KEY UPDATE value_text=VALUES(value_text),value_number=VALUES(value_number),value_date=VALUES(value_date),value_json=VALUES(value_json)")
+                .bind(b).bind(id).bind(f.id).bind(text).bind(number).bind(date).bind(json).execute(&mut *tx).await?;
+        }
+        let rows=sqlx::query("SELECT v.field_id,COALESCE(CASE f.type WHEN 'checkbox' THEN IF(v.value_number=1,'true','false')
+            WHEN 'number' THEN TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM CAST(v.value_number AS CHAR)))
+            WHEN 'date' THEN DATE_FORMAT(v.value_date,'%Y-%m-%d') ELSE v.value_text END,''),v.value_json
+            FROM flow_task_field_values v JOIN flow_custom_fields f ON f.id=v.field_id AND f.business_id=v.business_id
+            WHERE v.business_id=? AND v.task_id=? AND f.project_id=?").bind(b).bind(id).bind(p).fetch_all(&mut *tx).await?;
+        let mut values = HashMap::new();
+        for row in rows {
+            values.insert(
+                row.try_get::<i64, _>(0)?.to_string(),
+                TaskFieldValue {
+                    value: row.try_get(1)?,
+                    values: row
+                        .try_get::<Option<Json<Vec<String>>>, _>(2)?
+                        .map(|v| v.0)
+                        .unwrap_or_default(),
+                },
+            );
+        }
+        tx.commit().await?;
+        Ok(values)
+    }
     pub async fn sees_project(&self, c: Caller, p: i64) -> bool {
         let Ok(mut db) = self.0.acquire().await else {
             return false;

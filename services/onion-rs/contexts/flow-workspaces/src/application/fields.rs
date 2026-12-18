@@ -1,5 +1,8 @@
 use super::{Caller, Workspaces};
 use crate::domain::fields::{normalize, Error, Field, PERSON};
+use voxie_contracts::contracts::flow::task::v2::types::{
+    SetTaskFieldValuesResponse, TaskFieldValueInput,
+};
 impl Workspaces {
     pub async fn field_admin(&self, c: Caller, p: i64) -> Result<(), Error> {
         if self.store.project_writer(c, p, true).await.unwrap_or(false) {
@@ -24,8 +27,27 @@ impl Workspaces {
         };
         self.field_admin(c, f.project_id).await?;
         let removed = normalize(&mut f, &old)?;
+        self.check_people(c, &f, &f.default_values).await?;
+        let result = self.store.save_field(c, &f, &removed).await;
+        if f.id != 0 {
+            self.invalidate(c.business).await
+        }
+        let saved = result?;
+        self.field_event(
+            c,
+            &saved,
+            if f.id == 0 {
+                "field.created"
+            } else {
+                "field.updated"
+            },
+        )
+        .await;
+        Ok(saved)
+    }
+    async fn check_people(&self, c: Caller, f: &Field, values: &[String]) -> Result<(), Error> {
         if f.r#type == "person" {
-            for v in &f.default_values {
+            for v in values {
                 let fail = || Error::Invalid(format!("{} {PERSON}", f.name));
                 let user = v.parse::<i64>().map_err(|_| fail())?;
                 let access = self
@@ -44,21 +66,62 @@ impl Workspaces {
                 }
             }
         }
-        let result = self.store.save_field(c, &f, &removed).await;
-        if f.id != 0 {
-            self.invalidate(c.business).await
+        Ok(())
+    }
+    pub async fn set_field_values(
+        &self,
+        c: Caller,
+        id: i64,
+        inputs: Vec<TaskFieldValueInput>,
+    ) -> Result<SetTaskFieldValuesResponse, Error> {
+        if inputs.len() > 50 {
+            return Err(Error::Invalid(
+                "At most 50 field values can be written at once".into(),
+            ));
         }
-        let saved = result?;
-        self.field_event(
-            c,
-            &saved,
-            if f.id == 0 {
-                "field.created"
-            } else {
-                "field.updated"
-            },
-        )
-        .await;
-        Ok(saved)
+        if !self.store.task_writer(c, id, false).await.unwrap_or(false) {
+            return Err(Error::Denied);
+        }
+        let p = self
+            .store
+            .task_notice(c.business, id)
+            .await
+            .map_err(|_| Error::Denied)?
+            .project;
+        let fields = self.store.fields(c, p).await?;
+        let mut writes = Vec::new();
+        for mut input in inputs {
+            let key = input.field_id.unwrap_or_default();
+            let f = fields.iter().find(|f| f.id == key).ok_or_else(|| {
+                Error::Invalid(format!("Field {key} is not a field of this task's project"))
+            })?;
+            crate::domain::fields::normalize_value(
+                &f.name,
+                &f.r#type,
+                &f.options,
+                &mut input.value,
+                &mut input.values,
+            )?;
+            if f.required && input.value.is_empty() && input.values.is_empty() {
+                return Err(Error::Invalid(format!("{} is required", f.name)));
+            }
+            self.check_people(c, f, &input.values).await?;
+            writes.push((f, input));
+        }
+        let result = self.store.write_values(c.business, p, id, writes).await;
+        self.invalidate(c.business).await;
+        let field_values = result?;
+        self.backplane
+            .publish_as(&format!("project:{p}"), "task.updated", id, c.user)
+            .await;
+        self.backplane
+            .publish_as(
+                &format!("business:{}", c.business),
+                "business.task_updated",
+                id,
+                c.user,
+            )
+            .await;
+        Ok(SetTaskFieldValuesResponse { field_values })
     }
 }

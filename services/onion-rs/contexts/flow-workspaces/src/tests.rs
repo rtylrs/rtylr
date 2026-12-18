@@ -187,8 +187,22 @@ async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
         Err(Error::Conflict(_))
     ));
     assert!(matches!(s.field(96, saved.id).await, Err(Error::Missing)));
-    for (task, values) in [(1, vec![a.clone()]), (2, vec![a, b.clone()])] {
-        sqlx::query("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_json) VALUES(95,?,?,?)").bind(task).bind(saved.id).bind(sqlx::types::Json(values)).execute(&s.0).await.unwrap();
+    for values in [vec![a.clone()], vec![a, b.clone()]] {
+        let task=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id) VALUES(?,0,22,95,'Tagged',22)").bind(p).execute(&s.0).await.unwrap().last_insert_id() as i64;
+        let input = voxie_contracts::contracts::flow::task::v2::types::TaskFieldValueInput {
+            field_id: Some(saved.id),
+            values: values.clone(),
+            ..Default::default()
+        };
+        let result = s
+            .write_values(95, p, task, vec![(&saved, input)])
+            .await
+            .unwrap();
+        assert_eq!(result[&saved.id.to_string()].values, values);
+        assert!(matches!(
+            s.write_values(96, p, task, vec![]).await,
+            Err(Error::Denied)
+        ));
     }
     assert_eq!(s.fields(c, p).await.unwrap()[0].value_count, 2);
     let previous = saved.options.clone();

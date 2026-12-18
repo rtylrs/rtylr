@@ -43,6 +43,7 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/task/v2/tasks/field-values", put(fields::values))
         .route(
             "/flow/task/v1/tasks/search",
             get(task_search::search::<false>),

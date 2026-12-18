@@ -1,6 +1,40 @@
 use super::*;
 use crate::domain::{fields::Error, Caller};
 use voxie_contracts::contracts::flow::field::v2::types::*;
+pub async fn values(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::task::v2::types::SetTaskFieldValuesRequest;
+    let mut raw: serde_json::Value = contract_body(req).await?;
+    if raw.is_null() {
+        raw = serde_json::json!({})
+    }
+    let missing = raw.get("values").is_none_or(|v| v.is_null());
+    if missing && raw.is_object() {
+        raw["values"] = serde_json::json!([])
+    }
+    let f: SetTaskFieldValuesRequest = serde_json::from_value(raw)
+        .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive("task_id", f.task_id);
+    if missing {
+        checks.required("values", "")
+    }
+    for item in &f.values {
+        let mut child = ContractChecks::default();
+        child.required_positive("field_id", item.field_id);
+        checks.nested("values", child);
+    }
+    checks.finish()?;
+    let c = projects::caller(&s, &u, "flow:tasks:edit").await?;
+    let result = s
+        .set_field_values(c, f.task_id.unwrap_or_default(), f.values)
+        .await
+        .map_err(error("Failed to set field values"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
 fn error(fallback: &'static str) -> impl Fn(Error) -> Response {
     move |e| match e {
         Error::Denied => denied(),
