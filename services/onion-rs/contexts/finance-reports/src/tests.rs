@@ -12,6 +12,11 @@ async fn reports_use_paid_dates_and_skip_unvalued_till_amounts() -> sqlx::Result
     (2,1,'Outside',8,'USD','2024-03-01','approved',NULL,NULL,FALSE,1),
     (2,2,'Other',10,'USD','2024-02-12','approved',NULL,NULL,TRUE,2)").execute(&pool).await?;
     let feb = || Range::new("month".into(), "2024-02-14");
+    let dashboard = s.dashboard(1, feb().start).await?;
+    assert_eq!(dashboard.total_revenue_mtd, 0.);
+    assert_eq!(dashboard.monthly[5].revenue, 100.);
+    assert_eq!(dashboard.pending_expenses, 20.);
+    assert_eq!(dashboard.recent_activity[0].description, "Outside");
     sqlx::raw_sql("CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(3),is_active BOOLEAN);
         INSERT INTO businesses VALUES(1,'KWD',TRUE);
         INSERT INTO finance_accounts(id,owner_id,business_id,name,type,currency,balance) VALUES(1,1,1,'Till','asset','KWD',10),(2,1,1,'Sales','revenue','KWD',0),(3,1,1,'Foreign','asset','USD',30);

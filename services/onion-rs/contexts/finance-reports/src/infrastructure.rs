@@ -6,6 +6,7 @@ use crate::{
 use onion_platform::money::{format_cents, from_string};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
+mod dashboard;
 mod statements;
 impl Store {
     pub async fn categories(&self, b: i64) -> sqlx::Result<Vec<ExpenseCategoryDetail>> {

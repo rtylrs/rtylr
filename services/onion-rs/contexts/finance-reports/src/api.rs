@@ -17,6 +17,7 @@ use std::sync::Arc;
 const TAX: &str = "finance:tax:configure";
 pub fn router(s: Arc<Reports>) -> Router {
     Router::new()
+        .route("/finance/dashboard/v1/dashboard", get(dashboard))
         .route("/finance/statement/v1/balance-sheet", get(sheet))
         .route("/finance/statement/v1/cash-flow", get(flow::<false>))
         .route("/finance/statement/v1/cash-flow/daily", get(flow::<true>))
@@ -51,6 +52,18 @@ async fn business(s: &Reports, u: &AuthUser, p: &str) -> Result<i64, Response> {
 }
 fn failed(msg: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, msg)
+}
+async fn dashboard(
+    State(s): State<Arc<Reports>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "finance:reports:view").await?;
+    let result = s
+        .store
+        .dashboard(b, chrono::Utc::now().date_naive())
+        .await
+        .map_err(|_| failed("Failed to get finance dashboard"))?;
+    Ok(json_response(StatusCode::OK, &result))
 }
 async fn sheet(
     State(s): State<Arc<Reports>>,
