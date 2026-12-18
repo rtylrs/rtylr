@@ -11,8 +11,16 @@ use onion_platform::{
     http::{first_query_value, json_response, onekit_error_response},
 };
 use std::sync::Arc;
+mod customer;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route(
+            "/insights/customer/v1/analytics",
+            get(customer::cohort::<false>),
+        )
+        .route("/insights/customer/v1/churn", get(customer::cohort::<true>))
+        .route("/insights/customer/v1/ltv", get(customer::ltv))
+        .route("/insights/customer/v1/top", get(customer::top))
         .route("/insights/financial/v1/cash-flow", get(series::<true>))
         .route("/insights/financial/v1/expenses", get(series::<false>))
         .route("/insights/financial/v1/invoice-aging", get(aging))

@@ -3,6 +3,7 @@ use crate::{
     financial::*,
 };
 use onion_finance_reports::{domain::Range, infrastructure::Store as Reports};
+mod customer;
 pub struct Store(pub sqlx::MySqlPool);
 impl Store {
     pub async fn flow(&self, b: i64, r: Range) -> sqlx::Result<GetCashFlowAnalyticsResponse> {

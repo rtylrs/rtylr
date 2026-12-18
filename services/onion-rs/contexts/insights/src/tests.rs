@@ -1,3 +1,39 @@
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Result<()> {
+    use crate::domain::Ranking;
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?;
+    sqlx::raw_sql("CREATE TABLE crm_customers(id BIGINT PRIMARY KEY,business_id BIGINT,first_name TEXT,last_name TEXT,created_at DATETIME);
+        CREATE TABLE pos_orders(id BIGINT PRIMARY KEY,business_id BIGINT,customer_id BIGINT,customer_name TEXT,total DECIMAL(12,2),payment_status VARCHAR(15),created_at DATETIME);
+        INSERT INTO crm_customers VALUES(1,7,'New','Name','2024-01-01'),(2,8,'Other','Tenant','2024-02-02'),(3,7,'Lapsed',NULL,'2024-01-02'),(4,7,'New',NULL,'2024-02-29'),(5,7,'Never',NULL,'2024-02-28');
+        INSERT INTO pos_orders VALUES(1,7,1,'Old',60,'paid','2024-02-01'),(2,7,1,'Old',40,'paid','2024-02-29 23:59:59'),
+        (3,7,2,'Recorded',510,'paid','2024-02-02'),(4,7,3,'Lapsed',33,'paid','2024-01-01'),(5,7,3,'Lapsed',50,'pending','2024-02-10'),
+        (6,8,2,'Other',123,'paid','2024-02-10')").execute(&pool).await?;
+    let s = Store(pool);
+    let feb = || {
+        period(
+            "month",
+            chrono::NaiveDate::from_ymd_opt(2024, 2, 1).unwrap(),
+            true,
+        )
+        .unwrap()
+    };
+    assert_eq!(s.buyers(7, &feb()).await?, (2, 1));
+    assert_eq!(s.customers(7, &feb()).await?, (4, 2));
+    let top = s
+        .top(7, feb(), Ranking::new(1, 1, "order count", "").unwrap())
+        .await?;
+    assert_eq!(top.customers[0].name, "New Name");
+    assert!(top.pagination.unwrap().has_next);
+    let top = s
+        .top(7, feb(), Ranking::new(1, 10, "", "").unwrap())
+        .await?;
+    assert_eq!(top.customers[0].name, "Recorded");
+    let ltv = s.ltv(7).await?;
+    assert_eq!(ltv.segments[0].customer_count, 2);
+    assert_eq!(ltv.segments[1].customer_count, 1);
+    Ok(())
+}
 use crate::{domain::period, infrastructure::Store};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
