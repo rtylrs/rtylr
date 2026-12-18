@@ -340,6 +340,37 @@ impl Client {
         Ok(repositories)
     }
 
+    pub async fn commit_contains(
+        &self,
+        installation_id: i64,
+        repo_full_name: &str,
+        base: &str,
+        head: &str,
+    ) -> Result<bool, Error> {
+        let Some((owner, repo)) = repo_full_name.split_once('/') else {
+            return Err(Error::Unavailable);
+        };
+        if owner.is_empty() || repo.is_empty() || base.is_empty() || head.is_empty() {
+            return Err(Error::Unavailable);
+        }
+        let token = self.installation_token(installation_id).await?;
+        let path = format!(
+            "/repos/{}/{}/compare/{}...{}",
+            utf8_percent_encode(owner, PATH_ESCAPE),
+            utf8_percent_encode(repo, PATH_ESCAPE),
+            utf8_percent_encode(base, PATH_ESCAPE),
+            utf8_percent_encode(head, PATH_ESCAPE)
+        );
+        let response = self.api_get(&path, &token, true).await?;
+        #[derive(Deserialize)]
+        struct ComparePayload {
+            #[serde(default)]
+            status: String,
+        }
+        let payload: ComparePayload = Self::decode(response).await?;
+        Ok(payload.status == "ahead" || payload.status == "identical")
+    }
+
     async fn web_form(&self, url: String, form: String) -> Result<reqwest::Response, Error> {
         let response = self
             .http

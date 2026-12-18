@@ -3,6 +3,7 @@ pub mod comments;
 pub mod cycles;
 pub mod fields;
 pub mod github;
+pub mod github_webhook;
 pub mod hierarchy;
 pub mod insights;
 pub mod links;

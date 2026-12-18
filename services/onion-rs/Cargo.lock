@@ -2762,6 +2762,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "hmac 0.12.1",
+ "http-body-util",
  "onion-cdn",
  "onion-flow-insights",
  "onion-hr-leave",
@@ -2772,7 +2774,9 @@ dependencies = [
  "quick-xml",
  "rand 0.8.8",
  "regex",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tokio",
  "url",

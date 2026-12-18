@@ -10,6 +10,11 @@ use rand::RngCore;
 const STATE_TTL_MINUTES: i64 = 10;
 const CLOCK_SKEW_MINUTES: i64 = 2;
 
+pub fn webhook_secret_from_env() -> Vec<u8> {
+    let raw = std::env::var("GITHUB_APP_WEBHOOK_SECRET").unwrap_or_default();
+    raw.trim().as_bytes().to_vec()
+}
+
 pub fn from_env() -> Option<Client> {
     let app_id = std::env::var("GITHUB_APP_ID")
         .unwrap_or_default()

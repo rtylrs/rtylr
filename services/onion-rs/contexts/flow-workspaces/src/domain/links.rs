@@ -85,6 +85,35 @@ pub fn classify(raw: &str) -> Option<(TaskLink, Option<String>)> {
         api,
     ))
 }
+/// Normalises an http(s) URL that Flow stores from outside input (GitHub
+/// deployments, releases and bot comments), returning None when it is not a
+/// safe absolute web address.
+pub fn web_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.len() > 2048 || raw.chars().any(char::is_control) {
+        return None;
+    }
+    let (_, rest) = raw.split_once("://")?;
+    if rest.is_empty() || rest.starts_with('/') || rest.contains('\\') {
+        return None;
+    }
+    if rest.split(['/', '?', '#']).next()?.contains('@') {
+        return None;
+    }
+    let url = url::Url::parse(raw).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none_or(str::is_empty)
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let mut normalized = url.to_string();
+    if url.path() == "/" && !rest.split(['?', '#']).next()?.contains('/') {
+        normalized.remove(url[..url::Position::BeforePath].len());
+    }
+    Some(normalized)
+}
 pub fn label(link: &TaskLink) -> &str {
     if !link.title.is_empty() {
         &link.title

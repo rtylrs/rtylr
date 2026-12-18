@@ -29,6 +29,7 @@ mod days;
 mod fields;
 mod follows;
 mod github;
+mod github_webhook;
 mod hierarchy;
 mod insights;
 mod labels;
@@ -85,6 +86,10 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route("/flow/insights/v2/overview", get(insights::overview))
         .route("/flow/insights/v2/team/workload", get(insights::workload))
         .route("/flow/insights/v2/roadmap", get(insights::roadmap))
+        .route(
+            "/flow/github/webhook",
+            axum::routing::post(github_webhook::webhook),
+        )
         .route(
             "/flow/github/v2/connection",
             get(github::connection).delete(github::disconnect),

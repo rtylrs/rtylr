@@ -11,6 +11,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod github;
+mod github_webhook;
 mod hierarchy;
 mod insights;
 mod labels;

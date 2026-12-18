@@ -24,6 +24,7 @@ const ANONYMOUS_ROUTES: &[&str] = &[
     "/version",
     "/invalidate-cache",
     "/flow/ws",
+    "/flow/github/webhook",
     "/quote",
     "/contact",
     "/newsletter",
@@ -374,4 +375,15 @@ pub async fn auth_middleware(
 
     request.extensions_mut().insert(auth_user);
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flow_github_webhook_is_anonymous() {
+        assert!(is_anonymous("/flow/github/webhook"));
+        assert!(!is_anonymous("/flow/github/v2/connection"));
+    }
 }

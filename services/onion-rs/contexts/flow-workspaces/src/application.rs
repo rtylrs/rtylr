@@ -6,9 +6,11 @@ mod comments;
 mod cycles;
 mod fields;
 pub mod github;
+pub mod github_webhook;
 mod insights;
 mod task_create;
 pub use github::from_env as github_from_env;
+pub use github::webhook_secret_from_env as github_webhook_secret_from_env;
 mod task_events;
 mod task_update;
 pub struct Workspaces {

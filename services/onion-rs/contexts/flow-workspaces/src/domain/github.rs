@@ -27,6 +27,7 @@ impl From<sqlx::Error> for Error {
 
 pub const MAX_PROJECT_REPOSITORIES: usize = 100;
 pub const PREVIEWS_FLAG: &str = "app.flow.previews";
+pub const RELEASES_FLAG: &str = "app.flow.releases";
 pub const STATUS_ACTIVE: &str = "active";
 pub const STATUS_SUSPENDED: &str = "suspended";
 pub const STATUS_REMOVED: &str = "removed";
