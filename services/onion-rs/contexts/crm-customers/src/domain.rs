@@ -1,6 +1,28 @@
 use crate::customer::ListCustomersRequest;
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
+pub type Cursor = (NaiveDateTime, i64);
+pub fn cursor(raw: &str) -> Option<Cursor> {
+    let (nanos, id) = raw.split_once(':')?;
+    let id = id.parse().ok()?;
+    let at = DateTime::from_timestamp_nanos(nanos.parse().ok()?).naive_utc();
+    (id > 0).then_some((at, id))
+}
+#[derive(serde::Serialize)]
+pub struct Entry {
+    pub id: i64,
+    pub customer_id: i64,
+    pub r#type: String,
+    pub description: String,
+    pub metadata: serde_json::Value,
+    pub created_at: String,
+}
+#[derive(serde::Serialize)]
+pub struct Timeline {
+    pub entries: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
 pub struct Edit {

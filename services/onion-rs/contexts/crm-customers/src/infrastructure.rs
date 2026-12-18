@@ -73,6 +73,15 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     for table in PURGE.iter().chain(DETACH) {
         sqlx::raw_sql(&format!("CREATE TABLE {table}(business_id BIGINT,customer_id BIGINT); INSERT INTO {table} VALUES (1,1),(2,1)")).execute(&repo.0).await?;
     }
+    sqlx::raw_sql("ALTER TABLE crm_customer_timeline ADD id BIGINT AUTO_INCREMENT PRIMARY KEY,ADD type TEXT,ADD description TEXT,ADD metadata JSON,ADD created_at TIMESTAMP NULL;
+    UPDATE crm_customer_timeline SET type='visit',created_at='2026-01-01 00:00:00';
+    INSERT INTO crm_customer_timeline(business_id,customer_id,type,created_at) VALUES(1,1,'sale','2026-01-01 00:00:00')").execute(&repo.0).await?;
+    let first = repo.timeline(1, 1, None, 1).await?;
+    assert_eq!(first.entries[0].r#type, "sale");
+    let next = domain::cursor(&first.next_cursor.unwrap()).unwrap();
+    let second = repo.timeline(1, 1, Some(next), 1).await?;
+    assert_eq!(second.entries[0].r#type, "visit");
+    assert!(second.next_cursor.is_none());
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -195,6 +204,53 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn timeline(
+        &self,
+        b: i64,
+        id: i64,
+        cursor: Option<domain::Cursor>,
+        limit: i32,
+    ) -> sqlx::Result<domain::Timeline> {
+        let at = cursor.map(|c| c.0);
+        let mut rows=sqlx::query("SELECT id,type,description,metadata,CAST(created_at AS DATETIME) stamp FROM crm_customer_timeline WHERE business_id=? AND customer_id=? AND (? IS NULL OR created_at<? OR (created_at=? AND id<?)) ORDER BY created_at DESC,id DESC LIMIT ?")
+            .bind(b).bind(id).bind(at).bind(at).bind(at).bind(cursor.map(|c|c.1)).bind(limit+1).fetch_all(&self.0).await?;
+        let more = rows.len() > limit as usize;
+        if more {
+            rows.pop();
+        }
+        let mut entries = Vec::with_capacity(rows.len());
+        let mut next_cursor = None;
+        for row in rows {
+            let stamp = row
+                .try_get::<Option<chrono::NaiveDateTime>, _>("stamp")?
+                .unwrap_or_else(|| {
+                    chrono::NaiveDate::from_ymd_opt(1, 1, 1)
+                        .unwrap()
+                        .and_time(chrono::NaiveTime::MIN)
+                });
+            let entry_id: i64 = row.try_get("id")?;
+            if more && entries.len() + 1 == limit as usize {
+                let nanos = stamp.and_utc().timestamp().wrapping_mul(1_000_000_000);
+                next_cursor = Some(format!("{nanos}:{entry_id}"));
+            }
+            entries.push(domain::Entry {
+                id: entry_id,
+                customer_id: id,
+                r#type: row.try_get("type")?,
+                description: row
+                    .try_get::<Option<String>, _>("description")?
+                    .unwrap_or_default(),
+                metadata: row
+                    .try_get::<Option<serde_json::Value>, _>("metadata")?
+                    .unwrap_or_else(|| serde_json::json!({})),
+                created_at: stamp.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            });
+        }
+        Ok(domain::Timeline {
+            entries,
+            next_cursor,
+        })
+    }
     async fn create(
         &self,
         b: i64,

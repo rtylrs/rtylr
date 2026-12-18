@@ -34,8 +34,42 @@ pub fn router(s: Arc<Customers>) -> Router {
                 .put(legacy_update),
         )
         .route("/crm/customers/detail", get(legacy_detail))
+        .route("/crm/customers/timeline", get(timeline))
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
+}
+async fn timeline(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let q = raw.as_deref();
+    parse_query_i32(q, "id")?;
+    let id = parse_query_i32(q, "customer_id")?;
+    let limit = parse_query_i32(q, "limit")?;
+    if id == 0 {
+        return Err(bad("Customer ID is required"));
+    }
+    let b = caller(&s, &u, "crm:customers:view", false).await?;
+    let cursor = first_query_value(q, "cursor")
+        .filter(|v| !v.is_empty())
+        .map(|v| crate::domain::cursor(&v).ok_or_else(|| bad("Invalid timeline cursor")))
+        .transpose()?;
+    let page = s
+        .repo
+        .timeline(
+            b,
+            i64::from(id),
+            cursor,
+            if (1..=100).contains(&limit) {
+                limit
+            } else {
+                100
+            },
+        )
+        .await
+        .map_err(|_| failed("Failed to get customer timeline"))?;
+    Ok(json_response(StatusCode::OK, &page))
 }
 use crate::domain::{valid_date, Edit};
 use axum::extract::Request;

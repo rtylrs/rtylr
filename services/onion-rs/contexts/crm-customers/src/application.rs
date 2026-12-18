@@ -3,6 +3,13 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn timeline(
+        &self,
+        b: i64,
+        id: i64,
+        cursor: Option<crate::domain::Cursor>,
+        limit: i32,
+    ) -> sqlx::Result<crate::domain::Timeline>;
     async fn create(
         &self,
         b: i64,
