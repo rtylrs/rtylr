@@ -51,6 +51,8 @@ use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
+use onion_hr_benefits::application::{BenefitsService, BenefitsTenantResolver};
+use onion_hr_benefits::infrastructure::SqlxBenefitRepository;
 use onion_hr_dashboard::application::{HrDashboardService, HrDashboardTenantResolver};
 use onion_hr_dashboard::infrastructure::SqlxHrDashboardRepository;
 use onion_hr_departments::application::{DepartmentsService, DepartmentsTenantResolver};
@@ -259,6 +261,13 @@ impl DepartmentsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl HrDashboardTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl BenefitsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -544,6 +553,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_dashboard_router = onion_hr_dashboard::api::router(hr_dashboard_service);
+    let hr_benefits_repo = Arc::new(SqlxBenefitRepository::new(state.database.pool().clone()));
+    let hr_benefits_service = Arc::new(BenefitsService::new(
+        hr_benefits_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_benefits_router = onion_hr_benefits::api::router(hr_benefits_service);
     let training_repo = Arc::new(SqlxTrainingRepository::new(state.database.pool().clone()));
     let training_service = Arc::new(TrainingService::new(
         training_repo,
@@ -650,6 +665,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)
+        .merge(hr_benefits_router)
         .merge(hr_training_router)
         .merge(billing_router)
         .merge(addons_router)
