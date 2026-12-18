@@ -2765,6 +2765,7 @@ dependencies = [
  "onion-hr-leave",
  "onion-identity",
  "onion-platform",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",

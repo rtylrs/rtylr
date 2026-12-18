@@ -21,9 +21,26 @@ use onion_platform::{
 use std::sync::Arc;
 mod days;
 mod labels;
+mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/view/v1/views",
+            get(views::list::<false>).post(views::create::<false>),
+        )
+        .route(
+            "/flow/view/v2/views",
+            get(views::list::<true>).post(views::create::<true>),
+        )
+        .route(
+            "/flow/view/v1/views/{id}",
+            put(views::update::<false>).delete(views::delete::<false>),
+        )
+        .route(
+            "/flow/view/v2/views/{id}",
+            put(views::update::<true>).delete(views::delete::<true>),
+        )
         .route("/flow/time/v1/work-days/team", get(days::team::<false>))
         .route("/flow/time/v2/work-days/team", get(days::team::<true>))
         .route("/flow/time/v2/work-days/planned", get(days::planned))

@@ -12,6 +12,7 @@ onion-identity = { path = "../identity" }
 onion-hr-leave = { path = "../hr-leave" }
 onion-platform = { path = "../../crates/platform" }
 sqlx.workspace = true
+serde_json.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]

@@ -45,6 +45,19 @@ pub struct Caller {
 pub fn valid_mode(s: &str) -> bool {
     matches!(s, "onsite" | "hybrid" | "remote")
 }
+pub fn filters(raw: &str, modern: bool) -> String {
+    let fallback = if modern { "null" } else { "{}" };
+    let Ok(map) =
+        serde_json::from_str::<std::collections::BTreeMap<String, serde_json::Value>>(raw)
+    else {
+        return fallback.into();
+    };
+    onion_platform::json::encode_go_json(&map)
+        .ok()
+        .and_then(|v| String::from_utf8(v).ok())
+        .map(|v| v.trim_end().into())
+        .unwrap_or_else(|| fallback.into())
+}
 pub fn initials(name: &str) -> String {
     let mut words = name.split_whitespace();
     let Some(first) = words.next() else {

@@ -5,6 +5,48 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn saved_views_filter_private_rows_and_scope_replacements() -> sqlx::Result<()> {
+    use voxie_contracts::contracts::flow::view::v2::types::View;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let w = s.personal(63, 17).await?;
+    let page = Page::new(1, 50);
+    let private = View {
+        name: "Private".into(),
+        visibility: "private".into(),
+        filters: r#"{"priority":1}"#.into(),
+        ..Default::default()
+    };
+    let created = s.create_view(63, 17, Some(w), private).await?;
+    let mut shared = s
+        .create_view(
+            63,
+            17,
+            None,
+            View {
+                name: "Team".into(),
+                filters: "null".into(),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let (visible, total) = s.views(63, 18, Some(w), &page).await?;
+    assert!(visible.is_empty());
+    assert_eq!(total, 1);
+    let (views, total) = s.views(63, 18, None, &page).await?;
+    assert_eq!(total, 1);
+    assert_eq!(views[0].id, shared.id);
+    assert_eq!(views[0].sort_dir, "asc");
+    assert_eq!(s.views(63, 17, None, &page).await?.1, 2);
+    assert!(!s.delete_view(64, 17, created.id).await?);
+    shared.name = "Renamed".into();
+    assert!(!s.update_view(63, 18, shared.clone()).await?);
+    assert!(s.update_view(63, 17, shared.clone()).await?);
+    assert!(!s.update_view(63, 17, shared).await?);
+    assert!(s.delete_view(63, 17, created.id).await?);
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn work_type_hierarchy_and_archival() {
     use crate::domain::TypeError;
     use voxie_contracts::contracts::flow::time::v2::types::WorkType;

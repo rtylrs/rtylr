@@ -6,6 +6,7 @@ use sqlx::Row;
 mod days;
 mod labels;
 mod people;
+mod views;
 mod work_types;
 pub struct Store(pub sqlx::MySqlPool);
 pub async fn manages_project<'a>(
