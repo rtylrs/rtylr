@@ -129,7 +129,7 @@ fn skip_function_for_type(type_name: &str) -> Option<&'static str> {
 
 fn patch_serde_omissions(content: &str) -> String {
     let field_attribute =
-        Regex::new(r"(?m)^    #\[serde\(([^\n]*)\)\]\n    pub (\w+): ([^,\n]+),\n")
+        Regex::new(r"(?m)^    #\[serde\(([^\n]*)\)\]\n    pub (\w+):(?: |\n        )([^,\n]+),\n")
             .expect("serde field regex");
     let mut output = String::with_capacity(content.len() + 1024);
     let mut last = 0;
