@@ -55,6 +55,19 @@ impl Storage {
         self.0.get(&path).await.map_err(io::Error::other)
     }
 
+    pub async fn upload(&self, key: &str, mime: &str, data: axum::body::Bytes) -> io::Result<()> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        let mut options = object_store::PutOptions::default();
+        options
+            .attributes
+            .insert(object_store::Attribute::ContentType, mime.to_owned().into());
+        self.0
+            .put_opts(&path, data.into(), options)
+            .await
+            .map_err(io::Error::other)?;
+        Ok(())
+    }
+
     pub async fn delete(&self, key: &str) -> io::Result<()> {
         let path = Path::parse(key).map_err(io::Error::other)?;
         self.0.delete(&path).await.map_err(io::Error::other)

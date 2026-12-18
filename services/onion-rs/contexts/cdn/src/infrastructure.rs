@@ -11,6 +11,13 @@ pub struct SqlCatalog(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Catalog for SqlCatalog {
+    async fn insert(&self, file: &File, public: bool) -> Result<(), String> {
+        sqlx::query("INSERT INTO cdn_files (file_uuid,business_id,is_public,storage_key,mime_type,size,original_filename)
+            VALUES (?,?,?,?,?,?,?)")
+            .bind(&file.uuid).bind(file.business).bind(public).bind(&file.key).bind(&file.mime)
+            .bind(file.size).bind(&file.name).execute(&self.0).await.map_err(|e|e.to_string())?;
+        Ok(())
+    }
     async fn upload_key(&self, hash: &str) -> Option<(i64, i64)> {
         sqlx::query_as("SELECT owner_id,business_id FROM hub_api_keys
             WHERE key_hash=? AND is_active=TRUE AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)

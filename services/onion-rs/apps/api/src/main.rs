@@ -803,6 +803,13 @@ async fn run_server() -> Result<(), String> {
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
+        moderator: onion_cdn::moderation::Moderator::from_env(),
+        max_upload: config::env_trimmed("CDN_MAX_UPLOAD_MB")
+            .parse::<usize>()
+            .ok()
+            .filter(|v| *v > 0)
+            .and_then(|v| v.checked_mul(1 << 20))
+            .unwrap_or(100 << 20),
         catalog: Arc::new(onion_cdn::infrastructure::SqlCatalog(
             state.database.pool().clone(),
         )),

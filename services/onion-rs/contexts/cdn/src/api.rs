@@ -25,7 +25,12 @@ pub fn router(service: Delivery) -> Router {
         .route("/videos/info", get(video_info))
         .route("/files/{id}", get(file).fallback(purge_file))
         .route("/images/{id}", axum::routing::any(purge_file))
-        .route("/upload", axum::routing::any(purge_upload))
+        .route(
+            "/upload",
+            axum::routing::post(upload)
+                .fallback(purge_upload)
+                .layer(axum::extract::DefaultBodyLimit::max(service.max_upload)),
+        )
         .route("/purge", axum::routing::post(purge_control))
         .route("/sign", axum::routing::post(sign))
         .route("/images/{id}/info", get(analyze))
@@ -40,6 +45,82 @@ fn error(status: StatusCode, message: &str) -> Response {
         format!("{message}\n"),
     )
         .into_response()
+}
+
+fn multipart_error(err: axum::extract::multipart::MultipartError) -> Response {
+    if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        error(StatusCode::PAYLOAD_TOO_LARGE, "request too large")
+    } else {
+        error(StatusCode::BAD_REQUEST, "invalid multipart form")
+    }
+}
+
+async fn upload(
+    State(service): State<Arc<Delivery>>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use crate::{application::Writer, upload::Failure};
+    use axum::extract::{FromRequest, Multipart};
+    let Writer::Tenant(business) = writer(&service, request.headers()).await? else {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "no tenant scope for this credential",
+        ));
+    };
+    static UPLOAD_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _slot = UPLOAD_SLOTS
+        .acquire()
+        .await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "upload failed"))?;
+    let mut visibility = first_query_value(request.uri().query(), "visibility");
+    let mut form = Multipart::from_request(request, &())
+        .await
+        .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid multipart form"))?;
+    let mut file = None;
+    while let Some(field) = form.next_field().await.map_err(multipart_error)? {
+        let name = field.file_name().unwrap_or_default();
+        match field.name() {
+            Some("file") if !name.is_empty() && file.is_none() => {
+                let filename = name.rsplit('/').next().unwrap_or_default().to_owned();
+                let declared = field
+                    .content_type()
+                    .unwrap_or("application/octet-stream")
+                    .to_owned();
+                file = Some((
+                    filename,
+                    declared,
+                    field.bytes().await.map_err(multipart_error)?,
+                ));
+            }
+            Some("visibility") if name.is_empty() && visibility.is_none() => {
+                visibility = Some(field.text().await.map_err(multipart_error)?);
+            }
+            _ => {}
+        }
+    }
+    let (name, declared, data) =
+        file.ok_or_else(|| error(StatusCode::BAD_REQUEST, "missing file field"))?;
+    if data.is_empty() {
+        return Err(error(StatusCode::BAD_REQUEST, "empty file"));
+    }
+    let public = visibility
+        .as_deref()
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("public"));
+    let uploaded = service
+        .upload(business, name, &declared, data, public)
+        .await
+        .map_err(|err| match err {
+            Failure::Failed => error(StatusCode::INTERNAL_SERVER_ERROR, "upload failed"),
+            Failure::Blocked => error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "image rejected by content policy",
+            ),
+            Failure::Unconfigured => error(
+                StatusCode::NOT_IMPLEMENTED,
+                "file uploads are not configured on this server",
+            ),
+        })?;
+    Ok(json_response(StatusCode::CREATED, &uploaded))
 }
 
 fn bearer(headers: &HeaderMap) -> &str {

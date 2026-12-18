@@ -15,6 +15,7 @@ pub struct File {
 
 #[async_trait::async_trait]
 pub trait Catalog: Send + Sync {
+    async fn insert(&self, file: &File, public: bool) -> Result<(), String>;
     async fn upload_key(&self, hash: &str) -> Option<(i64, i64)>;
     async fn file(&self, access: Access, id: &str) -> Result<Option<File>, String>;
     async fn variants(&self, file: &File) -> Result<Vec<String>, String>;
@@ -27,6 +28,8 @@ pub trait Analyzer: Send + Sync {
 }
 
 pub struct Delivery {
+    pub moderator: crate::moderation::Moderator,
+    pub max_upload: usize,
     pub catalog: Arc<dyn Catalog>,
     pub analyzer: Arc<dyn Analyzer>,
     pub storage: Option<Arc<onion_platform::storage::Storage>>,
