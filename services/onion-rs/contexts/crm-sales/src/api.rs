@@ -13,6 +13,15 @@ use voxie_contracts::contracts::crm::sales::v1::types::{ListRepsResponse, Rep};
 pub fn router(sales: Arc<Sales>) -> Router {
     Router::new()
         .route("/crm/sales/v1/reps", get(reps))
+        .route(
+            "/crm/sales/v1/leads/{id}/activities",
+            get(timeline::<false>),
+        )
+        .route("/crm/sales/v1/deals/{id}/activities", get(timeline::<true>))
+        .route(
+            "/crm/sales/v1/activities/{id}",
+            axum::routing::delete(delete_activity),
+        )
         .route("/crm/sales/v1/leads/facets", get(facets))
         .route("/crm/sales/v1/leads", axum::routing::post(create).put(bulk))
         .route(
@@ -134,8 +143,71 @@ async fn bulk(
         &UpdateLeadsResponse { updated },
     ))
 }
+async fn timeline<const DEAL: bool>(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    axum::extract::RawQuery(q): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id(if DEAL { "deal_id" } else { "lead_id" }, &raw)?;
+    let cursor =
+        onion_platform::http::first_query_value(q.as_deref(), "cursor").unwrap_or_default();
+    let limit = onion_platform::http::parse_query_i32(q.as_deref(), "limit")?;
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let page = s
+        .repo
+        .timeline(
+            b,
+            DEAL,
+            id,
+            cursor,
+            if limit <= 0 { 50 } else { limit.min(200) },
+        )
+        .await
+        .map_err(|e| {
+            fail(
+                e,
+                if DEAL {
+                    "list deal activities"
+                } else {
+                    "list lead activities"
+                },
+            )
+        })?;
+    Ok(json_response(StatusCode::OK, &page))
+}
+async fn delete_activity(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:delete").await?;
+    s.repo
+        .delete_activity(b, id)
+        .await
+        .map_err(|e| fail(e, "delete activity"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &voxie_contracts::contracts::crm::sales::v1::types::DeleteActivityResponse {
+            deleted: true,
+        },
+    ))
+}
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::MissingDeal => onekit_error_response(StatusCode::NOT_FOUND, "Deal not found"),
+        SalesError::MissingActivity => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Activity not found")
+        }
+        SalesError::Immutable => onekit_error_response(
+            StatusCode::CONFLICT,
+            "System stage change activities cannot be deleted",
+        ),
         SalesError::Missing => onekit_error_response(StatusCode::NOT_FOUND, "Lead not found"),
         SalesError::Converted => onekit_error_response(
             StatusCode::CONFLICT,

@@ -132,7 +132,8 @@ mod tests {
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
             CREATE TABLE crm_tasks(business_id BIGINT,lead_id BIGINT);
-            CREATE TABLE crm_touchpoints(business_id BIGINT,lead_id BIGINT);").execute(&pool).await?;
+            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT);
+            CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         assert_eq!(repo.reps(1).await?, [(10, String::new())]);
         assert_eq!(repo.reps(2).await?, [(20, "Ada A Test".into())]);
@@ -140,6 +141,28 @@ mod tests {
         let (a, b) = tokio::try_join!(repo.capture(2), repo.capture(2))?;
         assert_ne!(a.is_some(), b.is_some());
         let (_, id, _) = a.or(b).unwrap();
+        sqlx::query("INSERT INTO crm_deals VALUES(8,1,?)")
+            .bind(id)
+            .execute(&pool)
+            .await?;
+        sqlx::query("INSERT INTO crm_touchpoints(id,business_id,lead_id,deal_id,type,outcome,notes,created_by) VALUES (1,1,?,NULL,'call','',NULL,10),(2,1,NULL,8,'stage_change','','legacy',10),(3,2,NULL,8,'note','','private',20)").bind(id).execute(&pool).await?;
+        let first = repo.timeline(1, true, 8, String::new(), 1).await.unwrap();
+        assert_eq!(first.activities[0].lost_reason.as_deref(), Some("legacy"));
+        let next = repo
+            .timeline(1, true, 8, first.next_cursor, 1)
+            .await
+            .unwrap();
+        assert_eq!(next.activities[0].id, 1);
+        assert!(next.next_cursor.is_empty());
+        assert!(matches!(
+            repo.delete_activity(1, 2).await,
+            Err(SalesError::Immutable)
+        ));
+        assert!(matches!(
+            repo.delete_activity(1, 3).await,
+            Err(SalesError::MissingActivity)
+        ));
+        repo.delete_activity(1, 1).await.unwrap();
         sqlx::query("UPDATE crm_leads SET value=0,next_follow_up='2027-02-01'")
             .execute(&pool)
             .await?;
@@ -223,6 +246,104 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn timeline(
+        &self,
+        business: i64,
+        deal: bool,
+        id: i64,
+        cursor: String,
+        limit: i32,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListActivitiesResponse, SalesError>
+    {
+        use crate::domain::timeline::{Cursor, StageChange};
+        use voxie_contracts::contracts::crm::sales::v1::types::{Activity, ListActivitiesResponse};
+        let (lead, deal) = if deal {
+            let lead = sqlx::query_scalar::<_, Option<i64>>(
+                "SELECT lead_id FROM crm_deals WHERE business_id=? AND id=?",
+            )
+            .bind(business)
+            .bind(id)
+            .fetch_optional(&self.0)
+            .await?
+            .ok_or(SalesError::MissingDeal)?;
+            (lead, Some(id))
+        } else {
+            if sqlx::query("SELECT id FROM crm_leads WHERE business_id=? AND id=?")
+                .bind(business)
+                .bind(id)
+                .fetch_optional(&self.0)
+                .await?
+                .is_none()
+            {
+                return Err(SalesError::Missing);
+            }
+            (Some(id), None)
+        };
+        let cursor = Cursor::decode(&cursor, "activity")?;
+        let time = cursor.as_ref().map(Cursor::at).transpose()?;
+        let rows=sqlx::query("SELECT *,CAST(occurred_at AS DATETIME(6)) occurred FROM crm_touchpoints WHERE business_id=? AND (lead_id=? OR deal_id=?) AND (? IS NULL OR (occurred_at,id)<(?,?)) ORDER BY occurred_at DESC,id DESC LIMIT ?")
+            .bind(business).bind(lead).bind(deal).bind(time).bind(time).bind(cursor.map(|c|c.id)).bind(limit+1).fetch_all(&self.0).await?;
+        let mut page = ListActivitiesResponse::default();
+        let more = rows.len() > limit as usize;
+        for row in rows.into_iter().take(limit as usize) {
+            let kind: String = row.try_get("type")?;
+            let mut notes = row
+                .try_get::<Option<String>, _>("notes")?
+                .unwrap_or_default();
+            let stage = if kind == "stage_change" {
+                StageChange::parse(std::mem::take(&mut notes))
+            } else {
+                StageChange::default()
+            };
+            let at = row
+                .try_get::<chrono::NaiveDateTime, _>("occurred")?
+                .and_utc();
+            let id = row.try_get("id")?;
+            page.activities.push(Activity {
+                id,
+                lead_id: row.try_get("lead_id")?,
+                deal_id: row.try_get("deal_id")?,
+                r#type: kind,
+                outcome: row.try_get("outcome")?,
+                notes,
+                from_stage: stage.from,
+                to_stage: stage.to,
+                lost_reason: stage.reason,
+                duration_seconds: row.try_get("duration_seconds")?,
+                created_by: row.try_get("created_by")?,
+                occurred_at: at.timestamp(),
+            });
+            if more && page.activities.len() == limit as usize {
+                page.next_cursor = Cursor::encode(
+                    "activity",
+                    at.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
+                    id,
+                )
+            }
+        }
+        Ok(page)
+    }
+    async fn delete_activity(&self, business: i64, id: i64) -> Result<(), SalesError> {
+        let mut tx = self.0.begin().await?;
+        let kind = sqlx::query_scalar::<_, String>(
+            "SELECT type FROM crm_touchpoints WHERE business_id=? AND id=? FOR UPDATE",
+        )
+        .bind(business)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(SalesError::MissingActivity)?;
+        if kind == "stage_change" {
+            return Err(SalesError::Immutable);
+        }
+        sqlx::query("DELETE FROM crm_touchpoints WHERE business_id=? AND id=?")
+            .bind(business)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
     async fn bulk(
         &self,
         business: i64,

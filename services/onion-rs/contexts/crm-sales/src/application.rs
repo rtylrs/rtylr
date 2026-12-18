@@ -4,6 +4,15 @@ use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn timeline(
+        &self,
+        business: i64,
+        deal: bool,
+        id: i64,
+        cursor: String,
+        limit: i32,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListActivitiesResponse, SalesError>;
+    async fn delete_activity(&self, business: i64, id: i64) -> Result<(), SalesError>;
     async fn bulk(
         &self,
         business: i64,
