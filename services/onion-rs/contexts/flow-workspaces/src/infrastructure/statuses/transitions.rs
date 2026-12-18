@@ -11,6 +11,20 @@ impl Store {
         id: i64,
         target: i64,
     ) -> Result<(Status, u64, Vec<i64>), Error> {
+        self.remove_status(c, id, target, None).await
+    }
+    pub async fn delete_column(&self, c: Caller, id: i64) -> Result<i64, Error> {
+        let p = self.column_project(c, id).await?;
+        self.remove_status(c, id, 0, Some(p)).await?;
+        Ok(p)
+    }
+    async fn remove_status(
+        &self,
+        c: Caller,
+        id: i64,
+        target: i64,
+        column_project: Option<i64>,
+    ) -> Result<(Status, u64, Vec<i64>), Error> {
         let b = c.business;
         let mut tx = self.0.begin().await?;
         let project =
@@ -20,7 +34,13 @@ impl Store {
                 .fetch_optional(&mut *tx)
                 .await?
                 .ok_or(Error::Missing)?;
-        project_admin(&mut tx, c, project).await?;
+        if let Some(p) = column_project {
+            if p != project {
+                return Err(Error::Denied);
+            }
+        } else {
+            project_admin(&mut tx, c, project).await?;
+        }
         let mut rows = list(&mut tx, b, project).await?;
         let pos = rows.iter().position(|s| s.id == id).ok_or(Error::Missing)?;
         let source = rows.remove(pos);

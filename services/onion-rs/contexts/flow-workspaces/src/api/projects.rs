@@ -122,7 +122,11 @@ use voxie_contracts::contracts::flow::project::v2::types::{
     GetProjectResponse, SetProjectDeveloperModeRequest, SetProjectPointsScaleRequest,
     SetProjectVisibilityRequest,
 };
-async fn caller(s: &Workspaces, u: &AuthUser, permission: &str) -> Result<Caller, Response> {
+pub(super) async fn caller(
+    s: &Workspaces,
+    u: &AuthUser,
+    permission: &str,
+) -> Result<Caller, Response> {
     if !u.has_app_permission(APP_FLOW, permission) || !u.has_any_app_scope(APP_FLOW) {
         return Err(denied());
     }

@@ -7,7 +7,7 @@ use crate::{
     status::*,
 };
 use onion_platform::http::validation_error_response;
-fn error(e: Error, fallback: &str) -> Response {
+pub(super) fn error(e: Error, fallback: &str) -> Response {
     match e {
         Error::Conflict(message) => onekit_error_response(StatusCode::CONFLICT, message),
         Error::Denied => denied(),

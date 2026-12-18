@@ -216,6 +216,37 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     s.replace_template(81, &items).await.unwrap();
     assert_eq!(s.status_template(81).await.unwrap()[0].name, "Complete");
     assert_eq!(s.statuses(caller, project).await.unwrap(), seeded);
+    let column = voxie_contracts::contracts::flow::project::v1::types::ProjectColumn {
+        project_id: project,
+        name: " Review queue ".into(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        s.create_column(caller, column.clone(), true).await,
+        Err(Error::Invalid(_))
+    ));
+    let col = s.create_column(caller, column, false).await.unwrap();
+    assert_eq!(col.name, "Review queue");
+    assert_eq!(col.color, "#6b7280");
+    assert!(matches!(
+        s.delete_column(
+            Caller {
+                business: 82,
+                ..caller
+            },
+            col.id
+        )
+        .await,
+        Err(Error::Denied)
+    ));
+    s.update_column(caller, col.id, "Review", "", -1)
+        .await
+        .unwrap();
+    let (cols, total) = s.columns(caller, project, 1, 0).await.unwrap();
+    assert_eq!(total, seeded.len() as i64 + 1);
+    assert_eq!(cols[0].name, "Review");
+    assert_eq!(cols[0].color, col.color);
+    s.delete_column(caller, col.id).await.unwrap();
     assert!(matches!(
         s.save_status(
             Caller { user: 9, ..caller },

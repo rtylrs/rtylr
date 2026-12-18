@@ -21,6 +21,7 @@ use onion_platform::{
 use std::sync::Arc;
 mod activity;
 mod attachments;
+mod columns;
 mod comments;
 mod dashboard;
 mod days;
@@ -36,6 +37,22 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/project/v1/projects/columns",
+            get(columns::list::<false>).post(columns::create::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/columns",
+            get(columns::list::<true>).post(columns::create::<true>),
+        )
+        .route(
+            "/flow/project/v1/projects/columns/{id}",
+            put(columns::update::<false>).delete(columns::delete::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/columns/{id}",
+            put(columns::update::<true>).delete(columns::delete::<true>),
+        )
         .route(
             "/flow/project/v1/projects/{id}/labour-cost",
             get(projects::labour),
