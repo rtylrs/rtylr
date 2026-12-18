@@ -100,6 +100,8 @@ jobs:
           EMAIL_ENCRYPTION_KEY='' cargo test --locked -p onion-automations --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE campaigns'
           EMAIL_ENCRYPTION_KEY='' cargo test --locked -p onion-crm-campaigns --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recipes'
+          cargo test --locked -p onion-erp-recipes --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

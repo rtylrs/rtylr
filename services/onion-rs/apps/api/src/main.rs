@@ -591,6 +591,11 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let erp_suppliers_router = onion_erp_suppliers::api::router(suppliers.clone());
+    let recipes =
+        onion_erp_recipes::api::router(Arc::new(onion_erp_recipes::application::Recipes {
+            tenant: identity_adapter.clone(),
+            store: onion_erp_recipes::infrastructure::Store(state.database.pool().clone()),
+        }));
     let erp_variants_router = onion_erp_variants::api::router(Arc::new(
         onion_erp_variants::application::VariantService::new(
             Arc::new(
@@ -1009,6 +1014,7 @@ async fn run_server() -> Result<(), String> {
         .merge(erp_stock_transfers_router)
         .merge(erp_suppliers_router)
         .merge(erp_variants_router)
+        .merge(recipes)
         .merge(erp_warehouses_router)
         .merge(finance_bills_router)
         .merge(finance_quotes_router)
