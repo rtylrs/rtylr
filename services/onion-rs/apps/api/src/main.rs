@@ -435,7 +435,7 @@ async fn run_server() -> Result<(), String> {
             Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
                 state.database.pool().clone(),
             )),
-            inbox,
+            inbox.clone(),
         ),
     ));
     let timesheet_repo = Arc::new(SqlxTimesheetRepository::new(state.database.pool().clone()));
@@ -649,6 +649,8 @@ async fn run_server() -> Result<(), String> {
         }));
     let invoices = onion_finance_invoices::api::router(Arc::new(
         onion_finance_invoices::application::Invoices {
+            inbox,
+            backplane: backplane.clone(),
             tenant: identity_adapter.clone(),
             store: onion_finance_invoices::infrastructure::Store(state.database.pool().clone()),
         },

@@ -26,6 +26,59 @@ fn summary(r: &MySqlRow) -> sqlx::Result<InvoiceSummary> {
     })
 }
 impl Store {
+    pub async fn status(&self, b: i64, id: i64, to: &str) -> sqlx::Result<bool> {
+        let mut tx = self.0.begin().await?;
+        let from=sqlx::query_scalar::<_,String>("SELECT COALESCE(status,'') FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_one(&mut *tx).await?;
+        if !crate::domain::transition(&from, to) {
+            return Ok(false);
+        }
+        // Go accepts transitions from partial but its payment guard leaves the row unchanged.
+        if from != "partial" {
+            sqlx::query("UPDATE finance_invoices SET status=? WHERE business_id=? AND id=?")
+                .bind(to)
+                .bind(b)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+    pub async fn project(
+        &self,
+        b: i64,
+        id: i64,
+        project: i64,
+    ) -> Result<(), crate::domain::ProjectError> {
+        use crate::domain::{editable_project, ProjectError};
+        let mut tx = self.0.begin().await?;
+        if project > 0 {
+            sqlx::query("SELECT id FROM flow_projects WHERE business_id=? AND id=? FOR SHARE")
+                .bind(b)
+                .bind(project)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(ProjectError::Missing)?;
+        }
+        let status=sqlx::query_scalar::<_,String>("SELECT COALESCE(status,'') FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_optional(&mut *tx).await?.ok_or(ProjectError::Invoice)?;
+        editable_project(&status)?;
+        sqlx::query("UPDATE finance_invoices SET project_id=? WHERE business_id=? AND id=?")
+            .bind((project > 0).then_some(project))
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+    pub async fn delete_draft(&self, b: i64, id: i64) -> sqlx::Result<()> {
+        sqlx::query("DELETE FROM finance_invoices WHERE business_id=? AND id=? AND status='draft'")
+            .bind(b)
+            .bind(id)
+            .execute(&self.0)
+            .await?;
+        Ok(())
+    }
     pub async fn list(&self, b: i64, f: ListInvoicesRequest) -> sqlx::Result<ListInvoicesResponse> {
         let p = Page::new(f.page, f.page_size);
         let mut q = QueryBuilder::new(SUMMARY);

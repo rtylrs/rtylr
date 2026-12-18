@@ -2669,6 +2669,7 @@ name = "onion-finance-invoices"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "onion-notifications",
  "onion-platform",
  "sqlx",
  "tokio",

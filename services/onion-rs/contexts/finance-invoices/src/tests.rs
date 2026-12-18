@@ -14,7 +14,35 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
         (1,1,7,'2026-01-01',15,1,'approved',NULL),(1,1,7,'2026-01-02',30,1,'approved',NULL),
         (1,1,7,'2026-01-01',60,1,'approved',1),(1,1,7,'2026-01-01',60,1,'draft',NULL),
         (2,2,7,'2026-01-01',60,1,'approved',NULL)").execute(&pool).await?;
+    sqlx::raw_sql(
+        "CREATE TABLE flow_projects(id BIGINT PRIMARY KEY,business_id BIGINT);
+        INSERT INTO flow_projects VALUES(7,1),(8,2)",
+    )
+    .execute(&pool)
+    .await?;
     let s = Store(pool);
+    use crate::domain::ProjectError;
+    assert!(matches!(
+        s.project(1, 2, 8).await,
+        Err(ProjectError::Missing)
+    ));
+    s.project(1, 2, 7).await.unwrap();
+    assert_eq!(s.detail(1, 2).await?.invoice.unwrap().project_id, Some(7));
+    s.project(1, 2, 0).await.unwrap();
+    assert!(!s.status(1, 2, "paid").await?);
+    assert!(s.status(1, 2, "sent").await?);
+    s.delete_draft(1, 2).await?;
+    assert!(s.status(1, 2, "void").await?);
+    assert!(matches!(
+        s.project(1, 2, 7).await,
+        Err(ProjectError::Locked)
+    ));
+    assert!(!s.status(1, 2, "draft").await?);
+    s.delete_draft(2, 3).await?;
+    assert!(matches!(
+        s.detail(2, 3).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
     let page = s
         .list(
             1,

@@ -16,17 +16,170 @@ use std::sync::Arc;
 pub fn router(s: Arc<Invoices>) -> Router {
     Router::new()
         .route("/finance/invoices/v1/invoices", get(list))
+        .route(
+            "/finance/invoices/v1/invoices/{id}/status",
+            axum::routing::patch(status),
+        )
         .route("/finance/invoices/v1/invoices/billable-time", get(billable))
-        .route("/finance/invoices/v1/invoices/{id}", get(detail))
+        .route(
+            "/finance/invoices/v1/invoices/{id}",
+            get(detail).delete(delete),
+        )
+        .route(
+            "/finance/invoices/v1/invoices/{id}/project",
+            axum::routing::put(project),
+        )
         .with_state(s)
 }
-async fn viewer(s: &Invoices, u: &AuthUser) -> Result<i64, Response> {
-    s.business(u, "finance:invoices:view").await.ok_or_else(|| {
+async fn access(s: &Invoices, u: &AuthUser, key: &str) -> Result<i64, Response> {
+    s.business(u, key).await.ok_or_else(|| {
         onekit_error_response(
             StatusCode::FORBIDDEN,
             "You don't have permission to access this resource",
         )
     })
+}
+async fn viewer(s: &Invoices, u: &AuthUser) -> Result<i64, Response> {
+    access(s, u, "finance:invoices:view").await
+}
+async fn status(
+    State(s): State<Arc<Invoices>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: axum::extract::Request,
+) -> Result<Response, Response> {
+    let f: UpdateInvoiceStatusRequest = onion_platform::http::contract_body(req).await?;
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    if let Some(body) = &f.body {
+        let mut fields = ContractChecks::default();
+        fields.required("status", &body.status);
+        c.nested("body", fields);
+    }
+    c.finish()?;
+    let b = access(&s, &u, "finance:invoices:create").await?;
+    let bad = |m: &str| onekit_error_response(StatusCode::BAD_REQUEST, m);
+    let to = f.body.ok_or_else(|| bad("Status is required"))?.status;
+    crate::domain::validate_status(&to).map_err(bad)?;
+    let result = s.store.status(b, id, &to).await;
+    s.invalidate(b).await;
+    match result {
+        Ok(false) => {
+            return Err(onekit_error_response(
+                StatusCode::CONFLICT,
+                "Invoice lifecycle does not allow this change",
+            ))
+        }
+        Err(sqlx::Error::RowNotFound) => return Err(missing()),
+        Err(_) => return Err(failed("Failed to update invoice status")),
+        Ok(true) => {}
+    }
+    if matches!(to.as_str(), "void" | "cancelled") {
+        s.resolve(b, id).await;
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateInvoiceStatusResponse {
+            message: "Invoice status updated successfully".into(),
+        },
+    ))
+}
+fn missing() -> Response {
+    onekit_error_response(StatusCode::NOT_FOUND, "Invoice not found")
+}
+async fn project(
+    State(s): State<Arc<Invoices>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: axum::extract::Request,
+) -> Result<Response, Response> {
+    use crate::domain::ProjectError;
+    let f: SetInvoiceProjectRequest = onion_platform::http::contract_body(req).await?;
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    let project = f.body.and_then(|body| body.project_id);
+    c.finish()?;
+    if project.is_some_and(|v| v < 0) {
+        return Err(onion_platform::http::validation_error_response(vec![
+            "body: project_id must be greater than or equal to 0".into(),
+        ]));
+    }
+    let b = access(&s, &u, "finance:invoices:create").await?;
+    let project = project.ok_or_else(|| {
+        onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "project_id is required; send 0 to clear it",
+        )
+    })?;
+    let result = s.store.project(b, id, project).await;
+    s.invalidate(b).await;
+    result.map_err(|e| match e {
+        ProjectError::Missing => onekit_error_response(StatusCode::NOT_FOUND, "Project not found"),
+        ProjectError::Invoice => missing(),
+        ProjectError::Locked => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Cancelled and void invoices cannot change project",
+        ),
+        ProjectError::Invalid => {
+            onekit_error_response(StatusCode::BAD_REQUEST, "Invalid invoice status")
+        }
+        ProjectError::Storage => failed("Failed to set invoice project"),
+    })?;
+    let invoice = s
+        .store
+        .detail(b, id)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => missing(),
+            _ => failed("Failed to set invoice project"),
+        })?
+        .invoice;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetInvoiceProjectResponse { invoice },
+    ))
+}
+async fn delete(
+    State(s): State<Arc<Invoices>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    c.finish()?;
+    let b = access(&s, &u, "finance:invoices:create").await?;
+    let draft = |v: &GetInvoiceResponse| v.invoice.as_ref().is_some_and(|i| i.status == "draft");
+    let before = s.store.detail(b, id).await.map_err(|e| match e {
+        sqlx::Error::RowNotFound => missing(),
+        _ => failed("Failed to load invoice"),
+    })?;
+    if !draft(&before) {
+        return Err(onekit_error_response(
+            StatusCode::CONFLICT,
+            "Only draft invoices can be deleted",
+        ));
+    }
+    let result = s.store.delete_draft(b, id).await;
+    s.invalidate(b).await;
+    result.map_err(|_| failed("Failed to delete invoice"))?;
+    s.resolve(b, id).await;
+    match s.store.detail(b, id).await {
+        Err(sqlx::Error::RowNotFound) => Ok(json_response(
+            StatusCode::OK,
+            &DeleteInvoiceResponse {
+                message: "Invoice deleted successfully".into(),
+            },
+        )),
+        Err(_) => Err(failed("Failed to verify invoice deletion")),
+        Ok(v) => Err(onekit_error_response(
+            StatusCode::CONFLICT,
+            if draft(&v) {
+                "Invoice could not be deleted"
+            } else {
+                "Invoice status changed before deletion"
+            },
+        )),
+    }
 }
 fn failed(message: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, message)

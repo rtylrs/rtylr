@@ -1,3 +1,40 @@
+pub fn validate_status(status: &str) -> Result<(), &'static str> {
+    match status {
+        "paid" | "partial" => Err("Invoice status is set by recording a payment"),
+        "draft" | "sent" | "viewed" | "overdue" | "cancelled" | "void" => Ok(()),
+        _ => Err("Invalid invoice status"),
+    }
+}
+pub fn transition(from: &str, to: &str) -> bool {
+    match from {
+        "draft" => matches!(to, "draft" | "sent" | "cancelled" | "void"),
+        "sent" | "viewed" | "overdue" => {
+            matches!(to, "sent" | "viewed" | "overdue" | "cancelled" | "void")
+        }
+        "partial" => matches!(to, "overdue" | "cancelled" | "void"),
+        _ => false,
+    }
+}
+#[derive(Debug)]
+pub enum ProjectError {
+    Missing,
+    Invoice,
+    Locked,
+    Invalid,
+    Storage,
+}
+impl From<sqlx::Error> for ProjectError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+pub fn editable_project(status: &str) -> Result<(), ProjectError> {
+    match status {
+        "cancelled" | "void" => Err(ProjectError::Locked),
+        "draft" | "sent" | "viewed" | "partial" | "paid" | "overdue" => Ok(()),
+        _ => Err(ProjectError::Invalid),
+    }
+}
 pub struct Page {
     pub number: i64,
     pub size: i64,
