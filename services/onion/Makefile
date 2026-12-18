@@ -34,10 +34,10 @@ build-all: generate contracts
 	@echo "All binaries built successfully!"
 
 # Build the C++ media-engine binary the upload runmode shells out to.
-# Requires libvips + cmake (see media-engine/Dockerfile for the full list).
+# Requires libvips + cmake (see ../media-engine/Dockerfile for the full list).
 build-media-engine:
-	cmake -S media-engine -B media-engine/build -DCMAKE_BUILD_TYPE=Release
-	cmake --build media-engine/build --parallel
+	cmake -S ../media-engine -B ../media-engine/build -DCMAKE_BUILD_TYPE=Release
+	cmake --build ../media-engine/build --parallel
 
 generate:
 	./scripts/generate_sqlc.sh

@@ -149,6 +149,18 @@
     "health_url": ""
   },
   {
+    "app": "media-engine",
+    "type": "ecs",
+    "paths": ["services/media-engine/"],
+    "dockerfile": "services/media-engine/Dockerfile",
+    "image_repository": "voxire/media-engine",
+    "cluster": "voxire-prod",
+    "service": "api",
+    "container": "media-engine",
+    "desired_count": "1",
+    "health_url": ""
+  },
+  {
     "app": "searxng",
     "type": "ecs",
     "paths": ["services/searxng/"],

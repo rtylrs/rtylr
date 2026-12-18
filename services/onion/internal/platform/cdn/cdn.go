@@ -106,6 +106,12 @@ func (c *CDN) CheckMediaEngine() error {
 	if err != nil {
 		return fmt.Errorf("media-engine not found at %q: %w", c.mediaEngine, err)
 	}
+	if c.usesSidecar() {
+		if info.Mode()&os.ModeSocket == 0 {
+			return fmt.Errorf("media-engine at %q is not a socket", c.mediaEngine)
+		}
+		return nil
+	}
 	if info.IsDir() || info.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("media-engine at %q is not an executable file", c.mediaEngine)
 	}

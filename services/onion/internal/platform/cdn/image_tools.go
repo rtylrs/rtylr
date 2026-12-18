@@ -182,6 +182,10 @@ func (c *CDN) runImageAnalysis(r *http.Request, storageKey, metric string) ([]by
 	execCtx, cancel := context.WithTimeout(r.Context(), engineTimeout)
 	defer cancel()
 
+	if c.usesSidecar() {
+		out, err := c.sidecarJob(execCtx, args)
+		return bytes.TrimSpace([]byte(out)), err
+	}
 	if c.engine != nil {
 		if conn, release, acquireErr := c.engine.acquire(execCtx); acquireErr == nil {
 			out, runErr := conn.run(execCtx, args)

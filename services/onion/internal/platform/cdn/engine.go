@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
@@ -293,10 +295,37 @@ func (p *enginePool) release(c *engineConn) {
 	}
 }
 
+func (c *CDN) usesSidecar() bool {
+	return strings.HasSuffix(c.mediaEngine, ".sock")
+}
+
+func (c *CDN) sidecarJob(ctx context.Context, args []string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, engineJobTimeout)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.mediaEngine)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	engine := engineConn{stdin: conn, stdout: conn}
+	code, msg, err := engine.exchange(ctx, framedJob(args))
+	if err != nil {
+		return "", err
+	}
+	if code != 0 {
+		return "", fmt.Errorf("media-engine failed with status %d", code)
+	}
+	return msg, nil
+}
+
 // runTransformed executes a transformation via the pool, transparently falling
 // back to a single-shot invocation when resident mode is unavailable, busy,
 // or hits a protocol error.
 func (c *CDN) runTransformed(ctx context.Context, args []string) error {
+	if c.usesSidecar() {
+		_, err := c.sidecarJob(ctx, args)
+		return err
+	}
 	conn, release, err := c.engine.acquire(ctx)
 	switch {
 	case err == nil:

@@ -80,9 +80,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-COPY services/onion/media-engine/CMakeLists.txt ./
-COPY services/onion/media-engine/src/ ./src/
-COPY services/onion/media-engine/include/ ./include/
+COPY services/media-engine/CMakeLists.txt ./
+COPY services/media-engine/src/ ./src/
+COPY services/media-engine/include/ ./include/
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
         -DMEDIA_ENGINE_BENCH=OFF \
         -DMEDIA_ENGINE_TESTS=OFF && \
@@ -99,7 +99,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system app \
-    && useradd --system --gid app --no-create-home app
+    && useradd --uid 10001 --gid app --no-create-home app
 
 WORKDIR /app
 

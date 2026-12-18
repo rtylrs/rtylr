@@ -11,6 +11,8 @@ pub mod errors;
 pub mod feature_access;
 pub mod http;
 pub mod json;
+#[cfg(unix)]
+pub mod media;
 pub mod money;
 pub mod origins;
 pub mod rate_limit;

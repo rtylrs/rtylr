@@ -40,6 +40,10 @@ func (c *CDN) generateUploadURLTransform(ctx context.Context, staged *stagedUplo
 
 	execCtx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
+	if c.usesSidecar() {
+		_, err := c.sidecarJob(execCtx, p.CLIArgs(staged.inputPath, staged.outputPath))
+		return err
+	}
 	// #nosec G204 G702 -- mediaEngine is a server-side configured binary path; CLI args are built from validated params and temp paths.
 	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	cmd := exec.CommandContext(execCtx, c.mediaEngine, p.CLIArgs(staged.inputPath, staged.outputPath)...)
