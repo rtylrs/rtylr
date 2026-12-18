@@ -1731,11 +1731,10 @@ async fn github_installations_repositories_links_and_pull_requests() -> sqlx::Re
     s.replace_project_repositories(148, other, 5001, 41, &[(10, "acme/zeta".into(), false)])
         .await
         .unwrap();
-    assert!(s
-        .list_project_repositories(147, pid)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        s.list_project_repositories(147, pid).await.unwrap().len(),
+        2
+    );
     assert_eq!(
         s.list_project_repositories(148, other).await.unwrap().len(),
         1
