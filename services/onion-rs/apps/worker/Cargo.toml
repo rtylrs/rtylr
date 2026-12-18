@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+onion-pos-orders = { path = "../../contexts/pos-orders" }
 chrono.workspace = true
 croner = "3"
 onion-platform = { path = "../../crates/platform" }

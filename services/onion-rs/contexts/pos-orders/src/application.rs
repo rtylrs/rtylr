@@ -21,6 +21,7 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn deliver(&self, business: i64, id: i64) -> Result<(), String>;
     async fn pay(
         &self,
         business: i64,
@@ -99,8 +100,21 @@ pub struct Orders {
 fn public_token_key(business: i64, id: i64) -> String {
     format!("pos:public-order-token:{business}:{id}")
 }
+pub(crate) fn delivery_keys(b: i64) -> [String; 3] {
+    [
+        format!("cache:product:{b}:*"),
+        format!("cache:menu:{b}:*"),
+        format!("cache:invoices:{b}:*"),
+    ]
+}
 
 impl Orders {
+    async fn deliver(&self, business: i64, id: i64) {
+        if self.repository.deliver(business, id).await.is_err() {
+            eprintln!("POS settlement delivery failed; pending facts will be retried");
+        }
+        self.backplane.invalidate(&delivery_keys(business)).await;
+    }
     pub async fn pay(
         &self,
         business: i64,
@@ -129,6 +143,7 @@ impl Orders {
                 eprintln!("payment recorded but session sales refresh failed")
             }
         }
+        self.deliver(business, p.order_id).await;
         observer.changed(business, p.order_id).await;
         Ok(())
     }

@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    PosSettlement,
     PagerSweep,
     Newsletter,
     CleanUnsubscribeLinks,
@@ -24,7 +25,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
+        Self::PosSettlement,
         Self::PagerSweep,
         Self::Newsletter,
         Self::CleanUnsubscribeLinks,
@@ -34,6 +36,7 @@ impl Job {
 
     fn name(self) -> &'static str {
         match self {
+            Self::PosSettlement => "pos.deliver_settlements",
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
@@ -44,6 +47,7 @@ impl Job {
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
+            Self::PosSettlement => ("POS_SETTLEMENT_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
@@ -97,6 +101,7 @@ impl Worker {
         }
         let result = timeout(self.timeout, async {
             match job {
+                Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
                 Job::PagerSweep => {
                     onion_pager::application::sweep(
                         &onion_pager::infrastructure::SqlxVenues(pool.clone()),

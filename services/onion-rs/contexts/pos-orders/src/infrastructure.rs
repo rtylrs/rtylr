@@ -6,6 +6,7 @@ use sqlx::MySqlPool;
 mod adjustments;
 mod checkout;
 mod create;
+pub mod delivery;
 mod history;
 mod payment;
 mod reads;
@@ -16,6 +17,11 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn deliver(&self, business: i64, id: i64) -> Result<(), String> {
+        delivery::deliver(&self.0, business, id)
+            .await
+            .map_err(|e| e.to_string())
+    }
     async fn pay(
         &self,
         business: i64,

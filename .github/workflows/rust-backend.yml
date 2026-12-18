@@ -60,6 +60,17 @@ jobs:
         run: cargo test --locked -p onion-pager --lib
       - name: POS order totals and fulfillment
         run: cargo test --locked -p onion-pos-orders --lib
+      - name: POS recipe inventory
+        run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
+      - name: POS settlement delivery and replay
+        run: |
+          docker run -d --name settlement-mysql -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=fixture -e MYSQL_DATABASE=settlement mysql:8.4
+          trap 'docker rm -f settlement-mysql' EXIT
+          for i in {1..60}; do
+            if docker exec settlement-mysql mysql -h127.0.0.1 -uroot -pfixture settlement -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
 
       - name: Web Push encryption
         run: cargo test --locked -p onion-platform --lib webpush::tests

@@ -529,6 +529,7 @@ struct Movement<'a> {
     note: &'a str,
     allow_negative: bool,
 }
+pub mod pos;
 
 struct CostSlice {
     quantity: f64,

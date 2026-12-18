@@ -178,6 +178,9 @@ impl Orders {
     ) -> Result<Option<i64>, Failure> {
         let (business, id) = (change.business, change.id);
         let refund = self.repository.reverse(change).await?;
+        if refund.is_some() {
+            self.deliver(business, id).await;
+        }
         if refund.is_none() {
             self.backplane
                 .publish(&format!("business:{business}"), "pos:order:voided", id)

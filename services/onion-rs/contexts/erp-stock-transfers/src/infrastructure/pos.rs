@@ -1,0 +1,207 @@
+use super::{
+    apply_movement_level_tx, consume_cost_layers_tx, inbound_layer_quantity, open_cost_layers_tx,
+    warehouse_location_id, Movement,
+};
+use sqlx::MySqlConnection;
+use std::collections::BTreeMap;
+
+#[derive(serde::Deserialize)]
+pub struct Sale {
+    branch_id: i64,
+    items: Vec<Item>,
+}
+#[derive(serde::Deserialize)]
+struct Item {
+    product_id: i64,
+    quantity: f64,
+}
+
+const MAX: i64 = 99_999_999_999_999;
+fn add(
+    totals: &mut BTreeMap<i64, i64>,
+    id: i64,
+    quantity: i64,
+    ratio: i64,
+) -> Result<(), sqlx::Error> {
+    if id <= 0 || !(0..=MAX).contains(&quantity) || !(0..=MAX).contains(&ratio) {
+        return Err(sqlx::Error::Protocol("invalid POS recipe quantity".into()));
+    }
+    let used = (i128::from(quantity) * i128::from(ratio) + 500) / 1000;
+    let total = totals.entry(id).or_default();
+    let next = i128::from(*total) + used;
+    if next > i128::from(MAX) {
+        return Err(sqlx::Error::Protocol("POS recipe quantity overflow".into()));
+    }
+    *total = next as i64;
+    Ok(())
+}
+
+async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
+    let mut wh = None;
+    if branch != 0 {
+        let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(
+            "SELECT COALESCE(name,''),warehouse_id FROM pos_locations WHERE business_id=? AND id=?",
+        )
+        .bind(b)
+        .bind(branch)
+        .fetch_one(&mut *conn)
+        .await?;
+        wh = explicit.filter(|id| *id > 0);
+        if wh.is_none() && !name.trim().is_empty() {
+            let matches=sqlx::query_scalar::<_,i64>("SELECT id FROM erp_warehouses WHERE business_id=? AND COALESCE(is_active,1)=1 AND LOWER(TRIM(name))=LOWER(?) LIMIT 2")
+                .bind(b).bind(name.trim()).fetch_all(&mut *conn).await?;
+            if let [id] = matches.as_slice() {
+                wh = Some(*id)
+            }
+        }
+    }
+    if wh.is_none() {
+        wh=sqlx::query_scalar("SELECT w.id FROM erp_business_settings s JOIN erp_warehouses w ON w.id=s.default_warehouse_id AND w.business_id=s.business_id WHERE s.business_id=? AND COALESCE(w.is_active,1)=1 LIMIT 1")
+            .bind(b).fetch_optional(&mut *conn).await?;
+    }
+    if wh.is_none() && branch != 0 {
+        let ids = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM erp_warehouses WHERE business_id=? AND COALESCE(is_active,1)=1 LIMIT 2",
+        )
+        .bind(b)
+        .fetch_all(&mut *conn)
+        .await?;
+        if let [id] = ids.as_slice() {
+            wh = Some(*id)
+        }
+    }
+    if let Some(id) = wh {
+        return warehouse_location_id(conn, b, id)
+            .await
+            .map_err(sqlx::Error::Protocol);
+    }
+    let (kind, source, name) = if branch == 0 {
+        ("warehouse", "native", "Default Warehouse")
+    } else {
+        ("pos_branch", "pos_locations", "POS Branch")
+    };
+    sqlx::query("INSERT INTO stock_locations(owner_id,business_id,kind,source_table,source_id,name,is_default,is_active)
+        VALUES(?,?,?,?,?,?,?,TRUE) ON DUPLICATE KEY UPDATE id=id")
+        .bind(b).bind(b).bind(kind).bind(source).bind(branch).bind(name).bind(branch==0).execute(&mut *conn).await?;
+    sqlx::query_scalar("SELECT CAST(id AS SIGNED) FROM stock_locations WHERE owner_id=? AND business_id=? AND source_table=? AND source_id=? LIMIT 1")
+        .bind(b).bind(b).bind(source).bind(branch).fetch_one(conn).await
+}
+
+async fn movement(
+    conn: &mut MySqlConnection,
+    b: i64,
+    order: i64,
+    location: i64,
+    product: i64,
+    change: f64,
+) -> Result<(), String> {
+    let (entry_type, note) = if change < 0.0 {
+        ("sale", "order confirmation")
+    } else {
+        ("return", "order cancellation or refund")
+    };
+    let m = Movement {
+        business_id: b,
+        location_id: location,
+        product_id: product,
+        entry_type,
+        change,
+        reference_id: Some(order),
+        reference_type: "pos_order",
+        transfer_group: None,
+        channel: "pos",
+        note,
+        allow_negative: true,
+    };
+    let (before, after, _, applied) = apply_movement_level_tx(conn, &m).await?;
+    if applied {
+        if change < 0.0 {
+            consume_cost_layers_tx(conn, &m, -change).await?;
+        } else {
+            open_cost_layers_tx(conn, &m, inbound_layer_quantity(before, after), &[]).await?
+        }
+    }
+    Ok(())
+}
+
+pub async fn apply(
+    conn: &mut MySqlConnection,
+    b: i64,
+    order: i64,
+    sale: Sale,
+    refund: bool,
+) -> sqlx::Result<()> {
+    if sale.items.is_empty() {
+        return Ok(());
+    }
+    let original=sqlx::query_as::<_,(i64,i64,f64)>("SELECT CAST(location_id AS SIGNED),CAST(product_id AS SIGNED),CAST(quantity_change AS DOUBLE)
+        FROM stock_ledger WHERE owner_id=? AND business_id=? AND reference_type='pos_order' AND reference_id=? AND entry_type='sale'
+        ORDER BY product_id,location_id FOR UPDATE").bind(b).bind(b).bind(order).fetch_all(&mut *conn).await?;
+    if !original.is_empty() {
+        if refund {
+            for (loc, product, qty) in original {
+                if qty != 0.0 {
+                    movement(conn, b, order, loc, product, qty.abs())
+                        .await
+                        .map_err(sqlx::Error::Protocol)?
+                }
+            }
+        }
+        return Ok(());
+    }
+    let loc = location(conn, b, sale.branch_id).await?;
+    let mut totals = BTreeMap::new();
+    for item in sale.items {
+        if item.product_id <= 0 || item.quantity <= 0.0 || !item.quantity.is_finite() {
+            return Err(sqlx::Error::Protocol("invalid POS inventory line".into()));
+        }
+        let qty = (item.quantity * 1000.0).round() as i64;
+        let ingredients=sqlx::query_as::<_,(Option<i64>,i64)>("SELECT ingredient.id,CAST(l.quantity*1000 AS SIGNED)
+            FROM erp_recipes r JOIN erp_recipe_lines l ON l.business_id=r.business_id AND l.recipe_id=r.id
+            LEFT JOIN erp_products ingredient ON ingredient.business_id=l.business_id AND ingredient.id=l.ingredient_product_id
+            WHERE r.business_id=? AND r.product_id=? AND r.version=(SELECT MAX(v.version) FROM erp_recipes v WHERE v.business_id=r.business_id AND v.product_id=r.product_id)
+            ORDER BY l.position").bind(b).bind(item.product_id).fetch_all(&mut *conn).await?;
+        if ingredients.is_empty() {
+            add(&mut totals, item.product_id, qty, 1000)?
+        }
+        for (id, ratio) in ingredients {
+            add(&mut totals, id.ok_or(sqlx::Error::RowNotFound)?, qty, ratio)?
+        }
+    }
+    for (id, qty) in totals {
+        if qty == 0 {
+            continue;
+        }
+        let tracked=sqlx::query_scalar::<_,i64>("SELECT CAST(COALESCE(track_inventory,0) AS SIGNED) FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
+            .bind(b).bind(id).fetch_optional(&mut *conn).await?;
+        if tracked == Some(1) {
+            let change = qty as f64 / 1000.0;
+            movement(
+                conn,
+                b,
+                order,
+                loc,
+                id,
+                if refund { change } else { -change },
+            )
+            .await
+            .map_err(sqlx::Error::Protocol)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn recipes_round_each_weighed_line_before_aggregation() {
+        let mut totals = BTreeMap::new();
+        add(&mut totals, 7, 500, 1).unwrap();
+        add(&mut totals, 7, 500, 1).unwrap();
+        add(&mut totals, 7, 1250, 2000).unwrap();
+        assert_eq!(totals[&7], 2502);
+        assert!(add(&mut totals, 7, MAX, 1000).is_err());
+        assert!(add(&mut totals, 8, MAX, MAX).is_err());
+    }
+}

@@ -6,6 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
+onion-finance-quotes = { path = "../finance-quotes" }
 num-bigint = "0.4"
 onion-pos-sessions = { path = "../pos-sessions" }
 async-trait.workspace = true
