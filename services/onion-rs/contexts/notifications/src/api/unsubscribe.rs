@@ -48,14 +48,7 @@ async fn page(s: &Inbox, token: &str, confirm: bool) -> Response {
         Err(_) => render(StatusCode::INTERNAL_SERVER_ERROR, "en", "", ""),
     }
 }
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&#34;")
-        .replace('\'', "&#39;")
-        .replace('+', "&#43;")
-}
+use crate::domain::delivery::html as escape;
 fn render(status: StatusCode, lang: &str, event: &str, token: &str) -> Response {
     let (lang, dir, copy) = localized(lang);
     let text = |key: &str| copy["unsubscribe"][key].as_str().unwrap_or_default();

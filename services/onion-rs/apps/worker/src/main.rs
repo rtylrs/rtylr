@@ -16,6 +16,8 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    InstantMail,
+    DailySummary,
     NotificationPush,
     PosSettlement,
     PagerSweep,
@@ -26,7 +28,9 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 9] = [
+        Self::InstantMail,
+        Self::DailySummary,
         Self::NotificationPush,
         Self::PosSettlement,
         Self::PagerSweep,
@@ -38,6 +42,8 @@ impl Job {
 
     fn name(self) -> &'static str {
         match self {
+            Self::InstantMail => "notifications.send_due_emails",
+            Self::DailySummary => "notifications.send_daily_summaries",
             Self::NotificationPush => "notifications.send_due_pushes",
             Self::PosSettlement => "pos.deliver_settlements",
             Self::PagerSweep => "pager.sweep",
@@ -50,6 +56,8 @@ impl Job {
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
+            Self::InstantMail => ("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
+            Self::DailySummary => ("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
             Self::PosSettlement => ("POS_SETTLEMENT_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
@@ -106,6 +114,20 @@ impl Worker {
         }
         let result = timeout(self.timeout, async {
             match job {
+                Job::InstantMail => {
+                    onion_notifications::application::email::instant(
+                        &onion_notifications::infrastructure::SqlxInbox(pool.clone()),
+                        Utc::now(),
+                    )
+                    .await
+                }
+                Job::DailySummary => {
+                    onion_notifications::application::email::summaries(
+                        &onion_notifications::infrastructure::SqlxInbox(pool.clone()),
+                        Utc::now(),
+                    )
+                    .await
+                }
                 Job::NotificationPush => {
                     onion_notifications::application::push::send_due(
                         &onion_notifications::infrastructure::SqlxInbox(pool.clone()),

@@ -1,5 +1,6 @@
 use chrono::{DateTime, TimeDelta, Utc};
 pub mod delivery;
+pub mod email;
 pub mod preferences;
 pub mod schedule;
 pub struct Filter {

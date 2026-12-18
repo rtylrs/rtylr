@@ -155,7 +155,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires isolated MySQL"]
     async fn claims_are_exclusive_and_recovery_fences_stale_workers() -> sqlx::Result<()> {
-        let pool = MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/notifications").await?;
+        let pool = MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/mailqueue").await?;
         sqlx::query("CREATE TABLE email_jobs(id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, priority TINYINT, to_email TEXT,subject TEXT,html TEXT,text_body TEXT,from_email TEXT,reply_to TEXT,dedupe_key VARCHAR(191) UNIQUE,attempts TINYINT UNSIGNED DEFAULT 0,max_attempts TINYINT UNSIGNED DEFAULT 3,status VARCHAR(16) DEFAULT 'pending',job_id VARCHAR(36),last_error TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,scheduled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,sent_at TIMESTAMP NULL)").execute(&pool).await?;
         let msg = Message {
             to: "fixture@example.invalid".into(),

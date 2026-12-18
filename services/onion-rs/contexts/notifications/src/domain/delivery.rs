@@ -84,6 +84,9 @@ fn clip(value: &str, limit: usize) -> String {
 }
 impl Notice {
     pub fn sentence(&self, c: &Value) -> String {
+        self.format_sentence(c, false)
+    }
+    pub fn format_sentence(&self, c: &Value, markup: bool) -> String {
         let kind = match self.event.rsplit('.').next().unwrap_or_default() {
             "assigned" if self.event.ends_with(".lead.assigned") => "lead_assigned",
             "assigned" if self.event.ends_with(".deal.assigned") => "deal_assigned",
@@ -95,7 +98,11 @@ impl Notice {
             .as_str()
             .filter(|_| !self.subject.is_empty())
         else {
-            return self.title.clone();
+            return if markup {
+                format!("<strong>{}</strong>", escape(&self.title))
+            } else {
+                self.title.clone()
+            };
         };
         let actor = if self.actor.is_empty() {
             c["someone"].as_str().unwrap_or_default()
@@ -128,11 +135,19 @@ impl Notice {
             let Some((key, tail)) = slot.split_once("]s") else {
                 break;
             };
-            out.push_str(match key {
+            let value = match key {
                 "1" => actor,
                 "2" => &self.subject,
                 _ => &detail,
-            });
+            };
+            if markup {
+                out.push_str(&format!(
+                    r#"<strong dir="auto" style="unicode-bidi:isolate;">{}</strong>"#,
+                    escape(value)
+                ));
+            } else {
+                out.push_str(value)
+            }
             rest = tail;
         }
         out.push_str(rest);
@@ -154,6 +169,16 @@ impl Notice {
             format!("{app} · {}", self.context)
         }
     }
+}
+pub fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&#34;")
+        .replace('\'', "&#39;")
+}
+pub fn html(s: &str) -> String {
+    escape(s).replace('+', "&#43;")
 }
 
 #[derive(serde::Serialize)]

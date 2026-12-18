@@ -144,5 +144,47 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     devices.unsubscribe(5, &sub(10).endpoint).await?;
     let owners:Vec<(i64,i64)>=sqlx::query_as("SELECT user_id,COUNT(*) FROM hub_notification_push_subscriptions GROUP BY user_id ORDER BY user_id").fetch_all(&pool).await?;
     assert_eq!(owners, [(3, 1), (5, 9)]);
+    sqlx::raw_sql("ALTER TABLE businesses ADD name VARCHAR(100) DEFAULT 'Studio';
+        INSERT INTO users VALUES(5,1,'Member','member@example.invalid'),(6,1,'Former','former@example.invalid');
+        ALTER TABLE hub_notification_settings ADD last_digest_at TIMESTAMP NULL;
+        ALTER TABLE hub_notification_unsubscribe_tokens MODIFY created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+        ALTER TABLE hub_notifications ADD email_wanted BOOLEAN DEFAULT FALSE,ADD email_due_at TIMESTAMP NULL,ADD emailed_at TIMESTAMP NULL;
+        CREATE TABLE email_jobs(priority TINYINT,to_email TEXT,subject TEXT,html MEDIUMTEXT,text_body MEDIUMTEXT,from_email TEXT,reply_to TEXT,dedupe_key VARCHAR(191) UNIQUE,id BIGINT PRIMARY KEY AUTO_INCREMENT);
+        INSERT INTO hub_notifications(id,business_id,user_id,app,event_type,subject_title,created_at,email_due_at,email_wanted)
+        VALUES (11,1,5,'flow','flow.task.assigned','First',NOW(),NOW(),TRUE),
+        (12,1,6,'flow','flow.task.assigned','Revoked',NOW(),NOW(),TRUE),
+        (13,1,3,'flow','flow.task.assigned','Digest',NOW(),NOW(),TRUE);
+        INSERT INTO hub_notification_settings(business_id,user_id,email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days)
+        VALUES (1,3,'digest','00:00','UTC',FALSE,'20:00','08:00',127);").execute(&pool).await?;
+    let now = Utc::now() + chrono::TimeDelta::seconds(2);
+    crate::application::email::instant(&inbox, now)
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM email_jobs")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(count, 1);
+    for _ in 0..2 {
+        crate::application::email::summaries(&inbox, now)
+            .await
+            .unwrap();
+    }
+    let jobs: Vec<(String, String)> =
+        sqlx::query_as("SELECT to_email,dedupe_key FROM email_jobs ORDER BY id")
+            .fetch_all(&pool)
+            .await?;
+    assert_eq!(
+        jobs,
+        [
+            ("member@example.invalid".into(), "notif-email:11-11".into()),
+            ("actor@example.invalid".into(), "notif-email:13-13".into())
+        ]
+    );
+    let stamp: Option<chrono::NaiveDateTime> = sqlx::query_scalar(
+        "SELECT CAST(last_digest_at AS DATETIME) FROM hub_notification_settings WHERE user_id=3",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(stamp.is_some());
     Ok(())
 }

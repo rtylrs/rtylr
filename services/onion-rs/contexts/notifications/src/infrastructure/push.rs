@@ -16,34 +16,7 @@ impl PushStore for SqlxInbox {
             .build()
             .fetch_all(&self.0)
             .await?;
-        rows.into_iter()
-            .map(|row| {
-                let text = |key: &str| {
-                    row.try_get::<Option<String>, _>(key)
-                        .map(Option::unwrap_or_default)
-                };
-                Ok(Notice {
-                    id: row.try_get("id")?,
-                    business: row.try_get("business_id")?,
-                    user: row.try_get("user_id")?,
-                    app: text("app")?,
-                    event: text("event_type")?,
-                    title: text("title")?,
-                    body: text("body")?,
-                    actor_id: row
-                        .try_get::<Option<i64>, _>("actor_id")?
-                        .unwrap_or_default(),
-                    actor: text("display_name")?,
-                    subject: text("subject_title")?,
-                    context: text("context_label")?,
-                    link: text("link")?,
-                    handled: row.try_get::<bool, _>("is_read")?
-                        || row.try_get::<i64, _>("handled")? != 0,
-                    created: row.try_get("creation_time")?,
-                    breakthrough: row.try_get("breakthrough")?,
-                })
-            })
-            .collect()
+        decode(rows)
     }
     async fn delivery(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
         self.delivery_settings(r).await
@@ -70,15 +43,61 @@ impl PushStore for SqlxInbox {
         )
     }
     async fn update(&self, r: Recipient, rows: &[&Notice], change: Update) -> sqlx::Result<u64> {
+        self.change_delivery(r, rows, change, false).await
+    }
+}
+pub(super) fn decode(rows: Vec<sqlx::mysql::MySqlRow>) -> sqlx::Result<Vec<Notice>> {
+    rows.into_iter()
+        .map(|row| {
+            let text = |key: &str| {
+                row.try_get::<Option<String>, _>(key)
+                    .map(Option::unwrap_or_default)
+            };
+            Ok(Notice {
+                id: row.try_get("id")?,
+                business: row.try_get("business_id")?,
+                user: row.try_get("user_id")?,
+                app: text("app")?,
+                event: text("event_type")?,
+                title: text("title")?,
+                body: text("body")?,
+                actor_id: row
+                    .try_get::<Option<i64>, _>("actor_id")?
+                    .unwrap_or_default(),
+                actor: text("display_name")?,
+                subject: text("subject_title")?,
+                context: text("context_label")?,
+                link: text("link")?,
+                handled: row.try_get::<bool, _>("is_read")?
+                    || row.try_get::<i64, _>("handled")? != 0,
+                created: row.try_get("creation_time")?,
+                breakthrough: row.try_get("breakthrough")?,
+            })
+        })
+        .collect()
+}
+impl SqlxInbox {
+    pub(super) async fn change_delivery(
+        &self,
+        r: Recipient,
+        rows: &[&Notice],
+        change: Update,
+        email: bool,
+    ) -> sqlx::Result<u64> {
         if rows.is_empty() {
             return Ok(0);
         }
         let mut q = QueryBuilder::<MySql>::new("UPDATE hub_notifications SET ");
+        let (due, sent) = if email {
+            ("email_due_at", "emailed_at")
+        } else {
+            ("push_due_at", "pushed_at")
+        };
         match change {
-            Update::Defer(until) => q.push("push_due_at=").push_bind(until.naive_utc()),
-            Update::Drop => q.push("push_due_at=NULL"),
-            Update::Claim(at) => q.push("pushed_at=").push_bind(at.naive_utc()),
-            Update::Release => q.push("pushed_at=NULL"),
+            Update::Defer(until) => q.push(due).push("=").push_bind(until.naive_utc()),
+            Update::Drop => q.push(due).push("=NULL"),
+            Update::Claim(at) => q.push(sent).push("=").push_bind(at.naive_utc()),
+            Update::Release => q.push(sent).push("=NULL"),
         };
         q.push(" WHERE business_id=")
             .push_bind(r.business)
@@ -91,7 +110,7 @@ impl PushStore for SqlxInbox {
         }
         q.push(")");
         if matches!(change, Update::Claim(_)) {
-            q.push(" AND pushed_at IS NULL");
+            q.push(" AND ").push(sent).push(" IS NULL");
         }
         Ok(q.build().execute(&self.0).await?.rows_affected())
     }

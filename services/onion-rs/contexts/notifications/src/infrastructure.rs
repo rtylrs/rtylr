@@ -13,6 +13,7 @@ mod page;
 const NOTICE_SELECT:&str="SELECT n.*,CAST(n.created_at AS DATETIME(6)) creation_time,CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,
         (SELECT COALESCE(NULLIF(u.full_name,''),u.email) FROM users u JOIN businesses b ON b.id=n.business_id
          WHERE u.id=n.actor_id AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) display_name";
+mod email;
 mod push;
 use crate::domain::preferences::{defaults, Choices};
 use voxie_contracts::contracts::hub::notification::v1::types::{
