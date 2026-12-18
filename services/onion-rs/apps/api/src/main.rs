@@ -91,10 +91,14 @@ use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantReso
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
 use onion_pos_floors::application::{FloorsService, FloorsTenantResolver};
 use onion_pos_floors::infrastructure::SqlxFloorRepository;
+use onion_pos_kds::application::{KdsService, KdsTenantResolver};
+use onion_pos_kds::infrastructure::SqlxKdsRepository;
 use onion_pos_loyalty::application::{LoyaltyService, LoyaltyTenantResolver};
 use onion_pos_loyalty::infrastructure::SqlxLoyaltyRepository;
 use onion_pos_modifiers::application::{ModifiersService, ModifiersTenantResolver};
 use onion_pos_modifiers::infrastructure::SqlxModifierRepository;
+use onion_pos_settings::application::PosSettingsService;
+use onion_pos_settings::infrastructure::SqlxSettingsRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
 use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
 use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
@@ -334,6 +338,13 @@ impl ModifiersTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl LoyaltyTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl KdsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -648,9 +659,15 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let modifiers_router = onion_pos_modifiers::api::router(modifier_service);
+    let pos_settings_repo = Arc::new(SqlxSettingsRepository::new(state.database.pool().clone()));
+    let pos_settings_service = Arc::new(PosSettingsService::new(pos_settings_repo));
+    let pos_settings_router = onion_pos_settings::api::router(pos_settings_service);
     let loyalty_repo = Arc::new(SqlxLoyaltyRepository::new(state.database.pool().clone()));
     let loyalty_service = Arc::new(LoyaltyService::new(loyalty_repo, identity_adapter.clone()));
     let loyalty_router = onion_pos_loyalty::api::router(loyalty_service);
+    let kds_repo = Arc::new(SqlxKdsRepository::new(state.database.pool().clone()));
+    let kds_service = Arc::new(KdsService::new(kds_repo, identity_adapter.clone()));
+    let kds_router = onion_pos_kds::api::router(kds_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -745,6 +762,8 @@ async fn run_server() -> Result<(), String> {
         .merge(floors_router)
         .merge(modifiers_router)
         .merge(loyalty_router)
+        .merge(kds_router)
+        .merge(pos_settings_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

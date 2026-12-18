@@ -1,0 +1,138 @@
+use async_trait::async_trait;
+use chrono::NaiveDateTime;
+use sqlx::mysql::MySqlPool;
+use sqlx::Row;
+
+use crate::application::SettingsRepository;
+use crate::domain::{
+    default_features, normalize_profile, normalize_settings, FeatureSettings, Settings,
+    SettingsError,
+};
+
+#[derive(Clone)]
+pub struct SqlxSettingsRepository {
+    pool: MySqlPool,
+}
+
+impl SqlxSettingsRepository {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+pub fn encode_features(features: &FeatureSettings) -> String {
+    serde_json::to_string(features).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn decode_features(raw: Option<String>, profile: &str) -> FeatureSettings {
+    let mut features = default_features(&normalize_profile(profile));
+    let Some(raw) = raw else {
+        return features;
+    };
+    if raw.is_empty() {
+        return features;
+    }
+    let value: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(value) => value,
+        Err(_) => return features,
+    };
+    let Some(object) = value.as_object() else {
+        return features;
+    };
+    let read = |key: &str, current: bool| {
+        object
+            .get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(current)
+    };
+    features.tables = read("tables", features.tables);
+    features.kitchen_display = read("kitchen_display", features.kitchen_display);
+    features.modifiers = read("modifiers", features.modifiers);
+    features.combos = read("combos", features.combos);
+    features.tips = read("tips", features.tips);
+    features.gift_cards = read("gift_cards", features.gift_cards);
+    features.customers = read("customers", features.customers);
+    features.inventory = read("inventory", features.inventory);
+    features.cash_drawer = read("cash_drawer", features.cash_drawer);
+    features
+}
+
+#[async_trait]
+impl SettingsRepository for SqlxSettingsRepository {
+    async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
+        let row = sqlx::query(
+            "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), business_profile, theme, \
+                    CAST(features AS CHAR), receipt_footer, created_at, updated_at \
+             FROM pos_business_settings WHERE business_id = ? LIMIT 1",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        let Some(row) = row else {
+            return Err(SettingsError::NotFound);
+        };
+        let profile: String = row
+            .try_get(2)
+            .map_err(|e| SettingsError::Other(e.to_string()))?;
+        let theme: String = row
+            .try_get(3)
+            .map_err(|e| SettingsError::Other(e.to_string()))?;
+        let features = decode_features(
+            row.try_get::<Option<String>, _>(4)
+                .map_err(|e| SettingsError::Other(e.to_string()))?,
+            &profile,
+        );
+        let settings = Settings {
+            id: row
+                .try_get(0)
+                .map_err(|e| SettingsError::Other(e.to_string()))?,
+            business_id: row
+                .try_get(1)
+                .map_err(|e| SettingsError::Other(e.to_string()))?,
+            profile,
+            theme,
+            features,
+            receipt_footer: row
+                .try_get::<Option<String>, _>(5)
+                .map_err(|e| SettingsError::Other(e.to_string()))?
+                .unwrap_or_default(),
+            created_at: row
+                .try_get::<Option<NaiveDateTime>, _>(6)
+                .map_err(|e| SettingsError::Other(e.to_string()))?,
+            updated_at: row
+                .try_get::<Option<NaiveDateTime>, _>(7)
+                .map_err(|e| SettingsError::Other(e.to_string()))?,
+        };
+        Ok(normalize_settings(settings))
+    }
+
+    async fn upsert_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
+        let features_json = encode_features(&settings.features);
+        let receipt_footer = if settings.receipt_footer.is_empty() {
+            None
+        } else {
+            Some(settings.receipt_footer.as_str())
+        };
+        sqlx::query(
+            "INSERT INTO pos_business_settings \
+               (business_id, business_profile, theme, features, receipt_footer) \
+             VALUES (?, ?, ?, ?, ?) \
+             ON DUPLICATE KEY UPDATE \
+               business_profile = VALUES(business_profile), \
+               theme = VALUES(theme), \
+               features = VALUES(features), \
+               receipt_footer = VALUES(receipt_footer), \
+               updated_at = CURRENT_TIMESTAMP",
+        )
+        .bind(settings.business_id)
+        .bind(&settings.profile)
+        .bind(&settings.theme)
+        .bind(features_json)
+        .bind(receipt_footer)
+        .execute(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(())
+    }
+}

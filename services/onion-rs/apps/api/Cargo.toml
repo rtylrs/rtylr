@@ -41,8 +41,10 @@ onion-pos-cash-movements = { path = "../../contexts/pos-cash-movements" }
 onion-pos-combos = { path = "../../contexts/pos-combos" }
 onion-pos-day-summary = { path = "../../contexts/pos-day-summary" }
 onion-pos-floors = { path = "../../contexts/pos-floors" }
+onion-pos-kds = { path = "../../contexts/pos-kds" }
 onion-pos-loyalty = { path = "../../contexts/pos-loyalty" }
 onion-pos-modifiers = { path = "../../contexts/pos-modifiers" }
+onion-pos-settings = { path = "../../contexts/pos-settings" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }
 onion-support-customers = { path = "../../contexts/support-customers" }
