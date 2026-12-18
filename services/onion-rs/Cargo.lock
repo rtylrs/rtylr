@@ -2093,6 +2093,7 @@ dependencies = [
  "onion-finance-accounts",
  "onion-finance-bills",
  "onion-finance-expenses",
+ "onion-finance-invoices",
  "onion-finance-quotes",
  "onion-finance-recurring",
  "onion-finance-reports",
@@ -2658,6 +2659,17 @@ dependencies = [
  "onion-pos-orders",
  "onion-pos-sessions",
  "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-finance-invoices"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-platform",
  "sqlx",
  "tokio",
  "voxie-contracts",

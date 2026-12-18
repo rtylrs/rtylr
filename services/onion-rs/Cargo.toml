@@ -88,6 +88,7 @@ members = [
     "contexts/finance-accounts",
     "contexts/finance-reports",
     "contexts/finance-recurring",
+    "contexts/finance-invoices",
     "contexts/finance-expenses",
     "contexts/finance-quotes",
     "contexts/hr-equipment",

@@ -129,6 +129,10 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
           cargo test --locked -p onion-finance-recurring --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE invoices'
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/hr/sql/schema/hr_time/schema.sql
+          cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 
