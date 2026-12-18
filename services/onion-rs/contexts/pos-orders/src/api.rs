@@ -16,6 +16,7 @@ use onion_platform::{
     tenant::TenantResolver,
 };
 use std::sync::Arc;
+mod legacy;
 use voxie_contracts::contracts::pos::orders::{
     items::v1::types::{UpdateOrderItemStatusRequest, UpdateOrderItemStatusResponse},
     v1::types::{UpdateOrderStatusRequest, UpdateOrderStatusResponse},
@@ -91,6 +92,7 @@ pub fn router(
             axum::routing::post(hold),
         )
         .route("/pos/orders/v1/orders", get(list))
+        .route("/pos/orders", get(legacy::list))
         .route("/pos/orders/v1/orders/{order_id}", get(detail))
         .route("/pos/orders/v1/orders/{order_id}/status", put(update))
         .route(
@@ -229,6 +231,15 @@ async fn list(
             "session_id must be greater than or equal to 0".into(),
         ]));
     }
+    let response = load_page(&api, &user, &req).await?;
+    Ok(json_response(StatusCode::OK, &response))
+}
+
+async fn load_page(
+    api: &Api,
+    user: &AuthUser,
+    req: &crate::domain::ListOrdersRequest,
+) -> Result<crate::domain::ListOrdersResponse, Response> {
     for (key, date) in [("date_from", &req.date_from), ("date_to", &req.date_to)] {
         if !date.is_empty()
             && (date.len() != 10 || chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err())
@@ -240,15 +251,13 @@ async fn list(
         }
     }
     let business = api
-        .business(&user, crate::application::can_view(&user))
+        .business(user, crate::application::can_view(user))
         .await?;
-    let response = api
-        .orders
+    api.orders
         .repository
-        .list(business, &req)
+        .list(business, req)
         .await
-        .map_err(|_| ApiError::internal("Failed to list orders").into_response())?;
-    Ok(json_response(StatusCode::OK, &response))
+        .map_err(|_| ApiError::internal("Failed to list orders").into_response())
 }
 
 async fn update(

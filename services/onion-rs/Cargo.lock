@@ -3083,6 +3083,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "serde",
  "sqlx",
  "subtle",
  "voxie-contracts",
