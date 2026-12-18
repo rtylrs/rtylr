@@ -59,6 +59,14 @@ INSERT INTO invite_tokens (user_id, business_id, token, expires_at) VALUES (?, ?
 -- name: GetInviteToken :one
 SELECT user_id, business_id, expires_at, used_at FROM invite_tokens WHERE token = ?;
 
+-- The business an invitation is from, while it still offers the membership.
+-- name: GetInvitingBusinessName :one
+SELECT business.name
+FROM businesses AS business
+JOIN authorization_business_members AS member
+  ON member.business_id = business.id AND member.user_id = ? AND member.status <> 'revoked'
+WHERE business.id = ?;
+
 -- name: MarkInviteTokenUsed :exec
 UPDATE invite_tokens SET used_at = NOW() WHERE token = ?;
 
@@ -66,6 +74,17 @@ UPDATE invite_tokens SET used_at = NOW() WHERE token = ?;
 UPDATE invite_tokens
 SET used_at = NOW()
 WHERE token = ? AND used_at IS NULL AND expires_at > NOW();
+
+-- Whoever is removed from a business cannot come back with an older link.
+-- name: ExpireOpenInvitations :exec
+UPDATE invite_tokens
+SET expires_at = NOW() - INTERVAL 1 DAY
+WHERE business_id = ? AND user_id = ? AND used_at IS NULL AND expires_at > NOW();
+
+-- name: UseUpOpenInvitations :exec
+UPDATE invite_tokens
+SET used_at = NOW()
+WHERE business_id = ? AND user_id = ? AND used_at IS NULL AND expires_at > NOW();
 
 -- name: ReleaseInviteToken :exec
 -- Reverts the single-use claim made by ConsumeInviteToken when a later step of

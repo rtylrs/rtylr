@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 
@@ -9,13 +10,22 @@ vi.mock("@voxire/api", () => ({
 
 import {
   buildCloseSessionPayload,
+  closeSessionRequest,
   closeSessionWithFallback,
+  InvalidCountedCashError,
   NoOpenRegisterSessionError,
   resolveOpenSessionId,
 } from "./closeSessionWorkflow";
 
 beforeEach(() => {
   mockListSessions.mockReset();
+  useRegisterSessionStore.setState({ status: "unknown", activeSession: null });
+  useCashDrawerStore.setState({
+    sessionId: null,
+    openingFloat: 0,
+    movements: [],
+    opened: false,
+  });
 });
 
 const mockResolveSessionId = async (): Promise<number> => 42;
@@ -106,17 +116,34 @@ describe("resolveOpenSessionId", () => {
     useUserStore.setState({ userId: "7" });
     mockListSessions.mockResolvedValue({
       sessions: [
-        { id: "99", staffId: "8", status: "open" },
-        { id: "42", staffId: "7", status: "open" },
+        { id: "99", staffId: "8", status: "open", openingFloat: 100 },
+        {
+          id: "42",
+          staffId: "7",
+          status: "open",
+          openingFloat: 50,
+          openedAt: "2026-11-26T12:00:00Z",
+        },
       ],
     });
 
     await expect(resolveOpenSessionId()).resolves.toBe(42);
     expect(useRegisterSessionStore.getState().status).toBe("open");
+    expect(useRegisterSessionStore.getState().activeSession).toEqual({
+      id: 42,
+      openingFloat: 50,
+      openedAt: "2026-11-26T12:00:00Z",
+    });
+    expect(useCashDrawerStore.getState().sessionId).toBe(42);
+    expect(useCashDrawerStore.getState().openingFloat).toBe(50);
   });
 
   it("does not fall back to another staff member when no matching session exists", async () => {
     useUserStore.setState({ userId: "7" });
+    useRegisterSessionStore.setState({
+      status: "open",
+      activeSession: { id: 42, openingFloat: 50 },
+    });
     mockListSessions.mockResolvedValue({
       sessions: [{ id: "99", staffId: "8", status: "open" }],
     });
@@ -125,6 +152,7 @@ describe("resolveOpenSessionId", () => {
       NoOpenRegisterSessionError,
     );
     expect(useRegisterSessionStore.getState().status).toBe("none");
+    expect(useRegisterSessionStore.getState().activeSession).toBeNull();
   });
 
   it("leaves the recorded status alone when the list cannot be reached", async () => {
@@ -162,5 +190,69 @@ describe("buildCloseSessionPayload", () => {
       expected: 0,
       variance: 10,
     });
+  });
+});
+
+describe("counting each currency at close", () => {
+  const counts = [
+    { currency: "LBP", minorUnits: 2, input: "890000" },
+    { currency: "KWD", minorUnits: 3, input: "3.075" },
+    { currency: "EUR", minorUnits: 2, input: "  " },
+  ];
+
+  it("keeps every counted currency and leaves a blank one uncounted", () => {
+    const payload = buildCloseSessionPayload({ expected: 80, actualInput: "79.5", counts });
+
+    expect(payload.counts).toEqual([
+      { currency: "LBP", counted: 890000 },
+      { currency: "KWD", counted: 3.075 },
+    ]);
+    expect(closeSessionRequest(7, payload)).toEqual({
+      id: "7",
+      closingFloat: 79.5,
+      counts: [
+        { currency: "LBP", counted: 890000 },
+        { currency: "KWD", counted: 3.075 },
+      ],
+    });
+  });
+
+  it("sends no counts when only the session currency was counted", () => {
+    const payload = buildCloseSessionPayload({ expected: 80, actualInput: "80", counts: [counts[2]] });
+
+    expect(payload.counts).toBeUndefined();
+    expect(closeSessionRequest(7, payload)).toEqual({ id: "7", closingFloat: 80 });
+  });
+
+  it("refuses a count with more decimals than its currency takes, or below zero", () => {
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "LBP", minorUnits: 2, input: "890000.005" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "KWD", minorUnits: 3, input: "-1" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    expect(() =>
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "LBP", minorUnits: 2, input: "1e-3" }],
+      }),
+    ).toThrow(InvalidCountedCashError);
+    // Three decimals are fine for the dinar.
+    expect(
+      buildCloseSessionPayload({
+        expected: 80,
+        actualInput: "80",
+        counts: [{ currency: "KWD", minorUnits: 3, input: "3.075" }],
+      }).counts,
+    ).toEqual([{ currency: "KWD", counted: 3.075 }]);
   });
 });

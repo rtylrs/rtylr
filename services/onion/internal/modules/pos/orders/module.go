@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"net/http"
 	"time"
 
@@ -15,6 +14,12 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	moduleinfra "github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/currency"
+	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/poshistory"
+	"github.com/voxire/onion/internal/platform/posoperator"
+	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	posdashboardv1 "github.com/voxire/voxie/gen/go/pos/dashboard/v1"
 	posordersdiscountsv1 "github.com/voxire/voxie/gen/go/pos/orders/discounts/v1"
 	posordersholdsv1 "github.com/voxire/voxie/gen/go/pos/orders/holds/v1"
@@ -39,6 +44,20 @@ func NewModule(ctx context.Context, db *sql.DB) *Module {
 	}
 }
 
+// WithOrderHistory makes order changes (voids, refunds, discounts, splits, moves
+// and reopens) write History lines naming the PIN employee who made them, or
+// the device account when the request carries no PIN token.
+func (m *Module) WithOrderHistory(recorder poshistory.Recorder, gate *posoperator.Gate) *Module {
+	m.service.WithOrderHistory(recorder, func(ctx context.Context, businessID, locationID int64) (application.Actor, error) {
+		actor, _, err := gate.Identify(ctx, authPkg.DeviceCtx(ctx).User, businessID, locationID, posoperator.TokenFrom(ctx), time.Time{})
+		if err != nil {
+			return application.Actor{}, err
+		}
+		return application.Actor{EmployeeID: actor.EmployeeID, RecorderID: actor.RecorderID, PosUserID: actor.PosUserID}, nil
+	})
+	return m
+}
+
 func (m *Module) WithSalesProductReader(read func(context.Context, int64, int64) (string, string, string, string, error)) *Module {
 	m.repository.WithSalesProductReader(read)
 	return m
@@ -47,6 +66,25 @@ func (m *Module) WithSalesProductReader(read func(context.Context, int64, int64)
 func (m *Module) WithOnlineOrderingReader(read func(context.Context, int64) (bool, error)) *Module {
 	m.repository.WithOnlineOrderingReader(read)
 	return m
+}
+
+func (m *Module) WithCustomerExistsReader(read func(context.Context, int64, int64) (bool, error)) *Module {
+	m.repository.WithCustomerExistsReader(read)
+	return m
+}
+
+// WithBaseCurrencyReader supplies the business base currency, which an order
+// on account is charged in when its location has none.
+func (m *Module) WithBaseCurrencyReader(read func(context.Context, int64) (string, error)) *Module {
+	m.repository.WithBaseCurrencyReader(read)
+	return m
+}
+
+// SetAccountCharger connects orders put on account to the customer's account,
+// which Finance keeps. Finance implements the port; neither module imports the
+// other.
+func (m *Module) SetAccountCharger(charger poscontract.AccountCharger) {
+	m.service.WithAccountCharger(charger, m.repository.GetOrderCharge)
 }
 
 func (m *Module) WithPublicOrderHook(fn application.PublicOrderHook) *Module {
@@ -66,6 +104,19 @@ func (m *Module) WithBranchItemPriceResolver(fn application.BranchItemPriceResol
 
 func (m *Module) WithPublicOrderTenancyValidator(fn application.PublicOrderTenancyValidator) *Module {
 	m.service.WithPublicOrderTenancyValidator(fn)
+	return m
+}
+
+// WithCurrencyQuotes lets a sale be paid and given change in any currency
+// the business accepts, at its rates.
+func (m *Module) WithCurrencyQuotes(quotes currency.QuoteReader) *Module {
+	m.service.WithCurrencyQuotes(quotes)
+	return m
+}
+
+// WithHistory records a sale's flagged exchange rates in the POS History.
+func (m *Module) WithHistory(history poshistory.Recorder) *Module {
+	m.service.WithHistory(history)
 	return m
 }
 
@@ -93,6 +144,10 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	register(posordersv1.RegisterOrderServiceServer(
 		api.NewOrderAPI(m.service),
 		posordersv1.WithMux(mux),
+		posordersv1.WithErrorWriter(func(w http.ResponseWriter, r *http.Request, e *posordersv1.ServerError) {
+			status, _, message, _, violations, cause := e.Parts()
+			serverHttp.WriteContractError(w, r, status, message, violations, cause)
+		}),
 	), "POS order service")
 
 	register(posorderspaymentsv1.RegisterOrderPaymentServiceServer(
@@ -137,6 +192,14 @@ func (m *Module) GetAnonymousRoutes() []string {
 		"/pos/orders/v1/orders/{order_id}/public-status",
 		"/pos/ws",
 	}
+}
+
+// WithStockEventHook runs after a paid or refunded order commits so ERP
+// inventory reflects POS sales immediately while pos_outbox remains the
+// durable retry path.
+func (m *Module) WithStockEventHook(fn func(ctx context.Context, event eventbus.Event) error) *Module {
+	m.service.WithStockEventHook(fn)
+	return m
 }
 
 // WithOrderObserver tells fn about every change that can move an order's status.

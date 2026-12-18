@@ -17,6 +17,8 @@ type fakeGitHubApp struct {
 	installations map[int64]domain.GitHubInstallationInfo
 	repos         map[int64][]domain.GitHubRepository
 	deleted       []int64
+	// contains answers CommitContains, keyed "base...head"; anything else is false.
+	contains map[string]bool
 }
 
 func (f *fakeGitHubApp) InstallURL(state string) string {
@@ -33,6 +35,10 @@ func (f *fakeGitHubApp) GetInstallation(_ context.Context, id int64) (domain.Git
 
 func (f *fakeGitHubApp) ListInstallationRepositories(_ context.Context, id int64) ([]domain.GitHubRepository, error) {
 	return f.repos[id], nil
+}
+
+func (f *fakeGitHubApp) CommitContains(_ context.Context, _ int64, _, base, head string) (bool, error) {
+	return f.contains[base+"..."+head], nil
 }
 
 func (f *fakeGitHubApp) DeleteInstallation(_ context.Context, id int64) error {
@@ -205,7 +211,7 @@ func TestSetProjectRepositoriesNeedsProjectAdmin(t *testing.T) {
 	if _, err := svc.SetProjectRepositories(ctx, p.ID, v2UserB, v2Business, []int64{1}); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Errorf("non-member err = %v, want ErrUnauthorized", err)
 	}
-	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: p.ID, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
+	if err := svc.AddProjectMember(ctx, domain.AddProjectMemberInput{ProjectID: p.ID, BusinessID: v2Business, UserID: v2UserB, Role: domain.FlowRoleMember, AddedBy: v2UserA}); err != nil {
 		t.Fatalf("AddProjectMember: %v", err)
 	}
 	if _, err := svc.SetProjectRepositories(ctx, p.ID, v2UserB, v2Business, []int64{1}); !errors.Is(err, domain.ErrUnauthorized) {

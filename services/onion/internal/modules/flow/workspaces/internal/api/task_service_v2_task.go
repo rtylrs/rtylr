@@ -88,6 +88,9 @@ func (a *TaskAPIV2) CreateSubtask(ctx context.Context, req *flowtaskv2.CreateSub
 	}
 
 	parentID := req.GetParentTaskId()
+	if roleErr := a.Service.RequireTaskRole(ctx, parentID, caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
 	parent, err := a.Service.GetTaskDetail(ctx, parentID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusNotFound, "Parent task not found")
@@ -95,10 +98,6 @@ func (a *TaskAPIV2) CreateSubtask(ctx context.Context, req *flowtaskv2.CreateSub
 	// v2 derives everything from the trusted parent row; no client echo of
 	// project or workspace ids to mismatch.
 	parentProjectID := parent.Task.ProjectID
-
-	if roleErr := a.Service.RequireTaskRole(ctx, parentID, caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
-		return nil, onekiterrors.PermissionDenied()
-	}
 
 	dueDate, err := parseTaskDate(req.GetDueDate())
 	if err != nil {
@@ -125,10 +124,7 @@ func (a *TaskAPIV2) CreateSubtask(ctx context.Context, req *flowtaskv2.CreateSub
 		EstimatedHours: req.EstimatedHours,
 	})
 	if createErr != nil {
-		if mapped := hierarchyError(createErr); mapped != nil {
-			return nil, mapped
-		}
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create subtask")
+		return nil, createTaskError(ctx, createErr, "Failed to create subtask")
 	}
 	return &flowtaskv2.CreateSubtaskResponse{TaskId: task.ID, Message: "Subtask created successfully"}, nil
 }
@@ -158,7 +154,7 @@ func (a *TaskAPIV2) AddComment(ctx context.Context, req *flowtaskv2.AddCommentRe
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, caller.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, caller.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 	if roleErr := a.Service.RequireTaskRole(ctx, req.GetTaskId(), caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {

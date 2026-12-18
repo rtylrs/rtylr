@@ -58,10 +58,17 @@ func (r *Repository) ResumeOrder(ctx context.Context, businessID, staffID, order
 	if paymentStatus.Valid && paymentStatus.String != string(domain.PaymentStatusUnpaid) {
 		return domain.ErrOrderNotEditable
 	}
-	if input.LocationID <= 0 && locationID.Valid {
+	if input.LocationID > 0 {
+		if err = r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+			return err
+		}
+	} else if locationID.Valid {
 		if parsed, parseErr := strconv.ParseInt(locationID.String, 10, 64); parseErr == nil {
 			input.LocationID = parsed
 		}
+	}
+	if err = r.verifyCustomerBelongsToBusiness(ctx, businessID, input.CustomerID); err != nil {
+		return err
 	}
 	if input.Type == "" {
 		input.Type = domain.OrderType(orderType)
@@ -186,6 +193,46 @@ func (r *Repository) resolveOrderItems(ctx context.Context, qtx *sqlc.Queries, b
 		}
 	}
 
+	var (
+		missingMenuItemIDs     []int64
+		missingComboIDs        []int64
+		missingModifierIDs     []int64
+		hasUnidentifiedMissing bool
+	)
+	seenMenuItems := make(map[int64]struct{})
+	seenCombos := make(map[int64]struct{})
+	seenModifiers := make(map[int64]struct{})
+	addMenuItem := func(id int64) {
+		if id <= 0 {
+			hasUnidentifiedMissing = true
+			return
+		}
+		if _, ok := seenMenuItems[id]; !ok {
+			seenMenuItems[id] = struct{}{}
+			missingMenuItemIDs = append(missingMenuItemIDs, id)
+		}
+	}
+	addCombo := func(id int64) {
+		if id <= 0 {
+			hasUnidentifiedMissing = true
+			return
+		}
+		if _, ok := seenCombos[id]; !ok {
+			seenCombos[id] = struct{}{}
+			missingComboIDs = append(missingComboIDs, id)
+		}
+	}
+	addModifier := func(id int64) {
+		if id <= 0 {
+			hasUnidentifiedMissing = true
+			return
+		}
+		if _, ok := seenModifiers[id]; !ok {
+			seenModifiers[id] = struct{}{}
+			missingModifierIDs = append(missingModifierIDs, id)
+		}
+	}
+
 	for i := range items {
 		item := &items[i]
 		if item.DiscountPct < 0 || item.DiscountPct > 100 {
@@ -206,14 +253,19 @@ func (r *Repository) resolveOrderItems(ctx context.Context, qtx *sqlc.Queries, b
 			}
 		}
 
-		modifierTotal, err := r.resolveModifierTotal(ctx, qtx, businessID, item.ModifierIDs)
-		if err != nil {
-			return nil, err
+		modifierTotal, badModifiers, modErr := r.resolveModifierTotal(ctx, qtx, businessID, item.ModifierIDs)
+		if modErr != nil {
+			return nil, modErr
+		}
+		for _, mid := range badModifiers {
+			addModifier(mid)
 		}
 
 		if item.ComboID > 0 {
 			if item.MenuItemID > 0 {
-				return nil, domain.ErrPricedItemNotFound
+				addCombo(item.ComboID)
+				addMenuItem(item.MenuItemID)
+				continue
 			}
 			combo, comboErr := qtx.GetPOSComboForOrder(ctx, sqlc.GetPOSComboForOrderParams{
 				BusinessID: businessID,
@@ -221,7 +273,8 @@ func (r *Repository) resolveOrderItems(ctx context.Context, qtx *sqlc.Queries, b
 			})
 			if comboErr != nil {
 				if errors.Is(comboErr, sql.ErrNoRows) {
-					return nil, domain.ErrPricedItemNotFound
+					addCombo(item.ComboID)
+					continue
 				}
 				return nil, comboErr
 			}
@@ -229,14 +282,19 @@ func (r *Repository) resolveOrderItems(ctx context.Context, qtx *sqlc.Queries, b
 			item.SKU = ""
 			item.UnitPrice = sqlutil.DecimalToFloat(combo.Price) + modifierTotal
 			item.TaxRate = 0
+			if item.UnitPrice < 0 {
+				addCombo(item.ComboID)
+			}
 		} else {
 			if item.MenuItemID <= 0 {
-				return nil, domain.ErrPricedItemNotFound
+				hasUnidentifiedMissing = true
+				continue
 			}
 			product, productErr := r.GetPublicMenuItem(ctx, businessID, item.MenuItemID)
 			if productErr != nil {
 				if errors.Is(productErr, domain.ErrPublicMenuItemNotFound) {
-					return nil, domain.ErrPricedItemNotFound
+					addMenuItem(item.MenuItemID)
+					continue
 				}
 				return nil, productErr
 			}
@@ -244,39 +302,74 @@ func (r *Repository) resolveOrderItems(ctx context.Context, qtx *sqlc.Queries, b
 			item.SKU = product.SKU
 			item.UnitPrice = product.UnitPrice + modifierTotal
 			item.TaxRate = product.TaxRate
+			if item.UnitPrice < 0 {
+				addMenuItem(item.MenuItemID)
+			}
 		}
-		if item.UnitPrice < 0 {
-			return nil, domain.ErrPricedItemNotFound
+	}
+
+	if len(missingMenuItemIDs) > 0 || len(missingComboIDs) > 0 || len(missingModifierIDs) > 0 || hasUnidentifiedMissing {
+		return nil, &domain.UnresolvedPricedItemsError{
+			MenuItemIDs: missingMenuItemIDs,
+			ComboIDs:    missingComboIDs,
+			ModifierIDs: missingModifierIDs,
 		}
 	}
 
 	return items, nil
 }
 
-func (r *Repository) resolveModifierTotal(ctx context.Context, qtx *sqlc.Queries, businessID int64, modifierIDs []int64) (float64, error) {
+func (r *Repository) resolveModifierTotal(ctx context.Context, qtx *sqlc.Queries, businessID int64, modifierIDs []int64) (float64, []int64, error) {
 	if len(modifierIDs) == 0 {
-		return 0, nil
+		return 0, nil, nil
 	}
 	seen := make(map[int64]struct{}, len(modifierIDs))
+	uniqueValid := make([]int64, 0, len(modifierIDs))
+	var invalid []int64
 	for _, id := range modifierIDs {
 		if id <= 0 {
-			return 0, domain.ErrPricedItemNotFound
+			invalid = append(invalid, id)
+			continue
 		}
 		if _, exists := seen[id]; exists {
-			return 0, domain.ErrPricedItemNotFound
+			invalid = append(invalid, id)
+			continue
 		}
 		seen[id] = struct{}{}
+		uniqueValid = append(uniqueValid, id)
+	}
+	if len(uniqueValid) == 0 {
+		return 0, invalid, nil
 	}
 
 	row, err := qtx.GetPOSModifierTotal(ctx, sqlc.GetPOSModifierTotalParams{
 		BusinessID:  businessID,
-		ModifierIds: modifierIDs,
+		ModifierIds: uniqueValid,
 	})
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	if row.ModifierCount != int64(len(modifierIDs)) {
-		return 0, domain.ErrPricedItemNotFound
+	if row.ModifierCount != int64(len(uniqueValid)) {
+		validIDs, listErr := qtx.ListValidPOSModifierIDs(ctx, sqlc.ListValidPOSModifierIDsParams{
+			BusinessID:  businessID,
+			ModifierIds: uniqueValid,
+		})
+		if listErr != nil {
+			return 0, nil, listErr
+		}
+		found := make(map[int64]struct{}, len(validIDs))
+		for _, id := range validIDs {
+			found[id] = struct{}{}
+		}
+		for _, id := range uniqueValid {
+			if _, ok := found[id]; !ok {
+				invalid = append(invalid, id)
+			}
+		}
+		return 0, invalid, nil
 	}
-	return interfaceToFloat(row.PriceDelta), nil
+	if len(invalid) > 0 {
+		return 0, invalid, nil
+	}
+	return interfaceToFloat(row.PriceDelta), nil, nil
 }

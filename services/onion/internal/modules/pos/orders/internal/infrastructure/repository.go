@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/internal/outbox"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/searchutil"
@@ -22,8 +23,11 @@ import (
 type Repository struct {
 	queries        *sqlc.Queries
 	pool           *sql.DB
+	refs           *references.Reader
 	salesProduct   func(context.Context, int64, int64) (string, string, string, string, error)
 	onlineOrdering func(context.Context, int64) (bool, error)
+	customerExists func(context.Context, int64, int64) (bool, error)
+	baseCurrency   func(context.Context, int64) (string, error)
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -31,6 +35,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -50,6 +55,42 @@ func (r *Repository) WithSalesProductReader(read func(context.Context, int64, in
 func (r *Repository) WithOnlineOrderingReader(read func(context.Context, int64) (bool, error)) *Repository {
 	r.onlineOrdering = read
 	return r
+}
+
+func (r *Repository) WithCustomerExistsReader(read func(context.Context, int64, int64) (bool, error)) *Repository {
+	r.customerExists = read
+	return r
+}
+
+func (r *Repository) verifyLocationBelongsToBusiness(ctx context.Context, businessID, locationID int64) error {
+	if locationID <= 0 {
+		return nil
+	}
+	ok, err := r.refs.LocationExists(ctx, businessID, locationID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrLocationNotFound
+	}
+	return nil
+}
+
+func (r *Repository) verifyCustomerBelongsToBusiness(ctx context.Context, businessID, customerID int64) error {
+	if customerID <= 0 {
+		return nil
+	}
+	if r.customerExists == nil {
+		return errors.New("customer existence reader is not configured")
+	}
+	ok, err := r.customerExists(ctx, businessID, customerID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrCustomerNotFound
+	}
+	return nil
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
@@ -370,6 +411,28 @@ func (r *Repository) createOrderOnce(ctx context.Context, businessID, staffID in
 	}()
 
 	qtx := r.queries.WithTx(tx)
+
+	if input.SessionID > 0 {
+		if _, sessionErr := qtx.GetSessionByID(ctx, sqlc.GetSessionByIDParams{
+			BusinessID: businessID,
+			ID:         input.SessionID,
+		}); sessionErr != nil {
+			if errors.Is(sessionErr, sql.ErrNoRows) {
+				logger.Ctx(ctx).Warn("CreateOrder rejected: session not in business scope",
+					logger.Any("session_id", input.SessionID), logger.Any("business_id", businessID))
+				return 0, domain.ErrSessionNotFound
+			}
+			logger.Ctx(ctx).Error("Failed to verify session ownership", logger.Error(sessionErr))
+			return 0, sessionErr
+		}
+	}
+
+	if err = r.verifyLocationBelongsToBusiness(ctx, businessID, input.LocationID); err != nil {
+		return 0, err
+	}
+	if err = r.verifyCustomerBelongsToBusiness(ctx, businessID, input.CustomerID); err != nil {
+		return 0, err
+	}
 
 	// Explicit numbers from imports are preserved.
 	if orderNumber == "" {

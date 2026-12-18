@@ -46,7 +46,13 @@ func leaveRequestToProto(r domain.LeaveRequestRecord) *hrleavev1.LeaveRequestPay
 		rejectionReason = &r.RejectionReason
 	}
 
+	var employeeName *string
+	if r.EmployeeName != "" {
+		employeeName = &r.EmployeeName
+	}
+
 	return &hrleavev1.LeaveRequestPayload{
+		EmployeeName:         employeeName,
 		Id:                   r.ID,
 		OwnerId:              r.OwnerID,
 		EmployeeId:           r.EmployeeID,
@@ -65,8 +71,13 @@ func leaveRequestToProto(r domain.LeaveRequestRecord) *hrleavev1.LeaveRequestPay
 
 func leaveBalanceToProto(b domain.LeaveBalanceRecord) *hrleavev1.LeaveBalancePayload {
 	remaining := b.EntitledDays - b.UsedDays - b.PendingDays
+	var employeeName *string
+	if b.EmployeeName != "" {
+		employeeName = &b.EmployeeName
+	}
 
 	return &hrleavev1.LeaveBalancePayload{
+		EmployeeName:  employeeName,
 		Id:            b.ID,
 		OwnerId:       b.OwnerID,
 		EmployeeId:    b.EmployeeID,

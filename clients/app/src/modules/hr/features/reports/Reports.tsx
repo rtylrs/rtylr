@@ -4,36 +4,24 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
-import {
-  FileText,
-  Calendar,
-  DollarSign,
-  Clock,
-  Users,
-  TrendingDown,
-  Timer,
-  Shield,
-  Building2,
-  ClipboardList,
-} from 'lucide-react';
+import { FileText, Calendar, DollarSign, Clock, Users, Timer, ClipboardList } from 'lucide-react';
+import { getOneKitErrorMessage } from '@voxire/api';
 import { useGenerateReport } from './useReports';
 import ReportTable from './ReportTable';
 import { REPORT_TYPES } from '../../shared/schemas/reports';
 import type { ReportType, ReportPayload } from '../../shared/schemas/reports';
 import { Button, Select, Label, Skeleton, useIsMobile } from '../../shared/components/ui';
 import { toLocalIso, todayIso } from '../../shared/lib/dateUtils';
+import { useDepartmentOptions } from '../staff/useStaff';
+import { useAttendanceLocations } from '../../shared/hooks/queries/useAttendance';
 
 const REPORT_ICONS: Record<ReportType, React.ComponentType<{ size?: number }>> = {
-  attendance_summary: Calendar,
-  leave_balance: Clock,
-  payroll_summary: DollarSign,
-  overtime_report: Timer,
   headcount: Users,
-  turnover: TrendingDown,
+  attendance_summary: Calendar,
+  leave_summary: Clock,
+  payroll_summary: DollarSign,
+  overtime_summary: Timer,
   timesheet_summary: ClipboardList,
-  shift_coverage: Shield,
-  department_cost: Building2,
-  employee_directory: FileText,
 };
 
 function todayISO(): string {
@@ -64,6 +52,8 @@ const Reports: React.FC = () => {
   } | null>(null);
 
   const generateMutation = useGenerateReport();
+  const { data: departments = [] } = useDepartmentOptions();
+  const { data: locations = [] } = useAttendanceLocations();
 
   const handleGenerate = useCallback((): void => {
     generateMutation.mutate(
@@ -80,8 +70,12 @@ const Reports: React.FC = () => {
           setGenerated({ report: data, dateFrom, dateTo });
           toast.success(t('hrReports.generated'));
         },
-        onError: () => {
-          toast.error(t('hrErrors.generic'));
+        onError: (err) => {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : getOneKitErrorMessage(err, t('hrErrors.generic'));
+          toast.error(message);
         },
       }
     );
@@ -253,9 +247,17 @@ const Reports: React.FC = () => {
                   <Select
                     id="report-dept"
                     value={departmentId}
-                    onChange={(e) => setDepartmentId(e.target.value)}
+                    onChange={(e) => {
+                      setDepartmentId(e.target.value);
+                      setGenerated(null);
+                    }}
                   >
                     <option value="">{t('hrReports.allDepartments')}</option>
+                    {departments.map((dept) => (
+                      <option key={dept.id} value={String(dept.id)}>
+                        {dept.name}
+                      </option>
+                    ))}
                   </Select>
                 </div>
                 <div>
@@ -263,9 +265,17 @@ const Reports: React.FC = () => {
                   <Select
                     id="report-loc"
                     value={locationId}
-                    onChange={(e) => setLocationId(e.target.value)}
+                    onChange={(e) => {
+                      setLocationId(e.target.value);
+                      setGenerated(null);
+                    }}
                   >
                     <option value="">{t('hrReports.allLocations')}</option>
+                    {locations.map((loc) => (
+                      <option key={loc.id} value={String(loc.id)}>
+                        {loc.name}
+                      </option>
+                    ))}
                   </Select>
                 </div>
                 <div>

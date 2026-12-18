@@ -6,10 +6,14 @@ const navigateSpy = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigateSpy }));
 
 const flagState = vi.hoisted(() => ({ previewRoutes: false }));
-vi.mock('@voxire/config', () => ({
-  FLAG_KEYS: { APP_FLOW_PREVIEW_ROUTES: 'APP_FLOW_PREVIEW_ROUTES' },
-  useFeatureFlag: () => flagState.previewRoutes,
-}));
+vi.mock('@voxire/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...actual,
+    FLAG_KEYS: { ...actual.FLAG_KEYS, APP_FLOW_PREVIEW_ROUTES: 'APP_FLOW_PREVIEW_ROUTES' },
+    useFeatureFlag: () => flagState.previewRoutes,
+  };
+});
 
 const storeState = vi.hoisted(() => ({
   setCommandBarOpen: vi.fn(),
@@ -30,6 +34,17 @@ function Host(): React.JSX.Element {
   return (
     <div>
       <input aria-label="field" />
+      <select aria-label="list">
+        <option>Cancelled</option>
+      </select>
+      <div role="listbox" aria-label="listbox" tabIndex={-1}>
+        <button type="button" role="option" aria-selected="false">
+          choice
+        </button>
+      </div>
+      <div role="menu" aria-label="menu" tabIndex={-1}>
+        <button type="button">entry</button>
+      </div>
       {/* A descendant that swallows the key, which is what took `c` from the
           shortcut the command bar advertises. */}
       <div data-testid="greedy" onKeyDown={(e) => e.stopPropagation()}>
@@ -71,6 +86,21 @@ describe('useKeyboardShortcuts', () => {
   it('leaves typing alone', () => {
     const { getByLabelText } = render(<Host />);
     fireEvent.keyDown(getByLabelText('field'), { key: 'c' });
+    expect(storeState.setQuickCreateOpen).not.toHaveBeenCalled();
+  });
+
+  it.each(['list', 'listbox', 'menu'])(
+    'leaves c to an open %s, where a letter jumps to an item',
+    (label) => {
+      const { getByLabelText } = render(<Host />);
+      fireEvent.keyDown(getByLabelText(label), { key: 'c' });
+      expect(storeState.setQuickCreateOpen).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['choice', 'entry'])('leaves c alone on an item inside a list or menu: %s', (text) => {
+    const { getByText } = render(<Host />);
+    fireEvent.keyDown(getByText(text), { key: 'c' });
     expect(storeState.setQuickCreateOpen).not.toHaveBeenCalled();
   });
 

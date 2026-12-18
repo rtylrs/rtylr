@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posBusinessStorage, setActiveLocationScope } from '../services/storage/posTenantStorage';
 
 interface TerminalContextState {
   businessId: string | null;
@@ -34,31 +35,43 @@ export const useTerminalContextStore = create<TerminalContextState & TerminalCon
         const nextBusinessId =
           businessId === undefined ? get().businessId : normalizeBusinessId(businessId);
         if (!normalizedLocationId || !normalizedTerminalId) {
+          setActiveLocationScope(null);
           set({ businessId: nextBusinessId, locationId: null, terminalId: null });
           return;
         }
+        setActiveLocationScope(normalizedLocationId);
         set({
           businessId: nextBusinessId,
           locationId: normalizedLocationId,
           terminalId: normalizedTerminalId,
         });
       },
-      // Reset saved terminal context when the user switches to a different workspace.
+      // Reset saved terminal context whenever the stored business is missing or
+      // differs from the active workspace (a null stored business is treated as
+      // a change, never as a match).
       syncBusinessContext: (businessId) => {
         const normalized = normalizeBusinessId(businessId);
         if (!normalized) return false;
         const current = get();
-        if (current.businessId && current.businessId !== normalized) {
+        if (current.businessId !== normalized) {
+          setActiveLocationScope(null);
           set({ businessId: normalized, locationId: null, terminalId: null });
           return true;
         }
-        if (current.businessId !== normalized) {
-          set({ businessId: normalized });
-        }
         return false;
       },
-      clearTerminalContext: () => set({ locationId: null, terminalId: null }),
+      clearTerminalContext: () => {
+        setActiveLocationScope(null);
+        set({ locationId: null, terminalId: null });
+      },
     }),
-    { name: 'pos-terminal-context' }
+    {
+      name: 'pos-terminal-context',
+      storage: posBusinessStorage,
+      skipHydration: true,
+      onRehydrateStorage: () => (state) => {
+        setActiveLocationScope(state?.locationId ?? null);
+      },
+    }
   )
 );

@@ -14,11 +14,9 @@ import (
 // the refusal path can be asserted to have written nothing at all.
 
 const (
-	inviteOwnerID    int64 = 7001
 	inviteeID        int64 = 7002
 	inviteBusinessID int64 = 7003
 	otherBusinessID  int64 = 7004
-	newOwnerID       int64 = 7005
 )
 
 func inviteRowScript(inviteBusiness int64) scriptedQuery {
@@ -31,18 +29,18 @@ func inviteRowScript(inviteBusiness int64) scriptedQuery {
 	}
 }
 
-func businessInfoScript(ownerID int64) scriptedQuery {
+func invitingBusinessScript() scriptedQuery {
 	return scriptedQuery{
-		match:   containsAny("SELECT name, owner_id FROM businesses WHERE id = ?"),
-		columns: []string{"name", "owner_id"},
-		rows:    [][]driver.Value{{"Invited Business", ownerID}},
+		match:   containsAny("GetInvitingBusinessName"),
+		columns: []string{"name"},
+		rows:    [][]driver.Value{{"Invited Business"}},
 	}
 }
 
 // The invited business no longer exists.
 var missingBusiness = scriptedQuery{
-	match:   containsAny("SELECT name, owner_id FROM businesses WHERE id = ?"),
-	columns: []string{"name", "owner_id"},
+	match:   containsAny("GetInvitingBusinessName"),
+	columns: []string{"name"},
 	err:     sql.ErrNoRows,
 }
 
@@ -81,7 +79,7 @@ func acceptedBusinesses(fake *fakeDatabase) (provisioning, activated any) {
 func TestAcceptInviteWritesUnderTheInviteBusiness(t *testing.T) {
 	db, fake := newFakeDB(t, []scriptedQuery{
 		inviteRowScript(inviteBusinessID),
-		businessInfoScript(inviteOwnerID),
+		invitingBusinessScript(),
 	})
 	service := newTestService(context.Background(), db)
 
@@ -116,12 +114,17 @@ func TestAcceptInviteWritesUnderTheInviteBusiness(t *testing.T) {
 func TestAcceptInviteSurvivesAnOwnershipTransfer(t *testing.T) {
 	db, fake := newFakeDB(t, []scriptedQuery{
 		inviteRowScript(inviteBusinessID),
-		businessInfoScript(newOwnerID),
+		invitingBusinessScript(),
 	})
 	service := newTestService(context.Background(), db)
 
 	if _, err := service.AcceptInvite(context.Background(), "live-token", acceptInvitePassword); err != nil {
 		t.Fatalf("AcceptInvite after an ownership transfer: %v", err)
+	}
+	for _, query := range fake.Queries() {
+		if strings.Contains(query.query, "owner_id") {
+			t.Fatalf("the accept depends on who owns the business:\n%s", query.query)
+		}
 	}
 	if _, activated := acceptedBusinesses(fake); activated != inviteBusinessID {
 		t.Fatalf("membership activated under business %v, want %d\n%s",

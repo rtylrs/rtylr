@@ -17,6 +17,8 @@ vi.mock('@voxire/api', () => ({
     attendanceClockIn: mocks.attendanceClockIn,
     attendanceClockOut: mocks.attendanceClockOut,
   }),
+  getOneKitErrorMessage: (err: unknown, fallback: string) =>
+    err instanceof Error && err.message ? err.message : fallback,
   unwrap: (value: unknown) => value,
 }));
 
@@ -86,6 +88,24 @@ describe('attendance generated client hooks', () => {
     expect(mocks.attendanceClockIn).toHaveBeenCalledWith({
       method: 'app',
       locationId: '7',
+      lat: undefined,
+      lng: undefined,
+      qrToken: undefined,
+      pin: undefined,
+    });
+  });
+
+  it('allows clocking in when no HR location is configured', async () => {
+    mocks.attendanceClockIn.mockResolvedValue({ record: { id: '3' } });
+
+    const { result } = renderHook(() => useClockIn(), { wrapper: createWrapper() });
+    result.current.mutate({ method: 'app' });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(mocks.attendanceClockIn).toHaveBeenCalledWith({
+      method: 'app',
+      locationId: undefined,
       lat: undefined,
       lng: undefined,
       qrToken: undefined,

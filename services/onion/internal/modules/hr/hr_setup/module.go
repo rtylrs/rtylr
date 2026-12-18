@@ -16,12 +16,20 @@ import (
 )
 
 type Module struct {
-	service    *application.Service
-	coreModule *hrcore.Module
+	service         *application.Service
+	coreModule      *hrcore.Module
+	payrollProvider api.PayrollConfigProvider
 }
 
 func NewModule(ctx context.Context, db *sql.DB, coreModule *hrcore.Module) *Module {
 	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db)), coreModule: coreModule}
+}
+
+// WithPayrollConfigProvider wires hr_payroll's configured period into /hr/config
+// so Portal can reflect payroll availability without a direct module import.
+func (m *Module) WithPayrollConfigProvider(provider api.PayrollConfigProvider) *Module {
+	m.payrollProvider = provider
+	return m
 }
 
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
@@ -43,7 +51,11 @@ func (m *Module) RegisterRoutes(ctx context.Context, router serverHttp.LegacyRou
 	// /hr/config is the frontend compatibility endpoint. It composes setup
 	// state with the business-scoped HR-core configuration.
 	serverHttp.RegisterGET[api.GetHRConfigRequest, api.GetHRConfigResponse](
-		ctx, router, api.GetHRConfigRoutes(), &api.GetHRConfigHandler{Service: m.service, CoreService: m.coreModule},
+		ctx, router, api.GetHRConfigRoutes(), &api.GetHRConfigHandler{
+			Service:        m.service,
+			CoreService:    m.coreModule,
+			PayrollService: m.payrollProvider,
+		},
 	)
 	serverHttp.RegisterPUTWithValidation[api.UpsertHRConfigRequest, api.UpsertHRConfigResponse](
 		ctx, router, api.UpsertHRConfigRoutes(), &api.UpsertHRConfigHandler{Service: m.service, CoreService: m.coreModule},

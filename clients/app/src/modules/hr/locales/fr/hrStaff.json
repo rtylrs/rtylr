@@ -20,6 +20,7 @@
     "emergencyNotProvided": "Non renseigné",
     "aboutHeading": "À propos",
     "noBio": "Pas encore de biographie.",
+    "leaveBalances": "Soldes de congés",
     "noDocuments": "Aucun document enregistré.",
     "goToDocuments": "Aller aux documents",
     "noCourses": "Pas encore de cours.",
@@ -30,7 +31,43 @@
     "employment": "Emploi",
     "documents": "Documents",
     "training": "Formation",
-    "benefits": "Avantages"
+    "benefits": "Avantages",
+    "edit": "Modifier le profil"
+  },
+  "edit": {
+    "title": "Modifier le profil du personnel",
+    "basicInfo": "Informations personnelles",
+    "firstName": "Prénom",
+    "lastName": "Nom de famille",
+    "role": "Poste / Fonction",
+    "department": "Service",
+    "unassigned": "Non assigné",
+    "manager": "Responsable direct",
+    "employmentType": "Type de contrat",
+    "endDate": "Date de fin",
+    "sensitiveSection": "Rémunération et informations confidentielles",
+    "salary": "Salaire mensuel",
+    "hourlyRate": "Taux horaire",
+    "overtimeRate": "Taux d’heures supplémentaires",
+    "emergencyContactName": "Nom du contact d’urgence",
+    "emergencyContactPhone": "Téléphone du contact d’urgence",
+    "notes": "Notes RH",
+    "saving": "Enregistrement…",
+    "saved": "Profil mis à jour",
+    "invalidEmail": "Saisissez une adresse e-mail valide",
+    "nonNegativeNumber": "Saisissez 0 ou un nombre positif",
+    "employmentTypes": {
+      "full_time": "Temps plein",
+      "part_time": "Temps partiel",
+      "contractor": "Prestataire",
+      "intern": "Stagiaire"
+    },
+    "statuses": {
+      "active": "Actif",
+      "inactive": "Inactif",
+      "on_leave": "En congé",
+      "terminated": "Contrat terminé"
+    }
   },
   "reportingLines": {
     "title": "Lignes hiérarchiques",

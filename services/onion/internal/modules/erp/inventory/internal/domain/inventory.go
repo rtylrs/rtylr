@@ -8,7 +8,30 @@ var (
 	// ErrInsufficientStock is returned when an adjustment would drive stock
 	// below zero. Negative stock is treated as data corruption, not a valid state.
 	ErrInsufficientStock = errors.New("insufficient stock: adjustment would result in negative quantity")
+	// ErrWarehouseRequired is returned when a business has several warehouses
+	// and the adjustment does not say which one it applies to.
+	ErrWarehouseRequired = errors.New("warehouse required: the business has more than one warehouse")
+	// ErrWarehouseNotFound covers an unknown warehouse and one that belongs to
+	// another business.
+	ErrWarehouseNotFound = errors.New("warehouse not found")
 )
+
+// Stock location kinds reported by ListStockLevels.
+const (
+	LocationKindWarehouse  = "warehouse"
+	LocationKindUnassigned = "unassigned"
+	LocationKindPOSBranch  = "pos_branch"
+)
+
+// StockLevel is one product's on-hand quantity at one location. WarehouseID
+// is 0 for stock that is not held in an existing warehouse.
+type StockLevel struct {
+	ProductID    int64
+	LocationKind string
+	WarehouseID  int64
+	LocationName string
+	OnHand       float64
+}
 
 type InventoryTransactionType string
 
@@ -22,9 +45,12 @@ const (
 
 type InventoryAdjustInput struct {
 	ProductID int64
-	Change    float64
-	Type      InventoryTransactionType
-	Notes     string
+	// WarehouseID is the warehouse the change applies to; 0 lets the
+	// repository pick the business's only warehouse.
+	WarehouseID int64
+	Change      float64
+	Type        InventoryTransactionType
+	Notes       string
 }
 
 type ValuationItem struct {

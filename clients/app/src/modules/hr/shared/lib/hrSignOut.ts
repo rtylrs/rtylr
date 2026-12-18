@@ -1,7 +1,5 @@
-import { signOut } from '@voxire/auth';
-import { useHRConfigStore } from '../stores/hrConfigStore';
+import { signOutPortal } from '../../../../shared/services/workspaceSession';
 
 export function signOutFromHR(): void {
-  useHRConfigStore.getState().clearConfig();
-  signOut('hr');
+  void signOutPortal('hr', { disablePush: false });
 }

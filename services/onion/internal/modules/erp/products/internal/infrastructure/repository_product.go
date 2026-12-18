@@ -46,7 +46,7 @@ func (r *Repository) UpdateProduct(ctx context.Context, ownerID, id int64, input
 	}
 
 	if input.StockQuantitySet {
-		locationID, err := stock.DefaultLocationID(ctx, tx, ownerID)
+		locationID, err := stock.SettingsDefaultLocationID(ctx, tx, ownerID)
 		if err != nil {
 			return err
 		}
@@ -89,6 +89,7 @@ func (r *Repository) UpdateProduct(ctx context.Context, ownerID, id int64, input
 		CountryOfOrigin:   nullString(input.CountryOfOrigin),
 		HsCode:            nullString(input.HSCode),
 		AllowBackorder:    input.AllowBackorder,
+		IsSupply:          input.IsSupply,
 		LeadTimeDays:      int32(input.LeadTimeDays), // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
 		LowStockThreshold: nullStringFromFloat(input.LowStockThreshold),
 		ReorderQuantity:   nullStringFromFloat(input.ReorderQuantity),
@@ -168,12 +169,21 @@ func (r *Repository) applyProductStockTotal(
 	tx *sql.Tx,
 	ownerID int64,
 	productID int64,
+	warehouseID int64,
 	currentTotal float64,
 	targetTotal float64,
 	entryType stock.EntryType,
 	note string,
 ) error {
-	locationID, err := stock.DefaultLocationID(ctx, tx, ownerID)
+	// The warehouse named on the form, else the ERP Settings default.
+	// Another business's warehouse is refused as not found.
+	var locationID int64
+	var err error
+	if warehouseID > 0 {
+		locationID, err = stock.WarehouseLocationID(ctx, tx, ownerID, warehouseID)
+	} else {
+		locationID, err = stock.SettingsDefaultLocationID(ctx, tx, ownerID)
+	}
 	if err != nil {
 		return err
 	}

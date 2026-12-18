@@ -199,8 +199,9 @@ model GetStaffResponse {
 }
 
 model UpdateStaffBody {
+  /** Zero clears or omits the department assignment (stored as NULL). */
   @Onkt.required
-  @minValueExclusive(0)
+  @minValue(0)
   @encode(string)
   department_id?: int64;
 
@@ -379,4 +380,43 @@ model ListStaffDirectoryResponse {
 
   @encode(string)
   page_size: int64;
+}
+
+/** GetMyContactRequest reads the signed-in employee's self-service contact details. */
+model GetMyContactRequest {}
+
+/** GetMyContactResponse returns the signed-in employee's contact fields if linked to HR in the active business. */
+model GetMyContactResponse {
+  has_record: boolean;
+  phone: string;
+  address: string;
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
+}
+
+/**
+ * UpdateMyContactRequest updates only the signed-in employee's own phone,
+ * address, and emergency contact in the active business. Compensation, role,
+ * department, status, and notes are absent at the contract level.
+ */
+model UpdateMyContactRequest {
+  @maxLength(50)
+  phone: string;
+
+  @maxLength(1000)
+  address: string;
+
+  @maxLength(200)
+  emergency_contact_name: string;
+
+  @maxLength(50)
+  emergency_contact_phone: string;
+}
+
+/** UpdateMyContactResponse returns the saved self-service contact details. */
+model UpdateMyContactResponse {
+  phone: string;
+  address: string;
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
 }

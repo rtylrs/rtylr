@@ -306,6 +306,10 @@ func (r *Repository) ActivateNormalizedAuthorization(ctx context.Context, busine
 		WHERE business_id = ? AND user_id = ? AND status = 'pending'`, businessID, userID); err != nil {
 		return rollback(err)
 	}
+	// The membership is there now, so no link to it is needed any more.
+	if err := r.queries.WithTx(tx).UseUpOpenInvitations(ctx, sqlc.UseUpOpenInvitationsParams{BusinessID: businessID, UserID: userID}); err != nil {
+		return rollback(err)
+	}
 	return tx.Commit()
 }
 

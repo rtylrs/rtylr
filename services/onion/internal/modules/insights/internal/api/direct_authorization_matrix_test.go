@@ -10,6 +10,7 @@ import (
 	insightscustomer "github.com/voxire/voxie/gen/go/insights/customer/v1"
 	insightsdashboard "github.com/voxire/voxie/gen/go/insights/dashboard/v1"
 	insightsfinancial "github.com/voxire/voxie/gen/go/insights/financial/v1"
+	insightsregister "github.com/voxire/voxie/gen/go/insights/register/v1"
 	insightsreport "github.com/voxire/voxie/gen/go/insights/report/v1"
 	insightssetting "github.com/voxire/voxie/gen/go/insights/setting/v1"
 )
@@ -67,6 +68,22 @@ func TestDirectAuthorizationMatrix(t *testing.T) {
 		}},
 		{Name: "insights financial endpoint boundary", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
 			response, err := NewFinancialAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetExpenseAnalytics(ctx, &insightsfinancial.GetExpenseAnalyticsRequest{})
+			return response, err
+		}},
+		{Name: "insights register locations", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
+			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).ListRegisterLocations(ctx, &insightsregister.ListRegisterLocationsRequest{})
+			return response, err
+		}},
+		{Name: "insights register cash out", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
+			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetCashOutReport(ctx, &insightsregister.GetCashOutReportRequest{})
+			return response, err
+		}},
+		{Name: "insights register drawer differences", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
+			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetDrawerDifferencesReport(ctx, &insightsregister.GetDrawerDifferencesReportRequest{})
+			return response, err
+		}},
+		{Name: "insights register waste cost", App: authorization.AppInsights, Permission: "insights:financial:view", Call: func(ctx context.Context) (any, error) {
+			response, err := NewRegisterAPI(application.NewService(testRepository(testutil.DirectAuthorizationDB(ctx)), testDashboardReaders(testutil.DirectAuthorizationDB(ctx)))).GetWasteCostReport(ctx, &insightsregister.GetWasteCostReportRequest{})
 			return response, err
 		}},
 		{Name: "insights customers endpoint boundary", App: authorization.AppInsights, Permission: "insights:customers:view", Call: func(ctx context.Context) (any, error) {

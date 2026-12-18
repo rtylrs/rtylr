@@ -104,7 +104,7 @@ func TestCashMovementToolPayload(t *testing.T) {
 		SessionID:  33,
 		EmployeeID: 7,
 		Type:       "drop",
-		Amount:     120.5,
+		Amount:     12050,
 		Reason:     &reason,
 		ApprovedBy: &approvedBy,
 		CreatedAt:  createdAt,
@@ -118,5 +118,15 @@ func TestCashMovementToolPayload(t *testing.T) {
 	}
 	if payload["created_at"] != "2026-06-18T07:00:00Z" {
 		t.Fatalf("created_at = %#v", payload["created_at"])
+	}
+}
+
+func TestCashMovementToolPayloadSaysWhatWasTyped(t *testing.T) {
+	note := "Evening drop"
+	if got := cashMovementToolPayload(domain.CashMovement{Type: "drop", Note: &note})["note"]; got != note {
+		t.Fatalf("note = %v, want %q", got, note)
+	}
+	if got, ok := cashMovementToolPayload(domain.CashMovement{Type: "drop"})["note"]; !ok || got != nil {
+		t.Fatalf("note = %v, %t, want an empty one", got, ok)
 	}
 }

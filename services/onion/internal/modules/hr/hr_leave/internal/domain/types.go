@@ -96,6 +96,8 @@ type LeaveRequestRecord struct {
 	RejectionReason      string
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	// EmployeeName is filled by list reads only; empty when the employee record is gone.
+	EmployeeName string
 }
 
 type LeaveBalanceRecord struct {
@@ -111,6 +113,8 @@ type LeaveBalanceRecord struct {
 	LastAccrualMonth int32
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	// EmployeeName is filled by list reads only; empty when the employee record is gone.
+	EmployeeName string
 }
 
 // LeaveDayAllocation splits a request across calendar-year balance buckets.

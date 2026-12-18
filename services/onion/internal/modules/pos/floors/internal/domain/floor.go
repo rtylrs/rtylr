@@ -1,7 +1,13 @@
 package domain
 
 import (
+	"errors"
 	"time"
+)
+
+var (
+	ErrFloorNotFound    = errors.New("floor not found")
+	ErrLocationNotFound = errors.New("location not found")
 )
 
 type Floor struct {

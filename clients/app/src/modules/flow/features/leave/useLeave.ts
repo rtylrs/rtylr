@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createOneKitClient } from '@voxire/api';
+import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { LeaveServiceClient } from '@voxire/voxie/hr/leave/v1/client';
 import type {
   CreateLeaveRequestRequest,
@@ -57,7 +57,7 @@ export function useCreateLeaveRequest() {
       void queryClient.invalidateQueries({ queryKey: ['leave-balances'] });
       toast.success(t('flow.leave.requestSubmitted'));
     },
-    onError: () => toast.error(t('flow.leave.requestFailed')),
+    onError: (error) => toast.error(getOneKitErrorMessage(error, t('flow.leave.requestFailed'))),
   });
 }
 

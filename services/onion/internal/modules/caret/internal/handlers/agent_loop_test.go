@@ -149,8 +149,9 @@ func TestReplyRecoversFromAProviderFailingMidway(t *testing.T) {
 	}
 }
 
-// With nothing on screen yet there is nothing to continue: the error shows.
-func TestReplyFailureWithoutTextStillReportsTheError(t *testing.T) {
+// With nothing on screen yet there is nothing to continue: the same question is
+// asked again.
+func TestReplyFailureWithoutTextIsAskedOnceMore(t *testing.T) {
 	ai := &droppingAI{}
 	handler := &GenerateTextStreamHandler{AiService: ai, MemoryService: &detachedMemoryFake{}}
 	tokens := make(chan snips.StreamToken, 1)
@@ -160,8 +161,8 @@ func TestReplyFailureWithoutTextStillReportsTheError(t *testing.T) {
 	handler.streamTokensToClient(context.Background(), rec, tokens, make(chan bool),
 		&GenerateTextStreamRequest{SessionID: "s", UserID: 7, EnhancedPrompt: "explain"}, 1, 7,
 		cacheWritePlan{Mode: string(application.ModeAgent)}, nil)
-	if !strings.Contains(rec.Body.String(), "provider unavailable") || len(ai.prompts) != 0 {
-		t.Fatalf("expected the error and no retry: %s %v", rec.Body.String(), ai.prompts)
+	if body := rec.Body.String(); strings.Contains(body, "provider unavailable") || !strings.Contains(body, "and the rest of the answer.") || len(ai.prompts) != 1 || ai.prompts[0] != "explain" {
+		t.Fatalf("expected an answer to the same question: %s %v", body, ai.prompts)
 	}
 }
 

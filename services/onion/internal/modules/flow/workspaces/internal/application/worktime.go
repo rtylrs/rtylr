@@ -103,6 +103,10 @@ func (s *Service) CreateWorkDayLine(ctx context.Context, input domain.WorkDayLin
 		return domain.WorkDayLine{}, err
 	}
 
+	if err := s.requireReadableWork(ctx, input, domain.WorkDayLine{}); err != nil {
+		return domain.WorkDayLine{}, err
+	}
+
 	input.EmployeeID = day.EmployeeID
 	input.Date = day.Date.Format("2006-01-02")
 	input.Timezone = day.Timezone
@@ -160,6 +164,21 @@ func (s *Service) assertCallerOwnsWorkDay(ctx context.Context, input domain.Work
 	return ErrWorkDayNotFound
 }
 
+// requireReadableWork confirms the caller can open the project and task they
+// log time on. What the stored line already names may stay, so people can still
+// correct their hours after they leave a project or it is deleted.
+func (s *Service) requireReadableWork(ctx context.Context, input domain.WorkDayLineInput, stored domain.WorkDayLine) error {
+	if input.ProjectID != stored.ProjectID {
+		if err := s.RequireProjectRole(ctx, input.ProjectID, input.LoggedBy, input.BusinessID, domain.FlowRoleViewer); err != nil {
+			return err
+		}
+	}
+	if input.TaskID > 0 && input.TaskID != stored.TaskID && !s.CanReadTask(ctx, input.LoggedBy, input.BusinessID, input.TaskID) {
+		return domain.ErrUnauthorized
+	}
+	return nil
+}
+
 // UpdateWorkDayLine changes a line in place.
 func (s *Service) UpdateWorkDayLine(ctx context.Context, input domain.WorkDayLineInput) (domain.WorkDayLine, error) {
 	if input.WorkMode != "" && !domain.ValidWorkMode(input.WorkMode) {
@@ -177,6 +196,19 @@ func (s *Service) UpdateWorkDayLine(ctx context.Context, input domain.WorkDayLin
 	}
 	input.WorkDayID = owner.WorkDayID
 	if err := s.assertCallerOwnsWorkDay(ctx, input, owner.EmployeeID); err != nil {
+		return domain.WorkDayLine{}, err
+	}
+	lines, _, err := s.repo.ListWorkDayLines(ctx, input.BusinessID, owner.WorkDayID)
+	if err != nil {
+		return domain.WorkDayLine{}, err
+	}
+	stored := domain.WorkDayLine{}
+	for _, line := range lines {
+		if line.ID == input.ID {
+			stored = line
+		}
+	}
+	if err := s.requireReadableWork(ctx, input, stored); err != nil {
 		return domain.WorkDayLine{}, err
 	}
 	line, err := s.repo.UpdateWorkDayLine(ctx, input)
@@ -340,7 +372,7 @@ func (s *Service) ListWorkDaysForWorkspace(ctx context.Context, callerID, worksp
 	// The owner holds no flow_workspace_members row (RequireWorkspaceRole
 	// resolves them the same way), so their day would otherwise be silently
 	// missing from their own team's roster.
-	if ownerUserID, err := s.repo.GetWorkspaceOwner(ctx, workspaceID); err == nil {
+	if ownerUserID, _, err := s.repo.GetWorkspaceOwner(ctx, workspaceID); err == nil {
 		userIDs = append(userIDs, ownerUserID)
 	}
 

@@ -14,16 +14,24 @@ import (
 )
 
 type Module struct {
-	service *application.Service
+	service   *application.Service
+	fileLinks api.FileLinks
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
 	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db))}
 }
 
+func (m *Module) WithFileLinks(links api.FileLinks) *Module {
+	m.fileLinks = links
+	return m
+}
+
 func (m *Module) RegisterAPI(mux *http.ServeMux) {
+	docAPI := api.NewDocumentAPI(m.service)
+	docAPI.FileLinks = m.fileLinks
 	if err := hrdocumentv1.RegisterDocumentServiceServer(
-		api.NewDocumentAPI(m.service),
+		docAPI,
 		hrdocumentv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register document service: %w", err))

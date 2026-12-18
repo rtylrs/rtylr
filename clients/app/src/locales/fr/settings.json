@@ -72,6 +72,8 @@
     "publicSlug": "Identifiant public",
     "slugPlaceholder": "votre-entreprise",
     "slugReserved": "Cet identifiant est réservé. Choisissez-en un autre.",
+    "configLoadError": "Impossible de charger les paramètres de cette entreprise. Réessayez avant de modifier.",
+    "configRetry": "Réessayer",
     "addressTitle": "Adresse de l'entreprise",
     "addressDescription": "Votre emplacement physique",
     "country": "Pays",
@@ -82,6 +84,135 @@
     "address": "Adresse",
     "city": "Ville",
     "zipcode": "Code postal"
+  },
+  "currencies": {
+    "description": "Les devises acceptées en caisse et les taux de change utilisés.",
+    "loading": "Chargement des devises",
+    "loadFailed": "Impossible de charger les devises.",
+    "retry": "Réessayer",
+    "acceptedTitle": "Devises acceptées",
+    "acceptedDescription": "{{base}} est la devise de référence. Tous les taux sont exprimés par rapport à elle.",
+    "base": "Référence",
+    "remove": "Retirer {{code}}",
+    "confirmRemove": "Oui, retirer {{code}}",
+    "cancel": "Annuler",
+    "addLabel": "Ajouter une devise",
+    "addPlaceholder": "Choisir une devise",
+    "addUnavailable": "Impossible de charger la liste des devises.",
+    "add": "Ajouter",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier les devises acceptées.",
+    "ratesTitle": "Taux de change",
+    "ratesDescription": "Ce qu’achète 1\u00a0{{base}} dans chaque devise. Les taux sont actualisés automatiquement chaque jour\u00a0; un taux manuel reste en place jusqu’à ce que vous le retiriez.",
+    "noRates": "Ajoutez une devise ci-dessus pour voir son taux.",
+    "noRateYet": "Aucun taux pour le moment",
+    "source": {
+      "manual": "Manuel",
+      "auto": "Automatique",
+      "none": "Aucun taux"
+    },
+    "overrideSetAt": "Taux manuel défini le {{when}}",
+    "fetchedAt": "Récupéré le {{when}}",
+    "automaticBeside": "Taux automatique\u00a0:",
+    "overrideLabel": "Taux\u00a0: combien de {{code}} pour 1\u00a0{{base}}",
+    "invalidRate": "Saisissez un nombre supérieur à 0, avec 10 décimales au plus.",
+    "save": "Enregistrer",
+    "override": "Définir un taux manuel",
+    "overrideFor": "Définir un taux manuel pour {{code}}",
+    "clearOverride": "Revenir au taux automatique",
+    "clearOverrideFor": "Revenir au taux automatique pour {{code}}",
+    "history": "Historique",
+    "historyFor": "Historique de {{code}}",
+    "hideHistory": "Masquer l’historique",
+    "hideHistoryFor": "Masquer l’historique de {{code}}",
+    "historyFailed": "Impossible de charger l’historique.",
+    "noHistory": "Aucun changement pour le moment.",
+    "loadMore": "Afficher plus",
+    "none": "aucun",
+    "change": {
+      "auto": "Automatique",
+      "manual": "Taux manuel",
+      "manual_cleared": "Taux manuel retiré"
+    },
+    "added": "{{code}} ajoutée",
+    "addFailed": "Impossible d’ajouter la devise.",
+    "removed": "{{code}} retirée",
+    "removeFailed": "Impossible de retirer la devise.",
+    "rateSaved": "Taux de {{code}} enregistré",
+    "rateFailed": "Impossible d’enregistrer le taux.",
+    "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
+  },
+  "reasons": {
+    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse, y applique une remise ou enregistre un mouvement d’espèces. Chaque choix figure sur la ligne correspondante de l’historique.",
+    "loading": "Chargement des motifs",
+    "loadFailed": "Impossible de charger ces motifs.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier les motifs.",
+    "kinds": {
+      "void": {
+        "title": "Annulation d’une commande",
+        "description": "Proposés lorsqu’un caissier annule une commande entière."
+      },
+      "refund": {
+        "title": "Remboursement d’une commande",
+        "description": "Proposés lorsqu’un caissier rembourse une commande payée."
+      },
+      "discount": {
+        "title": "Remise sur une commande",
+        "description": "Proposés lorsqu’un caissier accorde une remise sur une commande."
+      },
+      "cash": {
+        "title": "Entrée d’espèces et Autre sortie",
+        "description": "Proposés lorsqu’un caissier enregistre « Entrée d’espèces » ou « Autre sortie » à la caisse."
+      }
+    },
+    "other": "Autre",
+    "otherHint": "Toujours proposé en dernier. Le caissier doit ajouter une note.",
+    "moveUp": "Monter {{reason}}",
+    "moveDown": "Descendre {{reason}}",
+    "remove": "Retirer {{reason}}",
+    "addLabel": "Ajouter un motif",
+    "addPlaceholder": "Par exemple\u00a0: Mauvaise table",
+    "add": "Ajouter",
+    "problems": {
+      "empty": "Saisissez d’abord un motif.",
+      "tooLong": "Un motif compte au plus 120\u00a0caractères.",
+      "duplicate": "Ce motif figure déjà dans la liste.",
+      "reserved": "«\u00a0Autre\u00a0» est toujours proposé\u00a0: inutile de l’ajouter.",
+      "full": "Une liste compte au plus 50\u00a0motifs."
+    },
+    "putBack": "Rétablir un motif prédéfini",
+    "putBackReason": "Rétablir {{reason}}",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Motifs enregistrés",
+    "saveFailed": "Impossible d’enregistrer les motifs.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "Saisie par erreur",
+        "customer_changed_mind": "Le client a changé d’avis",
+        "customer_left": "Le client est parti",
+        "kitchen_problem": "Problème en cuisine"
+      },
+      "refund": {
+        "customer_complaint": "Réclamation client",
+        "wrong_item": "Mauvais article",
+        "quality_issue": "Problème de qualité",
+        "service_delay": "Retard de service",
+        "manager_decision": "Décision du responsable"
+      },
+      "discount": {
+        "regular_customer": "Client fidèle",
+        "service_recovery": "Geste commercial",
+        "promotion": "Promotion",
+        "manager_offer": "Offre du responsable"
+      },
+      "cash": {
+        "small_purchase": "Petit achat",
+        "delivery_cost": "Livraison ou transport",
+        "change_for_till": "Monnaie pour la caisse",
+        "count_correction": "Correction d’un comptage"
+      }
+    }
   },
   "accountPage": {
     "pageTitle": "Compte",
@@ -116,7 +247,15 @@
     "invalidateSessionsConfirm": "Invalider les sessions",
     "loadingLoginHistory": "Chargement de l’historique des connexions…",
     "statusSuccessful": "Réussie",
-    "statusFailed": "Échouée"
+    "statusFailed": "Échouée",
+    "hrContactTitle": "Coordonnées et contact d’urgence",
+    "hrContactDescription": "Partagées avec les RH sur votre profil employé pour l’entreprise active",
+    "phone": "Numéro de téléphone",
+    "address": "Adresse",
+    "emergencyContactName": "Nom du contact d’urgence",
+    "emergencyContactPhone": "Téléphone du contact d’urgence",
+    "hrContactSaved": "Coordonnées mises à jour",
+    "hrContactSaveFailed": "Impossible d’enregistrer vos coordonnées. Veuillez réessayer."
   },
   "email": {
     "pageTitle": "Paramètres e-mail",

@@ -1,4 +1,5 @@
 import { resolveCdnBaseUrl } from "@voxire/config";
+import { tryRefreshSession } from "./session";
 
 export interface UploadedAsset {
   id: string;
@@ -51,6 +52,21 @@ const getToken = (): string | null => {
   return token;
 };
 
+/**
+ * A refused upload. The message is what the CDN said, as before; statusCode is
+ * the HTTP status, so a caller can tell a sign-in it has to wait for (401)
+ * from a refusal that will never change. Missing sign-in counts as 401.
+ */
+export class UploadError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.name = 'UploadError';
+    this.statusCode = statusCode;
+  }
+}
+
 const uploadErrorMessage = async (response: Response): Promise<string> => {
   const fallback = `Upload failed (${response.status})`;
   try {
@@ -61,31 +77,57 @@ const uploadErrorMessage = async (response: Response): Promise<string> => {
   }
 };
 
+const fetchWithAuthRetry = async (
+  endpoint: string,
+  buildInit: (token: string) => RequestInit,
+  missingTokenMessage: string,
+): Promise<Response> => {
+  const token = getToken();
+  if (!token) {
+    throw new UploadError(missingTokenMessage, 401);
+  }
+
+  const response = await fetch(endpoint, buildInit(token));
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const refreshed = await tryRefreshSession();
+  if (refreshed !== "refreshed") {
+    return response;
+  }
+  const nextToken = getToken();
+  if (!nextToken || nextToken === token) {
+    return response;
+  }
+  return fetch(endpoint, buildInit(nextToken));
+};
+
 export const uploadAsset = async (
   file: File,
   options: UploadAssetOptions = {},
 ): Promise<UploadedAsset> => {
-  const token = getToken();
-  if (!token) {
-    throw new Error("You need to sign in before uploading files.");
-  }
-
-  const body = new FormData();
-  body.append("file", file);
-  if (options.visibility) body.append("visibility", options.visibility);
-
-  const response = await fetch(`${getCdnBaseUrl(options.cdnBaseUrl)}/upload`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
+  const response = await fetchWithAuthRetry(
+    `${getCdnBaseUrl(options.cdnBaseUrl)}/upload`,
+    (token) => {
+      const body = new FormData();
+      body.append("file", file);
+      if (options.visibility) body.append("visibility", options.visibility);
+      return {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body,
+        credentials: "include",
+        signal: options.signal,
+      };
     },
-    body,
-    credentials: "include",
-    signal: options.signal,
-  });
+    "You need to sign in before uploading files.",
+  );
 
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response));
+    throw new UploadError(await uploadErrorMessage(response), response.status);
   }
 
   return (await response.json()) as UploadedAsset;
@@ -123,27 +165,28 @@ export const signAssetUrl = async (
   url: string,
   options: SignAssetUrlOptions = {},
 ): Promise<SignedAssetUrl> => {
-  const token = getToken();
-  if (!token) {
-    throw new Error("You need to sign in before opening files.");
-  }
-
-  const response = await fetch(`${getCdnBaseUrl(options.cdnBaseUrl)}/sign`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      url,
-      ...(options.expiresAt
-        ? { expires_at: options.expiresAt }
-        : { expires_in: options.expiresIn ?? 3600 }),
-      ...(options.params ? { params: options.params } : {}),
-    }),
-    credentials: "include",
-    signal: options.signal,
+  const payload = JSON.stringify({
+    url,
+    ...(options.expiresAt
+      ? { expires_at: options.expiresAt }
+      : { expires_in: options.expiresIn ?? 3600 }),
+    ...(options.params ? { params: options.params } : {}),
   });
+
+  const response = await fetchWithAuthRetry(
+    `${getCdnBaseUrl(options.cdnBaseUrl)}/sign`,
+    (token) => ({
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: payload,
+      credentials: "include",
+      signal: options.signal,
+    }),
+    "You need to sign in before opening files.",
+  );
 
   if (!response.ok) {
     throw new Error(await uploadErrorMessage(response));

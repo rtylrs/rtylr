@@ -1,6 +1,8 @@
 package infrastructure
 
 import (
+	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/crm/crm_sales/internal/domain"
@@ -107,7 +109,40 @@ func activityFromRow(row sqlc.CrmTouchpoint) domain.Activity {
 		seconds := int(row.DurationSeconds.Int32)
 		activity.DurationSeconds = &seconds
 	}
+	if activity.Type == domain.ActivityStageChange {
+		activity.FromStage, activity.ToStage, activity.LostReason = decodeStageChangeNotes(row.Notes.String)
+		activity.Notes = ""
+	}
 	return activity
+}
+
+type stageChangePayload struct {
+	From   string `json:"from,omitempty"`
+	To     string `json:"to,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func encodeStageChangeNotes(fromStage, toStage, lostReason string) string {
+	data, err := json.Marshal(stageChangePayload{
+		From:   strings.TrimSpace(fromStage),
+		To:     strings.TrimSpace(toStage),
+		Reason: strings.TrimSpace(lostReason),
+	})
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+func decodeStageChangeNotes(raw string) (fromStage, toStage, lostReason string) {
+	if strings.TrimSpace(raw) == "" {
+		return "", "", ""
+	}
+	var payload stageChangePayload
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return "", "", raw
+	}
+	return payload.From, payload.To, payload.Reason
 }
 
 func taskFromRow(row sqlc.CrmTask) domain.Task {

@@ -1,16 +1,12 @@
 import { z } from 'zod';
 
 export const REPORT_TYPES = [
-  'attendance_summary',
-  'leave_balance',
-  'payroll_summary',
-  'overtime_report',
   'headcount',
-  'turnover',
+  'attendance_summary',
+  'leave_summary',
+  'payroll_summary',
+  'overtime_summary',
   'timesheet_summary',
-  'shift_coverage',
-  'department_cost',
-  'employee_directory',
 ] as const;
 
 export type ReportType = (typeof REPORT_TYPES)[number];

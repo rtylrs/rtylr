@@ -83,11 +83,15 @@ func (h *ApproveRefundOrderHandler) Serve(ctx context.Context, req *ProcessRefun
 		orderID = parsed
 	}
 	refundID, err := h.Service.ProcessRefund(ctx, businessID, user.UserID, domain.RefundInput{
-		OrderID: orderID,
-		Amount:  req.Amount,
-		Reason:  req.Reason,
+		OrderID:  orderID,
+		Amount:   req.Amount,
+		Reason:   req.Reason,
+		Approval: "approved",
 	})
 	if err != nil {
+		if refused := orderRefusal(err); refused != nil {
+			return ProcessRefundResponse{}, refused
+		}
 		return ProcessRefundResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to process refund")
 	}
 	return ProcessRefundResponse{RefundID: refundID, Message: "Refund processed"}, nil
@@ -121,11 +125,15 @@ func (h *OverrideRefundOrderHandler) Serve(ctx context.Context, req *ProcessRefu
 		orderID = parsed
 	}
 	refundID, err := h.Service.ProcessRefund(ctx, businessID, user.UserID, domain.RefundInput{
-		OrderID: orderID,
-		Amount:  req.Amount,
-		Reason:  req.Reason,
+		OrderID:  orderID,
+		Amount:   req.Amount,
+		Reason:   req.Reason,
+		Approval: "override",
 	})
 	if err != nil {
+		if refused := orderRefusal(err); refused != nil {
+			return ProcessRefundResponse{}, refused
+		}
 		return ProcessRefundResponse{}, onekiterrors.New(http.StatusInternalServerError, "Failed to process refund")
 	}
 	return ProcessRefundResponse{RefundID: refundID, Message: "Refund processed"}, nil

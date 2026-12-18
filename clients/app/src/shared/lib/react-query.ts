@@ -22,6 +22,11 @@ function getHttpStatus(error: unknown): number | undefined {
   return undefined;
 }
 
+/** Whether the server refused the request because the person lacks access. */
+export function isAccessRefused(error: unknown): boolean {
+  return getHttpStatus(error) === 403;
+}
+
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
   if (failureCount >= 1) return false;
 

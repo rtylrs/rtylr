@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { toast } from 'sonner';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { name?: string }) =>
+      key === 'flow.projectSettings.transferGateReasonNamed' ? `${key} ${options?.name}` : key,
+  }),
 }));
 
 vi.mock('sonner', () => ({
@@ -24,6 +27,16 @@ const projectMembersData = vi.hoisted(() => ({
 }));
 const refetchMembersMock = vi.hoisted(() => vi.fn());
 
+const flowFlags = vi.hoisted(() => ({ labelCreate: false }));
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: (key: string) => key === 'app.flow.labelCreate' && flowFlags.labelCreate,
+}));
+vi.mock('../settings/sections/LabelsSection', () => ({
+  LabelsSection: ({ canManage }: { canManage: boolean }) => (
+    <p>labels section, canManage={String(canManage)}</p>
+  ),
+}));
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ projectId: 'p1', workspaceId: 'w1' }),
   useNavigate: () => vi.fn(),
@@ -59,7 +72,10 @@ vi.mock('./useProjectMembers', () => ({
 
 vi.mock('../../shared/hooks/queries/useFlowTeam', () => ({
   useFlowTeam: () => ({
-    data: [{ id: '20', name: 'Grace Hopper', email: 'grace@example.com' }],
+    data: [
+      { id: '20', name: 'Grace Hopper', email: 'grace@example.com', isActive: true },
+      { id: '21', name: 'Left Already', email: 'left@example.com', isActive: false },
+    ],
   }),
 }));
 
@@ -70,6 +86,7 @@ const canManageProjectMock = vi.hoisted(() => vi.fn(() => true));
 vi.mock('../../shared/lib/currentUser', () => ({
   useCanAdministerProject: () => canManageProjectMock(),
   useCanDeleteResource: () => canManageProjectMock(),
+  useCurrentUserId: () => '5',
 }));
 
 const developerProjectMock = vi.hoisted(() => vi.fn(() => false));
@@ -383,12 +400,40 @@ describe('ProjectSettings role gating (#793)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('disables the transfer-ownership control for a non-admin', () => {
-    canManageProjectMock.mockReturnValue(false);
-    renderProjectSettings();
+  it('offers a transfer to the project owner, to active people only', () => {
+    canManageProjectMock.mockReturnValue(true);
+    renderProjectSettings('Existing description', '5');
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
 
-    expect(screen.getByRole('button', { name: 'flow.projectSettings.transferCta' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'flow.projectSettings.transferCta' })).toBeEnabled();
+    expect(screen.getByRole('option', { name: 'Grace Hopper' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Left Already' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/transferGateReason/)).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    'names the owner instead of offering a transfer to anyone else (project admin: %s)',
+    (isProjectAdmin) => {
+      canManageProjectMock.mockReturnValue(isProjectAdmin);
+      renderProjectSettings('Existing description', '7');
+      fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
+
+      expect(
+        screen.getByText('flow.projectSettings.transferGateReasonNamed Ada Lovelace')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'flow.projectSettings.transferCta' })
+      ).not.toBeInTheDocument();
+      expect(document.getElementById('transfer-select')).toBeNull();
+    }
+  );
+
+  it('says only the owner can transfer when the owner is not known by name', () => {
+    canManageProjectMock.mockReturnValue(true);
+    renderProjectSettings('Existing description', '99');
+    fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
+
+    expect(screen.getByText('flow.projectSettings.transferGateReason')).toBeInTheDocument();
   });
 });
 
@@ -475,7 +520,7 @@ describe('ProjectSettings mutation error toasts (no double-toast on failure)', (
   });
 
   it('does not show a call-site toast when transferring ownership fails, but still resets the confirm state', () => {
-    renderProjectSettings();
+    renderProjectSettings('Existing description', '5');
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.members' }));
 
     fireEvent.change(document.getElementById('transfer-select')!, {
@@ -591,5 +636,29 @@ describe('ProjectSettings general tab layout (#1088)', () => {
   it('keeps the 24px rhythm S-11 asks for', () => {
     const { container } = renderProjectSettings();
     expect(container.querySelector('.space-y-6[class*="max-w-"]')).toBeTruthy();
+  });
+});
+
+describe('ProjectSettings labels tab (T-338)', () => {
+  beforeEach(() => {
+    useFlowStore.setState({ projects: [], workspaces: [] });
+    projectMembersData.data = [];
+  });
+  afterEach(() => {
+    flowFlags.labelCreate = false;
+  });
+
+  it('has no Labels tab while app.flow.labelCreate is off', () => {
+    renderProjectSettings();
+    expect(screen.queryByRole('button', { name: 'flow.projectSettings.tabs.labels' })).toBeNull();
+  });
+
+  it('shows business labels, editable only by a project admin', () => {
+    flowFlags.labelCreate = true;
+    canManageProjectMock.mockReturnValue(false);
+    renderProjectSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.labels' }));
+    expect(screen.getByText('labels section, canManage=false')).toBeInTheDocument();
+    canManageProjectMock.mockReturnValue(true);
   });
 });

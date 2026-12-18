@@ -21,6 +21,11 @@ const status = vi.hoisted(() => (id: string, name: string, sortOrder: number) =>
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
 // The project bell reads the caller's levels from the server; it has its own tests.
+// The Releases tab reads developer mode (T-378); these screens test other things.
+vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
+const bin = vi.hoisted(() => ({ archivedAt: undefined as string | undefined }));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: bin }) }));
+vi.mock('./components/RecycleBinNotice', () => ({ default: () => null }));
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),
@@ -173,5 +178,16 @@ describe('Project board permissions', () => {
       expect(screen.getByRole('button', { name, exact: true })).toBeEnabled();
     }
     expect(screen.getByRole('button', { name: 'Release review' })).toBeEnabled();
+  });
+
+  it('offers no change to the statuses in the recycle bin', () => {
+    access.edit = access.manage = true;
+    bin.archivedAt = '2026-12-17T09:00:00Z';
+    renderBoard();
+    bin.archivedAt = undefined;
+    for (const name of ['Add status', 'Actions for Release review', 'Statuses']) {
+      expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Release review' })).toBeDisabled();
   });
 });

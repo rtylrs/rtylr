@@ -102,6 +102,8 @@ export function useCaretStream({
       const url = `${baseUrl}ai/generate-text-stream`;
       const controller = new AbortController();
       streamControllers.set(tabId, controller);
+      // Before anything is awaited, so a second press can't send it twice.
+      store.setStreaming(true, tabId);
 
       const openThinking: Record<string, OpenThinking> = {};
       let assistantStarted = false;
@@ -361,14 +363,23 @@ export function useCaretStream({
 
       case "error":
         store.appendBlockToLastAssistant(
-          {
-            id: `error-${Date.now()}`,
-            type: "text",
-            content: `\n\n_${event.error}_`,
-          },
+          event.code
+            ? {
+                id: `notice-${Date.now()}`,
+                type: "notice",
+                code: event.code,
+                content: event.error,
+              }
+            : {
+                id: `error-${Date.now()}`,
+                type: "text",
+                content: `\n\n_${event.error}_`,
+              },
           tabId,
         );
-        if (!event.recoverable) store.setStreaming(false, tabId);
+        // The server still saves a failed reply before it ends the stream.
+        if (!event.recoverable && !event.code)
+          store.setStreaming(false, tabId);
         break;
     }
   }

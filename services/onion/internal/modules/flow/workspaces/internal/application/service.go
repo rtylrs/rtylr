@@ -33,6 +33,10 @@ const (
 	// carrying no extra information.
 	taskUpdatedEvent = "task.updated"
 
+	// releaseUpdatedEvent tells a project's open Releases views that a
+	// release's changelog changed (T-382).
+	releaseUpdatedEvent = "release.updated"
+
 	// assignedNotification is the Flow inbox type for "this task is yours now".
 	assignedNotification = "assigned"
 
@@ -63,7 +67,7 @@ func invalidateWorkspacesScope(ctx context.Context, businessID int64) {
 }
 
 // invalidateUserScope clears the per-user cache bucket, `cache:user:<id>:*`.
-// GetMyTasks caches there because the list is scoped to the person reading it
+// GetMyTasksForBusiness caches there because the list is scoped to the person reading it
 // rather than to the business that owns the task, which puts it out of reach of
 // invalidateWorkspacesScope: the two patterns share no segment.
 //
@@ -91,6 +95,9 @@ func assigneeID(id *int64) int64 {
 
 type Service struct {
 	repo repository
+
+	// featureGate checks the platform feature flags; see SetFeatureGate.
+	featureGate FeatureGate
 
 	// notifications is the shared inbox store. Nil until the module is wired,
 	// in which case creating or reading Flow notifications returns an error.
@@ -277,6 +284,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, id, businessID int64) err
 }
 
 func (s *Service) AddWorkspaceMember(ctx context.Context, input domain.AddWorkspaceMemberInput) error {
+	if err := s.requireColleague(ctx, input.UserID, input.BusinessID); err != nil {
+		return err
+	}
 	return s.repo.AddWorkspaceMember(ctx, input)
 }
 
@@ -312,13 +322,14 @@ func (s *Service) ResolveWorkspaceID(ctx context.Context, userID, businessID int
 	if err != nil || workspaceID <= 0 {
 		return 0, fmt.Errorf("invalid workspace id")
 	}
-	if !s.repo.IsWorkspaceMember(ctx, userID, workspaceID) {
+	if !s.IsWorkspaceMember(ctx, userID, businessID, workspaceID) {
 		return 0, fmt.Errorf("workspace access denied")
 	}
 	return workspaceID, nil
 }
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	githubStore
 	customFieldStore
 	AddProjectMember(ctx context.Context, input domain.AddProjectMemberInput) error
@@ -335,6 +346,7 @@ type repository interface {
 	ListUnblockedTasks(ctx context.Context, blockerIDs []int64, businessID int64) ([]domain.UnblockedTask, error)
 	AddWorkspaceMember(ctx context.Context, input domain.AddWorkspaceMemberInput) error
 	ArchiveProject(ctx context.Context, id, businessID int64, purgeAt *time.Time) error
+	ListProjectAssigneeIDs(ctx context.Context, projectID, businessID int64) ([]int64, error)
 	CountWorkTypeChildren(ctx context.Context, businessID, parentID int64) (int64, error)
 	CountWorkspacesByOwner(ctx context.Context, businessID int64) (int64, error)
 	CreateAttachment(ctx context.Context, input domain.TaskAttachmentInput) (int64, error)
@@ -343,6 +355,7 @@ type repository interface {
 	CreateCycle(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateCycleV2(ctx context.Context, input domain.CycleInput) (int64, error)
 	CreateLabel(ctx context.Context, input domain.LabelInput) (int64, error)
+	CountLabelsInBusiness(ctx context.Context, businessID int64, labelIDs []int64) (int64, error)
 	CreateLabelV2(ctx context.Context, businessID int64, name, color string) (int64, error)
 	CreateMilestone(ctx context.Context, input domain.MilestoneInput) (int64, error)
 	CreateMilestoneV2(ctx context.Context, input domain.MilestoneInput) (int64, error)
@@ -357,10 +370,10 @@ type repository interface {
 	CreateWorkType(ctx context.Context, input domain.WorkTypeInput) (domain.WorkType, error)
 	CreateWorkspace(ctx context.Context, input domain.WorkspaceInput, isDefault bool) (int64, error)
 	DeleteAttachment(ctx context.Context, attachmentID, businessID int64) error
-	DeleteColumn(ctx context.Context, id, actorID int64) error
+	DeleteColumn(ctx context.Context, id, projectID, actorID int64) error
 	DeleteComment(ctx context.Context, commentID, userID int64) error
 	DeleteLabel(ctx context.Context, id, actorID, businessID int64) error
-	DeleteStatus(ctx context.Context, id, businessID, moveToID int64) (int64, error)
+	DeleteStatus(ctx context.Context, id, businessID, moveToID, actorID int64) (int64, error)
 	GetStatusTemplate(ctx context.Context, businessID int64) ([]domain.StatusTemplateItem, error)
 	SaveStatusTemplate(ctx context.Context, businessID int64, items []domain.StatusTemplateItem) error
 	DeleteTask(ctx context.Context, taskID, businessID int64) error
@@ -368,7 +381,7 @@ type repository interface {
 	GetTaskHierarchyNode(ctx context.Context, taskID, businessID int64) (domain.HierarchyNode, bool, error)
 	ListEpicRollups(ctx context.Context, projectID, businessID int64) ([]domain.EpicRollup, error)
 	SetTaskParent(ctx context.Context, taskID, businessID int64, parentID *int64, decide func(child domain.HierarchyNode, parent *domain.HierarchyNode) (domain.TaskPlacement, error)) error
-	DeleteTimeLog(ctx context.Context, id, userID int64) error
+	DeleteTimeLog(ctx context.Context, id, userID, businessID int64) error
 	DeleteView(ctx context.Context, id, actorID, businessID int64) error
 	DeleteWorkDayLine(ctx context.Context, id, businessID int64) (bool, error)
 	DeleteWorkType(ctx context.Context, id, businessID int64) (bool, error)
@@ -393,11 +406,9 @@ type repository interface {
 	GetInsights(ctx context.Context, workspaceID int64) (domain.Insights, error)
 	ListInsightsTaskIDs(ctx context.Context, workspaceID, afterID int64, limit int32) ([]int64, error)
 	GetLabelsByWorkspace(ctx context.Context, workspaceID, limit, offset int64) ([]domain.Label, int64, error)
-	GetMyTasks(ctx context.Context, userID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksForBusiness(ctx context.Context, userID, businessID, workspaceID, limit, offset int64) ([]domain.Task, int64, error)
 	GetMyTasksProject(ctx context.Context, userID, workspaceID int64) (int64, string)
 	GetProjectMemberRole(ctx context.Context, projectID, userID int64) (string, error)
-	GetProjectOwnerWorkspace(ctx context.Context, projectID int64) (int64, int64, error)
 	GetProjectProxyFacts(ctx context.Context, projectID int64) (domain.Project, error)
 	GetProjectTaskCounts(ctx context.Context, projectID int64) (total, done int)
 	GetProjectTaskCountsByProjectIDs(ctx context.Context, projectIDs []int64) (map[int64]domain.ProjectTaskCounts, error)
@@ -409,6 +420,7 @@ type repository interface {
 	GetStatusByID(ctx context.Context, id, businessID int64) (domain.Status, error)
 	GetSubtasks(ctx context.Context, parentTaskID, limit, offset int64) ([]domain.Task, int64, error)
 	GetTaskByID(ctx context.Context, taskID int64) (domain.Task, error)
+	GetTaskScope(ctx context.Context, taskID, businessID int64) (domain.TaskScope, error)
 	GetTasksByBusinessV2(ctx context.Context, filter domain.ListTasksFilter, callerID int64, includeAll bool) ([]domain.Task, int64, error)
 	GetTasksByProject(ctx context.Context, filter domain.ListTasksFilter) ([]domain.Task, int64, error)
 	GetTasksByWorkspace(ctx context.Context, filter domain.ListTasksFilter) ([]domain.Task, int64, error)
@@ -422,7 +434,7 @@ type repository interface {
 	GetWorkDayByID(ctx context.Context, id, businessID int64) (domain.WorkDay, bool, error)
 	GetWorkDayLineOwner(ctx context.Context, id, businessID int64) (domain.WorkDayLineOwner, bool, error)
 	GetWorkType(ctx context.Context, id, businessID int64) (domain.WorkType, error)
-	GetWorkspaceOwner(ctx context.Context, workspaceID int64) (int64, error)
+	GetWorkspaceOwner(ctx context.Context, workspaceID int64) (ownerID, businessID int64, err error)
 	GetWorkspacesByOwner(ctx context.Context, businessID, limit, offset int64) ([]domain.Workspace, int64, error)
 	IsProjectMember(ctx context.Context, userID, projectID int64) bool
 	IsWorkspaceMember(ctx context.Context, userID, workspaceID int64) bool
@@ -442,8 +454,17 @@ type repository interface {
 	ListStatusesByProject(ctx context.Context, businessID, projectID int64) ([]domain.Status, error)
 	ListTaskDependencies(ctx context.Context, taskIDs []int64, businessID int64) (map[int64][]int64, error)
 	TasksLinkedToGitHubChange(ctx context.Context, e domain.GitHubWebhookEffect) ([]domain.Task, error)
-	ListTaskPullRequests(ctx context.Context, businessID, taskID int64) ([]domain.TaskPullRequest, error)
+	ListTaskPullRequests(ctx context.Context, businessID, taskID int64, withPreviews bool) ([]domain.TaskPullRequest, error)
 	TaskChecksStates(ctx context.Context, businessID int64, taskIDs []int64) (map[int64]string, error)
+	ListProjectReleases(ctx context.Context, businessID, projectID, limit, offset int64) ([]domain.Release, int64, error)
+	CreateManualRelease(ctx context.Context, businessID, projectID, callerID int64, version string, taskIDs []int64) (domain.Release, error)
+	AttachTaskReleases(ctx context.Context, businessID int64, tasks []domain.Task) error
+	UnreleasedMergedPullRequests(ctx context.Context, businessID, repositoryID int64, mergedBefore time.Time, limit int) ([]domain.MergedPullRequest, error)
+	ReleaseProjectID(ctx context.Context, businessID, releaseID int64) (int64, error)
+	DeleteRelease(ctx context.Context, businessID, releaseID int64) ([]domain.Task, error)
+	SaveReleaseChangelog(ctx context.Context, businessID, releaseID int64, internal, client, language string) error
+	SetReleaseTaskInternal(ctx context.Context, businessID, releaseID, taskID int64, internal bool) error
+	ReleaseChangelog(ctx context.Context, businessID, releaseID int64) (domain.ReleaseChangelog, error)
 	ListPlannedTasks(ctx context.Context, businessID int64, projectIDs []int64, ownerID int64, from, to time.Time) ([]domain.PlannedTask, error)
 	ListTeamWorkDays(ctx context.Context, businessID int64, employeeIDs, hiddenIDs, userIDs []int64, from, to string, limit int32, offset int64) ([]domain.WorkDay, int64, error)
 	ListViews(ctx context.Context, businessID, workspaceID, callerID, limit, offset int64) ([]domain.View, int64, error)
@@ -464,13 +485,14 @@ type repository interface {
 	RemoveProjectMember(ctx context.Context, input domain.RemoveProjectMemberInput) error
 	RemoveTaskDependency(ctx context.Context, input domain.RemoveTaskDependencyInput) error
 	RemoveWorkspaceMember(ctx context.Context, input domain.RemoveWorkspaceMemberInput) error
-	RenameProject(ctx context.Context, projectID, ownerID, workspaceID int64, name string) error
+	RenameProject(ctx context.Context, projectID, ownerID, workspaceID, businessID int64, name string) error
 	ReorderStatuses(ctx context.Context, businessID, projectID int64, ids []int64) ([]domain.Status, error)
 	RestoreProjectV2(ctx context.Context, id, businessID int64) error
 	SearchTasks(ctx context.Context, workspaceID int64, q string, limit, offset int64) ([]domain.Task, int64, error)
 	SearchTasksV2(ctx context.Context, businessID, callerID int64, includeAll bool, q string, limit, offset int64) ([]domain.Task, int64, error)
 	SeedDefaultColumns(ctx context.Context, projectID, workspaceID, createdBy int64) error
 	SetTaskFocusPin(ctx context.Context, taskID, userID, businessID int64, pinned bool) error
+	GetTaskLabels(ctx context.Context, businessID, taskID int64) ([]int64, error)
 	SetTaskLabels(ctx context.Context, taskID, actorID int64, labelIDs []int64) error
 	SetTaskStatusID(ctx context.Context, taskID, businessID, statusID int64, legacyStatus string) error
 	SumWorkDayLineMinutesByDayIDs(ctx context.Context, businessID int64, workDayIDs []int64) (map[int64]int32, error)
@@ -481,7 +503,7 @@ type repository interface {
 	UpdateLabel(ctx context.Context, id, actorID, businessID int64, input domain.LabelInput) error
 	UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error
 	UpdateMilestoneV2(ctx context.Context, input domain.UpdateMilestoneInput) error
-	DeleteMilestoneV2(ctx context.Context, id, actorID int64) error
+	DeleteMilestoneV2(ctx context.Context, id, projectID int64) error
 	MilestoneProjectID(ctx context.Context, milestoneID, businessID int64) (int64, error)
 	SetTaskMilestone(ctx context.Context, taskID int64, milestoneID *int64) error
 	TaskMilestoneIDs(ctx context.Context, taskIDs []int64) (map[int64]int64, error)
@@ -495,6 +517,7 @@ type repository interface {
 	SetTaskStoryPoints(ctx context.Context, businessID, taskID int64, points *int32) error
 	UpdateProjectPointsScale(ctx context.Context, id, businessID int64, scale string) error
 	StartCycle(ctx context.Context, in domain.StartCycleInput) error
+	ListUnfinishedCycleTasks(ctx context.Context, businessID, cycleID, limit, offset int64) ([]domain.UnfinishedCycleTask, int64, error)
 	CompleteCycle(ctx context.Context, in domain.CompleteCycleInput) ([]domain.CompletedCycleTask, error)
 	MoveCycleTask(ctx context.Context, in domain.MoveCycleTaskInput) (domain.MovedCycleTask, error)
 	AttachTaskCycles(ctx context.Context, tasks []domain.Task) error

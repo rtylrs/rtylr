@@ -207,7 +207,7 @@ func TestCreateRefund_RejectsVoidedOrderThatTookMoney(t *testing.T) {
 		t.Fatalf("build legacy voided order: %v", err)
 	}
 
-	_, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 33.00, "duplicate credit")
+	_, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 33.00, "duplicate credit")
 	if !errors.Is(err, domain.ErrOrderNotEditable) {
 		t.Fatalf("CreateRefund for voided order = %v, want ErrOrderNotEditable", err)
 	}

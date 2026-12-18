@@ -1,4 +1,5 @@
 import type { DiscountOrderRequest } from '@voxire/voxie/pos/orders/discounts/v1/types';
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 export type DiscountMode = 'percent' | 'flat';
 
@@ -7,6 +8,8 @@ interface BuildDiscountRequestParams {
   mode: DiscountMode;
   valueInput: string;
   reason?: string;
+  /** What the cashier added to the reason; required by the server with Other. */
+  note?: string;
 }
 
 interface DiscountRequest {
@@ -22,12 +25,12 @@ function positiveInteger(value: unknown): number | null {
 function discountValue(mode: DiscountMode, valueInput: string): number {
   const value = Number(valueInput);
   if (!Number.isFinite(value) || value <= 0) {
-    throw new Error('Enter a discount greater than zero.');
+    throw new TranslatableError('Enter a discount greater than zero.', 'discount.errors.amountRequired');
   }
   // A typo like "150" must be rejected outright, never silently turned into
   // a free order.
   if (mode === 'percent' && value > 100) {
-    throw new Error('Percent discounts cannot exceed 100%.');
+    throw new TranslatableError('Percent discounts cannot exceed 100%.', 'discount.errors.percentTooHigh');
   }
   return value;
 }
@@ -37,10 +40,11 @@ export function buildDiscountRequest({
   mode,
   valueInput,
   reason = '',
+  note = '',
 }: BuildDiscountRequestParams): DiscountRequest {
   const normalizedOrderId = positiveInteger(orderId);
   if (!normalizedOrderId) {
-    throw new Error('Select a saved order before applying a discount.');
+    throw new TranslatableError('Select a saved order before applying a discount.', 'discount.errors.selectOrder');
   }
 
   return {
@@ -49,6 +53,7 @@ export function buildDiscountRequest({
       discountType: mode,
       discountValue: discountValue(mode, valueInput),
       reason: reason.trim(),
+      ...(note.trim() ? { note: note.trim() } : {}),
     },
   };
 }

@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowtaskv1 "github.com/voxire/voxie/gen/go/flow/task/v1"
 )
@@ -59,11 +58,11 @@ func (a *TaskAPI) CreateTimeLog(ctx context.Context, req *flowtaskv1.CreateTimeL
 }
 
 func (a *TaskAPI) GetTimeLogs(ctx context.Context, req *flowtaskv1.GetTimeLogsRequest) (*flowtaskv1.GetTimeLogsResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -89,7 +88,7 @@ func (a *TaskAPI) DeleteTimeLog(ctx context.Context, req *flowtaskv1.DeleteTimeL
 		return nil, onekiterrors.PermissionDenied()
 	}
 
-	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		// Same shape as DeleteComment: a log written by someone else is a
 		// permission answer from the row-scoped delete, not an outage.
 		if errors.Is(err, domain.ErrUnauthorized) {
@@ -157,7 +156,7 @@ func (a *TaskAPI) AddTaskDependency(ctx context.Context, req *flowtaskv1.AddTask
 	if body == nil || body.GetDependsOnTaskId() == 0 {
 		return nil, onekiterrors.New(http.StatusBadRequest, "depends_on_task_id is required")
 	}
-	if err := a.Service.AddTaskDependency(ctx, req.GetTaskId(), body.GetDependsOnTaskId(), businessID); err != nil {
+	if err := a.Service.AddTaskDependency(ctx, req.GetTaskId(), body.GetDependsOnTaskId(), caller.UserID, businessID); err != nil {
 		return nil, relationError(err, "Failed to add dependency")
 	}
 	return &flowtaskv1.AddTaskDependencyResponse{Message: "Dependency added"}, nil

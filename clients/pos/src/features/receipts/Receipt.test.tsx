@@ -2,6 +2,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Receipt as ReceiptRecord } from '../../shared/types/pos';
+import { switchLanguage } from '../../test/i18n';
 
 const openOrderTicket = vi.hoisted(() => vi.fn());
 const printReceipt = vi.hoisted(() => vi.fn());
@@ -77,6 +78,33 @@ describe('order placed screen', () => {
     });
   });
 
+  it('shows and prints what the customer wrote', async () => {
+    const { useReceiptsStore } = await vi.importActual<
+      typeof import('../../shared/stores/receiptsStore')
+    >('../../shared/stores/receiptsStore');
+    useReceiptsStore.getState().add(
+      receipt({
+        items: [{ name: 'Flat white', qty: 1, price: 4.5, note: 'no sugar' }],
+        note: 'Ring twice',
+        deliveryAddress: '12 Hamra Street',
+      }),
+    );
+    store.receipts = useReceiptsStore.getState().receipts;
+    render(<Receipt />);
+
+    for (const words of ['no sugar', 'Ring twice', '12 Hamra Street']) {
+      expect(screen.getByText(words)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Print/ }));
+    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    expect(printReceipt.mock.calls[0][1]).toMatchObject({
+      items: [{ notes: 'no sugar' }],
+      orderNote: 'Ring twice',
+      deliveryAddress: '12 Hamra Street',
+    });
+  });
+
   it('shows the Rennili QR for a counter order and prints it apart from the venue footer', async () => {
     openOrderTicket.mockResolvedValue({ publicToken: 'tok-counter' });
     store.receipts = [receipt({ counterTicketOrderId: '301' })];
@@ -114,5 +142,17 @@ describe('order placed screen', () => {
     await waitFor(() => expect(openOrderTicket).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(screen.queryByTestId('counter-ticket-qr')).toBeNull();
+  });
+
+  it('translates the screen around the receipt but keeps the receipt itself English', async () => {
+    await switchLanguage('ar');
+    store.receipts = [receipt()];
+    render(<Receipt />);
+
+    expect(screen.getByRole('heading', { name: 'تم تسجيل الطلب' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'طباعة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'طلب جديد' })).toBeTruthy();
+    // ReceiptPreview mirrors the printer, which prints English.
+    expect(screen.getByText('Total')).toBeTruthy();
   });
 });

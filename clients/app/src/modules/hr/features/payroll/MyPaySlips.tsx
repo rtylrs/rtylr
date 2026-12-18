@@ -10,22 +10,12 @@ import type { PayrollRunPayload } from '../../shared/hooks/queries/usePayroll';
 import { SectionHeader, Card, Pill, Skeleton } from '../../shared/components/ui';
 import { useHrSettings } from '../../shared/hooks/useHrExtras';
 import { formatCurrency } from '../../shared/lib/hrNumberUtils';
-import {
-  PayrollConfigRequired,
-  usePayrollConfigured,
-} from '../../shared/components/PayrollConfigGuard';
 
 const MyPaySlips = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const { data: settings } = useHrSettings();
-  const payrollConfigured = usePayrollConfigured();
-  const { data, isLoading, refetch } = useListMyPayrollRuns(
-    { limit: 50, offset: 0 },
-    { enabled: payrollConfigured }
-  );
+  const { data, isLoading, refetch } = useListMyPayrollRuns({ limit: 50, offset: 0 });
   const runs = data?.runs ?? [];
-
-  if (!payrollConfigured) return <PayrollConfigRequired />;
 
   return (
     <>

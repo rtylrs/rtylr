@@ -10,6 +10,7 @@ on:
       - 'clients/app/**'
       - 'clients/pos/**'
       - 'clients/packages/**'
+      - 'clients/scripts/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
@@ -18,6 +19,7 @@ on:
       - 'clients/app/**'
       - 'clients/pos/**'
       - 'clients/packages/**'
+      - 'clients/scripts/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
@@ -75,6 +77,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm --filter @rtylr/portal typecheck
+
+      - name: Tenant storage check
+        run: pnpm --filter @rtylr/portal tenant-storage:check
 
       - name: Unit tests
         run: pnpm --filter @rtylr/portal test

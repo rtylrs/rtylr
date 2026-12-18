@@ -72,11 +72,6 @@ describe('hrExtras schedule calls', () => {
     expect(payload).not.toHaveProperty('status');
   });
 
-  it('lists the schedule using the date filter the API binds', () => {
-    hrExtras.listSchedule('2026-06-01');
-    expect(hrTransport.get).toHaveBeenCalledWith('/hr/shifts', { params: { date: '2026-06-01' } });
-  });
-
   // Publishing is a POST to its own endpoint. This used to GET /hr/shifts with
   // view=publish, which no handler read, so it published nothing and still
   // reported success.

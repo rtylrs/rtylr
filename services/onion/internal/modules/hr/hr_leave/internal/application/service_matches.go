@@ -76,11 +76,11 @@ func (s *Service) GetLeaveBalancesWithTotal(ctx context.Context, businessID, cal
 	}
 	res, err := cacher.Of[result]().GetOrComputeSingle(ctx, key+"|domain=v2",
 		func(ctx context.Context) (result, error) {
-			if year == currentLeaveYear() {
+			if year >= currentLeaveYear() && year <= currentLeaveYear()+5 {
 				// Reading balances must still work when the repair cannot run.
-				if seedErr := s.ensureLeaveBalances(ctx, businessID, scopedEmployeeID); seedErr != nil {
+				if seedErr := s.ensureLeaveBalancesForYear(ctx, businessID, scopedEmployeeID, year); seedErr != nil {
 					logger.Ctx(ctx).Error("failed to seed missing leave balances",
-						logger.Any("business_id", businessID), logger.Any("employee_id", scopedEmployeeID), logger.Error(seedErr))
+						logger.Any("business_id", businessID), logger.Any("employee_id", scopedEmployeeID), logger.Any("year", year), logger.Error(seedErr))
 				}
 			}
 			items, listErr := s.repo.ListLeaveBalances(ctx, businessID, scopedEmployeeID, year)
@@ -115,6 +115,46 @@ func (s *Service) GetLeaveCalendar(ctx context.Context, businessID int64, params
 	)
 }
 
+// GetLeaveCalendarForCaller is the calendar as one person may see it. Everyone
+// with leave access sees who is away and when, but a colleague's notes and
+// rejection reason stay private unless the caller approves leave.
+func (s *Service) GetLeaveCalendarForCaller(ctx context.Context, businessID, callerUserID int64, params domain.LeaveCalendarParams) ([]domain.LeaveRequestRecord, error) {
+	requests, err := s.GetLeaveCalendar(ctx, businessID, params)
+	if err != nil {
+		return nil, err
+	}
+	return s.redactCalendarForCaller(ctx, businessID, callerUserID, requests), nil
+}
+
+// redactCalendarForCaller copies the cached calendar and clears private
+// fields on other people's requests. It fails closed: when the caller's own
+// employee record cannot be found, every request is cleared.
+func (s *Service) redactCalendarForCaller(ctx context.Context, businessID, callerUserID int64, requests []domain.LeaveRequestRecord) []domain.LeaveRequestRecord {
+	if hasDashLeaveApprovePermission(ctx) {
+		return requests
+	}
+	var ownEmployeeID int64
+	if s.permissions != nil && callerUserID > 0 {
+		employeeID, err := s.permissions.GetEmployeeIDByUserID(ctx, businessID, callerUserID)
+		if err == nil && employeeID > 0 {
+			ownEmployeeID = employeeID
+			canApprove, permissionErr := s.permissions.HasPermission(ctx, businessID, employeeID, permissionApproveTimeOff)
+			if permissionErr == nil && canApprove {
+				return requests
+			}
+		}
+	}
+	redacted := make([]domain.LeaveRequestRecord, len(requests))
+	for i, request := range requests {
+		if ownEmployeeID == 0 || request.EmployeeID != ownEmployeeID {
+			request.Notes = ""
+			request.RejectionReason = ""
+		}
+		redacted[i] = request
+	}
+	return redacted
+}
+
 func leaveCalendarCacheKey(businessID int64, params domain.LeaveCalendarParams) string {
 	return cacheKeys.Scoped(hrLeaveScope, businessID, fmt.Sprintf("calendar|l=%d|f=%s|t=%s", params.LocationID, params.DateFrom, params.DateTo))
 }
@@ -139,6 +179,60 @@ func normalizeLeaveCalendarParams(params domain.LeaveCalendarParams) (domain.Lea
 
 func currentLeaveYear() int32 {
 	return int32(time.Now().UTC().Year()) // #nosec G115 -- calendar years returned by the application clock fit the int32 contract field.
+}
+
+// ensureLeaveBalancesForYear seeds missing balances for the current year (with
+// year-to-date accrual) or for a future calendar year (with the leave type's
+// full yearly allowance so next-year leave requests can be submitted ahead of
+// year-end rollover without double-accruing when that year begins).
+func (s *Service) ensureLeaveBalancesForYear(ctx context.Context, businessID, employeeID int64, year int32) error {
+	currentYear := currentLeaveYear()
+	if year < currentYear {
+		return nil
+	}
+	if year == currentYear {
+		return s.ensureLeaveBalances(ctx, businessID, employeeID)
+	}
+	seeded, err := s.repo.SeedMissingLeaveBalances(ctx, businessID, employeeID, year)
+	if err != nil || seeded == 0 {
+		return err
+	}
+	return s.grantYearlyAllowanceForFutureYear(ctx, businessID, year)
+}
+
+func (s *Service) grantYearlyAllowanceForFutureYear(ctx context.Context, ownerID int64, year int32) error {
+	leaveTypes, err := s.repo.ListAllActiveLeaveTypesForOwner(ctx, ownerID)
+	if err != nil {
+		return err
+	}
+	balances, err := s.repo.ListBalancesForAccrual(ctx, ownerID, year, 12)
+	if err != nil {
+		return err
+	}
+	balancesByType := make(map[int64][]domain.LeaveBalanceRecord, len(balances))
+	for _, bal := range balances {
+		balancesByType[bal.LeaveTypeID] = append(balancesByType[bal.LeaveTypeID], bal)
+	}
+
+	var errs []error
+	for _, lt := range leaveTypes {
+		yearlyAllowance, accrues := domain.YearlyAllowance(lt)
+		if !accrues {
+			continue
+		}
+		for _, bal := range balancesByType[lt.ID] {
+			if bal.LastAccrualMonth > 0 {
+				continue
+			}
+			if addErr := s.repo.AddToEntitledDays(ctx, ownerID, bal.EmployeeID, lt.ID, year, yearlyAllowance, 12); addErr != nil {
+				errs = append(errs, fmt.Errorf(
+					"grant future-year allowance for owner %d, employee %d, leave type %d, year %d: %w",
+					ownerID, bal.EmployeeID, lt.ID, year, addErr,
+				))
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // ensureLeaveBalances gives every active employee of the business (or just

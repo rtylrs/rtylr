@@ -7,26 +7,43 @@ import (
 
 	crmsales "github.com/voxire/onion/internal/modules/crm/crm_sales"
 	"github.com/voxire/onion/internal/modules/crm/customers"
+	"github.com/voxire/onion/internal/modules/erp/inventory"
 	"github.com/voxire/onion/internal/modules/erp/products"
+	"github.com/voxire/onion/internal/modules/erp/suppliers"
 	financereports "github.com/voxire/onion/internal/modules/finance/finance_reports"
 	flowinsights "github.com/voxire/onion/internal/modules/flow/insights"
 	"github.com/voxire/onion/internal/modules/hr/hr_reports"
 	"github.com/voxire/onion/internal/modules/insights/internal/application"
 	"github.com/voxire/onion/internal/modules/insights/internal/domain"
 	"github.com/voxire/onion/internal/modules/insights/internal/infrastructure"
+	"github.com/voxire/onion/internal/modules/organization/business"
+	"github.com/voxire/onion/internal/modules/organization/scopes"
+	"github.com/voxire/onion/internal/modules/pos/cashmovements"
+	poslocations "github.com/voxire/onion/internal/modules/pos/locations"
 	posorders "github.com/voxire/onion/internal/modules/pos/orders"
+	possessions "github.com/voxire/onion/internal/modules/pos/sessions"
 )
 
 // testRepository wires the real owning modules, so these tests cover the
 // owners' reads as well as how Insights combines them.
 func testRepository(db *sql.DB) *infrastructure.Repository {
 	ctx := context.Background()
+	financeReports := financereports.NewModule(ctx, db)
 	return infrastructure.NewRepository(db, infrastructure.Sources{
-		Finance: financereports.NewModule(ctx, db),
-		HR:      hr_reports.NewModule(ctx, db),
-		ERP:     products.NewModule(ctx, db),
-		POS:     posorders.NewModule(ctx, db),
-		CRM:     customers.NewModule(ctx, db),
+		Finance:           financeReports,
+		HR:                hr_reports.NewModule(ctx, db),
+		ERP:               products.NewModule(ctx, db),
+		POS:               posorders.NewModule(ctx, db),
+		CRM:               customers.NewModule(ctx, db),
+		RegisterCash:      cashmovements.NewInsightsReader(db),
+		RegisterSessions:  possessions.NewInsightsReader(db),
+		RegisterLocations: poslocations.NewModule(ctx, db),
+		RegisterWasteERP:  inventory.NewInsightsWasteReader(db),
+		RegisterWastePOS:  poslocations.NewInsightsWasteReader(db),
+		Suppliers:         suppliers.NewInsightsReader(db),
+		ExpenseCategories: financeReports,
+		Business:          business.NewModule(ctx, db),
+		Users:             testBusinessUserNames{reader: scopes.NewReader(db)},
 	})
 }
 
@@ -94,4 +111,22 @@ func (f flowHours) FlowProjectProgress(ctx context.Context, businessID, projectI
 func (f flowHours) FlowProjectTime(ctx context.Context, businessID, projectID int64, thisFrom, thisTo, priorFrom, priorTo time.Time) (domain.FlowProjectTimeTotals, error) {
 	result, err := f.module.FlowProjectTime(ctx, businessID, projectID, thisFrom, thisTo, priorFrom, priorTo)
 	return domain.FlowProjectTimeTotals(result), err
+}
+
+type testBusinessUserNames struct{ reader *scopes.Reader }
+
+func (u testBusinessUserNames) InsightsBusinessUserNames(ctx context.Context, businessID int64, userIDs []int64) (map[int64]string, error) {
+	users, err := u.reader.BusinessUsers(ctx, businessID, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(users))
+	for _, user := range users {
+		if user.Name != "" {
+			out[user.ID] = user.Name
+		} else if user.Email != "" {
+			out[user.ID] = user.Email
+		}
+	}
+	return out, nil
 }

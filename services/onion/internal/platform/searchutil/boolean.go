@@ -25,3 +25,12 @@ func BooleanPrefixQuery(search string) string {
 
 	return strings.Join(out, " ")
 }
+
+// EscapeLike escapes the LIKE wildcards % and _ and the backslash escape
+// character, so user text matches literally inside a LIKE pattern that uses
+// MySQL's default backslash escape.
+func EscapeLike(s string) string {
+	return likeEscaper.Replace(s)
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)

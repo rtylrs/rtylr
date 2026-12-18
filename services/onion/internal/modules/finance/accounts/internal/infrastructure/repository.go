@@ -2,8 +2,11 @@ package infrastructure
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -80,8 +83,40 @@ func (r *Repository) List(ctx context.Context, businessID int64, limit, offset i
 
 // EnsureLedgerAccount returns the business's account with this code, type and
 // currency, creating it with a zero opening balance when there is none.
+// EnsureLedgerAccount finds the business's account by code, type and currency,
+// creating it when there is none. finance_accounts has no unique key on those,
+// so the find and the insert run under a MySQL named lock for that account:
+// the API and the worker creating the same account at once make one, not two.
 func (r *Repository) EnsureLedgerAccount(ctx context.Context, ownerID, businessID int64, code, name, accountType, currency string) (int64, bool, error) {
-	id, err := r.queries.FindLedgerAccount(ctx, sqlc.FindLedgerAccountParams{
+	conn, err := r.pool.Conn(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = conn.Close() }()
+	lock := ledgerAccountLockName(businessID, code, accountType, currency)
+	var acquired sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK(?, 10)`, lock).Scan(&acquired); err != nil {
+		return 0, false, err
+	}
+	if !acquired.Valid || acquired.Int64 != 1 {
+		return 0, false, fmt.Errorf("timed out waiting to create ledger account %s of business %d", code, businessID)
+	}
+	// Named locks belong to the connection, so the release runs on the same
+	// one, and even when ctx is done.
+	defer func() {
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT RELEASE_LOCK(?)`, lock)
+	}()
+	return ensureLedgerAccount(ctx, sqlc.New(conn), ownerID, businessID, code, name, accountType, currency)
+}
+
+// ledgerAccountLockName fits MySQL's 64 character limit for any code.
+func ledgerAccountLockName(businessID int64, code, accountType, currency string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%s\x00%s\x00%s", businessID, code, accountType, currency)))
+	return "finance_account:" + hex.EncodeToString(sum[:16])
+}
+
+func ensureLedgerAccount(ctx context.Context, queries *sqlc.Queries, ownerID, businessID int64, code, name, accountType, currency string) (int64, bool, error) {
+	id, err := queries.FindLedgerAccount(ctx, sqlc.FindLedgerAccountParams{
 		BusinessID:  businessID,
 		Code:        nullableString(code),
 		AccountType: sqlc.FinanceAccountsType(accountType),
@@ -93,7 +128,7 @@ func (r *Repository) EnsureLedgerAccount(ctx context.Context, ownerID, businessI
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
 	}
-	res, err := r.queries.CreateAccount(ctx, sqlc.CreateAccountParams{
+	res, err := queries.CreateAccount(ctx, sqlc.CreateAccountParams{
 		OwnerID:    ownerID,
 		BusinessID: businessID,
 		Name:       name,

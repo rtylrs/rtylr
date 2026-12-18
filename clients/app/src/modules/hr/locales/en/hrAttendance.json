@@ -6,6 +6,8 @@
   "clockedOut": "Clocked out successfully",
   "emptyTitle": "No attendance records",
   "emptyDescription": "Your attendance records will appear here after you clock in.",
+  "noEmployeeProfileTitle": "No employee profile linked",
+  "noEmployeeProfileDescription": "Ask an HR administrator to add you under HR > Staff so your attendance can be tracked.",
   "qrComingSoon": "QR scanning is coming soon!",
   "late": "{{minutes}}m late",
   "methods": {
@@ -40,7 +42,10 @@
     "clockInApp": "Clock In (App)",
     "clockInQR": "Scan QR Code",
     "clockInPin": "Clock In (PIN)",
-    "clockInGps": "Clock In (GPS)"
+    "clockInGps": "Clock In (GPS)",
+    "loadingLocations": "Checking work locations before enabling clock-in…",
+    "locationsLoadFailed": "Unable to load work locations, so clock-in is temporarily unavailable.",
+    "noEmployeeProfile": "Clock-in is unavailable because your account is not linked to an employee profile yet. Ask an HR administrator to add you under HR > Staff."
   },
   "pinModal": {
     "title": "PIN Clock-In",

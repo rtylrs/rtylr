@@ -9,11 +9,14 @@ import (
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/money"
 )
 
 // ListUnpostedSources returns the business's approved expenses and invoice
-// payments that have no journal entry yet, oldest first.
+// payments that have no journal entry yet, oldest first. An expense paid at
+// the till is left out: its Register entry posts the cash that paid it, and
+// posting the expense too would count it twice.
 func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) ([]domain.OperationalSource, error) {
 	var out []domain.OperationalSource
 
@@ -24,7 +27,7 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 		FROM finance_expenses e
 		LEFT JOIN finance_journal_entries j
 		       ON j.business_id = e.business_id AND j.source_type = ? AND j.source_id = e.id
-		WHERE e.business_id = ? AND e.status = 'approved' AND j.id IS NULL
+		WHERE e.business_id = ? AND e.status = 'approved' AND e.source_type IS NULL AND j.id IS NULL
 		ORDER BY e.expense_date ASC, e.id ASC`, domain.SourceExpense, businessID)
 	if err != nil {
 		return nil, err
@@ -41,7 +44,8 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 			_ = expenses.Close()
 			return nil, err
 		}
-		if src.Amount, err = money.FromString(amount); err != nil {
+		src.Amount, err = expenseAmount(amount)
+		if err != nil {
 			_ = expenses.Close()
 			return nil, fmt.Errorf("expense %d amount %q: %w", src.ID, amount, err)
 		}
@@ -80,15 +84,24 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 		if err := payments.Scan(&src.ID, &src.OwnerID, &date, &invoiceNumber, &client, &amount, &src.Currency, &method); err != nil {
 			return nil, err
 		}
-		if src.Amount, err = money.FromString(amount); err != nil {
+		cents, err := money.FromString(amount)
+		if err != nil {
 			return nil, fmt.Errorf("payment %d amount %q: %w", src.ID, amount, err)
 		}
+		src.Amount = domain.ThousandthsFromCents(cents)
 		src.Date = date.Format("2006-01-02")
 		src.Description = fmt.Sprintf("Payment for %s · %s", invoiceNumber, client)
 		src.PaidInCash = method == "cash"
 		out = append(out, src)
 	}
 	return out, payments.Err()
+}
+
+// expenseAmount reads an expense's amount column exactly, whether the column
+// keeps two decimal places or three.
+func expenseAmount(value string) (domain.Thousandths, error) {
+	amount, err := currency.ParseAmount(value)
+	return domain.Thousandths(amount), err
 }
 
 // PostOperationalEntry writes one posted, balanced two-line entry for the
@@ -98,6 +111,11 @@ func (r *Repository) ListUnpostedSources(ctx context.Context, businessID int64) 
 func (r *Repository) PostOperationalEntry(ctx context.Context, src domain.OperationalSource, debitAccountID, creditAccountID int64) (bool, error) {
 	if src.Amount <= 0 {
 		return false, nil
+	}
+	if src.Amount.HasThirdPlace() {
+		if err := r.requireThreePlaces(ctx); err != nil {
+			return false, err
+		}
 	}
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
@@ -123,7 +141,7 @@ func (r *Repository) PostOperationalEntry(ctx context.Context, src domain.Operat
 	}
 	for _, line := range []struct {
 		accountID     int64
-		debit, credit money.Amount
+		debit, credit domain.Thousandths
 	}{
 		{accountID: debitAccountID, debit: src.Amount},
 		{accountID: creditAccountID, credit: src.Amount},

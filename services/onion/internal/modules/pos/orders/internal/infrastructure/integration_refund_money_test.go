@@ -58,7 +58,7 @@ func TestCreateRefund_PartialRefundKeepsTheOrderInTheBooks(t *testing.T) {
 	ctx := context.Background()
 	orderID := paidTestOrder(ctx, t, repo, db, "RefundPartialKeeps", 100.00)
 
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.01, "one item returned"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.01, "one item returned"); err != nil {
 		t.Fatalf("CreateRefund of 0.01: %v", err)
 	}
 
@@ -96,12 +96,12 @@ func TestCreateRefund_FullRefundInAwkwardCentsIsAccepted(t *testing.T) {
 	ctx := context.Background()
 	orderID := paidTestOrder(ctx, t, repo, db, "RefundAwkwardCents", 0.30)
 
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.03, "first part"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.03, "first part"); err != nil {
 		t.Fatalf("CreateRefund of 0.03: %v", err)
 	}
 	// 0.03 + 0.27 is 0.30000000000000004 as a float64, which is greater than
 	// 0.30. The pre-fix guard compared exactly that and refused this refund.
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.27, "remainder"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.27, "remainder"); err != nil {
 		t.Fatalf("last cent of a legitimate full refund was refused: %v", err)
 	}
 
@@ -126,11 +126,11 @@ func TestCreateRefund_CumulativeRefundsStopAtTheCap(t *testing.T) {
 	orderID := paidTestOrder(ctx, t, repo, db, "RefundCumulative", 1.00)
 
 	for i := 0; i < 100; i++ {
-		if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.01, "cent by cent"); err != nil {
+		if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.01, "cent by cent"); err != nil {
 			t.Fatalf("refund %d of 0.01 refused: %v", i+1, err)
 		}
 	}
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.01, "one cent too many"); !errors.Is(err, domain.ErrRefundExceedsTotal) {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.01, "one cent too many"); !errors.Is(err, domain.ErrRefundExceedsTotal) {
 		t.Fatalf("refund past the cap = %v, want ErrRefundExceedsTotal", err)
 	}
 
@@ -165,10 +165,10 @@ func TestCreateRefund_CapExcludesChangeAlreadyHandedBack(t *testing.T) {
 		t.Fatalf("record change: %v", err)
 	}
 
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 100.00, "full sale back"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 100.00, "full sale back"); err != nil {
 		t.Fatalf("refunding the net kept was refused: %v", err)
 	}
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0.01, "change was already given back"); !errors.Is(err, domain.ErrRefundExceedsTotal) {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 0.01, "change was already given back"); !errors.Is(err, domain.ErrRefundExceedsTotal) {
 		t.Fatalf("refund beyond the net kept = %v, want ErrRefundExceedsTotal", err)
 	}
 	if sum := refundedTotal(ctx, t, db, orderID); sum != "100.00" {
@@ -184,7 +184,7 @@ func TestCreateRefund_VoidedOrderIsStillRefusedAfterAPartialRefund(t *testing.T)
 	ctx := context.Background()
 	orderID := paidTestOrder(ctx, t, repo, db, "RefundVoidedAfterPartial", 60.00)
 
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 10.00, "part returned"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 10.00, "part returned"); err != nil {
 		t.Fatalf("partial refund: %v", err)
 	}
 	if err := repo.VoidOrder(ctx, testutil.OwnerID, orderID, "mistake"); !errors.Is(err, domain.ErrOrderAlreadyPaid) {
@@ -194,7 +194,7 @@ func TestCreateRefund_VoidedOrderIsStillRefusedAfterAPartialRefund(t *testing.T)
 	if _, err := db.ExecContext(ctx, "UPDATE pos_orders SET status = 'voided' WHERE id = ?", orderID); err != nil {
 		t.Fatalf("seed legacy voided order: %v", err)
 	}
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 10.00, "after void"); !errors.Is(err, domain.ErrOrderNotEditable) {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 10.00, "after void"); !errors.Is(err, domain.ErrOrderNotEditable) {
 		t.Fatalf("refund of a voided order = %v, want ErrOrderNotEditable", err)
 	}
 }
@@ -207,7 +207,7 @@ func TestProcessPayment_RefusesSecondChargeAfterAPartialRefund(t *testing.T) {
 	ctx := context.Background()
 	orderID := paidTestOrder(ctx, t, repo, db, "PayAfterPartial", 80.00)
 
-	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 20.00, "part returned"); err != nil {
+	if _, err := repo.CreateRefund(ctx, testutil.OwnerID, orderID, 4101, 0, 20.00, "part returned"); err != nil {
 		t.Fatalf("partial refund: %v", err)
 	}
 

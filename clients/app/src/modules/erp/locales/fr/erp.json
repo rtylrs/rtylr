@@ -58,6 +58,8 @@
       "lowStock": "Low-stock threshold",
       "reorderPoint": "Reorder point",
       "trackInventory": "Track inventory",
+      "isSupply": "Fourniture interne, non destinée à la vente",
+      "isSupplyHint": "Produit consommé par l'entreprise sans être vendu, comme les gobelets ou les produits d'entretien. Il n'apparaît ni dans le menu de caisse ni dans la boutique en ligne, et s'affiche en premier quand la caisse enregistre un achat.",
       "status": "Status",
       "statusActive": "Active",
       "statusDraft": "Draft",
@@ -116,6 +118,39 @@
       "updateFailed": "Échec de la mise à jour de la variante",
       "deleteFailed": "Échec de la suppression de la variante"
     },
+    "recipe": {
+      "title": "Recette",
+      "hint": "Les ingrédients utilisés pour 1 {{unit}} de ce produit. À chaque vente ou perte de ce produit, ce sont ces ingrédients qui sortent du stock, et non le produit lui-même.",
+      "oneUnit": "unité",
+      "empty": "Aucune recette. Ajoutez des ingrédients pour les retirer du stock à chaque vente de ce produit.",
+      "loadFailed": "Impossible de charger la recette.",
+      "deletedIngredient": "Produit supprimé",
+      "notTracked": "Stock non suivi, rien n'est retiré pour cet ingrédient",
+      "quantityOf": "Quantité de {{name}}",
+      "remove": "Retirer {{name}}",
+      "search": "Rechercher un ingrédient",
+      "ingredient": "Ingrédient",
+      "chooseIngredient": "Choisir un ingrédient",
+      "loadingProducts": "Chargement des produits…",
+      "productsUnavailable": "Produits indisponibles",
+      "noMatches": "Aucun produit correspondant",
+      "quantity": "Quantité",
+      "add": "Ajouter",
+      "save": "Enregistrer la recette",
+      "saving": "Enregistrement…",
+      "discard": "Annuler les modifications",
+      "saved": "Recette enregistrée",
+      "removed": "Recette supprimée",
+      "errors": {
+        "conflict": "Quelqu'un d'autre a enregistré cette recette pendant que vous la modifiiez. La dernière version est maintenant affichée.",
+        "ingredientHasRecipe": "L'un des ingrédients a sa propre recette. Ajoutez plutôt les ingrédients qui le composent.",
+        "usedAsIngredient": "Ce produit est un ingrédient d'une autre recette, il ne peut donc pas avoir sa propre recette.",
+        "ingredientNotFound": "L'un des ingrédients n'existe plus. Retirez-le, puis enregistrez à nouveau.",
+        "invalidQuantity": "Saisissez une quantité supérieure à zéro, avec au plus 3 décimales.",
+        "tooManyLines": "Une recette peut contenir jusqu'à 100 ingrédients.",
+        "saveFailed": "Impossible d'enregistrer la recette. Réessayez."
+      }
+    },
     "updateFailed": "Échec de la mise à jour du produit",
     "deleteFailed": "Échec de la suppression du produit",
     "barcodeLookupFailed": "Échec de la recherche du code-barres",
@@ -142,7 +177,12 @@
     "unitsCount_many": "{{count}} d'unités",
     "unitsCount_other": "{{count}} unités",
     "loadFailed": "Impossible de charger les produits.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "openingWarehouse": {
+      "label": "Stock initial dans",
+      "placeholder": "Choisissez un entrepôt",
+      "required": "Choisissez l’entrepôt du stock initial"
+    }
   },
   "inventory": {
     "title": "Inventory",
@@ -151,7 +191,15 @@
     "empty": "No products found.",
     "clearSearch": "Effacer la recherche",
     "adjustFailed": "Échec de l'ajustement du stock",
-    "decreaseUnsupported": "La diminution du stock n'est pas encore prise en charge par l'API d'inventaire"
+    "levelsFailed": "Impossible de charger le stock par entrepôt",
+    "notAssigned": "Non affecté à un entrepôt",
+    "posBranch": "Point de vente",
+    "byLocation": "Stock par emplacement",
+    "quickAdjusted": "Stock ajusté de {{change}}",
+    "adjustWarehouse": "Entrepôt concerné par cette modification",
+    "chooseWarehouse": "Choisir un entrepôt",
+    "decreaseStock": "Diminuer le stock",
+    "increaseStock": "Augmenter le stock"
   },
   "suppliers": {
     "title": "Suppliers",
@@ -243,7 +291,12 @@
       "updateFailed": "Échec de la mise à jour de la réception"
     },
     "decrease": "Diminuer la quantité reçue pour {{name}}",
-    "increase": "Augmenter la quantité reçue pour {{name}}"
+    "increase": "Augmenter la quantité reçue pour {{name}}",
+    "warehouse": {
+      "label": "Recevoir dans",
+      "placeholder": "Choisissez un entrepôt",
+      "required": "Choisissez l’entrepôt qui reçoit cette livraison"
+    }
   },
   "reorder": {
     "empty": {
@@ -392,7 +445,9 @@
     "itemsWillBeIncluded": "Les produits seront relevés à partir de l'entrepôt sélectionné.",
     "uncountedWarning_one": "{{count}} article non compté. Terminer quand même ?",
     "uncountedWarning_many": "{{count}} d'articles non comptés. Terminer quand même ?",
-    "uncountedWarning_other": "{{count}} articles non comptés. Terminer quand même ?"
+    "uncountedWarning_other": "{{count}} articles non comptés. Terminer quand même ?",
+    "expectedQty": "Attendu {{quantity}}",
+    "unassignedStock": "Encore {{quantity}} hors entrepôt, donc le total ne correspondra pas à ce comptage"
   },
   "categories": {
     "empty": {
@@ -418,6 +473,10 @@
       "managementTitle": "Accès de l’équipe",
       "managementDescription": "Gérez les membres, les groupes, les licences des applications et les autorisations dans Dash.",
       "managementAction": "Ouvrir la gestion de l’équipe"
+    },
+    "defaultWarehouse": {
+      "label": "Entrepôt par défaut",
+      "description": "Où va le stock quand une réception, un nouveau produit ou une vente n’indique aucun entrepôt"
     }
   },
   "barcodes": {

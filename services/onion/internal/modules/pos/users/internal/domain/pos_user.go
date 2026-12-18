@@ -40,6 +40,8 @@ var ErrInvalidPIN = errors.New("invalid pin")
 
 var ErrUserNotFound = errors.New("pos user not found")
 
+var ErrLocationNotFound = errors.New("location not found")
+
 type LocationAccess struct {
 	CanManagePOSUsers  bool
 	CanManageTerminals bool
@@ -64,6 +66,14 @@ type POSUser struct {
 	CreatedBy        int64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+}
+
+// StaffPick is a person the POS Register can pay: no rates, roles or
+// permissions.
+type StaffPick struct {
+	POSUserID int64
+	UserID    int64
+	Name      string
 }
 
 type VerifiedPOSUser struct {

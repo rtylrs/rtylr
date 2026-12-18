@@ -75,12 +75,12 @@ func (h *GetAttendanceHandler) Serve(ctx context.Context, req *GetAttendanceRequ
 	if device.IsAnonymous || device.User == nil {
 		return GetAttendanceResponse{}, onekiterrors.PermissionDenied()
 	}
-	if !authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:view") {
+	if !authPkg.HasAppAccess(device.User, authorization.AppHR) {
 		return GetAttendanceResponse{}, onekiterrors.PermissionDenied()
 	}
 	businessID, employeeID, err := h.Resolve(ctx)
 	if err != nil {
-		return GetAttendanceResponse{}, onekiterrors.PermissionDenied()
+		return GetAttendanceResponse{}, err
 	}
 	// This is a self-service endpoint. Older clients sent these ids, while
 	// the current client omits them; a supplied value may only agree with the

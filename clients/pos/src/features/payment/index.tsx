@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, CreditCard, Gift, Smartphone } from "lucide-react";
+import { Banknote, BookUser, CreditCard, Gift, Smartphone } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { createOneKitClient } from "@voxire/api";
+import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
 import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
@@ -21,9 +23,14 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { buildReceiptFromOrder } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
-import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
+import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
+import type { OfflineCashLine } from "../../shared/types/pos";
+import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
+import SaleCashPanel from "./SaleCashPanel";
+import { planSaleCash, saleCashDrawerCurrency, type TenderRow } from "./saleCashWorkflow";
+import { fetchSessionCash } from "../close-session/sessionCash";
 import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
 import { shortOrderNumber } from "../../shared/utils/orderNumber";
@@ -41,6 +48,12 @@ import {
   requiresCompatOrder,
   persistResumedOrder,
 } from "../orders/orderCompatWorkflow";
+import {
+  findFailingCartItems,
+  formatFailingItemNames,
+  UnresolvedPriceError,
+  type UnresolvedPricedItemIds,
+} from "./unresolvedPriceError";
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
@@ -56,12 +69,24 @@ const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
+/** Drawer movements for sale lines: the drawer's own currency carries none. */
+const drawerSides = (
+  lines: OfflineCashLine[],
+  drawerCurrency: string,
+): SwapSide[] =>
+  lines.map((line) =>
+    line.currency === drawerCurrency
+      ? { amount: line.amount }
+      : { amount: line.amount, currency: line.currency },
+  );
+
 const fmt = (n: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     n,
   );
 
 const Payment: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // Slice selectors keep the checkout screen from re-rendering on unrelated
   // cart writes (branchId, kitchen notes, persisted-hydration).
@@ -73,6 +98,7 @@ const Payment: React.FC = () => {
   const storedTip = useCartStore((s) => s.tipAmount);
   const clearCart = useCartStore((s) => s.clearCart);
   const newOrder = useCartStore((s) => s.newOrder);
+  const removeItem = useCartStore((s) => s.removeItem);
   const customerId = useCartStore((s) => s.customerId);
   const customerName = useCartStore((s) => s.customerName);
   const orderType = useCartStore((s) => s.orderType);
@@ -88,10 +114,12 @@ const Payment: React.FC = () => {
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
   const giftCardsEnabled = useSettingsStore((s) => s.features.giftCards);
+  const onAccountEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueue);
   const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const addReceipt = useReceiptsStore((s) => s.add);
   const recordCashSale = useCashDrawerStore((s) => s.recordCashSale);
+  const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
   const [cashAmount, setCashAmount] = useState("");
@@ -105,6 +133,12 @@ const Payment: React.FC = () => {
     active: boolean;
   } | null>(null);
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
+  const [unresolvedPriceIds, setUnresolvedPriceIds] =
+    useState<UnresolvedPricedItemIds | null>(null);
+  const unresolvedCartItems = useMemo(
+    () => (unresolvedPriceIds ? findFailingCartItems(items, unresolvedPriceIds) : []),
+    [items, unresolvedPriceIds],
+  );
   // `processing` only reaches the DOM on the next render, so a second tap in
   // the same tick still reaches handleCharge. Without this synchronous claim a
   // double-tap starts two checkouts, and two checkouts are two sales.
@@ -125,6 +159,56 @@ const Payment: React.FC = () => {
   // computes from the order lines.
   const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
   const cashTender = buildCashTender(cashAmount, grandTotal);
+
+  // A business that takes more than one currency takes cash in any of them,
+  // at the till's rates, and gives change in the one the cashier picks.
+  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
+  const refreshTillCurrencies = useTillCurrencyStore((s) => s.refresh);
+  const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const saleCashCurrency = saleCashDrawerCurrency(tillCurrencies, storedDrawerCurrency);
+  const drawerCurrency = saleCashCurrency ?? "";
+  const offersCurrencies = saleCashCurrency !== null;
+  const [tenderRows, setTenderRows] = useState<TenderRow[]>([]);
+  const [pickedChangeCurrency, setPickedChangeCurrency] = useState<string | null>(null);
+  const shownRows = useMemo<TenderRow[]>(
+    () => (tenderRows.length > 0 ? tenderRows : [{ currency: drawerCurrency, amountInput: "" }]),
+    [tenderRows, drawerCurrency],
+  );
+  const changeCurrency = pickedChangeCurrency ?? drawerCurrency;
+  const saleCashPlan = useMemo(
+    () =>
+      planSaleCash({
+        cashPart: grandTotal,
+        drawerCurrency,
+        changeCurrency,
+        rows: shownRows,
+        currencies: tillCurrencies,
+      }),
+    [grandTotal, drawerCurrency, changeCurrency, shownRows, tillCurrencies],
+  );
+  const multiCurrencyCash = method === "cash" && offersCurrencies;
+  const saleCashCanCharge = saleCashPlan.covered && saleCashPlan.problem === null;
+  // Lines go with the sale only when some of the cash, or the change, is in
+  // another currency than the drawer's; otherwise it is paid as before.
+  const saleCash =
+    multiCurrencyCash && saleCashCanCharge && saleCashPlan.otherCurrency
+      ? {
+          tendered: saleCashPlan.tendered,
+          change: saleCashPlan.change,
+          ...(saleCashPlan.orderExchangeRate
+            ? { orderExchangeRate: saleCashPlan.orderExchangeRate }
+            : {}),
+        }
+      : undefined;
+
+  useEffect(() => {
+    // Offline the last currencies and rates stay, so the sale keeps the rate
+    // the till had.
+    refreshTillCurrencies().catch(() => undefined);
+    // Reading the open session's cash remembers the drawer's own currency,
+    // so the sale is planned in it rather than in the business base.
+    fetchSessionCash().catch(() => undefined);
+  }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
 
@@ -144,12 +228,20 @@ const Payment: React.FC = () => {
     verifiedGiftCard != null &&
     verifiedGiftCard.active &&
     verifiedGiftCard.balance + 0.001 >= grandTotal;
+  // An order on account is owed by its customer, so it needs one.
+  const hasCustomer = Boolean(customerId);
+  // A fully discounted order owes nothing, so there is nothing to put on account.
+  const owesSomething = grandTotal > 0;
   const tenderSatisfied =
     method === "cash"
-      ? cashTender.canCharge
+      ? multiCurrencyCash
+        ? saleCashCanCharge
+        : cashTender.canCharge
       : method === "gift_card"
         ? giftCardSatisfied
-        : attested;
+        : method === "on_account"
+          ? hasCustomer && owesSomething
+          : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
     const code = giftCardCode.trim();
@@ -161,22 +253,25 @@ const Payment: React.FC = () => {
       const card = res.giftCard;
       if (!card) {
         setVerifiedGiftCard(null);
-        setGiftCardError("Gift card not found.");
+        setGiftCardError(t("payment.giftCard.notFoundSentence"));
         return;
       }
       const balance = card.currentBalance ?? 0;
       const active = Boolean(card.isActive);
       setVerifiedGiftCard({ code: card.code ?? code, balance, active });
       if (!active) {
-        setGiftCardError("This gift card is inactive.");
+        setGiftCardError(t("payment.giftCard.inactiveSentence"));
       } else if (balance + 0.001 < grandTotal) {
         setGiftCardError(
-          `Insufficient balance (${fmt(balance)} available for ${fmt(grandTotal)}). Use Split Pay or Multi-pay to combine methods.`,
+          t("payment.giftCard.insufficient", {
+            balance: fmt(balance),
+            total: fmt(grandTotal),
+          }),
         );
       }
     } catch {
       setVerifiedGiftCard(null);
-      setGiftCardError("Gift card not found or could not be verified.");
+      setGiftCardError(t("payment.giftCard.verifyFailed"));
     } finally {
       setVerifyingGiftCard(false);
     }
@@ -189,16 +284,21 @@ const Payment: React.FC = () => {
     if (!tenderSatisfied) {
       toast.error(
         method === "cash"
-          ? "Enter the cash received before charging."
+          ? t("payment.checkout.cashRequired")
           : method === "gift_card"
-            ? "Verify a gift card with sufficient balance before charging."
-            : "Confirm the payment before charging.",
+            ? t("payment.checkout.giftCardRequired")
+            : method === "on_account"
+              ? hasCustomer
+                ? t("payment.onAccount.nothingOwed")
+                : t("payment.onAccount.needsCustomer")
+              : t("payment.checkout.confirmRequired"),
       );
       return;
     }
     if (chargeInFlight.current) return;
     chargeInFlight.current = true;
     setProcessing(true);
+    setUnresolvedPriceIds(null);
     try {
       const order = buildCheckoutOrder({
         id: localOrderRef,
@@ -287,15 +387,24 @@ const Payment: React.FC = () => {
         },
         enqueueOffline: (offlinePayload) => {
           if (requiresCompatOrder(items)) {
-            throw new Error("Combo orders require an online connection.");
+            throw new Error(t("payment.checkout.comboOffline"));
           }
           // Tender and key go in with the entry, in one write, so the drain
           // can never find a queued sale it cannot charge or cannot key.
           enqueueOffline(offlinePayload, {
-            tender: buildOfflineTender(method, order),
+            tender: buildOfflineTender(method, order, saleCash),
           });
         },
         recordCashSale,
+        saleCash,
+        recordSaleCash: saleCash
+          ? () =>
+              recordSaleCash(
+                order.id,
+                drawerSides(saleCash.tendered, drawerCurrency),
+                drawerSides(saleCash.change, drawerCurrency),
+              )
+          : undefined,
         onOrderCreated: setServerOrderId,
       });
 
@@ -314,19 +423,18 @@ const Payment: React.FC = () => {
         ? openCounterTicket(counterTicketOrderId)
         : Promise.resolve(null);
 
+      const receipt = buildReceiptFromOrder({
+        order: { ...order, number: posOrderNumber, notes },
+        method,
+        printedAt: new Date().toISOString(),
+      });
       addReceipt({
-        ...buildReceiptFromOrder({
-          order: { ...order, number: posOrderNumber },
-          method,
-          printedAt: new Date().toISOString(),
-        }),
+        ...receipt,
         counterTicketOrderId,
       });
       resetAfterCheckout({ newOrder, clearCart });
       if (result.status === "queued") {
-        toast.warning(
-          "Cash order saved offline. It will sync when connection returns.",
-        );
+        toast.warning(t("payment.checkout.savedOffline"));
       }
 
       // Earn loyalty points for attached customer (fire-and-forget, non-blocking)
@@ -338,7 +446,9 @@ const Payment: React.FC = () => {
         })
           .then((earn) => {
             if (earn && earn.earned > 0) {
-              toast.success(`+${earn.earned} loyalty points earned`);
+              toast.success(
+                t("payment.checkout.loyaltyEarned", { count: earn.earned }),
+              );
             }
           })
           .catch(() => {
@@ -357,11 +467,27 @@ const Payment: React.FC = () => {
         discountAmount: discount,
         tipAmount: appliedTip,
         total: grandTotal,
-        paymentMethod: method,
-        amountPaid: isCash ? cashTender.received || grandTotal : grandTotal,
-        changeDue: isCash ? (cashTender.change ?? 0) : 0,
+        paymentMethod: printedPaymentMethod(method),
+        // A sale paid in another currency prints its total; the receipt does
+        // not yet show each currency handed over.
+        amountPaid: !isCash
+          ? grandTotal
+          : multiCurrencyCash
+            ? saleCash
+              ? grandTotal
+              : grandTotal + saleCashPlan.changeAmount
+            : cashTender.received || grandTotal,
+        changeDue: !isCash
+          ? 0
+          : multiCurrencyCash
+            ? saleCash
+              ? 0
+              : saleCashPlan.changeAmount
+            : (cashTender.change ?? 0),
         orderNumber: shortOrderNumber(fullOrderNumber),
         fullOrderNumber,
+        orderNote: receipt.note,
+        deliveryAddress: receipt.deliveryAddress,
         businessName: business.name,
         // Never hold the receipt for long: a slow ticket prints without the QR.
         renniliUrl:
@@ -370,29 +496,60 @@ const Payment: React.FC = () => {
       });
 
       if (hwResult.kind === "print_failed") {
-        toast.warning(`Receipt not printed: ${hwResult.error}`);
+        toast.warning(
+          t("payment.checkout.receiptNotPrinted", { error: hwResult.error }),
+        );
         // Still open drawer if printing failed but drawer was requested
         if (isCash && cashDrawerEnabled && printer.cashDrawerKick) {
           const dr = await openDrawer(printer);
           if (dr.kind === "drawer_failed") {
-            toast.warning(`Cash drawer did not open: ${dr.error}`);
+            toast.warning(
+              t("payment.checkout.drawerFailed", { error: dr.error }),
+            );
           }
         }
       } else if (hwResult.kind === "drawer_failed") {
-        toast.warning(`Cash drawer did not open: ${hwResult.error}`);
+        toast.warning(
+          t("payment.checkout.drawerFailed", { error: hwResult.error }),
+        );
       }
 
       navigate("/receipt");
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Payment failed. Please try again.",
-      );
+      if (error instanceof UnresolvedPriceError) {
+        setUnresolvedPriceIds(error.ids);
+        const failing = findFailingCartItems(items, error.ids);
+        const names = formatFailingItemNames(failing);
+        toast.error(
+          names
+            ? t("payment.unresolved.toastWithNames", { names })
+            : t("payment.unresolved.toast"),
+        );
+      } else {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t("payment.paymentFailed"),
+        );
+      }
     } finally {
       setProcessing(false);
       chargeInFlight.current = false;
     }
+  };
+
+  const handleRemoveUnresolvedItems = (): void => {
+    if (unresolvedCartItems.length === 0) return;
+    const removedNames = formatFailingItemNames(unresolvedCartItems);
+    for (const item of unresolvedCartItems) {
+      removeItem(item.lineId);
+    }
+    setUnresolvedPriceIds(null);
+    toast.success(
+      removedNames
+        ? t("payment.unresolved.removedNames", { names: removedNames })
+        : t("payment.unresolved.removedGeneric"),
+    );
   };
 
   useEffect(() => {
@@ -408,11 +565,19 @@ const Payment: React.FC = () => {
     label: string;
     icon: LucideIcon;
   }[] = [
-    { id: "card", label: "Card", icon: CreditCard },
-    { id: "cash", label: "Cash", icon: Banknote },
-    { id: "qr", label: "QR Pay", icon: Smartphone },
-    ...(giftCardsEnabled ? [{ id: "gift_card" as const, label: "Gift Card", icon: Gift }] : []),
+    { id: "card", label: t("payment.method.card"), icon: CreditCard },
+    { id: "cash", label: t("payment.method.cash"), icon: Banknote },
+    { id: "qr", label: t("payment.method.qr"), icon: Smartphone },
+    ...(giftCardsEnabled
+      ? [{ id: "gift_card" as const, label: t("payment.method.giftCard"), icon: Gift }]
+      : []),
+    ...(onAccountEnabled
+      ? [{ id: "on_account" as const, label: t("payment.method.onAccount"), icon: BookUser }]
+      : []),
   ];
+  // Four or five methods sit two by two once on account is offered; without
+  // it the row keeps the layout tills already know.
+  const methodsInGrid = methods.some((m) => m.id === "on_account");
 
   return (
     <POSLayout>
@@ -422,10 +587,12 @@ const Payment: React.FC = () => {
             className="text-sm text-pos-muted hover:text-pos-text transition-colors"
             onClick={() => navigate("/")}
           >
-            ← Back to POS
+            <span aria-hidden="true" className="pos-directional-icon inline-block">←</span> {t("payment.checkout.backToPos")}
           </button>
           <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold text-pos-text">Payment</h1>
+            <h1 className="text-xl font-bold text-pos-text">
+              {t("payment.title")}
+            </h1>
             <div className="flex gap-2">
               <button
                 className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
@@ -437,20 +604,53 @@ const Payment: React.FC = () => {
                   )
                 }
               >
-                Split Payment
+                {t("payment.splitPayment")}
               </button>
               {serverOrderId && (
                 <button
                   className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
                   onClick={() => navigate(`/payment/${serverOrderId}`)}
                 >
-                  Multi-pay
+                  {t("payment.checkout.multiPay")}
                 </button>
               )}
             </div>
           </div>
 
           {/* Summary */}
+          {unresolvedCartItems.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5"
+            >
+              <p className="text-sm font-semibold text-amber-200">
+                {t("payment.unresolved.title")}
+              </p>
+              <p className="text-xs text-pos-muted">
+                {unresolvedCartItems.length === 1
+                  ? t("payment.unresolved.bodyOne")
+                  : t("payment.unresolved.bodyMany")}
+              </p>
+              <ul className="list-disc ps-5 text-xs text-pos-text space-y-0.5">
+                {unresolvedCartItems.map((item) => (
+                  <li key={item.lineId}>
+                    {item.quantity}× {item.name}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={handleRemoveUnresolvedItems}
+                className="w-full py-2 px-3 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors"
+              >
+                {unresolvedCartItems.length === 1
+                  ? t("payment.unresolved.removeOne")
+                  : t("payment.unresolved.removeMany", {
+                      n: unresolvedCartItems.length,
+                    })}
+              </button>
+            </div>
+          )}
           <div className="space-y-2 text-sm">
             {items.map((item) => (
               <div
@@ -465,44 +665,45 @@ const Payment: React.FC = () => {
             ))}
             <div className="h-px bg-pos-border my-2" />
             <div className="flex justify-between text-pos-muted">
-              <span>Subtotal</span>
+              <span>{t("payment.summary.subtotal")}</span>
               <span>{fmt(subtotal)}</span>
             </div>
             {discount > 0 && (
               <div className="flex justify-between text-pos-muted">
-                <span>Discount</span>
+                <span>{t("payment.summary.discount")}</span>
                 <span>-{fmt(discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-pos-muted">
-              <span>Tax</span>
+              <span>{t("payment.summary.tax")}</span>
               <span>{fmt(tax)}</span>
             </div>
             {appliedTip > 0 && (
               <div className="flex justify-between text-pos-muted">
-                <span>Tip</span>
+                <span>{t("payment.summary.tip")}</span>
                 <span>{fmt(appliedTip)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-pos-text text-base pt-1">
-              <span>Total</span>
+              <span>{t("payment.summary.total")}</span>
               <span>{fmt(grandTotal)}</span>
             </div>
           </div>
 
           {/* Method selector */}
-          <div className="flex gap-2">
+          <div className={methodsInGrid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
             {methods.map((m) => {
               const Icon = m.icon;
               return (
                 <button
                   key={m.id}
-                  className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
+                  className={`flex-1 ${methodsInGrid ? "" : "min-w-[5.5rem] "}min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
                     method === m.id
                       ? "bg-pos-text text-pos-bg border-transparent"
                       : "border-pos-border text-pos-muted hover:border-white/20"
                   }`}
                   onClick={() => setMethod(m.id)}
+                  aria-pressed={method === m.id}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {m.label}
@@ -514,34 +715,45 @@ const Payment: React.FC = () => {
           {method === "card" && (
             <div className="space-y-2">
               <p className="text-sm text-pos-muted text-center">
-                No card terminal or payment provider is connected to this app.
-                It does not read the card and cannot verify an authorisation.
+                {t("payment.checkout.cardNoTerminal")}
               </p>
               <button
                 type="button"
                 onClick={() => setCardAttested((v) => !v)}
                 aria-pressed={cardAttested}
-                className={`w-full rounded-xl border px-4 py-3 text-left text-sm font-medium transition-colors ${
+                className={`w-full rounded-xl border px-4 py-3 text-start text-sm font-medium transition-colors ${
                   cardAttested
                     ? "border-pos-text bg-pos-text text-pos-bg"
                     : "border-pos-border text-pos-muted hover:border-white/20"
                 }`}
               >
                 {cardAttested
-                  ? `Attested: I took ${fmt(grandTotal)} on the register's own device`
-                  : "Tap to attest that you took this card payment yourself"}
+                  ? t("payment.checkout.cardAttested", { amount: fmt(grandTotal) })
+                  : t("payment.checkout.cardTapToAttest")}
               </button>
               <p className="text-xs text-pos-muted text-center">
-                This records an operator-attested sale. Nothing confirms it with
-                a provider, and the order will show as paid.
+                {t("payment.checkout.cardRecordsAttested")}
               </p>
             </div>
           )}
 
-          {method === "cash" && (
+          {multiCurrencyCash && (
+            <SaleCashPanel
+              cashPart={grandTotal}
+              drawerCurrency={drawerCurrency}
+              currencies={tillCurrencies}
+              rows={shownRows}
+              onRowsChange={setTenderRows}
+              changeCurrency={changeCurrency}
+              onChangeCurrency={setPickedChangeCurrency}
+              plan={saleCashPlan}
+            />
+          )}
+
+          {method === "cash" && !multiCurrencyCash && (
             <div className="space-y-2">
               <label className="text-xs font-semibold uppercase tracking-wide text-pos-muted">
-                Amount received
+                {t("payment.checkout.amountReceived")}
               </label>
               <input
                 className="w-full bg-pos-input border border-pos-border rounded-xl px-4 py-3 text-pos-text text-sm outline-none focus:border-white/20 transition-colors"
@@ -558,7 +770,9 @@ const Payment: React.FC = () => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                 >
-                  Change: {fmt(cashTender.change)}
+                  {t("payment.checkout.change", {
+                    amount: fmt(cashTender.change),
+                  })}
                 </motion.div>
               )}
             </div>
@@ -579,7 +793,7 @@ const Payment: React.FC = () => {
                 htmlFor="checkout-gift-card-code"
                 className="text-xs font-semibold uppercase tracking-wide text-pos-muted"
               >
-                Gift card code
+                {t("payment.giftCard.codeLabel")}
               </label>
               <div className="flex gap-2">
                 <input
@@ -599,16 +813,45 @@ const Payment: React.FC = () => {
                   disabled={verifyingGiftCard || !giftCardCode.trim()}
                   className="px-4 rounded-xl bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
-                  {verifyingGiftCard ? "Checking…" : "Verify"}
+                  {verifyingGiftCard
+                    ? t("payment.giftCard.checking")
+                    : t("payment.giftCard.verify")}
                 </button>
               </div>
               {verifiedGiftCard && verifiedGiftCard.active && verifiedGiftCard.balance + 0.001 >= grandTotal && (
                 <p className="text-xs font-semibold text-emerald-300">
-                  Verified {verifiedGiftCard.code} · Balance {fmt(verifiedGiftCard.balance)} (remaining after sale:{" "}
-                  {fmt(Math.max(0, verifiedGiftCard.balance - grandTotal))})
+                  {t("payment.giftCard.verified", {
+                    code: verifiedGiftCard.code,
+                    balance: fmt(verifiedGiftCard.balance),
+                    after: fmt(Math.max(0, verifiedGiftCard.balance - grandTotal)),
+                  })}
                 </p>
               )}
               {giftCardError && <p className="text-xs text-destructive">{giftCardError}</p>}
+            </div>
+          )}
+
+          {method === "on_account" && (
+            <div className="space-y-2" aria-live="polite">
+              {hasCustomer && !owesSomething ? (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.nothingOwed")}
+                </p>
+              ) : hasCustomer ? (
+                <p className="text-sm text-pos-text text-center">
+                  {t("payment.onAccount.owes", {
+                    name: customerName || t("payment.onAccount.thisCustomer"),
+                    amount: fmt(grandTotal),
+                  })}
+                </p>
+              ) : (
+                <p role="alert" className="text-sm text-amber-200 text-center">
+                  {t("payment.onAccount.needsCustomer")}
+                </p>
+              )}
+              <p className="text-xs text-pos-muted text-center">
+                {t("payment.onAccount.noDrawer")}
+              </p>
             </div>
           )}
 
@@ -620,16 +863,17 @@ const Payment: React.FC = () => {
             {processing ? (
               <span className="inline-flex items-center gap-2">
                 <span className="w-4 h-4 border-2 border-pos-bg border-t-transparent rounded-full animate-spin-slow" />
-                Processing…
+                {t("payment.processing")}
               </span>
+            ) : method === "on_account" ? (
+              t("payment.onAccount.confirm", { amount: fmt(grandTotal) })
             ) : (
-              `Confirm Payment · ${fmt(grandTotal)}`
+              t("payment.checkout.confirmPayment", { amount: fmt(grandTotal) })
             )}
           </button>
-          {method !== "cash" && method !== "gift_card" && (
+          {(method === "card" || method === "qr") && (
             <p className="text-xs text-pos-muted text-center">
-              Operator-attested. No terminal or provider confirms this payment;
-              the order is recorded as paid on the attestation above.
+              {t("payment.checkout.operatorAttested")}
             </p>
           )}
         </div>

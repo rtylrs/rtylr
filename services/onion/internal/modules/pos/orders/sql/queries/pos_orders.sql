@@ -48,27 +48,21 @@ LIMIT 1;
 INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, status, opening_cash)
 VALUES (?, ?, ?, ?, 'open', ?);
 
--- name: CloseSession :exec
-UPDATE pos_sessions
-SET status = 'closed', closing_cash = ?, expected_cash = ?, cash_difference = ?,
-    closed_at = NOW(), notes = ?
-WHERE business_id = ? AND id = ? AND status = 'open';
-
 -- name: GetSessionTotals :one
 SELECT
     COALESCE(SUM(total), 0) AS total_sales,
-    COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN total ELSE 0 END), 0) AS cash_sales,
+    COALESCE(SUM(COALESCE(cash_amount, CASE WHEN payment_method = 'cash' THEN total ELSE 0 END)), 0) AS cash_sales,
     COALESCE(SUM(CASE WHEN payment_method = 'card' THEN total ELSE 0 END), 0) AS card_sales,
     COALESCE(SUM(CASE WHEN payment_method = 'online' THEN total ELSE 0 END), 0) AS online_sales,
     COUNT(*) AS total_orders
 FROM pos_orders
-WHERE session_id = ? AND payment_status = 'paid';
+WHERE business_id = ? AND session_id = ? AND payment_status = 'paid';
 
 -- name: UpdateSessionTotals :exec
 UPDATE pos_sessions
 SET total_sales = ?, total_cash_sales = ?, total_card_sales = ?,
     total_online_sales = ?, total_orders = ?
-WHERE id = ?;
+WHERE business_id = ? AND id = ?;
 
 -- name: GetSessionByID :one
 SELECT id, owner_id, business_id, location_id, staff_id, status,
@@ -80,7 +74,7 @@ FROM pos_sessions
 WHERE business_id = ? AND id = ?;
 
 -- name: UpdateSessionRefundTotals :exec
-UPDATE pos_sessions SET total_refunds = total_refunds + ? WHERE id = ?;
+UPDATE pos_sessions SET total_refunds = total_refunds + ? WHERE business_id = ? AND id = ?;
 
 -- name: GetOrder :one
 SELECT id, owner_id, business_id, session_id, table_id, location_id,
@@ -117,10 +111,12 @@ SELECT id, order_id, menu_item_id, name, sku,
 FROM pos_order_items
 WHERE order_id = ?;
 
+-- cash_amount is the part of the payment that stays in the drawer: the whole
+-- total for a cash sale, none for a card sale, the cash share of a split.
 -- name: MarkOrderPaid :execresult
 UPDATE pos_orders
 SET status = 'paid', payment_status = 'paid', payment_method = ?,
-    amount_paid = ?, change_due = ?, paid_at = ?
+    amount_paid = ?, change_due = ?, cash_amount = ?, paid_at = ?
 WHERE business_id = ? AND id = ? AND payment_status <> 'paid';
 
 -- name: GetOrderForPayment :one
@@ -137,9 +133,11 @@ SELECT total, amount_paid, change_due, payment_status FROM pos_orders WHERE busi
 -- name: SumRefundsForOrder :one
 SELECT COALESCE(SUM(amount), 0) AS refunded FROM pos_refunds WHERE business_id = ? AND order_id = ?;
 
+-- session_id is the register session the refund is paid out of, which may
+-- not be the session that took the sale.
 -- name: CreateRefund :execresult
-INSERT INTO pos_refunds (owner_id, business_id, order_id, amount, reason, refunded_by)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO pos_refunds (owner_id, business_id, order_id, session_id, amount, reason, refunded_by)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- Retires the sale: only reached once the cumulative refunds have met the
 -- refundable cap the caller computed from the locked row. A refund below the
@@ -173,7 +171,7 @@ SELECT COUNT(*) AS table_count,
 FROM pos_tables WHERE business_id = ?;
 
 -- name: GetOrderSessionID :one
-SELECT session_id FROM pos_orders WHERE id = ?;
+SELECT session_id FROM pos_orders WHERE business_id = ? AND id = ?;
 
 -- name: MaxOrderNumberSequence :one
 SELECT CAST(COALESCE(MAX(CAST(SUBSTRING_INDEX(order_number, '-', -1) AS UNSIGNED)), 0) AS UNSIGNED) AS sequence
@@ -249,3 +247,19 @@ WHERE id = ? AND business_id = ?;
 
 -- name: GetPublicOrderNumberStatus :one
 SELECT order_number, status FROM pos_orders WHERE business_id = ? AND id = ? LIMIT 1;
+
+-- name: GetOrderCharge :one
+-- What a customer is charged for an order put on their account, in the
+-- currency of the order's location ('' when the location has none).
+SELECT o.order_number, o.customer_id, o.location_id, o.subtotal, o.discount_amount,
+       o.tax_amount, o.total, o.paid_at, COALESCE(l.currency, '') AS location_currency
+FROM pos_orders o
+LEFT JOIN pos_locations l ON l.id = o.location_id AND l.business_id = o.business_id
+WHERE o.business_id = ? AND o.id = ?;
+
+-- name: ListOrderChargeLines :many
+SELECT i.name, i.variant_name, i.quantity, i.unit_price, i.total
+FROM pos_order_items i
+JOIN pos_orders o ON o.id = i.order_id
+WHERE o.business_id = ? AND i.order_id = ? AND (i.status IS NULL OR i.status <> 'cancelled')
+ORDER BY i.id;

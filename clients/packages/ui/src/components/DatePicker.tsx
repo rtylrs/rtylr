@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
+import { useEscapeToClose } from "@voxire/utils";
 import { cn } from "../lib/cn";
 import { Calendar, type CalendarLabels } from "./Calendar";
 
@@ -64,22 +65,23 @@ const DatePicker = ({
         target instanceof Node && containerRef.current?.contains(target);
       if (!insidePicker) setOpen(false);
     };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-        requestAnimationFrame(() => triggerRef.current?.focus());
-      }
-    };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("touchstart", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  useEscapeToClose(
+    open,
+    () => {
+      setOpen(false);
+      triggerRef.current?.focus();
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    },
+    containerRef,
+  );
 
   const display = value
     ? formatValue

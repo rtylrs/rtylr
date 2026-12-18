@@ -38,14 +38,18 @@ model AdjustInventoryRequest {
   @encode(string)
   product_id?: int64;
 
+  /** Quantity to move. Positive for every type except `adjustment`, which may lower stock with a negative value. */
   @Onkt.required
-  @minValueExclusive(0)
   change?: float64;
 
   @Onkt.required
   type: string;
 
   notes: string;
+
+  /** Warehouse the change applies to. Optional only when the business has one warehouse or none. */
+  @encode(string)
+  warehouse_id?: int64;
 }
 
 model AdjustInventoryResponse {
@@ -108,4 +112,29 @@ model GetValuationResponse {
   limit: int64;
   offset: int64;
   total: int64;
+}
+
+model StockLevel {
+  @encode(string)
+  product_id: int64;
+
+  /** `warehouse`, `unassigned` (stock outside any warehouse) or `pos_branch`. */
+  location_kind: string;
+
+  /** The ERP warehouse id, or 0 when the stock is not held in a warehouse. */
+  @encode(string)
+  warehouse_id: int64;
+
+  location_name: string;
+  on_hand: float64;
+}
+
+model ListStockLevelsRequest {
+  /** Comma-separated product ids, at most 100. */
+  @query("product_ids")
+  product_ids: string;
+}
+
+model ListStockLevelsResponse {
+  items: StockLevel[];
 }

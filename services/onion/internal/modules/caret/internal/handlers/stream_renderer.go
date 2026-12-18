@@ -71,12 +71,28 @@ type streamEventRenderer struct {
 	// statusBlock is the open thinking block progress lines go into, so one
 	// wait shows as one status rather than a stack of them.
 	statusBlock string
+	// changeStarted is set once a step that changes something began. From then
+	// on nothing may ask the model for the same thing again.
+	changeStarted bool
+	// callDropped is set when a call could not run because no such tool exists
+	// or tools are off, and turnFrom is where the text of this turn starts.
+	callDropped bool
+	turnFrom    int
+	// corrected is set once the model had its extra turn after such a call.
+	corrected bool
 	// failures counts errors per tool in this reply; a tool that keeps
 	// failing is blocked so the reply moves on instead of spinning.
 	failures map[string]int
 	// followUps are the next questions the model suggested, sent as their
 	// own event when the reply finishes rather than shown as text.
 	followUps []string
+	// refusal is why the latest proposal was not offered. refusedIn and
+	// offeredIn are the turns of the last refusal and the last proposal, and
+	// answerFrom is where the text after the refused turn starts.
+	refusal              string
+	turn                 int
+	refusedIn, offeredIn int
+	answerFrom           int
 }
 
 type streamRendererOption func(*streamEventRenderer)
@@ -392,11 +408,13 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 		return nil
 	}
 	if r.toolsDisabled {
+		r.callDropped = true
 		return nil
 	}
 
 	def, ok := echoapp.ToolByName(call.Name)
 	if !ok {
+		r.refuseUnknownTool(call)
 		return nil
 	}
 	if !echoapp.ToolAllowedForMode(r.mode, def) {
@@ -419,16 +437,24 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 	if !requiresApproval && len(r.executors) == 0 {
 		return nil
 	}
-	preview := buildToolActionPreview(def, call.Input)
 
 	blockID := newCaretBlockID("tool")
 	if !requiresApproval {
-		return r.emitReadToolMarker(blockID, call, preview)
+		return r.emitReadToolMarker(blockID, call, buildToolActionPreview(def, call.Input))
 	}
-	if err := echoapp.RegisterPendingToolApproval(r.ctx, blockID, def, call.Input, r.mode); err != nil {
+	if r.failures[call.Name] >= maxToolFailures {
+		return r.emitToolExecutionNotice(call, "blocked", call.Name+" already failed twice in this reply; say what is missing instead.", "")
+	}
+	described, err := echoapp.DescribeTool(r.toolContext(), r.executors, call.Name, call.Input)
+	if err != nil {
+		return r.refuseProposal(call, err)
+	}
+	proposal := toolProposal(def, call.Input, described)
+	if err := echoapp.RegisterPendingToolApproval(r.ctx, blockID, def, call.Input, r.mode, proposal); err != nil {
 		return r.emitToolExecutionNotice(call, "error", "I could not create a safe approval request for that action. No changes were made.", "approval request registry is full")
 	}
 	r.pendingApprovals++
+	r.offeredIn = r.turn
 
 	return WriteEvent(r.w, r.flush, StreamEvent{
 		Type:             EventToolCall,
@@ -437,9 +463,85 @@ func (r *streamEventRenderer) emitToolMarker(raw string) error {
 		Name:             call.Name,
 		Mode:             string(r.mode),
 		Input:            call.Input,
-		Preview:          preview,
+		Preview:          proposal.Prompt,
 		RequiresApproval: requiresApproval,
 	})
+}
+
+// refuseUnknownTool keeps a call of a tool that does not exist from the person
+// and leaves the model the names of those that do.
+func (r *streamEventRenderer) refuseUnknownTool(call ToolCallMarker) {
+	r.callDropped = true
+	r.toolResults = append(r.toolResults, streamToolExecution{Name: call.Name, Input: call.Input, Status: statusUnknownTool, Error: unknownToolReason(r.mode)})
+}
+
+// allowCorrection reports, once per reply, that a round only called tools that
+// do not exist, so the model may have one more turn with tools.
+func (r *streamEventRenderer) allowCorrection(results []streamToolExecution) bool {
+	if r.corrected {
+		return false
+	}
+	for _, result := range results {
+		if result.Status == statusUnknownTool {
+			r.corrected = true
+			return true
+		}
+	}
+	return false
+}
+
+// leftUnanswered reports that the reply stopped at a call that never ran: the
+// model wrote nothing for the person in its last turn.
+func (r *streamEventRenderer) leftUnanswered() bool {
+	return r.callDropped && r.pendingApprovals == 0 && strings.TrimSpace(r.fullResponse.String()[r.turnFrom:]) == ""
+}
+
+func (r *streamEventRenderer) toolContext() context.Context {
+	if r.ctx == nil {
+		return context.Background()
+	}
+	return r.ctx
+}
+
+// refuseProposal answers a write that could not run with the reason instead of
+// asking a person to allow it. The model gets the reason too and may try again.
+func (r *streamEventRenderer) refuseProposal(call ToolCallMarker, err error) error {
+	logger.Ctx(r.toolContext()).Warn("caret tool proposal refused", logger.String("tool_name", call.Name), logger.Error(err))
+	if r.failures == nil {
+		r.failures = map[string]int{}
+	}
+	r.failures[call.Name]++
+	reason := publicToolReason(err)
+	r.refusal, r.refusedIn = reason+" No changes were made.", r.turn
+	return r.emitToolExecutionNotice(call, "error", "I could not prepare that action.", reason)
+}
+
+// nextTurn marks that the model is about to answer what came back so far.
+func (r *streamEventRenderer) nextTurn() {
+	if r.refusal != "" && r.refusedIn == r.turn && r.fullResponse != nil {
+		r.answerFrom = r.fullResponse.Len()
+	}
+	if r.fullResponse != nil {
+		r.turnFrom = r.fullResponse.Len()
+	}
+	r.turn++
+}
+
+// explainRefusal gives the reason for a refused proposal when the model never
+// did: it wrote nothing afterwards and proposed nothing better.
+func (r *streamEventRenderer) explainRefusal() error {
+	if r.refusal == "" || r.fullResponse == nil {
+		return nil
+	}
+	answered := r.refusedIn < r.turn && (r.offeredIn > r.refusedIn || strings.TrimSpace(r.fullResponse.String()[r.answerFrom:]) != "")
+	if answered {
+		return nil
+	}
+	text := r.refusal
+	if strings.TrimSpace(r.fullResponse.String()) != "" {
+		text = "\n\n" + text
+	}
+	return r.AppendServerText(text)
 }
 
 func (r *streamEventRenderer) emitReadToolMarker(blockID string, call ToolCallMarker, preview string) error {
@@ -511,6 +613,7 @@ func (r *streamEventRenderer) startTool(ctx context.Context, tool *inflightTool)
 	tool.done = make(chan toolOutcome, 1)
 	var after, finished chan struct{}
 	if def, ok := echoapp.ToolByName(tool.call.Name); ok && def.Personal {
+		r.changeStarted = true
 		after, finished = r.lastChange, make(chan struct{})
 		r.lastChange = finished
 	}
@@ -621,6 +724,9 @@ func (r *streamEventRenderer) finishTool(tool *inflightTool, outcome toolOutcome
 
 // toolHeartbeatInterval keeps a connection alive while a tool runs.
 var toolHeartbeatInterval = 10 * time.Second
+
+// statusUnknownTool marks a call of a tool that does not exist.
+const statusUnknownTool = "unknown_tool"
 
 // maxToolFailures is how many errors one tool may return in a reply before
 // further calls to it are blocked.

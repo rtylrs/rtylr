@@ -51,6 +51,8 @@ export function useProjectRealtime(projectId: string | undefined): void {
       // project, the overview aggregate, etc.).
       if (e.type.startsWith('task.') || e.type.startsWith('column.')) {
         qc.invalidateQueries({ queryKey: ['tasks'] });
+        // A deploy or a teammate's Mark released changes the Releases view (T-378).
+        qc.invalidateQueries({ queryKey: ['project-releases', projectId] });
         // `my-tasks` is a separate key from `tasks`, so the line above does
         // not cover it. Any task in this project can be assigned to the
         // current user, which means a teammate's edit can change what My
@@ -90,6 +92,11 @@ export function useProjectRealtime(projectId: string | undefined): void {
         qc.invalidateQueries({ queryKey: ['tasks'] });
         qc.invalidateQueries({ queryKey: ['my-tasks'] });
         qc.invalidateQueries({ queryKey: ['task'] });
+      }
+      // A teammate saved a changelog or marked a task internal (T-382).
+      if (e.type.startsWith('release.')) {
+        qc.invalidateQueries({ queryKey: ['project-releases', projectId] });
+        qc.invalidateQueries({ queryKey: ['release-changelog', String(e.entity_id ?? '')] });
       }
       if (e.type.startsWith('project.')) {
         qc.invalidateQueries({ queryKey: ['projects'] });

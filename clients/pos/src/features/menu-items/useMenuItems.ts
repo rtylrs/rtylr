@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { MenuItemServiceClient } from '@voxire/voxie/pos/menu_item/v1/client';
 import type { MenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
+import { usePosQueryScope } from '../../shared/hooks/usePosQueryScope';
 
 const menuItemClient = createOneKitClient(MenuItemServiceClient, 'pos');
 
@@ -17,8 +18,9 @@ interface UseMenuItemsResult {
 }
 
 export function useMenuItems(): UseMenuItemsResult {
+  const { businessId, locationId } = usePosQueryScope();
   const query = useQuery({
-    queryKey: ['pos-menu-items'],
+    queryKey: ['pos-menu-items', businessId, locationId],
     queryFn: async (): Promise<MenuItem[]> => {
       const res = await menuItemClient.listPOSCatalog({});
       return res.items ?? [];

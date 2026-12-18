@@ -14,7 +14,7 @@ import (
 
 func TestSessions_List_NoError(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), testutil.OwnerID)
 	if err != nil {
@@ -25,7 +25,7 @@ func TestSessions_List_NoError(t *testing.T) {
 
 func TestSessions_List_ReturnsNonNilSlice(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), testutil.OwnerID)
 	if err != nil {
@@ -38,7 +38,7 @@ func TestSessions_List_ReturnsNonNilSlice(t *testing.T) {
 
 func TestSessions_List_WrongOwnerReturnsEmpty(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), 999999)
 	if err != nil {
@@ -51,7 +51,7 @@ func TestSessions_List_WrongOwnerReturnsEmpty(t *testing.T) {
 
 func TestSessions_List_AllBelongToOwner(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), testutil.OwnerID)
 	if err != nil {
@@ -66,7 +66,7 @@ func TestSessions_List_AllBelongToOwner(t *testing.T) {
 
 func TestSessions_List_AllHaveNonZeroID(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), testutil.OwnerID)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestSessions_List_AllHaveNonZeroID(t *testing.T) {
 
 func TestSessions_List_AllHaveNonEmptyStatus(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	sessions, err := repo.List(context.Background(), testutil.OwnerID)
 	if err != nil {
@@ -96,7 +96,7 @@ func TestSessions_List_AllHaveNonEmptyStatus(t *testing.T) {
 
 func TestSessions_Get_FixtureSession3201_StatusOpen(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	session, err := repo.Get(context.Background(), testutil.OwnerID, 3201)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestSessions_Get_FixtureSession3201_StatusOpen(t *testing.T) {
 
 func TestSessions_Get_FixtureSession3201_TotalSales250(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	session, err := repo.Get(context.Background(), testutil.OwnerID, 3201)
 	if err != nil {
@@ -125,7 +125,7 @@ func TestSessions_Get_FixtureSession3201_TotalSales250(t *testing.T) {
 
 func TestSessions_Get_FixtureSession3201_OpeningCash100(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	session, err := repo.Get(context.Background(), testutil.OwnerID, 3201)
 	if err != nil {
@@ -138,7 +138,7 @@ func TestSessions_Get_FixtureSession3201_OpeningCash100(t *testing.T) {
 
 func TestSessions_Get_UnknownIDReturnsNotFound(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	_, err := repo.Get(context.Background(), testutil.OwnerID, 9999999)
 	if !errors.Is(err, domain.ErrSessionNotFound) {
@@ -148,7 +148,7 @@ func TestSessions_Get_UnknownIDReturnsNotFound(t *testing.T) {
 
 func TestSessions_Get_WrongOwnerReturnsNotFound(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	_, err := repo.Get(context.Background(), 999999, 3201)
 	if !errors.Is(err, domain.ErrSessionNotFound) {
@@ -158,7 +158,7 @@ func TestSessions_Get_WrongOwnerReturnsNotFound(t *testing.T) {
 
 func TestSessions_Open_ThenGetReturnsStatusOpen(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	locID := int64(3001)
@@ -191,7 +191,7 @@ func TestSessions_Open_ThenGetReturnsStatusOpen(t *testing.T) {
 
 func TestSessions_Close_ChangesStatus(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	locID := int64(3001)
@@ -226,7 +226,7 @@ func TestSessions_Close_ChangesStatus(t *testing.T) {
 
 func TestSessions_Close_UnknownIDReturnsNotFound(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 
 	err := repo.Close(context.Background(), domain.CloseSessionInput{
 		ID:           9999999,
@@ -245,7 +245,7 @@ func TestSessions_Close_UnknownIDReturnsNotFound(t *testing.T) {
 // staff failed with a misleading "already open" after the 5s GET_LOCK timeout.
 func TestSessions_Open_ReleasesAdvisoryLock(t *testing.T) {
 	db := testutil.OpenDB(t)
-	repo := infrastructure.NewRepository(db)
+	repo := infrastructure.NewRepository(db, usdBase)
 	ctx := context.Background()
 
 	staffID := int64(4298)

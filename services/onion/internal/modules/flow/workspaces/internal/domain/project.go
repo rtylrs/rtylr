@@ -14,6 +14,10 @@ func ValidVisibility(v string) bool {
 	return v == VisibilityPrivate || v == VisibilityPublic
 }
 
+// RecycledProjectTakesNoTasks is what a person reads when they add a task to a
+// project in the recycle bin.
+const RecycledProjectTakesNoTasks = "This project is in the recycle bin. Restore it to add tasks."
+
 type Project struct {
 	ID          int64
 	WorkspaceID int64
@@ -102,33 +106,38 @@ type UpdateProjectInput struct {
 }
 
 type AddProjectMemberInput struct {
-	ProjectID int64
-	UserID    int64
-	Role      string
-	AddedBy   int64
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
+	Role       string
+	AddedBy    int64
 }
 
 type RemoveProjectMemberInput struct {
-	ProjectID int64
-	UserID    int64
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
 }
 
 type UpdateProjectMemberRoleInput struct {
-	ProjectID int64
-	UserID    int64
-	Role      string
+	ProjectID  int64
+	BusinessID int64
+	UserID     int64
+	Role       string
 }
 
 type TransferProjectOwnershipInput struct {
 	ProjectID  int64
 	NewOwnerID int64
 	CallerID   int64
+	BusinessID int64
 }
 
 type MoveProjectInput struct {
 	ProjectID   int64
 	WorkspaceID int64
 	CallerID    int64
+	BusinessID  int64
 }
 
 // FlowProfile is a business member's in-app profile: identity plus the projects

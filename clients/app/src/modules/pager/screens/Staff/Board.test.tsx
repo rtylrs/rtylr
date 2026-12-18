@@ -289,9 +289,12 @@ describe('pager staff board', () => {
     await waitFor(() => expect(mode).toHaveTextContent('Customer name'));
   });
 
-  it('shows the settings to a member who is not an admin, without letting them change any', async () => {
+  it('shows the settings to a member without pos:pager:manage, without letting them change any', async () => {
     useUserStore.setState({
-      user: { businessSlug: 'acme', effectiveAccess: createEffectiveAccess('insights') },
+      user: {
+        businessSlug: 'acme',
+        effectiveAccess: createEffectiveAccess('pos', { permissions: ['pos:orders:create'] }),
+      },
     });
     renderBoard();
 
@@ -307,11 +310,33 @@ describe('pager staff board', () => {
     ).toBeDisabled();
     expect(screen.getByLabelText('Google review link')).toBeDisabled();
     expect(
-      screen.getByText('Only owners and admins can change these settings.')
+      screen.getByText(
+        'Only owners, admins, POS Admins, or roles with the pos:pager:manage permission can change these settings.'
+      )
     ).toBeInTheDocument();
     // Running the board is still theirs to do.
     expect(await screen.findByRole('button', { name: 'Ready: 41' })).toBeEnabled();
     expect(screen.getByLabelText('Order number or name for code 427')).toBeEnabled();
+  });
+
+  it('lets a member with pos:pager:manage change settings without being an owner or admin', async () => {
+    api.updateSettings.mockResolvedValue({ enabled: false, labelMode: 'either' });
+    useUserStore.setState({
+      user: {
+        businessSlug: 'acme',
+        effectiveAccess: createEffectiveAccess('pos', { permissions: ['pos:pager:manage'] }),
+      },
+    });
+    renderBoard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    const enabled = await screen.findByRole('switch', { name: 'Pager on' });
+    await waitFor(() => expect(enabled).toBeChecked());
+    expect(enabled).toBeEnabled();
+    expect(screen.getByLabelText('Label orders by')).toBeEnabled();
+
+    fireEvent.click(enabled);
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ enabled: false }));
   });
 
   it('warns while the pager is switched off', async () => {

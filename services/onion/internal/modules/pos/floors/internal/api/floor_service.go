@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -64,6 +65,9 @@ func (a *FloorAPI) CreateFloor(ctx context.Context, req *posfloorv1.CreateFloorR
 		SortOrder:  int(req.GetSortOrder()),
 	})
 	if createErr != nil {
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create floor")
 	}
 
@@ -90,6 +94,9 @@ func (a *FloorAPI) UpdateFloor(ctx context.Context, req *posfloorv1.UpdateFloorR
 		Name:       body.GetName(),
 		SortOrder:  int(body.GetSortOrder()),
 	}); updateErr != nil {
+		if errors.Is(updateErr, domain.ErrFloorNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Floor not found")
+		}
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update floor")
 	}
 

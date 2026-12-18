@@ -10,6 +10,8 @@
     "loadFailed": "Impossible de charger le formulaire de candidature",
     "fileType": "Veuillez joindre un fichier PDF ou Word",
     "uploadFailed": "Échec de l'envoi du fichier",
+    "retryUpload": "Réessayer",
+    "uploadMustResolve": "L'envoi de votre CV a échoué. Réessayez ou retirez le fichier avant d'envoyer votre candidature.",
     "required": "Le champ « {{label}} » est obligatoire",
     "tooLong": "Le champ « {{label}} » dépasse la longueur maximale de {{max}} caractères",
     "consentRequired": "Vous devez accepter le traitement des données pour postuler",

@@ -3,6 +3,7 @@
  * Keeps visual consistency with the existing Tailwind + CSS variable design.
  */
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 export const ACCENT = 'var(--hr-accent)';
@@ -157,6 +158,10 @@ export const Button: React.FC<
     base.border = '1px solid transparent';
     base.color = 'var(--hr-text-muted)';
   }
+  if (rest.disabled) {
+    base.opacity = 0.55;
+    base.cursor = 'not-allowed';
+  }
   return (
     <button type="button" style={{ ...base, ...style }} {...rest}>
       {icon}
@@ -308,7 +313,8 @@ export const Modal: React.FC<{
   width?: number;
 }> = ({ open, onClose, title, children, width = 480 }) => {
   if (!open) return null;
-  return (
+  // Out of the page: an ancestor there can hold `fixed` inside its own box.
+  return createPortal(
     <div
       style={{
         position: 'fixed',
@@ -345,7 +351,8 @@ export const Modal: React.FC<{
         )}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

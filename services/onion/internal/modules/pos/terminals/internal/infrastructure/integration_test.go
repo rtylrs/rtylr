@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	terminalsBusinessID int64 = 1
+	terminalsBusinessID int64 = testutil.OwnerID
 	terminalsBranchID   int64 = 3001
 )
 

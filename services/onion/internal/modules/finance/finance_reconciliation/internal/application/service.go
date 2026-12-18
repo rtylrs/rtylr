@@ -57,7 +57,7 @@ func NewService(repo repository) *Service {
 }
 
 func (s *Service) Overview(ctx context.Context, businessID int64) (domain.ReconciliationOverview, error) {
-	if err := requireReconciliationPermission(ctx); err != nil {
+	if err := requireReconciliationPermission(ctx, reconciliationViewPermission); err != nil {
 		return domain.ReconciliationOverview{}, err
 	}
 	return s.computeOverview(ctx, businessID)
@@ -108,7 +108,7 @@ func truncatePreview[T any](items []T) ([]T, bool) {
 }
 
 func (s *Service) Match(ctx context.Context, businessID int64, input domain.MatchInput) (int64, error) {
-	if err := requireReconciliationPermission(ctx); err != nil {
+	if err := requireReconciliationPermission(ctx, reconciliationManagePermission); err != nil {
 		return 0, err
 	}
 	if input.TargetType != domain.TargetTypeInvoice && input.TargetType != domain.TargetTypeExpense {
@@ -150,16 +150,28 @@ func (s *Service) Match(ctx context.Context, businessID int64, input domain.Matc
 // service call, or a route added to the anonymous allowlist - and this is the
 // only permission check on the reconciliation path. Every sibling module
 // fails closed here; see subscription_service.go and feature_service.go.
-func requireReconciliationPermission(ctx context.Context) error {
+//
+// Viewing needs view; matching needs manage. Manage also lets a caller view,
+// so a role granted only manage never loses the screen.
+func requireReconciliationPermission(ctx context.Context, permission string) error {
 	authUser, ok := authPkg.GetAuthUser(ctx)
 	if !ok || authUser == nil {
 		return onekiterrors.PermissionDenied()
 	}
-	if !authPkg.HasAppPermission(authUser, authorization.AppFinance, "finance:reconciliation:manage") {
-		return onekiterrors.PermissionDenied()
+	if authPkg.HasAppPermission(authUser, authorization.AppFinance, permission) {
+		return nil
 	}
-	return nil
+	if permission == reconciliationViewPermission &&
+		authPkg.HasAppPermission(authUser, authorization.AppFinance, reconciliationManagePermission) {
+		return nil
+	}
+	return onekiterrors.PermissionDenied()
 }
+
+const (
+	reconciliationViewPermission   = "finance:reconciliation:view"
+	reconciliationManagePermission = "finance:reconciliation:manage"
+)
 
 // computeSuggestions scores every same-currency (bank_txn × target) pair by
 // amount and date proximity and returns the top matches. Amounts are compared

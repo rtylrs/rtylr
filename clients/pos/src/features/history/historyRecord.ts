@@ -1,0 +1,377 @@
+import { builtInReasonKey, type ReasonKind } from '../../shared/services/reasons/reasonChoice';
+import type { HistoryLine, StaffMember } from './historyApi';
+
+/**
+ * The record fields a History line shows, in this order. Each has a label
+ * under history.fields; anything else in a line's state stays out of view.
+ * Amounts are shown with their currency.
+ */
+export const RECORD_FIELDS = [
+  'type',
+  'swap_out',
+  'swap_in',
+  'expected',
+  'counted',
+  'difference',
+  'amount',
+  'base_amount',
+  'payment_method',
+  'exchange_rate',
+  'server_exchange_rate',
+  'gap_percent',
+  'rate_flag',
+  'flag',
+  'reference_number',
+  'receipt_name',
+  'description',
+  'reason',
+  'review_status',
+  'order_number',
+  'name',
+  'quantity',
+  'status',
+  'table_name',
+  'total',
+  'discount_type',
+  'discount_value',
+  'discount_amount',
+  'approval',
+] as const;
+
+export type RecordField = (typeof RECORD_FIELDS)[number];
+
+/** Fields that store a code rather than words, with the codes the server writes. */
+const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
+  type: [
+    'drop',
+    'cash_in',
+    'cash_out',
+    'expense',
+    'swap_out',
+    'swap_in',
+    'customer_payment',
+    'customer_deposit',
+  ],
+  payment_method: ['cash', 'card', 'online', 'split'],
+  review_status: ['none', 'pending'],
+  rate_flag: ['gap', 'no_server_rate'],
+  flag: ['gap', 'no_server_rate'],
+  status: [
+    'pending',
+    'confirmed',
+    'preparing',
+    'ready',
+    'served',
+    'paid',
+    'cancelled',
+    'refunded',
+    'voided',
+    'held',
+  ],
+  discount_type: ['percentage', 'fixed'],
+  approval: ['approved', 'override'],
+};
+
+/** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
+function codeNamespace(field: RecordField): RecordField {
+  return field === 'flag' ? 'rate_flag' : field;
+}
+
+/** The i18n key that names a stored code, or null when the value is shown as it is. */
+export function valueKey(field: RecordField, value: string): string | null {
+  return CODED_VALUES[field]?.includes(value)
+    ? `history.values.${codeNamespace(field)}.${value}`
+    : null;
+}
+
+export interface RecordRow {
+  field: RecordField;
+  /** The value before the change, or null for a new record. */
+  before: string | null;
+  /** The value after the change, or null when it was removed. */
+  after: string | null;
+}
+
+/** A swap leg, as "100.00 USD": a swap's line stores the two legs as `out` and `in`. */
+function swapLeg(state: Record<string, unknown>, side: 'out' | 'in'): string | null {
+  const leg = state[side];
+  if (typeof leg !== 'object' || leg === null) return null;
+  const amount = (leg as Record<string, unknown>).amount;
+  const currency = (leg as Record<string, unknown>).currency;
+  if (typeof amount !== 'string' || amount === '') return null;
+  return typeof currency === 'string' ? `${amount} ${currency}` : amount;
+}
+
+const COUNT_FIELDS: ReadonlySet<RecordField> = new Set(['expected', 'counted', 'difference']);
+
+function text(state: Record<string, unknown> | null, field: RecordField): string | null {
+  if (!state) return null;
+  if (field === 'swap_out') return swapLeg(state, 'out');
+  if (field === 'swap_in') return swapLeg(state, 'in');
+  const value = state[field];
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
+    return null;
+  const shown = String(value);
+  if (field === 'gap_percent') return `${shown}%`;
+  if (COUNT_FIELDS.has(field) && typeof state.currency === 'string')
+    return `${shown} ${state.currency}`;
+  if (field === 'amount' && typeof state.currency === 'string') return `${shown} ${state.currency}`;
+  if (field === 'base_amount' && typeof state.base_currency === 'string')
+    return `${shown} ${state.base_currency}`;
+  return shown;
+}
+
+/** The fields of the line's record, as it was and as it became. */
+export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordRow[] {
+  const rows: RecordRow[] = [];
+  for (const field of RECORD_FIELDS) {
+    const before = text(line.before, field);
+    const after = text(line.after, field);
+    if (before === null && after === null) continue;
+    rows.push({ field, before: line.before ? before : null, after });
+  }
+  return rows;
+}
+
+/** A mark shown on a History line when the record needs attention or differs from usual. */
+export type LineBadge = 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
+
+/** What a History line says in the list, read from its record. */
+/** What a line about an order says beyond its action. */
+export interface OrderDetail {
+  number: string | null;
+  /** The item taken off the order. */
+  item: { name: string; quantity: number | null } | null;
+  /** The tables an order moved between, by the names they had then. */
+  fromTable: string | null;
+  toTable: string | null;
+  /** How many orders an order was split into. */
+  splitInto: number | null;
+  /** Items an order lost or gained when it was saved again. */
+  removed: ItemCount[];
+  added: ItemCount[];
+}
+
+export interface ItemCount {
+  name: string;
+  quantity: number;
+}
+
+function itemCounts(state: Record<string, unknown>, key: string): ItemCount[] {
+  const raw = state[key];
+  if (!Array.isArray(raw)) return [];
+  const counts: ItemCount[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const name = word(entry, 'name');
+    const quantity = numberIn(entry, 'quantity');
+    if (name && quantity !== null) counts.push({ name, quantity });
+  }
+  return counts;
+}
+
+export interface LineSummary {
+  /** The entry type code (drop, cash_in, cash_out) when the record has one. */
+  type: string | null;
+  description: string | null;
+  /** The reason given with the record itself, such as a Register entry's. */
+  reason: string | null;
+  receiptName: string | null;
+  /** The amount in its own currency, or null when the record has none. */
+  amount: number | null;
+  currency: string | null;
+  /** Money into the drawer, out of it, or neither. */
+  direction: 'in' | 'out' | null;
+  /** A currency swap's two legs, as "100.00 USD". */
+  swap: { out: string; in: string } | null;
+  /** A close count in its currency: what was expected and what was counted, if anything. */
+  closeCount: { expected: string; counted: string | null } | null;
+  /** What an order line is about, or null for a line that is not about an order. */
+  order: OrderDetail | null;
+  badges: LineBadge[];
+}
+
+const ORDER_PREFIX = 'order.';
+
+/** The item an item-voided line is about, kept under its own key beside the order. */
+function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
+  return isRecord(state.item) ? state.item : {};
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function numberIn(state: Record<string, unknown>, key: string): number | null {
+  const raw = state[key];
+  const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * The money an order line is about, always money the business does not keep:
+ * a refund, a voided order's total, the item taken off, or the new discount.
+ */
+function orderAmount(
+  action: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): number | null {
+  switch (action) {
+    case 'order.refunded':
+      return numberIn(after, 'amount');
+    case 'order.voided':
+      return numberIn(before, 'total');
+    case 'order.item_voided':
+      return numberIn(voidedItem(before), 'total');
+    case 'order.discounted': {
+      const now = numberIn(after, 'discount_amount') ?? 0;
+      const was = numberIn(before, 'discount_amount') ?? 0;
+      return now > was ? now - was : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function orderDetail(
+  action: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): OrderDetail {
+  const into = after.into_order_ids;
+  const item = action === 'order.item_voided' ? voidedItem(before) : {};
+  const name = word(item, 'name');
+  return {
+    number: word(after, 'order_number') ?? word(before, 'order_number'),
+    item: name ? { name, quantity: numberIn(item, 'quantity') } : null,
+    fromTable: action === 'order.moved' ? word(before, 'table_name') : null,
+    toTable: action === 'order.moved' ? word(after, 'table_name') : null,
+    splitInto: Array.isArray(into) ? into.length : null,
+    removed: itemCounts(after, 'removed_items'),
+    added: itemCounts(after, 'added_items'),
+  };
+}
+
+function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
+  const before = line.before ?? {};
+  const after = line.after ?? {};
+  const amount = orderAmount(line.action, before, after);
+  const badges: LineBadge[] = [];
+  if (voidedItem(before).after_kitchen === true) badges.push('kitchen');
+  if (word(after, 'approval') === 'override') badges.push('override');
+  return {
+    type: null,
+    description: null,
+    reason: null,
+    receiptName: null,
+    amount,
+    currency: word(after, 'currency'),
+    direction: amount === null ? null : 'out',
+    swap: null,
+    closeCount: null,
+    order: orderDetail(line.action, before, after),
+    badges,
+  };
+}
+
+const OUT_TYPES = new Set(['cash_out', 'expense', 'drop', 'swap_out']);
+const IN_TYPES = new Set(['cash_in', 'swap_in', 'customer_payment', 'customer_deposit']);
+
+function word(state: Record<string, unknown>, key: string): string | null {
+  const value = state[key];
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+}
+
+/** Summarise a line from its record as it became, or as it was when it was removed. */
+export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
+  if (line.action.startsWith(ORDER_PREFIX)) return orderSummary(line);
+  const state = line.after ?? line.before ?? {};
+  const type = word(state, 'type');
+  const closing = line.action === 'session.close.counted';
+  const rawAmount = closing ? state.difference : state.amount;
+  const parsed =
+    typeof rawAmount === 'number'
+      ? rawAmount
+      : typeof rawAmount === 'string'
+        ? Number(rawAmount)
+        : NaN;
+  const amount = Number.isFinite(parsed) ? parsed : null;
+  const currency = word(state, 'currency');
+  const baseCurrency = word(state, 'base_currency');
+  const swapOut = swapLeg(state, 'out');
+  const swapIn = swapLeg(state, 'in');
+  const expected = word(state, 'expected');
+  // A close count's amount is how far the count is from what was expected.
+  const direction = closing
+    ? amount !== null && amount < 0
+      ? 'out'
+      : amount !== null && amount > 0
+        ? 'in'
+        : null
+    : type && IN_TYPES.has(type)
+      ? 'in'
+      : type && OUT_TYPES.has(type)
+        ? 'out'
+        : null;
+
+  const badges: LineBadge[] = [];
+  if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
+  if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
+    badges.push('receipt');
+  if (currency !== null && baseCurrency !== null && currency !== baseCurrency)
+    badges.push('foreign');
+
+  return {
+    type,
+    description: word(state, 'description'),
+    reason: word(state, 'reason'),
+    receiptName: word(state, 'receipt_name'),
+    amount,
+    currency,
+    direction,
+    swap: swapOut !== null && swapIn !== null ? { out: swapOut, in: swapIn } : null,
+    closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
+    order: null,
+    badges,
+  };
+}
+
+/** The reason list each order change or cash entry picks from. */
+const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
+  'order.voided': 'void',
+  'order.refunded': 'refund',
+  'order.discounted': 'discount',
+  'register.entry.recorded': 'cash',
+  'register.entry.receipt_attached': 'cash',
+};
+
+/**
+ * A line's reason in words: a flagged rate's line gives its flag code as the
+ * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
+ * free text and is shown as written.
+ */
+export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
+  if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
+  const kind = REASON_LISTS[line.action];
+  return kind ? builtInReasonKey(kind, reason) : null;
+}
+
+/**
+ * Add the people named on History lines to those already known, so the person
+ * filter still offers them when the staff list cannot be read.
+ */
+export function withPeopleFrom(
+  known: StaffMember[],
+  lines: Pick<HistoryLine, 'employeeId' | 'employeeName'>[]
+): StaffMember[] {
+  const ids = new Set(known.map((member) => member.userId));
+  const added: StaffMember[] = [];
+  for (const line of lines) {
+    if (!line.employeeName || ids.has(line.employeeId)) continue;
+    ids.add(line.employeeId);
+    added.push({ userId: line.employeeId, name: line.employeeName });
+  }
+  return added.length === 0 ? known : [...known, ...added];
+}

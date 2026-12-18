@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 
-	moduleinfra "github.com/voxire/onion/internal/modules/finance/journal/internal/infrastructure"
-
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/application"
+	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
+	moduleinfra "github.com/voxire/onion/internal/modules/finance/journal/internal/infrastructure"
+	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/financeaccounts"
 	"github.com/voxire/onion/internal/platform/financejournal"
 	financejournalv1 "github.com/voxire/voxie/gen/go/finance/journal/v1"
@@ -17,6 +19,7 @@ import (
 
 type Module struct {
 	service *application.Service
+	replay  *heldReplay
 }
 
 func (m *Module) SetPayrollAccountProvider(provider financeaccounts.PayrollAccountProvider) {
@@ -28,6 +31,50 @@ func (m *Module) SetLedgerAccountProvider(provider financeaccounts.LedgerAccount
 	m.service.SetLedgerAccountProvider(provider)
 }
 
+// SetRegisterAccountProvider supplies the drawer, safe and clearing accounts
+// Register entries post to.
+func (m *Module) SetRegisterAccountProvider(provider financeaccounts.RegisterAccountProvider) {
+	m.service.SetRegisterAccountProvider(provider)
+}
+
+// DispatchEvent posts a POS Register entry to the journal. The POS publishes
+// the fact with the entry, so every entry recorded while the business posts
+// Register entries reaches the journal once, however late it is delivered.
+func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
+	if event.Type != poscontract.RegisterEntryRecordedType {
+		return nil
+	}
+	if event.SubjectType != poscontract.RegisterEntrySubjectType || event.BusinessID <= 0 || event.SubjectID <= 0 {
+		return fmt.Errorf("register entry fact %d has an unexpected subject %q %d", event.ID, event.SubjectType, event.SubjectID)
+	}
+	posting, err := registerPosting(event.ID, event.BusinessID, event.SubjectID, event.Payload)
+	if err != nil {
+		return err
+	}
+	return m.service.PostRegisterEntry(ctx, posting)
+}
+
+// registerPosting reads a Register fact's payload into the posting it makes.
+func registerPosting(eventID uint64, businessID, entryID int64, payload any) (domain.RegisterPosting, error) {
+	var entry poscontract.RecordedRegisterEntry
+	if err := eventbus.DecodePayload(payload, &entry); err != nil {
+		return domain.RegisterPosting{}, fmt.Errorf("decode register entry fact %d: %w", eventID, err)
+	}
+	return domain.RegisterPosting{
+		EntryID:      entryID,
+		BusinessID:   businessID,
+		LocationID:   entry.LocationID,
+		LocationName: entry.LocationName,
+		Type:         entry.Type,
+		From:         entry.From,
+		To:           entry.To,
+		Amount:       entry.Amount,
+		Currency:     entry.Currency,
+		OccurredOn:   entry.OccurredOn,
+		Description:  entry.Description,
+	}, nil
+}
+
 // LedgerSyncer lets other modules post outstanding expenses and payments
 // before reading the ledger.
 func (m *Module) LedgerSyncer() financejournal.LedgerSyncer {
@@ -35,7 +82,9 @@ func (m *Module) LedgerSyncer() financejournal.LedgerSyncer {
 }
 
 func NewModule(ctx context.Context, db *sql.DB) *Module {
-	return &Module{service: application.NewService(ctx, moduleinfra.NewRepository(db))}
+	service := application.NewService(ctx, moduleinfra.NewRepository(db))
+	service.SetRegisterFactReader(registerFacts{events: eventbus.NewSQLReader(db)})
+	return &Module{service: service, replay: &heldReplay{}}
 }
 
 // PayrollPoster adapts the central journal service to the payroll module's

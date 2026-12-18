@@ -16,6 +16,7 @@ import { Card, Button, Pill, Modal, ACCENT } from '../../shared/components/ui';
 
 interface ClockInWidgetProps {
   activeRecord?: AttendanceRecordPayload;
+  employeeProfileMissing?: boolean;
 }
 
 function formatTime(timestamp: number): string {
@@ -216,7 +217,10 @@ const PinNumpad = ({
 
 /* ── ClockInWidget ────────────────────────────────────────────── */
 
-const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element => {
+const ClockInWidget = ({
+  activeRecord,
+  employeeProfileMissing = false,
+}: ClockInWidgetProps): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const config = useHRConfigStore((s) => s.config);
   const clockIn = useClockIn();
@@ -226,10 +230,12 @@ const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element 
     data: locations = [],
     isPending: locationsPending,
     isError: locationsError,
+    isFetching: locationsFetching,
+    refetch: refetchLocations,
   } = useAttendanceLocations();
   const userId = Number(useUserStore((s) => s.user?.id)) || 0;
   const location = locations.find((item) => item.isDefault) ?? locations[0];
-  const locationId = location?.id ?? '';
+  const locationId = location?.id;
 
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinMode, setPinMode] = useState<'clockIn' | 'setPin' | 'confirmPin'>('clockIn');
@@ -251,10 +257,9 @@ const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element 
   const isQrEnabled = enabledMethods.includes('qr');
   const isPinEnabled = enabledMethods.includes('pin');
   const isGpsEnabled = enabledMethods.includes('gps');
-  const clockInDisabled = !locationId || locationsPending || locationsError;
+  const clockInDisabled = employeeProfileMissing || locationsPending || locationsError;
 
   const handleClockIn = useCallback((): void => {
-    if (!locationId) return;
     clockIn.mutate({ method: 'app', locationId });
   }, [clockIn, locationId]);
 
@@ -294,7 +299,6 @@ const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element 
   const handlePinSubmit = useCallback(
     (enteredPin: string): void => {
       if (pinMode === 'clockIn') {
-        if (!locationId) return;
         clockIn.mutate(
           { method: 'pin', pin: enteredPin, locationId },
           { onSuccess: () => setPinModalOpen(false) }
@@ -325,7 +329,6 @@ const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element 
   /* ── GPS flow ─────────────────────────────────────────────── */
 
   const handleGpsClockIn = useCallback((): void => {
-    if (!locationId) return;
     if (!navigator.geolocation) {
       toast.error(t('hrAttendance.gps.locationUnavailable'));
       return;
@@ -465,13 +468,35 @@ const ClockInWidget = ({ activeRecord }: ClockInWidgetProps): React.JSX.Element 
                 </Button>
               )}
             </div>
-            {locationsError ? (
-              <p role="alert" style={{ margin: 0, fontSize: 11, color: 'var(--hr-error)' }}>
-                {t('hrErrors.generic')}
+            {employeeProfileMissing ? (
+              <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--hr-error)' }}>
+                {t('hrAttendance.clockWidget.noEmployeeProfile')}
               </p>
-            ) : !locationsPending && !locationId ? (
-              <p style={{ margin: 0, fontSize: 11, color: 'var(--hr-text-muted)' }}>
-                {t('hrSetup.locations.noLocations')}
+            ) : locationsError ? (
+              <div
+                role="alert"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  fontSize: 12,
+                  color: 'var(--hr-error)',
+                }}
+              >
+                <span>{t('hrAttendance.clockWidget.locationsLoadFailed')}</span>
+                <Button
+                  variant="secondary"
+                  onClick={() => refetchLocations()}
+                  disabled={locationsFetching}
+                  style={{ minHeight: 28, padding: '4px 10px', fontSize: 11 }}
+                >
+                  {t('hrCommon.retry')}
+                </Button>
+              </div>
+            ) : locationsPending ? (
+              <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--hr-text-muted)' }}>
+                {t('hrAttendance.clockWidget.loadingLocations')}
               </p>
             ) : null}
             {isPinEnabled && (

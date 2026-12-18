@@ -1,6 +1,7 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import React, { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
@@ -8,16 +9,18 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useUserStore } from '../../shared/stores/userStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
-import { openRegisterErrorMessage, openRegisterSession } from './openSessionWorkflow';
+import { positiveInteger, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { openRegisterErrorKey, openRegisterSession } from './openSessionWorkflow';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
 const OpenRegisterScreen: React.FC = () => {
+  const { t } = useTranslation();
   const locationId = useTerminalContextStore((s) => s.locationId);
   const staffId = useUserStore((s) => s.userId);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const setStatus = useRegisterSessionStore((s) => s.setStatus);
+  const setActiveSession = useRegisterSessionStore((s) => s.setActiveSession);
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const [openingFloat, setOpeningFloat] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,22 +35,39 @@ const OpenRegisterScreen: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
+      let openedSessionId: number | undefined;
       const result = await openRegisterSession({
         floatInput: openingFloat,
         locationId,
         staffId,
-        openSession: (payload) => sessionClient.openSession(payload),
+        openSession: async (payload) => {
+          const res = await sessionClient.openSession(payload);
+          openedSessionId = positiveInteger(res?.sessionId);
+          return res;
+        },
         resolveSessionId: resolveOpenSessionId,
         openDrawer,
       });
       if (result.status === 'opened') {
-        toast.success(`Register opened with ${formatCurrency(result.openingFloat)} float`);
+        if (openedSessionId != null) {
+          useCashDrawerStore.getState().syncSession(openedSessionId, result.openingFloat);
+          setActiveSession({
+            id: openedSessionId,
+            openingFloat: result.openingFloat,
+            openedAt: new Date().toISOString(),
+          });
+        } else {
+          setStatus('open');
+        }
+        toast.success(
+          t('openSession.openedToast', { amount: formatCurrency(result.openingFloat) })
+        );
       } else {
-        toast.success('Register is already open');
+        setStatus('open');
+        toast.success(t('openSession.alreadyOpenToast'));
       }
-      setStatus('open');
     } catch (err) {
-      setError(openRegisterErrorMessage(err));
+      setError(t(openRegisterErrorKey(err)));
       openingRef.current = false;
       setBusy(false);
     }
@@ -60,14 +80,14 @@ const OpenRegisterScreen: React.FC = () => {
         className="w-full max-w-sm bg-pos-card border border-pos-border rounded-2xl p-8 flex flex-col gap-5"
       >
         <div className="flex flex-col gap-1 text-center">
-          <h1 className="text-lg font-bold text-pos-text">Open register</h1>
+          <h1 className="text-lg font-bold text-pos-text">{t('openSession.title')}</h1>
           <p className="text-xs text-pos-muted">
-            Count the cash in the drawer and enter it as the opening float to start selling.
+            {t('openSession.description')}
           </p>
         </div>
         <div>
           <label htmlFor="opening-float" className="text-xs text-pos-muted">
-            Opening float
+            {t('openSession.openingFloat')}
           </label>
           <input
             id="opening-float"
@@ -93,7 +113,7 @@ const OpenRegisterScreen: React.FC = () => {
           disabled={busy}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
-          {busy ? 'Opening…' : 'Open register'}
+          {busy ? t('openSession.opening') : t('openSession.submit')}
         </button>
         <button
           type="button"
@@ -101,7 +121,7 @@ const OpenRegisterScreen: React.FC = () => {
           disabled={busy}
           className="text-xs text-pos-muted hover:text-pos-text underline disabled:opacity-40"
         >
-          Switch employee
+          {t('openSession.switchEmployee')}
         </button>
       </form>
     </div>

@@ -85,6 +85,7 @@
     "salaryMax": "Salaire max",
     "currency": "Devise",
     "publish": "Publier ce poste sur la page carrières",
+    "draftOnly": "Ce poste est enregistré comme brouillon. Un responsable du recrutement ou un administrateur peut le publier sur la page carrières.",
     "cancel": "Annuler",
     "save": "Enregistrer les modifications",
     "create": "Créer le poste",

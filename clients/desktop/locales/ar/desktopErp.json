@@ -1,0 +1,190 @@
+{
+  "validation": {
+    "number": "أدخل رقمًا صحيحًا",
+    "nonNegative": "يجب أن تكون القيمة صفرًا أو أكثر"
+  },
+  "brands": {
+    "productCount_zero": "لا توجد منتجات",
+    "productCount_one": "منتج واحد",
+    "productCount_two": "منتجان",
+    "productCount_few": "{{count}} منتجات",
+    "productCount_many": "{{count}} منتجًا",
+    "productCount_other": "{{count}} منتج"
+  },
+  "transfers": {
+    "warehouseFallback": "المستودع رقم {{id}}",
+    "status": {
+      "draft": "مسودة",
+      "inTransit": "قيد النقل",
+      "received": "مستلم",
+      "cancelled": "ملغى"
+    }
+  },
+  "stockTakes": {
+    "createdOn": "أُنشئ في {{date}}",
+    "progress": "التقدم: {{counted}} / {{total}}",
+    "varianceItems": "{{count}} عنصر",
+    "noVariance": "لا يوجد",
+    "countEveryItem": "أدخل عدًّا لكل عنصر أولًا",
+    "countedFor": "الكمية المعدودة لـ {{name}}",
+    "status": {
+      "draft": "مسودة",
+      "inProgress": "قيد التنفيذ",
+      "completed": "مكتمل"
+    }
+  },
+  "products": {
+    "export": "تصدير CSV",
+    "exported_zero": "لم يتم تصدير أي منتج",
+    "exported_one": "تم تصدير منتج واحد",
+    "exported_two": "تم تصدير منتجين",
+    "exported_few": "تم تصدير {{count}} منتجات",
+    "exported_many": "تم تصدير {{count}} منتجًا",
+    "exported_other": "تم تصدير {{count}} منتج",
+    "exportFailed": "تعذر تصدير المنتجات.",
+    "sortByName": "الترتيب حسب الاسم",
+    "selected_one": "تم تحديد {{count}}",
+    "selected_other": "تم تحديد {{count}}",
+    "clearSelection": "مسح التحديد",
+    "bulkDeleteTitle_one": "حذف منتج واحد؟",
+    "bulkDeleteTitle_two": "حذف منتجين؟",
+    "bulkDeleteTitle_few": "حذف {{count}} منتجات؟",
+    "bulkDeleteTitle_many": "حذف {{count}} منتجًا؟",
+    "bulkDeleteTitle_other": "حذف {{count}} منتج؟",
+    "bulkDeleteBody": "لا يمكن استعادة المنتجات المحذوفة."
+  },
+  "productForm": {
+    "editTitle": "تعديل المنتج",
+    "imageUrl": "رابط الصورة",
+    "lookupsFailed": "تعذر تحميل الفئات أو العلامات التجارية أو الموردين. لا يزال بإمكانك حفظ المنتج.",
+    "attributesReadOnly": "تُعرض السمات المخصصة للاطلاع فقط ولا يمكن تغييرها هنا.",
+    "units": {
+      "kg": "كيلوغرام (kg)",
+      "g": "غرام (g)",
+      "L": "لتر (L)",
+      "mL": "مليلتر (mL)",
+      "pcs": "قطعة (pcs)",
+      "boxes": "صناديق",
+      "bags": "أكياس",
+      "cases": "كراتين"
+    }
+  },
+  "dashboard": {
+    "valueHint": "المخزون المتتبَّع النشط بسعر التكلفة",
+    "itemsCount_zero": "لا عناصر",
+    "itemsCount_one": "عنصر واحد",
+    "itemsCount_two": "عنصران",
+    "itemsCount_few": "{{count}} عناصر",
+    "itemsCount_many": "{{count}} عنصرًا",
+    "itemsCount_other": "{{count}} عنصر",
+    "justNow": "الآن",
+    "minutesAgo": "منذ {{count}} د",
+    "hoursAgo": "منذ {{count}} س",
+    "daysAgo": "منذ {{count}} ي"
+  },
+  "inventory": {
+    "unit": "الوحدة: {{unit}}"
+  },
+  "alerts": {
+    "subtitle_zero": "لا عناصر دون الحد الأدنى للمخزون",
+    "subtitle_one": "عنصر واحد دون الحد الأدنى للمخزون",
+    "subtitle_two": "عنصران دون الحد الأدنى للمخزون",
+    "subtitle_few": "{{count}} عناصر دون الحد الأدنى للمخزون",
+    "subtitle_many": "{{count}} عنصرًا دون الحد الأدنى للمخزون",
+    "subtitle_other": "{{count}} عنصر دون الحد الأدنى للمخزون",
+    "min": "الحد الأدنى: {{value}}"
+  },
+  "expiry": {
+    "subtitle_zero": "لا دفعات بتواريخ انتهاء",
+    "subtitle_one": "دفعة واحدة بتاريخ انتهاء",
+    "subtitle_two": "دفعتان بتاريخ انتهاء",
+    "subtitle_few": "{{count}} دفعات بتواريخ انتهاء",
+    "subtitle_many": "{{count}} دفعة بتواريخ انتهاء",
+    "subtitle_other": "{{count}} دفعة بتواريخ انتهاء",
+    "days": "{{count}} ي",
+    "overdue": "متأخر {{count}} ي"
+  },
+  "reorder": {
+    "formula": "تعتمد الاقتراحات على: المخزون الحالي / متوسط المبيعات اليومية / مهلة توريد المورد",
+    "truncated": "تُعرض أكثر 100 اقتراح إلحاحًا. عدّل حدود المخزون لتقليص هذه المعاينة.",
+    "perDay": "{{value}}/يوم",
+    "leadDays": "{{count}} ي",
+    "confidence": {
+      "high": "عالية",
+      "medium": "متوسطة",
+      "low": "منخفضة"
+    }
+  },
+  "valuation": {
+    "subtitle": "إجمالي قيمة المخزون المتوفر",
+    "stockValue": "قيمة المخزون",
+    "costBasis": "أساس التكلفة",
+    "totalItems": "إجمالي العناصر",
+    "byCategory": "القيمة حسب الفئة",
+    "uncategorized": "بدون فئة"
+  },
+  "purchasing": {
+    "export": "تصدير CSV",
+    "saved": "تم الحفظ في {{path}}",
+    "saveFailed": "تعذّر حفظ الملف.",
+    "invalidDate": "أدخل التاريخ المتوقع بالصيغة YYYY-MM-DD",
+    "invalidCost": "يجب أن تكون تكلفة الوحدة رقمًا يساوي صفرًا أو أكثر",
+    "printHint": "يحفظ نسخة قابلة للطباعة يمكنك فتحها في المتصفح لطباعتها"
+  },
+  "suppliers": {
+    "export": "تصدير CSV",
+    "edit": "تعديل المورّد",
+    "active": "نشط",
+    "inactive": "غير نشط",
+    "location": "الموقع",
+    "terms": "شروط الدفع",
+    "noAddress": "لا يوجد عنوان",
+    "noTerms": "لا توجد شروط",
+    "confirmDeleteTitle": "حذف المورّد؟",
+    "confirmDeleteBody": "سيتم حذف {{name}}. تبقى أوامر الشراء التي تشير إليه محفوظة."
+  },
+  "productDetail": {
+    "stockAdjusted": "تم تعديل المخزون بمقدار {{delta}}",
+    "categoryFallback": "الفئة رقم {{id}}",
+    "brandFallback": "العلامة التجارية رقم {{id}}",
+    "decreaseStock": "إنقاص المخزون",
+    "increaseStock": "زيادة المخزون",
+    "stockHistory": "سجل المخزون (12 أسبوعًا)",
+    "salesHistory": "سجل المبيعات (7 أيام)",
+    "supplierInfo": "معلومات المورد",
+    "activity": "النشاط",
+    "days_zero": "{{count}} يوم",
+    "days_one": "يوم واحد",
+    "days_two": "يومان",
+    "days_few": "{{count}} أيام",
+    "days_many": "{{count}} يومًا",
+    "days_other": "{{count}} يوم"
+  },
+  "variants": {
+    "excess": "فائض"
+  },
+  "warehouses": {
+    "capacityInvalid": "يجب أن تكون السعة عددًا صحيحًا يساوي صفرًا أو أكثر"
+  },
+  "settings": {
+    "general": "عام",
+    "currency": "العملة",
+    "currencyHint": "العملة الافتراضية للأسعار والتقارير",
+    "taxRate": "نسبة الضريبة الافتراضية",
+    "taxRateHint": "نسبة ضريبة المبيعات المطبقة افتراضيًا",
+    "defaultWarehouse": "المستودع الافتراضي",
+    "defaultWarehouseHint": "يُستخدم للمنتجات الجديدة والتحويلات",
+    "selectWarehouse": "اختر مستودعًا",
+    "lowStock": "حد انخفاض المخزون الافتراضي",
+    "lowStockHint": "يُستخدم عندما لا يحدد المنتج حدًا خاصًا به",
+    "notifications": "الإشعارات",
+    "lowStockAlerts": "تنبيهات انخفاض المخزون",
+    "lowStockAlertsHint": "تلقَّ إشعارًا عندما ينخفض المنتج عن الحد",
+    "expiryAlerts": "تنبيهات انتهاء الصلاحية",
+    "expiryAlertsHint": "تلقَّ إشعارًا عندما تقترب الأصناف من انتهاء صلاحيتها",
+    "save": "حفظ الإعدادات",
+    "saved": "تم حفظ إعدادات العمليات",
+    "loadFailed": "تعذر تحميل إعدادات العمليات",
+    "wholeNumber": "أدخل عددًا صحيحًا يساوي صفرًا أو أكثر"
+  }
+}

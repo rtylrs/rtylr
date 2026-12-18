@@ -79,12 +79,13 @@ func (r *Repository) GetMyTasksProject(ctx context.Context, userID, workspaceID 
 	return row.ID, row.Name
 }
 
-func (r *Repository) RenameProject(ctx context.Context, projectID, ownerID, workspaceID int64, name string) error {
+func (r *Repository) RenameProject(ctx context.Context, projectID, ownerID, workspaceID, businessID int64, name string) error {
 	return r.queries.RenameProject(ctx, sqlc.RenameProjectParams{
 		Name:        name,
 		ID:          projectID,
 		OwnerID:     ownerID,
 		WorkspaceID: workspaceID,
+		BusinessID:  businessID,
 	})
 }
 

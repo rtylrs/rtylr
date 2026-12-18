@@ -14,9 +14,13 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
-vi.mock('@voxire/auth', () => ({
-  signOut: vi.fn(),
-}));
+vi.mock('@voxire/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/auth')>();
+  return {
+    ...actual,
+    signOut: vi.fn(),
+  };
+});
 
 // Stable reference: a mock that returns a fresh object each call changes the
 // `useEffect(..., [user])` dependency identity on every render and loops forever.
@@ -48,13 +52,18 @@ const loginHistoryState = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
-// The navigation card has its own tests and its own queries.
+// The navigation and HR contact cards have their own tests and their own queries.
+vi.mock('./EmployeeContactSettings', () => ({ default: () => null }));
 vi.mock('./NavigationSettings', () => ({ default: () => null }));
-vi.mock('@tanstack/react-query', () => ({
-  keepPreviousData: 'keepPreviousData',
-  useQuery: () => loginHistoryState,
-  useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-}));
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>();
+  return {
+    ...actual,
+    keepPreviousData: 'keepPreviousData',
+    useQuery: () => loginHistoryState,
+    useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  };
+});
 
 import Account from './Account';
 

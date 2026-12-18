@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { removeCookie, getCookie, getDefaultCookieDomain } from '@voxire/auth';
+import { getCookie, holdSession } from '@voxire/auth';
 
 export interface UserState {
   token: string | null;
@@ -39,7 +39,7 @@ export const useUserStore = create<UserStore>()(
         }),
 
       logout: () => {
-        removeCookie('token', { domain: getDefaultCookieDomain() });
+        holdSession().revoke();
         set({
           isAuthenticated: false,
           loading: false,

@@ -194,6 +194,9 @@ model SwitchBusinessRequest {
   @minValueExclusive(0)
   @encode(string)
   business_id?: int64;
+
+  /** Optional refresh token used to bind the active business for pre-session-id tokens. */
+  refresh_token?: string;
 }
 
 model SwitchBusinessResponse {

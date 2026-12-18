@@ -2,7 +2,7 @@ import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
-import { signOut } from '@voxire/auth';
+import { signOutPortal } from '../../../../../shared/services/workspaceSession';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import type { LoginEntry as ApiLoginEntry } from '@voxire/voxie/hub/security/v1/types';
 import { toast } from 'sonner';
@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
+import EmployeeContactSettings from './EmployeeContactSettings';
 import NavigationSettings from './NavigationSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
@@ -264,7 +265,7 @@ const Account: React.FC = () => {
 
   const invalidateSessions = useMutation({
     mutationFn: () => securityClient.invalidateSessions({}),
-    onSuccess: () => signOut('dash'),
+    onSuccess: () => void signOutPortal('dash'),
     onError: () => toast.error(t('settings.accountPage.invalidateFailed')),
   });
 
@@ -367,6 +368,8 @@ const Account: React.FC = () => {
             </div>
           </CardContent>
         </Card>
+
+        <EmployeeContactSettings />
 
         <NavigationSettings />
 

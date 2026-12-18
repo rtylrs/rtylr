@@ -307,14 +307,14 @@ func (a *PagerAPI) GetSettings(ctx context.Context, _ *pagerv1.GetSettingsReques
 	}, nil
 }
 
-// UpdateSettings is for owners and admins: turning the pager on publishes the
-// business's name and logo on an anonymous page.
+// UpdateSettings requires business owner/admin status or pos:pager:manage:
+// turning the pager on publishes the business's name and logo on an anonymous page.
 func (a *PagerAPI) UpdateSettings(ctx context.Context, req *pagerv1.UpdateSettingsRequest) (*pagerv1.UpdateSettingsResponse, error) {
 	businessID, err := staffBusinessID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !authPkg.IsBusinessAdmin(authPkg.DeviceCtx(ctx).User) {
+	if !canManageSettings(ctx) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 	settings, err := a.Service.UpdateSettings(ctx, businessID, application.SettingsPatch{
@@ -438,6 +438,18 @@ func toTicket(ticket domain.Ticket) *pagerv1.Ticket {
 
 // errPermissionDenied is what orderGuarded reports for move to answer 403.
 var errPermissionDenied = errors.New("pager order permission denied")
+
+const pagerSettingsPermission = "pos:pager:manage"
+
+// canManageSettings allows owners, admins, and members holding pos:pager:manage.
+func canManageSettings(ctx context.Context) bool {
+	user := authPkg.DeviceCtx(ctx).User
+	if user == nil {
+		return false
+	}
+	return authPkg.IsBusinessAdmin(user) ||
+		authPkg.HasAppPermission(user, authorization.AppPOS, pagerSettingsPermission)
+}
 
 // canManageOrders is the Portal Orders permission: POS staff who take orders,
 // or Menu managers in a menu-only workspace.

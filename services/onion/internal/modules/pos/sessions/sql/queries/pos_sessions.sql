@@ -15,5 +15,5 @@ INSERT INTO pos_sessions (owner_id, business_id, location_id, staff_id, opening_
 VALUES (?, ?, ?, ?, ?, 'open', NOW());
 
 -- name: CloseSession :execresult
-UPDATE pos_sessions SET closing_cash = ?, status = 'closed', closed_at = NOW()
+UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, cash_difference = ?, status = 'closed', closed_at = NOW()
 WHERE id = ? AND business_id = ? AND status = 'open';

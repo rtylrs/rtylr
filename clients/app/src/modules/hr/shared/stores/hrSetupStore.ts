@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { tenantStorage } from '../../../../shared/utils/tenantStorage';
 
 interface HRSetupState {
   currentStepIndex: number;
@@ -19,6 +20,7 @@ export const useHRSetupStore = create<HRSetupState & HRSetupActions>()(
     }),
     {
       name: 'rtylr:hr:setup',
+      storage: tenantStorage,
       partialize: (state) => ({ currentStepIndex: state.currentStepIndex }),
     }
   )

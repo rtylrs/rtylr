@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Building2, Loader2, Check, X } from 'lucide-react';
-import { setCookie, removeCookie, getDefaultCookieDomain } from '@voxire/auth';
+import { switchPortalWorkspace } from '../../shared/services/workspaceSession';
 import { useBusinessExists, useOnboardBusiness } from '../../shared/hooks/queries/useBusinesses';
 
 // Shown by BusinessRoute when a freshly-registered owner has no business yet.
@@ -34,14 +34,7 @@ const CreateBusinessOnboarding: React.FC = (): React.JSX.Element => {
           toast.error(t('onboarding.createError'));
           return;
         }
-        removeCookie('token', { domain: getDefaultCookieDomain() });
-        removeCookie('token');
-        setCookie('token', token, {
-          days: 30,
-          sameSite: 'lax',
-          domain: getDefaultCookieDomain(),
-        });
-        window.location.reload();
+        switchPortalWorkspace(token);
       },
       onError: () => toast.error(t('onboarding.createError')),
     });

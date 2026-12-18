@@ -98,7 +98,11 @@ describe("processCheckout", () => {
       recordCashSale: vi.fn(),
     });
 
-    expect(result).toEqual({ status: "online", orderId: 555, orderNumber: "ORD-555" });
+    expect(result).toEqual({
+      status: "online",
+      orderId: 555,
+      orderNumber: "ORD-555",
+    });
     expect(chargeOrder).toHaveBeenCalledWith({
       orderId: "555",
       paymentMethod: "card",
@@ -228,6 +232,54 @@ describe("processCheckout", () => {
     expect(result).toEqual({ status: "queued" });
     expect(enqueueOffline).toHaveBeenCalledWith(basePayload);
     expect(recordCashSale).toHaveBeenCalledWith(21.6, "local-1");
+  });
+
+  it("queues an on account sale offline without crediting the drawer", async () => {
+    const order = onlineOrder();
+    const enqueueOffline = vi.fn();
+    const recordCashSale = vi.fn();
+
+    const result = await processCheckout({
+      order,
+      payload: basePayload,
+      method: "on_account",
+      createOrder: vi.fn(() => Promise.reject(new Error("Network Error"))),
+      chargeOrder: vi.fn(),
+      enqueueOffline,
+      recordCashSale,
+    });
+
+    expect(result).toEqual({ status: "queued" });
+    expect(enqueueOffline).toHaveBeenCalledWith(basePayload);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("charges an on account sale online without crediting the drawer", async () => {
+    const order = onlineOrder();
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    const recordCashSale = vi.fn();
+
+    const result = await processCheckout({
+      order,
+      payload: basePayload,
+      method: "on_account",
+      createOrder: vi.fn(() =>
+        Promise.resolve({ orderId: "42", orderNumber: "A-42" }),
+      ),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale,
+    });
+
+    expect(result).toEqual({
+      status: "online",
+      orderId: 42,
+      orderNumber: "A-42",
+    });
+    expect(chargeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: "42", paymentMethod: "on_account" }),
+    );
+    expect(recordCashSale).not.toHaveBeenCalled();
   });
 
   it("does not queue a duplicate order when charging fails after creation", async () => {
@@ -399,7 +451,9 @@ describe("idempotency key scope", () => {
   });
 
   it("mints one UUID key per action, on the charge itself", async () => {
-    const chargeOrder = vi.fn((_request: ChargeOrderRequest) => Promise.resolve());
+    const chargeOrder = vi.fn((_request: ChargeOrderRequest) =>
+      Promise.resolve(),
+    );
     await processCheckout({
       order: onlineOrder(),
       payload: basePayload,
@@ -433,7 +487,9 @@ describe("idempotency key scope", () => {
           useOfflineQueueStore
             .getState()
             .enqueue(payload, { tender: buildOfflineTender("cash", order) });
-          keys.push(useOfflineQueueStore.getState().queue[0].idempotencyKey ?? "");
+          keys.push(
+            useOfflineQueueStore.getState().queue.slice(-1)[0].idempotencyKey ?? "",
+          );
         },
         recordCashSale: vi.fn(),
       });
@@ -465,5 +521,104 @@ describe("buildCashTender", () => {
       change: null,
       canCharge: false,
     });
+  });
+});
+
+describe("a cash sale taken in more than one currency", () => {
+  const saleCash = {
+    tendered: [{ currency: "LBP", amount: 2_000_000, exchangeRate: "89500" }],
+    change: [{ currency: "USD", amount: 0.74 }],
+  };
+  const order = () =>
+    buildCheckoutOrder({
+      id: "local-9",
+      items,
+      subtotal: 20,
+      tax: 1.6,
+      total: 21.6,
+      customerId: 7,
+      createdAt: "2026-05-06T00:00:00.000Z",
+    });
+
+  beforeEach(() => {
+    useOfflineQueueStore.setState({ queue: [], online: true });
+  });
+
+  it("sends its lines with the charge and books them per currency", async () => {
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    const recordCashSale = vi.fn();
+    const recordSaleCash = vi.fn();
+
+    await processCheckout({
+      order: order(),
+      payload: basePayload,
+      method: "cash",
+      createOrder: vi.fn(() => Promise.resolve({ orderId: "77" })),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale,
+      saleCash,
+      recordSaleCash,
+    });
+
+    expect(chargeOrder).toHaveBeenCalledWith({
+      orderId: "77",
+      paymentMethod: "cash",
+      amountPaid: 21.6,
+      cashTendered: saleCash.tendered,
+      changeGiven: saleCash.change,
+      idempotencyKey: expect.any(String),
+    });
+    expect(recordSaleCash).toHaveBeenCalledTimes(1);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("queues its lines with the tender offline, at the till's rates", async () => {
+    const recordCashSale = vi.fn();
+    const recordSaleCash = vi.fn();
+    const queued = order();
+
+    await processCheckout({
+      order: queued,
+      payload: basePayload,
+      method: "cash",
+      createOrder: vi.fn(() => Promise.reject(new Error("Network Error"))),
+      chargeOrder: vi.fn(),
+      enqueueOffline: (payload) => {
+        useOfflineQueueStore
+          .getState()
+          .enqueue(payload, { tender: buildOfflineTender("cash", queued, { ...saleCash, orderExchangeRate: "89500" }) });
+      },
+      recordCashSale,
+      saleCash,
+      recordSaleCash,
+    });
+
+    const [entry] = useOfflineQueueStore.getState().queue;
+    expect(entry.tender).toMatchObject({
+      amountPaid: 21.6,
+      cashTendered: saleCash.tendered,
+      changeGiven: saleCash.change,
+      orderExchangeRate: "89500",
+    });
+    expect(recordSaleCash).toHaveBeenCalledTimes(1);
+    expect(recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it("never sends lines with a card payment", async () => {
+    const chargeOrder = vi.fn(() => Promise.resolve());
+    await processCheckout({
+      order: order(),
+      payload: basePayload,
+      method: "card",
+      createOrder: vi.fn(() => Promise.resolve({ orderId: "78" })),
+      chargeOrder,
+      enqueueOffline: vi.fn(),
+      recordCashSale: vi.fn(),
+      saleCash,
+      recordSaleCash: vi.fn(),
+    });
+    const sent = (chargeOrder.mock.calls[0] as unknown as [ChargeOrderRequest])[0];
+    expect(sent).not.toHaveProperty("cashTendered");
   });
 });

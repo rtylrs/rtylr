@@ -7,7 +7,7 @@ const act = (fn: () => void) => {
 };
 
 beforeEach(() => {
-  setState({ openingFloat: 0, movements: [], opened: false });
+  setState({ sessionId: null, openingFloat: 0, movements: [], opened: false });
 });
 
 describe('cashDrawerStore', () => {
@@ -207,5 +207,71 @@ describe('cashDrawerStore', () => {
       getState().paidIn(0, 'no-op');
     });
     expect(getState().expectedCash()).toBe(100);
+  });
+
+  // ── syncSession ────────────────────────────────────────────────
+
+  it('syncSession adopts a legacy open drawer without discarding in-shift movements', () => {
+    act(() => {
+      getState().openDrawer(50);
+      getState().recordCashSale(12.5, 'ord-1');
+      getState().syncSession(42, 50);
+    });
+
+    expect(getState().sessionId).toBe(42);
+    expect(getState().openingFloat).toBe(50);
+    expect(getState().movements).toHaveLength(1);
+  });
+
+  it('syncSession resets stale movements when switching to a different server session', () => {
+    act(() => {
+      getState().openDrawer(50);
+      getState().syncSession(42, 50);
+      getState().recordCashSale(15.1, 'ord-old');
+      getState().syncSession(99, 75);
+    });
+
+    expect(getState().sessionId).toBe(99);
+    expect(getState().openingFloat).toBe(75);
+    expect(getState().movements).toEqual([]);
+    expect(getState().opened).toBe(true);
+  });
+});
+
+describe('currencySwap', () => {
+  it('records both legs and moves expected cash only by the drawer currency side', () => {
+    getState().openDrawer(100);
+    getState().currencySwap({ amount: 10 }, { amount: 895000, currency: 'LBP' }, 'Change');
+    // Newest first, so look each leg up by its type.
+    const out = getState().movements.find((m) => m.type === 'swap_out');
+    const into = getState().movements.find((m) => m.type === 'swap_in');
+    expect(out).toMatchObject({ type: 'swap_out', amount: 10, reason: 'Change' });
+    expect(out?.currency).toBeUndefined();
+    expect(into).toMatchObject({ type: 'swap_in', amount: 895000, currency: 'LBP' });
+    expect(getState().expectedCash()).toBe(90);
+
+    getState().currencySwap({ amount: 1.535, currency: 'KWD' }, { amount: 5 });
+    expect(getState().expectedCash()).toBe(95);
+  });
+});
+
+describe('recordSaleCash', () => {
+  it('books lira handed over apart and takes dollar change out of the drawer', () => {
+    getState().openDrawer(100);
+    getState().recordSaleCash('order-1', [{ amount: 1_000_000, currency: 'LBP' }], [{ amount: 1.17 }]);
+    const sales = getState().movements.filter((m) => m.type === 'sale');
+    // The drawer's own sale movement is there at zero, so the day counts the sale once.
+    expect(sales).toHaveLength(2);
+    expect(sales.find((m) => !m.currency)).toMatchObject({ amount: 0, reason: 'order-1' });
+    expect(sales.find((m) => m.currency === 'LBP')).toMatchObject({ amount: 1_000_000 });
+    expect(getState().movements.find((m) => m.type === 'change')).toMatchObject({ amount: 1.17, reason: 'order-1' });
+    expect(getState().expectedCash()).toBe(98.83);
+  });
+
+  it('adds dollars handed over and leaves lira change out of the dollar count', () => {
+    getState().openDrawer(100);
+    getState().recordSaleCash('order-2', [{ amount: 20 }], [{ amount: 895_000, currency: 'LBP' }]);
+    expect(getState().movements.find((m) => m.type === 'change')).toMatchObject({ currency: 'LBP' });
+    expect(getState().expectedCash()).toBe(120);
   });
 });

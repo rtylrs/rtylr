@@ -38,13 +38,13 @@ vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
 }));
 
 vi.mock('../../../../shared/hooks/queries/useNotifications', () => ({
-  useNotificationPages: (app?: string) => {
+  useNotificationPages: (app?: string, filter?: { needsYou?: boolean }) => {
     list.app = app;
     return {
       data: { pages: [{ notifications: list.data }] },
       isLoading: false,
       isError: list.isError,
-      refetch: list.refetch,
+      refetch: filter?.needsYou ? vi.fn() : list.refetch,
       hasNextPage: false,
       fetchNextPage: vi.fn(),
       isFetchingNextPage: false,

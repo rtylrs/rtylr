@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testing/i18n';
 
-const { matchReconcileMock, toastMock } = vi.hoisted(() => ({
+const { matchReconcileMock, toastMock, permissions } = vi.hoisted(() => ({
   matchReconcileMock: vi.fn(),
   toastMock: { success: vi.fn(), error: vi.fn() },
+  permissions: { granted: new Set<string>() },
 }));
 
 const transactions = [
@@ -82,6 +83,14 @@ vi.mock('../../shared/components/MoneyDisplay', () => ({
   default: ({ amount }: { amount: number }) => <span>{amount}</span>,
 }));
 
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: (selector: (state: { user: null }) => unknown) => selector({ user: null }),
+}));
+
+vi.mock('../../shared/lib/financePermissions', () => ({
+  canFinancePermission: (permission: string) => permissions.granted.has(permission),
+}));
+
 import Reconcile from './Reconcile';
 
 // i18next is deliberately not mocked so the assertions also prove the locale
@@ -97,6 +106,7 @@ const clickAutoMatch = (): void => {
 describe('Reconcile auto-match', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    permissions.granted = new Set(['finance:reconciliation:view', 'finance:reconciliation:manage']);
   });
 
   it('keeps matches that already landed when a later reconcile call fails', async () => {
@@ -130,5 +140,81 @@ describe('Reconcile auto-match', () => {
     expect(matchReconcileMock).toHaveBeenCalledTimes(4);
     expect(matchReconcileMock).toHaveBeenNthCalledWith(3, 'tx-2', 'inv-2');
     expect(matchReconcileMock).toHaveBeenNthCalledWith(4, 'tx-3', 'inv-3');
+  });
+});
+
+describe('Reconcile permissions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows transactions to a viewer without any way to match them', () => {
+    permissions.granted = new Set(['finance:reconciliation:view']);
+
+    render(<Reconcile />);
+
+    expect(screen.getByText('Acme payment')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'You can see transactions waiting to be matched. Matching them needs permission to manage reconciliation.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Auto-match all/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /INV-1/ })).not.toBeInTheDocument();
+  });
+
+  it('lets a manager match a transaction to an invoice', async () => {
+    permissions.granted = new Set(['finance:reconciliation:view', 'finance:reconciliation:manage']);
+    matchReconcileMock.mockResolvedValue(undefined);
+
+    render(<Reconcile />);
+    // The loose amount filter offers INV-1 under several cards; the first is Acme's.
+    fireEvent.click(screen.getAllByRole('button', { name: /INV-1 - Acme/ })[0]);
+
+    await waitFor(() => expect(matchReconcileMock).toHaveBeenCalledWith('tx-1', 'inv-1'));
+    expect(screen.getByRole('button', { name: /Auto-match all/ })).toBeInTheDocument();
+  });
+});
+
+// Every Reconcile message is translated, not just the page: French users saw
+// English toasts when a match landed or failed.
+describe('Reconcile messages in French', () => {
+  beforeAll(async () => {
+    await initTestI18n('fr');
+  });
+
+  afterAll(async () => {
+    await initTestI18n('en');
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    permissions.granted = new Set(['finance:reconciliation:view', 'finance:reconciliation:manage']);
+  });
+
+  it('confirms a match with the invoice the user picked', async () => {
+    matchReconcileMock.mockResolvedValue(undefined);
+    render(<Reconcile />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /INV-1 - Acme/ })[0]);
+
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('Transaction rapprochée avec INV-1 - Acme')
+    );
+  });
+
+  it('reports a failed match and a failed auto-match in French', async () => {
+    matchReconcileMock.mockRejectedValue(new Error('500'));
+    render(<Reconcile />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /INV-1 - Acme/ })[0]);
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Échec du rapprochement de la transaction')
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Tout rapprocher/ }));
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Échec du rapprochement automatique')
+    );
   });
 });

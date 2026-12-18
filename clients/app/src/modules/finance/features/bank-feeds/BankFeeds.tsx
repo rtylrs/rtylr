@@ -2,8 +2,16 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
+import { getOneKitErrorMessage } from '@voxire/api';
 import { motion } from 'motion/react';
-import { CheckCircle, Link as LinkIcon, Building2, CreditCard, PiggyBank } from 'lucide-react';
+import {
+  CheckCircle,
+  Link as LinkIcon,
+  Building2,
+  CreditCard,
+  PiggyBank,
+  Wallet,
+} from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import MoneyDisplay from '../../shared/components/MoneyDisplay';
 import Modal from '../../shared/components/Modal';
@@ -25,7 +33,7 @@ import {
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 
 // The stored value is the account type; only its label is translated.
-const ACCOUNT_TYPES = ['checking', 'savings', 'credit'] as const;
+const ACCOUNT_TYPES = ['checking', 'savings', 'credit', 'cash', 'other'] as const;
 
 const iconFor: Record<
   string,
@@ -34,6 +42,8 @@ const iconFor: Record<
   checking: Building2,
   savings: PiggyBank,
   credit: CreditCard,
+  cash: Wallet,
+  other: Building2,
 };
 
 const BankFeeds: React.FC = () => {
@@ -49,6 +59,7 @@ const BankFeeds: React.FC = () => {
   const createAccount = useCreateBankAccount();
   const [selected, setSelected] = useState<string | undefined>();
   const [showConnect, setShowConnect] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
     bankName: '',
@@ -67,21 +78,60 @@ const BankFeeds: React.FC = () => {
 
   const total = accounts.reduce((s: number, a) => s + (a.balance ?? 0), 0);
 
-  const handleCreateAccount = (): void => {
-    if (!canManageAccounts) return;
-    if (!form.name.trim() || !form.bankName.trim() || form.lastFour.length !== 4) return;
+  const openConnectModal = (): void => {
+    setSubmitError(null);
+    setShowConnect(true);
+  };
 
+  const closeConnectModal = (): void => {
+    setSubmitError(null);
+    setShowConnect(false);
+  };
+
+  const updateForm = (patch: Partial<typeof form>): void => {
+    setSubmitError(null);
+    setForm((current) => ({ ...current, ...patch }));
+  };
+
+  const handleCreateAccount = (): void => {
+    if (!canManageAccounts || createAccount.isPending) return;
+    const trimmedName = form.name.trim();
+    const trimmedBank = form.bankName.trim();
+    const trimmedLastFour = form.lastFour.trim();
+    const trimmedBalance = form.balance.trim();
+    const trimmedCurrency = (form.currency.trim() || 'USD').toUpperCase();
+
+    if (!trimmedName) {
+      setSubmitError(t('financeBankAccounts.validation.nameRequired'));
+      return;
+    }
+    if (trimmedLastFour && !/^\d{4}$/.test(trimmedLastFour)) {
+      setSubmitError(t('financeBankAccounts.validation.last4Invalid'));
+      return;
+    }
+    const parsedBalance = trimmedBalance === '' ? 0 : Number(trimmedBalance);
+    if (!Number.isFinite(parsedBalance) || parsedBalance < 0) {
+      setSubmitError(t('financeBankAccounts.validation.balanceInvalid'));
+      return;
+    }
+    if (!/^[A-Z]{3}$/.test(trimmedCurrency)) {
+      setSubmitError(t('financeBankAccounts.validation.currencyInvalid'));
+      return;
+    }
+
+    setSubmitError(null);
     createAccount.mutate(
       {
-        name: form.name.trim(),
-        bankName: form.bankName.trim(),
+        name: trimmedName,
+        bankName: trimmedBank,
         accountType: form.accountType,
-        lastFour: form.lastFour,
-        balance: Number(form.balance) || 0,
-        currency: form.currency.trim().toUpperCase() || 'USD',
+        lastFour: trimmedLastFour,
+        balance: parsedBalance,
+        currency: trimmedCurrency,
       },
       {
         onSuccess: () => {
+          setSubmitError(null);
           setShowConnect(false);
           setForm({
             name: '',
@@ -91,6 +141,9 @@ const BankFeeds: React.FC = () => {
             balance: '0',
             currency: 'USD',
           });
+        },
+        onError: (error) => {
+          setSubmitError(getOneKitErrorMessage(error, t('financeErrors.generic')));
         },
       }
     );
@@ -117,7 +170,7 @@ const BankFeeds: React.FC = () => {
         }
         actions={
           canManageAccounts ? (
-            <button type="button" style={primaryBtn} onClick={() => setShowConnect(true)}>
+            <button type="button" style={primaryBtn} onClick={openConnectModal}>
               <LinkIcon size={13} /> {t('financeBankAccounts.connect')}
             </button>
           ) : undefined
@@ -149,7 +202,7 @@ const BankFeeds: React.FC = () => {
             <button
               type="button"
               style={{ ...primaryBtn, alignSelf: 'flex-start' }}
-              onClick={() => setShowConnect(true)}
+              onClick={openConnectModal}
             >
               <LinkIcon size={13} /> {t('financeBankAccounts.connect')}
             </button>
@@ -212,10 +265,8 @@ const BankFeeds: React.FC = () => {
                     </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--hub-text)' }}>
-                    {a.institution} <>&middot;</>
-                    <>&middot;</>
-                    <>&middot;</>
-                    <>&middot;</> {a.mask}
+                    {a.institution || a.name}
+                    {a.mask ? <> &middot;&middot;&middot;&middot; {a.mask}</> : null}
                   </div>
                   <div
                     style={{
@@ -351,36 +402,52 @@ const BankFeeds: React.FC = () => {
 
       <Modal
         open={showConnect && canManageAccounts}
-        onClose={() => setShowConnect(false)}
+        onClose={closeConnectModal}
         title={t('financeBankAccounts.addAccount')}
         footer={
           <>
             <button
               type="button"
               style={ghostBtn}
-              onClick={() => setShowConnect(false)}
+              onClick={closeConnectModal}
               disabled={createAccount.isPending}
             >
               {t('financeCommon.cancel')}
             </button>
             <button
               type="button"
-              style={{ ...primaryBtn, opacity: createAccount.isPending ? 0.6 : 1 }}
+              style={{
+                ...primaryBtn,
+                opacity: createAccount.isPending ? 0.6 : 1,
+                cursor: createAccount.isPending ? 'not-allowed' : 'pointer',
+              }}
               onClick={handleCreateAccount}
-              disabled={
-                createAccount.isPending ||
-                !form.name.trim() ||
-                !form.bankName.trim() ||
-                form.lastFour.length !== 4
-              }
+              disabled={createAccount.isPending}
             >
               <CheckCircle size={13} />
-              {createAccount.isPending ? 'Adding…' : 'Add account'}
+              {createAccount.isPending
+                ? t('financeBankAccounts.adding')
+                : t('financeBankAccounts.addAccountAction')}
             </button>
           </>
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {submitError && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--finance-danger-soft, rgba(220, 38, 38, 0.1))',
+                color: 'var(--finance-danger, #dc2626)',
+                fontSize: 13,
+                lineHeight: 1.4,
+              }}
+            >
+              {submitError}
+            </div>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={labelStyle} htmlFor="bank-account-name">
               {t('financeBankAccounts.accountName')}
@@ -389,8 +456,8 @@ const BankFeeds: React.FC = () => {
               id="bank-account-name"
               autoFocus
               value={form.name}
-              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-              placeholder="e.g. Operating account"
+              onChange={(event) => updateForm({ name: event.target.value })}
+              placeholder={t('financeBankAccounts.namePlaceholder')}
               style={inputStyle}
             />
           </div>
@@ -401,10 +468,8 @@ const BankFeeds: React.FC = () => {
             <input
               id="bank-account-bank"
               value={form.bankName}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, bankName: event.target.value }))
-              }
-              placeholder="e.g. Acme Bank"
+              onChange={(event) => updateForm({ bankName: event.target.value })}
+              placeholder={t('financeBankAccounts.bankOptionalPlaceholder')}
               style={inputStyle}
             />
           </div>
@@ -416,9 +481,7 @@ const BankFeeds: React.FC = () => {
               <select
                 id="bank-account-type"
                 value={form.accountType}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, accountType: event.target.value }))
-                }
+                onChange={(event) => updateForm({ accountType: event.target.value })}
                 style={inputStyle}
               >
                 {ACCOUNT_TYPES.map((type) => (
@@ -438,12 +501,11 @@ const BankFeeds: React.FC = () => {
                 maxLength={4}
                 value={form.lastFour}
                 onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
+                  updateForm({
                     lastFour: event.target.value.replace(/\D/g, '').slice(0, 4),
-                  }))
+                  })
                 }
-                placeholder="1234"
+                placeholder={t('financeBankAccounts.last4OptionalPlaceholder')}
                 style={inputStyle}
               />
             </div>
@@ -457,11 +519,9 @@ const BankFeeds: React.FC = () => {
                 id="bank-account-balance"
                 type="number"
                 min="0"
-                step="0.01"
+                step="any"
                 value={form.balance}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, balance: event.target.value }))
-                }
+                onChange={(event) => updateForm({ balance: event.target.value })}
                 style={inputStyle}
               />
             </div>
@@ -473,16 +533,13 @@ const BankFeeds: React.FC = () => {
                 id="bank-account-currency"
                 maxLength={3}
                 value={form.currency}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, currency: event.target.value }))
-                }
+                onChange={(event) => updateForm({ currency: event.target.value })}
                 style={inputStyle}
               />
             </div>
           </div>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--hub-text-dim)' }}>
-            This adds the account for tracking. Automatic bank synchronization is not configured
-            yet.
+            {t('financeBankAccounts.manualTrackingNote')}
           </p>
         </div>
       </Modal>

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import type { GiftCard } from '../types/pos';
 
 interface GiftCardState {
@@ -66,6 +67,10 @@ export const useGiftCardStore = create<GiftCardState & GiftCardActions>()(
         })),
       findByCode: (code) => get().cards.find((c) => c.code === code),
     }),
-    { name: 'pos-gift-cards' }
+    {
+      name: 'pos-gift-cards',
+      storage: posBusinessStorage,
+      skipHydration: true,
+    }
   )
 );

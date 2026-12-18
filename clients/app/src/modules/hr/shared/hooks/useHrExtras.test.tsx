@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   getMyEmployee: vi.fn(),
+  expiringDocuments: vi.fn(),
+  listOvertimeAlerts: vi.fn(),
   listBenefits: vi.fn(),
   listMyBenefitEnrollments: vi.fn(),
 }));
@@ -14,6 +16,8 @@ vi.mock('../services/hrExtras', () => ({
   hrExtras: {
     getSettings: mocks.getSettings,
     getMyEmployee: mocks.getMyEmployee,
+    expiringDocuments: mocks.expiringDocuments,
+    listOvertimeAlerts: mocks.listOvertimeAlerts,
   },
 }));
 
@@ -33,6 +37,9 @@ vi.mock('sonner', () => ({
 import {
   useHrSettings,
   useMyEmployeeId,
+  useBirthdays,
+  useExpiringDocuments,
+  useOvertimeAlerts,
   useBenefits,
   useMyBenefitEnrollments,
 } from './useHrExtras';
@@ -193,5 +200,27 @@ describe('useMyBenefitEnrollments', () => {
       page: 2,
       limit: 500,
     });
+  });
+});
+
+describe('dashboard alert and birthday hooks', () => {
+  beforeEach(() => {
+    mocks.expiringDocuments.mockReset();
+    mocks.listOvertimeAlerts.mockReset();
+  });
+
+  it('returns an empty list from useBirthdays without issuing a dead /hr/staff request', () => {
+    const { result } = renderHook(() => useBirthdays(), { wrapper: createWrapper() });
+
+    expect(result.current.data).toEqual([]);
+    expect(result.current.isFetching).toBe(false);
+  });
+
+  it('does not fetch overtime alerts or expiring documents when disabled', () => {
+    renderHook(() => useOvertimeAlerts({ enabled: false }), { wrapper: createWrapper() });
+    renderHook(() => useExpiringDocuments(30, { enabled: false }), { wrapper: createWrapper() });
+
+    expect(mocks.listOvertimeAlerts).not.toHaveBeenCalled();
+    expect(mocks.expiringDocuments).not.toHaveBeenCalled();
   });
 });

@@ -45,7 +45,7 @@ func TestActualHoursCombinesFlowAndHRTimeThroughTheOwnerPort(t *testing.T) {
 		t.Fatalf("create Flow time log: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID); err != nil {
+		if err := repo.DeleteTimeLog(ctx, logID, testutil.OwnerID, testutil.BusinessID); err != nil {
 			t.Errorf("delete Flow time log fixture: %v", err)
 		}
 	})
@@ -74,10 +74,14 @@ func TestActualHoursCombinesFlowAndHRTimeThroughTheOwnerPort(t *testing.T) {
 		}
 	})
 
+	task, err := repo.GetTaskByID(ctx, taskID)
+	if err != nil {
+		t.Fatalf("read task: %v", err)
+	}
 	service := application.NewService(ctx, repo)
 	line, err := service.CreateWorkDayLine(ctx, domain.WorkDayLineInput{
 		BusinessID: businessID, EmployeeID: testutil.OwnerID,
-		WorkDayID: day.ID, Date: "2035-01-01", ProjectID: taskID, TaskID: taskID,
+		WorkDayID: day.ID, Date: "2035-01-01", ProjectID: task.ProjectID, TaskID: taskID,
 		DurationMinutes: 15, ClientKey: clientKey + "-flow-line", LoggedBy: testutil.OwnerID,
 	})
 	if err != nil {
@@ -96,7 +100,7 @@ func TestActualHoursCombinesFlowAndHRTimeThroughTheOwnerPort(t *testing.T) {
 
 	line, err = service.UpdateWorkDayLine(ctx, domain.WorkDayLineInput{
 		ID: line.ID, BusinessID: businessID,
-		ProjectID: taskID, TaskID: taskID, DurationMinutes: 30,
+		ProjectID: task.ProjectID, TaskID: taskID, DurationMinutes: 30,
 		Description: "updated Flow work-day line", LoggedBy: testutil.OwnerID,
 	})
 	if err != nil {

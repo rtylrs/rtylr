@@ -22,6 +22,7 @@ const ProjectList = React.lazy(() => import('./features/projects/ProjectList'));
 const ProjectOverview = React.lazy(() => import('./features/projects/ProjectOverview'));
 const ProjectSettings = React.lazy(() => import('./features/projects/ProjectSettings'));
 const ProjectTimeline = React.lazy(() => import('./features/projects/ProjectTimeline'));
+const ProjectReleases = React.lazy(() => import('./features/projects/ProjectReleases'));
 const ProjectCalendar = React.lazy(() => import('./features/projects/ProjectCalendar'));
 const ProjectDashboard = React.lazy(() => import('./features/projects/ProjectDashboard'));
 const ProjectBacklog = React.lazy(() => import('./features/projects/ProjectBacklog'));
@@ -144,6 +145,12 @@ export function createFlowRoutes<TParent extends AnyRoute>(parent: TParent) {
     getParentRoute: () => rootRoute,
     path: '/p/$projectId/timeline',
     component: () => withLayout(<ProjectTimeline />),
+  });
+
+  const projectReleasesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/p/$projectId/releases',
+    component: () => withLayout(<ProjectReleases />),
   });
 
   const projectCalendarRoute = createRoute({
@@ -342,6 +349,7 @@ export function createFlowRoutes<TParent extends AnyRoute>(parent: TParent) {
     projectListRoute,
     projectOverviewRoute,
     projectTimelineRoute,
+    projectReleasesRoute,
     projectCalendarRoute,
     projectDashboardRoute,
     projectBacklogRoute,

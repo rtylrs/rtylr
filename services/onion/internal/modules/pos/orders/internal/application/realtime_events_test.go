@@ -87,8 +87,8 @@ func listenToBusiness(t *testing.T, businessID int64) *businessListener {
 	if err := conn.Write(ctx, websocket.MessageText, []byte(req)); err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}
-	// The subscribe ack can arrive before the hub registers the topic, so
-	// only a sentinel coming back proves the subscription is live.
+	// The hub acks a subscribe only once it has applied it, but the ack is
+	// best effort, so a sentinel coming back is the proof relied on here.
 	deadline := time.Now().Add(eventsReadTimeout)
 	for time.Now().Before(deadline) {
 		wsbus.Publish(wsbus.Event{Topic: l.topic, Type: sentinelEventType})

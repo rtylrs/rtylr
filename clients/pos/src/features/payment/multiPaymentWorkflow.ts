@@ -23,11 +23,13 @@ function parseOrderId(orderId: string | undefined): number {
   return numericOrderId;
 }
 
-// The backend payment endpoint accepts a single { payment_method, amount_paid }.
-// A split tender is recorded as one payment for the combined amount under the
-// method that covered the largest share. The tip is already collected as part
-// of the tender amounts (the screen requires payments to cover the tip-inclusive
-// total), so it must NOT be added again here.
+// The backend payment endpoint records one payment_method per order. A split
+// tender is recorded as one payment for the combined amount under the method
+// that covered the largest share, plus its cash part: the drawer counts only
+// cashAmount, so $60 card and $40 cash puts $40 in the drawer, not $0 or $100.
+// The tip is already collected as part of the tender amounts (the screen
+// requires payments to cover the tip-inclusive total), so it must NOT be added
+// again here.
 export function collapsePayments(
   orderId: string,
   payments: PaymentEntry[]
@@ -38,9 +40,11 @@ export function collapsePayments(
 
   const byMethod = new Map<PaymentEntry['method'], number>();
   let amountPaid = 0;
+  let cashAmount = 0;
   for (const entry of payments) {
     const amount = Number.isFinite(entry.amount) && entry.amount > 0 ? entry.amount : 0;
     amountPaid += amount;
+    if (entry.method === 'cash') cashAmount += amount;
     byMethod.set(entry.method, (byMethod.get(entry.method) ?? 0) + amount);
   }
 
@@ -61,6 +65,7 @@ export function collapsePayments(
     orderId,
     paymentMethod: dominantMethod,
     amountPaid,
+    cashAmount,
   };
 }
 

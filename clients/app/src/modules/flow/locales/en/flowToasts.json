@@ -31,6 +31,8 @@
     "epicDeleted_other": "Epic deleted. {{count}} tasks kept with no epic",
     "duplicated": "Duplicated as {{id}}",
     "duplicateFailed": "Failed to duplicate the task",
+    "projectInBin": "This project is in the recycle bin. Restore it to add tasks.",
+    "restoreProjectFirst": "This project is in the recycle bin. Restore it first.",
     "imported_one": "Imported {{count}} task",
     "imported_other": "Imported {{count}} tasks",
     "importFailed": "Failed to import the tasks"
@@ -41,7 +43,9 @@
   },
   "subtask": {
     "addFailed": "Failed to add subtask",
-    "updateFailed": "Failed to update subtask"
+    "updateFailed": "Failed to update subtask",
+    "deleteFailed": "Failed to delete subtask",
+    "deleted": "Subtask deleted"
   },
   "time": {
     "logged": "Time logged",
@@ -68,7 +72,9 @@
     "createFailed": "Failed to create label",
     "deleted": "Label deleted",
     "deleteFailed": "Failed to delete label",
-    "setFailed": "Failed to set task labels"
+    "setFailed": "Failed to set task labels",
+    "updated": "Label updated",
+    "updateFailed": "Failed to update label"
   },
   "notification": {
     "markReadFailed": "Failed to mark notification read",
@@ -169,6 +175,7 @@
   "status": {
     "created": "Status created",
     "createFailed": "Failed to create status",
+    "nameTaken": "A status with this name already exists in this project.",
     "updateFailed": "Failed to update status",
     "deleted": "Status deleted",
     "deleteFailed": "Failed to delete status",
@@ -201,5 +208,14 @@
     "saved": "Template saved",
     "removed": "Template removed",
     "saveFailed": "Failed to save the template"
+  },
+  "release": {
+    "created": "Released {{version}}",
+    "createFailed": "Could not mark the tasks released",
+    "deleted": "Release undone",
+    "deleteFailed": "Could not undo the release",
+    "changelogSaved": "Changelog saved",
+    "changelogSaveFailed": "Could not save the changelog",
+    "internalFailed": "Could not update the task"
   }
 }

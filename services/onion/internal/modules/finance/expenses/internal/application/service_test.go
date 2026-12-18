@@ -18,6 +18,12 @@ type mockRepo struct {
 	updErr     error
 	delErr     error
 	catErr     error
+
+	pickLimit, pickOffset int
+
+	registerExpense domain.RegisterExpense
+	registerErr     error
+	filledReceipt   string
 }
 
 func (m *mockRepo) List(_ context.Context, _ int64) ([]domain.Expense, error) {
@@ -53,6 +59,11 @@ func (m *mockRepo) Delete(_ context.Context, _, _ int64) error {
 
 func (m *mockRepo) ListCategories(_ context.Context, _ int64) ([]domain.ExpenseCategory, error) {
 	return m.catResult, m.catErr
+}
+
+func (m *mockRepo) ListCategoryPicks(_ context.Context, _ int64, limit, offset int) ([]domain.CategoryPick, bool, error) {
+	m.pickLimit, m.pickOffset = limit, offset
+	return nil, false, nil
 }
 
 func (m *mockRepo) GetCategoryByID(_ context.Context, _, id int64) (domain.ExpenseCategory, error) {
@@ -214,4 +225,14 @@ func TestGetByID_ReturnsFirstResult(t *testing.T) {
 	if got.ID != 7 {
 		t.Errorf("expected id=7, got %d", got.ID)
 	}
+}
+
+func (m *mockRepo) CreateRegisterExpense(_ context.Context, expense domain.RegisterExpense) error {
+	m.registerExpense = expense
+	return m.registerErr
+}
+
+func (m *mockRepo) FillRegisterExpenseReceipt(_ context.Context, _, _ int64, receiptURL string) error {
+	m.filledReceipt = receiptURL
+	return nil
 }

@@ -17,6 +17,9 @@ type ListFilter struct {
 	Done bool
 	// DoneSince is where the Done history starts; the service sets it.
 	DoneSince *time.Time
+	// NeedsYou keeps what still waits for the reader: it needs action and is
+	// not resolved yet, read or unread.
+	NeedsYou bool
 }
 
 // DoneHistory is how far back the Done list goes.
@@ -80,6 +83,8 @@ var Catalog = []CatalogEvent{
 	{Type: "crm.lead.captured", App: "crm", Defaults: defaults(true, true, false)},
 	{Type: "crm.deal.assigned", App: "crm", Defaults: defaults(true, true, true)},
 	{Type: "crm.deal.stage_changed", App: "crm", Defaults: defaults(true, false, false)},
+
+	{Type: "recruit.application.received", App: "recruit", Defaults: defaults(true, true, false)},
 }
 
 // CatalogEntry finds an event in the catalogue.

@@ -12,10 +12,12 @@ import (
 
 // MilestoneProjectID returns the project a milestone belongs to, or 0 when no
 // such milestone exists in the business, so another tenant's id never matches.
+// An old milestone with no business stored matches too: every caller goes on to
+// check the project.
 func (r *Repository) MilestoneProjectID(ctx context.Context, milestoneID, businessID int64) (int64, error) {
 	var projectID int64
 	err := r.pool.QueryRowContext(ctx,
-		`SELECT project_id FROM flow_milestones WHERE id = ? AND business_id = ?`,
+		`SELECT project_id FROM flow_milestones WHERE id = ? AND business_id IN (0, ?)`,
 		milestoneID, businessID,
 	).Scan(&projectID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -81,19 +83,16 @@ func (r *Repository) TaskMilestoneIDs(ctx context.Context, taskIDs []int64) (map
 	return out, rows.Err()
 }
 
-// DeleteMilestoneV2 removes a milestone the actor can reach through its
-// project, and unlinks its tasks. The tasks themselves are kept.
-func (r *Repository) DeleteMilestoneV2(ctx context.Context, id, actorID int64) error {
+// DeleteMilestoneV2 removes a milestone of projectID and unlinks its tasks. The
+// tasks themselves are kept. The caller's role is checked before this.
+func (r *Repository) DeleteMilestoneV2(ctx context.Context, id, projectID int64) error {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx,
-		fmt.Sprintf(`DELETE FROM flow_milestones WHERE id = ? AND %s`, memberPredicate("flow_milestones")),
-		id, actorID, actorID, actorID, actorID, actorID,
-	)
+	res, err := tx.ExecContext(ctx, `DELETE FROM flow_milestones WHERE id = ? AND project_id = ?`, id, projectID)
 	if err != nil {
 		logger.Ctx(ctx).Error("DeleteMilestoneV2 failed", logger.Error(err))
 		return err

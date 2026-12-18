@@ -6,11 +6,12 @@ import "time"
 type ActivityType string
 
 const (
-	ActivityCall    ActivityType = "call"
-	ActivityEmail   ActivityType = "email"
-	ActivityMeeting ActivityType = "meeting"
-	ActivitySMS     ActivityType = "sms"
-	ActivityNote    ActivityType = "note"
+	ActivityCall        ActivityType = "call"
+	ActivityEmail       ActivityType = "email"
+	ActivityMeeting     ActivityType = "meeting"
+	ActivitySMS         ActivityType = "sms"
+	ActivityNote        ActivityType = "note"
+	ActivityStageChange ActivityType = "stage_change"
 )
 
 func (t ActivityType) IsValid() bool {
@@ -84,6 +85,9 @@ type Activity struct {
 	Type            ActivityType
 	Outcome         CallOutcome
 	Notes           string
+	FromStage       string
+	ToStage         string
+	LostReason      string
 	DurationSeconds *int
 	CreatedBy       int64
 	OccurredAt      time.Time

@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/voxire/onion/internal/modules/organization/user/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/utils/passwordutils"
@@ -106,7 +107,13 @@ func (s *Service) OnboardCreateBusiness(ctx context.Context, userID int64, name 
 		return "", err
 	}
 
-	claims := &AccessTokenClaims{UserID: userID, BusinessID: businessID}
+	var sessionID int64
+	if device := authPkg.DeviceCtx(ctx); device.User != nil && device.User.SessionID > 0 {
+		sessionID = device.User.SessionID
+		_, _ = s.repo.UpdateSessionActiveBusiness(ctx, sessionID, userID, businessID)
+	}
+
+	claims := &AccessTokenClaims{UserID: userID, BusinessID: businessID, SessionID: sessionID}
 	s.hydrateAccessTokenClaims(ctx, claims)
 	return s.JWT.CreateJWT(claims)
 }
@@ -134,6 +141,7 @@ func (s *Service) getUserBusinessID(ctx context.Context, userID int64) (int64, e
 type AccessTokenClaims struct {
 	UserID         int64  `json:"user_id"`
 	BusinessID     int64  `json:"business_id,omitempty"`
+	SessionID      int64  `json:"session_id,omitempty"`
 	IsConsoleAdmin bool   `json:"is_console_admin,omitempty"`
 	Platform       string `json:"platform,omitempty"`
 	PlatformUserID int64  `json:"platform_user_id,omitempty"`
@@ -150,6 +158,7 @@ func (c *AccessTokenClaims) UnmarshalJSON(data []byte) error {
 		*alias
 		UserID         json.RawMessage `json:"user_id"`
 		BusinessID     json.RawMessage `json:"business_id"`
+		SessionID      json.RawMessage `json:"session_id"`
 		PlatformUserID json.RawMessage `json:"platform_user_id"`
 		PlanID         json.RawMessage `json:"plan_id"`
 	}{alias: (*alias)(c)}
@@ -163,6 +172,7 @@ func (c *AccessTokenClaims) UnmarshalJSON(data []byte) error {
 	}{
 		{name: "user_id", raw: aux.UserID, dest: &c.UserID},
 		{name: "business_id", raw: aux.BusinessID, dest: &c.BusinessID},
+		{name: "session_id", raw: aux.SessionID, dest: &c.SessionID},
 		{name: "platform_user_id", raw: aux.PlatformUserID, dest: &c.PlatformUserID},
 		{name: "plan_id", raw: aux.PlanID, dest: &c.PlanID},
 	} {
@@ -213,9 +223,10 @@ func (s *Service) AssignSubscription(ctx context.Context, userID int64, planSlug
 	return s.repo.AssignSubscription(ctx, userID, planSlug)
 }
 
-// SwitchBusiness validates the user's access to businessID and issues
-// a new JWT scoped to that business.
-func (s *Service) SwitchBusiness(ctx context.Context, userID, businessID int64) (string, error) {
+// SwitchBusiness validates the user's access to businessID, persists the active
+// business on the sign-in session so token refresh restores it, and issues a
+// new JWT scoped to that business.
+func (s *Service) SwitchBusiness(ctx context.Context, userID, businessID, sessionID int64, refreshToken string) (string, error) {
 	hasAccess, err := s.repo.CheckBusinessAccess(ctx, userID, businessID)
 	if err != nil {
 		return "", err
@@ -224,9 +235,34 @@ func (s *Service) SwitchBusiness(ctx context.Context, userID, businessID int64) 
 		return "", ErrBusinessAccessDenied
 	}
 
+	resolvedSessionID := sessionID
+	if sessionID > 0 {
+		found, updateErr := s.repo.UpdateSessionActiveBusiness(ctx, sessionID, userID, businessID)
+		if updateErr != nil {
+			return "", updateErr
+		}
+		if !found {
+			return "", ErrInvalidCredentials
+		}
+	} else if trimmedRefresh := strings.TrimSpace(refreshToken); trimmedRefresh != "" {
+		updatedID, updateErr := s.repo.UpdateSessionActiveBusinessByTokenHash(ctx, sessionTokenHash(trimmedRefresh), userID, businessID)
+		if updateErr != nil {
+			return "", updateErr
+		}
+		if updatedID > 0 {
+			resolvedSessionID = updatedID
+		}
+	}
+
 	claims := &AccessTokenClaims{
 		UserID:     userID,
 		BusinessID: businessID,
+		SessionID:  resolvedSessionID,
+	}
+	if device := authPkg.DeviceCtx(ctx); device.User != nil {
+		claims.Platform = device.User.Platform
+		claims.PlatformUserID = device.User.PlatformUserID
+		claims.PlanID = device.User.PlanID
 	}
 	s.hydrateAccessTokenClaims(ctx, claims)
 	return s.JWT.CreateJWT(claims)

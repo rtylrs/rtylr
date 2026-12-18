@@ -67,6 +67,9 @@ type VoidOrderHandler struct{ Service *application.Service }
 // is no longer editable is a conflict with the order's state, and the till
 // needs to see that as 409 rather than "Failed to void order".
 func voidOrderError(err error) error {
+	if refused := orderRefusal(err); refused != nil {
+		return refused
+	}
 	switch {
 	case errors.Is(err, domain.ErrOrderNotFound):
 		return onekiterrors.New(http.StatusNotFound, "Order not found")
@@ -103,7 +106,7 @@ func (h *VoidOrderHandler) Serve(ctx context.Context, req *VoidOrderRequest) (Vo
 		return VoidOrderResponse{}, sErr
 	}
 
-	if err := h.Service.VoidOrder(ctx, businessID, orderID, req.Reason); err != nil {
+	if err := h.Service.VoidOrder(ctx, businessID, orderID, req.Reason, ""); err != nil {
 		return VoidOrderResponse{}, voidOrderError(err)
 	}
 	return VoidOrderResponse{Message: "Order voided successfully"}, nil

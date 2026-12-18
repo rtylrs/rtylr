@@ -2,12 +2,16 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Bills from './Bills';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
-const { createMutateMock, updateMutateAsyncMock, useBillsMock } = vi.hoisted(() => ({
-  createMutateMock: vi.fn(),
-  updateMutateAsyncMock: vi.fn(),
-  useBillsMock: vi.fn(),
-}));
+const { createMutateMock, updateMutateAsyncMock, useBillsMock, useUserStoreMock } = vi.hoisted(
+  () => ({
+    createMutateMock: vi.fn(),
+    updateMutateAsyncMock: vi.fn(),
+    useBillsMock: vi.fn(),
+    useUserStoreMock: vi.fn(),
+  })
+);
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('motion/react', () => ({
@@ -30,6 +34,11 @@ vi.mock('../../shared/hooks/queries/useBills', () => ({
 }));
 vi.mock('../../shared/hooks/queries/useErpReceivedPurchaseOrders', () => ({
   useErpReceivedPurchaseOrders: () => ({ data: [] }),
+}));
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: Object.assign(useUserStoreMock, {
+    getState: () => ({ user: { effectiveAccess: undefined } }),
+  }),
 }));
 vi.mock('../../shared/lib/settings', () => ({
   useSettings: (selector: (state: { currency: string }) => unknown) =>
@@ -80,6 +89,13 @@ const pendingBill = {
 describe('Bills pending status', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const access = createEffectiveAccess('finance', {
+      permissions: ['finance:bills:view', 'finance:bills:manage'],
+    });
+    useUserStoreMock.mockImplementation(
+      (selector: (state: { user: { effectiveAccess: unknown } }) => unknown) =>
+        selector({ user: { effectiveAccess: access } })
+    );
     useBillsMock.mockReturnValue({ data: [pendingBill], isLoading: false });
   });
 

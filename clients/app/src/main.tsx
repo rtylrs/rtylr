@@ -16,6 +16,7 @@ import { queryClient } from './shared/lib/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import { bootObservability } from '@voxire/observability';
 import HelmetContainer from './shared/components/HelmetContainer';
+import { BusinessMismatchPrompt } from './shared/components/BusinessMismatchPrompt';
 import { CookieBanner } from '@voxire/consent';
 
 import './globals.css';
@@ -40,6 +41,7 @@ if (rootElement) {
           <Suspense fallback={<FullScreenLoader />}>
             <I18nextProvider i18n={i18next}>
               <HelmetContainer title="Portal - RTYLR" favicon="/favicon.ico" />
+              <BusinessMismatchPrompt />
               <CookieBanner />
               <AvatarDirectoryProvider>
                 <RouterProvider router={router} />

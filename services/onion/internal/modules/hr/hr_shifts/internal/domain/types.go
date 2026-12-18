@@ -103,3 +103,19 @@ type ConflictInfo struct {
 	ConflictType string
 	Description  string
 }
+
+// MyScheduleShift is a safe, self-scoped shift entry returned to an employee
+// for their own weekly schedule (combining attendance rows in hr_shifts and
+// published roster assignments in hr_shift_assignments).
+type MyScheduleShift struct {
+	ID        int64
+	Source    string // "shift" or "assignment"
+	Date      string // YYYY-MM-DD
+	StartTime string // HH:MM
+	EndTime   string // HH:MM
+	Status    string
+	Name      string
+	Color     string
+	Notes     string
+	Published bool
+}

@@ -1,13 +1,26 @@
 import type { CartItem } from "../../shared/stores/cartStore";
-import type { Order, OfflineTender } from "../../shared/types/pos";
+import type { Order, OfflineCashLine, OfflineTender } from "../../shared/types/pos";
 import type {
   CreateOrderRequest,
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
 import { roundCents } from "../../shared/utils/orderCalc";
+import {
+  extractUnresolvedPricedItemIds,
+  UnresolvedPriceError,
+} from "./unresolvedPriceError";
 
-export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card";
+export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card" | "on_account";
+
+/**
+ * Methods whose sale may be queued when the server is unreachable: the till
+ * already holds the cash, or the customer owes it and nothing was taken. A
+ * card or QR sale is not, because nobody can confirm the money moved.
+ */
+function queuesOffline(method: CheckoutPaymentMethod): boolean {
+  return method === "cash" || method === "on_account";
+}
 
 /**
  * One charge, identified by the user action that started it.
@@ -29,8 +42,37 @@ export type ChargeOrderRequest = ProcessPaymentRequest & { idempotencyKey: strin
 export function buildOfflineTender(
   method: CheckoutPaymentMethod,
   order: Order,
+  saleCash?: SaleCashLines,
 ): OfflineTender {
-  return { paymentMethod: method, amountPaid: order.total, localOrderId: order.id };
+  return {
+    paymentMethod: method,
+    amountPaid: order.total,
+    localOrderId: order.id,
+    ...(saleCash ? saleCashFields(saleCash) : {}),
+  };
+}
+
+/**
+ * The cash of a sale taken in more than one currency, sent with its charge:
+ * what was handed over, the change, and the till's rate for the drawer's
+ * currency when it is not the base.
+ */
+export interface SaleCashLines {
+  tendered: OfflineCashLine[];
+  change: OfflineCashLine[];
+  orderExchangeRate?: string;
+}
+
+function saleCashFields(saleCash: SaleCashLines): {
+  cashTendered: OfflineCashLine[];
+  changeGiven?: OfflineCashLine[];
+  orderExchangeRate?: string;
+} {
+  return {
+    cashTendered: saleCash.tendered,
+    ...(saleCash.change.length > 0 ? { changeGiven: saleCash.change } : {}),
+    ...(saleCash.orderExchangeRate ? { orderExchangeRate: saleCash.orderExchangeRate } : {}),
+  };
 }
 
 interface CashTender {
@@ -75,6 +117,13 @@ interface ProcessCheckoutParams {
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
   recordCashSale: (amount: number, orderId: string) => void;
+  /**
+   * Set for a cash sale taken in more than one currency. Its lines go with
+   * the charge, and recordSaleCash books them in the drawer per currency in
+   * place of recordCashSale.
+   */
+  saleCash?: SaleCashLines;
+  recordSaleCash?: () => void;
   onOrderCreated?: (orderId: number) => void;
 }
 
@@ -208,8 +257,18 @@ export async function processCheckout({
   persistExistingOrder,
   enqueueOffline,
   recordCashSale,
+  saleCash,
+  recordSaleCash,
   onOrderCreated,
 }: ProcessCheckoutParams): Promise<ProcessCheckoutResult> {
+  const bookCash = (): void => {
+    if (saleCash && recordSaleCash) {
+      recordSaleCash();
+    } else {
+      recordCashSale(order.total, order.id);
+    }
+  };
+
   // Minted ONCE, above every retry. Generating it per attempt would give a
   // double-tap or a retried drain two keys, so both would execute and the
   // server's fingerprint check could not tell them apart from two real sales.
@@ -225,11 +284,17 @@ export async function processCheckout({
       orderId = positiveInteger(createRes.orderId);
       orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
-      if (method === "cash" && isRetryableCheckoutFailure(error)) {
+      const unresolvedIds = extractUnresolvedPricedItemIds(error);
+      if (unresolvedIds) {
+        throw new UnresolvedPriceError(unresolvedIds);
+      }
+      if (queuesOffline(method) && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
         enqueueOffline(payload);
-        recordCashSale(order.total, order.id);
+        if (method === "cash") {
+          bookCash();
+        }
         return { status: "queued" };
       }
       throw new Error("Payment failed. Please try again.");
@@ -246,7 +311,11 @@ export async function processCheckout({
   if (orderId && persistExistingOrder) {
     try {
       await persistExistingOrder();
-    } catch {
+    } catch (error) {
+      const unresolvedIds = extractUnresolvedPricedItemIds(error);
+      if (unresolvedIds) {
+        throw new UnresolvedPriceError(unresolvedIds);
+      }
       throw new Error("Could not save the resumed order. Please try again.");
     }
   }
@@ -278,6 +347,7 @@ export async function processCheckout({
       orderId: String(orderId),
       paymentMethod: method,
       amountPaid: order.total,
+      ...(method === "cash" && saleCash ? saleCashFields(saleCash) : {}),
       idempotencyKey,
     });
   } catch {
@@ -285,7 +355,7 @@ export async function processCheckout({
   }
 
   if (method === "cash") {
-    recordCashSale(order.total, order.id);
+    bookCash();
   }
 
   return { status: "online", orderId, orderNumber };

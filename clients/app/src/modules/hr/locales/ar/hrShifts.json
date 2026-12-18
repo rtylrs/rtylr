@@ -48,5 +48,10 @@
     "saveShift": "حفظ المناوبة",
     "confirmDelete": "حذف مناوبة {{name}}؟",
     "standardName": "قياسي"
+  },
+  "mySchedule": {
+    "subtitle": "مناوباتك المجدولة لهذا الأسبوع",
+    "emptyTitle": "لا توجد مناوبات مجدولة هذا الأسبوع",
+    "emptyDescription": "ليس لديك مناوبات مجدولة في الأسبوع المحدد."
   }
 }

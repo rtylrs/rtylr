@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_core/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 )
 
 // fakeWriteGate stands in for the repository-backed permission and ownership
@@ -114,6 +116,62 @@ func TestCanManage_FailsClosedWhenPermissionLookupErrors(t *testing.T) {
 
 	if canManage(context.Background(), gate, testOwnerID, testCallerUserID, permissionManageEmployees) {
 		t.Error("expected a failed permission lookup to deny the write")
+	}
+}
+
+func dashHRContext(userID int64, permissions ...string) context.Context {
+	device := &authPkg.Device{User: &authPkg.AuthUser{
+		UserID:     userID,
+		BusinessID: testOwnerID,
+		EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
+			AppID:       authorization.AppHR,
+			Licensed:    true,
+			HasAccess:   true,
+			Permissions: permissions,
+		}}},
+	}}
+	return device.Ctx(context.Background())
+}
+
+func TestCanManage_DashHRAdminWithoutEmployeeRowIsAllowed(t *testing.T) {
+	gate := &fakeWriteGate{employeeIDErr: domain.ErrEmployeeNotFound}
+	ctx := dashHRContext(testCallerUserID, "hr:employees:manage", "hr:roles:manage")
+
+	if !canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageEmployees) {
+		t.Error("expected Dash hr:employees:manage holder without employee row to manage employees")
+	}
+	if !canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageRoles) {
+		t.Error("expected Dash hr:roles:manage holder without employee row to manage roles")
+	}
+}
+
+func TestCanManage_DashHRAdminWithDefaultEmployeeRoleIsAllowed(t *testing.T) {
+	gate := &fakeWriteGate{employeeID: 4101, granted: map[string]bool{"view_own_profile": true}}
+	ctx := dashHRContext(testCallerUserID, "hr:employees:manage", "hr:roles:manage")
+
+	if !canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageEmployees) {
+		t.Error("expected Dash hr:employees:manage holder to override default Employee internal role")
+	}
+	if !canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageRoles) {
+		t.Error("expected Dash hr:roles:manage holder to override default Employee internal role")
+	}
+}
+
+func TestCanManage_DashPermissionKeysAreNotInterchangeable(t *testing.T) {
+	gate := &fakeWriteGate{employeeIDErr: domain.ErrEmployeeNotFound}
+	ctx := dashHRContext(testCallerUserID, "hr:employees:manage")
+
+	if canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageRoles) {
+		t.Error("expected Dash hr:employees:manage not to satisfy manage_roles")
+	}
+}
+
+func TestCanManage_DashPlainEmployeeIsDenied(t *testing.T) {
+	gate := &fakeWriteGate{employeeID: 4101, granted: map[string]bool{"view_own_profile": true}}
+	ctx := dashHRContext(testCallerUserID, "hr:employees:view")
+
+	if canManage(ctx, gate, testOwnerID, testCallerUserID, permissionManageEmployees) {
+		t.Error("expected Dash hr:employees:view holder to be denied manage_employees")
 	}
 }
 

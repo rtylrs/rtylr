@@ -2,6 +2,9 @@
   "emptyTitle": "Toutes les transactions sont rapprochées",
   "emptyDescription": "Les nouvelles transactions apparaîtront ici pour être rapprochées à leur arrivée.",
   "autoMatched": "Rapprochement automatique terminé",
+  "matched": "Transaction rapprochée avec {{label}}",
+  "matchFailed": "Échec du rapprochement de la transaction",
+  "autoMatchFailed": "Échec du rapprochement automatique",
   "title": "Rapprochement",
   "allDone": "Toutes les transactions sont rapprochées.",
   "awaitingCount_one": "{{count}} transaction en attente de rapprochement",
@@ -13,5 +16,6 @@
   "noAccountsTitle": "Aucun compte bancaire connecté",
   "noAccountsDescription": "Le rapprochement associe les transactions bancaires à vos factures. Connectez d’abord un compte bancaire ; ses transactions apparaîtront ici.",
   "goToBankFeeds": "Aller aux flux bancaires",
-  "noTransactions": "Aucune transaction bancaire à rapprocher pour l’instant."
+  "noTransactions": "Aucune transaction bancaire à rapprocher pour l’instant.",
+  "viewOnly": "Vous pouvez consulter les transactions en attente de rapprochement. Pour les rapprocher, il faut l’autorisation de gérer le rapprochement."
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { tenantStorage } from '../../../../shared/utils/tenantStorage';
 import { DAY_KEYS, type DayKey } from '../lib/dateUtils';
 
 // These display and entry preferences persist in this browser.
@@ -109,6 +110,7 @@ export const useTimeSettingsStore = create<TimeSettingsState & TimeSettingsActio
     }),
     {
       name: TIME_SETTINGS_STORAGE_KEY,
+      storage: tenantStorage,
       version: 3,
       // Keep working preferences from earlier versions and discard retired fields.
       migrate: (persisted, version) => {

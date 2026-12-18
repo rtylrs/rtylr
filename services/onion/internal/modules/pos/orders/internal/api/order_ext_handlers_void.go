@@ -27,7 +27,7 @@ func serveVoidOrderWithPermission(ctx context.Context, req *VoidOrderApprovalReq
 	if orderErr != nil {
 		return VoidOrderApprovalResponse{}, orderErr
 	}
-	if err := service.VoidOrder(ctx, businessID, orderID, req.Reason); err != nil {
+	if err := service.VoidOrder(ctx, businessID, orderID, req.Reason, ""); err != nil {
 		return VoidOrderApprovalResponse{}, voidOrderError(err)
 	}
 	return VoidOrderApprovalResponse{Message: "Order voided successfully"}, nil

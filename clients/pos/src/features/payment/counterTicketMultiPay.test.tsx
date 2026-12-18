@@ -8,6 +8,8 @@ const navigate = vi.hoisted(() => vi.fn());
 const addReceipt = vi.hoisted(() => vi.fn());
 const settings = vi.hoisted(() => ({ tables: true }));
 
+const locationState = vi.hoisted(() => ({ state: null as unknown }));
+
 vi.mock('@voxire/api', () => ({
   createOneKitClient: (client: { name?: string }) =>
     client.name === 'OrderPaymentServiceClient' ? { processPayment } : { getOrderDetail },
@@ -15,6 +17,7 @@ vi.mock('@voxire/api', () => ({
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigate,
   useParams: () => ({ orderId: '700' }),
+  useLocation: () => locationState,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -56,7 +59,20 @@ beforeEach(() => {
   processPayment.mockResolvedValue({ message: 'ok' });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  locationState.state = null;
+});
+
+it('shows the order note and delivery address before payment', async () => {
+  getOrderDetail.mockResolvedValue({
+    order: order({ notes: 'Ring the bell\nDelivery address: 12 Hamra St\nDisplay currency: USD' }),
+  });
+  render(<MultiPayment />);
+
+  const box = await screen.findByRole('note');
+  expect(box.textContent).toBe('Order note: Ring the bellDelivery address: 12 Hamra St');
+});
 
 describe('Rennili after a multi-pay or split ticket payment', () => {
   it('ends a counter order on the order placed screen with its ticket', async () => {
@@ -101,5 +117,23 @@ describe('Rennili after a multi-pay or split ticket payment', () => {
     await waitFor(() => expect(processPayment).toHaveBeenCalled());
     expect(navigate).not.toHaveBeenCalled();
     expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('advances directly to the next split ticket after paying ticket 1 of 2', async () => {
+    locationState.state = { splitTickets: ['700', '701'], splitIndex: 0 };
+    getOrderDetail.mockResolvedValue({ order: order() });
+
+    render(<MultiPayment />);
+    expect(await screen.findByText('Paying split ticket 1 of 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/payment/701', {
+        replace: true,
+        state: { splitTickets: ['700', '701'], splitIndex: 1 },
+      });
+    });
   });
 });

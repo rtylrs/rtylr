@@ -167,7 +167,7 @@ describe('LocationSelect', () => {
     fireEvent.click(await screen.findByText('Add location'));
 
     expect(screen.getByText('Add a new location')).toBeTruthy();
-    fireEvent.click(screen.getByText('← Back to locations'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to locations' }));
     expect(screen.getByText('Main')).toBeTruthy();
   });
 

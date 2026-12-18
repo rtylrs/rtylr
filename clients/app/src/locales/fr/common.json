@@ -39,6 +39,11 @@
     "permissionCount": "{{count}} permissions",
     "permissionCount_one": "{{count}} permission",
     "permissionCount_other": "{{count}} permissions",
+    "archiveTitle": "Archiver {{name}} ?",
+    "archivePeople_zero": "Personne n’a ce rôle.",
+    "archivePeople_one": "{{count}} personne a ce rôle et le perd.",
+    "archivePeople_many": "{{count}} de personnes ont ce rôle et le perdent.",
+    "archivePeople_other": "{{count}} personnes ont ce rôle et le perdent.",
     "highImpact": "Impact élevé",
     "sensitive": "Sensible"
   },
@@ -182,6 +187,8 @@
     "theme": "Thème",
     "account": "Compte",
     "general": "Général",
+    "currencies": "Devises",
+    "reasons": "Motifs",
     "industry": "Secteur",
     "customDomain": "Domaine personnalisé",
     "emailSettings": "Paramètres d'e-mail",
@@ -305,6 +312,12 @@
     "delete": "Supprimer le webhook",
     "rotate": "Renouveler le secret de signature"
   },
+  "discardInput": {
+    "title": "Abandonner votre saisie ?",
+    "description": "Elle n’est pas encore enregistrée. Si vous quittez maintenant, elle sera perdue.",
+    "discard": "Abandonner",
+    "keepEditing": "Continuer la saisie"
+  },
   "closeDialog": "Fermer la boîte de dialogue",
   "closePanel": "Fermer le panneau",
   "userMenu": "Menu utilisateur",
@@ -378,6 +391,8 @@
     "welcome": "À quoi pensez-vous ?",
     "welcomeHint": "Posez une question, explorez une idée ou travaillez avec votre entreprise.",
     "composer": "Posez votre question à Caret…",
+    "replyFailed": "Je n’ai pas pu terminer cette réponse. Rien n’a été modifié. Veuillez réessayer.",
+    "replyFailedAfterChange": "Je n’ai pas pu terminer cette réponse. Une modification a peut-être déjà été faite : vérifiez-la avant de redemander.",
     "recents": "Conversations",
     "newChat": "Nouvelle conversation",
     "search": "Rechercher des conversations",
@@ -473,5 +488,10 @@
       "noAccess": "Accès refusé",
       "missing": "Introuvable dans rtylr"
     }
+  },
+  "businessMismatch": {
+    "title": "L'entreprise active a changé",
+    "description": "Votre compte a basculé vers une autre entreprise dans un autre onglet ou une autre session. Rechargez cette page avant de continuer afin que vos modifications soient enregistrées dans la bonne entreprise.",
+    "reload": "Recharger la page"
   }
 }

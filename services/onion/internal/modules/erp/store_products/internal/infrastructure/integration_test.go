@@ -316,3 +316,46 @@ func TestListStoreProducts_IsNotNil(t *testing.T) {
 		t.Fatal("expected non-nil slice, got nil")
 	}
 }
+
+// TestStoreProducts_List_LeavesSuppliesOut checks that a store product linked
+// to an Operations supply is not listed, that the check only looks at the
+// listing business's own products, and that the other business is unaffected.
+func TestStoreProducts_List_LeavesSuppliesOut(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	ctx := context.Background()
+	const businessID int64 = 9200182
+	const otherBusinessID int64 = 9200183
+
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, "DELETE FROM store_products WHERE business_id IN (?, ?)", businessID, otherBusinessID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM erp_products WHERE business_id IN (?, ?)", businessID, otherBusinessID)
+	})
+
+	forSale := insertCatalogProduct(ctx, t, db, businessID, "Croissant")
+	supply := insertCatalogProduct(ctx, t, db, businessID, "Paper cups")
+	if _, err := db.ExecContext(ctx, "UPDATE erp_products SET is_supply = TRUE WHERE id = ?", supply); err != nil {
+		t.Fatal(err)
+	}
+	insertStoreProduct(ctx, t, db, businessID, forSale, "Croissant", 1)
+	insertStoreProduct(ctx, t, db, businessID, supply, "Paper cups", 2)
+	// The other business has a store row pointing at the same product id; the
+	// supply check must not reach across businesses.
+	insertStoreProduct(ctx, t, db, otherBusinessID, supply, "Other business item", 1)
+
+	items, err := repo.List(ctx, businessID)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(items) != 1 || items[0].ProductID != forSale {
+		t.Fatalf("expected only the product for sale, got %+v", items)
+	}
+
+	other, err := repo.List(ctx, otherBusinessID)
+	if err != nil {
+		t.Fatalf("List other: %v", err)
+	}
+	if len(other) != 1 || other[0].Title != "Other business item" {
+		t.Fatalf("the other business's store list changed: %+v", other)
+	}
+}

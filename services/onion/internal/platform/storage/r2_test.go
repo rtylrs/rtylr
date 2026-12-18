@@ -51,4 +51,12 @@ func TestDefaultUsesFlociWhenEnabled(t *testing.T) {
 	if !strings.HasPrefix(url, "http://localhost:4566/onion-dev/resumes/test.pdf?") {
 		t.Fatalf("PresignUpload() URL = %q, want floci path-style URL", url)
 	}
+
+	unsizedURL, err := client.PresignUpload(context.Background(), "resumes/any-size.pdf", "application/pdf", 0, time.Minute)
+	if err != nil {
+		t.Fatalf("PresignUpload(contentLength=0) returned error: %v", err)
+	}
+	if strings.Contains(unsizedURL, "content-length") {
+		t.Fatalf("PresignUpload(contentLength=0) URL = %q, must not sign exact content-length", unsizedURL)
+	}
 }

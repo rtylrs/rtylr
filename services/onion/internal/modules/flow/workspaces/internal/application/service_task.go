@@ -31,48 +31,24 @@ type myTasksPage struct {
 	Total int64
 }
 
-func (s *Service) GetMyTasks(ctx context.Context, userID, page, limit int64) ([]domain.Task, int64, error) {
-	return s.getMyTasks(ctx, userID, 0, page, limit)
-}
-
-// GetMyTasksForBusiness is the v2/Today read. Its cache key includes the
-// verified business as well as the user, page, and limit; otherwise switching
-// businesses could serve the previous tenant's rows until the two-minute TTL.
+// GetMyTasksForBusiness lists the caller's tasks in the active business, across
+// its workspaces. The cache key carries the business as well as the user, page
+// and limit, so switching business never reads the other one's page.
 func (s *Service) GetMyTasksForBusiness(ctx context.Context, userID, businessID, page, limit int64) ([]domain.Task, int64, error) {
 	if businessID <= 0 {
 		return nil, 0, domain.ErrUnauthorized
 	}
-	return s.getMyTasks(ctx, userID, businessID, page, limit)
-}
-
-func (s *Service) getMyTasks(ctx context.Context, userID, businessID, page, limit int64) ([]domain.Task, int64, error) {
 	offset := (page - 1) * limit
-	keyDetail := fmt.Sprintf("workspace_tasks:page=%d:limit=%d", page, limit)
-	if businessID != 0 {
-		keyDetail = fmt.Sprintf("business_tasks:business=%d:%s", businessID, keyDetail)
-	}
+	keyDetail := fmt.Sprintf("business_tasks:business=%d:workspace_tasks:page=%d:limit=%d", businessID, page, limit)
 	result, err := cacher.Of[myTasksPage]().GetOrComputeSingle(ctx,
 		cacheKeys.Scoped("user", userID, keyDetail),
 		func(ctx context.Context) (myTasksPage, error) {
-			// workspaceID=0: this is the cross-workspace "My tasks" board, which
-			// intentionally spans every workspace the user belongs to within the
-			// selected business. The zero-business path is retained for legacy
-			// workspace-era callers; v2 always supplies a verified business id.
-			var tasks []domain.Task
-			var total int64
-			var fetchErr error
-			if businessID != 0 {
-				tasks, total, fetchErr = s.repo.GetMyTasksForBusiness(ctx, userID, businessID, 0, limit, offset)
-			} else {
-				tasks, total, fetchErr = s.repo.GetMyTasks(ctx, userID, 0, limit, offset)
-			}
+			tasks, total, fetchErr := s.repo.GetMyTasksForBusiness(ctx, userID, businessID, 0, limit, offset)
 			if fetchErr != nil {
 				return myTasksPage{}, fetchErr
 			}
-			if businessID != 0 {
-				if pinErr := s.applyFocusPins(ctx, userID, businessID, tasks); pinErr != nil {
-					return myTasksPage{}, pinErr
-				}
+			if pinErr := s.applyFocusPins(ctx, userID, businessID, tasks); pinErr != nil {
+				return myTasksPage{}, pinErr
 			}
 			return myTasksPage{Tasks: tasks, Total: total}, nil
 		},
@@ -167,7 +143,7 @@ func (s *Service) GetDashboard(ctx context.Context, workspaceID, businessID, use
 
 	// Scope "my tasks" to this workspace so the dashboard never surfaces work
 	// assigned in a different workspace (issue #783).
-	myTasks, _, err := s.repo.GetMyTasks(ctx, userID, workspaceID, internalListCap, 0)
+	myTasks, _, err := s.repo.GetMyTasksForBusiness(ctx, userID, businessID, workspaceID, internalListCap, 0)
 	if err != nil {
 		return domain.DashboardStats{}, err
 	}
@@ -232,8 +208,8 @@ func (s *Service) CreateTimeLog(ctx context.Context, input domain.TimeLogInput) 
 	return id, nil
 }
 
-func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, taskID int64) error {
-	if err := s.repo.DeleteTimeLog(ctx, id, userID); err != nil {
+func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, businessID, taskID int64) error {
+	if err := s.repo.DeleteTimeLog(ctx, id, userID, businessID); err != nil {
 		return err
 	}
 	if recalcErr := s.repo.RecalcActualHours(ctx, taskID, userID); recalcErr != nil {
@@ -243,12 +219,12 @@ func (s *Service) DeleteTimeLog(ctx context.Context, id, userID, taskID int64) e
 }
 
 // DeleteTimeLogFlat deletes a time log by ID, looking up the task_id automatically.
-func (s *Service) DeleteTimeLogFlat(ctx context.Context, id, userID int64) error {
+func (s *Service) DeleteTimeLogFlat(ctx context.Context, id, userID, businessID int64) error {
 	taskID, err := s.repo.GetTimeLogTaskID(ctx, id)
 	if err != nil {
 		return err
 	}
-	return s.DeleteTimeLog(ctx, id, userID, taskID)
+	return s.DeleteTimeLog(ctx, id, userID, businessID, taskID)
 }
 
 // ─────────────────────────────────────────────

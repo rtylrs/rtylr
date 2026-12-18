@@ -1,10 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Code2, CheckCircle2, Circle, Copy, Loader2, MinusCircle, XCircle } from 'lucide-react';
+import {
+  Code2,
+  CheckCircle2,
+  Circle,
+  Copy,
+  ExternalLink,
+  Loader2,
+  MinusCircle,
+  QrCode,
+  XCircle,
+} from 'lucide-react';
+import { QRCode } from 'react-qrcode-logo';
 import { toast } from 'sonner';
 import { useTaskLinks } from '../useTaskLinks';
 import { useTaskPullRequests, type TaskPullRequest } from '../useTaskPullRequests';
 import ChecksDot from '../../../shared/components/ChecksDot';
+import ReleasedBadge from '../../../shared/components/ReleasedBadge';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
+import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
 
 // Link kinds that describe code, builds or runtime errors for this task.
 const CODE_LINK_KINDS = new Set([
@@ -27,6 +41,7 @@ const DevelopmentSection = ({
   typeLabel,
   branchName,
   points,
+  released,
 }: {
   taskId: string;
   /** The task's type, translated. */
@@ -35,6 +50,8 @@ const DevelopmentSection = ({
   branchName?: string;
   /** The task's story points as the project's scale shows them. */
   points?: string;
+  /** The release that shipped the task (T-378), when one has. */
+  released?: { version?: string; at?: string; asVersion?: boolean };
 }): React.JSX.Element => {
   const { t } = useTranslation();
   const { data: links = [] } = useTaskLinks(taskId);
@@ -42,6 +59,8 @@ const DevelopmentSection = ({
   const hasPullRequests = codeLinks.some((link) => link.kind === 'github_pr');
   const { data: pullRequests = [] } = useTaskPullRequests(taskId, hasPullRequests);
   const pullRequestByRef = new Map(pullRequests.map((pr) => [pr.ref ?? '', pr]));
+  const previewsOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEWS);
+  const latestPreview = previewsOn ? newestReadyPreview(pullRequests) : undefined;
   const fields = [
     { key: 'type', label: t('flow.taskDetail.devType'), value: typeLabel },
     { key: 'points', label: t('flow.taskDetail.devPoints'), value: points },
@@ -64,7 +83,27 @@ const DevelopmentSection = ({
         >
           {t('flowCommon.comingSoon')}
         </span>
+        <ReleasedBadge
+          version={released?.version}
+          releasedAt={released?.at}
+          asVersion={released?.asVersion}
+        />
       </div>
+      {latestPreview && (
+        <a
+          href={latestPreview.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flow-focus mb-3 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-flow-body font-semibold"
+          style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
+        >
+          <ExternalLink size={14} aria-hidden="true" />
+          {t('flow.previews.open')}
+          {latestPreview.environment?.toLowerCase() !== 'preview' && (
+            <span className="font-normal opacity-80">{latestPreview.environment}</span>
+          )}
+        </a>
+      )}
       <dl className="grid grid-cols-3 gap-2 mb-3">
         {fields.map((field) => (
           <div
@@ -132,7 +171,10 @@ const DevelopmentSection = ({
                 </span>
               )}
               {link.kind === 'github_pr' && (
-                <PullRequestChecks pr={pullRequestByRef.get(link.ref ?? '')} />
+                <>
+                  <PullRequestChecks pr={pullRequestByRef.get(link.ref ?? '')} />
+                  {previewsOn && <PullRequestPreviews pr={pullRequestByRef.get(link.ref ?? '')} />}
+                </>
               )}
             </li>
           ))}
@@ -219,6 +261,115 @@ const PullRequestChecks = ({ pr }: { pr?: TaskPullRequest }): React.JSX.Element 
         </ul>
       )}
     </div>
+  );
+};
+
+type Preview = NonNullable<TaskPullRequest['previews']>[number];
+
+/**
+ * The newest preview ready to open across the task's open and draft PRs
+ * (T-377). A merged or closed PR's previews are usually torn down.
+ */
+export function newestReadyPreview(pullRequests: TaskPullRequest[]): Preview | undefined {
+  return pullRequests
+    .filter((pr) => pr.state === 'open' || pr.state === 'draft')
+    .flatMap((pr) => pr.previews ?? [])
+    .filter((p) => p.state === 'ready' && p.url)
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0];
+}
+
+const PREVIEW_LOOK: Record<string, { icon: typeof Circle; color: string }> = {
+  building: { icon: Loader2, color: 'var(--flow-warn-fg)' },
+  ready: { icon: CheckCircle2, color: 'var(--color-success)' },
+  failed: { icon: XCircle, color: 'var(--flow-danger-fg)' },
+  inactive: { icon: MinusCircle, color: 'var(--flow-text-dim)' },
+};
+
+function isExpoBuild(url?: string): boolean {
+  try {
+    return !!url && new URL(url).hostname === 'expo.dev';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A linked pull request's preview environments (T-377): GitHub deployments
+ * and links posted by hosting bots, newest first. An Expo build also offers a
+ * QR code to open it on a phone.
+ */
+const PullRequestPreviews = ({ pr }: { pr?: TaskPullRequest }): React.JSX.Element | null => {
+  const { t, i18n } = useTranslation();
+  const [qrFor, setQrFor] = useState<string | null>(null);
+  const previews = pr?.known ? (pr.previews ?? []) : [];
+  if (previews.length === 0) return null;
+  return (
+    <ul className="mt-1 w-full space-y-0.5 ps-4" aria-label={t('flow.previews.heading')}>
+      {previews.map((preview) => {
+        const look = PREVIEW_LOOK[preview.state ?? ''] ?? PREVIEW_LOOK.building;
+        const Icon = look.icon;
+        const key = preview.environment ?? '';
+        const expo = isExpoBuild(preview.url);
+        return (
+          <li key={key} className="text-flow-meta">
+            <div className="flex flex-wrap items-center gap-x-1.5">
+              <Icon size={11} aria-hidden="true" style={{ color: look.color }} />
+              <span className="font-medium" style={{ color: 'var(--flow-text)' }}>
+                {preview.environment}
+              </span>
+              <span style={{ color: 'var(--flow-text-dim)' }}>
+                {t(`flow.previews.state.${preview.state}`, { defaultValue: preview.state })}
+              </span>
+              {preview.url && (
+                <a
+                  href={preview.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                  style={{ color: 'var(--flow-text)' }}
+                >
+                  {expo ? t('flow.previews.openBuild') : t('flow.previews.openLink')}
+                </a>
+              )}
+              {preview.logUrl && (
+                <a
+                  href={preview.logUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                  style={{ color: 'var(--flow-text-muted)' }}
+                >
+                  {t('flow.previews.log')}
+                </a>
+              )}
+              {expo && preview.url && (
+                <button
+                  type="button"
+                  onClick={() => setQrFor((v) => (v === key ? null : key))}
+                  aria-expanded={qrFor === key}
+                  className="flow-focus inline-flex items-center gap-0.5 rounded-sm hover:underline"
+                  style={{ color: 'var(--flow-text-muted)' }}
+                >
+                  <QrCode size={11} aria-hidden="true" />
+                  {qrFor === key ? t('flow.previews.hideQr') : t('flow.previews.showQr')}
+                </button>
+              )}
+              {preview.updatedAt && (
+                <span style={{ color: 'var(--flow-text-dim)' }}>
+                  {formatRelativeTime(preview.updatedAt, i18n.language)}
+                </span>
+              )}
+            </div>
+            {expo && preview.url && qrFor === key && (
+              <figure className="mt-1 inline-block rounded-md bg-white p-1">
+                <QRCode value={preview.url} size={112} quietZone={4} />
+                <figcaption className="sr-only">{t('flow.previews.qrHint')}</figcaption>
+              </figure>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 };
 

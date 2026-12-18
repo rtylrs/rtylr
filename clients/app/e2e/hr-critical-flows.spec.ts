@@ -48,13 +48,12 @@ async function installStubs(page: Page): Promise<void> {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        totalStaff: 1,
-        onShiftToday: 0,
-        openPositions: 0,
-        monthlyPayroll: 0,
-        recentActivity: [],
-        todayAtGlance: { shiftsScheduled: 0, newApplications: 0, pendingApprovals: 0 },
-        config: { currency: 'USD', weeklyHours: 40, payrollConfigured: true, payrollEnabled: true },
+        stats: {
+          total_staff: '1',
+          on_shift_today: '0',
+          pending_time_off: '0',
+          payroll_draft: '0',
+        },
       }),
     })
   );

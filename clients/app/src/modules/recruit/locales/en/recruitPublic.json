@@ -10,6 +10,8 @@
     "loadFailed": "Failed to load application form",
     "fileType": "Please upload a PDF or Word document",
     "uploadFailed": "Upload failed",
+    "retryUpload": "Retry",
+    "uploadMustResolve": "Your resume failed to upload. Retry the upload or remove the file before submitting.",
     "required": "\"{{label}}\" is required",
     "tooLong": "\"{{label}}\" exceeds maximum length of {{max}} characters",
     "consentRequired": "You must agree to data processing to apply",

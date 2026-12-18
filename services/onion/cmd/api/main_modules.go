@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/platform/eventbus"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/snips"
 
 	"github.com/voxire/onion/internal/modules/activity"
@@ -53,6 +54,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/price_lists"
 	"github.com/voxire/onion/internal/modules/erp/products"
 	"github.com/voxire/onion/internal/modules/erp/purchase_orders"
+	"github.com/voxire/onion/internal/modules/erp/recipes"
 	stocktakes "github.com/voxire/onion/internal/modules/erp/stock_takes"
 	stocktransfers "github.com/voxire/onion/internal/modules/erp/stock_transfers"
 	"github.com/voxire/onion/internal/modules/erp/store_categories"
@@ -116,6 +118,7 @@ import (
 	businessadapters "github.com/voxire/onion/internal/modules/organization/business/adapters"
 	"github.com/voxire/onion/internal/modules/organization/config"
 	"github.com/voxire/onion/internal/modules/organization/console"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/featuresupport"
 	"github.com/voxire/onion/internal/modules/organization/oauth"
 	"github.com/voxire/onion/internal/modules/organization/roles"
@@ -140,13 +143,16 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/memberlocations"
 	"github.com/voxire/onion/internal/modules/pos/modifiers"
 	"github.com/voxire/onion/internal/modules/pos/orders"
+	"github.com/voxire/onion/internal/modules/pos/reasons"
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/modules/pos/storecredit"
 	"github.com/voxire/onion/internal/modules/pos/tables"
 	"github.com/voxire/onion/internal/modules/pos/terminals"
 	"github.com/voxire/onion/internal/modules/pos/users"
 	"github.com/voxire/onion/internal/modules/recruit/careers"
+	careersadapters "github.com/voxire/onion/internal/modules/recruit/careers/adapters"
 	"github.com/voxire/onion/internal/modules/recruit/voxhire"
 	store_checkout "github.com/voxire/onion/internal/modules/store/checkout"
 	store_payments "github.com/voxire/onion/internal/modules/store/payments"
@@ -161,14 +167,18 @@ import (
 	supporttickets "github.com/voxire/onion/internal/modules/support/tickets"
 	"github.com/voxire/onion/internal/modules/webhooks"
 	"github.com/voxire/onion/internal/modules/websitelead"
+	"github.com/voxire/onion/internal/platform/cdn"
 	platformConfig "github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/database/dbclient"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/tenant"
 )
 
+// posRegisterFlag is the per-business flag that turns on the POS Register.
+const posRegisterFlag = "app.pos.register"
+
 func initializeModules(ctx context.Context) *apiModules {
-	tenant.SetScopeResolver(scopes.NewReader(dbclient.Pool()))
+	tenant.SetScopeResolver(scopes.NewCachedReader(scopes.NewReader(dbclient.Pool()), 30*time.Second))
 	flowReferenceReader := flowreferences.NewReader(dbclient.Pool())
 	posReferenceReader := posreferences.NewReader(dbclient.Pool())
 	_ = authorization.SetScopeLookup(func(ctx context.Context, businessID int64, scopeType string, id int64) (bool, error) {
@@ -252,54 +262,20 @@ func initializeModules(ctx context.Context) *apiModules {
 	teamModule.SetNotificationPublisher(teamadapters.NewNotificationPublisher(notificationsModule))
 	teamModule.SetMemberProvisioner(teamadapters.NewHRMemberProvisioner(hrCoreModule, hrStaffModule))
 	teamModule.SetTerminatedEmployeeSource(teamadapters.NewTerminatedEmployeeSource(hrCoreModule))
-	expensesModule := expenses.NewModule(ctx, dbclient.Pool())
+	fileLinks := cdn.NewFileURLs(dbclient.Pool(), platformConfig.GlobalConfig.CDNBaseURL).
+		WithSigningSecret(platformConfig.GlobalConfig.CDNAPIKey)
+	workspacesModule.WithFileLinks(fileLinks)
+	expensesModule := expenses.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks)
 	webhooksModule := webhooks.NewModule(ctx, dbclient.Pool())
-	validateMenuLocation := func(vCtx context.Context, businessID, locationID int64) error {
-		if locationID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM hr_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			UNION ALL
-			SELECT 1 FROM pos_locations WHERE id = ? AND (business_id = ? OR owner_id = ?)
-			LIMIT 1`,
-			locationID, businessID, businessID, locationID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("location %d does not belong to business", locationID)
-		}
-		return nil
-	}
-	validateMenuTable := func(vCtx context.Context, businessID, tableID int64) error {
-		if tableID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM pos_tables WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			tableID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("table %d does not belong to business", tableID)
-		}
-		return nil
-	}
-	validateMenuItem := func(vCtx context.Context, businessID, menuItemID int64) error {
-		if menuItemID <= 0 {
-			return nil
-		}
-		var exists int
-		err := dbclient.Pool().QueryRowContext(vCtx, `
-			SELECT 1 FROM erp_products WHERE id = ? AND (business_id = ? OR owner_id = ?) LIMIT 1`,
-			menuItemID, businessID, businessID,
-		).Scan(&exists)
-		if err != nil {
-			return fmt.Errorf("menu item %d does not belong to business", menuItemID)
-		}
-		return nil
-	}
+	validateMenuLocation := newMenuLocationValidator(dbclient.Pool())
+	validateMenuTable := newMenuTableValidator(dbclient.Pool())
+	validateMenuItem := newMenuItemValidator(dbclient.Pool())
 	featureSupportModule := featuresupport.NewModule(ctx, dbclient.Pool())
+	// Unlaunched Flow features are off unless their flag is on for the
+	// business or user; a missing flag row counts as off.
+	workspacesModule.SetFeatureGate(func(gateCtx context.Context, key string, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, key, businessID, userID, false)
+	})
 	hubMenuModule := hubmenu.NewModule(ctx, dbclient.Pool()).
 		WithFeatureFlagChecker(featureSupportModule.IsFlagEnabled).
 		WithGuestCapturer(func(capCtx context.Context, businessID, _ int64, name, phone, email, _ string) error {
@@ -374,6 +350,8 @@ func initializeModules(ctx context.Context) *apiModules {
 		})
 	posOrdersModule := orders.NewModule(ctx, dbclient.Pool()).
 		WithSalesProductReader(productsModule.SalesProduct).
+		WithCustomerExistsReader(customersModule.CustomerExists).
+		WithBaseCurrencyReader(businessModule.ReportingCurrency).
 		WithProductStockReader(productsModule.ProductStockAvailability).
 		WithOnlineOrderingReader(func(ordCtx context.Context, businessID int64) (bool, error) {
 			if !featureSupportModule.IsFlagEnabled(ordCtx, "app.menu.ordering", true) {
@@ -486,20 +464,56 @@ func initializeModules(ctx context.Context) *apiModules {
 		}
 		return out, nil
 	})
-	inventoryModule.WithPOSBranchReader(posLocationsModule.StockBranchExists)
+	inventoryModule.WithPOSBranchInfoReader(posLocationsModule.StockBranchInfo)
+	posOrdersModule.WithStockEventHook(inventoryModule.DispatchEvent)
 	posTerminalsModule := terminals.NewModule(ctx, dbclient.Pool())
-	posUsersModule := users.NewModule(ctx, dbclient.Pool()).WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion)
+	posOperator := posOperatorSigner(platformConfig.GlobalConfig.JWTSecret)
+	posUsersModule := users.NewModule(ctx, dbclient.Pool()).
+		WithAuthorizationVersionReader(scopes.NewReader(dbclient.Pool()).AuthorizationVersion).
+		WithBusinessMemberReader(scopes.NewReader(dbclient.Pool()).IsBusinessUser).
+		WithOperatorSigner(posOperator)
+	// One Register gate for every Register route: entries and the lists a
+	// Register step reads. It checks Use the Register against the PIN employee
+	// whose token the till sends.
+	registerGate := posoperator.NewGate(posOperator, teamModule.Service(), posUsersModule.OperatorOnRoster)
+	posUsersModule.WithRegisterGate(registerGate)
+	expensesModule.WithRegisterGate(registerGate)
+	productsModule.WithRegisterGate(registerGate)
 	posFloorsModule := floors.NewModule(ctx, dbclient.Pool())
 	posTablesModule := tables.NewModule(ctx, dbclient.Pool())
 	posModifiersModule := modifiers.NewModule(ctx, dbclient.Pool())
-	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool())
-	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool())
-	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool())
+	posAuditModule := audit.NewModule(ctx, dbclient.Pool()).WithTill(registerGate)
+	// Voids, refunds, discounts, splits, moves and reopens write History lines.
+	posOrdersModule.WithOrderHistory(posAuditModule.History(), registerGate)
+	posSessionsModule := sessions.NewModule(ctx, dbclient.Pool(), businessModule.ReportingCurrency).
+		WithHistory(posAuditModule.History())
+	// Register entries take their accepted currencies, decimals and rates
+	// from Organization's currency module.
+	currenciesModule := orgcurrency.NewModule(dbclient.Pool(), businessModule.ReportingCurrency)
+	// A sale can be paid, and given change, in any currency the business
+	// accepts; its flagged rates reach the same History as Register entries.
+	posOrdersModule.WithCurrencyQuotes(currenciesModule).WithHistory(posAuditModule.History())
+	posCashMovementsModule := cashmovements.NewModule(ctx, dbclient.Pool(), currenciesModule).
+		WithOperator(registerGate).
+		WithReceiptLinks(fileLinks).
+		WithHistory(posAuditModule.History()).
+		// Register entries post to the Finance journal only while the
+		// business has the POS Register: Finance and the Register go live
+		// together, and a Cash-only business keeps entering its own expenses.
+		// A flag lookup that fails refuses the entry for the till to retry,
+		// rather than recording it without its posting.
+		WithFinancePosting(func(ctx context.Context, businessID int64) (bool, error) {
+			return featureSupportModule.EnabledFor(ctx, posRegisterFlag, businessID, 0)
+		}, businessModule.ReportingTimezone)
+	// An expense paid at the till becomes a Finance expense. Port in
+	// contracts/pos; expenses implements it; neither module imports the other.
+	posCashMovementsModule.SetRegisterExpenses(expensesModule)
+	suppliersModule := suppliers.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	warehousesModule := warehouses.NewModule(ctx, dbclient.Pool())
-	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool())
+	purchaseOrdersModule := purchase_orders.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	stockTransfersModule := stocktransfers.NewModule(ctx, dbclient.Pool())
 	bankAccountsModule := bankaccounts.NewModule(ctx, dbclient.Pool()).WithReportingCurrency(businessModule.ReportingCurrency)
-	billsModule := bills.NewModule(ctx, dbclient.Pool()).WithPurchaseOrderReader(purchaseOrdersModule.Exists)
+	billsModule := bills.NewModule(ctx, dbclient.Pool()).WithPurchaseOrderReader(purchaseOrdersModule.Exists).WithRegisterGate(registerGate)
 	quotesModule := quotes.NewModule(ctx, dbclient.Pool())
 	bookingDashboardModule := booking_dashboard.NewModule(ctx, dbclient.Pool())
 	bookingAppointmentsModule := booking_appointments.NewModule(ctx, dbclient.Pool())
@@ -525,11 +539,23 @@ func initializeModules(ctx context.Context) *apiModules {
 		// Invoices tagged with a Work project, for the project dashboard.
 		FinanceProjects: financeReportsModule,
 	}, insights.Sources{
-		Finance: financeReportsModule,
-		HR:      hrReportsModule,
-		ERP:     productsModule,
-		POS:     posOrdersModule,
-		CRM:     customersModule,
+		Finance:           financeReportsModule,
+		HR:                hrReportsModule,
+		ERP:               productsModule,
+		POS:               posOrdersModule,
+		CRM:               customersModule,
+		RegisterCash:      cashmovements.NewInsightsReader(dbclient.Pool()),
+		RegisterSessions:  sessions.NewInsightsReader(dbclient.Pool()),
+		RegisterLocations: posLocationsModule,
+		RegisterWasteERP:  inventory.NewInsightsWasteReader(dbclient.Pool()),
+		RegisterWastePOS:  locations.NewInsightsWasteReader(dbclient.Pool()),
+		Suppliers:         suppliers.NewInsightsReader(dbclient.Pool()),
+		ExpenseCategories: financeReportsModule,
+		Business:          businessModule,
+		Users:             insightsadapters.NewBusinessUserNamesAdapter(scopes.NewReader(dbclient.Pool())),
+	})
+	insightsModule.SetRegisterFeatureGate(func(gateCtx context.Context, businessID, userID int64) bool {
+		return featureSupportModule.IsEnabledFor(gateCtx, posRegisterFlag, businessID, userID, false)
 	})
 	accountsModule := accounts.NewModule(ctx, dbclient.Pool())
 	journalModule := journal.NewModule(ctx, dbclient.Pool())
@@ -537,6 +563,7 @@ func initializeModules(ctx context.Context) *apiModules {
 	// Approved expenses and invoice payments post to the journal against the
 	// standard ledger accounts; reports that read the ledger sync them first.
 	journalModule.SetLedgerAccountProvider(accountsModule.LedgerAccountProvider())
+	journalModule.SetRegisterAccountProvider(accountsModule.RegisterAccountProvider())
 	accountsModule.SetLedgerSyncer(journalModule.LedgerSyncer())
 	financeReportsModule.SetLedgerSyncer(journalModule.LedgerSyncer())
 	hrPayrollModule.SetFinancePoster(journalModule.PayrollPoster())
@@ -546,8 +573,8 @@ func initializeModules(ctx context.Context) *apiModules {
 		Products:  productsModule,
 		Orders:    posOrdersModule,
 	})
-	posDaySummaryModule := daysummary.NewModule(ctx, dbclient.Pool())
-	invoicesModule := invoices.NewModule(ctx, dbclient.Pool())
+	posDaySummaryModule := daysummary.NewModuleWithTimezone(ctx, dbclient.Pool(), businessModule.ReportingTimezone)
+	invoicesModule := invoices.NewModule(ctx, dbclient.Pool()).WithRegisterGate(registerGate)
 	invoicesModule.SetBillableTimeReader(invoiceadapters.NewBillableTimeReader(hrTimeModule))
 	invoicesModule.SetNotifier(invoiceadapters.NewInvoiceNotifier(notificationsModule))
 	hrTimeModule.SetInvoiceExistenceProvider(invoicesModule)
@@ -558,6 +585,16 @@ func initializeModules(ctx context.Context) *apiModules {
 	// Invoices can be tagged with the Work project they bill; the tag is
 	// verified against the business through flow's reference reader.
 	invoicesModule.SetProjectReferenceReader(flowReferenceReader)
+	// A POS order put on account becomes an invoice for its customer. Port in
+	// contracts/pos; invoices implements it; neither module imports the other.
+	posOrdersModule.SetAccountCharger(invoicesModule)
+	// A customer paying or leaving money at the till: payments settle their
+	// open invoices, and deposits and what is left over become store credit.
+	posStoreCreditModule := storecredit.NewModule(dbclient.Pool()).
+		WithCustomerExistsReader(customersModule.CustomerExists).
+		WithStatementSources(invoicesModule, customersModule.CustomerContact).
+		WithRegisterGate(registerGate)
+	posCashMovementsModule.WithCustomers(customersModule.CustomerExists, posStoreCreditModule.RegisterEntryHook(invoicesModule))
 
 	storeCategoriesModule := store_categories.NewModule(ctx, dbclient.Pool())
 	storeOrdersModule := onlineorders.NewModule(ctx, dbclient.Pool())
@@ -571,6 +608,15 @@ func initializeModules(ctx context.Context) *apiModules {
 	consoleModule := console.NewModule(ctx, dbclient.Pool())
 	consoleModule.SetEmployeeProvisioner(hrCoreModule)
 	consoleModule.SetSeatChangeRecorder(teamModule.Service())
+	consoleModule.SetUserDataErasers(
+		console.NamedUserDataEraser{Name: "pos member locations", Eraser: posMemberLocationsModule},
+		console.NamedUserDataEraser{Name: "pos users", Eraser: posUsersModule},
+		console.NamedUserDataEraser{Name: "flow", Eraser: workspacesModule},
+		console.NamedUserDataEraser{Name: "hr employees", Eraser: hrCoreModule},
+		console.NamedUserDataEraser{Name: "hr staff", Eraser: hrStaffModule},
+		console.NamedUserDataEraser{Name: "notifications", Eraser: notificationsModule},
+		console.NamedUserDataEraser{Name: "caret", Eraser: memoryModule},
+	)
 
 	s1FormsExecutor, s1FormsErr := echo.NewFormMappingToolExecutor(platformConfig.GlobalConfig.FormMappingCheckpointPath)
 	if s1FormsErr != nil {
@@ -617,8 +663,9 @@ func initializeModules(ctx context.Context) *apiModules {
 		BookingWaitlist:       bookingWaitlistModule,
 		Brands:                brandsModule,
 		Business:              businessModule,
+		Currencies:            currenciesModule,
 		Campaigns:             campaignsModule,
-		Careers:               careers.NewModule(ctx, dbclient.Pool()),
+		Careers:               careers.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks).WithApplicationNotifier(careersadapters.NewApplicationNotifier(notificationsModule)),
 		Categories:            categoriesModule,
 		Console:               consoleModule,
 		Config:                configModule,
@@ -627,7 +674,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		Customers:             customersModule,
 		FeatureSupport:        featureSupportModule,
 		Departments:           departments.NewModule(ctx, dbclient.Pool(), hrCoreModule),
-		Documents:             documents.NewModule(ctx, dbclient.Pool()),
+		Documents:             documents.NewModule(ctx, dbclient.Pool()).WithFileLinks(fileLinks),
 		CacheOps:              cacheops.NewModule(),
 		AIQuota:               aiQuotaModule,
 		Echo:                  echo.NewModule(ctx, memoryModule, aiQuotaModule, aiQueryModule, memoryModule, insightsModule, financeReportsModule, flowInsightsModule, bookingDashboardModule, posDaySummaryModule, kpisModule, workspacesModule, customersModule, campaignsModule, segmentsModule, loyaltyModule, reviewsModule, inventoryModule, productsModule, categoriesModule, brandsModule, suppliersModule, warehousesModule, purchaseOrdersModule, stockTransfersModule, expensesModule, posOrdersModule, posLocationsModule, posTerminalsModule, posUsersModule, posFloorsModule, posTablesModule, posModifiersModule, posSessionsModule, posCashMovementsModule, hubMenuModule, hrCoreModule, hrAttendanceModule, hrLeaveModule, hrOvertimeModule, hrPayrollModule, hrTimeModule, billsModule, quotesModule, bookingAppointmentsModule, bookingCalendarModule, bookingRemindersModule, bookingResourcesModule, bookingServicesModule, bookingWaitlistModule, bankAccountsModule, financeBankFeedsModule, financeReconciliationModule, journalModule, taxModule, invoicesModule, storeOrdersModule, storeProductsModule, storeCategoriesModule, supportTicketsModule, supportInboxModule, supportCustomersModule, supportCannedModule, supportKnowledgeModule, s1FormsExecutor, portalModule),
@@ -652,7 +699,7 @@ func initializeModules(ctx context.Context) *apiModules {
 		HRPayroll:             hrPayrollModule,
 		HRPerformance:         hr_performance.NewModule(ctx, dbclient.Pool()),
 		HRReports:             hrReportsModule,
-		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule),
+		HRSetup:               hr_setup.NewModule(ctx, dbclient.Pool(), hrCoreModule).WithPayrollConfigProvider(hrPayrollModule),
 		HRShifts:              hr_shifts.NewModule(ctx, dbclient.Pool(), hrCoreModule),
 		HRTime:                hrTimeModule,
 		Insights:              insightsModule,
@@ -668,8 +715,9 @@ func initializeModules(ctx context.Context) *apiModules {
 		OneOnOnes:             oneonones.NewModule(ctx, dbclient.Pool()),
 		Pager:                 pagerModule,
 		Payroll:               payroll.NewModule(ctx, dbclient.Pool(), hrCoreModule),
-		PosAudit:              audit.NewModule(ctx, dbclient.Pool()),
+		PosAudit:              posAuditModule,
 		PosCashMovements:      posCashMovementsModule,
+		PosReasons:            reasons.NewModule(ctx, dbclient.Pool()),
 		PosCombos:             combos.NewModule(ctx, dbclient.Pool()),
 		PosDaySummary:         posDaySummaryModule,
 		PosFloors:             posFloorsModule,
@@ -684,12 +732,14 @@ func initializeModules(ctx context.Context) *apiModules {
 		PosReceipts:           receipts.NewModule(ctx, dbclient.Pool()),
 		PosSessions:           posSessionsModule,
 		PosSettings:           settings.NewModule(ctx, dbclient.Pool()),
+		PosStoreCredit:        posStoreCreditModule,
 		PosTables:             posTablesModule,
 		PosTerminals:          posTerminalsModule,
 		PosUsers:              posUsersModule,
 		PriceLists:            price_lists.NewModule(ctx, dbclient.Pool()),
 		Products:              productsModule,
 		PurchaseOrders:        purchaseOrdersModule,
+		Recipes:               recipes.NewModule(ctx, dbclient.Pool()),
 		Quotes:                quotesModule,
 		RecurringInvoices:     recurringinvoices.NewModule(ctx, dbclient.Pool()),
 		Reviews:               reviewsModule,
@@ -774,6 +824,16 @@ func crmCampaignSender(settings *config.Module, businesses *business.Module) fun
 func crmUnsubscribeKey(jwtSecret string) []byte {
 	key := sha256.Sum256([]byte("crm-unsubscribe:" + jwtSecret))
 	return key[:]
+}
+
+// posOperatorSigner signs the PIN employee token. With no secret it returns
+// nil: verify-pin then issues no token and Register entries name the device.
+func posOperatorSigner(jwtSecret string) *posoperator.Signer {
+	signer, err := posoperator.NewSigner(jwtSecret)
+	if err != nil {
+		return nil
+	}
+	return signer
 }
 
 // publicLocationSlug builds a URL-safe slug for POS locations surfaced on /<slug>/menu.

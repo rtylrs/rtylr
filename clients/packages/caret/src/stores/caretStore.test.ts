@@ -1,6 +1,20 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetBusinessContextForTests } from "@voxire/api";
 import { useCaretStore } from "./caretStore";
 import type { CaretMessage } from "../types/message";
+
+function setTestBusinessToken(businessId: number): void {
+  const payload = btoa(JSON.stringify({ user_id: 1, business_id: businessId }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  document.cookie = `token=eyJhbGciOiJub25lIn0.${payload}.sig; path=/`;
+}
+
+function clearTestBusinessToken(): void {
+  document.cookie = "token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/";
+  resetBusinessContextForTests();
+}
 
 function userMessage(content: string): CaretMessage {
   return {
@@ -13,11 +27,17 @@ function userMessage(content: string): CaretMessage {
 }
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   const state = useCaretStore.getState();
   for (const tab of state.tabs.slice(1)) state.closeTab(tab.id);
   const activeTabId = useCaretStore.getState().activeTabId;
   useCaretStore.getState().reset(activeTabId);
   useCaretStore.getState().setActiveTab(activeTabId);
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
 });
 
 describe("useCaretStore tabs", () => {
@@ -59,7 +79,7 @@ describe("useCaretStore tabs", () => {
   it("persists the selected project with its chat tab", () => {
     const tabId = useCaretStore.getState().newTab({ projectId: "project-123" });
     const persisted = JSON.parse(
-      localStorage.getItem("caret-session") ?? "{}",
+      localStorage.getItem("caret-session:101") ?? "{}",
     ) as {
       state?: { tabs?: Array<{ id: string; projectId?: string | null }> };
     };
@@ -67,6 +87,7 @@ describe("useCaretStore tabs", () => {
     expect(
       persisted.state?.tabs?.find((tab) => tab.id === tabId)?.projectId,
     ).toBe("project-123");
+    expect(localStorage.getItem("caret-session")).toBeNull();
   });
 });
 

@@ -5,14 +5,21 @@ import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { Clock, CheckCircle2, Play, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
-import type { Shift } from '../../shared/schemas/shifts';
+import { addDays } from '../../shared/lib/hrDateUtils';
+import { toLocalDateString } from '../../shared/utils/dateRange';
 import { useShifts } from './useShifts';
-import { SectionHeader, Skeleton, Button, Pill, useIsMobile } from '../../shared/components/ui';
+import {
+  SectionHeader,
+  QueryError,
+  Skeleton,
+  Button,
+  Pill,
+  useIsMobile,
+} from '../../shared/components/ui';
 
 const ACCENT = 'var(--hr-accent)';
 
 const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-const todayIdx = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
 
 const statusConfig: Record<string, { color: string; bg: string; icon: typeof Clock }> = {
   Scheduled: { color: ACCENT, bg: 'var(--accent-muted)', icon: Calendar },
@@ -61,19 +68,25 @@ const Shifts = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const isMobile = useIsMobile(900);
   const [weekOffset, setWeekOffset] = useState(0);
+  const now = new Date();
+  const today = toLocalDateString(now);
+  const todayIdx = (now.getDay() + 6) % 7;
   const [selectedDay, setSelectedDay] = useState(todayIdx);
   const week = useMemo(() => getWeekRange(weekOffset), [weekOffset]);
-  const { data: fetchedShifts, isLoading, refetch } = useShifts();
-  const shifts: Shift[] = fetchedShifts ?? [];
+  const weekStart = toLocalDateString(week.start);
+  const dates = DAY_KEYS.map((_, i) => addDays(weekStart, i));
+  const { schedule, shifts } = useShifts(dates.includes(today) ? dates : [...dates, today]);
   const days = DAY_KEYS.map((k) => t(`hrTimesheets.days.${k}`));
 
-  const dayShifts = shifts.filter((s) => s.day === days[selectedDay]);
-  const todayShifts = shifts.filter((s) => s.day === days[todayIdx]);
+  const dayShifts = shifts.filter((s) => s.day === dates[selectedDay]);
+  const todayShifts = shifts.filter((s) => s.day === today);
   const scheduled = todayShifts.filter((s) => s.status === 'Scheduled').length;
   const inProgress = todayShifts.filter((s) => s.status === 'In Progress').length;
   const completed = todayShifts.filter((s) => s.status === 'Completed').length;
 
-  if (isLoading) {
+  if (schedule.isError)
+    return <QueryError onRetry={() => void schedule.refetch()} isRetrying={schedule.isFetching} />;
+  if (schedule.isPending) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Skeleton height={32} width={200} />
@@ -172,7 +185,7 @@ const Shifts = (): React.JSX.Element => {
           }}
         >
           {days.map((day, i) => {
-            const count = shifts.filter((s) => s.day === day).length;
+            const count = shifts.filter((s) => s.day === dates[i]).length;
             const isToday = i === todayIdx && weekOffset === 0;
             const isSelected = i === selectedDay;
             const dateNum = new Date(week.start.getTime() + i * 86400000).getDate();
@@ -252,7 +265,7 @@ const Shifts = (): React.JSX.Element => {
               icon={Calendar}
               title={t('hrShifts.emptyDay')}
               description={t('hrShifts.emptyDayDescription')}
-              action={{ label: t('hrCommon.refresh'), onClick: () => refetch() }}
+              action={{ label: t('hrCommon.refresh'), onClick: () => void schedule.refetch() }}
             />
           ) : (
             dayShifts.map((s, i) => {
@@ -286,13 +299,13 @@ const Shifts = (): React.JSX.Element => {
                       flexShrink: 0,
                     }}
                   >
-                    {getInitials(s.name)}
+                    {getInitials(s.staffName)}
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p
                       style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--hr-text)' }}
                     >
-                      {s.name}
+                      {s.staffName}
                     </p>
                     <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--hr-text-muted)' }}>
                       {s.role}
@@ -313,9 +326,7 @@ const Shifts = (): React.JSX.Element => {
                   <Pill color={cfg.color} style={{ background: cfg.bg }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <StatusIcon size={11} />
-                      {t(
-                        `hrShifts.statuses.${s.status === 'In Progress' ? 'inProgress' : s.status.toLowerCase()}`
-                      )}
+                      {t(s.statusKey)}
                     </span>
                   </Pill>
                 </motion.div>

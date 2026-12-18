@@ -3,8 +3,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
+const historyState = vi.hoisted(() => ({ value: {} as { signInEmail?: string } }));
+
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { state: historyState.value } }),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) =>
     React.createElement('a', { href: to }, children),
 }));
@@ -56,6 +60,15 @@ describe('Login Feature Component', () => {
     render(<Login />);
     expect(screen.getByLabelText(/auth.common.email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/auth.common.password/i)).toBeInTheDocument();
+  });
+
+  it('starts with the email a previous page passed along', () => {
+    historyState.value = { signInEmail: 'basma@example.com' };
+    render(<Login />);
+    historyState.value = {};
+
+    expect(screen.getByLabelText(/auth.common.email/i)).toHaveValue('basma@example.com');
+    expect(screen.getByLabelText(/auth.common.password/i)).toHaveFocus();
   });
 
   it('submits email and password on form submission', async () => {

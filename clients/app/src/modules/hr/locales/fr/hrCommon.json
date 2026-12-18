@@ -55,6 +55,7 @@
     "payrollConfiguration": "Configuration de la paie",
     "setupWizard": "Assistant de configuration",
     "employeeProfile": "Profil de l'employé",
+    "editStaff": "Modifier le profil du personnel",
     "timesheetDetail": "Détail de la feuille de temps",
     "timesheetApprovals": "Validation des feuilles de temps"
   },

@@ -53,20 +53,6 @@ type OpenSessionResponse struct {
 	Message   string `json:"message"`
 }
 
-// ─── Close Session ────────────────────────────────────────────────────────────
-
-type CloseSessionHandler struct{ Service *application.Service }
-
-type CloseSessionRequest struct {
-	SessionID   int64   `json:"session_id"`
-	ClosingCash float64 `json:"closing_cash"`
-	Notes       string  `json:"notes"`
-}
-
-type CloseSessionResponse struct {
-	Message string `json:"message"`
-}
-
 // ─── List Sessions ────────────────────────────────────────────────────────────
 
 type ListSessionsHandler struct{ Service *application.Service }

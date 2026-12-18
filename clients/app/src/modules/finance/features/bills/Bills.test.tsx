@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Bills from './Bills';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
 /**
  * Bulk mark-as-paid. rtylr#944.
@@ -37,10 +38,18 @@ const oneOffBill = {
   description: 'Stationery, cash',
 };
 
-const { useBillsMock, mutateAsyncMock, toastMock } = vi.hoisted(() => ({
+const {
+  useBillsMock,
+  mutateAsyncMock,
+  toastMock,
+  useErpReceivedPurchaseOrdersMock,
+  useUserStoreMock,
+} = vi.hoisted(() => ({
   useBillsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
   toastMock: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  useErpReceivedPurchaseOrdersMock: vi.fn(),
+  useUserStoreMock: vi.fn(),
 }));
 
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
@@ -59,7 +68,12 @@ vi.mock('../../shared/hooks/queries/useBills', () => ({
   useUpdateBill: () => ({ mutateAsync: mutateAsyncMock, isPending: false }),
 }));
 vi.mock('../../shared/hooks/queries/useErpReceivedPurchaseOrders', () => ({
-  useErpReceivedPurchaseOrders: () => ({ data: [] }),
+  useErpReceivedPurchaseOrders: useErpReceivedPurchaseOrdersMock,
+}));
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: Object.assign(useUserStoreMock, {
+    getState: () => ({ user: { effectiveAccess: undefined } }),
+  }),
 }));
 vi.mock('../../shared/lib/settings', () => ({
   useSettings: () => ({ settings: { currency: 'USD' } }),
@@ -85,6 +99,14 @@ async function selectAllAndPay(): Promise<void> {
 describe('Bills bulk mark-as-paid (rtylr#944)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const access = createEffectiveAccess('finance', {
+      permissions: ['finance:bills:view', 'finance:bills:manage'],
+    });
+    useUserStoreMock.mockImplementation(
+      (selector: (state: { user: { effectiveAccess: unknown } }) => unknown) =>
+        selector({ user: { effectiveAccess: access } })
+    );
+    useErpReceivedPurchaseOrdersMock.mockReturnValue({ data: [] });
     mutateAsyncMock.mockResolvedValue({ message: 'ok' });
     useBillsMock.mockReturnValue({ data: [bill], isLoading: false });
   });
@@ -158,5 +180,28 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
 
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
     expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  it('hides New Bill and row payment checkboxes for a viewer without finance:bills:manage', () => {
+    const viewerAccess = createEffectiveAccess('finance', {
+      permissions: ['finance:bills:view'],
+    });
+    useUserStoreMock.mockImplementation(
+      (selector: (state: { user: { effectiveAccess: unknown } }) => unknown) =>
+        selector({ user: { effectiveAccess: viewerAccess } })
+    );
+
+    render(<Bills />);
+
+    expect(screen.queryByRole('button', { name: 'financeBills.new' })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(useErpReceivedPurchaseOrdersMock).toHaveBeenCalledWith({ enabled: false });
+  });
+
+  it('skips ERP purchase-order query when caller lacks erp:purchasing:view', () => {
+    render(<Bills />);
+
+    expect(screen.getByRole('button', { name: 'financeBills.new' })).toBeInTheDocument();
+    expect(useErpReceivedPurchaseOrdersMock).toHaveBeenCalledWith({ enabled: false });
   });
 });

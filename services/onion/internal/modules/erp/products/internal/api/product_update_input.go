@@ -58,6 +58,7 @@ func productUpdateInput(body *erpproductv1.UpdateProductBody, present map[string
 		CountryOfOrigin:   body.GetCountryOfOrigin(),
 		HSCode:            body.GetHsCode(),
 		AllowBackorder:    body.GetAllowBackorder(),
+		IsSupply:          body.GetIsSupply(),
 		LeadTimeDays:      int(body.GetLeadTimeDays()),
 		ImageURL:          body.GetImageUrl(),
 	}
@@ -147,6 +148,9 @@ func inferredProductUpdateFields(body *erpproductv1.UpdateProductBody) map[strin
 	}
 	if body.GetAllowBackorder() {
 		mark(domain.ProductFieldAllowBackorder)
+	}
+	if body.IsSupply != nil {
+		mark(domain.ProductFieldIsSupply)
 	}
 	if body.GetLeadTimeDays() != 0 {
 		mark(domain.ProductFieldLeadTimeDays)

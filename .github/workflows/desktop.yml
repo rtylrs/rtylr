@@ -1,0 +1,76 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'clients/desktop/**'
+      - 'clients/app/src/**/locales/**'
+      - 'voxie/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'clients/desktop/**'
+      - 'clients/app/src/**/locales/**'
+      - 'voxie/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: Format, lint and test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libasound2-dev \
+            libudev-dev libssl-dev
+
+      - name: Set up Node for contracts
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The Rust client is generated from the OpenAPI that onkt emits.
+      - name: Generate contracts
+        working-directory: voxie
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install onkt build
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: clients/desktop -> target
+
+      - name: Format
+        working-directory: clients/desktop
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        working-directory: clients/desktop
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test
+        working-directory: clients/desktop
+        run: cargo test --locked --workspace

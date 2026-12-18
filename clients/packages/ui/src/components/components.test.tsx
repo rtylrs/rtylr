@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ListTodo } from 'lucide-react';
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Button,
   Input,
   Badge,
@@ -42,6 +45,21 @@ describe('@voxire/ui components', () => {
       render(<Button disabled>Disabled</Button>);
       const btn = screen.getByRole('button', { name: /disabled/i });
       expect(btn).toHaveProperty('disabled', true);
+    });
+  });
+
+  describe('Dialog', () => {
+    it('keeps its close button at the end of the title line in both directions', () => {
+      render(
+        <Dialog open>
+          <DialogContent dir="rtl" closeLabel="Close" aria-describedby={undefined}>
+            <DialogTitle>Title</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      );
+      const close = screen.getByRole('button', { name: 'Close' });
+      expect(close).toHaveClass('end-4');
+      expect(close).not.toHaveClass('right-4');
     });
   });
 

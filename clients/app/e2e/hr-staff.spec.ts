@@ -31,13 +31,24 @@ interface StubStaff {
 
 interface StubShift {
   id: number;
-  name: string;
-  role: string;
-  start: string;
-  end: string;
-  status: 'Scheduled' | 'In Progress' | 'Completed';
-  day: string;
-  staff_id?: number;
+  staff_id: number;
+  date: string;
+  start_time: string;
+  end_time: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'absent' | 'cancelled';
+}
+
+function isoDateForCurrentWeekDay(weekdayIndex: number): string {
+  const now = new Date();
+  const mondayOffset = now.getDay() === 0 ? 6 : now.getDay() - 1;
+  const target = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - mondayOffset + weekdayIndex
+  );
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(
+    target.getDate()
+  ).padStart(2, '0')}`;
 }
 
 // ─── Fake data ────────────────────────────────────────────────────────────────
@@ -50,17 +61,6 @@ const FAKE_USER = {
   role: 'admin',
   apps: ['hr'],
   plan_slug: 'pro',
-};
-
-const FAKE_HR_CONFIG = {
-  workWeekStart: 'Monday',
-  overtimeAfterHours: 40,
-  ptoPolicyDays: 15,
-  currency: 'USD',
-  weeklyHours: 40,
-  industry: 'restaurant',
-  payrollConfigured: true,
-  payrollEnabled: true,
 };
 
 // ─── Stub installer ───────────────────────────────────────────────────────────
@@ -114,13 +114,12 @@ async function installHrStubs(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        totalStaff: state.staff.length,
-        onShiftToday: 0,
-        openPositions: 0,
-        monthlyPayroll: 0,
-        recentActivity: [],
-        todayAtGlance: { shiftsScheduled: 0, newApplications: 0, pendingApprovals: 0 },
-        config: FAKE_HR_CONFIG,
+        stats: {
+          total_staff: String(state.staff.length),
+          on_shift_today: '0',
+          pending_time_off: '0',
+          payroll_draft: '0',
+        },
       }),
     });
   });
@@ -164,14 +163,31 @@ async function installHrStubs(
     });
   });
 
-  // (6) Shifts list - GET /hr/shifts.
-  await page.route(`${apiHost}/hr/shifts`, async (route: Route) => {
+  // (6) Shifts list - GET /hr/shifts (real ListShiftsResponse envelope).
+  await page.route(/localhost:9999\/hr\/shifts(\?.*)?$/, async (route: Route) => {
     const req = route.request();
     if (req.method() === 'GET') {
+      const url = new URL(req.url());
+      const date = url.searchParams.get('date');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      const matching = date ? state.shifts.filter((s) => s.date === date) : state.shifts;
+      const pageRows = matching.slice(offset, offset + 50).map((s) => ({
+        id: String(s.id),
+        staff_id: String(s.staff_id),
+        date: s.date,
+        start_time: s.start_time,
+        end_time: s.end_time,
+        status: s.status,
+      }));
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(state.shifts),
+        body: JSON.stringify({
+          shifts: pageRows,
+          total: matching.length,
+          limit: 50,
+          offset,
+        }),
       });
       return;
     }
@@ -375,77 +391,116 @@ test.describe('HR shifts list', () => {
   });
 
   test('shift entries render from GET /hr/shifts', async ({ page }) => {
-    const fakeShifts: StubShift[] = [
+    const monday = isoDateForCurrentWeekDay(0);
+    const fakeStaff: StubStaff[] = [
       {
         id: 1,
-        name: 'Morning Shift',
+        name: 'Alice Johnson',
         role: 'Cashier',
-        start: '08:00',
-        end: '16:00',
-        status: 'Scheduled',
-        day: 'Mon',
-        staff_id: 1,
+        department: 'Front',
+        email: 'alice@acme.test',
+        employment_type: 'Full-time',
+        status: 'Active',
       },
       {
         id: 2,
-        name: 'Evening Shift',
+        name: 'Bob Martinez',
         role: 'Barista',
-        start: '14:00',
-        end: '22:00',
-        status: 'Scheduled',
-        day: 'Mon',
+        department: 'Bar',
+        email: 'bob@acme.test',
+        employment_type: 'Part-time',
+        status: 'Active',
+      },
+    ];
+    const fakeShifts: StubShift[] = [
+      {
+        id: 1,
+        staff_id: 1,
+        date: monday,
+        start_time: '08:00',
+        end_time: '16:00',
+        status: 'scheduled',
+      },
+      {
+        id: 2,
         staff_id: 2,
+        date: monday,
+        start_time: '14:00',
+        end_time: '22:00',
+        status: 'scheduled',
       },
     ];
 
-    await installHrStubs(page, { shifts: fakeShifts });
+    await installHrStubs(page, { staff: fakeStaff, shifts: fakeShifts });
     await page.goto(`${HR_URL}/shifts`);
 
     await page.getByRole('button', { name: /Mon/i }).click();
-    await expect(page.getByText('Morning Shift')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('Evening Shift')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText('Alice Johnson')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Bob Martinez')).toBeVisible({ timeout: 5_000 });
   });
 
   test('shift time range is displayed', async ({ page }) => {
+    const tuesday = isoDateForCurrentWeekDay(1);
+    const fakeStaff: StubStaff[] = [
+      {
+        id: 3,
+        name: 'Clara Nguyen',
+        role: 'Security',
+        department: 'Operations',
+        email: 'clara@acme.test',
+        employment_type: 'Full-time',
+        status: 'Active',
+      },
+    ];
     const fakeShifts: StubShift[] = [
       {
         id: 3,
-        name: 'Night Shift',
-        role: 'Security',
-        start: '22:00',
-        end: '06:00',
-        status: 'Scheduled',
-        day: 'Tue',
+        staff_id: 3,
+        date: tuesday,
+        start_time: '22:00',
+        end_time: '06:00',
+        status: 'scheduled',
       },
     ];
 
-    await installHrStubs(page, { shifts: fakeShifts });
+    await installHrStubs(page, { staff: fakeStaff, shifts: fakeShifts });
     await page.goto(`${HR_URL}/shifts`);
 
     await page.getByRole('button', { name: /Tue/i }).click();
-    await expect(page.getByText('Night Shift')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Clara Nguyen')).toBeVisible({ timeout: 10_000 });
     // Start or end time should appear in the rendered row.
     await expect(page.getByText(/22:00/)).toBeVisible({ timeout: 5_000 });
   });
 
   test('shift day is displayed', async ({ page }) => {
+    const friday = isoDateForCurrentWeekDay(4);
+    const fakeStaff: StubStaff[] = [
+      {
+        id: 4,
+        name: 'David Park',
+        role: 'Manager',
+        department: 'Operations',
+        email: 'david@acme.test',
+        employment_type: 'Full-time',
+        status: 'Active',
+      },
+    ];
     const fakeShifts: StubShift[] = [
       {
         id: 4,
-        name: 'Friday Opening',
-        role: 'Manager',
-        start: '07:00',
-        end: '15:00',
-        status: 'Scheduled',
-        day: 'Fri',
+        staff_id: 4,
+        date: friday,
+        start_time: '07:00',
+        end_time: '15:00',
+        status: 'scheduled',
       },
     ];
 
-    await installHrStubs(page, { shifts: fakeShifts });
+    await installHrStubs(page, { staff: fakeStaff, shifts: fakeShifts });
     await page.goto(`${HR_URL}/shifts`);
 
     await page.getByRole('button', { name: /Fri/i }).click();
-    await expect(page.getByText('Friday Opening')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('David Park')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('heading', { name: /Fri:/i })).toBeVisible({ timeout: 5_000 });
   });
 });

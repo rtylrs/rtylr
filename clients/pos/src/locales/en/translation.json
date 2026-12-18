@@ -1,0 +1,1533 @@
+{
+  "login": {
+    "roster": {
+      "title": "Who's working?",
+      "subtitle": "Tap your name to sign in",
+      "loadError": "Unable to load the staff list. Check your connection and try again.",
+      "retry": "Retry",
+      "empty": "No staff assigned to this location yet.",
+      "emptyHint": "Ask your manager to assign you to this location in the dashboard.",
+      "addSelf": "Add myself to this location",
+      "assignSelfError": "Could not assign yourself to this location",
+      "defaultRole": "staff",
+      "setUpPin": "Set up PIN",
+      "switchLocation": "Switch location"
+    },
+    "pin": {
+      "createTitle": "Create your PIN",
+      "confirmTitle": "Confirm your PIN",
+      "greeting": "Hi {{name}}",
+      "createSubtitle": "Pick a {{min}}-{{max}} digit PIN for this location",
+      "confirmSubtitle": "Re-enter to confirm",
+      "enterSubtitle": "Enter your PIN",
+      "busy": {
+        "resettingTitle": "Resetting PIN",
+        "settingTitle": "Setting up PIN",
+        "verifyingTitle": "Verifying PIN",
+        "resettingSubtitle": "Clearing PIN for next sign-in",
+        "settingSubtitle": "Saving this PIN and signing you in",
+        "verifyingSubtitle": "Checking your PIN"
+      },
+      "back": "Back",
+      "delete": "Delete",
+      "setPin": "Set PIN",
+      "signIn": "Sign in",
+      "mismatch": "PINs do not match",
+      "setError": "Could not set PIN",
+      "resetPin": "Reset PIN",
+      "resetConfirm": "Clear {{name}}'s PIN? They will choose a new PIN on next sign-in.",
+      "cancel": "Cancel",
+      "confirmReset": "Confirm reset",
+      "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
+      "resetError": "Could not reset PIN",
+      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
+    },
+    "location": {
+      "selectLocation": "Select your location",
+      "welcomeFirst": "Welcome! Let's set up your first location",
+      "addNewLocation": "Add a new location",
+      "selectTerminal": "Select terminal at {{name}}",
+      "loadLocationsError": "Unable to load locations. Check your connection and try again.",
+      "loadTerminalsError": "Unable to load terminals. You can retry or register a new terminal.",
+      "noLocations": "No locations assigned yet",
+      "noLocationsHint": "Ask your business owner to assign you to a location.",
+      "addLocation": "Add location",
+      "backToLocations": "Back to locations",
+      "firstLocationHint": "Create the location this register runs at. You can add terminals, menu items and staff right after.",
+      "namePlaceholder": "Location name (e.g. Downtown Cafe)",
+      "addressPlaceholder": "Address (optional)",
+      "phonePlaceholder": "Phone (optional)",
+      "createLocation": "Create location",
+      "createLocationError": "Failed to create location",
+      "staffHint": "Staff member? Ask your business owner to assign you to a location instead.",
+      "posTerminal": "POS terminal",
+      "registerThisTerminal": "Register this terminal",
+      "registerNewTerminal": "Register new terminal",
+      "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
+      "defaultTerminalName": "Register 1",
+      "add": "Add",
+      "createTerminalError": "Failed to register terminal"
+    }
+  },
+  "openSession": {
+    "title": "Open register",
+    "description": "Count the cash in the drawer and enter it as the opening float to start selling.",
+    "openingFloat": "Opening float",
+    "submit": "Open register",
+    "opening": "Opening…",
+    "switchEmployee": "Switch employee",
+    "openedToast": "Register opened with {{amount}} float",
+    "alreadyOpenToast": "Register is already open",
+    "checking": "Checking register session",
+    "errors": {
+      "invalidFloat": "Enter a valid opening float.",
+      "notSignedIn": "Select a location and sign in before opening the register.",
+      "noPermission": "You do not have permission to open a register. Ask a manager.",
+      "openFailed": "Could not open the register. Check your connection and try again."
+    }
+  },
+  "closeSession": {
+    "title": "Close Session",
+    "openedOn": "Opened {{date}}",
+    "expectedCash": "Expected cash in drawer",
+    "expectedCashOffline": "Expected cash in drawer (this device, offline)",
+    "cashSales": "Cash sales, this register",
+    "cashRefunds": "Cash refunds",
+    "expectedInCurrency": "Expected in {{currency}}",
+    "grossSales": "Gross sales",
+    "tips": "Tips",
+    "actualCash": "Actual counted cash",
+    "variance": "Variance: {{amount}}",
+    "submit": "Close Session",
+    "closing": "Closing…",
+    "sendingWaiting": "Sending what still waits on this till…",
+    "unsent_one": "{{count}} sale or cash entry of this session is not sent yet. The expected cash does not include it.",
+    "unsent_other": "{{count}} sales or cash entries of this session are not sent yet. The expected cash does not include them.",
+    "unsentTitle_one": "Close with {{count}} unsent entry?",
+    "unsentTitle_other": "Close with {{count}} unsent entries?",
+    "unsentMessage": "The server refuses a cash entry once its session is closed. A manager would have to record it in Finance.",
+    "figuresChanged": "The expected cash changed. Check it, then close again.",
+    "closeAnyway": "Close anyway",
+    "otherCountTitle": "This register was already closed with another count",
+    "otherCount": "The server has {{recorded}}. Your count was {{sent}}, and it was not saved. Tell a manager.",
+    "notCounted": "{{currency}} not counted",
+    "otherCountSeen": "OK",
+    "zeroTitle": "Close with {{amount}} counted cash?",
+    "zeroMessage": "No counted cash was entered. This records a closing float of {{zero}} against an expected {{expected}}.",
+    "queuedToast": "Session close saved locally and will sync later",
+    "closedToast": "Session closed",
+    "closeError": "Unable to close session.",
+    "invalidAmount": "Enter a valid counted cash amount.",
+    "noOpenSession": "No open register session found.",
+    "countOthersHint": "Count each other currency in the drawer. Leave one blank if you did not count it.",
+    "countedInCurrency": "Counted in {{currency}}",
+    "varianceInCurrency": "Variance in {{currency}}: {{amount}}"
+  },
+  "payment": {
+    "title": "Payment",
+    "orderRef": "Order #{{id}}",
+    "splitPayment": "Split Payment",
+    "processing": "Processing…",
+    "paymentFailed": "Payment failed. Please try again.",
+    "method": {
+      "card": "Card",
+      "cash": "Cash",
+      "qr": "QR Pay",
+      "giftCard": "Gift Card",
+      "other": "Other",
+      "onAccount": "On account"
+    },
+    "summary": {
+      "subtotal": "Subtotal",
+      "discount": "Discount",
+      "tax": "Tax",
+      "tip": "Tip",
+      "total": "Total",
+      "paid": "Paid",
+      "remaining": "Remaining"
+    },
+    "orderStatus": {
+      "paid": "paid",
+      "voided": "voided",
+      "refunded": "refunded",
+      "cancelled": "cancelled",
+      "completed": "completed"
+    },
+    "giftCard": {
+      "checking": "Checking…",
+      "verify": "Verify",
+      "codeLabel": "Gift card code",
+      "codePlaceholder": "Gift card code (GC-XXXX-XXXX)",
+      "notFound": "Gift card not found",
+      "inactive": "Gift card is inactive",
+      "zeroBalance": "Gift card has zero remaining balance",
+      "verifyFirst": "Verify an active gift card before adding a gift card payment",
+      "noBalanceLeft": "No remaining balance left on this gift card",
+      "available": "{{code}} · Available balance: {{amount}}",
+      "inactiveTag": "{{code}} · Inactive",
+      "notFoundSentence": "Gift card not found.",
+      "inactiveSentence": "This gift card is inactive.",
+      "insufficient": "Insufficient balance ({{balance}} available for {{total}}). Use Split Pay or Multi-pay to combine methods.",
+      "verifyFailed": "Gift card not found or could not be verified.",
+      "verified": "Verified {{code}} · Balance {{balance}} (remaining after sale: {{after}})"
+    },
+    "unresolved": {
+      "title": "Item price could not be resolved",
+      "bodyOne": "The server could not price the following item for this business:",
+      "bodyMany": "The server could not price the following items for this business:",
+      "removeOne": "Remove item from cart",
+      "removeMany": "Remove {{n}} items from cart",
+      "toastWithNames": "Item price could not be resolved: {{names}}",
+      "toast": "Item price could not be resolved.",
+      "removedNames": "Removed from cart: {{names}}",
+      "removedGeneric": "Removed unavailable items from cart."
+    },
+    "checkout": {
+      "backToPos": "Back to POS",
+      "multiPay": "Multi-pay",
+      "cashRequired": "Enter the cash received before charging.",
+      "giftCardRequired": "Verify a gift card with sufficient balance before charging.",
+      "confirmRequired": "Confirm the payment before charging.",
+      "comboOffline": "Combo orders require an online connection.",
+      "savedOffline": "Cash order saved offline. It will sync when connection returns.",
+      "receiptNotPrinted": "Receipt not printed: {{error}}",
+      "drawerFailed": "Cash drawer did not open: {{error}}",
+      "cardNoTerminal": "No card terminal or payment provider is connected to this app. It does not read the card and cannot verify an authorisation.",
+      "cardAttested": "Attested: I took {{amount}} on the register's own device",
+      "cardTapToAttest": "Tap to attest that you took this card payment yourself",
+      "cardRecordsAttested": "This records an operator-attested sale. Nothing confirms it with a provider, and the order will show as paid.",
+      "amountReceived": "Amount received",
+      "change": "Change: {{amount}}",
+      "confirmPayment": "Confirm Payment · {{amount}}",
+      "operatorAttested": "Operator-attested. No terminal or provider confirms this payment; the order is recorded as paid on the attestation above.",
+      "loyaltyEarned_one": "+{{count}} loyalty point earned",
+      "loyaltyEarned_other": "+{{count}} loyalty points earned"
+    },
+    "multi": {
+      "invalidLink": "This order link is invalid.",
+      "emptyResponse": "The order response was empty.",
+      "loadFailed": "Could not load the order to charge",
+      "alreadySettled": "Order #{{id}} is already {{status}}. No charge was made.",
+      "notCovered": "Remaining balance not covered",
+      "exceeds": "Collected payments exceed the amount due",
+      "ticketPaidNext": "Ticket {{paid}} of {{total}} paid. Opening ticket {{next}}.",
+      "allSplitPaid": "All split tickets paid",
+      "paymentComplete": "Payment complete",
+      "couldNotLoad": "Couldn't load this order.",
+      "reopenHint": "Go back and reopen it from the order list.",
+      "tryAgain": "Try again",
+      "backToOrders": "Back to orders",
+      "splitSubtitle": "Split ticket {{index}} of {{total}} · Order #{{id}}",
+      "payingSplit": "Paying split ticket {{index}} of {{total}}",
+      "ticket": "Ticket {{n}}",
+      "allOrders": "All orders",
+      "itemsPurchased": "Items purchased",
+      "each": "{{price}} each",
+      "note": "Note: {{note}}",
+      "noItems": "No items were returned for this order.",
+      "addPayment": "Add Payment",
+      "remove": "Remove",
+      "finalize": "Finalize {{amount}}",
+      "lineCount_one": "{{count}} line",
+      "lineCount_other": "{{count}} lines"
+    },
+    "split": {
+      "currentOrder": "Current order",
+      "onlySeat": "Only seat-based splits can be confirmed right now.",
+      "failed": "Failed to split order",
+      "mode": {
+        "seat": "By seat",
+        "amount": "By amount",
+        "items": "By items"
+      },
+      "numberOfSplits": "Number of splits",
+      "evenSplit": "Even split: {{amount}}",
+      "seat": "Seat {{n}}",
+      "splitN": "Split {{n}}",
+      "sum": "Sum: {{sum}} / {{total}}",
+      "mustMatch": "(must match the total)",
+      "itemsHint": "Tap items in the Terminal to assign to a split; switch to \"By seat\" for full assignment.",
+      "switchToSeat": "Switch to By seat to confirm the split",
+      "splitting": "Splitting…",
+      "confirm": "Confirm Split",
+      "done_one": "Split into {{count}} ticket. Opening ticket 1 of {{count}}.",
+      "done_other": "Split into {{count}} tickets. Opening ticket 1 of {{count}}."
+    },
+    "qr": {
+      "scanToPay": "Customer scans this code to pay <amount>{{amount}}</amount>. Nothing on this page confirms the payment back to the register.",
+      "copied": "Copied",
+      "copyLink": "Copy link",
+      "attestedPaid": "Attested paid",
+      "checkedElsewhere": "I checked this payment elsewhere"
+    },
+    "saleCash": {
+      "paidIn": "Paid in",
+      "amountIn": "Amount in {{currency}}",
+      "remove": "Remove {{currency}}",
+      "dueIn": "Total in this currency: {{amount}}",
+      "addCurrency": "Add another currency",
+      "changeIn": "Change in",
+      "tooManyDecimals": "This currency does not take that many decimals.",
+      "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
+      "stillDue": "Still due: {{amount}}"
+    },
+    "onAccount": {
+      "needsCustomer": "Add a customer to put this order on their account.",
+      "nothingOwed": "This order owes nothing, so there is nothing to put on account.",
+      "owes": "{{amount}} goes on {{name}}'s account. Nothing is paid now.",
+      "thisCustomer": "this customer",
+      "noDrawer": "No cash moves and the drawer stays closed.",
+      "confirm": "Put {{amount}} on account"
+    }
+  },
+  "pos": {
+    "order": {
+      "title": "Current Order",
+      "tableLabel": "Table {{number}}",
+      "cartLabel": "Cart {{time}}",
+      "clear": "Clear",
+      "detachCustomer": "Detach customer",
+      "attachCustomer": "+ Attach Customer",
+      "emptyTitle": "No items added yet",
+      "emptyHint": "Tap a product to add it",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "hold": "Hold",
+      "splitPay": "Split Pay",
+      "saveResumedHint": "Save changes to this resumed order",
+      "saving": "Saving…",
+      "complete": "Complete Order",
+      "charge": "Charge {{amount}}",
+      "clearConfirmTitle": "Clear order?",
+      "clearConfirmMessage": "All items will be removed from the current order.",
+      "noteFor": "Note for {{name}}",
+      "noteWithText": "Note: {{note}}",
+      "addNote": "+ Add note",
+      "resumedCannotHold": "Resumed orders cannot be held from the order panel",
+      "held": "Order held",
+      "savedKeptChanges": "Order saved; newer cart changes were kept",
+      "savedToOrders": "Order saved to Orders",
+      "completeFailed": "Failed to complete order"
+    },
+    "products": {
+      "all": "All",
+      "searchProducts": "Search products...",
+      "searchItems": "Search items...",
+      "noProducts": "No products found",
+      "noItems": "No items found",
+      "addProductFailed": "Failed to add product",
+      "addItemFailed": "Failed to add item",
+      "inStock": "{{stock}} in stock",
+      "outOfStock": "Out of stock",
+      "unavailable": "Unavailable"
+    }
+  },
+  "layout": {
+    "toggleTheme": "Toggle theme",
+    "endSession": "End session",
+    "endSessionHint": "End employee session",
+    "goBack": "Go back"
+  },
+  "notFound": {
+    "message": "Page not found",
+    "goHome": "Go home"
+  },
+  "updater": {
+    "installing": "Installing rtylr POS {{version}}...",
+    "installingProgress": "Installing rtylr POS {{version}}... {{percent}}%",
+    "installed": "Update installed. Restarting POS...",
+    "installFailed": "Unable to install POS update",
+    "checkFailed": "Update check failed. Retrying in 4 hours."
+  },
+  "common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "confirm": "Confirm",
+    "refresh": "Refresh"
+  },
+  "shared": {
+    "legacyQuarantine": {
+      "regionLabel": "Quarantined pre-update POS items",
+      "title": "Unsent items from before this update were quarantined and not sent",
+      "total": "Total: {{amount}}",
+      "details": "{{summary}}. Export them for manual review or discard once reconciled.",
+      "exportJson": "Export JSON",
+      "discard": "Discard",
+      "exported": "Quarantined items exported",
+      "discarded": "Quarantined pre-update items discarded",
+      "confirmTitle": "Discard quarantined items?",
+      "confirmMessage": "This permanently removes the pre-update unsent items from this terminal. Export them first if you still need a copy.",
+      "orders_one": "{{count}} queued order ({{amount}})",
+      "orders_other": "{{count}} queued orders ({{amount}})",
+      "cashMovements_one": "{{count}} cash movement ({{amount}})",
+      "cashMovements_other": "{{count}} cash movements ({{amount}})",
+      "sessionCloses_one": "{{count}} session close",
+      "sessionCloses_other": "{{count}} session closes",
+      "heldOrders_one": "{{count}} held order ({{amount}})",
+      "heldOrders_other": "{{count}} held orders ({{amount}})",
+      "cartItems_one": "{{count}} cart item ({{amount}})",
+      "cartItems_other": "{{count}} cart items ({{amount}})"
+    },
+    "managerRequired": {
+      "title": "Manager approval needed",
+      "message": "You don't have permission to {{action}}. A manager or store manager must sign in.",
+      "switchOperator": "Switch operator"
+    },
+    "businessMismatch": {
+      "title": "Active business changed",
+      "message": "Your account switched to a different business in another tab or session. Reload POS before continuing so sales and drawer actions go to the right business.",
+      "reload": "Reload POS"
+    },
+    "help": {
+      "title": "Keyboard shortcuts",
+      "subtitle": "Work faster with the keyboard.",
+      "commandPalette": "Open command palette",
+      "charge": "Charge current order",
+      "closeModal": "Close modal / cancel",
+      "showHelp": "Show this help",
+      "applyDiscount": "Apply discount",
+      "refundOrder": "Refund order"
+    },
+    "quickNote": {
+      "title": "Add note",
+      "placeholder": "Type a note..."
+    },
+    "commandPalette": {
+      "placeholder": "Type a command or search...",
+      "empty": "No commands found",
+      "navigate": "Navigate",
+      "goTerminal": "Go to Terminal",
+      "goProducts": "Go to Products",
+      "goMenuItems": "Go to Menu Items",
+      "goOrders": "Go to Orders",
+      "goTables": "Go to Tables",
+      "goCombos": "Go to Combos",
+      "goModifiers": "Go to Modifiers",
+      "goGiftCards": "Go to Gift Cards",
+      "kitchenDisplay": "Kitchen Display",
+      "customerLookup": "Customer Lookup",
+      "receipts": "Receipts",
+      "daySummary": "Day Summary",
+      "closeSession": "Close Session",
+      "offlineQueue": "Offline Queue",
+      "settings": "Settings",
+      "heldOrders": "Held Orders",
+      "cashDrop": "Cash Drop / Paid Out",
+      "inventory": "Inventory Management",
+      "productQuickEdit": "Product Quick Edit",
+      "managerActions": "Manager Actions",
+      "staff": "Staff & Permissions",
+      "history": "History",
+      "register": "Register"
+    },
+    "itemTile": {
+      "inStock": "{{stock}} in stock",
+      "outOfStock": "Out of stock"
+    },
+    "quickAccess": {
+      "navLabel": "POS quick navigation",
+      "live": "{{value}} live",
+      "countLabel": "{{label}}, {{newCount}} new, {{liveCount}} live",
+      "sections": {
+        "sales": "Sales",
+        "catalog": "Catalog",
+        "guests": "Guests",
+        "shift": "Shift"
+      },
+      "links": {
+        "terminal": "Terminal",
+        "orders": "Orders",
+        "held": "Held",
+        "tables": "Tables",
+        "kds": "KDS",
+        "products": "Products",
+        "menu": "Menu",
+        "inventory": "Inventory",
+        "customers": "Customers",
+        "giftCards": "Gift Cards",
+        "receipts": "Receipts",
+        "day": "Day",
+        "cash": "Cash",
+        "close": "Close",
+        "offline": "Offline",
+        "settings": "Settings",
+        "history": "History",
+        "register": "Register"
+      }
+    },
+    "searchBar": {
+      "placeholder": "Search...",
+      "voiceSearch": "Voice search"
+    },
+    "tableCard": {
+      "status": {
+        "available": "Available",
+        "seated": "Seated",
+        "ordered": "Ordered",
+        "paying": "Paying",
+        "dirty": "Dirty"
+      },
+      "guests": "{{guests}}/{{seats}} guests",
+      "server": "Server: {{name}}"
+    },
+    "tip": {
+      "title": "Tip",
+      "custom": "Custom"
+    },
+    "categoryTabs": {
+      "all": "All"
+    },
+    "offlineBadge": {
+      "pendingSync": "{{total}} pending sync",
+      "offline": "Offline"
+    },
+    "paymentMethod": {
+      "cash": "Cash",
+      "card": "Card",
+      "giftCard": "Gift Card",
+      "other": "Other",
+      "onAccount": "On account"
+    },
+    "printButton": {
+      "label": "Print Receipt"
+    }
+  },
+  "orders": {
+    "notes": {
+      "item": "{{item}}: {{note}}",
+      "order": "Order note: {{note}}",
+      "address": "Delivery address: {{address}}"
+    },
+    "title": "Orders",
+    "orderNumber": "Order #{{number}}",
+    "scopes": {
+      "all": "All Orders",
+      "online": "Online Menu",
+      "shift": "This Shift"
+    },
+    "views": {
+      "active": "Active",
+      "past": "Past"
+    },
+    "filters": {
+      "all": "All"
+    },
+    "kitchen": {
+      "confirm": "Confirm & Send to Kitchen",
+      "startPreparing": "Start Preparing",
+      "markReady": "Mark Ready",
+      "markServed": "Mark Served"
+    },
+    "toast": {
+      "confirmed": "Order {{order}} confirmed and sent to kitchen",
+      "preparing": "Order {{order}} marked preparing",
+      "ready": "Order {{order}} marked ready",
+      "served": "Order {{order}} marked served",
+      "updateFailed": "Failed to update order status",
+      "reopened": "Order {{order}} reopened",
+      "reopenFailed": "Failed to reopen order",
+      "voided": "Order {{order}} voided",
+      "voidFailed": "Failed to void order"
+    },
+    "voidConfirm": "Void order {{order}} ({{number}})? This cannot be undone.",
+    "loadFailed": "Failed to load orders",
+    "loadFailedTitle": "Failed to load",
+    "reopenBanner": "Manager override approved: select a paid order below to reopen it.",
+    "searchPlaceholder": "Search by order number (#4 or ORD-...), customer or phone",
+    "refresh": "Refresh",
+    "noSession": {
+      "title": "No active session",
+      "message": "Open a register session to view orders."
+    },
+    "emptyActive": {
+      "title": "No active orders",
+      "message": "New and in-progress orders show up here."
+    },
+    "emptyPast": "No past orders",
+    "truncated": "Showing the newest {{limit}} orders per status. Search to find older ones.",
+    "settledHint": "This order is already settled and cannot be charged again",
+    "receipt": "Receipt",
+    "reopen": "Reopen",
+    "void": "Void",
+    "listSeparator": ", ",
+    "pagination": {
+      "page": "Page {{page}}",
+      "range": "Page {{page}} · {{start}}-{{end}} of {{total}}",
+      "prev": "Prev",
+      "next": "Next"
+    },
+    "receiptDialog": {
+      "label": "Receipt for order #{{number}}",
+      "title": "Receipt · #{{number}}",
+      "close": "Close receipt",
+      "loading": "Loading order items…"
+    },
+    "held": {
+      "title": "Held Orders",
+      "empty": "No held orders",
+      "server": "Server",
+      "local": "Local",
+      "guest": "Guest",
+      "resume": "Resume",
+      "release": "Restore",
+      "discard": "Discard",
+      "discardTitle": "Discard held order?",
+      "discardMessage": "The held items will be permanently removed from this terminal.",
+      "restoreBlocked": "Hold or clear the current order before restoring another one",
+      "resumeBlocked": "Hold or clear the current order before resuming another one",
+      "releaseFailed": "Failed to restore held order",
+      "resumeFailed": "Failed to resume held order",
+      "released": "Restored {{label}}",
+      "resumed": "Resumed order #{{number}}",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items"
+    },
+    "itemsMore_one": "{{preview}}, +{{count}} more",
+    "itemsMore_other": "{{preview}}, +{{count}} more"
+  },
+  "refund": {
+    "title": "Refund",
+    "managerAction": "issue refunds",
+    "full": "Full Refund",
+    "partial": "Partial Refund",
+    "amount": "Amount",
+    "reason": "Reason",
+    "reasons": {
+      "customerComplaint": "Customer complaint",
+      "wrongItem": "Wrong item",
+      "qualityIssue": "Quality issue",
+      "serviceDelay": "Service delay",
+      "managerDecision": "Manager decision",
+      "other": "Other"
+    },
+    "method": "Refund method",
+    "cardOther": "Card / Other",
+    "nonCashHint": "Non-cash refunds do not adjust the cash drawer.",
+    "issueFull": "Issue Full Refund",
+    "issueAmount": "Issue {{amount}}",
+    "confirmTitle": "Confirm refund",
+    "confirmMessage": "This action cannot be undone.",
+    "refunding": "Refunding…",
+    "confirm": "Refund",
+    "processed": "Refund processed",
+    "failed": "Refund failed",
+    "errors": {
+      "selectOrder": "Select a valid order before refunding.",
+      "totalUnknown": "The order total is unknown, so a full refund is not possible.",
+      "amountRequired": "Enter a refund amount greater than zero."
+    }
+  },
+  "receipts": {
+    "title": "Receipt History",
+    "searchPlaceholder": "Search receipts...",
+    "empty": "No receipts",
+    "selectReceipt": "Select a receipt",
+    "emailPlaceholder": "email@example.com",
+    "email": "Email",
+    "sending": "Sending…",
+    "emailed": "Emailed receipt",
+    "emailFailed": "Failed to email receipt",
+    "orderPlaced": "Order Placed",
+    "print": "Print",
+    "newOrder": "New Order",
+    "printed": "Receipt printed",
+    "printFailed": "Print failed: {{error}}"
+  },
+  "override": {
+    "title": "Manager Actions",
+    "intro": "Actions available to <role>{{role}}</role>. Locked actions require a manager to sign in.",
+    "thisOperator": "this operator",
+    "actions": {
+      "void": "Void order",
+      "refund": "Process refund",
+      "discount": "Apply discount",
+      "reopen": "Reopen paid order"
+    }
+  },
+  "discount": {
+    "title": "Apply Discount",
+    "managerAction": "apply discounts",
+    "limit": "Your discount limit is {{limit}}%",
+    "applied": "Discount applied",
+    "failed": "Could not apply discount",
+    "percent": "Percent",
+    "flat": "Flat amount",
+    "percentLabel": "Discount %",
+    "amount": "Amount",
+    "reason": "Reason",
+    "reasonPlaceholder": "e.g. manager approval, comped item",
+    "applyValue": "Apply {{value}}",
+    "applyingValue": "Applying {{value}}…",
+    "errors": {
+      "amountRequired": "Enter a discount greater than zero.",
+      "percentTooHigh": "A percent discount cannot be more than 100%.",
+      "selectOrder": "Select a saved order before applying a discount."
+    }
+  },
+  "customerLookup": {
+    "attached": "Attached {{name}} to order",
+    "invalidCustomer": "Select a valid customer before attaching it to the order.",
+    "attachFailed": "Failed to attach customer",
+    "created": "Created {{name}}",
+    "createFailed": "Failed to create customer",
+    "closeForm": "Close Form",
+    "newCustomer": "New Customer",
+    "attachedToOrder": "Attached to current order",
+    "detached": "Detached customer from order",
+    "form": {
+      "title": "Create & Attach Customer",
+      "firstName": "First name",
+      "firstNamePlaceholder": "First name *",
+      "firstNameRequired": "First name is required",
+      "lastName": "Last name",
+      "phone": "Phone number",
+      "email": "Email address",
+      "creating": "Creating…",
+      "submit": "Create & Attach"
+    },
+    "searchPlaceholder": "Search by name, phone, or email...",
+    "searchFailed": "Search failed",
+    "startTyping": "Start typing to search",
+    "noMatches": "No matches",
+    "noMatchesHint": "No existing customer matched your search. You can create a new customer above.",
+    "loyaltyPoints_one": "{{count}} loyalty point",
+    "loyaltyPoints_other": "{{count}} loyalty points",
+    "attach": "Attach",
+    "attachedState": "Attached",
+    "statement": "Statement",
+    "statementOf": "Statement for {{name}}"
+  },
+  "customerStatement": {
+    "title": "Statement",
+    "from": "From",
+    "to": "To",
+    "sendWhatsApp": "Send on WhatsApp",
+    "copy": "Copy message",
+    "copied": "Message copied",
+    "copyFailed": "The message could not be copied",
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "Could not load the statement",
+    "tooLong": "Too many entries for one statement",
+    "tooLongHint": "Choose a shorter period: a later From date or an earlier To date.",
+    "mismatch": "This statement does not match Finance",
+    "mismatchHint": "Check the customer’s invoices in Finance.",
+    "retry": "Try again",
+    "empty": "Nothing on this customer’s account in this period",
+    "opening": "Balance before",
+    "balanceOn": "Balance on {{date}}",
+    "settled": "Nothing owed",
+    "breakdown": "{{owed}} on account, less {{credit}} of store credit",
+    "paidBy": "{{what}}, {{method}}",
+    "cancelled": "{{what}}, cancelled after a payment",
+    "datedLater": "{{date}}, dated later",
+    "till": {
+      "owes": "Owes {{amount}}",
+      "holds": "{{amount}} in credit"
+    },
+    "customer": {
+      "owes": "You owe {{amount}}",
+      "holds": "You have {{amount}} in credit"
+    },
+    "customerThen": {
+      "owes": "You owed {{amount}}",
+      "holds": "You had {{amount}} in credit"
+    },
+    "kinds": {
+      "order": "Order on account",
+      "orderNumbered": "Order {{number}}",
+      "invoice": "Invoice",
+      "invoiceNumbered": "Invoice {{number}}",
+      "payment": "Payment",
+      "deposit": "Deposit",
+      "credit_used": "Store credit used",
+      "reversal": "Store credit corrected",
+      "credit_change": "Store credit changed"
+    },
+    "methods": {
+      "cash": "cash",
+      "card": "card",
+      "whish": "Whish",
+      "omt": "OMT",
+      "bank_transfer": "bank transfer",
+      "cheque": "cheque",
+      "online": "online",
+      "other": "other method"
+    },
+    "message": {
+      "title": "Account statement for {{name}}",
+      "period": "From {{from}} to {{to}}",
+      "before": "Balance before: {{balance}}",
+      "line": "{{date}} · {{what}}: {{amount}}",
+      "now": "Balance: {{balance}}",
+      "then": "Balance on {{date}}: {{balance}}"
+    }
+  },
+  "tables": {
+    "actions": {
+      "callWaiter": "Call Staff",
+      "requestBill": "Request Bill",
+      "splitBill": "Split Bill"
+    },
+    "loadFailed": "Failed to load tables",
+    "loadFailedTitle": "Failed to load",
+    "requestResolved": "Table request resolved",
+    "requestAcknowledged": "Table request acknowledged",
+    "requestUpdateFailed": "Failed to update table request",
+    "refreshRequests": "Refresh Requests",
+    "queueLabel": "Table service requests",
+    "queueTitle": "Table Service Queue ({{total}})",
+    "onTheWay": "On the way",
+    "acknowledge": "Acknowledge",
+    "resolve": "Done",
+    "empty": "No tables configured"
+  },
+  "kds": {
+    "startCooking": "Start Preparing",
+    "markReady": "Mark Ready",
+    "markServed": "Mark Served",
+    "allStations": "All stations",
+    "station": "Station: {{station}}",
+    "loadFailed": "Couldn't load tickets",
+    "empty": "No active tickets",
+    "shortcutsHint": "Keys 1 to 9 bump a ticket · Arrow keys navigate · Enter bumps the selected ticket"
+  },
+  "modifiers": {
+    "title": "Modifiers",
+    "subtitle": "Ingredient modifiers with price deltas",
+    "loadFailed": "Failed to load",
+    "empty": "No modifier groups",
+    "emptyHint": "Create groups in your back office to see them here.",
+    "range": "min {{min}} · max {{max}}"
+  },
+  "combos": {
+    "title": "Combos",
+    "subtitle": "Bundle builder",
+    "invalidCombo": "Select a valid combo before adding it.",
+    "addFailed": "Failed to add combo",
+    "added": "Added combo: {{name}}",
+    "loadFailed": "Failed to load",
+    "empty": "No combos yet",
+    "emptyHint": "Create combos to bundle items.",
+    "addToOrder": "Add to Order"
+  },
+  "daySummary": {
+    "title": "Day Summary",
+    "openRegister": "Open register",
+    "closeRegister": "Close register",
+    "cashDrop": "Cash drop",
+    "priorDayOpen": "Register session opened on {{date}} is still open. Close and count the register to start a new shift.",
+    "closeAndCount": "Close & count",
+    "loadError": "Unable to load",
+    "noData": "No data",
+    "stats": {
+      "grossSales": "Gross sales",
+      "netSales": "Net sales",
+      "tax": "Tax",
+      "tips": "Tips",
+      "refunds": "Refunds",
+      "voids": "Voids",
+      "orders": "Orders",
+      "averageTicket": "Avg ticket",
+      "openingFloat": "Opening float",
+      "cashDrops": "Cash drops",
+      "expectedCashServer": "Expected cash, this register",
+      "expectedCashOffline": "Expected cash, this device (offline)",
+      "cashSalesAllRegisters": "Cash sales, all registers"
+    }
+  },
+  "cashDrop": {
+    "title": "Cash Drop / Paid Out",
+    "openingFloat": "Opening float",
+    "expectedCash": "Expected cash",
+    "amount": "Amount",
+    "reason": "Reason",
+    "record": "Record",
+    "recording": "Recording…",
+    "recentMovements": "Recent movements",
+    "noMovements": "None yet",
+    "currency": "Currency",
+    "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "No rate yet. The entry is recorded and a manager checks the rate.",
+    "types": {
+      "float": "Float",
+      "drop": "Cash drop",
+      "paidOut": "Paid out",
+      "paidIn": "Paid in",
+      "sale": "Sale",
+      "refund": "Refund",
+      "swap": "Swap",
+      "swapOut": "Swapped out",
+      "swapIn": "Swapped in",
+      "change": "Change given"
+    },
+    "recorded": {
+      "float": "Opening float set to {{amount}}",
+      "drop": "Cash drop recorded",
+      "paidOut": "Paid out recorded",
+      "paidIn": "Paid in recorded",
+      "swap": "Swap recorded: {{out}} for {{in}}"
+    },
+    "queued": "{{message}}. Saved offline and will sync when connection returns.",
+    "errors": {
+      "notSignedIn": "Select a terminal and sign in before recording cash movements.",
+      "invalidAmount": "Enter a valid amount greater than zero.",
+      "reasonRequired": "Enter a reason for this cash movement.",
+      "recordFailed": "Unable to record cash movement.",
+      "tooManyDecimals": "This currency does not take that many decimals.",
+      "sameCurrency": "Pick two different currencies to swap."
+    },
+    "swap": {
+      "out": "Leaves the drawer",
+      "in": "Comes into the drawer",
+      "outAmount": "Amount leaving the drawer",
+      "inAmount": "Amount coming into the drawer",
+      "atRate": "At the till's rate: {{amount}}",
+      "submit": "Record swap"
+    }
+  },
+  "offlineQueue": {
+    "title": "Offline Queue",
+    "online": "Online",
+    "syncAll": "Sync All",
+    "clear": "Clear",
+    "retry": "Retry",
+    "synced": "Queue synced",
+    "syncLeft": "Sent {{synced}}. Not sent: {{left}}. Check the entries below.",
+    "syncFailed": "Sync failed. Try again.",
+    "syncFailedWith": "Sync failed: {{message}}",
+    "entrySynced": "Entry synced",
+    "retryFailed": "Retry failed: the entry stays queued",
+    "closeWaits_one": "Not closed yet: {{count}} sale or cash entry of this session has to be sent first.",
+    "closeWaits_other": "Not closed yet: {{count}} sales or cash entries of this session have to be sent first.",
+    "closeNeedsYou_one": "Not closed by itself: the server did not confirm {{count}} sale of this session. Retry the sale first, or press Retry here to close without it.",
+    "closeNeedsYou_other": "Not closed by itself: the server did not confirm {{count}} sales of this session. Retry them first, or press Retry here to close without them.",
+    "send": "Send",
+    "failedTitle": "Cash entries that were not sent",
+    "failedHint": "Check that an entry was not typed again before you send it. If it was, sending it counts it twice.",
+    "cannotSend": "It cannot be sent safely from here. Ask a manager to record it in Finance.",
+    "emptyTitle": "Nothing queued",
+    "emptyMessage": "Offline orders, session closes, and cash movements will appear here.",
+    "orderEntry_one": "Order · {{count}} item",
+    "orderEntry_other": "Order · {{count}} items",
+    "sessionCloseEntry": "Session close",
+    "cashMovementEntry": "Cash movement · {{action}}",
+    "entryMeta": "Queued {{date}} · Retries {{retries}} · {{status}}",
+    "variance": "Variance {{amount}}",
+    "status": {
+      "pending": "pending",
+      "syncing": "syncing",
+      "failed": "failed"
+    },
+    "cashAction": {
+      "drop": "cash drop",
+      "paidOut": "paid out",
+      "paidIn": "paid in",
+      "expense": "expense",
+      "swap": "currency swap"
+    },
+    "confirmTitle": "Clear the offline queue?",
+    "confirmMessage": "The server has not confirmed these. Clearing deletes them from this till for good:",
+    "clearOrders_one": "{{count}} sale, {{amount}}",
+    "clearOrders_other": "{{count}} sales, {{amount}}",
+    "clearCloses_one": "{{count}} session close",
+    "clearCloses_other": "{{count}} session closes",
+    "discard": "Discard",
+    "swapAmounts": "{{out}} for {{in}}"
+  },
+  "giftCards": {
+    "title": "Gift Cards",
+    "subtitle": "Sell, redeem, and check balance",
+    "refresh": "Refresh",
+    "modes": {
+      "list": "List",
+      "sell": "Sell",
+      "redeem": "Redeem",
+      "balance": "Balance"
+    },
+    "filterPlaceholder": "Filter by code or customer",
+    "empty": "No gift cards yet",
+    "activeTag": "ACTIVE",
+    "inactiveTag": "INACTIVE",
+    "active": "Active",
+    "inactive": "Inactive",
+    "issuedOn": "Issued {{date}}",
+    "paidOrderLabel": "Paid POS Order (tender reference) *",
+    "loadingPaidOrders": "Loading paid orders…",
+    "noPaidOrders": "No paid orders found: complete a paid sale first",
+    "selectPaidOrder": "Select a paid order",
+    "generate": "Generate",
+    "amount": "Amount",
+    "recipientName": "Recipient name (optional)",
+    "recipientEmail": "Recipient email (optional)",
+    "expiryDate": "Expiry date",
+    "issue": "Issue Card",
+    "issuing": "Issuing…",
+    "issued": "Gift card {{code}} issued ({{amount}})",
+    "redeemOrderLabel": "Order to apply gift card to *",
+    "loadingOrders": "Loading orders…",
+    "noActiveOrders": "No active orders found",
+    "selectOrder": "Select an order",
+    "check": "Check",
+    "available": "Available: {{amount}}",
+    "redeem": "Redeem",
+    "redeeming": "Redeeming…",
+    "redeemed": "Redeemed. Remaining: {{amount}}",
+    "checkBalance": "Check Balance",
+    "cardNotFound": "Card not found",
+    "errors": {
+      "selectPaidPosOrder": "Select a paid POS order before issuing a gift card",
+      "codeAndAmountRequired": "Code and amount required",
+      "issueAmountInvalid": "Gift card amount must be greater than zero",
+      "selectPaidOrder": "Select a paid order before issuing a gift card",
+      "issueFailed": "Gift card issuance failed",
+      "codeRequired": "Enter a gift card code",
+      "redeemAmountInvalid": "Redeem amount must be greater than zero",
+      "selectOrder": "Select an order before redeeming a gift card",
+      "redeemFailed": "Redemption failed",
+      "redeemFailedConnection": "Redemption failed. Check your connection and try again."
+    }
+  },
+  "orderStatus": {
+    "pending": "Pending",
+    "confirmed": "Confirmed",
+    "preparing": "Preparing",
+    "open": "Open",
+    "sent": "Submitted",
+    "ready": "Ready",
+    "served": "Served",
+    "paid": "Paid",
+    "cancelled": "Cancelled",
+    "voided": "Voided",
+    "refunded": "Refunded",
+    "held": "Held"
+  },
+  "rennili": {
+    "scanCaption": "Scan to get a ring when your order is ready",
+    "qrLabel": "Rennili QR code"
+  },
+  "settings": {
+    "title": "Settings",
+    "business": {
+      "title": "Business",
+      "name": "Business name (appears on receipt)",
+      "address": "Address",
+      "phone": "Phone"
+    },
+    "experience": {
+      "title": "POS Experience",
+      "workflow": "Workflow",
+      "defaultTheme": "Default theme",
+      "save": "Save Business Settings",
+      "saved": "POS settings saved",
+      "saveFailed": "Failed to save POS settings"
+    },
+    "profiles": {
+      "retail": "Retail",
+      "quickService": "Quick service",
+      "restaurant": "Restaurant"
+    },
+    "themes": {
+      "dark": "Landing dark",
+      "light": "Light",
+      "midnight": "Midnight",
+      "slate": "Slate",
+      "aurora": "Aurora"
+    },
+    "features": {
+      "tables": "Tables",
+      "kitchenDisplay": "Kitchen display",
+      "modifiers": "Modifiers",
+      "combos": "Combos",
+      "tips": "Tips",
+      "giftCards": "Gift cards",
+      "customers": "Customers",
+      "inventory": "Inventory",
+      "cashDrawer": "Cash drawer"
+    },
+    "tax": {
+      "title": "Tax",
+      "rate": "Tax rate (%)"
+    },
+    "tips": {
+      "title": "Tip Presets"
+    },
+    "receipt": {
+      "title": "Receipt",
+      "footer": "Footer message"
+    },
+    "hardware": {
+      "scanning": "Scanning hardware…",
+      "printers_one": "{{count}} printer",
+      "printers_other": "{{count}} printers",
+      "serialPorts_one": "{{count}} serial port",
+      "serialPorts_other": "{{count}} serial ports",
+      "detected": "{{printers}} · {{ports}} detected",
+      "found": "Found {{printers}}, {{ports}}",
+      "noHardware": "No hardware detected",
+      "discoveryFailed": "Hardware discovery failed",
+      "refresh": "Refresh",
+      "desktopOnly": "Native printer and cash drawer discovery is available in the desktop app only.",
+      "transport": "Transport",
+      "windows": "Windows Spooler",
+      "serial": "Serial / USB-Serial",
+      "network": "Network (TCP/IP)",
+      "serialPort": "Serial port",
+      "selectPort": "Select a port",
+      "baudRate": "Baud rate",
+      "host": "Host / IP",
+      "port": "Port",
+      "tcpPort": "TCP port",
+      "example": "e.g. {{example}}",
+      "exampleEither": "e.g. {{first}} or {{second}}"
+    },
+    "printer": {
+      "title": "Printer & Cash Drawer",
+      "windowsName": "Windows printer name",
+      "option": "{{name}} ({{connection}})",
+      "optionDefault": "{{name}} (default, {{connection}})",
+      "host": "Printer host / IP",
+      "copies": "Copies",
+      "kickDrawer": "Kick cash drawer on print",
+      "drawerPin": "Drawer pin",
+      "pin2": "Pin 2 (most printers)",
+      "pin5": "Pin 5"
+    },
+    "kds": {
+      "title": "KDS Hardware Display",
+      "description": "Connect a dedicated hardware KDS display (VFD, kitchen screen) via serial or network. Set to None to use the browser-based KDS only.",
+      "none": "None (software KDS only)"
+    },
+    "status": {
+      "title": "Hardware Status"
+    },
+    "health": {
+      "title": "Hardware health",
+      "checking": "Checking…",
+      "test": "Test connections",
+      "ok": "OK",
+      "unreachable": "Unreachable",
+      "notConfigured": "Not configured",
+      "printer": "Printer",
+      "drawer": "Cash drawer",
+      "kds": "KDS display"
+    },
+    "workstation": {
+      "title": "Workstation",
+      "assignedTerminal": "Assigned terminal",
+      "assignment": "Location {{location}} / Terminal {{terminal}}",
+      "notAssigned": "Not assigned",
+      "reassign": "Reassign",
+      "cleared": "Terminal assignment cleared",
+      "autoLogout": "Auto logout after (minutes)",
+      "speedMode": "Speed mode (one tap to add)",
+      "barMode": "Bar mode UI",
+      "quickAccess": "Quick access sidebar"
+    },
+    "reset": {
+      "button": "Reset to defaults",
+      "done": "Settings reset to defaults"
+    },
+    "about": {
+      "title": "About",
+      "application": "Application",
+      "version": "Version"
+    }
+  },
+  "inventory": {
+    "title": "Inventory",
+    "branch": "Branch {{id}}",
+    "noBranch": "No branch selected",
+    "assignTerminal": "Assign a terminal first.",
+    "loadFailed": "Failed to load inventory",
+    "lowBadge": "LOW",
+    "defaultUnit": "units",
+    "locationFallback": "Location {{id}}",
+    "lowStock_one": "{{count}} item low on stock",
+    "lowStock_other": "{{count}} items low on stock",
+    "lowStockMore_one": "+{{count}} more",
+    "lowStockMore_other": "+{{count}} more",
+    "actions": {
+      "receive": "Receive",
+      "adjust": "Adjust",
+      "waste": "Waste",
+      "transfer": "Transfer"
+    },
+    "recorded": {
+      "receive": "Receive recorded",
+      "adjust": "Adjust recorded",
+      "waste": "Waste recorded",
+      "transfer": "Transfer recorded"
+    },
+    "modal": {
+      "title": "{{action}}: {{name}}",
+      "currentStock": "Current stock: {{qty}} {{unit}}",
+      "destination": "Destination location",
+      "selectLocation": "Select location",
+      "quantity": "Quantity ({{unit}})",
+      "reason": "Reason / note",
+      "reasonPlaceholder": "e.g. Weekly delivery"
+    },
+    "errors": {
+      "quantityPositive": "Quantity must be greater than zero.",
+      "invalidItem": "Select a valid inventory item.",
+      "noLocation": "Select a terminal location before recording stock movements.",
+      "noDestination": "Select a destination location before transferring stock.",
+      "sameDestination": "Destination location must be different from the current location.",
+      "actionFailed": "Action failed"
+    },
+    "listSeparator": ", "
+  },
+  "staff": {
+    "title": "Staff",
+    "subtitle": "Manage PINs and permissions for this location",
+    "managerAction": "manage staff",
+    "loadFailed": "Failed to load staff",
+    "empty": "No staff have signed in at this location yet. Assign team members to this location in the dashboard; they set their PIN on first sign-in.",
+    "inactive": "(inactive)",
+    "editorSubtitle": "Role and permissions at this location",
+    "role": "Role",
+    "roles": {
+      "manager": "Manager",
+      "cashier": "Cashier",
+      "server": "Server",
+      "bartender": "Bartender",
+      "kitchen": "Kitchen"
+    },
+    "capabilities": {
+      "canVoid": "Void orders",
+      "canRefund": "Issue refunds",
+      "canApplyDiscount": "Apply discounts",
+      "canOpenDrawer": "Open drawer"
+    },
+    "on": "On",
+    "off": "Off",
+    "maxDiscount": "Max discount %",
+    "resetPin": "Reset PIN (optional)",
+    "resetPinPlaceholder": "Leave blank to keep current",
+    "pinHint": "{{min}} to {{max}} digits",
+    "deactivate": "Deactivate",
+    "deactivated": "{{name}} deactivated",
+    "savedPinReset": "Saved: PIN reset",
+    "updated": "Staff member updated",
+    "errors": {
+      "pinLength": "PIN must be between {{min}} and {{max}} digits.",
+      "saveFailed": "Could not save changes",
+      "deactivateFailed": "Could not deactivate"
+    }
+  },
+  "productQuickEdit": {
+    "title": "Product Quick Edit",
+    "loadFailed": "Failed to load",
+    "empty": "No products",
+    "columns": {
+      "item": "Item",
+      "current": "Current",
+      "newPrice": "New price",
+      "stock": "Stock",
+      "available": "Available"
+    },
+    "updated": "Updated {{name}}",
+    "errors": {
+      "invalidProduct": "Select a valid product before saving.",
+      "invalidPrice": "Enter a valid price before saving.",
+      "invalidStock": "Enter a valid stock count before saving.",
+      "updateFailed": "Update failed"
+    }
+  },
+  "menuItems": {
+    "titleProducts": "Products",
+    "titleMenu": "Menu Items",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "manage": "Branch 86 & Prices",
+    "manageDone": "Done (86 & Prices)",
+    "searchMenu": "Search menu...",
+    "loadFailedProducts": "Failed to load products",
+    "loadFailedMenu": "Failed to load menu",
+    "noMatch": "No items match",
+    "noMatchHint": "Try a different search or category.",
+    "markedHidden": "Item marked 86’d (hidden on menu)",
+    "branchUpdated": "Branch menu updated",
+    "branchUpdateFailed": "Failed to update branch menu override",
+    "outOfStock": "{{name}} is out of stock",
+    "itemFallback": "Item",
+    "added": "Added {{name}}",
+    "basePrice": "Base price: {{amount}}",
+    "branchPrice": "Branch: {{amount}}",
+    "available": "Available",
+    "hidden": "86’d",
+    "prepTime": "Prep time (min)",
+    "prepNotSet": "Not set",
+    "branchPricePlaceholder": "Branch price (default {{amount}})",
+    "prepInvalid": "Prep time must be a whole number from 0 to {{max}} minutes"
+  },
+  "register": {
+    "title": "Register",
+    "openingFloat": "Opening float",
+    "expectedCash": "Expected cash in the drawer",
+    "groups": {
+      "out": "Money out",
+      "in": "Money in",
+      "drawer": "Drawer and safe"
+    },
+    "types": {
+      "expense": "Expense",
+      "paidOut": "Other payout",
+      "cashIn": "Cash in",
+      "drop": "Drop to safe",
+      "topUp": "Top up from safe",
+      "swap": "Swap currencies",
+      "float": "Opening float"
+    },
+    "hints": {
+      "expense": "Pay a small expense in cash from the drawer",
+      "paidOut": "Cash leaves the drawer for anything else",
+      "cashIn": "Cash comes in from outside the business",
+      "drop": "Cash goes from the drawer to the safe",
+      "topUp": "Cash comes from the safe into the drawer",
+      "swap": "Change one currency for another in the drawer",
+      "float": "Count the cash the drawer starts with"
+    },
+    "currency": "Currency",
+    "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
+    "noRate": "No rate yet. The entry is saved and a manager checks the rate.",
+    "amount": "Amount",
+    "category": "Category",
+    "chooseCategory": "Choose a category",
+    "note": "Note (optional)",
+    "save": "Save",
+    "saving": "Saving…",
+    "recorded": {
+      "expense": "Expense of {{amount}} saved",
+      "paidOut": "Payout of {{amount}} saved",
+      "cashIn": "Cash in of {{amount}} saved",
+      "drop": "Drop of {{amount}} to the safe saved",
+      "topUp": "Top-up of {{amount}} from the safe saved",
+      "swap": "Swap saved",
+      "float": "Opening float set to {{amount}}"
+    },
+    "queued": "{{message}}. Kept offline and sent when the connection returns.",
+    "errors": {
+      "categoryOrDescription": "Choose a category or say what it was for.",
+      "descriptionRequired": "Say what it was for.",
+      "recordFailed": "Could not save this entry."
+    },
+    "recent": "This drawer",
+    "noEntries": "Nothing yet",
+    "movements": {
+      "float": "Opening float",
+      "drop": "Drop to safe",
+      "paidOut": "Paid out",
+      "paidIn": "Cash in",
+      "sale": "Sale",
+      "change": "Change given",
+      "refund": "Refund",
+      "swapOut": "Swapped out",
+      "swapIn": "Swapped in"
+    },
+    "receipt": {
+      "title": "Receipt (optional)",
+      "addPhoto": "Take or choose a photo",
+      "photoAlt": "Receipt photo",
+      "removePhoto": "Remove the photo",
+      "photoHint": "No photo? Type the receipt number, who issued it and what it was for.",
+      "referenceNumber": "Receipt number",
+      "receiptName": "Issued by",
+      "description": "What it was for",
+      "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
+      "notAnImage": "Choose a photo (an image file).",
+      "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    }
+  },
+  "history": {
+    "title": "History",
+    "filters": "Filters",
+    "day": "Day",
+    "register": "Register",
+    "thisRegister": "This register",
+    "allRegisters": "All registers",
+    "kind": "Kind",
+    "allKinds": "Everything",
+    "person": "Person",
+    "everyone": "Everyone",
+    "groups": {
+      "order": "Orders",
+      "register": "Register entries",
+      "cash": "Cash and drawer",
+      "customer": "Customers",
+      "people": "People",
+      "stock": "Stock",
+      "device": "Devices and sync",
+      "print": "Printing"
+    },
+    "scope": {
+      "own": "Your own actions at this location from the last 24 hours",
+      "location": "Everyone at this location",
+      "business": "Every location"
+    },
+    "noRegister": "This device is not set up as a register yet",
+    "loadFailed": "History could not be loaded",
+    "retry": "Try again",
+    "empty": "Nothing happened here on this day",
+    "loadMore": "Show more",
+    "loadMoreFailed": "Could not load more. Try again.",
+    "swapFor": "{{out}} for {{in}}",
+    "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
+    "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
+    "loading": "Loading…",
+    "selectLine": "Tap a line to see what happened",
+    "closeDetail": "Close",
+    "who": "Who",
+    "unknownPerson": "Staff member {{id}}",
+    "registerNumber": "Register {{id}}",
+    "reason": "Reason",
+    "note": "Note",
+    "corrects": "Corrects",
+    "lineNumber": "Line {{id}}",
+    "record": "Record",
+    "removed": "Removed",
+    "fields": {
+      "type": "Type",
+      "amount": "Amount",
+      "base_amount": "In base currency",
+      "payment_method": "Paid by",
+      "exchange_rate": "Exchange rate",
+      "rate_flag": "Rate check",
+      "reference_number": "Reference",
+      "receipt_name": "Receipt name",
+      "description": "Description",
+      "reason": "Reason",
+      "review_status": "Review",
+      "server_exchange_rate": "Server rate",
+      "gap_percent": "Gap from the server rate",
+      "flag": "Rate check",
+      "swap_out": "Gave",
+      "swap_in": "Took",
+      "expected": "Expected",
+      "counted": "Counted",
+      "difference": "Difference",
+      "order_number": "Order",
+      "name": "Item",
+      "quantity": "Quantity",
+      "status": "Status",
+      "table_name": "Table",
+      "total": "Total",
+      "discount_type": "Discount type",
+      "discount_value": "Discount",
+      "discount_amount": "Discount amount",
+      "approval": "Allowed by"
+    },
+    "reasonInline": "Reason: {{reason}}",
+    "badges": {
+      "rate": "Rate flagged",
+      "receipt": "Receipt photo",
+      "foreign": "In {{currency}}",
+      "kitchen": "After kitchen",
+      "override": "Override"
+    },
+    "values": {
+      "type": {
+        "drop": "Cash drop",
+        "cash_in": "Paid in",
+        "cash_out": "Paid out",
+        "expense": "Expense",
+        "swap_out": "Currency given in a swap",
+        "swap_in": "Currency taken in a swap",
+        "customer_payment": "Customer payment",
+        "customer_deposit": "Customer deposit"
+      },
+      "payment_method": {
+        "cash": "Cash",
+        "card": "Card",
+        "online": "Online",
+        "split": "Split"
+      },
+      "review_status": {
+        "none": "Not needed",
+        "pending": "Waiting for review"
+      },
+      "rate_flag": {
+        "gap": "Far from the server rate",
+        "no_server_rate": "No server rate to compare"
+      },
+      "status": {
+        "pending": "Open",
+        "confirmed": "Confirmed",
+        "preparing": "In the kitchen",
+        "ready": "Ready",
+        "served": "Served",
+        "paid": "Paid",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded",
+        "voided": "Voided",
+        "held": "On hold"
+      },
+      "discount_type": {
+        "percentage": "Percent",
+        "fixed": "Fixed amount"
+      },
+      "approval": {
+        "approved": "Manager approval",
+        "override": "Manager override"
+      }
+    },
+    "actions": {
+      "register_entry_recorded": "Register entry recorded",
+      "register_entry_receipt_attached": "Receipt photo added",
+      "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_currency_swapped": "Currency swapped",
+      "session_close_counted": "Drawer counted at close",
+      "order_voided": "Order voided",
+      "order_item_voided": "Item removed",
+      "order_refunded": "Refund",
+      "order_discounted": "Discount",
+      "order_split": "Order split",
+      "order_moved": "Order moved",
+      "order_changed": "Order changed"
+    },
+    "orderItem": "{{quantity}} × {{name}}",
+    "movedTables": "{{from}} to {{to}}",
+    "movedTo": "To {{to}}",
+    "splitInto": "Into {{count}} orders",
+    "orderNumber": "Order {{number}}",
+    "removedItem": "Removed {{quantity}} × {{name}}",
+    "addedItem": "Added {{quantity}} × {{name}}"
+  },
+  "reasons": {
+    "pick": "Reason",
+    "loading": "Loading reasons",
+    "loadFailed": "The reasons could not be loaded. Pick Other and say what happened in the note.",
+    "other": "Other",
+    "note": "Note (optional)",
+    "noteRequired": "Note (required)",
+    "noteHint": "Kept with the reason on the History line.",
+    "otherHint": "Other needs a note that says what happened.",
+    "void": {
+      "entered_by_mistake": "Entered by mistake",
+      "customer_changed_mind": "Customer changed their mind",
+      "customer_left": "Customer left",
+      "kitchen_problem": "Problem in the kitchen"
+    },
+    "refund": {
+      "customer_complaint": "Customer complaint",
+      "wrong_item": "Wrong item",
+      "quality_issue": "Quality issue",
+      "service_delay": "Service delay",
+      "manager_decision": "Manager decision"
+    },
+    "discount": {
+      "regular_customer": "Regular customer",
+      "service_recovery": "Making up for a problem",
+      "promotion": "Promotion",
+      "manager_offer": "Manager's offer"
+    },
+    "cash": {
+      "small_purchase": "Small purchase",
+      "delivery_cost": "Delivery or transport",
+      "change_for_till": "Change for the till",
+      "count_correction": "Correcting a count"
+    }
+  }
+}

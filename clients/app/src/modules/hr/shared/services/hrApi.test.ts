@@ -95,11 +95,8 @@ describe('hrApi', () => {
     expect(hrApi).not.toHaveProperty('listTimeOff');
     expect(hrApi).not.toHaveProperty('submitTimeOff');
     expect(hrApi).not.toHaveProperty('approveTimeOff');
-  });
-
-  // Dashboard
-  it('getDashboard calls GET /hr/dashboard/v1/dashboard', () => {
-    hrApi.getDashboard();
-    expect(hrTransport.get).toHaveBeenCalledWith('/hr/dashboard/v1/dashboard');
+    expect(hrApi).not.toHaveProperty('getDashboard');
+    expect(hrApi).not.toHaveProperty('getDashboardWidgets');
+    expect(hrApi).not.toHaveProperty('updateWidgetLayout');
   });
 });

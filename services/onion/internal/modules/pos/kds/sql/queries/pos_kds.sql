@@ -1,6 +1,6 @@
 -- name: ListActiveKDSOrders :many
 -- cross-schema read from pos_orders (POS orders module) — list active orders for the kitchen display.
-SELECT id, order_number, type, status, table_id, customer_name, kitchen_notes, created_at, owner_id, business_id
+SELECT id, order_number, type, status, table_id, customer_name, kitchen_notes, notes, created_at, owner_id, business_id
 FROM pos_orders
 WHERE business_id = ? AND status IN ('confirmed','preparing','ready')
 ORDER BY created_at ASC;

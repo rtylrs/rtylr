@@ -19,6 +19,23 @@ func (f fakeHubProfileResolver) GetProfile(context.Context, int64, int64) (hubpr
 	return f.profile, f.err
 }
 
+// ownResources reports every project, workspace and task as existing in
+// accessBusinessID and owned by someone else.
+type ownResources struct{ repository }
+
+func (ownResources) GetProjectProxyFacts(_ context.Context, id int64) (domain.Project, error) {
+	return domain.Project{ID: id, BusinessID: accessBusinessID, OwnerID: 1, CreatedBy: 1}, nil
+}
+
+func (ownResources) GetWorkspaceOwner(context.Context, int64) (int64, int64, error) {
+	return 1, accessBusinessID, nil
+}
+
+func (ownResources) GetTaskScope(_ context.Context, _, businessID int64) (domain.TaskScope, error) {
+	project := domain.Project{ID: 41, BusinessID: accessBusinessID, OwnerID: 1, CreatedBy: 1}
+	return domain.TaskScope{ProjectID: 41, OwnerID: 1, BusinessID: businessID, Project: project}, nil
+}
+
 const (
 	accessUserID     int64 = 77001
 	accessBusinessID int64 = 77002
@@ -33,7 +50,7 @@ func TestBusinessAdministratorsBypassFlowResourceAssignments(t *testing.T) {
 		{name: "admin", access: authorization.EffectiveAccess{IsAdmin: true}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			svc := &Service{hubProfiles: fakeHubProfileResolver{profile: hubprofile.Profile{EffectiveAccess: &test.access}}}
+			svc := &Service{repo: ownResources{}, hubProfiles: fakeHubProfileResolver{profile: hubprofile.Profile{EffectiveAccess: &test.access}}}
 			ctx := context.Background()
 
 			if err := svc.RequireProjectRole(ctx, 41, accessUserID, accessBusinessID, domain.FlowRoleAdmin); err != nil {

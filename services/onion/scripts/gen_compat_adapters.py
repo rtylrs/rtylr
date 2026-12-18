@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Go adapters that serve OneKit contracts from the legacy route table.
 
-A compat contract (voxie/api/**/compat/v1) keeps a module's existing wire
+A compat contract (voxie/api/**/compat/v1, TypeSpec) keeps a module's existing wire
 paths. Each generated method dispatches to serverHttp.LegacyRoutes by verb
 and path, so the handler that served the route before still serves it:
 
@@ -48,10 +48,16 @@ def load_table(path: str) -> set:
     return served
 
 
+# An operation: its decorators, then `name(...Request): Response;`.
+OPERATION = re.compile(r'((?:@[\w.]+(?:\("[^"]*"\))?\s*)+)(\w+)\(\s*\.\.\.(\w+),?\s*\):\s*(\w+);')
+VERBS = ("get", "post", "put", "patch", "delete")
+
+
 def body_fields(models: str) -> set:
+    """Request models whose JSON body the handler reads (an @body field)."""
     out = set()
-    for m in re.finditer(r"message (\w+)\s*\{(.*?)\}", models, re.S):
-        if re.search(r"^\s*body:\s*json\b", m.group(2), re.M):
+    for m in re.finditer(r"model (\w+)\s*\{([^{}]*)\}", models):
+        if re.search(r"^\s*@body\b", m.group(2), re.M):
             out.add(m.group(1))
     return out
 
@@ -62,33 +68,31 @@ def go_package(rel: str) -> str:
 
 
 def generate(pkg_dir: pathlib.Path, served: set) -> None:
-    service = (pkg_dir / "service.onk").read_text()
-    models = (pkg_dir / "models.onk").read_text()
-    package = re.search(r"package ([\w.]+)", service).group(1)
+    service = (pkg_dir / "service.tsp").read_text()
+    models = (pkg_dir / "models.tsp").read_text()
+    package = re.search(r"namespace ([\w.]+);", service).group(1)
     rel = pkg_dir.relative_to(API).as_posix()
     alias = rel.replace("/", "").replace("_", "")
     go_pkg = go_package(rel)
     with_body = body_fields(models)
 
     services = []
-    for svc in re.finditer(r"service (\w+) \{(.*?)\n\}", service, re.S):
-        body = svc.group(2)
-        base_match = re.search(r'base_path:\s*"([^"]*)"', body)
-        base = base_match.group(1) if base_match else "/" + package.replace(".", "/")
+    for svc in re.finditer(r'(?:@route\("([^"]*)"\)\s*)?interface (\w+) \{(.*?)\n\}', service, re.S):
+        base = svc.group(1) or "/" + package.replace(".", "/")
         methods = []
-        for m in re.finditer(
-            r'(\w+)\((\w+)\)\s*->\s*(\w+)\s*@(get|post|put|patch|delete)\("([^"]*)"\)([^\n]*)', body
-        ):
-            name, req, res, verb, path, rest = m.groups()
-            verb = verb.upper()
+        for m in OPERATION.finditer(svc.group(3)):
+            decorators, name, req, res = m.groups()
+            verb = next(v for v in VERBS if re.search(rf"@{v}\b", decorators)).upper()
+            route = re.search(r'@route\("([^"]*)"\)', decorators)
+            path = route.group(1) if route else ""
             full = re.sub(r"/+", "/", base.rstrip("/") + path) if path else base
             methods.append({
                 "name": pascal(name), "req": req, "res": res, "verb": verb, "path": full,
-                "raw": "@http" in rest,
-                "json_body": req in with_body and "@body(" in rest,
+                "raw": "@Onkt.http" in decorators,
+                "json_body": req in with_body,
                 "served": (verb, norm(full)) in served,
             })
-        services.append((svc.group(1), methods))
+        services.append((svc.group(2), methods))
 
     uses_json = any(not m["raw"] for _, ms in services for m in ms)
     imports = ['\t"context"'] if uses_json else []

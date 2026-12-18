@@ -177,6 +177,12 @@ model VerifyPOSUserPINResponse {
 
   @Onkt.required
   role_management: RoleManagementManagedInDash;
+
+  /** operator_token proves to the server which employee signed in with their PIN at this location on this device. The POS sends it with every Register entry the employee records. Sensitive: do not log this field. */
+  operator_token?: string;
+
+  /** operator_token_expires_at is when operator_token stops being accepted for new entries (RFC 3339). The POS asks for the PIN again after it. */
+  operator_token_expires_at?: string;
 }
 
 model SetPINRequest {
@@ -200,4 +206,55 @@ model SetPINRequest {
 
 model SetPINResponse {
   success: boolean;
+}
+
+model ResetPINRequest {
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  user_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  location_id?: int64;
+}
+
+model ResetPINResponse {
+  success: boolean;
+}
+
+/** RegisterStaffMember is a person a Register step can pay: no rates, roles or permissions. */
+model RegisterStaffMember {
+  /** pos_user_id is the person's POS roster row at this location. */
+  @encode(string)
+  pos_user_id: int64;
+
+  /** user_id is the person's account in the business. */
+  @encode(string)
+  user_id: int64;
+
+  name: string;
+}
+
+model ListRegisterStaffRequest {
+  /** location_id is the till's location; Use the Register is checked there. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @query("location_id")
+  @encode(string)
+  location_id: int64;
+
+  /** page is the 1-based page number. */
+  @query("page")
+  page?: int32;
+
+  /** page_size is the number of rows to return, at most 200. */
+  @query("page_size")
+  page_size?: int32;
+}
+
+model ListRegisterStaffResponse {
+  staff: RegisterStaffMember[];
+  has_more: boolean;
 }

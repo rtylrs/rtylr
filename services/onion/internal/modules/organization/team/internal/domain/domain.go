@@ -13,6 +13,7 @@ const InviteTokenTTL = 7 * 24 * time.Hour
 var (
 	ErrPermissionNotFound = errors.New("user app permission not found")
 	ErrUserNotFound       = errors.New("user not found")
+	ErrInviteNotFound     = errors.New("invitation not found")
 	ErrTokenAlreadyUsed   = errors.New("invite token already used")
 	ErrTokenExpired       = errors.New("invite token expired")
 	ErrForbidden          = errors.New("permission denied")
@@ -20,6 +21,17 @@ var (
 	ErrGroupNotFound      = errors.New("group not found")
 	ErrDelegationCeiling  = errors.New("authorization exceeds delegation ceiling")
 )
+
+// IsInviteRefusal reports whether err says that an invitation cannot be
+// accepted, rather than that it could not be looked up.
+func IsInviteRefusal(err error) bool {
+	return errors.Is(err, ErrInviteNotFound) || errors.Is(err, ErrTokenAlreadyUsed) || errors.Is(err, ErrTokenExpired)
+}
+
+// UnknownAppError is returned when access names an app that does not exist.
+type UnknownAppError struct{ AppID string }
+
+func (e *UnknownAppError) Error() string { return "unknown app: " + e.AppID }
 
 // ValidApps is the set of recognized app identifiers.
 var ValidApps = map[string]struct{}{
@@ -73,6 +85,13 @@ type InviteToken struct {
 	UserID     int64
 	BusinessID int64
 	ExpiresAt  time.Time
+}
+
+// InviteDetails is what the person holding an open invitation is shown.
+type InviteDetails struct {
+	Email        string
+	FullName     string
+	BusinessName string
 }
 
 type InviteUserInput struct {

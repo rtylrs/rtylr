@@ -2,6 +2,7 @@ import React from "react";
 import Markdown from "./blocks/Markdown";
 import ThinkingBlock from "./blocks/ThinkingBlock";
 import ToolCallCard from "./blocks/ToolCallCard";
+import ReplyNotice from "./blocks/ReplyNotice";
 import { useCaretStore } from "../stores/caretStore";
 import type { ContentBlock } from "../types/message";
 
@@ -10,6 +11,8 @@ export interface MessageBlocksProps {
   onApprove?: (toolCallId: string) => void;
   onDeny?: (toolCallId: string) => void;
   showThinking?: boolean;
+  /** Asks the same question again; only for the last reply. */
+  onTryAgain?: () => void;
 }
 
 /** Render a heterogeneous array of content blocks (text + thinking + tools). */
@@ -18,6 +21,7 @@ export const MessageBlocks: React.FC<MessageBlocksProps> = ({
   onApprove,
   onDeny,
   showThinking = true,
+  onTryAgain,
 }) => {
   // The store marks the open thought until thinking_end; match its id so older
   // thoughts in the same assistant turn stay rendered as completed.
@@ -52,6 +56,8 @@ export const MessageBlocks: React.FC<MessageBlocksProps> = ({
             />
           );
         }
+        if (b.type === "notice")
+          return <ReplyNotice key={b.id} notice={b} onTryAgain={onTryAgain} />;
         return (
           <ToolCallCard
             key={b.id}

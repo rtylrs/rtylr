@@ -26,7 +26,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { useGetLeaveCalendar, useApproveLeave } from './useLeave';
+import { useGetLeaveCalendar, useApproveLeave, useListAllLeaveBalances } from './useLeave';
 
 const createWrapper = (): React.FC<{ children: React.ReactNode }> => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -96,5 +96,42 @@ describe('useGetLeaveCalendar', () => {
         locationId: 4,
       },
     });
+  });
+});
+
+describe('useListAllLeaveBalances', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.leaveClient.listLeaveBalances.mockResolvedValue({
+      balances: [
+        {
+          employeeId: '41',
+          leaveTypeId: '10',
+          entitledDays: 15,
+          usedDays: 2,
+          pendingDays: 1,
+          remainingDays: 12,
+        },
+      ],
+    });
+  });
+
+  it('requests all employees balances for the selected year without employeeId', async () => {
+    const { result } = renderHook(() => useListAllLeaveBalances(2027), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(mocks.leaveClient.listLeaveBalances).toHaveBeenCalledWith({ year: 2027 });
+    expect(result.current.data).toHaveLength(1);
+  });
+
+  it('does not fetch when disabled', () => {
+    renderHook(() => useListAllLeaveBalances(2026, { enabled: false }), {
+      wrapper: createWrapper(),
+    });
+
+    expect(mocks.leaveClient.listLeaveBalances).not.toHaveBeenCalled();
   });
 });

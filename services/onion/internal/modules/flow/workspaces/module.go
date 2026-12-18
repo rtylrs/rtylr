@@ -47,6 +47,7 @@ type Module struct {
 	service             *application.Service
 	repository          *moduleinfra.Repository
 	presence            PresenceSource
+	fileLinks           api.FileLinks
 	githubWebhookSecret []byte
 }
 
@@ -100,8 +101,22 @@ func (m *Module) SetInsightsMemberProfileSource(source InsightsMemberProfileSour
 	m.service.SetInsightsMemberProfileSource(source)
 }
 
+// FeatureGate checks a feature flag for a user of a business.
+type FeatureGate = application.FeatureGate
+
+// SetFeatureGate wires the platform feature flags that switch unlaunched Flow
+// features on and off.
+func (m *Module) SetFeatureGate(gate FeatureGate) {
+	m.service.SetFeatureGate(gate)
+}
+
 func (m *Module) SetPresenceSource(source PresenceSource) {
 	m.presence = source
+}
+
+func (m *Module) WithFileLinks(links api.FileLinks) *Module {
+	m.fileLinks = links
+	return m
 }
 
 // CycleLeaveSource is the HR leave port behind cycle capacity.
@@ -151,14 +166,18 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	); err != nil {
 		panic(fmt.Errorf("register flow label service: %w", err))
 	}
+	taskAPI := api.NewTaskAPI(m.service)
+	taskAPI.FileLinks = m.fileLinks
 	if err := flowtaskv1.RegisterTaskServiceServer(
-		api.NewTaskAPI(m.service),
+		taskAPI,
 		flowtaskv1.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register flow task service: %w", err))
 	}
+	taskAPIV2 := api.NewTaskAPIV2(m.service)
+	taskAPIV2.FileLinks = m.fileLinks
 	if err := flowtaskv2.RegisterTaskServiceServer(
-		api.NewTaskAPIV2(m.service),
+		taskAPIV2,
 		flowtaskv2.WithMux(mux),
 	); err != nil {
 		panic(fmt.Errorf("register flow task v2 service: %w", err))
@@ -202,6 +221,7 @@ func (m *Module) RegisterAPI(mux *http.ServeMux) {
 	if err := flowcyclev2.RegisterCycleServiceServer(
 		api.NewCycleAPIV2(m.service),
 		flowcyclev2.WithMux(mux),
+		flowcyclev2.WithErrorWriter(api.WriteCycleError),
 	); err != nil {
 		panic(fmt.Errorf("register flow cycle v2: %w", err))
 	}

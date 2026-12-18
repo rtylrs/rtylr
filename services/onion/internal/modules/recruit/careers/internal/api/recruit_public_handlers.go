@@ -41,10 +41,12 @@ func publicCareersCacheKey(businessID int64) string {
 }
 
 // invalidatePublicCareersCache wipes the cached public careers page for a
-// business. Call from every careers/customization/section create/update/delete
-// so the public site reflects changes within the TTL window at worst.
+// business and the shared public careers list. Call from every
+// careers/customization/section create/update/delete so the public site
+// reflects changes within the TTL window at worst.
 func invalidatePublicCareersCache(ctx context.Context, businessID int64) {
 	cacher.InvalidateScope(ctx, cacheKeys.ScopedPrefix(publicCareersCacheScope, businessID))
+	application.InvalidateActiveCareersCache(ctx)
 }
 
 // The "public" handlers power the candidate-facing site at
@@ -398,6 +400,12 @@ func (h *SubmitApplicationHandler) Serve(ctx context.Context, req *SubmitApplica
 		ctx, submission, career, custom,
 		req.CandidateName, req.Email, adminURL,
 	)
+	h.CareersService.NotifyNewApplication(ctx, domain.ApplicationNotice{
+		BusinessID:    custom.BusinessID,
+		SubmissionID:  id,
+		CareerTitle:   career.Title,
+		CandidateName: req.CandidateName,
+	})
 
 	return SubmitApplicationResponse{ID: id, Message: "Application received"}, nil
 }

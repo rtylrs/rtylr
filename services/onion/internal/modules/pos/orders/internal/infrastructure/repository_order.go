@@ -11,6 +11,7 @@ import (
 	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/infrastructure/persistence/sqlc"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/sqlutil"
@@ -221,9 +222,10 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	// cancelled, or refunded order would be resurrected as a live sale here.
 	// The row is already locked by the read above.
 	var orderStatus string
+	var sessionID sql.NullInt64
 	if err = tx.QueryRowContext(ctx,
-		`SELECT status FROM pos_orders WHERE business_id = ? AND id = ?`,
-		businessID, orderID).Scan(&orderStatus); err != nil {
+		`SELECT status, session_id FROM pos_orders WHERE business_id = ? AND id = ?`,
+		businessID, orderID).Scan(&orderStatus, &sessionID); err != nil {
 		logger.Ctx(ctx).Error("Failed to read order status for payment", logger.Error(err))
 		return err
 	}
@@ -234,18 +236,37 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	}
 
 	total := sqlutil.DecimalToFloat(paymentRow.Total.String)
-	change, err := domain.ComputeChange(total, input.AmountPaid)
+	onAccount := input.PaymentMethod == domain.PaymentMethodOnAccount
+	// An order on account is closed with nothing paid and no change.
+	amountPaid, changeDue := 0.0, 0.0
+	if !onAccount {
+		change, err := domain.ComputeChange(total, input.AmountPaid)
+		if err != nil {
+			return err
+		}
+		amountPaid, changeDue = input.AmountPaid, change.Change
+	}
+	drawerCash, err := domain.DrawerCash(total, input.PaymentMethod, input.CashAmount)
 	if err != nil {
 		return err
 	}
-	changeDue := change.Change
+	if input.Cash != nil {
+		cashPart, err := currency.AmountFromFloat64(drawerCash)
+		if err != nil {
+			return err
+		}
+		if err := input.Cash.Covers(cashPart); err != nil {
+			return err
+		}
+	}
 
 	now := time.Now().UTC()
 
 	markResult, err := qtx.MarkOrderPaid(ctx, sqlc.MarkOrderPaidParams{
 		PaymentMethod: nullPaymentMethod(input.PaymentMethod),
-		AmountPaid:    sql.NullString{String: sqlutil.FloatToDecimal(input.AmountPaid), Valid: true},
+		AmountPaid:    sql.NullString{String: sqlutil.FloatToDecimal(amountPaid), Valid: true},
 		ChangeDue:     sql.NullString{String: sqlutil.FloatToDecimal(changeDue), Valid: true},
+		CashAmount:    sql.NullString{String: sqlutil.FloatToDecimal(drawerCash), Valid: true},
 		PaidAt:        sql.NullTime{Time: now, Valid: true},
 		BusinessID:    businessID,
 		ID:            orderID,
@@ -261,6 +282,11 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 	}
 	if affected == 0 {
 		return domain.ErrOrderAlreadyPaid
+	}
+	if input.Cash != nil {
+		if err := insertSaleCashLines(ctx, tx, businessID, orderID, sessionID, input.Cash); err != nil {
+			return err
+		}
 	}
 
 	if paymentRow.TableID.Valid && paymentRow.TableID.Int64 > 0 && string(paymentRow.Type.PosOrdersType) == string(domain.OrderTypeDineIn) {
@@ -280,6 +306,14 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 		logger.Ctx(ctx).Error("Failed to record paid order fact", logger.Error(err), logger.Any("order_id", orderID))
 		return err
 	}
+	if onAccount {
+		if err = r.publishOrderCharged(ctx, tx, businessID, orderID); err != nil {
+			if !errors.Is(err, domain.ErrOnAccountNeedsCustomer) {
+				logger.Ctx(ctx).Error("Failed to record order on account fact", logger.Error(err), logger.Any("order_id", orderID))
+			}
+			return err
+		}
+	}
 
 	if err = tx.Commit(); err != nil {
 		logger.Ctx(ctx).Error("Failed to commit payment transaction", logger.Error(err))
@@ -291,9 +325,17 @@ func (r *Repository) ProcessPayment(ctx context.Context, businessID, orderID int
 }
 
 func (r *Repository) publishOrderPaid(ctx context.Context, tx *sql.Tx, businessID, orderID int64) error {
+	return r.publishOrderInventoryEvent(ctx, tx, businessID, orderID, poscontract.OrderPaidType)
+}
+
+func (r *Repository) publishOrderRefunded(ctx context.Context, tx *sql.Tx, businessID, orderID int64) error {
+	return r.publishOrderInventoryEvent(ctx, tx, businessID, orderID, poscontract.OrderRefundedType)
+}
+
+func (r *Repository) publishOrderInventoryEvent(ctx context.Context, tx *sql.Tx, businessID, orderID int64, eventType string) error {
 	qtx := r.queries.WithTx(tx)
 
-	locationID, err := qtx.GetOrderLocationID(ctx, sqlc.GetOrderLocationIDParams{
+	locationID, err := qtx.GetOrderInventoryLocationID(ctx, sqlc.GetOrderInventoryLocationIDParams{
 		BusinessID: businessID,
 		ID:         orderID,
 	})
@@ -321,7 +363,7 @@ func (r *Repository) publishOrderPaid(ctx context.Context, tx *sql.Tx, businessI
 		payload.Items = append(payload.Items, poscontract.OrderItem{ProductID: row.MenuItemID.Int64, Quantity: q})
 	}
 	return outbox.Publish(ctx, tx, eventbus.Event{
-		BusinessID: businessID, Type: poscontract.OrderPaidType,
+		BusinessID: businessID, Type: eventType,
 		SubjectType: "pos_order", SubjectID: orderID, Payload: payload,
 	})
 }

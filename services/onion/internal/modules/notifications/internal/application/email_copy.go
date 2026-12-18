@@ -57,9 +57,10 @@ var emailCopies = map[string]emailCopy{
 			"payment_received": "%[1]s recorded a payment of %[3]s on %[2]s",
 			"imported":         "%[1]s imported leads for you from %[2]s: %[3]s",
 			"captured":         "New lead from %[3]s: %[2]s",
+			"received":         "New application for %[2]s: %[3]s",
 		},
 		status: map[string]string{"backlog": "Backlog", "todo": "To do", "in_progress": "In progress", "in_review": "In review", "done": "Done", "cancelled": "Cancelled"},
-		apps:   map[string]string{"flow": "Work", "hr": "HR", "crm": "CRM", "finance": "Finance", "erp": "Operations", "pos": "POS", "hub": "RTYLR"},
+		apps:   map[string]string{"flow": "Work", "hr": "HR", "crm": "CRM", "finance": "Finance", "erp": "Operations", "pos": "POS", "recruit": "Recruit", "hub": "RTYLR"},
 		events: map[string]string{
 			"flow.task.assigned": "a task is assigned to me", "flow.task.mentioned": "someone mentions me",
 			"flow.task.commented": "someone comments on a task I follow", "flow.task.status_changed": "a task I follow changes status",
@@ -71,6 +72,7 @@ var emailCopies = map[string]emailCopy{
 			"finance.invoice.payment_received": "a payment is recorded on an invoice", "crm.lead.assigned": "a lead is assigned to me",
 			"crm.lead.imported": "leads are imported for me", "crm.lead.captured": "a new lead arrives from the website",
 			"crm.deal.assigned": "a deal is assigned to me", "crm.deal.stage_changed": "someone moves one of my deals",
+			"recruit.application.received": "a new application arrives",
 		},
 		someone:       "Someone",
 		open:          "Open",
@@ -107,9 +109,10 @@ var emailCopies = map[string]emailCopy{
 			"payment_received": "تسجيل دفعة بقيمة %[3]s على %[2]s من %[1]s",
 			"imported":         "عملاء محتملون مستوردون لك من %[2]s بواسطة %[1]s: %[3]s",
 			"captured":         "عميل محتمل جديد من %[3]s: %[2]s",
+			"received":         "طلب توظيف جديد لوظيفة %[2]s: %[3]s",
 		},
 		status: map[string]string{"backlog": "قائمة الانتظار", "todo": "للتنفيذ", "in_progress": "قيد التنفيذ", "in_review": "قيد المراجعة", "done": "تم", "cancelled": "ملغاة"},
-		apps:   map[string]string{"flow": "العمل", "hr": "الموارد البشرية", "crm": "إدارة العملاء", "finance": "المالية", "erp": "العمليات", "pos": "نقاط البيع", "hub": "RTYLR"},
+		apps:   map[string]string{"flow": "العمل", "hr": "الموارد البشرية", "crm": "إدارة العملاء", "finance": "المالية", "erp": "العمليات", "pos": "نقاط البيع", "recruit": "التوظيف", "hub": "RTYLR"},
 		events: map[string]string{
 			"flow.task.assigned": "تُسند إليّ مهمة", "flow.task.mentioned": "يشير إليّ أحد",
 			"flow.task.commented": "يعلّق أحد على مهمة أتابعها", "flow.task.status_changed": "تتغيّر حالة مهمة أتابعها",
@@ -121,6 +124,7 @@ var emailCopies = map[string]emailCopy{
 			"finance.invoice.payment_received": "تُسجَّل دفعة على فاتورة", "crm.lead.assigned": "يُسند إليّ عميل محتمل",
 			"crm.lead.imported": "يُستورد لي عملاء محتملون", "crm.lead.captured": "يصل عميل محتمل جديد من الموقع",
 			"crm.deal.assigned": "تُسند إليّ صفقة", "crm.deal.stage_changed": "تُنقل إحدى صفقاتي",
+			"recruit.application.received": "يصل طلب توظيف جديد",
 		},
 		someone:       "شخص ما",
 		open:          "فتح",
@@ -157,9 +161,10 @@ var emailCopies = map[string]emailCopy{
 			"payment_received": "%[1]s a enregistré un paiement de %[3]s sur %[2]s",
 			"imported":         "%[1]s a importé des prospects pour vous depuis %[2]s : %[3]s",
 			"captured":         "Nouveau prospect venu de %[3]s : %[2]s",
+			"received":         "Nouvelle candidature pour %[2]s\u00a0: %[3]s",
 		},
 		status: map[string]string{"backlog": "Backlog", "todo": "À faire", "in_progress": "En cours", "in_review": "En revue", "done": "Terminé", "cancelled": "Annulé"},
-		apps:   map[string]string{"flow": "Work", "hr": "RH", "crm": "CRM", "finance": "Finance", "erp": "Opérations", "pos": "Caisse", "hub": "RTYLR"},
+		apps:   map[string]string{"flow": "Work", "hr": "RH", "crm": "CRM", "finance": "Finance", "erp": "Opérations", "pos": "Caisse", "recruit": "Recrutement", "hub": "RTYLR"},
 		events: map[string]string{
 			"flow.task.assigned": "une tâche m’est confiée", "flow.task.mentioned": "quelqu’un me mentionne",
 			"flow.task.commented": "quelqu’un commente une tâche que je suis", "flow.task.status_changed": "le statut d’une tâche que je suis change",
@@ -171,6 +176,7 @@ var emailCopies = map[string]emailCopy{
 			"finance.invoice.payment_received": "un paiement est enregistré sur une facture", "crm.lead.assigned": "un prospect m’est confié",
 			"crm.lead.imported": "des prospects sont importés pour moi", "crm.lead.captured": "un nouveau prospect arrive du site web",
 			"crm.deal.assigned": "une affaire m’est confiée", "crm.deal.stage_changed": "quelqu’un déplace une de mes affaires",
+			"recruit.application.received": "une nouvelle candidature arrive",
 		},
 		someone:       "Quelqu’un",
 		open:          "Ouvrir",
@@ -208,7 +214,7 @@ func sentenceKind(eventType string, actorID int64) string {
 		}
 		return kind
 	case "mentioned", "commented", "status_changed", "due_soon", "unblocked", "keyword", "reassigned", "due_changed",
-		"stage_changed", "requested", "approved", "rejected", "overdue", "payment_received", "imported", "captured":
+		"stage_changed", "requested", "approved", "rejected", "overdue", "payment_received", "imported", "captured", "received":
 		return kind
 	}
 	return ""
@@ -308,7 +314,7 @@ func (c emailCopy) sentence(eventType, title, body string, actorID int64, actor,
 		status = c.date(body)
 	case "keyword":
 		status = title
-	case "stage_changed", "imported", "captured":
+	case "stage_changed", "imported", "captured", "received":
 		status = body
 	case "requested", "approved", "rejected":
 		status = c.days(firstLine(body))

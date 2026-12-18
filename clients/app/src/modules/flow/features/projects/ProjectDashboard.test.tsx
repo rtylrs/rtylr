@@ -48,7 +48,9 @@ vi.mock('../../shared/lib/useProjectRealtime', () => ({
 }));
 
 vi.mock('./ProjectViewTabs', () => ({
-  default: () => null,
+  default: ({ taskCount }: { taskCount: number }) => (
+    <output aria-label="tasks">{taskCount}</output>
+  ),
 }));
 
 vi.mock('./useProjects', () => ({
@@ -103,10 +105,17 @@ vi.mock('../../../insights/shared/components/ProjectDashboardPanel', () => ({
   }) => (panelState.available ? <p>Insights panel for {projectId}</p> : <>{unavailableFallback}</>),
 }));
 
+const access = vi.hoisted(() => ({ canCreate: true }));
+vi.mock('../../shared/lib/currentUser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/lib/currentUser')>()),
+  useCanCreateTask: () => access.canCreate,
+}));
+
 import ProjectDashboard from './ProjectDashboard';
 import { useFlowStore } from '../../shared/stores/flowStore';
 
 beforeEach(() => {
+  access.canCreate = true;
   panelState.available = false;
   summaryState.statuses = [];
   summaryState.cycles = [];
@@ -173,6 +182,15 @@ describe('ProjectDashboard: overdue counting', () => {
 
     expect(overdueTile()).toBe('1');
   });
+});
+
+it('leaves archived tasks out of the number next to the project name', () => {
+  tasksState.data = [
+    { id: '1', title: 'Open', status: 'todo' } as ApiTask,
+    { id: '2', title: 'Put away', status: 'todo', archived: true } as ApiTask,
+  ];
+  render(<ProjectDashboard />);
+  expect(screen.getByLabelText('tasks')).toHaveTextContent('1');
 });
 
 describe('ProjectDashboard: no tasks yet', () => {
@@ -352,5 +370,18 @@ describe('ProjectDashboard: project summary (T-591)', () => {
     tasksState.data = tasksState.data.map((t) => ({ ...t, estimatedHours: undefined }));
     render(<ProjectDashboard />);
     expect(screen.queryByText('flow.projectDashboard.summary.hoursTitle')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectDashboard: an empty project', () => {
+  it.each([
+    [true, 2],
+    [false, 0],
+  ])('offers Add task only where one can be added (%s)', (canCreate, count) => {
+    access.canCreate = canCreate;
+    render(<ProjectDashboard />);
+    expect(
+      screen.queryAllByRole('button', { name: 'flow.projectDashboard.addTaskCta' })
+    ).toHaveLength(count);
   });
 });

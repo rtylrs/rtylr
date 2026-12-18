@@ -57,7 +57,8 @@
     "overdue": "<subject>{{subject}}</subject> is overdue, <status>{{status}}</status> still due",
     "payment_received": "<actor>{{actor}}</actor> recorded a payment of <status>{{status}}</status> on <subject>{{subject}}</subject>",
     "imported": "<actor>{{actor}}</actor> imported leads for you from <subject>{{subject}}</subject>: <status>{{status}}</status>",
-    "captured": "New lead from <status>{{status}}</status>: <subject>{{subject}}</subject>"
+    "captured": "New lead from <status>{{status}}</status>: <subject>{{subject}}</subject>",
+    "received": "New application for <subject>{{subject}}</subject>: <status>{{status}}</status>"
   },
   "status": {
     "backlog": "Backlog",
@@ -172,6 +173,10 @@
       "crm_deal_stage_changed": {
         "label": "My deal moved",
         "description": "Someone else moves, wins or loses your deal"
+      },
+      "recruit_application_received": {
+        "label": "New application",
+        "description": "A candidate applies to one of your openings"
       }
     },
     "email": {
@@ -290,8 +295,10 @@
   "filters": {
     "label": "Show",
     "all": "All",
+    "needsYou": "Needs you",
     "mentioned": "Mentions",
     "assigned": "Assigned",
+    "commented": "Comments",
     "done": "Done",
     "unreadOnly": "Unread only",
     "app": "App",
@@ -299,10 +306,12 @@
   },
   "empty": {
     "done": "Nothing done in the last 30 days.",
+    "needsYou": "Nothing is waiting for you.",
     "filtered": "Nothing matches this filter.",
     "kind": {
       "mentioned": "No mentions.",
-      "assigned": "Nothing assigned to you."
+      "assigned": "Nothing assigned to you.",
+      "commented": "No comments on tasks you follow. Comments that mention you are under Mentions."
     }
   },
   "keys": {

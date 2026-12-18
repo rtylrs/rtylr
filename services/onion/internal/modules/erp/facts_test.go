@@ -25,6 +25,7 @@ func TestMutationFactSurvivesRelayRetryWithoutRepeatingActivity(t *testing.T) {
 		_, _ = db.Exec("DELETE FROM platform_events WHERE business_id = ?", businessID)
 		_, _ = db.Exec("DELETE FROM erp_outbox WHERE business_id = ?", businessID)
 	})
+	settleRelay(t, db)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +87,31 @@ func TestMutationFactSurvivesRelayRetryWithoutRepeatingActivity(t *testing.T) {
 	if count != 0 {
 		t.Fatalf("pending producer facts=%d after retry", count)
 	}
+}
+
+// settleRelay runs the real relay until nothing other tests left behind is
+// still waiting. Both queues are read oldest first across every business, 100
+// rows a pass, so a backlog would decide which fact the failing
+// acknowledgement below hits, and whether this test's fact is read at all.
+func settleRelay(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
+	facts := erp.Facts(db)
+	dispatcher := eventbus.NewDispatcher(db, activity.NewModule(ctx, db)).WithSources(facts)
+	for range 50 {
+		dispatched, err := dispatcher.DispatchBatch(ctx)
+		if err != nil {
+			t.Fatalf("settle relay backlog: %v", err)
+		}
+		pending, err := facts.Pending(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dispatched == 0 && len(pending) == 0 {
+			return
+		}
+	}
+	t.Fatal("relay backlog did not settle in 50 passes")
 }
 
 type failingAcknowledgement struct {

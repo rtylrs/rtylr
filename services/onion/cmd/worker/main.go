@@ -7,6 +7,7 @@ import (
 	"github.com/voxire/onion/internal/modules/crm"
 	"github.com/voxire/onion/internal/modules/erp"
 	"github.com/voxire/onion/internal/modules/finance"
+	"github.com/voxire/onion/internal/modules/finance/expenses"
 	"github.com/voxire/onion/internal/modules/finance/invoices"
 	invoiceadapters "github.com/voxire/onion/internal/modules/finance/invoices/adapters"
 	flowreferences "github.com/voxire/onion/internal/modules/flow/references"
@@ -43,6 +44,7 @@ import (
 	"github.com/voxire/onion/internal/modules/hr/hr_payroll"
 	"github.com/voxire/onion/internal/modules/hr/hr_time"
 	"github.com/voxire/onion/internal/modules/organization/business"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/scopes"
 	"github.com/voxire/onion/internal/modules/organization/subscriptions"
 	"github.com/voxire/onion/internal/modules/organization/team"
@@ -126,7 +128,7 @@ func main() {
 	platformjobs.AutoRegister(ctx, modules)
 	// Not a module, so it registers itself rather than through AutoRegister.
 	eventbus.RegisterJobs(platformjobs.DefaultRegistry(), eventbus.NewDispatcher(
-		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
+		dbclient.Pool(), modules.CaretBuddy, modules.Automations, modules.Webhooks, modules.Customers, modules.CRMSales, modules.PosGiftCards, modules.Inventory, modules.Invoices, modules.Journal, modules.Expenses, activity.NewModule(ctx, dbclient.Pool()).WithUserNameReader(scopes.NewReader(dbclient.Pool()).BusinessUserName),
 	).WithSources(booking.Facts(dbclient.Pool()), crm.Facts(dbclient.Pool()), erp.Facts(dbclient.Pool()), finance.Facts(dbclient.Pool()), pos.Facts(dbclient.Pool()), store.Facts(dbclient.Pool()), support.Facts(dbclient.Pool()), team.Facts(dbclient.Pool()), workspaces.Facts(dbclient.Pool())))
 	jobActivity := newWorkerJobActivity()
 	if err := trackWorkerJobs(platformjobs.DefaultRegistry(), jobActivity); err != nil {
@@ -301,6 +303,9 @@ type jobModules struct {
 	Pager             *pager.Module
 	Notifications     *notifications.Module
 	Invoices          *invoices.Module
+	Journal           *journal.Module
+	Expenses          *expenses.Module
+	Currencies        *orgcurrency.Module
 }
 
 func initializeJobModules(ctx context.Context) *jobModules {
@@ -320,6 +325,9 @@ func initializeJobModules(ctx context.Context) *jobModules {
 	hrLeaveModule := hr_leave.NewModule(ctx, db, hrCoreModule)
 	journalModule := journal.NewModule(ctx, db)
 	journalModule.SetPayrollAccountProvider(accountsModule.PayrollAccountProvider())
+	// POS Register entries reach the journal as facts the dispatcher delivers.
+	journalModule.SetLedgerAccountProvider(accountsModule.LedgerAccountProvider())
+	journalModule.SetRegisterAccountProvider(accountsModule.RegisterAccountProvider())
 	hrPayrollModule := hr_payroll.NewModule(ctx, db, hrCoreModule)
 	hrPayrollModule.SetFinancePoster(journalModule.PayrollPoster())
 	workspacesModule := workspaces.NewModule(ctx, db).WithIdentityReaders(identityadapter.NewIdentityReader(scopes.NewReader(db)), scopes.NewReader(db).AccountByEmail, scopes.NewReader(db).BusinessUserByUsername)
@@ -344,18 +352,24 @@ func initializeJobModules(ctx context.Context) *jobModules {
 		recipient, found, err := customersModule.ResolveEmailRecipient(ctx, businessID, customerID)
 		return automations.CustomerContact{Email: recipient.Email, Name: recipient.Name}, found, err
 	}
+	// A POS order put on account is invoiced from its fact here when the API
+	// could not do it at the time of the sale.
+	invoicesModule.SetCustomerSnapshotProvider(customersModule.SnapshotProvider())
 	webhooksModule := webhooks.NewModule(ctx, db)
 	webhooksModule.SetNotificationContactResolver(teamModule.GetActiveMemberContact)
 	return &jobModules{
+		Currencies:        orgcurrency.NewModule(db, businessModule.ReportingCurrency),
 		Pager:             pager.NewModule(ctx, db, businessModule),
 		Notifications:     notificationsModule,
 		Invoices:          invoicesModule,
+		Journal:           journalModule,
+		Expenses:          expenses.NewModule(ctx, db),
 		CaretBuddy:        buddy.NewModule(ctx, db),
 		Automations:       automations.NewModule(ctx, db, automationContacts),
 		Customers:         customersModule,
 		CRMSales:          crmsales.NewModule(ctx, db).WithMembershipReader(scopes.NewReader(db).IsBusinessUser),
 		PosGiftCards:      giftcards.NewModule(ctx, db),
-		Inventory:         inventory.NewModule(ctx, db).WithPOSBranchReader(locations.NewModule(ctx, db).WithLocationLimitReader(scopes.NewReader(db).LocationLimit).StockBranchExists),
+		Inventory:         inventory.NewModule(ctx, db).WithPOSBranchInfoReader(locations.NewModule(ctx, db).WithLocationLimitReader(scopes.NewReader(db).LocationLimit).StockBranchInfo),
 		Webhooks:          webhooksModule,
 		Accounts:          accountsModule,
 		HRCore:            hrCoreModule,

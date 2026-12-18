@@ -81,8 +81,12 @@ type Task struct {
 	Blocked bool
 	// ChecksState is the worst CI state of the task's open pull requests
 	// (T-376), empty when none has checks.
-	ChecksState  string
-	BlockerCount int32
+	ChecksState string
+	// ReleasedVersion and ReleasedAt name the release that shipped the task
+	// (T-378); empty and nil until one does.
+	ReleasedVersion string
+	ReleasedAt      *time.Time
+	BlockerCount    int32
 	// FieldValues holds the task's custom field values keyed by field id.
 	FieldValues map[int64]FieldValue
 
@@ -117,12 +121,14 @@ type ProjectColumnInput struct {
 }
 
 type UpdateProjectColumnInput struct {
-	ID        int64
-	OwnerID   int64
-	ActorID   int64
-	Name      string
-	Color     string
-	SortOrder int
+	ID         int64
+	ProjectID  int64
+	OwnerID    int64
+	BusinessID int64
+	ActorID    int64
+	Name       string
+	Color      string
+	SortOrder  int
 }
 
 type TaskComment struct {
@@ -242,6 +248,8 @@ type ListTasksFilter struct {
 	AssigneeID  *int64
 	Priority    string
 	ActiveOnly  bool
+	// HideArchived leaves out tasks archived on their own.
+	HideArchived bool
 	// Blocked narrows to blocked (true) or unblocked (false) tasks; nil is both.
 	Blocked *bool
 	Compact bool
@@ -278,4 +286,16 @@ type DashboardStats struct {
 	CompletedThisWeek int64
 	OverdueTasks      int64
 	MyTasks           []Task
+}
+
+// TaskScope is what an access check needs to know about a task. Project is
+// zero when the task has none or its project no longer exists. A business id
+// of 0, here or on Project, means the row records none.
+type TaskScope struct {
+	ProjectID           int64
+	WorkspaceID         int64
+	WorkspaceBusinessID int64
+	OwnerID             int64
+	BusinessID          int64
+	Project             Project
 }

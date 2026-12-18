@@ -20,6 +20,7 @@
     "emergencyNotProvided": "Not provided",
     "aboutHeading": "About",
     "noBio": "No bio yet.",
+    "leaveBalances": "Leave Balances",
     "noDocuments": "No documents on file.",
     "goToDocuments": "Go to Documents",
     "noCourses": "No courses yet.",
@@ -30,7 +31,43 @@
     "employment": "Employment",
     "documents": "Documents",
     "training": "Training",
-    "benefits": "Benefits"
+    "benefits": "Benefits",
+    "edit": "Edit profile"
+  },
+  "edit": {
+    "title": "Edit staff profile",
+    "basicInfo": "Personal details",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "role": "Role / Job title",
+    "department": "Department",
+    "unassigned": "Unassigned",
+    "manager": "Direct manager",
+    "employmentType": "Employment type",
+    "endDate": "End date",
+    "sensitiveSection": "Compensation & confidential details",
+    "salary": "Monthly salary",
+    "hourlyRate": "Hourly rate",
+    "overtimeRate": "Overtime rate",
+    "emergencyContactName": "Emergency contact name",
+    "emergencyContactPhone": "Emergency contact phone",
+    "notes": "HR notes",
+    "saving": "Saving…",
+    "saved": "Staff profile updated",
+    "invalidEmail": "Enter a valid email address",
+    "nonNegativeNumber": "Enter 0 or a positive number",
+    "employmentTypes": {
+      "full_time": "Full-time",
+      "part_time": "Part-time",
+      "contractor": "Contractor",
+      "intern": "Intern"
+    },
+    "statuses": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "on_leave": "On leave",
+      "terminated": "Terminated"
+    }
   },
   "reportingLines": {
     "title": "Reporting lines",

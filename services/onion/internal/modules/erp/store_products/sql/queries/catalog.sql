@@ -18,6 +18,13 @@ WITH store_product_page AS (
         updated_at
     FROM store_products store_product
     WHERE store_product.business_id = ?
+      -- A product Operations marks as a supply is not for sale, online either.
+      AND NOT EXISTS (
+          SELECT 1 FROM erp_products supply
+          WHERE supply.business_id = store_product.business_id
+            AND supply.id = store_product.product_id
+            AND supply.is_supply = TRUE
+      )
     ORDER BY store_product.sort_order ASC, store_product.id ASC
     LIMIT 200
 ),

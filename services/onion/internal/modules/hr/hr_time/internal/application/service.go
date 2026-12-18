@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_time/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 )
@@ -44,7 +46,31 @@ func (s *Service) callerEmployeeID(ctx context.Context, businessID, callerUserID
 	return employeeID, nil
 }
 
+func hasDashHRTimePermission(ctx context.Context, permissions ...string) bool {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil || !authPkg.HasAnyAppScope(device.User, authorization.AppHR) {
+		return false
+	}
+	for _, perm := range permissions {
+		if authPkg.HasAppPermission(device.User, authorization.AppHR, perm) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) authorizeTimeEntryTarget(ctx context.Context, businessID, callerUserID, targetEmployeeID int64) error {
+	if hasDashHRTimePermission(ctx, "hr:employees:manage") {
+		if s.permissions == nil {
+			return domain.ErrTimeEntryAccessDenied
+		}
+		targetBusinessID, err := s.permissions.GetEmployeeBusinessID(ctx, businessID, targetEmployeeID)
+		if err != nil || targetBusinessID != businessID {
+			return domain.ErrTimeEntryAccessDenied
+		}
+		return nil
+	}
+
 	callerEmployeeID, err := s.callerEmployeeID(ctx, businessID, callerUserID)
 	if err != nil {
 		return err

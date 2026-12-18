@@ -144,6 +144,12 @@ func deleteUser(ctx context.Context, service *application.Service, id int64) (st
 		actorID = admin.UserID
 	}
 	deleted, err := service.DeleteUser(ctx, actorID, id)
+	// A refusal after the erasers ran leaves the account with some data gone,
+	// so the admin is told the retry still has work to finish.
+	partly := ""
+	if errors.Is(err, application.ErrUserDataPartlyErased) {
+		partly = " Some of their app data was already erased; delete them again to finish."
+	}
 	var inUse *application.OwnedBusinessesInUseError
 	switch {
 	case err == nil:
@@ -152,16 +158,19 @@ func deleteUser(ctx context.Context, service *application.Service, id int64) (st
 	case errors.As(err, &inUse):
 		return "", onekiterrors.New(http.StatusConflict,
 			"This user owns businesses other members still use: "+inUse.BusinessList()+
-				". Transfer their ownership or remove the other members first.")
+				". Transfer their ownership or remove the other members first."+partly)
 	case errors.Is(err, application.ErrDeleteSelf):
 		return "", onekiterrors.New(http.StatusConflict, "You can't delete your own account")
 	case errors.Is(err, application.ErrDeleteConsoleAdmin):
 		return "", onekiterrors.New(http.StatusConflict, "Remove console admin access before deleting this user")
 	case errors.Is(err, application.ErrUserHasBilledPlan):
 		return "", onekiterrors.New(http.StatusConflict,
-			"This user's Paddle subscription can still bill. Cancel it in Paddle first.")
+			"This user's Paddle subscription can still bill. Cancel it in Paddle first."+partly)
 	default:
 		logger.Ctx(ctx).Error("Failed to delete user", logger.Any("user_id", id), logger.Error(err))
+		if partly != "" {
+			return "", internalError("Failed to delete user." + partly)
+		}
 		return "", internalError("Failed to delete user")
 	}
 	switch n := len(deleted.DeactivatedBusinessIDs); n {

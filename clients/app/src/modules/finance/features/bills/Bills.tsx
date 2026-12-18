@@ -5,6 +5,7 @@ import { Plus, CheckCircle, Clock, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@voxire/ui';
+import { canEffectiveAccess } from '@voxire/permissions';
 import PageHeader from '../../shared/components/PageHeader';
 import MoneyDisplay from '../../shared/components/MoneyDisplay';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -14,6 +15,8 @@ import { BILLS_PAGE_SIZE, useBills } from './useBills';
 import { useCreateBill, useUpdateBill } from '../../shared/hooks/queries/useBills';
 import type { UpdateBillBody } from '@voxire/voxie/finance/bill/v1/types';
 import { useErpReceivedPurchaseOrders } from '../../shared/hooks/queries/useErpReceivedPurchaseOrders';
+import { canFinancePermission } from '../../shared/lib/financePermissions';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import { useSettings } from '../../shared/lib/settings';
 import {
   cardStyle,
@@ -149,10 +152,14 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
 
 const Bills: React.FC = () => {
   const { t } = useTranslation('financeCommon');
+  const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
+  const canManageBills = canFinancePermission('finance:bills:manage', effectiveAccess);
+  const canViewErpPurchasing = canEffectiveAccess(effectiveAccess, 'erp:purchasing:view');
   const { data = [], isLoading, isError, refetch } = useBills();
   // ERP->FIN-03: received purchase orders are a payables commitment Finance
-  // cannot see today. Hidden entirely when ERP is absent; never zero-filled.
-  const { data: receivedPos } = useErpReceivedPurchaseOrders();
+  // cannot see today. Only query when the caller holds ERP purchasing access
+  // so Finance-only roles do not trigger a 403 on page load.
+  const { data: receivedPos } = useErpReceivedPurchaseOrders({ enabled: canViewErpPurchasing });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showCreate, setShowCreate] = useState(false);
   const [page, setPage] = useState(1);
@@ -207,6 +214,7 @@ const Bills: React.FC = () => {
   };
 
   const payAll = async (): Promise<void> => {
+    if (!canManageBills) return;
     const ids = Array.from(selected);
     const results = await Promise.all(
       ids.map(async (id) => {
@@ -264,25 +272,28 @@ const Bills: React.FC = () => {
           )
         }
         actions={
-          <>
-            {selected.size > 0 && (
-              <button type="button" style={primaryBtn} onClick={() => void payAll()}>
-                <CheckCircle size={13} /> {t('financeBills.paySelected', { count: selected.size })}
+          canManageBills ? (
+            <>
+              {selected.size > 0 && (
+                <button type="button" style={primaryBtn} onClick={() => void payAll()}>
+                  <CheckCircle size={13} />{' '}
+                  {t('financeBills.paySelected', { count: selected.size })}
+                </button>
+              )}
+              <button
+                type="button"
+                style={ghostBtn}
+                aria-label={t('financeBills.new')}
+                onClick={() => setShowCreate(true)}
+              >
+                <Plus size={13} /> {t('financeBills.new')}
               </button>
-            )}
-            <button
-              type="button"
-              style={ghostBtn}
-              aria-label={t('financeBills.new')}
-              onClick={() => setShowCreate(true)}
-            >
-              <Plus size={13} /> {t('financeBills.new')}
-            </button>
-          </>
+            </>
+          ) : undefined
         }
       />
 
-      <NewBillModal open={showCreate} onClose={() => setShowCreate(false)} />
+      {canManageBills && <NewBillModal open={showCreate} onClose={() => setShowCreate(false)} />}
 
       {receivedPos && receivedPos.length > 0 && (
         <div
@@ -344,10 +355,14 @@ const Bills: React.FC = () => {
           icon={Receipt}
           title={t('financeBills.empty')}
           description={t('financeBills.emptyDescription')}
-          action={{
-            label: t('financeBills.new'),
-            onClick: () => setShowCreate(true),
-          }}
+          action={
+            canManageBills
+              ? {
+                  label: t('financeBills.new'),
+                  onClick: () => setShowCreate(true),
+                }
+              : undefined
+          }
         />
       ) : (
         <>
@@ -386,13 +401,15 @@ const Bills: React.FC = () => {
                 {visibleBills.map((b) => (
                   <tr key={b.id} style={{ borderBottom: '1px solid var(--hub-border)' }}>
                     <td style={{ padding: '12px 16px', width: 32 }}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(b.id)}
-                        onChange={() => toggle(b.id)}
-                        disabled={b.status === 'paid'}
-                        style={{ accentColor: ACCENT }}
-                      />
+                      {canManageBills && (
+                        <input
+                          type="checkbox"
+                          checked={selected.has(b.id)}
+                          onChange={() => toggle(b.id)}
+                          disabled={b.status === 'paid'}
+                          style={{ accentColor: ACCENT }}
+                        />
+                      )}
                     </td>
                     <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 600 }}>{b.id}</td>
                     <td style={{ padding: '12px 16px', fontSize: 13 }}>{b.vendor}</td>

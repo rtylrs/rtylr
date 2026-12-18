@@ -23,8 +23,10 @@
   "reportTypes": {
     "attendance_summary": "Résumé de présence",
     "leave_balance": "Solde de congés",
+    "leave_summary": "Résumé des congés",
     "payroll_summary": "Résumé de paie",
     "overtime_report": "Rapport heures supplémentaires",
+    "overtime_summary": "Résumé des heures supplémentaires",
     "headcount": "Effectif",
     "turnover": "Taux de rotation",
     "timesheet_summary": "Résumé des feuilles de temps",

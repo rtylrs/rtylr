@@ -2,24 +2,28 @@
 
 import type { OrderStatus } from '../types/pos';
 
-const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  pending: 'Pending',
-  confirmed: 'Confirmed',
-  preparing: 'Preparing',
-  open: 'Open',
-  sent: 'Submitted',
-  ready: 'Ready',
-  served: 'Served',
-  paid: 'Paid',
-  cancelled: 'Cancelled',
-  voided: 'Voided',
-  refunded: 'Refunded',
-  held: 'Held',
+const ORDER_STATUS_LABEL_KEYS: Record<OrderStatus, string> = {
+  pending: 'orderStatus.pending',
+  confirmed: 'orderStatus.confirmed',
+  preparing: 'orderStatus.preparing',
+  open: 'orderStatus.open',
+  sent: 'orderStatus.sent',
+  ready: 'orderStatus.ready',
+  served: 'orderStatus.served',
+  paid: 'orderStatus.paid',
+  cancelled: 'orderStatus.cancelled',
+  voided: 'orderStatus.voided',
+  refunded: 'orderStatus.refunded',
+  held: 'orderStatus.held',
 };
 
-/** Return a human-readable label for an order status. */
-export function orderStatusLabel(status: OrderStatus): string {
-  return ORDER_STATUS_LABELS[status] ?? status;
+/**
+ * Return the label for an order status in the cashier's language. A status
+ * the server adds before this app knows it is shown as sent.
+ */
+export function orderStatusLabel(status: OrderStatus, t: (key: string) => string): string {
+  const key = ORDER_STATUS_LABEL_KEYS[status];
+  return key ? t(key) : status;
 }
 
 /** Return true if the order can still be modified (not yet finalized). */

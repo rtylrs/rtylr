@@ -8,6 +8,7 @@ import { DatePicker } from '@voxire/ui';
 import { useUserStore as useAuthUserStore } from '../../../../shared/stores/userStore';
 import { useMilestones, useCreateMilestone } from './useMilestones';
 import { canFlowPermission } from '../../shared/lib/roleUtils';
+import { useCurrentProjectRole } from '../../shared/lib/currentUser';
 import { ACCENT_DEFAULT } from '../../shared/lib/colorUtils';
 import { CardSkeleton } from '../../shared/components/Skeleton';
 import { useProjects, useCreateProject } from '../projects/useProjects';
@@ -21,6 +22,7 @@ import MilestoneCard from './MilestoneCard';
 const NEW_PROJECT_OPTION = '__new__';
 
 const NO_PROJECTS_GATE_ID = 'milestone-project-gate';
+const VIEW_ONLY_GATE_ID = 'milestone-view-only-gate';
 
 const Milestones: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -44,6 +46,7 @@ const Milestones: React.FC = () => {
   // empty select that fails on submit.
   const [newProjectId, setNewProjectId] = useState('');
   const selectedProjectId = newProjectId || projects[0]?.id || '';
+  const viewOnly = useCurrentProjectRole(selectedProjectId || undefined) === 'viewer';
 
   // Inline project creation. Every milestone needs a project, so with an empty
   // project list this form had no way to be completed: the only option carried
@@ -247,7 +250,9 @@ const Milestones: React.FC = () => {
                 aria-describedby={
                   !projectsUnavailable && projects.length === 0 && !canCreateProject
                     ? NO_PROJECTS_GATE_ID
-                    : undefined
+                    : viewOnly
+                      ? VIEW_ONLY_GATE_ID
+                      : undefined
                 }
                 onChange={(e) => {
                   if (e.target.value === NEW_PROJECT_OPTION) {
@@ -299,6 +304,9 @@ const Milestones: React.FC = () => {
               />
             )}
           </label>
+          {viewOnly && !creatingProject && (
+            <GateNotice id={VIEW_ONLY_GATE_ID} reason={t('flow.milestones.viewOnlyGate')} />
+          )}
           {projectsFailed && (
             <div
               role="alert"
@@ -358,7 +366,8 @@ const Milestones: React.FC = () => {
                 projectsUnavailable ||
                 !newName.trim() ||
                 !newDate ||
-                !selectedProjectId
+                !selectedProjectId ||
+                viewOnly
               }
               className="px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-50"
               style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}

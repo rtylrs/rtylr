@@ -51,7 +51,7 @@ func TestAddTaskDependency_ThroughService_IsReadableBack(t *testing.T) {
 		_, _ = db.ExecContext(ctx, "DELETE FROM flow_projects WHERE id = ?", projID)
 	})
 
-	if err := svc.AddTaskDependency(ctx, taskID, blockerID, businessID); err != nil {
+	if err := svc.AddTaskDependency(ctx, taskID, blockerID, owner, businessID); err != nil {
 		t.Fatalf("AddTaskDependency: %v", err)
 	}
 
@@ -116,7 +116,7 @@ func TestGetTaskDetail_IncludesDependencies(t *testing.T) {
 		}
 	})
 
-	if err := svc.AddTaskDependency(ctx, taskID, blockerID, testutil.BusinessID); err != nil {
+	if err := svc.AddTaskDependency(ctx, taskID, blockerID, owner, testutil.BusinessID); err != nil {
 		t.Fatalf("AddTaskDependency: %v", err)
 	}
 
@@ -175,7 +175,7 @@ func TestAddTaskDependency_RefusesABlockerFromAnotherBusiness(t *testing.T) {
 		_, _ = db.ExecContext(ctx, "DELETE FROM flow_projects WHERE id IN (?, ?)", projID, otherProjID)
 	})
 
-	err = svc.AddTaskDependency(ctx, taskID, foreignID, testutil.BusinessID)
+	err = svc.AddTaskDependency(ctx, taskID, foreignID, owner, testutil.BusinessID)
 	if err == nil {
 		t.Fatal("a blocker from another business must be refused")
 	}
@@ -189,7 +189,7 @@ func TestAddTaskDependency_RefusesABlockerFromAnotherBusiness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTask(sibling): %v", err)
 	}
-	if err := svc.AddTaskDependency(ctx, taskID, sibling, testutil.BusinessID); err != nil {
+	if err := svc.AddTaskDependency(ctx, taskID, sibling, owner, testutil.BusinessID); err != nil {
 		t.Fatalf("same-business blocker should be accepted, got %v", err)
 	}
 }

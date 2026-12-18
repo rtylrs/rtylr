@@ -1,0 +1,15 @@
+[package]
+name = "rtylr-ui"
+description = "Shared GPUI building blocks: app state, async loading, routing, module registry and widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+rtylr-api.workspace = true
+rtylr-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true

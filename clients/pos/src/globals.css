@@ -84,3 +84,9 @@
     color: var(--pos-text);
   }
 }
+
+/* Horizontal glyphs that point "back" or "forward" flip with the reading
+   direction. Only left and right arrows: up and down never mirror. */
+[dir='rtl'] .pos-directional-icon {
+  transform: scaleX(-1);
+}

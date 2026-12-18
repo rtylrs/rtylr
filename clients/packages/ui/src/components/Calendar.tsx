@@ -81,21 +81,55 @@ function buildMonthGrid(
   });
 }
 
+/** The widest short weekday label a column fits at 11px: "lun." in French.
+ * Each column is about 36px (280px minus padding, over 7). Arabic short names
+ * are full words ("الأربعاء", 8 characters) that run into each other, so past
+ * this length the whole row switches to CLDR's narrow form. The switch is per
+ * row, not per cell, so headers never mix two styles.
+ *
+ * Counting code points stands in for measuring rendered width, and the limit
+ * was tuned on Latin glyphs. It holds for the app's locales (en, fr, ar) and
+ * also trips for wider scripts checked by hand: hi ("शुक्र", 5), bn, ta, th,
+ * fa, he. Two known gaps if more locales ship: a script whose 4-code-point
+ * name still overflows would pass the rule, and ur's CLDR narrow form is
+ * Latin M T W T F S S, which is ambiguous. Measure instead if either bites. */
+const MAX_SHORT_WEEKDAY_LENGTH = 4;
+
+interface WeekdayHeader {
+  /** What the column shows: the short name, or the narrow one when too wide. */
+  label: string;
+  /** The short name, read to screen readers when `label` is the narrow form. */
+  name: string;
+}
+
 function weekdayLabels(
   locale: string | undefined,
   weekStartsOn: 0 | 1,
-): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday: "short" });
+): WeekdayHeader[] {
   // 1970-01-04 was a Sunday - a fixed, DST-free reference week to read labels from.
-  return Array.from({ length: 7 }, (_, i) =>
-    formatter.format(new Date(1970, 0, 4 + weekStartsOn + i)),
+  const read = (weekday: "short" | "narrow"): string[] => {
+    const formatter = new Intl.DateTimeFormat(locale, { weekday });
+    return Array.from({ length: 7 }, (_, i) =>
+      formatter.format(new Date(1970, 0, 4 + weekStartsOn + i)),
+    );
+  };
+  const short = read("short");
+  const tooLong = short.some(
+    (label) => Array.from(label).length > MAX_SHORT_WEEKDAY_LENGTH,
   );
+  const shown = tooLong ? read("narrow") : short;
+  return shown.map((label, i) => ({ label, name: short[i] ?? label }));
 }
 
 export interface CalendarLabels {
   previousMonth?: string;
   nextMonth?: string;
   today?: string;
+  /** When set, the month title becomes a button that opens a month and year
+   * picker, and this is its accessible name. */
+  chooseMonth?: string;
+  previousYear?: string;
+  nextYear?: string;
 }
 
 export interface CalendarProps {
@@ -128,8 +162,10 @@ const Calendar = ({
   const [focused, setFocused] = useState(() =>
     clampDateToRange(initialDate, minDate, maxDate),
   );
+  const [picking, setPicking] = useState(false);
   const cellRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const focusRequestRef = useRef<string | null>(null);
+  const titleRef = useRef<HTMLButtonElement | null>(null);
 
   const grid = useMemo(
     () => buildMonthGrid(view.year, view.month, weekStartsOn),
@@ -158,6 +194,15 @@ const Calendar = ({
       }).format(new Date(Date.UTC(view.year, view.month, 1))),
     [locale, view.year, view.month],
   );
+  const monthNames = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(locale, {
+      month: "short",
+      timeZone: "UTC",
+    });
+    return Array.from({ length: 12 }, (_, m) =>
+      formatter.format(new Date(Date.UTC(2000, m, 1))),
+    );
+  }, [locale]);
   const dateFormatter = useMemo(
     () =>
       new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" }),
@@ -187,6 +232,21 @@ const Calendar = ({
     focusRequestRef.current = null;
     cellRefs.current[target]?.focus();
   }, [focused, view.year, view.month]);
+
+  // A whole month is out of range only when its last day is before minDate or
+  // its first day is after maxDate.
+  const isMonthDisabled = (year: number, month: number): boolean => {
+    const first = toISODate(year, month, 1);
+    const last = toISODate(
+      year,
+      month,
+      new Date(Date.UTC(year, month + 1, 0)).getUTCDate(),
+    );
+    return (
+      (minDate !== undefined && last < minDate) ||
+      (maxDate !== undefined && first > maxDate)
+    );
+  };
 
   const goToMonth = (delta: number): void => {
     const currentDate = parseISODate(effectiveFocused);
@@ -287,26 +347,89 @@ const Calendar = ({
       <div className="flex items-center justify-between pb-2">
         <button
           type="button"
-          onClick={() => goToMonth(-1)}
-          aria-label={labels?.previousMonth ?? "Previous month"}
+          onClick={() => (picking ? setView((v) => ({ ...v, year: v.year - 1 })) : goToMonth(-1))}
+          aria-label={
+            picking
+              ? (labels?.previousYear ?? "Previous year")
+              : (labels?.previousMonth ?? "Previous month")
+          }
           className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-muted/15 hover:text-inherit"
         >
           <ChevronLeft size={16} className="rtl:rotate-180" />
         </button>
-        <span className="text-sm font-semibold">{monthLabel}</span>
+        {labels?.chooseMonth ? (
+          <button
+            ref={titleRef}
+            type="button"
+            onClick={() => setPicking((p) => !p)}
+            aria-expanded={picking}
+            aria-label={`${labels.chooseMonth}: ${picking ? view.year : monthLabel}`}
+            className="rounded-md px-2 py-1 text-sm font-semibold hover:bg-muted/15"
+          >
+            {picking ? view.year : monthLabel}
+          </button>
+        ) : (
+          <span className="text-sm font-semibold">{monthLabel}</span>
+        )}
         <button
           type="button"
-          onClick={() => goToMonth(1)}
-          aria-label={labels?.nextMonth ?? "Next month"}
+          onClick={() => (picking ? setView((v) => ({ ...v, year: v.year + 1 })) : goToMonth(1))}
+          aria-label={
+            picking
+              ? (labels?.nextYear ?? "Next year")
+              : (labels?.nextMonth ?? "Next month")
+          }
           className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-muted/15 hover:text-inherit"
         >
           <ChevronRight size={16} className="rtl:rotate-180" />
         </button>
       </div>
+      {picking ? (
+        <div className="grid grid-cols-3 gap-1 py-1">
+          {monthNames.map((name, m) => {
+            const current = m === view.month;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={current}
+                disabled={isMonthDisabled(view.year, m)}
+                onClick={() => {
+                  setView((v) => ({ ...v, month: m }));
+                  setPicking(false);
+                  // The month button unmounts with the grid; keep keyboard
+                  // focus inside the calendar on the title that stays.
+                  titleRef.current?.focus();
+                }}
+                className={cn(
+                  "rounded-md py-2 text-[13px] transition-colors",
+                  "disabled:cursor-not-allowed disabled:opacity-35",
+                  current
+                    ? "bg-[color:var(--app-action-bg,var(--color-accent))] font-semibold text-[color:var(--app-on-action,var(--color-accent-foreground))]"
+                    : "text-inherit hover:bg-muted/15",
+                )}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <div className="grid grid-cols-7 gap-y-0.5 text-center">
-        {weekdays.map((label, i) => (
-          <span key={i} className="py-1 text-[11px] font-medium text-muted">
-            {label}
+        {weekdays.map(({ label, name }, i) => (
+          <span
+            key={i}
+            data-testid="calendar-weekday"
+            className="py-1 text-[11px] font-medium text-muted"
+          >
+            {label === name ? (
+              label
+            ) : (
+              <>
+                <span aria-hidden="true">{label}</span>
+                <span className="sr-only">{name}</span>
+              </>
+            )}
           </span>
         ))}
         {grid.map((iso) => {
@@ -350,6 +473,7 @@ const Calendar = ({
           );
         })}
       </div>
+      )}
       {labels?.today && (
         <button
           type="button"

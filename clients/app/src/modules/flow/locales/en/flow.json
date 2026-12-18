@@ -170,8 +170,15 @@
     "removeAttachmentLabel": "Remove attachment",
     "status": "Status",
     "statusChanged": "status changed from {{from}} to {{to}}",
+    "cycleChanged": "moved from {{from}} to {{to}}",
+    "cycleChangedToBacklog": "moved from {{from}} to the backlog",
     "subtaskAddPlaceholder": "Add subtask…",
     "subtaskCount": "{{done}} of {{total}}",
+    "subtaskToggle": "Mark {{title}} done",
+    "subtaskMenu": "Actions for {{title}}",
+    "subtaskRename": "Rename",
+    "subtaskRenameLabel": "Subtask title",
+    "subtaskDeleteTitle": "Delete subtask",
     "subtasks": "Subtasks",
     "taskMarkedComplete": "Task marked complete.",
     "taskTitle": "Task title",
@@ -191,7 +198,10 @@
     "noOneToMention": "No one else is on this project yet",
     "openAttachment": "Open {{name}}",
     "attachmentPreview": "Full-size preview of the attached image",
+    "addAttachment": "Add attachment",
+    "uploadingAttachment": "Uploading...",
     "openOriginal": "Open original",
+    "fileUnavailable": "File is unavailable.",
     "development": "Development",
     "developmentEmpty": "Branches, pull requests and deploys linked to this task will show here.",
     "devType": "Type",
@@ -209,6 +219,8 @@
     "removeLink": "Remove link {{name}}",
     "linkAdded": "added link {{value}}",
     "linkRemoved": "removed link {{value}}",
+    "relationAdded": "added relation: {{relation}} {{task}}",
+    "relationRemoved": "removed relation: {{relation}} {{task}}",
     "linkState": {
       "open": "Open",
       "draft": "Draft",
@@ -580,7 +592,10 @@
       "emptyList": "No labels yet. Create one above.",
       "deleteLabel": "Delete label",
       "deleteConfirmPrefix": "Delete",
-      "deleteConfirmSuffix": "? It is removed from every task it is attached to."
+      "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
+      "editLabel": "Edit label",
+      "editNamed": "Edit {{name}}",
+      "readOnlyReason": "Only people who manage the Work team, or this project's admins, can change labels."
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",
@@ -886,6 +901,7 @@
     "noProjects": "No projects yet",
     "noTasksYet": "No tasks yet",
     "noProjectsGate": "You need a project before you can add a milestone, and your role cannot create one. Ask an admin to create a project first.",
+    "viewOnlyGate": "You can only view this project. Choose one where you are a member, or ask its admin to change your role.",
     "noTasksHint": "No tasks yet. Pick this milestone in a task's Milestone field.",
     "openTasks": "Open the tasks in {{name}}",
     "editMilestone": "Edit {{name}}",
@@ -1035,7 +1051,8 @@
     "descriptionPlaceholder": "What needs to be done?",
     "creating": "Creating…",
     "createTask": "Create task",
-    "noLabel": "No label"
+    "noLabel": "No label",
+    "createMore": "Create more"
   },
   "projectList": {
     "pageTitle": "List · rtylr",
@@ -1113,7 +1130,8 @@
     "unscheduled_other": "{{count}} tasks without dates:",
     "more_one": "and {{count}} more",
     "more_other": "and {{count}} more",
-    "barLabel": "{{title}}, {{start}} to {{end}}"
+    "barLabel": "{{title}}, {{start}} to {{end}}",
+    "startsBeforeBlockerEnds": "Starts before the end of {{blockers}}"
   },
   "projectDashboard": {
     "pageTitle": "Project dashboard · rtylr",
@@ -1163,9 +1181,8 @@
     "archiveAction": "Archive",
     "archiveConfirm": "Archive project",
     "archiveNotice": "Archiving moves the project to the recycle bin. It stays restorable until retention expires.",
-    "deleteDialogPrefix": "This permanently archives",
-    "deleteDialogSuffix": " and all its tasks. To confirm, retype the project name below.",
-    "deleteDialogTitle": "Delete project",
+    "deleteDialogPrefix": "This moves",
+    "deleteDialogSuffix": " and all its tasks to the recycle bin. You can restore it from there. To confirm, retype the project name below.",
     "deleteGateReason": "Only project admins can delete this project.",
     "deleteHeading": "Delete this project",
     "descriptionPlaceholder": "Add a description…",
@@ -1189,12 +1206,14 @@
       "fields": "Fields",
       "integrations": "Integrations",
       "danger": "Danger zone",
-      "templates": "Templates"
+      "templates": "Templates",
+      "labels": "Labels"
     },
     "transferConfirmHint": "Ownership will transfer immediately. Click Confirm to proceed.",
     "transferCta": "Transfer",
     "transferDescription": "Transfer ownership to any org member. You'll remain a member.",
-    "transferGateReason": "Only project admins can transfer ownership of this project.",
+    "transferGateReason": "Only the project's owner can transfer it.",
+    "transferGateReasonNamed": "Only the project's owner, {{name}}, can transfer it.",
     "transferHeading": "Transfer ownership",
     "transferring": "Transferring…",
     "visibility": "Visibility",
@@ -1248,7 +1267,8 @@
       "fibonacci": "Fibonacci (1, 2, 3, 5, 8, 13)",
       "linear": "Linear (1 to 10)",
       "tshirt": "T-shirt (XS to XL)"
-    }
+    },
+    "labelsShared": "Labels are shared by every project in your business, so changes here show up on all of them."
   },
   "bulkEdit": {
     "clearSelectionLabel": "Clear selection",
@@ -1285,6 +1305,10 @@
     "archived": "archived",
     "restore": "Restore {{name}}",
     "restored": "Project restored",
+    "projectNotice": "This project is in the recycle bin.",
+    "projectDeletedOn": "It will be permanently deleted on {{date}}.",
+    "projectAskAdmin": "A project admin can restore it.",
+    "restoreProject": "Restore project",
     "purged": "Project permanently deleted",
     "purgeConfirm": "This permanently deletes {{name}} and everything inside it. This cannot be undone.",
     "retention": "Projects stay in the bin for {{days}} days before automatic deletion.",
@@ -1386,7 +1410,15 @@
   },
   "projectNotFound": "Project not found. The link may be old, or it may have been deleted.",
   "labels": {
-    "removeLabel": "Remove {{name}}"
+    "removeLabel": "Remove {{name}}",
+    "searchOrCreate": "Search or create a label",
+    "createNamed": "Create “{{name}}”",
+    "emptyHint": "No labels yet. Type a name to create one.",
+    "noMatches": "No matching labels",
+    "newLabelColor": "Color for the new label",
+    "search": "Search labels",
+    "duplicate": "A label named “{{name}}” already exists.",
+    "editTaskLabels": "Add or remove labels"
   },
   "previewRoute": {
     "title": "Preview route unavailable",
@@ -1577,6 +1609,9 @@
     "taskCount_one": "{{count}} task",
     "taskCount_other": "{{count}} tasks",
     "goal": "Goal",
+    "shownCount_one": "Showing {{shown}} of {{count}} task",
+    "shownCount_other": "Showing {{shown}} of {{count}} tasks",
+    "noMatch": "No task here matches the filter.",
     "carriedOver_one": "{{count}} task carried over from {{name}}",
     "carriedOver_other": "{{count}} tasks carried over from {{name}}",
     "totals": {
@@ -1620,6 +1655,13 @@
       "description_one": "{{count}} task is not finished. Choose where it goes.",
       "description_other": "{{count}} tasks are not finished. Choose where each one goes.",
       "allDone": "Every task is finished.",
+      "loading": "Loading the unfinished tasks…",
+      "loadFailed": "The unfinished tasks could not be loaded, so the cycle cannot be completed yet.",
+      "tasksAdded_one": "{{count}} task was added to this cycle after you opened this window. Check where it goes, then complete the cycle.",
+      "tasksAdded_other": "{{count}} tasks were added to this cycle after you opened this window. Check where they go, then complete the cycle.",
+      "tasksChanged": "This cycle changed after you opened this window. Check the list, then complete the cycle.",
+      "subtaskOf": "Subtask of {{title}}",
+      "archived": "Archived",
       "toCycle": "Move to {{name}}",
       "toBacklog": "Back to backlog",
       "cancelTask": "Cancel task",
@@ -1735,5 +1777,84 @@
     "listTitle": "Projects",
     "listDescription": "How much of each project you hear about. Each project’s bell changes the same setting.",
     "noProjects": "No open projects yet."
+  },
+  "previews": {
+    "heading": "Previews",
+    "open": "Open preview",
+    "openLink": "Open",
+    "openBuild": "Open build",
+    "log": "Build log",
+    "showQr": "QR code",
+    "hideQr": "Hide QR code",
+    "qrHint": "Scan to open the build on a phone",
+    "state": {
+      "building": "Building",
+      "ready": "Ready",
+      "failed": "Failed",
+      "inactive": "Replaced"
+    }
+  },
+  "releases": {
+    "badgeVersion": "Released in {{version}}",
+    "badgeLive": "Live {{date}}",
+    "badgeTitle": "Shipped in release {{version}}",
+    "tab": "Releases",
+    "pageTitle": "Releases",
+    "mark": "Mark released",
+    "markTitle": "Mark tasks released",
+    "markDescription": "Name the version and tick the tasks that shipped in it.",
+    "version": "Version",
+    "tasksShipped_one": "{{count}} task shipped",
+    "tasksShipped_other": "{{count}} tasks shipped",
+    "nothingToRelease": "Every task is already in a release.",
+    "done": "Done",
+    "markSubmit": "Mark released",
+    "emptyTitle": "No releases yet",
+    "emptyBody": "A production deploy or a published GitHub release of this project's repositories adds a release of the merged work. You can also mark tasks released by hand.",
+    "source": {
+      "deployment": "Production deploy",
+      "release": "GitHub release",
+      "manual": "Marked by hand"
+    },
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "openRelease": "Open",
+    "showOlder": "Show older releases",
+    "undo": "Undo release",
+    "undoTitle": "Undo {{version}}?",
+    "undoBody": "Its tasks go back to unreleased and can ship in a later release. Nothing on GitHub changes.",
+    "tooMany": "A release can list at most {{count}} tasks."
+  },
+  "changelog": {
+    "title": "Changelog for {{version}}",
+    "description": "Written from the release's tasks. Edit it, then copy, download or save it.",
+    "language": "Language",
+    "regenerate": "Regenerate",
+    "internalOnlyHeading": "Internal only (left out of the client version)",
+    "client": "Client",
+    "internal": "Internal",
+    "copy": "Copy",
+    "download": "Download .md",
+    "copied": "Changelog copied",
+    "generate": "Generate changelog",
+    "open": "Changelog",
+    "nothing": "No changes to list.",
+    "count": "{{used}} / {{max}} characters",
+    "tooLong": "Over {{max}} characters. Shorten it to save.",
+    "replaceBody": "Your edits will be replaced by text written from the tasks.",
+    "replace": "Replace",
+    "keepEditing": "Keep editing",
+    "section": {
+      "new": "New",
+      "improved": "Improved",
+      "fixed": "Fixed"
+    }
+  },
+  "effort": {
+    "presetTitle_one": "{{count}} minute",
+    "presetTitle_other": "{{count}} minutes",
+    "customLabel": "Custom effort",
+    "customPlaceholder": "e.g. 3h, 1.5d",
+    "invalid": "Use minutes, hours or days, like 90m, 3h or 1.5d (up to 20d)."
   }
 }

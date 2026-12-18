@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/voxire/onion/internal/modules/pos/users/internal/application"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/domain"
@@ -13,6 +14,7 @@ import (
 	"github.com/voxire/onion/internal/platform/config"
 	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
+	"github.com/voxire/onion/internal/platform/posoperator"
 	"github.com/voxire/onion/internal/platform/tenant"
 	posuserv1 "github.com/voxire/voxie/gen/go/pos/user/v1"
 )
@@ -32,11 +34,19 @@ type posUserService interface {
 	Update(ctx context.Context, businessID, id int64, input domain.UpdatePOSUserInput) error
 	Deactivate(ctx context.Context, businessID, id int64) error
 	SetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, input domain.SetPINInput) error
+	ResetPIN(ctx context.Context, businessID int64, actor application.SetPINActor, userID, locationID int64) error
 	VerifyPIN(ctx context.Context, businessID, locationID, userID int64, pin string) (*domain.VerifiedPOSUser, error)
+	ListStaffForRegister(ctx context.Context, businessID, locationID, page, pageSize int64) ([]domain.StaffPick, bool, error)
 }
 
 type UserAPI struct {
 	Service posUserService
+	// Operator signs the PIN employee token verify-pin returns. Without it
+	// verify-pin still works and Register entries name the device account.
+	Operator *posoperator.Signer
+	// Gate checks Use the Register for the Register's staff list. Without it
+	// that list refuses every PIN token.
+	Gate *posoperator.Gate
 }
 
 func NewUserAPI(service posUserService) *UserAPI {
@@ -99,6 +109,12 @@ func (a *UserAPI) CreatePOSUser(ctx context.Context, req *posuserv1.CreatePOSUse
 	if createErr != nil {
 		if errors.Is(createErr, application.ErrInvalidInput) {
 			return nil, onekiterrors.New(http.StatusBadRequest, "Invalid input")
+		}
+		if errors.Is(createErr, domain.ErrUserNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "User not found")
+		}
+		if errors.Is(createErr, domain.ErrLocationNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Location not found")
 		}
 		if refusal := weakPINRefusal(createErr); refusal != nil {
 			return nil, refusal
@@ -206,12 +222,46 @@ func (a *UserAPI) SetPIN(ctx context.Context, req *posuserv1.SetPINRequest) (*po
 	return &posuserv1.SetPINResponse{Success: true}, nil
 }
 
+func (a *UserAPI) ResetPIN(ctx context.Context, req *posuserv1.ResetPINRequest) (*posuserv1.ResetPINResponse, error) {
+	device, businessID, err := authenticatedPOSUserDevice(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	resetErr := a.Service.ResetPIN(ctx, businessID, application.SetPINActor{
+		UserID:          device.User.UserID,
+		IsOwner:         device.User.EffectiveAccess != nil && device.User.EffectiveAccess.IsOwner,
+		EffectiveAccess: device.User.EffectiveAccess,
+	}, req.GetUserId(), req.GetLocationId())
+	if resetErr != nil {
+		if errors.Is(resetErr, application.ErrInvalidInput) {
+			return nil, onekiterrors.New(http.StatusBadRequest, "Not assigned to this location")
+		}
+		if errors.Is(resetErr, application.ErrForbidden) {
+			return nil, onekiterrors.PermissionDenied()
+		}
+		logger.Ctx(ctx).Error("pos_users reset-pin failed",
+			logger.Any("business_id", businessID),
+			logger.Any("target_user", req.GetUserId()),
+			logger.Error(resetErr),
+		)
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to reset PIN")
+	}
+	return &posuserv1.ResetPINResponse{Success: true}, nil
+}
+
 func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOSUserPINRequest) (*posuserv1.VerifyPOSUserPINResponse, error) {
 	if !hasPOSOrderAccess(ctx) {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	businessID, err := authenticatedPOSUserBusinessID(ctx)
+	device, businessID, err := authenticatedPOSUserDevice(ctx)
 	if err != nil {
+		return nil, err
+	}
+
+	// Checked before the PIN, so a till at the wrong location uses up none of
+	// the employee's attempts.
+	if err := posoperator.RequireDeviceAt(device.User, req.GetLocationId()); err != nil {
 		return nil, err
 	}
 
@@ -228,7 +278,7 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to verify PIN")
 	}
 
-	return &posuserv1.VerifyPOSUserPINResponse{
+	response := &posuserv1.VerifyPOSUserPINResponse{
 		UserId:               result.UserID,
 		PosUserId:            result.POSUserID,
 		LocationId:           result.LocationID,
@@ -241,7 +291,36 @@ func (a *UserAPI) VerifyPOSUserPIN(ctx context.Context, req *posuserv1.VerifyPOS
 		MaxDiscountPct:       result.MaxDiscountPct,
 		AuthorizationVersion: result.AuthorizationVersion,
 		RoleManagement:       roleManagementManagedInDash(),
-	}, nil
+	}
+	a.attachOperatorToken(ctx, response, businessID, device.User.UserID, result)
+	return response, nil
+}
+
+// attachOperatorToken adds the signed PIN employee token. Failing to sign is
+// logged, not fatal: the employee can still sell, and their Register entries
+// fall back to the device account until the next PIN sign-in.
+func (a *UserAPI) attachOperatorToken(ctx context.Context, response *posuserv1.VerifyPOSUserPINResponse, businessID, deviceUserID int64, result *domain.VerifiedPOSUser) {
+	if a.Operator == nil {
+		return
+	}
+	token, expiresAt, signErr := a.Operator.Issue(posoperator.Identity{
+		BusinessID:   businessID,
+		LocationID:   result.LocationID,
+		UserID:       result.UserID,
+		POSUserID:    result.POSUserID,
+		DeviceUserID: deviceUserID,
+	})
+	if signErr != nil {
+		logger.Ctx(ctx).Warn("pos_users verify-pin could not sign the operator token",
+			logger.Any("business_id", businessID),
+			logger.Any("pos_user_target", result.POSUserID),
+			logger.Error(signErr),
+		)
+		return
+	}
+	expires := expiresAt.Format(time.RFC3339)
+	response.OperatorToken = &token
+	response.OperatorTokenExpiresAt = &expires
 }
 
 // verifyPINRefusal maps every credential-shaped failure onto one response.
@@ -326,4 +405,24 @@ func toProtoPOSUser(u domain.POSUser) *posuserv1.POSUser {
 		CanApplyDiscount: u.CanApplyDiscount,
 		RoleManagement:   roleManagementManagedInDash(),
 	}
+}
+
+// ListRegisterStaff lists the active staff at the till's location for a
+// Register step such as tips or an advance, under Use the Register: names and
+// ids only, unlike ListPOSUsers, which needs staff management.
+func (a *UserAPI) ListRegisterStaff(ctx context.Context, req *posuserv1.ListRegisterStaffRequest) (*posuserv1.ListRegisterStaffResponse, error) {
+	businessID, _, err := a.Gate.AuthorizeRead(ctx, req.GetLocationId())
+	if err != nil {
+		return nil, err
+	}
+	picks, hasMore, err := a.Service.ListStaffForRegister(ctx, businessID, req.GetLocationId(), int64(req.GetPage()), int64(req.GetPageSize()))
+	if err != nil {
+		logger.Ctx(ctx).Error("pos register could not list staff", logger.Any("business_id", businessID), logger.Error(err))
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to list staff")
+	}
+	out := make([]*posuserv1.RegisterStaffMember, 0, len(picks))
+	for _, p := range picks {
+		out = append(out, &posuserv1.RegisterStaffMember{PosUserId: p.POSUserID, UserId: p.UserID, Name: p.Name})
+	}
+	return &posuserv1.ListRegisterStaffResponse{Staff: out, HasMore: hasMore}, nil
 }

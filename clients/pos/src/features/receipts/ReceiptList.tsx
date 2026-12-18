@@ -2,6 +2,7 @@ import { createOneKitClient } from '@voxire/api';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, Pointer } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import SearchBar from '../../shared/components/SearchBar';
@@ -18,6 +19,7 @@ import type { Receipt } from '../../shared/types/pos';
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 
 const ReceiptsScreen: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const { receipts, loading, email } = useReceipts();
   const businessName = useSettingsStore((s) => s.business.name.trim()) || undefined;
   const [search, setSearch] = useState('');
@@ -34,9 +36,11 @@ const ReceiptsScreen: React.FC = () => {
       .getOrderDetail({ orderId: selected.id })
       .then((res) => {
         if (cancelled || !res.order) return;
-        const hydrated = buildReceiptFromOrder(res.order);
+        const { items, note, deliveryAddress } = buildReceiptFromOrder(res.order);
         setSelected((current) =>
-          current && current.id === selected.id ? { ...current, items: hydrated.items } : current
+          current && current.id === selected.id
+            ? { ...current, items, note, deliveryAddress }
+            : current
         );
       })
       .catch(() => {
@@ -61,20 +65,20 @@ const ReceiptsScreen: React.FC = () => {
 
   const send = async (id: string) => {
     const ok = await email(id, emailInput);
-    if (ok) toast.success('Emailed receipt');
-    else toast.error('Failed to email receipt');
+    if (ok) toast.success(t('receipts.emailed'));
+    else toast.error(t('receipts.emailFailed'));
     setEmailInput('');
   };
 
   return (
-    <ScreenLayout title="Receipt History">
+    <ScreenLayout title={t('receipts.title')}>
       <div className="p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-3">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search receipts..." />
+          <SearchBar value={search} onChange={setSearch} placeholder={t('receipts.searchPlaceholder')} />
           {loading ? (
             <Skeleton rows={8} />
           ) : filtered.length === 0 ? (
-            <EmptyState icon={Calculator} title="No receipts" />
+            <EmptyState icon={Calculator} title={t('receipts.empty')} />
           ) : (
             <ul className="space-y-2">
               {filtered.map((r) => (
@@ -88,10 +92,12 @@ const ReceiptsScreen: React.FC = () => {
                   }`}
                 >
                   <div className="flex justify-between">
-                    <span className="text-sm font-semibold text-pos-text">Order #{r.orderId}</span>
+                    <span className="text-sm font-semibold text-pos-text">
+                      {t('orders.orderNumber', { number: r.orderId })}
+                    </span>
                     <span className="text-sm text-pos-text">{formatCurrency(r.total)}</span>
                   </div>
-                  <div className="text-[10px] text-pos-muted">{formatDate(r.printedAt)}</div>
+                  <div className="text-[10px] text-pos-muted">{formatDate(r.printedAt, i18n.language)}</div>
                 </li>
               ))}
             </ul>
@@ -108,7 +114,7 @@ const ReceiptsScreen: React.FC = () => {
                 <input
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="email@example.com"
+                  placeholder={t('receipts.emailPlaceholder')}
                   className="flex-1 h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
                 />
                 <button
@@ -116,12 +122,12 @@ const ReceiptsScreen: React.FC = () => {
                   disabled={!emailInput}
                   className="h-12 px-5 rounded-lg bg-white/10 text-pos-text font-semibold disabled:opacity-50"
                 >
-                  Email
+                  {t('receipts.email')}
                 </button>
               </div>
             </>
           ) : (
-            <EmptyState icon={Pointer} title="Select a receipt" />
+            <EmptyState icon={Pointer} title={t('receipts.selectReceipt')} />
           )}
         </div>
       </div>

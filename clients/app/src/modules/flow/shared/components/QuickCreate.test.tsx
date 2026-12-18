@@ -1,8 +1,10 @@
+import path from 'node:path';
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
+import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
 import { initTestI18n } from '../testing/i18n';
 import { useUserStore } from '../stores/userStore';
 import { useFlowStore } from '../stores/flowStore';
@@ -15,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(),
   currentProjectId: undefined as string | undefined,
-  labels: [] as Array<{ id: number; name: string }>,
+  recycled: false,
+  labels: [] as Array<{ id: number; name: string; color?: string }>,
   statuses: [] as ApiStatus[],
   milestones: [] as Array<{ id: string; name: string }>,
   cycles: [] as Array<{ id: string; name: string; status: string }>,
@@ -36,10 +39,16 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../../features/projects/useProjects', () => ({
   useProjects: () => ({ data: undefined }),
 }));
+vi.mock('../../features/projects-v2/useAllProjects', () => ({
+  useProject: () => ({ data: mocks.recycled ? { archivedAt: '2026-12-17T09:00:00Z' } : undefined }),
+}));
 vi.mock('../../features/tasks/useTasks', () => ({
   useCreateTask: () => ({ mutateAsync: mocks.create, isPending: false }),
 }));
-vi.mock('../../features/tasks/useLabels', () => ({ useLabels: () => ({ data: mocks.labels }) }));
+vi.mock('../../features/tasks/useLabels', () => ({
+  useLabels: () => ({ data: mocks.labels }),
+  useCreateLabel: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock('../../features/milestones/useMilestones', () => ({
   useMilestones: (projectId: string) => ({ data: projectId ? mocks.milestones : undefined }),
 }));
@@ -79,6 +88,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18n();
   mocks.currentProjectId = undefined;
+  mocks.recycled = false;
   mocks.labels = [];
   mocks.milestones = [];
   mocks.cycles = [];
@@ -104,6 +114,14 @@ beforeEach(async () => {
     projects: [],
   });
 });
+// Radix opens a dropdown on pointerdown, not click.
+function openLabelPicker() {
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Add or remove labels' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+}
+
 function fillTitle() {
   fireEvent.change(screen.getByPlaceholderText('Task name'), {
     target: { value: 'Ship the thing' },
@@ -114,6 +132,34 @@ function create() {
 }
 
 describe('Quick task creation in Portal', () => {
+  it('keeps what was typed when the open project turns out to be in the recycle bin', async () => {
+    mocks.currentProjectId = '12';
+    const { rerender } = render(<QuickCreate />);
+    fillTitle();
+    mocks.recycled = true;
+    rerender(<QuickCreate />);
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0].projectId).toBeUndefined();
+  });
+
+  it.each([
+    [false, '12'],
+    [true, undefined],
+  ])(
+    'opened from a project page (in the recycle bin: %s) it starts in %s',
+    async (recycled, id) => {
+      mocks.currentProjectId = '12';
+      mocks.recycled = recycled;
+      render(<QuickCreate />);
+      fillTitle();
+      create();
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+      expect(mocks.create.mock.calls[0][0].projectId).toBe(id);
+    }
+  );
+
   it('restores focus to the command button when the originating action disappears', async () => {
     useFlowStore.setState({ quickCreateOpen: false });
     const user = userEvent.setup();
@@ -163,25 +209,46 @@ describe('Quick task creation in Portal', () => {
       { id: 2, name: 'Feature' },
     ];
     render(<QuickCreate />);
-    expect(screen.getByRole('combobox', { name: 'Labels' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Add or remove labels' })).toBeInTheDocument();
     fillTitle();
     create();
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ labels: undefined }))
     );
   });
-  it('sends a selected label and the current project', async () => {
+  it('sends the labels ticked in the picker and the current project', async () => {
     mocks.currentProjectId = '12';
-    mocks.labels = [{ id: 8, name: 'Feature' }];
+    mocks.labels = [
+      { id: 8, name: 'Feature' },
+      { id: 9, name: 'Bug' },
+    ];
     render(<QuickCreate />);
     fillTitle();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Labels' }), { target: { value: '8' } });
-    create();
+    openLabelPicker();
+    // The shared LabelPicker stays open, so several labels go in one opening.
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Feature' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Bug' }));
+    // The open menu hides the rest of the dialog from the accessibility tree.
+    expect(
+      screen.getByRole('button', { name: 'Remove Feature', hidden: true })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create task', exact: true, hidden: true }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
-        expect.objectContaining({ projectId: '12', labels: ['8'] })
+        expect.objectContaining({ projectId: '12', labels: ['8', '9'] })
       )
     );
+  });
+  it('closes only the label picker on Escape, not the New task dialog', async () => {
+    render(<QuickCreate />);
+    openLabelPicker();
+    const search = await screen.findByRole('textbox', { name: 'Search labels' });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Search labels' })).toBeNull()
+    );
+    expect(useFlowStore.getState().quickCreateOpen).toBe(true);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
   it('keeps an in-progress draft when the project list refreshes', () => {
     render(<QuickCreate />);
@@ -396,6 +463,91 @@ describe('Quick task creation in Portal', () => {
   });
 });
 
+describe('Create more (T-387)', () => {
+  // The choice is kept per business, and tenant storage reads the business
+  // from the token cookie, so the tests need one.
+  const payload = btoa(JSON.stringify({ business_id: 7 })).replace(/=+$/, '');
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    document.cookie = `token=h.${payload}.s; path=/`;
+  });
+  afterEach(() => {
+    document.cookie = 'token=; Max-Age=0; path=/';
+  });
+
+  const createMoreToggle = () => screen.getByRole('checkbox', { name: 'Create more' });
+
+  it('is off by default, so Create closes the dialog and opens the task', async () => {
+    render(<QuickCreate />);
+    expect(createMoreToggle()).not.toBeChecked();
+    fillTitle();
+    create();
+    await waitFor(() => expect(useFlowStore.getState().quickCreateOpen).toBe(false));
+  });
+
+  it('keeps the dialog open, clears the title and keeps the picks for the next task', async () => {
+    mocks.currentProjectId = '12';
+    render(<QuickCreate />);
+    await chooseFlowOption('Status', 'Doing');
+    fireEvent.click(createMoreToggle());
+    fillTitle();
+    create();
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(useFlowStore.getState().quickCreateOpen).toBe(true);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(flowSelectTrigger('Status')).toHaveAccessibleName('Status: Doing');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Ship the next thing', projectId: '12', sectionId: '4' })
+    );
+  });
+
+  it('puts custom fields back on their defaults for the next task', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [
+      field({ id: '6', name: 'Team', type: 'select', required: true, defaultValue: 'o1' }),
+    ];
+    render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    await chooseFlowOption('Team', 'High');
+    fillTitle();
+    create();
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o2' }] })
+      )
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    expect(flowSelectTrigger('Team')).toHaveAccessibleName('Team: Low');
+
+    fireEvent.change(screen.getByPlaceholderText('Task name'), {
+      target: { value: 'Ship the next thing' },
+    });
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fieldValues: [{ fieldId: '6', value: 'o1' }] })
+    );
+  });
+
+  it('remembers the choice for the rest of the visit', () => {
+    const { unmount } = render(<QuickCreate />);
+    fireEvent.click(createMoreToggle());
+    expect(window.sessionStorage.getItem('flow.quickCreate.createMore:7')).toBe('1');
+    unmount();
+    render(<QuickCreate />);
+    expect(createMoreToggle()).toBeChecked();
+  });
+});
+
 function description(): HTMLTextAreaElement {
   return screen.getByPlaceholderText('What needs to be done?') as HTMLTextAreaElement;
 }
@@ -418,3 +570,96 @@ function field(overrides: Partial<ApiField>): ApiField {
     ...overrides,
   };
 }
+
+describe('leaving the New task dialog', () => {
+  const stillOpen = () => useFlowStore.getState().quickCreateOpen;
+  const question = () => screen.queryByRole('dialog', { name: 'Discard what you typed?' });
+  const clickOutside = async () => {
+    const overlay = document.querySelector('.fixed.inset-0');
+    if (!overlay) throw new Error('no overlay behind the dialog');
+    await userEvent.click(overlay);
+  };
+
+  beforeEach(async () => {
+    await initTestI18nFrom(path.resolve(__dirname, '../../locales'), 'en', [
+      path.resolve(__dirname, '../../../../locales'),
+    ]);
+    useFlowStore.setState({
+      projects: [{ id: '12', name: 'Menu refresh', color: '#8b5cf6' }] as ReturnType<
+        typeof useFlowStore.getState
+      >['projects'],
+    });
+  });
+
+  it('closes at once on Escape while nothing was typed', async () => {
+    render(<QuickCreate />);
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(stillOpen()).toBe(false);
+  });
+
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['the X', () => userEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['a click outside', clickOutside],
+  ])('%s asks before it throws away a title', async (_name, leave) => {
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByPlaceholderText('Task name'), 'Ship the thing');
+    await leave();
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    expect(stillOpen()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(question()).toBeNull());
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+
+    await leave();
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(stillOpen()).toBe(false));
+  });
+
+  it('asks for a typed description, not for a template', async () => {
+    mocks.currentProjectId = '12';
+    mocks.templates = [{ id: '2', projectId: '12', taskType: 'task', body: '## Task notes' }];
+    render(<QuickCreate />);
+    expect(description()).toHaveValue('## Task notes');
+    await userEvent.type(description(), ' and mine');
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeInTheDocument();
+  });
+
+  it('asks while a custom field is still being typed in', async () => {
+    mocks.currentProjectId = '12';
+    mocks.fields = [field({ id: '7', name: 'Supplier', type: 'text' })];
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByLabelText('Supplier'), 'Cedar Bakery');
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveFocus());
+    expect(screen.getByLabelText('Supplier')).toHaveValue('Cedar Bakery');
+  });
+
+  it('closes at once over an untouched template', async () => {
+    mocks.currentProjectId = '12';
+    mocks.templates = [{ id: '2', projectId: '12', taskType: 'task', body: '## Task notes' }];
+    render(<QuickCreate />);
+    await userEvent.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(stillOpen()).toBe(false);
+  });
+
+  it.each([
+    ['project list', /personal/i, () => screen.queryByText('Menu refresh')],
+    ['date picker', /^due date$/i, () => screen.queryAllByRole('gridcell')[0] ?? null],
+  ])('Escape with the %s open closes only that', async (_name, control, popup) => {
+    render(<QuickCreate />);
+    await userEvent.type(screen.getByPlaceholderText('Task name'), 'Ship the thing');
+    await userEvent.click(screen.getByRole('button', { name: control }));
+    expect(popup()).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(popup()).toBeNull();
+    expect(question()).toBeNull();
+    expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
+  });
+});

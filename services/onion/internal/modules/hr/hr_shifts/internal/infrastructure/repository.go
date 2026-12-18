@@ -354,6 +354,84 @@ func (r *Repository) ListEmployeeAssignmentsForDate(ctx context.Context, busines
 	return assignments, nil
 }
 
+func (r *Repository) ListStaffShiftsInRange(ctx context.Context, businessID, staffID int64, weekStart, weekEnd string) ([]domain.ShiftRecord, error) {
+	ws, err := time.Parse(time.DateOnly, weekStart)
+	if err != nil {
+		return nil, err
+	}
+	we, err := time.Parse(time.DateOnly, weekEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := r.queries.ListStaffShiftsInRange(ctx, sqlc.ListStaffShiftsInRangeParams{
+		BusinessID: businessID,
+		StaffID:    sql.NullInt64{Int64: staffID, Valid: true},
+		Date:       sql.NullTime{Time: ws, Valid: true},
+		Date_2:     sql.NullTime{Time: we, Valid: true},
+		Limit:      listRosterAssignmentsSafetyLimit,
+		Offset:     0,
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to list staff shifts in range", logger.Any("business_id", businessID), logger.Any("staff_id", staffID), logger.Error(err))
+		return nil, err
+	}
+
+	shifts := make([]domain.ShiftRecord, 0, len(rows))
+	for _, row := range rows {
+		shifts = append(shifts, shiftFromRow(row))
+	}
+	return shifts, nil
+}
+
+func (r *Repository) ListPublishedEmployeeAssignmentsInRange(ctx context.Context, businessID, employeeID int64, weekStart, weekEnd string) ([]domain.MyScheduleShift, error) {
+	ws, err := time.Parse(time.DateOnly, weekStart)
+	if err != nil {
+		return nil, err
+	}
+	we, err := time.Parse(time.DateOnly, weekEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := r.queries.ListPublishedEmployeeAssignmentsInRange(ctx, sqlc.ListPublishedEmployeeAssignmentsInRangeParams{
+		BusinessID: businessID,
+		EmployeeID: employeeID,
+		Date:       ws,
+		Date_2:     we,
+		Limit:      listRosterAssignmentsSafetyLimit,
+		Offset:     0,
+	})
+	if err != nil {
+		logger.Ctx(ctx).Error("failed to list published employee assignments", logger.Any("business_id", businessID), logger.Any("employee_id", employeeID), logger.Error(err))
+		return nil, err
+	}
+
+	out := make([]domain.MyScheduleShift, 0, len(rows))
+	for _, row := range rows {
+		name := ""
+		if row.ShiftName.Valid {
+			name = row.ShiftName.String
+		}
+		color := ""
+		if row.Color.Valid {
+			color = row.Color.String
+		}
+		out = append(out, domain.MyScheduleShift{
+			ID:        row.ID,
+			Source:    "assignment",
+			Date:      row.Date.Format(time.DateOnly),
+			StartTime: row.StartTime,
+			EndTime:   row.EndTime,
+			Status:    row.Status,
+			Name:      name,
+			Color:     color,
+			Published: row.Published,
+		})
+	}
+	return out, nil
+}
+
 func shiftFromRow(row sqlc.HrShift) domain.ShiftRecord {
 	s := domain.ShiftRecord{
 		ID:         row.ID,

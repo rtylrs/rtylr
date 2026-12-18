@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_core/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
@@ -16,6 +18,35 @@ const (
 	permissionViewDirectory   = "view_directory"
 )
 
+func dashPermissionForHRKey(key string) (string, bool) {
+	switch key {
+	case permissionManageEmployees:
+		return "hr:employees:manage", true
+	case permissionManageRoles:
+		return "hr:roles:manage", true
+	case permissionManagePayroll:
+		return "hr:payroll:manage", true
+	case permissionViewDirectory:
+		return "hr:employees:view", true
+	default:
+		return "", false
+	}
+}
+
+func hasDashHRPermission(ctx context.Context, keys ...string) bool {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil || !authPkg.HasAnyAppScope(device.User, authorization.AppHR) {
+		return false
+	}
+	for _, key := range keys {
+		dashPerm, ok := dashPermissionForHRKey(key)
+		if ok && authPkg.HasAppPermission(device.User, authorization.AppHR, dashPerm) {
+			return true
+		}
+	}
+	return false
+}
+
 // permissionResolver resolves which hr_employees row belongs to the calling
 // platform user and checks that employee's role permissions. *Service satisfies
 // it; tests supply a fake so the gating rules can be exercised without a
@@ -25,13 +56,13 @@ type permissionResolver interface {
 	HasPermission(ctx context.Context, ownerID, employeeID int64, permissionKey string) (bool, error)
 }
 
-// hasAnyPermission reports whether the calling user's employee row holds at
-// least one of the given keys. The caller's row is resolved once and each key
-// is checked at most once, stopping at the first grant.
+// hasAnyPermission reports whether the calling user holds at least one of the
+// given keys via their Dash HR app role or their HR-internal employee role.
+// Dash permissions take precedence so a Dash HR Admin/Manager is never blocked
+// by a missing hr_employees row or a default Employee internal role.
 //
-// It fails closed. A caller with no employee row (so no role) and any lookup
-// error both yield false, so a degraded permission store denies rather than
-// allows.
+// It fails closed. A caller with neither a matching Dash HR permission nor a
+// matching employee role is denied, as is any caller whose lookups error.
 func hasAnyPermission(
 	ctx context.Context,
 	resolver permissionResolver,
@@ -40,6 +71,9 @@ func hasAnyPermission(
 ) bool {
 	if callerUserID <= 0 {
 		return false
+	}
+	if hasDashHRPermission(ctx, keys...) {
+		return true
 	}
 
 	employeeID, err := resolver.GetEmployeeIDByUserID(ctx, ownerID, callerUserID)

@@ -40,6 +40,22 @@ interface CompatibilityService {
   @route("/shifts/availability")
   setAvailability(...BodyRequest): JsonResponse;
 
+  @get
+  @route("/shifts/breaks")
+  getBreaks(...QueryRequest): JsonResponse;
+
+  @post
+  @route("/shifts/breaks")
+  startBreak(...BodyRequest): JsonResponse;
+
+  @post
+  @route("/shifts/breaks/{id}/end")
+  endBreak(...PathBodyRequest): JsonResponse;
+
+  @get
+  @route("/shifts/my-schedule")
+  getMySchedule(...QueryRequest): JsonResponse;
+
   @put
   @route("/shifts")
   updateShift(...BodyRequest): JsonResponse;

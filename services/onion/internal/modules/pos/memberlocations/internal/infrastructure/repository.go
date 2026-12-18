@@ -53,7 +53,7 @@ func (r *Repository) GetLocationRoster(ctx context.Context, businessID, location
 		out = append(out, RosterEntry{
 			UserID:    row.UserID,
 			Name:      name,
-			HasPIN:    row.HasPin,
+			HasPIN:    row.HasPin.Valid && row.HasPin.Bool,
 			IsManager: row.CanManagePosUsers.Bool,
 			POSRole:   string(row.PosRole),
 		})

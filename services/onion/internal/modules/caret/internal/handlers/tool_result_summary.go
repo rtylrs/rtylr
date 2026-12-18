@@ -63,7 +63,10 @@ func summarizeToolResult(name string, input, output map[string]any, status, erro
 		if count == 0 {
 			return clampToolSummary("No " + label + " found.")
 		}
-		summary := fmt.Sprintf("Found %d %s.", count, label)
+		summary := fmt.Sprintf("Found %d %s.", count, countedLabel(label, float64(count)))
+		if total, ok := numericValue(output["total"]); ok && output["has_more"] == true && total > float64(count) {
+			summary = fmt.Sprintf("Found %s %s, %d shown.", formatToolNumber(total), label, count)
+		}
 		if first != "" {
 			summary += " First: " + first + "."
 		}
@@ -79,6 +82,9 @@ func summarizeToolResult(name string, input, output map[string]any, status, erro
 		if total == 0 {
 			return clampToolSummary("No " + label + " found.")
 		}
+		if strings.Contains(name, ".list_") {
+			label = countedLabel(label, total)
+		}
 		return clampToolSummary(fmt.Sprintf("Found %s %s.", formatToolNumber(total), label))
 	}
 
@@ -86,7 +92,7 @@ func summarizeToolResult(name string, input, output map[string]any, status, erro
 		if rowCount == 0 {
 			return clampToolSummary("No matching results found.")
 		}
-		return clampToolSummary(fmt.Sprintf("Returned %s result rows.", formatToolNumber(rowCount)))
+		return clampToolSummary(fmt.Sprintf("Returned %s %s.", formatToolNumber(rowCount), countedLabel("result rows", rowCount)))
 	}
 
 	keys := sortedOutputKeys(output)
@@ -97,6 +103,17 @@ func summarizeToolResult(name string, input, output map[string]any, status, erro
 		keys = keys[:4]
 	}
 	return clampToolSummary("Checked " + target + "; returned " + strings.Join(keys, ", ") + ".")
+}
+
+// countedLabel turns a plural label into the singular when there is one.
+func countedLabel(label string, count float64) string {
+	if count != 1 {
+		return label
+	}
+	if stem, ok := strings.CutSuffix(label, "ies"); ok {
+		return stem + "y"
+	}
+	return strings.TrimSuffix(label, "s")
 }
 
 func firstCollectionSummary(output map[string]any) (string, int, string) {

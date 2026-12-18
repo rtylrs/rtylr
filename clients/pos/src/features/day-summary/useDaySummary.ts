@@ -1,9 +1,12 @@
 import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import type { DaySummary } from '../../shared/types/pos';
-import { buildLocalDaySummary, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { buildLocalDaySummary, localDate, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { fetchSessionCash } from '../close-session/sessionCash';
 
 const daySummaryClient = createOneKitClient(DaySummaryServiceClient, 'pos');
 
@@ -11,23 +14,30 @@ export function useDaySummary(date?: string) {
   const [summary, setSummary] = useState<DaySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const openingFloat = useCashDrawerStore((s) => s.openingFloat);
+  const drawerOpeningFloat = useCashDrawerStore((s) => s.openingFloat);
   const movements = useCashDrawerStore((s) => s.movements);
-  const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
-  // Compute from selected slices instead of running a reduce inside the
-  // store selector on every notification.
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
+  const drawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
+  const activeSessionOpeningFloat = useRegisterSessionStore((s) => s.activeSession?.openingFloat);
+  const openingFloat =
+    drawerOpeningFloat > 0 ? drawerOpeningFloat : (activeSessionOpeningFloat ?? drawerOpeningFloat);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const requestDate = date?.trim() || new Date().toISOString().slice(0, 10);
+    const requestDate = date?.trim() || localDate();
     try {
-      const res = await daySummaryClient.daySummary({ date: requestDate });
+      // The session figure is best effort: without it the summary still loads
+      // and expected cash falls back to this device's own drawer, labelled so.
+      const [res, sessionCash] = await Promise.all([
+        daySummaryClient.daySummary({ date: requestDate }),
+        fetchSessionCash().catch(() => null),
+      ]);
       const mapped = normalizeDaySummaryResponse(res, {
         date: requestDate,
         openingFloat,
-        closingCash: expectedCash,
+        movements,
+        sessionCash,
+        currency: drawerCurrency,
       });
       setSummary(mapped);
     } catch (e) {
@@ -37,13 +47,13 @@ export function useDaySummary(date?: string) {
           date: requestDate,
           openingFloat,
           movements,
-          closingCash: expectedCash,
+          currency: drawerCurrency,
         })
       );
     } finally {
       setLoading(false);
     }
-  }, [date, openingFloat, movements, expectedCash]);
+  }, [date, openingFloat, movements, drawerCurrency]);
 
   useEffect(() => {
     void load();

@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/wsbus"
 	flowprojectv1 "github.com/voxire/voxie/gen/go/flow/project/v1"
@@ -125,17 +124,18 @@ func (a *ProjectAPI) UpdateProjectColumn(ctx context.Context, req *flowprojectv1
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	err := a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
-		ID:        req.GetId(),
-		ActorID:   authUser.UserID,
-		Name:      req.GetName(),
-		Color:     req.GetColor(),
-		SortOrder: int(req.GetSortOrder()),
+	err = a.Service.UpdateColumn(ctx, domain.UpdateProjectColumnInput{
+		ID:         req.GetId(),
+		BusinessID: businessID,
+		ActorID:    authUser.UserID,
+		Name:       req.GetName(),
+		Color:      req.GetColor(),
+		SortOrder:  int(req.GetSortOrder()),
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
@@ -156,13 +156,13 @@ func (a *ProjectAPI) DeleteProjectColumn(ctx context.Context, req *flowprojectv1
 	if err := requireFlowPermission(ctx, "flow:projects:edit"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	projectID := a.Service.GetColumnProject(ctx, req.GetId())
-	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID); err != nil {
+	if err := a.Service.DeleteColumn(ctx, req.GetId(), authUser.UserID, businessID); err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
 			return nil, onekiterrors.PermissionDenied()
 		}
@@ -173,8 +173,11 @@ func (a *ProjectAPI) DeleteProjectColumn(ctx context.Context, req *flowprojectv1
 }
 
 func (a *ProjectAPI) MoveTaskToColumn(ctx context.Context, req *flowprojectv1.MoveTaskToColumnRequest) (*flowprojectv1.MoveTaskToColumnResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.Service.RequireTaskRole(ctx, req.GetTaskId(), authUser.UserID, businessID, domain.FlowRoleMember); err != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -193,11 +196,11 @@ func (a *ProjectAPI) ListProjectMembers(ctx context.Context, req *flowprojectv1.
 	if err := requireFlowPermission(ctx, "flow:projects:view"); err != nil {
 		return nil, err
 	}
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsProjectMember(ctx, authUser.UserID, req.GetProjectId()) {
+	if !a.Service.IsProjectMember(ctx, authUser.UserID, businessID, req.GetProjectId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -237,12 +240,13 @@ func (a *ProjectAPI) AddProjectMember(ctx context.Context, req *flowprojectv1.Ad
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
 	if err := a.Service.AddProjectMember(ctx, domain.AddProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      canonicalRole,
-		AddedBy:   authUser.UserID,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       canonicalRole,
+		AddedBy:    authUser.UserID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to add project member")
+		return nil, memberError(err, "Failed to add project member")
 	}
 	return &flowprojectv1.AddProjectMemberResponse{Message: "Member added"}, nil
 }
@@ -260,10 +264,11 @@ func (a *ProjectAPI) RemoveProjectMember(ctx context.Context, req *flowprojectv1
 	}
 
 	if err := a.Service.RemoveProjectMember(ctx, domain.RemoveProjectMemberInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to remove project member")
+		return nil, memberError(err, "Failed to remove project member")
 	}
 	return &flowprojectv1.RemoveProjectMemberResponse{Message: "Member removed"}, nil
 }
@@ -285,11 +290,12 @@ func (a *ProjectAPI) UpdateProjectMemberRole(ctx context.Context, req *flowproje
 	}
 
 	if err := a.Service.UpdateProjectMemberRole(ctx, domain.UpdateProjectMemberRoleInput{
-		ProjectID: req.GetProjectId(),
-		UserID:    req.GetUserId(),
-		Role:      role,
+		ProjectID:  req.GetProjectId(),
+		BusinessID: businessID,
+		UserID:     req.GetUserId(),
+		Role:       role,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update role")
+		return nil, memberError(err, "Failed to update role")
 	}
 	return &flowprojectv1.UpdateProjectMemberRoleResponse{Message: "Role updated"}, nil
 }
@@ -314,9 +320,9 @@ func (a *ProjectAPI) InviteProjectMember(ctx context.Context, req *flowprojectv1
 	if !ok {
 		return nil, onekiterrors.New(http.StatusBadRequest, "role must be admin, member, or viewer")
 	}
-	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), req.GetEmail(), canonicalRole, authUser.UserID)
+	found, err := a.Service.InviteProjectMemberByEmail(ctx, req.GetProjectId(), businessID, req.GetEmail(), canonicalRole, authUser.UserID)
 	if err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to invite member")
+		return nil, memberError(err, "Failed to invite member")
 	}
 	if !found {
 		return nil, onekiterrors.New(http.StatusNotFound, "No user found with that email")
@@ -325,27 +331,28 @@ func (a *ProjectAPI) InviteProjectMember(ctx context.Context, req *flowprojectv1
 }
 
 func (a *ProjectAPI) TransferProjectOwnership(ctx context.Context, req *flowprojectv1.TransferProjectOwnershipRequest) (*flowprojectv1.TransferProjectOwnershipResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := a.Service.TransferProjectOwnership(ctx, domain.TransferProjectOwnershipInput{
 		ProjectID:  req.GetProjectId(),
 		NewOwnerID: req.GetNewOwnerId(),
 		CallerID:   authUser.UserID,
+		BusinessID: businessID,
 	}); err != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to transfer ownership")
+		return nil, memberError(err, "Failed to transfer ownership")
 	}
 	return &flowprojectv1.TransferProjectOwnershipResponse{Message: "Ownership transferred"}, nil
 }
 
 func (a *ProjectAPI) MoveProject(ctx context.Context, req *flowprojectv1.MoveProjectRequest) (*flowprojectv1.MoveProjectResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	businessID, authUser, err := a.resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, req.GetWorkspaceId()) {
+	if !a.Service.IsWorkspaceMember(ctx, authUser.UserID, businessID, req.GetWorkspaceId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -353,6 +360,7 @@ func (a *ProjectAPI) MoveProject(ctx context.Context, req *flowprojectv1.MovePro
 		ProjectID:   req.GetProjectId(),
 		WorkspaceID: req.GetWorkspaceId(),
 		CallerID:    authUser.UserID,
+		BusinessID:  businessID,
 	}); err != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to move project")
 	}

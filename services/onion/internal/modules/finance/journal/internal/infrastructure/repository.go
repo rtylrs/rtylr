@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/domain"
 	"github.com/voxire/onion/internal/modules/finance/journal/internal/infrastructure/persistence/sqlc"
@@ -17,6 +18,10 @@ type Repository struct {
 	queries         *sqlc.Queries
 	pool            *sql.DB
 	accountProvider financeaccounts.PayrollAccountProvider
+	// threePlaces remembers that the line columns keep three decimal places.
+	threePlaces atomic.Bool
+	// linesTable overrides the table requireThreePlaces checks, for tests.
+	linesTable string
 }
 
 func NewRepository(db *sql.DB) *Repository {

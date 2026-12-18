@@ -117,7 +117,7 @@ func NewPool(db *sql.DB, sender Sender) *Pool {
 func (p *Pool) Run(ctx context.Context) {
 	logger.Ctx(ctx).Info("email pool started")
 
-	watchTick := time.NewTicker(500 * time.Millisecond)
+	watchTick := time.NewTicker(3 * time.Second)
 	defer watchTick.Stop()
 
 	recoveryTick := time.NewTicker(60 * time.Second)

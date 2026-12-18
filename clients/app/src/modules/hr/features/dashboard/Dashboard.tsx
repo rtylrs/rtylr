@@ -30,8 +30,10 @@ import {
   useExpiringDocuments,
   useOvertimeAlerts,
   useHrSettings,
+  useMyEmployeeId,
 } from '../../shared/hooks/useHrExtras';
-import { canViewCompensation } from '../../shared/lib/hrPermissions';
+import { useListLeaveBalances, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
+import { canHrPermission, canViewCompensation } from '../../shared/lib/hrPermissions';
 import { ErrorBoundary, EmptyState } from '@voxire/ui';
 import { HelmetContainer } from '@voxire/components';
 import BirthdayWidget from '../../shared/components/BirthdayWidget';
@@ -213,7 +215,15 @@ const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile(900);
   const { data: settings } = useHrSettings();
-  const showCompensation = canViewCompensation();
+  const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
+  const showCompensation = canViewCompensation(effectiveAccess);
+  const canManageStaff = canHrPermission('hr:employees:manage', effectiveAccess);
+  const canViewStaff = canHrPermission('hr:employees:view', effectiveAccess);
+  const canManageSchedules = canHrPermission('hr:schedules:manage', effectiveAccess);
+  const canViewPayroll =
+    canHrPermission('hr:payroll:view', effectiveAccess) ||
+    canHrPermission('hr:payroll:manage', effectiveAccess);
+  const canApproveLeave = canHrPermission('hr:time_off:approve', effectiveAccess);
 
   const {
     data: dashboardResponse,
@@ -226,8 +236,19 @@ const Dashboard: React.FC = () => {
     refetch: refetchLegacyDashboard,
   } = useHRDashboard();
   const { data: staff = [] } = useStaff();
-  const { data: expiring = [] } = useExpiringDocuments(30);
-  const { data: overtimeAlerts = [] } = useOvertimeAlerts();
+  const currentYear = new Date().getFullYear();
+  const { data: myEmployeeId } = useMyEmployeeId();
+  const {
+    data: myLeaveBalances = [],
+    isLoading: leaveBalancesLoading,
+    refetch: refetchLeaveBalances,
+  } = useListLeaveBalances(
+    myEmployeeId !== undefined ? String(myEmployeeId) : undefined,
+    currentYear
+  );
+  const { data: leaveTypes = [] } = useListLeaveTypes();
+  const { data: expiring = [] } = useExpiringDocuments(30, { enabled: canViewStaff });
+  const { data: overtimeAlerts = [] } = useOvertimeAlerts({ enabled: canManageSchedules });
   const updateLayout = useUpdateWidgetLayout();
 
   const loading = widgetsLoading || statsLoading;
@@ -349,11 +370,77 @@ const Dashboard: React.FC = () => {
       : []),
   ];
 
+  const visibleQuickActions = useMemo(
+    () =>
+      quickActionDefs.filter((action) => {
+        if (action.path === '/hr/employees/new') return canManageStaff;
+        if (action.path === '/hr/shifts/roster') return canManageSchedules;
+        if (action.path === '/hr/payroll') return canViewPayroll;
+        return true;
+      }),
+    [canManageStaff, canManageSchedules, canViewPayroll]
+  );
+
+  const headcountData = useMemo(() => {
+    const fromServer = parseWidgetData<{
+      total: number;
+      fullTime: number;
+      partTime: number;
+      contractors: number;
+      trend: number;
+    }>(widgetData, 'headcount');
+    if (fromServer) return fromServer;
+    const activeStaff = staff.filter((s) => s.status === 'Active');
+    const total = activeStaff.length > 0 ? activeStaff.length : dashData.totalStaff;
+    if (total === 0) return null;
+    return {
+      total,
+      fullTime: activeStaff.filter((s) => s.employmentType === 'Full-time').length,
+      partTime: activeStaff.filter((s) => s.employmentType === 'Part-time').length,
+      contractors: activeStaff.filter((s) => s.employmentType === 'Contractor').length,
+      trend: 0,
+    };
+  }, [widgetData, staff, dashData.totalStaff]);
+
+  const leaveBalanceData = useMemo(() => {
+    const fromServer = parseWidgetData<
+      Array<{ type: string; used: number; entitled: number; remaining?: number }>
+    >(widgetData, 'leave_balance');
+    if (fromServer && fromServer.length > 0) return fromServer;
+    if (myLeaveBalances.length === 0) return null;
+    const leaveTypesById = new Map<string, string>();
+    leaveTypes.forEach((lt) => {
+      if (lt.name) leaveTypesById.set(String(lt.id), lt.name);
+    });
+    return myLeaveBalances.map((b) => ({
+      type: leaveTypesById.get(String(b.leaveTypeId ?? '')) || `#${b.leaveTypeId ?? ''}`,
+      used: toFiniteNumber(b.usedDays),
+      entitled: toFiniteNumber(b.entitledDays),
+      remaining: toFiniteNumber(b.remainingDays),
+    }));
+  }, [widgetData, myLeaveBalances, leaveTypes]);
+
+  const pendingApprovalsData = useMemo(() => {
+    const fromServer = parseWidgetData<Array<{ type: string; count: number; path: string }>>(
+      widgetData,
+      'pending_approvals'
+    );
+    if (fromServer && fromServer.length > 0) return fromServer;
+    if (!canApproveLeave || todayAtGlance.pendingApprovals <= 0) return null;
+    return [
+      {
+        type: t('hrNav.leave'),
+        count: todayAtGlance.pendingApprovals,
+        path: '/hr/leave',
+      },
+    ];
+  }, [widgetData, canApproveLeave, todayAtGlance.pendingApprovals, t]);
+
   const renderWidget = (w: DashboardWidget): React.ReactNode => {
     const wData = widgetData;
     switch (w.widgetType) {
       case 'headcount':
-        return <HeadcountWidget data={parseWidgetData(wData, 'headcount')} isLoading={loading} />;
+        return <HeadcountWidget data={headcountData} isLoading={loading} />;
       case 'team_attendance':
         return (
           <TeamAttendanceTodayWidget
@@ -369,18 +456,16 @@ const Dashboard: React.FC = () => {
           />
         );
       case 'pending_approvals':
-        return (
-          <PendingApprovalsWidget
-            data={parseWidgetData(wData, 'pending_approvals')}
-            isLoading={loading}
-          />
-        );
+        return <PendingApprovalsWidget data={pendingApprovalsData} isLoading={loading} />;
       case 'leave_balance':
         return (
           <LeaveBalanceWidget
-            data={parseWidgetData(wData, 'leave_balance')}
-            isLoading={loading}
-            onRefresh={() => refetchDashboardWidgets()}
+            data={leaveBalanceData}
+            isLoading={loading || leaveBalancesLoading}
+            onRefresh={() => {
+              refetchDashboardWidgets();
+              refetchLeaveBalances();
+            }}
           />
         );
       case 'upcoming_shifts':
@@ -729,39 +814,43 @@ const Dashboard: React.FC = () => {
               overflow: 'hidden',
             }}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--hr-border)' }}>
-              <h2 style={{ fontSize: 13, fontWeight: 600, color: 'var(--hr-text)', margin: 0 }}>
-                {t('hrDashboard.quickActionsTitle')}
-              </h2>
-            </div>
-            <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {quickActionDefs.map((a) => (
-                <Link
-                  key={a.i18nKey}
-                  to={a.path}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: '14px 16px',
-                    borderRadius: 10,
-                    background: a.bg,
-                    textDecoration: 'none',
-                    transition: 'opacity 0.15s',
-                  }}
-                >
-                  <a.icon size={18} style={{ color: a.color, flexShrink: 0 }} />
-                  <span style={{ fontSize: 13, fontWeight: 600, color: a.color }}>
-                    {t(a.i18nKey)}
-                  </span>
-                </Link>
-              ))}
-            </div>
+            {visibleQuickActions.length > 0 && (
+              <>
+                <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--hr-border)' }}>
+                  <h2 style={{ fontSize: 13, fontWeight: 600, color: 'var(--hr-text)', margin: 0 }}>
+                    {t('hrDashboard.quickActionsTitle')}
+                  </h2>
+                </div>
+                <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {visibleQuickActions.map((a) => (
+                    <Link
+                      key={a.i18nKey}
+                      to={a.path}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '14px 16px',
+                        borderRadius: 10,
+                        background: a.bg,
+                        textDecoration: 'none',
+                        transition: 'opacity 0.15s',
+                      }}
+                    >
+                      <a.icon size={18} style={{ color: a.color, flexShrink: 0 }} />
+                      <span style={{ fontSize: 13, fontWeight: 600, color: a.color }}>
+                        {t(a.i18nKey)}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
 
             {/* Today at a glance */}
             <div
               style={{
-                margin: '0 12px 12px',
+                margin: visibleQuickActions.length > 0 ? '0 12px 12px' : '12px',
                 padding: '14px 16px',
                 borderRadius: 10,
                 background: 'var(--hr-hover)',
@@ -823,7 +912,7 @@ const Dashboard: React.FC = () => {
         >
           <StatCard
             label={t('hrDashboard.metrics.headcount')}
-            value={staff.length}
+            value={staff.length > 0 ? staff.length : dashData.totalStaff}
             sub={t('hrDashboard.metrics.totalActive')}
             icon={<Users size={14} />}
           />
@@ -873,10 +962,14 @@ const Dashboard: React.FC = () => {
               <EmptyState
                 icon={UserPlus}
                 title={t('hrDashboard.noRecentHires')}
-                action={{
-                  label: t('hrStaff.inviteStaff'),
-                  onClick: () => navigate({ to: '/hr/employees/new' }),
-                }}
+                action={
+                  canManageStaff
+                    ? {
+                        label: t('hrStaff.inviteStaff'),
+                        onClick: () => navigate({ to: '/hr/employees/new' }),
+                      }
+                    : undefined
+                }
                 size="compact"
               />
             ) : (

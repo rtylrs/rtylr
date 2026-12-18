@@ -144,6 +144,9 @@ func (m *Module) executeSetStockTool(ctx context.Context, input map[string]any) 
 			Type:      domain.InventoryTypeAdjustment,
 			Notes:     notes,
 		}); err != nil {
+			if errors.Is(err, domain.ErrWarehouseRequired) {
+				return nil, errors.New("this business has more than one warehouse; adjust the stock of a specific warehouse in ERP Inventory")
+			}
 			return nil, err
 		}
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/voxire/onion/internal/modules/erp/price_lists"
 	"github.com/voxire/onion/internal/modules/erp/products"
 	"github.com/voxire/onion/internal/modules/erp/purchase_orders"
+	"github.com/voxire/onion/internal/modules/erp/recipes"
 	"github.com/voxire/onion/internal/modules/erp/stock_takes"
 	"github.com/voxire/onion/internal/modules/erp/stock_transfers"
 	"github.com/voxire/onion/internal/modules/erp/store_categories"
@@ -95,6 +96,7 @@ import (
 	"github.com/voxire/onion/internal/modules/organization/business"
 	"github.com/voxire/onion/internal/modules/organization/config"
 	"github.com/voxire/onion/internal/modules/organization/console"
+	orgcurrency "github.com/voxire/onion/internal/modules/organization/currency"
 	"github.com/voxire/onion/internal/modules/organization/featuresupport"
 	"github.com/voxire/onion/internal/modules/organization/oauth"
 	"github.com/voxire/onion/internal/modules/organization/roles"
@@ -117,9 +119,11 @@ import (
 	"github.com/voxire/onion/internal/modules/pos/memberlocations"
 	"github.com/voxire/onion/internal/modules/pos/modifiers"
 	"github.com/voxire/onion/internal/modules/pos/orders"
+	"github.com/voxire/onion/internal/modules/pos/reasons"
 	"github.com/voxire/onion/internal/modules/pos/receipts"
 	"github.com/voxire/onion/internal/modules/pos/sessions"
 	"github.com/voxire/onion/internal/modules/pos/settings"
+	"github.com/voxire/onion/internal/modules/pos/storecredit"
 	"github.com/voxire/onion/internal/modules/pos/tables"
 	"github.com/voxire/onion/internal/modules/pos/terminals"
 	"github.com/voxire/onion/internal/modules/pos/users"
@@ -350,6 +354,7 @@ type apiModules struct {
 	Brands                *brands.Module
 	FeatureSupport        *featuresupport.Module
 	Business              *business.Module
+	Currencies            *orgcurrency.Module
 	Campaigns             *campaigns.Module
 	Careers               *careers.Module
 	Categories            *categories.Module
@@ -414,14 +419,17 @@ type apiModules struct {
 	PosModifiers          *modifiers.Module
 	PosOrders             *orders.Module
 	PosReceipts           *receipts.Module
+	PosReasons            *reasons.Module
 	PosSessions           *sessions.Module
 	PosSettings           *settings.Module
+	PosStoreCredit        *storecredit.Module
 	PosTables             *tables.Module
 	PosTerminals          *terminals.Module
 	PosUsers              *users.Module
 	PriceLists            *price_lists.Module
 	Products              *products.Module
 	PurchaseOrders        *purchase_orders.Module
+	Recipes               *recipes.Module
 	Quotes                *quotes.Module
 	RecurringInvoices     *recurringinvoices.Module
 	Reviews               *reviews.Module

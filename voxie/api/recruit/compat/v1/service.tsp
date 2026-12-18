@@ -113,6 +113,12 @@ interface CompatibilityService {
   @route("/public/resume-upload-url")
   @Onkt.http
   createPublicResumeUploadUrl(...EmptyRequest): EmptyResponse;
+
+  @post
+  @route("/public/resume-upload")
+  @Onkt.http
+  @Onkt.maxBody("12MiB")
+  uploadPublicResume(...EmptyRequest): EmptyResponse;
 }
 
 /**

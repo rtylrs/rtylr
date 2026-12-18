@@ -172,6 +172,21 @@ VALUES
     (7401, 1001, 1001, 'AUTH-SEND', 'Direct Authorization', 'draft', '2026-08-27', '2026-09-27', 'USD', 1.00, 1.00, 1.00)
 ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), status = VALUES(status), total = VALUES(total), amount_due = VALUES(amount_due);
 
+-- An unmatched bank line, so the reconciliation match case has something to
+-- match against invoice 7401. Any earlier match is cleared so reruns start clean.
+INSERT INTO finance_bank_accounts (id, owner_id, business_id, name)
+VALUES (7501, 1001, 1001, 'Direct Authorization')
+ON DUPLICATE KEY UPDATE business_id = VALUES(business_id);
+
+INSERT INTO finance_bank_feeds
+    (id, owner_id, business_id, bank_account_id, external_id, amount_minor_units, occurred_at)
+VALUES
+    (7501, 1001, 1001, 7501, 'auth-reconcile', 100, '2026-08-27 09:00:00')
+ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), matched_invoice_id = NULL, matched_expense_id = NULL;
+
+DELETE FROM finance_reconciliation_matches WHERE business_id = 1001 AND bank_feed_id = 7501;
+DELETE FROM finance_reconciliation_targets WHERE business_id = 1001 AND target_type = 'invoice' AND target_id = 7401;
+
 INSERT INTO authorization_business_members
     (business_id, user_id, member_type, status)
 VALUES

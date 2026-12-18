@@ -40,6 +40,12 @@ func insertInsightTask(t *testing.T, db *sql.DB, workspaceID int64, title string
 	}
 }
 
+// startOfTodayUTC is midnight of the current UTC day.
+func startOfTodayUTC() time.Time {
+	now := time.Now().UTC()
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 func newInsightsFixture(t *testing.T, workspaceID int64) (*infrastructure.Repository, *sql.DB) {
 	t.Helper()
 
@@ -57,9 +63,10 @@ func TestGetInsights_CycleTimeIsMeasured(t *testing.T) {
 	repo, db := newInsightsFixture(t, workspaceID)
 	ctx := context.Background()
 
-	now := time.Now().UTC()
-	completed := now.Add(-time.Hour)
-	insertInsightTask(t, db, workspaceID, "five day task", now.AddDate(0, 0, -5), &completed)
+	// Cycle time counts calendar days, so both times sit at midnight: an
+	// hour before now is yesterday during the first hour of a day.
+	today := startOfTodayUTC()
+	insertInsightTask(t, db, workspaceID, "five day task", today.AddDate(0, 0, -5), &today)
 
 	ins, err := repo.GetInsights(ctx, workspaceID)
 	if err != nil {
@@ -77,12 +84,15 @@ func TestGetInsights_VelocityTotalIsMeasured(t *testing.T) {
 	repo, db := newInsightsFixture(t, workspaceID)
 	ctx := context.Background()
 
-	now := time.Now().UTC()
-	completed := now.Add(-time.Hour)
-	// Two completed tasks and one still-open task, all created today.
-	insertInsightTask(t, db, workspaceID, "done 1", now.Add(-2*time.Hour), &completed)
-	insertInsightTask(t, db, workspaceID, "done 2", now.Add(-3*time.Hour), &completed)
-	insertInsightTask(t, db, workspaceID, "open 1", now.Add(-4*time.Hour), nil)
+	// Two completed tasks and one still-open task, all created today. They
+	// sit just after midnight, so on a Monday morning they are not counted
+	// in the week before; the query bounds times only from below.
+	today := startOfTodayUTC()
+	completed := today.Add(4 * time.Minute)
+	insertInsightTask(t, db, workspaceID, "done 1", today.Add(time.Minute), &completed)
+	insertInsightTask(t, db, workspaceID, "done 2", today.Add(2*time.Minute), &completed)
+	insertInsightTask(t, db, workspaceID, "open 1", today.Add(3*time.Minute), nil)
+	now := today
 
 	ins, err := repo.GetInsights(ctx, workspaceID)
 	if err != nil {

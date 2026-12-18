@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { z } from 'zod';
 import { notificationClient } from '../../lib/clients';
 import { notificationSchema } from '../../schemas/notifications';
+import { needsYou } from '../../notifications/present';
 
 export type { Notification } from '../../schemas/notifications';
 type Notification = z.infer<typeof notificationSchema>;
@@ -9,6 +10,8 @@ type Notification = z.infer<typeof notificationSchema>;
 type NotificationPage = {
   notifications: Notification[];
   nextCursor: string;
+  /** On a needs-you page: how many wait across every page. The wire omits 0. */
+  needsYouCount?: number;
 };
 
 const parseNotificationPage = (res: unknown): NotificationPage => {
@@ -21,6 +24,7 @@ const parseNotificationPage = (res: unknown): NotificationPage => {
         : typeof source.next_cursor === 'string'
           ? source.next_cursor
           : '',
+    needsYouCount: typeof source.needsYouCount === 'number' ? source.needsYouCount : undefined,
   };
 };
 
@@ -42,10 +46,12 @@ export type NotificationFilter = {
   unread?: boolean;
   /** The Done history: requests handled in the last 30 days. */
   done?: boolean;
+  /** Only what still waits for the reader, however old. Not with `done`. */
+  needsYou?: boolean;
 };
 
 const filterKey = (filter: NotificationFilter = {}) =>
-  `${filter.kind ?? ''}|${filter.unread ? 'unread' : ''}|${filter.done ? 'done' : ''}`;
+  `${filter.kind ?? ''}|${filter.unread ? 'unread' : ''}|${filter.done ? 'done' : ''}|${filter.needsYou ? 'needs' : ''}`;
 
 export const notificationPagesKey = (app?: string, filter?: NotificationFilter) =>
   ['notifications', 'pages', app ?? 'all', filterKey(filter)] as const;
@@ -64,26 +70,46 @@ const restorePages = (
   }
 };
 
+const waitingIn = (pages: NotificationPage[]) =>
+  pages.reduce((sum, page) => sum + page.notifications.filter(needsYou).length, 0);
+
+/**
+ * Rewrites every cached list. The needs-you count covers rows that are not
+ * loaded, so it moves by what stopped waiting among those that are.
+ */
+const changeCached = (
+  qc: ReturnType<typeof useQueryClient>,
+  change: (list: Notification[]) => Notification[]
+) => {
+  qc.setQueryData<Notification[]>(['notifications'], (old) => old && change(old));
+  qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) => {
+    if (!old) return old;
+    const pages = old.pages.map((page) => ({
+      ...page,
+      notifications: change(page.notifications),
+    }));
+    const settled = waitingIn(old.pages) - waitingIn(pages);
+    return {
+      ...old,
+      pages: pages.map((page) =>
+        page.needsYouCount === undefined
+          ? page
+          : { ...page, needsYouCount: Math.max(0, page.needsYouCount - settled) }
+      ),
+    };
+  });
+};
+
 /** Applies `change` to every cached copy of the notifications it selects. */
 const patchCached = (
   qc: ReturnType<typeof useQueryClient>,
   select: (n: Notification) => boolean,
   change: Partial<Notification>
-) => {
-  const apply = (n: Notification) => (select(n) ? { ...n, ...change } : n);
-  qc.setQueryData<Notification[]>(['notifications'], (old) => old?.map(apply));
-  qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) =>
-    old
-      ? {
-          ...old,
-          pages: old.pages.map((page) => ({
-            ...page,
-            notifications: page.notifications.map(apply),
-          })),
-        }
-      : old
-  );
-};
+) => changeCached(qc, (list) => list.map((n) => (select(n) ? { ...n, ...change } : n)));
+
+/** Removes rows from every cached list, for snooze. */
+export const dropCached = (qc: ReturnType<typeof useQueryClient>, ids: string[]) =>
+  changeCached(qc, (list) => list.filter((n) => !ids.includes(n.id)));
 
 export const useNotifications = () => {
   return useQuery<Notification[]>({
@@ -101,9 +127,14 @@ export const useNotifications = () => {
 };
 
 /** Pages of the reader's notifications, newest first; `app` and `filter` narrow them. */
-export const useNotificationPages = (app?: string, filter: NotificationFilter = {}) => {
+export const useNotificationPages = (
+  app?: string,
+  filter: NotificationFilter = {},
+  enabled = true
+) => {
   return useInfiniteQuery<NotificationPage>({
     queryKey: notificationPagesKey(app, filter),
+    enabled,
     initialPageParam: '',
     queryFn: async ({ pageParam }) => {
       return parseNotificationPage(
@@ -114,11 +145,11 @@ export const useNotificationPages = (app?: string, filter: NotificationFilter = 
           ...(filter.kind ? { kind: filter.kind } : {}),
           ...(filter.unread ? { unread: true } : {}),
           ...(filter.done ? { done: true } : {}),
+          ...(filter.needsYou ? { needsYou: true } : {}),
         })
       );
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
-    refetchOnWindowFocus: true,
   });
 };
 
@@ -188,24 +219,6 @@ export const useMarkAllNotificationsRead = () =>
   );
 
 export type BulkAction = 'read' | 'unread' | 'done' | 'snooze';
-
-/** Removes rows from every cached list, for snooze. */
-const dropCached = (qc: ReturnType<typeof useQueryClient>, ids: string[]) => {
-  qc.setQueryData<Notification[]>(['notifications'], (old) =>
-    old?.filter((n) => !ids.includes(n.id))
-  );
-  qc.setQueriesData<PagesData>({ queryKey: ['notifications', 'pages'] }, (old) =>
-    old
-      ? {
-          ...old,
-          pages: old.pages.map((page) => ({
-            ...page,
-            notifications: page.notifications.filter((n) => !ids.includes(n.id)),
-          })),
-        }
-      : old
-  );
-};
 
 /**
  * One action on up to 200 notifications at once. Read, unread and done show

@@ -7,7 +7,7 @@ LIMIT 200;
 INSERT INTO pos_floors (business_id, branch_id, name, sort_order, is_active)
 VALUES (?, ?, ?, ?, TRUE);
 
--- name: UpdateFloor :exec
+-- name: UpdateFloor :execresult
 UPDATE pos_floors SET name = ?, sort_order = ?
 WHERE id = ? AND business_id = ?;
 

@@ -18,6 +18,7 @@ export type NotificationKind =
   | 'payment_received'
   | 'imported'
   | 'captured'
+  | 'received'
   | 'other';
 
 export const KINDS: readonly NotificationKind[] = [
@@ -37,6 +38,7 @@ export const KINDS: readonly NotificationKind[] = [
   'payment_received',
   'imported',
   'captured',
+  'received',
 ];
 
 /** The kind from the event type's last segment, e.g. flow.task.assigned. */
@@ -48,6 +50,20 @@ export function kindOf(notification: Pick<Notification, 'eventType'>): Notificat
 /** Waiting for the reader: it asked for action and nobody has handled it. */
 export function needsYou(notification: Pick<Notification, 'needsAction' | 'done'>): boolean {
   return notification.needsAction && !notification.done;
+}
+
+/**
+ * How many wait for the reader, from a needs-you list. The server counts every
+ * page; a reply without a count leaves the rows that are loaded.
+ */
+export function waitingCount(
+  pages: { notifications: Notification[]; needsYouCount?: number }[] | undefined
+): number {
+  return (
+    pages?.[0]?.needsYouCount ??
+    pages?.reduce((sum, page) => sum + page.notifications.filter(needsYou).length, 0) ??
+    0
+  );
 }
 
 /** An update row: the newest notification about a record, plus the rest. */

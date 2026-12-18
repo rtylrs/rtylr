@@ -111,8 +111,20 @@ func (a *OrderAPI) CreateOrder(ctx context.Context, req *posordersv1.CreateOrder
 		Items:         items,
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrSessionNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Session not found")
+		}
+		if errors.Is(err, domain.ErrLocationNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Location not found")
+		}
+		if errors.Is(err, domain.ErrCustomerNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Customer not found")
+		}
+		if errors.Is(err, domain.ErrTableNotFound) {
+			return nil, orderAPIStatusError(http.StatusNotFound, "Table not found")
+		}
 		if errors.Is(err, domain.ErrPricedItemNotFound) {
-			return nil, orderAPIStatusError(http.StatusBadRequest, "Item price could not be resolved")
+			return nil, pricedItemResolutionError(err)
 		}
 		if errors.Is(err, domain.ErrDiscountNotAllowed) {
 			return nil, orderAPIStatusError(http.StatusForbidden, "You cannot apply discounts")
@@ -290,7 +302,7 @@ func (a *OrderAPI) VoidOrder(ctx context.Context, req *posordersv1.VoidOrderRequ
 		return nil, orderAPIError(bizErr)
 	}
 
-	if err := a.Service.VoidOrder(ctx, businessID, req.GetOrderId(), req.GetReason()); err != nil {
+	if err := a.Service.VoidOrder(ctx, businessID, req.GetOrderId(), req.GetReason(), req.GetNote()); err != nil {
 		return nil, voidOrderError(err)
 	}
 
@@ -303,6 +315,25 @@ func orderAPIError(err error) error {
 
 func orderAPIStatusError(status int, message string) error {
 	return onekiterrors.New(status, message)
+}
+
+func pricedItemResolutionError(err error) error {
+	details := map[string]any{
+		"code": "unresolved_item_price",
+	}
+	var unresolved *domain.UnresolvedPricedItemsError
+	if errors.As(err, &unresolved) {
+		if len(unresolved.MenuItemIDs) > 0 {
+			details["failing_menu_item_ids"] = unresolved.MenuItemIDs
+		}
+		if len(unresolved.ComboIDs) > 0 {
+			details["failing_combo_ids"] = unresolved.ComboIDs
+		}
+		if len(unresolved.ModifierIDs) > 0 {
+			details["failing_modifier_ids"] = unresolved.ModifierIDs
+		}
+	}
+	return onekiterrors.NewWithDetails(http.StatusBadRequest, "Item price could not be resolved", details)
 }
 
 func validateOrderListDates(req *posordersv1.ListOrdersRequest) error {
@@ -323,6 +354,10 @@ func validateOrderListDates(req *posordersv1.ListOrdersRequest) error {
 func validateCreateOrderRequest(req *posordersv1.CreateOrderRequest) error {
 	if len(req.GetItems()) == 0 {
 		return orderAPIStatusError(http.StatusBadRequest, "Order must have at least one item")
+	}
+
+	if req.GetSessionId() < 0 {
+		return orderAPIStatusError(http.StatusBadRequest, "Invalid session ID")
 	}
 
 	if req.GetType() != "" && !domain.IsOrderType(domain.OrderType(req.GetType())) {
@@ -454,6 +489,9 @@ func (a *OrderAPI) TransferTable(ctx context.Context, req *posordersv1.TransferT
 	}
 
 	if err := a.Service.TransferTable(ctx, businessID, orderID, newTableID); err != nil {
+		if refused := orderRefusal(err); refused != nil {
+			return nil, refused
+		}
 		if errors.Is(err, domain.ErrOrderNotFound) {
 			return nil, onekiterrors.New(http.StatusNotFound, "Order not found")
 		}

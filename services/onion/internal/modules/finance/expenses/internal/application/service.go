@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -25,10 +26,13 @@ type repository interface {
 	ListPaginated(ctx context.Context, businessID int64, limit, offset int32) ([]domain.Expense, error)
 	GetByID(ctx context.Context, businessID, id int64) (domain.Expense, error)
 	Create(ctx context.Context, input domain.ExpenseInput) (int64, error)
+	CreateRegisterExpense(ctx context.Context, expense domain.RegisterExpense) error
+	FillRegisterExpenseReceipt(ctx context.Context, businessID, entryID int64, receiptURL string) error
 	Update(ctx context.Context, input domain.ExpenseUpdateInput) error
 	UpdateStatus(ctx context.Context, businessID, id int64, status string) error
 	Delete(ctx context.Context, businessID, id int64) error
 	ListCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error)
+	ListCategoryPicks(ctx context.Context, businessID int64, limit, offset int) ([]domain.CategoryPick, bool, error)
 	GetCategoryByID(ctx context.Context, businessID, id int64) (domain.ExpenseCategory, error)
 	FindCategoryByName(ctx context.Context, businessID int64, name string) (domain.ExpenseCategory, error)
 	CreateCategory(ctx context.Context, input domain.ExpenseCategoryInput) (int64, error)
@@ -126,6 +130,14 @@ func (s *Service) Update(ctx context.Context, input domain.ExpenseUpdateInput) e
 }
 
 func (s *Service) UpdateStatus(ctx context.Context, businessID, id int64, status string) error {
+	// Read past the cache: the expense may have just been given its value.
+	expense, err := s.repo.GetByID(ctx, businessID, id)
+	if err != nil {
+		return err
+	}
+	if err := domain.ValidateExpenseReview(expense, status); err != nil {
+		return err
+	}
 	if err := s.repo.UpdateStatus(ctx, businessID, id, status); err != nil {
 		return err
 	}
@@ -146,6 +158,25 @@ func (s *Service) Delete(ctx context.Context, businessID, id int64) error {
 // cleared that scope, so a new category stayed invisible for ten minutes.
 func (s *Service) ListCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error) {
 	return s.repo.ListCategories(ctx, businessID)
+}
+
+// registerCategoryPageSize caps one page of the Register's category picker.
+const registerCategoryPageSize = 200
+
+// ListCategoriesForRegister returns a page of the business's categories for
+// the POS Register: name and colour only.
+func (s *Service) ListCategoriesForRegister(ctx context.Context, businessID, page, pageSize int64) ([]domain.CategoryPick, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > registerCategoryPageSize {
+		pageSize = registerCategoryPageSize
+	}
+	// Keep the offset inside int32, which is what the query takes.
+	if maxPage := math.MaxInt32 / pageSize; page > maxPage {
+		page = maxPage
+	}
+	return s.repo.ListCategoryPicks(ctx, businessID, int(pageSize), int((page-1)*pageSize))
 }
 
 // CreateExpenseCategory stores a new category, or returns the existing one when the

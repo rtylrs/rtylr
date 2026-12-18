@@ -143,7 +143,7 @@ func (m *Module) executeGetLeaveBalancesTool(ctx context.Context, input map[stri
 }
 
 func (m *Module) executeGetLeaveCalendarTool(ctx context.Context, input map[string]any) (map[string]any, error) {
-	ownerID, _, err := hrLeaveToolScope(ctx)
+	ownerID, callerUserID, err := hrLeaveToolScope(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (m *Module) executeGetLeaveCalendarTool(ctx context.Context, input map[stri
 		dateTo = start.AddDate(0, 0, 30).Format("2006-01-02")
 	}
 
-	requests, err := m.service.GetLeaveCalendar(ctx, ownerID, domain.LeaveCalendarParams{
+	requests, err := m.service.GetLeaveCalendarForCaller(ctx, ownerID, callerUserID, domain.LeaveCalendarParams{
 		LocationID: locationID,
 		DateFrom:   dateFrom,
 		DateTo:     dateTo,

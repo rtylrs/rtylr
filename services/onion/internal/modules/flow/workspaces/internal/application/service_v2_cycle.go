@@ -48,11 +48,28 @@ func (s *Service) ListMilestonesV2(ctx context.Context, businessID int64, projec
 // UpdateMilestoneV2 writes the target_date column the v2 list reads; the v1
 // update writes due_date, the column v1 reads.
 func (s *Service) UpdateMilestoneV2(ctx context.Context, input domain.UpdateMilestoneInput) error {
+	projectID, err := s.authorizeMilestoneEdit(ctx, input)
+	if err != nil {
+		return err
+	}
+	input.ProjectID = projectID
 	return s.repo.UpdateMilestoneV2(ctx, input)
 }
 
-func (s *Service) DeleteMilestoneV2(ctx context.Context, id, actorID int64) error {
-	return s.repo.DeleteMilestoneV2(ctx, id, actorID)
+// authorizeMilestoneEdit checks the actor holds the member role on the
+// milestone's project, as creating one takes, and returns the project.
+func (s *Service) authorizeMilestoneEdit(ctx context.Context, input domain.UpdateMilestoneInput) (int64, error) {
+	projectID, err := s.repo.MilestoneProjectID(ctx, input.ID, input.BusinessID)
+	if err != nil {
+		return 0, err
+	}
+	return projectID, s.RequireProjectRole(ctx, projectID, input.ActorID, input.BusinessID, domain.FlowRoleMember)
+}
+
+// DeleteMilestoneV2 deletes a milestone of projectID, on which the API has
+// checked the caller's role.
+func (s *Service) DeleteMilestoneV2(ctx context.Context, id, projectID int64) error {
+	return s.repo.DeleteMilestoneV2(ctx, id, projectID)
 }
 
 // MilestoneProjectID returns the milestone's project, or 0 when it does not

@@ -34,7 +34,12 @@ vi.mock('./useProjectTaskFilters', () => ({
 }));
 vi.mock('../../shared/filters/FilterBar', () => ({ default: () => null }));
 vi.mock('./ProjectViewTabs', () => ({
-  default: ({ rightSlot }: { rightSlot?: React.ReactNode }) => <div>{rightSlot}</div>,
+  default: ({ taskCount, rightSlot }: { taskCount: number; rightSlot?: React.ReactNode }) => (
+    <div>
+      <output aria-label="tasks">{taskCount}</output>
+      {rightSlot}
+    </div>
+  ),
 }));
 vi.mock('../../shared/components/TaskRow', () => ({
   default: ({ task }: { task: { id: string; title: string } }) => (
@@ -64,6 +69,8 @@ vi.mock('./useCurrentProject', () => ({
     refetch: vi.fn(),
   }),
 }));
+const bin = vi.hoisted(() => ({ archivedAt: undefined as string | undefined }));
+vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: bin }) }));
 vi.mock('./useStatuses', () => ({ useProjectStatuses: () => ({ data: [] }) }));
 
 const data = vi.hoisted(() => ({
@@ -94,7 +101,12 @@ vi.mock('../cycles/useCycles', () => ({
   }),
   useMoveCycleTask: () => ({ mutate: mutations.move }),
   useStartCycle: () => ({ mutate: mutations.start, isPending: false }),
-  useCompleteCycle: () => ({ mutate: mutations.complete, isPending: false }),
+  useCompleteCycle: () => ({ mutate: mutations.complete, reset: vi.fn(), isPending: false }),
+  useUnfinishedCycleTasks: (id?: string) => ({
+    data: id === 'active' ? [{ taskId: '1', title: 'Task 1' }] : undefined,
+    isFetching: false,
+  }),
+  isOutdatedCompletion: () => false,
   useCreateCycle: () => ({ mutate: mutations.create, isPending: false }),
 }));
 
@@ -125,6 +137,8 @@ describe('ProjectBacklog', () => {
         startDate: '2026-11-23',
         endDate: '2026-12-04',
         goal: 'Ship planning',
+        totals: { backlog: 1, done: 1 },
+        estimateMinutes: 570,
         carriedOver: [{ fromCycleId: 'old', fromCycleName: 'Sprint 3', taskIds: ['1'] }],
       },
       { id: 'next', name: 'Sprint 5', status: 'upcoming', startDate: '2026-12-07' },
@@ -161,6 +175,19 @@ describe('ProjectBacklog', () => {
     expect(screen.queryByText('Sprint 3', { selector: 'h2' })).not.toBeInTheDocument();
   });
 
+  it('leaves archived tasks out of the number next to the project name', () => {
+    data.tasks = [...data.tasks, apiTask('6', { archived: true })];
+    render(<ProjectBacklog />);
+    expect(screen.getByLabelText('tasks')).toHaveTextContent('5');
+  });
+
+  it('offers no new cycle in the recycle bin', () => {
+    bin.archivedAt = '2026-12-17T09:00:00Z';
+    render(<ProjectBacklog />);
+    bin.archivedAt = undefined;
+    expect(screen.queryByRole('button', { name: /createCycle/ })).not.toBeInTheDocument();
+  });
+
   it('does not start a second cycle while one is active', () => {
     render(<ProjectBacklog />);
     const start = within(section('Sprint 5')).getByRole('button', {
@@ -193,7 +220,6 @@ describe('ProjectBacklog', () => {
       within(section('Sprint 4')).getByRole('button', { name: 'flow.backlog.completeCycle' })
     );
     const dialog = screen.getByRole('dialog');
-    // Task 2 is done, so only task 1 needs a decision.
     expect(within(dialog).getByText('Task 1')).toBeInTheDocument();
     expect(within(dialog).queryByText('Task 2')).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'flow.backlog.complete.confirm' }));

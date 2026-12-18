@@ -267,7 +267,7 @@ func (s *Service) resolveOne(f domain.Flag, rules []domain.Rule, attrs map[strin
 func (s *Service) Resolve(ctx context.Context, ec domain.EvalContext) (map[string]domain.Resolution, string, error) {
 	result, err := cacher.Of[resolveResult]().GetOrComputeSingle(ctx, resolveCacheKey(ec),
 		func(ctx context.Context) (resolveResult, error) {
-			features, variant, err := s.resolveUncached(ctx, ec)
+			features, variant, err := s.resolveUncached(ctx, ec, false)
 			return resolveResult{Features: features, Variant: variant}, err
 		},
 		cacher.RemoteOnly(),
@@ -279,7 +279,10 @@ func (s *Service) Resolve(ctx context.Context, ec domain.EvalContext) (map[strin
 	return result.Features, result.Variant, nil
 }
 
-func (s *Service) resolveUncached(ctx context.Context, ec domain.EvalContext) (map[string]domain.Resolution, string, error) {
+// resolveUncached resolves every flag. Unless strict, an unreadable target or
+// rule list is skipped, so the portal degrades to the flag-level rollout
+// instead of failing; strict callers get the error.
+func (s *Service) resolveUncached(ctx context.Context, ec domain.EvalContext, strict bool) (map[string]domain.Resolution, string, error) {
 	flags, err := s.ListFlags(ctx)
 	if err != nil {
 		return nil, DefaultVariant, err
@@ -287,18 +290,22 @@ func (s *Service) resolveUncached(ctx context.Context, ec domain.EvalContext) (m
 
 	targets := map[string]domain.Target{}
 	if ec.UserID != 0 {
-		if ts, terr := s.listTargetsByOwner(ctx, ec.UserID); terr == nil {
-			for _, t := range ts {
-				targets[t.FeatureKey] = t
-			}
+		ts, terr := s.listTargetsByOwner(ctx, ec.UserID)
+		if terr != nil && strict {
+			return nil, DefaultVariant, terr
+		}
+		for _, t := range ts {
+			targets[t.FeatureKey] = t
 		}
 	}
 
 	rulesByFlag := map[string][]domain.Rule{}
-	if allRules, rerr := s.listEnabledRules(ctx); rerr == nil {
-		for _, r := range allRules {
-			rulesByFlag[r.FeatureKey] = append(rulesByFlag[r.FeatureKey], r)
-		}
+	allRules, rerr := s.listEnabledRules(ctx)
+	if rerr != nil && strict {
+		return nil, DefaultVariant, rerr
+	}
+	for _, r := range allRules {
+		rulesByFlag[r.FeatureKey] = append(rulesByFlag[r.FeatureKey], r)
 	}
 
 	if ec.Attributes == nil {
@@ -333,6 +340,43 @@ func clampPercent(p int32) int32 {
 		return 100
 	}
 	return p
+}
+
+// IsEnabledFor resolves one flag for a user of a business, the way
+// /features/me does: a per-user target first, then rules on user_id and
+// business_id, then the rollout. Server code without a user (webhooks) passes
+// userID 0, and the rollout then buckets by business. A key with no row, or a
+// failed lookup, returns defaultVal.
+func (s *Service) IsEnabledFor(ctx context.Context, key string, businessID, userID int64, defaultVal bool) bool {
+	features, _, err := s.Resolve(ctx, evalContextFor(businessID, userID))
+	if err != nil {
+		return defaultVal
+	}
+	res, ok := features[strings.TrimSpace(key)]
+	if !ok {
+		return defaultVal
+	}
+	return res.Enabled
+}
+
+// EnabledFor resolves one flag like IsEnabledFor, for a caller that must not
+// mistake a failed lookup for "off": an unreadable flag, target or rule list
+// is an error instead of a default. A key with no row is off, not an error.
+func (s *Service) EnabledFor(ctx context.Context, key string, businessID, userID int64) (bool, error) {
+	features, _, err := s.resolveUncached(ctx, evalContextFor(businessID, userID), true)
+	if err != nil {
+		return false, err
+	}
+	res, ok := features[strings.TrimSpace(key)]
+	return ok && res.Enabled, nil
+}
+
+func evalContextFor(businessID, userID int64) domain.EvalContext {
+	attrs := map[string]string{"business_id": strconv.FormatInt(businessID, 10)}
+	if userID > 0 {
+		attrs["user_id"] = strconv.FormatInt(userID, 10)
+	}
+	return domain.EvalContext{UserID: userID, AnonymousID: "business:" + strconv.FormatInt(businessID, 10), Attributes: attrs}
 }
 
 // IsFlagEnabled reports whether a platform feature flag is globally enabled.

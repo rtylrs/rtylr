@@ -13,6 +13,26 @@ interface CashService {
   @route("/movements")
   listCashMovements(...ListCashMovementsRequest): ListCashMovementsResponse;
 
+  /** Lists the cash in a location's safe per currency. */
+  @get
+  @route("/safe-balances")
+  listSafeBalances(...ListSafeBalancesRequest): ListSafeBalancesResponse;
+
+  /** Records a Register entry. Retrying with the same client_entry_id never records it twice. */
+  @post
+  @route("/entries")
+  createRegisterEntry(...CreateRegisterEntryRequest): CreateRegisterEntryResponse;
+
+  /** Records a currency swap inside the drawer as two linked entries. Retrying with the same swap_key never records it twice. */
+  @post
+  @route("/swaps")
+  createCurrencySwap(...CreateCurrencySwapRequest): CreateCurrencySwapResponse;
+
+  /** Attaches the receipt photo to a Register entry that has none, such as one made offline. A photo already attached is never replaced. */
+  @post
+  @route("/entries/receipt")
+  attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")

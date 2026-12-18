@@ -35,7 +35,7 @@ func updateCustomer(ctx context.Context, q *sqlc.Queries, input domain.CustomerU
 		Country:     sql.NullString{String: input.Country, Valid: input.Country != ""},
 		Tags:        tagsJSON,
 		Notes:       sql.NullString{String: input.Notes, Valid: input.Notes != ""},
-		Consent:     input.Consent,
+		Consent:     string(input.Consent), // text, so MySQL reads it as JSON; empty is stored as NULL
 		IsActive:    sql.NullBool{Bool: isActive, Valid: true},
 		ID:          input.ID,
 		BusinessID:  input.BusinessID,

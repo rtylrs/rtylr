@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { flowApi, ApiStatus, type ApiStatusTemplateItem } from '../../shared/services/flowApi';
 import { applyStatusOrder, type InsertionPlan } from './statusUtils';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
+import { isConflict } from '../../shared/lib/isConflict';
 
 function key(projectId: string) {
   return ['statuses', projectId];
@@ -17,6 +18,7 @@ function invalidateStatusViews(qc: QueryClient, projectId: string): void {
   qc.invalidateQueries({ queryKey: ['tasks'] });
   qc.invalidateQueries({ queryKey: ['my-tasks'] });
   qc.invalidateQueries({ queryKey: ['task'] });
+  qc.invalidateQueries({ queryKey: ['task-activity'] });
 }
 
 function writeStatusOrder(projectId: string, ids: string[]) {
@@ -64,9 +66,11 @@ export function useCreateStatus(projectId: string) {
       return created;
     },
     onSuccess: () => invalidateStatusViews(qc, projectId),
-    onError: () => {
+    onError: (error) => {
       qc.invalidateQueries({ queryKey: key(projectId) });
-      toast.error(t('flowToasts.status.createFailed'));
+      toast.error(
+        t(isConflict(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.createFailed')
+      );
     },
   });
 }
@@ -84,7 +88,10 @@ export function useUpdateStatus(projectId: string) {
       isDefault?: boolean;
     }) => unwrap(flowApi.updateStatus(data)),
     onSuccess: () => invalidateStatusViews(qc, projectId),
-    onError: () => toast.error(t('flowToasts.status.updateFailed')),
+    onError: (error) =>
+      toast.error(
+        t(isConflict(error) ? 'flowToasts.status.nameTaken' : 'flowToasts.status.updateFailed')
+      ),
   });
 }
 

@@ -51,14 +51,44 @@ function generateSku(name: string): string {
   return `${base || 'ITEM'}-${suffix}`;
 }
 
+function normalizeSearchId(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  if (typeof value !== 'string') return null;
+  let trimmed = value.trim();
+  if (!trimmed) return null;
+  // TanStack Router JSON-encodes numeric strings (e.g. ?itemId=%2226%22).
+  // Strip outer JSON quotes if a raw query string value reaches this helper.
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === 'string' || typeof parsed === 'number') {
+        trimmed = String(parsed).trim();
+      }
+    } catch {
+      trimmed = trimmed.slice(1, -1).trim();
+    }
+  }
+  return trimmed || null;
+}
+
+function readItemId(search: unknown, searchStr: string): string | null {
+  if (search && typeof search === 'object' && 'itemId' in search) {
+    const parsed = normalizeSearchId((search as { itemId?: unknown }).itemId);
+    if (parsed) return parsed;
+  }
+  return normalizeSearchId(new URLSearchParams(searchStr).get('itemId'));
+}
+
 const CreateItem: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const search = useRouterState({ select: (s) => s.location.search });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const { user } = useUserStore();
   const { items } = useMenuStore();
-  const searchParams = new URLSearchParams(searchStr);
-  const itemId = searchParams.get('itemId');
+  const itemId = readItemId(search, searchStr);
 
   // Ensure items are loaded even when `/create-item?itemId=...` is opened directly.
   useGetMenu(user?.id ? String(user.id) : null, !itemId);
@@ -66,6 +96,7 @@ const CreateItem: React.FC = () => {
   const createMenuItem = useCreateMenuItem();
   const updateMenuItem = useUpdateMenuItem();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hydratedItemIdRef = useRef<string | null>(null);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -90,7 +121,11 @@ const CreateItem: React.FC = () => {
   const prepUnavailable = Boolean(itemId) && !defaultBranchItems.isSuccess;
 
   React.useEffect(() => {
-    if (!itemId) return;
+    if (!itemId) {
+      hydratedItemIdRef.current = null;
+      return;
+    }
+    if (hydratedItemIdRef.current === itemId) return;
     let found: StoreItemLike | undefined = items.find(
       (i) => (i as StoreItemLike)._id === itemId || (i as StoreItemLike).itemId === itemId
     ) as StoreItemLike | undefined;
@@ -104,6 +139,7 @@ const CreateItem: React.FC = () => {
       }
     }
     if (found) {
+      hydratedItemIdRef.current = itemId;
       const details = found.details;
       setName(details?.name || found.name || '');
       if (details?.description && !details.description.startsWith('SKU ')) {

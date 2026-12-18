@@ -6,7 +6,7 @@ FROM pos_tables WHERE business_id = ? ORDER BY name;
 INSERT INTO pos_tables (owner_id, business_id, location_id, name, capacity, status)
 VALUES (?, ?, ?, ?, ?, 'available');
 
--- name: UpdateTable :exec
+-- name: UpdateTable :execresult
 UPDATE pos_tables SET location_id = ?, name = ?, capacity = ?, status = ?
 WHERE id = ? AND business_id = ?;
 

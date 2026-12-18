@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	floorsBusinessID int64 = 1
+	floorsBusinessID int64 = testutil.OwnerID
 	floorsBranchID   int64 = 3001
 )
 

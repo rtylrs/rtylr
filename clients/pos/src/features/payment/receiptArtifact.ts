@@ -1,12 +1,22 @@
 import type { CheckoutPaymentMethod } from './checkoutWorkflow';
 import type { Order, PaymentMethod, Receipt } from '../../shared/types/pos';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 
 const RECEIPT_PAYMENT_METHOD: Record<CheckoutPaymentMethod, PaymentMethod> = {
   cash: 'cash',
   card: 'card',
   gift_card: 'gift_card',
   qr: 'other',
+  on_account: 'on_account',
 };
+
+/**
+ * The payment method as the receipt printer writes it. The printer prints the
+ * text it is sent, in capitals, so the on account id is spelled as words.
+ */
+export function printedPaymentMethod(method: string): string {
+  return method === 'on_account' ? 'on account' : method;
+}
 
 interface BuildReceiptFromOrderParams {
   order: Order;
@@ -19,6 +29,7 @@ export function buildReceiptFromOrder({
   method,
   printedAt,
 }: BuildReceiptFromOrderParams): Receipt {
+  const { note, deliveryAddress } = parseOrderNotes(order.notes);
   return {
     id: `receipt-${order.id}`,
     orderId: order.id,
@@ -29,7 +40,10 @@ export function buildReceiptFromOrder({
       name: item.name,
       qty: item.quantity,
       price: item.price,
+      note: item.notes?.trim() || undefined,
     })),
+    note: note || undefined,
+    deliveryAddress: deliveryAddress || undefined,
     payments: [
       {
         id: `payment-${order.id}`,

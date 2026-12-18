@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/users/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -18,11 +19,13 @@ var ErrUserNotFound = domain.ErrUserNotFound
 
 type Repository struct {
 	pool          *sql.DB
+	refs          *references.Reader
 	versionReader func(context.Context, int64, int64) (int64, error)
+	memberReader  func(context.Context, int64, int64) (bool, error)
 }
 
 func NewRepository(db *sql.DB) *Repository {
-	return &Repository{pool: db}
+	return &Repository{pool: db, refs: references.NewReader(db)}
 }
 
 func (r *Repository) ListByOwner(ctx context.Context, businessID int64) ([]domain.POSUser, error) {
@@ -49,6 +52,29 @@ func (r *Repository) ListByLocation(ctx context.Context, businessID, locationID 
 		out = append(out, fromLocationRow(row))
 	}
 	return out, nil
+}
+
+// ListStaffPicks returns a page of the active staff at a location, names only,
+// and whether more follow.
+func (r *Repository) ListStaffPicks(ctx context.Context, businessID, locationID int64, limit, offset int) ([]domain.StaffPick, bool, error) {
+	rows, err := sqlc.New(r.pool).ListRegisterStaffByLocation(ctx, sqlc.ListRegisterStaffByLocationParams{
+		BusinessID: businessID,
+		LocationID: locationID,
+		Limit:      int32(limit + 1), // #nosec G115 -- the application caps the page size.
+		Offset:     int32(offset),    // #nosec G115 -- the application caps the page so the offset fits int32.
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	picks := make([]domain.StaffPick, 0, len(rows))
+	for _, row := range rows {
+		picks = append(picks, domain.StaffPick{POSUserID: row.ID, UserID: row.UserID, Name: row.Name})
+	}
+	hasMore := len(picks) > limit
+	if hasMore {
+		picks = picks[:limit]
+	}
+	return picks, hasMore, nil
 }
 
 // Create inserts a new pos_user. The hashedPIN argument is a bcrypt hash;
@@ -103,6 +129,17 @@ func (r *Repository) UpdatePINHash(ctx context.Context, businessID, id int64, ha
 	q := sqlc.New(r.pool)
 	return q.UpdatePOSUserPINHash(ctx, sqlc.UpdatePOSUserPINHashParams{
 		PinHash:    sql.NullString{String: hashedPIN, Valid: true},
+		BusinessID: businessID,
+		ID:         id,
+	})
+}
+
+// ClearPINHash removes the stored PIN hash so the operator must choose a new
+// PIN at next sign-in.
+func (r *Repository) ClearPINHash(ctx context.Context, businessID, id int64) error {
+	q := sqlc.New(r.pool)
+	return q.UpdatePOSUserPINHash(ctx, sqlc.UpdatePOSUserPINHashParams{
+		PinHash:    sql.NullString{Valid: false},
 		BusinessID: businessID,
 		ID:         id,
 	})
@@ -269,4 +306,20 @@ func parseFloat(s string) float64 {
 func (r *Repository) WithAuthorizationVersionReader(reader func(context.Context, int64, int64) (int64, error)) *Repository {
 	r.versionReader = reader
 	return r
+}
+
+func (r *Repository) WithBusinessMemberReader(reader func(context.Context, int64, int64) (bool, error)) *Repository {
+	r.memberReader = reader
+	return r
+}
+
+func (r *Repository) UserBelongsToBusiness(ctx context.Context, businessID, userID int64) (bool, error) {
+	if r.memberReader == nil {
+		return false, errors.New("business membership reader is not configured")
+	}
+	return r.memberReader(ctx, businessID, userID)
+}
+
+func (r *Repository) LocationExists(ctx context.Context, businessID, locationID int64) (bool, error) {
+	return r.refs.LocationExists(ctx, businessID, locationID)
 }

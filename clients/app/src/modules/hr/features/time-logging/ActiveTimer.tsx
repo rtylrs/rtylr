@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Square } from 'lucide-react';
+import { getTenantKey, readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
 import { Button, Card, ACCENT } from '../../shared/components/ui';
 
 const TIMER_KEY = 'rtylr:hr:active-timer';
@@ -16,7 +17,7 @@ interface ActiveTimerProps {
 
 function readTimerState(): TimerState | null {
   try {
-    const raw = localStorage.getItem(TIMER_KEY);
+    const raw = readTenantItem(TIMER_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as TimerState;
   } catch {
@@ -66,7 +67,8 @@ const ActiveTimer = ({ onStop }: ActiveTimerProps): React.JSX.Element => {
   // it without telling this one. `storage` fires in the tabs that did not write.
   useEffect(() => {
     const handleStorage = (event: StorageEvent): void => {
-      if (event.key !== null && event.key !== TIMER_KEY) return;
+      const scopedKey = getTenantKey(TIMER_KEY);
+      if (event.key !== null && event.key !== scopedKey) return;
       setTimerState(readTimerState());
     };
     window.addEventListener('storage', handleStorage);
@@ -75,7 +77,7 @@ const ActiveTimer = ({ onStop }: ActiveTimerProps): React.JSX.Element => {
 
   const handleStart = (): void => {
     const state: TimerState = { startedAt: Date.now(), description: desc };
-    localStorage.setItem(TIMER_KEY, JSON.stringify(state));
+    writeTenantItem(TIMER_KEY, JSON.stringify(state));
     setTimerState(state);
     setDesc('');
   };
@@ -88,7 +90,7 @@ const ActiveTimer = ({ onStop }: ActiveTimerProps): React.JSX.Element => {
       return;
     }
     const durationMinutes = Math.max(1, Math.round((Date.now() - state.startedAt) / 60000));
-    localStorage.removeItem(TIMER_KEY);
+    removeTenantItem(TIMER_KEY);
     onStop(durationMinutes, state.description);
     setTimerState(null);
   };

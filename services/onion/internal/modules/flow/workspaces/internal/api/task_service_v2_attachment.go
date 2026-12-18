@@ -4,11 +4,52 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowtaskv2 "github.com/voxire/voxie/gen/go/flow/task/v2"
 )
+
+// FileLinks validates and signs CDN file links stored on task attachments.
+type FileLinks interface {
+	BelongsTo(ctx context.Context, businessID int64, rawURL string) (bool, error)
+	CanonicalURL(rawURL string) string
+	IsCDNFileURL(rawURL string) bool
+	SignForBusiness(ctx context.Context, businessID int64, rawURL string) (string, error)
+}
+
+func prepareAttachmentURL(ctx context.Context, links FileLinks, businessID int64, rawURL string) (string, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" || links == nil {
+		return trimmed, nil
+	}
+	canonical := links.CanonicalURL(trimmed)
+	if !links.IsCDNFileURL(canonical) {
+		return canonical, nil
+	}
+	owned, err := links.BelongsTo(ctx, businessID, canonical)
+	if err != nil {
+		return "", onekiterrors.New(http.StatusInternalServerError, "Failed to verify attachment file")
+	}
+	if !owned {
+		return "", onekiterrors.New(http.StatusBadRequest, "The attached file must belong to this business")
+	}
+	return canonical, nil
+}
+
+func signAttachmentURL(ctx context.Context, links FileLinks, businessID int64, rawURL string) string {
+	if rawURL == "" || links == nil {
+		return rawURL
+	}
+	signed, err := links.SignForBusiness(ctx, businessID, rawURL)
+	if err != nil {
+		logger.Ctx(ctx).Warn("flow: failed to sign attachment url", logger.Error(err))
+		return rawURL
+	}
+	return signed
+}
 
 func (a *TaskAPIV2) CreateAttachment(ctx context.Context, req *flowtaskv2.CreateAttachmentRequest) (*flowtaskv2.CreateAttachmentResponse, error) {
 	caller, businessID, err := a.resolveAuth(ctx)
@@ -18,9 +59,13 @@ func (a *TaskAPIV2) CreateAttachment(ctx context.Context, req *flowtaskv2.Create
 	if roleErr := a.Service.RequireTaskRole(ctx, req.GetTaskId(), caller.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
+	attachmentURL, urlErr := prepareAttachmentURL(ctx, a.FileLinks, businessID, req.GetUrl())
+	if urlErr != nil {
+		return nil, urlErr
+	}
 	id, createErr := a.Service.CreateAttachment(ctx, domain.TaskAttachmentInput{
 		TaskID: req.GetTaskId(), OwnerID: caller.UserID, BusinessID: businessID,
-		Name: req.GetName(), URL: req.GetUrl(), Size: req.GetSize(), UploadedBy: caller.UserID,
+		Name: req.GetName(), URL: attachmentURL, Size: req.GetSize(), UploadedBy: caller.UserID,
 	})
 	if createErr != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create attachment")
@@ -42,6 +87,7 @@ func (a *TaskAPIV2) GetAttachments(ctx context.Context, req *flowtaskv2.GetAttac
 	}
 	out := make([]*flowtaskv2.Attachment, 0, len(attachments))
 	for _, att := range attachments {
+		att.URL = signAttachmentURL(ctx, a.FileLinks, businessID, att.URL)
 		out = append(out, toAttachmentV2(att))
 	}
 	return &flowtaskv2.GetAttachmentsResponse{Attachments: out}, nil
@@ -111,7 +157,7 @@ func (a *TaskAPIV2) DeleteTimeLog(ctx context.Context, req *flowtaskv2.DeleteTim
 	if roleErr := a.Service.RequireTimeLogRole(ctx, req.GetId(), caller.UserID, businessID, domain.FlowRoleAdmin); roleErr != nil {
 		return nil, onekiterrors.PermissionDenied()
 	}
-	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), caller.UserID); err != nil {
+	if err := a.Service.DeleteTimeLogFlat(ctx, req.GetId(), caller.UserID, businessID); err != nil {
 		// Same shape as DeleteComment: a log written by someone else is a
 		// permission answer from the row-scoped delete, not an outage.
 		if errors.Is(err, domain.ErrUnauthorized) {
@@ -134,7 +180,7 @@ func (a *TaskAPIV2) AddTaskDependency(ctx context.Context, req *flowtaskv2.AddTa
 	if body == nil || body.GetDependsOnTaskId() == 0 {
 		return nil, onekiterrors.New(http.StatusBadRequest, "depends_on_task_id is required")
 	}
-	if err := a.Service.AddTaskDependency(ctx, req.GetTaskId(), body.GetDependsOnTaskId(), businessID); err != nil {
+	if err := a.Service.AddTaskDependency(ctx, req.GetTaskId(), body.GetDependsOnTaskId(), caller.UserID, businessID); err != nil {
 		return nil, relationError(err, "Failed to add dependency")
 	}
 	return &flowtaskv2.AddTaskDependencyResponse{Message: "Dependency added"}, nil

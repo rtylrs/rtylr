@@ -12,6 +12,11 @@ var (
 	ErrCommentNotFound   = errors.New("comment not found")
 	ErrLabelNotFound     = errors.New("label not found")
 	ErrUnauthorized      = errors.New("unauthorized")
+	ErrMemberNotFound    = errors.New("member not found")
+	ErrNotInBusiness     = errors.New("no such person in this business")
+	// ErrProjectInRecycleBin refuses a task for a project that has to be
+	// restored before it takes any.
+	ErrProjectInRecycleBin = errors.New("project is in the recycle bin")
 )
 
 // ─────────────────────────────────────────────
@@ -67,6 +72,7 @@ type UpdateWorkspaceInput struct {
 
 type AddWorkspaceMemberInput struct {
 	WorkspaceID int64
+	BusinessID  int64
 	UserID      int64
 	Role        string // manager | member | viewer
 	InvitedBy   int64

@@ -17,7 +17,15 @@ const (
 
 var errPendingToolApproval = errors.New("tool approval is missing, expired, already used, or does not match the proposed call")
 
+// ToolProposal is what a person is shown before they allow a write: the action
+// in a few words, and the prompt made from it.
+type ToolProposal struct {
+	Action string
+	Prompt string
+}
+
 type pendingToolApproval struct {
+	Proposal         ToolProposal
 	Name             string
 	InputFingerprint string
 	Mode             CaretMode
@@ -31,7 +39,7 @@ var pendingToolApprovals = struct {
 	items map[string]pendingToolApproval
 }{items: make(map[string]pendingToolApproval)}
 
-func RegisterPendingToolApproval(ctx context.Context, id string, tool ToolDef, input map[string]any, mode CaretMode) error {
+func RegisterPendingToolApproval(ctx context.Context, id string, tool ToolDef, input map[string]any, mode CaretMode, proposal ToolProposal) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return errPendingToolApproval
@@ -49,6 +57,7 @@ func RegisterPendingToolApproval(ctx context.Context, id string, tool ToolDef, i
 		return errPendingToolApproval
 	}
 	pendingToolApprovals.items[id] = pendingToolApproval{
+		Proposal:         proposal,
 		Name:             tool.Name,
 		InputFingerprint: ToolCallFingerprint(tool.Name, input),
 		Mode:             mode,
@@ -59,7 +68,8 @@ func RegisterPendingToolApproval(ctx context.Context, id string, tool ToolDef, i
 	return nil
 }
 
-func ConsumePendingToolApproval(ctx context.Context, id string, tool ToolDef, input map[string]any, mode CaretMode) error {
+// ConsumePendingToolApproval settles a proposal and returns what was shown.
+func ConsumePendingToolApproval(ctx context.Context, id string, tool ToolDef, input map[string]any, mode CaretMode) (ToolProposal, error) {
 	id = strings.TrimSpace(id)
 	now := time.Now()
 	businessID, userID := AuthenticatedIdentity(ctx)
@@ -68,19 +78,19 @@ func ConsumePendingToolApproval(ctx context.Context, id string, tool ToolDef, in
 	item, ok := pendingToolApprovals.items[id]
 	if !ok || now.After(item.ExpiresAt) {
 		delete(pendingToolApprovals.items, id)
-		return errPendingToolApproval
+		return ToolProposal{}, errPendingToolApproval
 	}
 	if item.Name != tool.Name || item.InputFingerprint != ToolCallFingerprint(tool.Name, input) || (mode != "" && item.Mode != mode) {
-		return errPendingToolApproval
+		return ToolProposal{}, errPendingToolApproval
 	}
 	// Bind on the user id unconditionally: a caller whose business_id is
 	// unset (0) must still not be able to consume someone else's approval,
 	// so businessID is an additional check, never a gate.
 	if userID != item.UserID || (item.BusinessID > 0 && businessID != item.BusinessID) {
-		return errPendingToolApproval
+		return ToolProposal{}, errPendingToolApproval
 	}
 	delete(pendingToolApprovals.items, id)
-	return nil
+	return item.Proposal, nil
 }
 
 func AuthenticatedIdentity(ctx context.Context) (businessID, userID int64) {

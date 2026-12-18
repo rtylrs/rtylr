@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -23,14 +24,18 @@ func TestFinanceAndCRMFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 	}{
 		{http.MethodGet, "/finance/account/v1/accounts", authorization.AppFinance, "finance:accounts:view"},
 		{http.MethodPut, "/finance/account/v1/accounts/9", authorization.AppFinance, "finance:accounts:manage"},
-		{http.MethodPost, "/finance/bill/v1/bills", authorization.AppFinance, "finance:accounts:manage"},
+		{http.MethodGet, "/finance/bill/v1/bills", authorization.AppFinance, "finance:bills:view"},
+		{http.MethodPost, "/finance/bill/v1/bills", authorization.AppFinance, "finance:bills:manage"},
 		{http.MethodGet, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:view"},
 		{http.MethodPost, "/finance/journal/v1/journal-entries", authorization.AppFinance, "finance:accounts:manage"},
 		{http.MethodGet, "/finance/statement/v1/balance-sheet", authorization.AppFinance, "finance:accounts:view"},
+		{http.MethodGet, "/finance/statement/v1/cash-flow/daily", authorization.AppFinance, "finance:reports:view"},
 		{http.MethodPut, "/finance/bank_account/v1/bank-accounts/9", authorization.AppFinance, "finance:bank_feeds:manage"},
 		{http.MethodGet, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:view"},
 		{http.MethodPut, "/finance/expense-categories", authorization.AppFinance, "finance:expenses:create"},
 		{http.MethodPut, "/finance/invoices/9", authorization.AppFinance, "finance:invoices:create"},
+		{http.MethodGet, "/finance/reconciliation/v1/reconciliation", authorization.AppFinance, "finance:reconciliation:view"},
+		{http.MethodPost, "/finance/reconciliation/v1/reconciliation/match", authorization.AppFinance, "finance:reconciliation:manage"},
 		{http.MethodGet, "/crm/dashboard", authorization.AppCRM, "crm:customers:view"},
 		{http.MethodDelete, "/crm/campaign/v1/campaigns/9", authorization.AppCRM, "crm:campaigns:manage"},
 		{http.MethodPut, "/crm/campaigns/9/status", authorization.AppCRM, "crm:campaigns:manage"},
@@ -90,6 +95,97 @@ func TestPOSTerminalsSeparateReadAndManagePermissions(t *testing.T) {
 	}
 }
 
+// Recording a Register entry only needs a POS device at this boundary: the
+// handler checks Use the Register against the PIN employee. Reading entries
+// and the legacy cash routes keep their own permissions (the legacy paid in,
+// /adjust, is checked for pos:cash:approve in its handler).
+func TestPOSRegisterEntriesLeaveUseTheRegisterToTheHandler(t *testing.T) {
+	for _, request := range []struct {
+		method, path, permission string
+	}{
+		{http.MethodPost, "/pos/cash/v1/entries", "pos:orders:view"},
+		{http.MethodPost, "/pos/cash/v1/entries/receipt", "pos:orders:view"},
+		{http.MethodPost, "/pos/cash/v1/swaps", "pos:orders:view"},
+		{http.MethodGet, "/pos/cash/v1/entries", "pos:cash:view"},
+		{http.MethodGet, "/pos/supplier/v1/suppliers", "pos:orders:view"},
+		{http.MethodPost, "/pos/supplier/v1/suppliers", "pos:orders:view"},
+		{http.MethodGet, "/pos/expense-category/v1/categories", "pos:orders:view"},
+		{http.MethodGet, "/pos/user/v1/register-staff", "pos:orders:view"},
+		{http.MethodGet, "/pos/product/v1/products", "pos:orders:view"},
+		{http.MethodGet, "/pos/bill/v1/open-bills", "pos:orders:view"},
+		{http.MethodGet, "/pos/purchase-order/v1/open-orders", "pos:orders:view"},
+		{http.MethodGet, "/pos/invoice/v1/open-invoices", "pos:orders:view"},
+		{http.MethodGet, "/pos/customer-statement/v1/statement", "pos:orders:view"},
+		{http.MethodGet, "/pos/customer/v1/customers", "pos:orders:view"},
+		{http.MethodPost, "/pos/customer/v1/customers", "pos:orders:create"},
+		{http.MethodPost, "/pos/cash/v1/drop", "pos:cash:drop"},
+		{http.MethodPost, "/pos/cash/v1/pickup", "pos:cash:pickup"},
+		{http.MethodPost, "/pos/cash/v1/adjust", "pos:cash:view"},
+	} {
+		t.Run(request.method+" "+request.path, func(t *testing.T) {
+			app, permission, ok := featurePermissionForRequest(request.method, request.path)
+			if !ok || app != authorization.AppPOS || permission != request.permission {
+				t.Fatalf("mapping = %s:%s,%t, want pos:%s,true", app, permission, ok, request.permission)
+			}
+		})
+	}
+}
+
+// Reading the POS History only needs a POS device at this boundary, so a
+// cashier can read their own lines; the handler decides what the PIN employee
+// may see. Any other audit path keeps needing reports view.
+func TestPOSHistoryLeavesVisibilityToTheHandler(t *testing.T) {
+	for _, request := range []struct {
+		method, path, permission string
+	}{
+		{http.MethodGet, "/pos/audit/v1/audit", "pos:orders:view"},
+		{http.MethodPost, "/pos/audit/v1/audit", "pos:reports:view"},
+		{http.MethodGet, "/pos/audit/v1/other", "pos:reports:view"},
+	} {
+		t.Run(request.method+" "+request.path, func(t *testing.T) {
+			app, permission, ok := featurePermissionForRequest(request.method, request.path)
+			if !ok || app != authorization.AppPOS || permission != request.permission {
+				t.Fatalf("mapping = %s:%s,%t, want pos:%s,true", app, permission, ok, request.permission)
+			}
+		})
+	}
+}
+
+// The reason lists carry the action they serve in their path. They must not
+// pick up the permission to void, refund or discount: a cashier without the
+// right to refund still reads the refund reasons, and the handler checks who
+// may save a list. The order actions themselves keep their permissions.
+func TestPOSReasonListsLeaveAccessToTheHandler(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		for _, kind := range []string{"void", "refund", "discount", "waste"} {
+			path := "/pos/reason/v1/lists/" + kind
+			if app, permission, ok := featurePermissionForRequest(method, path); ok {
+				t.Fatalf("%s %s maps to %s:%s, want unmapped", method, path, app, permission)
+			}
+		}
+	}
+	for _, request := range []struct{ path, permission string }{
+		{"/pos/orders/v1/orders/7/void", "pos:orders:void"},
+		{"/pos/orders/refunds/v1/orders/7/refund", "pos:orders:refund"},
+		{"/pos/orders/discounts/v1/orders/7/discount", "pos:orders:discount"},
+		{"/pos/reasons/void", "pos:orders:void"},
+	} {
+		app, permission, ok := featurePermissionForRequest(http.MethodPost, request.path)
+		if !ok || app != authorization.AppPOS || permission != request.permission {
+			t.Fatalf("%s maps to %s:%s,%t, want pos:%s", request.path, app, permission, ok, request.permission)
+		}
+	}
+}
+
+// A session's expected cash is drawer data: reading it needs cash view, which
+// every cashier holds, on top of the session handler's own check.
+func TestPOSSessionCashNeedsCashView(t *testing.T) {
+	app, permission, ok := featurePermissionForRequest(http.MethodGet, "/pos/session/v1/sessions/7/cash")
+	if !ok || app != authorization.AppPOS || permission != "pos:cash:view" {
+		t.Fatalf("mapping = %s:%s,%t, want pos:pos:cash:view,true", app, permission, ok)
+	}
+}
+
 func TestInsightsSettingsSeparateReadAndWritePermissions(t *testing.T) {
 	for _, request := range []struct {
 		method     string
@@ -104,6 +200,20 @@ func TestInsightsSettingsSeparateReadAndWritePermissions(t *testing.T) {
 				t.Fatalf("settings mapping = %s:%s,%t, want insights:%s,true", appID, permission, ok, request.permission)
 			}
 		})
+	}
+}
+
+func TestInsightsRegisterRoutesRequireFinancialView(t *testing.T) {
+	for _, path := range []string{
+		"/insights/register/v1/locations",
+		"/insights/register/v1/cash-out",
+		"/insights/register/v1/drawer-differences",
+		"/insights/register/v1/waste-cost",
+	} {
+		appID, permission, ok := featurePermissionForRequest(http.MethodGet, path)
+		if !ok || appID != authorization.AppInsights || permission != "insights:financial:view" {
+			t.Fatalf("register mapping for %s = %s:%s,%t, want insights:insights:financial:view,true", path, appID, permission, ok)
+		}
 	}
 }
 
@@ -122,6 +232,8 @@ func TestERPFeatureRoutesUseCanonicalPermissions(t *testing.T) {
 		{name: "supplier delete", method: http.MethodDelete, path: "/erp/supplier/v1/suppliers/7", permission: "erp:suppliers:edit"},
 		{name: "variant view", method: http.MethodGet, path: "/erp/variant/v1/variants", permission: "erp:products:view"},
 		{name: "variant create", method: http.MethodPost, path: "/erp/variant/v1/variants", permission: "erp:products:create"},
+		{name: "recipe view", method: http.MethodGet, path: "/erp/recipe/v1/recipes/12", permission: "erp:products:view"},
+		{name: "recipe save", method: http.MethodPut, path: "/erp/recipe/v1/recipes/12", permission: "erp:products:edit"},
 		{name: "category view", method: http.MethodGet, path: "/erp/category/v1/categories", permission: "erp:products:view"},
 		{name: "category create", method: http.MethodPost, path: "/erp/category/v1/categories", permission: "erp:products:create"},
 		{name: "category edit", method: http.MethodPut, path: "/erp/category/v1/categories/7", permission: "erp:products:edit"},
@@ -165,9 +277,6 @@ func TestHRBreakRoutesAreSelfServiceExempt(t *testing.T) {
 		{http.MethodGet, "/hr/shifts/breaks"},
 		{http.MethodPost, "/hr/shifts/breaks"},
 		{http.MethodPost, "/hr/shifts/breaks/12/end"},
-		{http.MethodGet, "/hr/shift/v1/breaks"},
-		{http.MethodPost, "/hr/shift/v1/breaks"},
-		{http.MethodPost, "/hr/shift/v1/breaks/12/end"},
 	}
 	for _, tc := range cases {
 		if appID, permission, ok := featurePermissionForRequest(tc.method, tc.path); ok {
@@ -355,6 +464,104 @@ func TestCrossAppFinanceCustomerReadAccess(t *testing.T) {
 	} {
 		if hasCrossAppReadAccess(denied.method, denied.path, financeUser) {
 			t.Fatalf("unexpected cross-app access for %s %s", denied.method, denied.path)
+		}
+	}
+}
+
+func TestCrossAppMenuTablesReadAccess(t *testing.T) {
+	menuViewer := &authPkg.AuthUser{
+		UserID:     36,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppMenu,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"menu:menus:view"},
+			}},
+		},
+	}
+
+	if !hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", menuViewer) {
+		t.Fatal("expected menu viewer to have read-only access to POS table list for QR codes")
+	}
+	for _, denied := range []struct{ method, path string }{
+		{http.MethodPost, "/pos/table/v1/tables"},
+		{http.MethodPut, "/pos/table/v1/tables/1"},
+		{http.MethodPatch, "/pos/table/v1/tables/1/status"},
+		{http.MethodDelete, "/pos/table/v1/tables/1"},
+		{http.MethodGet, "/pos/orders/v1/orders"},
+	} {
+		if hasCrossAppReadAccess(denied.method, denied.path, menuViewer) {
+			t.Fatalf("unexpected cross-app access for %s %s", denied.method, denied.path)
+		}
+	}
+
+	menuWithoutView := &authPkg.AuthUser{
+		UserID:     37,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppMenu,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"menu:analytics:view"},
+			}},
+		},
+	}
+	if hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", menuWithoutView) {
+		t.Fatal("expected menu user without menu:menus:view to be denied POS table list")
+	}
+
+	unrelatedUser := &authPkg.AuthUser{
+		UserID:     38,
+		BusinessID: 10,
+		EffectiveAccess: &authorization.EffectiveAccess{
+			Apps: []authorization.EffectiveAppAccess{{
+				AppID:       authorization.AppFinance,
+				Licensed:    true,
+				HasAccess:   true,
+				Permissions: []string{"finance:invoices:view"},
+			}},
+		},
+	}
+	if hasCrossAppReadAccess(http.MethodGet, "/pos/table/v1/tables", unrelatedUser) {
+		t.Fatal("expected non-Menu user without POS access to be denied POS table list")
+	}
+}
+
+func TestFlowFeaturePermission_AttachmentsRequireTaskEdit(t *testing.T) {
+	perm, ok := flowFeaturePermission(http.MethodPost, "/flow/task/v2/tasks/attachments")
+	if !ok || perm != "flow:tasks:edit" {
+		t.Fatalf("POST /flow/task/v2/tasks/attachments permission = %q (%t), want flow:tasks:edit", perm, ok)
+	}
+	createPerm, createOK := flowFeaturePermission(http.MethodPost, "/flow/task/v2/tasks")
+	if !createOK || createPerm != "flow:tasks:create" {
+		t.Fatalf("POST /flow/task/v2/tasks permission = %q (%t), want flow:tasks:create", createPerm, createOK)
+	}
+}
+
+// Some routes open for more than one permission. The extra ones reach only the
+// methods they are meant for.
+func TestAlternateFeaturePermissions(t *testing.T) {
+	stock := []string{"erp:inventory:view", "erp:inventory:transfer"}
+	drafts := []string{"recruit:jobs:create"}
+	for _, tc := range []struct {
+		method, path string
+		want         []string
+	}{
+		{"GET", "/erp/warehouse/v1/warehouses", stock},
+		{"POST", "/erp/warehouse/v1/warehouses", nil},
+		{"PUT", "/erp/warehouse/v1/warehouses/3", nil},
+		{"DELETE", "/erp/warehouse/v1/warehouses/3", nil},
+		{"POST", "/recruit/careers", drafts},
+		{"PUT", "/recruit/careers/", drafts},
+		{"DELETE", "/recruit/careers", nil},
+		{"PUT", "/recruit/customization", nil},
+		{"GET", "/finance/tax/v1/tax", nil},
+	} {
+		if got := alternateFeaturePermissions(tc.method, tc.path); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s = %v, want %v", tc.method, tc.path, got, tc.want)
 		}
 	}
 }

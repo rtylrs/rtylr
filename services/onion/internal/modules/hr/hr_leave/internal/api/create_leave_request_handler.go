@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,6 +90,10 @@ func (h *CreateLeaveRequestHandler) Serve(ctx context.Context, req *CreateLeaveR
 		if errors.Is(err, domain.ErrLeaveTypeNotFound) {
 			return CreateLeaveRequestResponse{}, onekiterrors.New(http.StatusNotFound, "Leave type not found")
 		}
+		var balanceErr *domain.LeaveBalanceError
+		if errors.As(err, &balanceErr) {
+			return CreateLeaveRequestResponse{}, onekiterrors.New(http.StatusConflict, leaveBalanceRefusal(balanceErr))
+		}
 		if errors.Is(err, domain.ErrInsufficientLeaveBalance) {
 			return CreateLeaveRequestResponse{}, onekiterrors.New(http.StatusConflict, "Insufficient leave balance")
 		}
@@ -108,4 +114,25 @@ func (h *CreateLeaveRequestHandler) Serve(ctx context.Context, req *CreateLeaveR
 	}
 
 	return CreateLeaveRequestResponse{Request: leaveRequestToProto(*created)}, nil
+}
+
+// leaveBalanceRefusal names the leave type, the year and the allowance, so the
+// person can see why the request was refused and what they can still take.
+func leaveBalanceRefusal(e *domain.LeaveBalanceError) string {
+	leaveType := e.LeaveTypeName
+	if leaveType == "" {
+		leaveType = "this leave type"
+	}
+	if errors.Is(e, domain.ErrLeaveBalanceNotFound) {
+		return fmt.Sprintf("No %s allowance is set up for this employee in %d.", leaveType, e.Year)
+	}
+	return fmt.Sprintf("Not enough %s in %d: %s of %s days left, %s requested.",
+		leaveType, e.Year, formatLeaveDays(e.RemainingDays), formatLeaveDays(e.EntitledDays), formatLeaveDays(e.RequestedDays))
+}
+
+func formatLeaveDays(days float64) string {
+	if days < 0 {
+		days = 0
+	}
+	return strconv.FormatFloat(days, 'f', -1, 64)
 }

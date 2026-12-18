@@ -57,7 +57,8 @@
     "overdue": "<subject>{{subject}}</subject> est en retard, reste dû : <status>{{status}}</status>",
     "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>",
     "imported": "<actor>{{actor}}</actor> a importé des prospects pour vous depuis <subject>{{subject}}</subject> : <status>{{status}}</status>",
-    "captured": "Nouveau prospect venu de <status>{{status}}</status> : <subject>{{subject}}</subject>"
+    "captured": "Nouveau prospect venu de <status>{{status}}</status> : <subject>{{subject}}</subject>",
+    "received": "Nouvelle candidature pour <subject>{{subject}}</subject>\u00a0: <status>{{status}}</status>"
   },
   "status": {
     "backlog": "Backlog",
@@ -172,6 +173,10 @@
       "crm_deal_stage_changed": {
         "label": "Mon affaire déplacée",
         "description": "Quelqu’un d’autre déplace, gagne ou perd votre affaire"
+      },
+      "recruit_application_received": {
+        "label": "Nouvelle candidature",
+        "description": "Un candidat postule à l’une de vos offres"
       }
     },
     "email": {
@@ -290,8 +295,10 @@
   "filters": {
     "label": "Afficher",
     "all": "Tout",
+    "needsYou": "Pour vous",
     "mentioned": "Mentions",
     "assigned": "Assignées",
+    "commented": "Commentaires",
     "done": "Faites",
     "unreadOnly": "Non lues seulement",
     "app": "Application",
@@ -299,10 +306,12 @@
   },
   "empty": {
     "done": "Rien de fait ces 30 derniers jours.",
+    "needsYou": "Rien ne vous attend.",
     "filtered": "Rien ne correspond à ce filtre.",
     "kind": {
       "mentioned": "Aucune mention.",
-      "assigned": "Rien ne vous est assigné."
+      "assigned": "Rien ne vous est assigné.",
+      "commented": "Aucun commentaire sur les tâches que vous suivez. Ceux qui vous mentionnent sont dans « Mentions »."
     }
   },
   "keys": {

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
+import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
 import {
   Dialog,
   DialogContent,
@@ -26,8 +27,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../shared/components/ui/dialog';
+import { useDiscardGuard } from '../../../../shared/hooks/useDiscardGuard';
 import { useParams, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useProjects } from '../../features/projects/useProjects';
+import { useProject } from '../../features/projects-v2/useAllProjects';
 import { apiProjectToProject } from '../lib/projectMapper';
 import { canFlowPermission } from '../lib/roleUtils';
 import { useFlowStore, Task } from '../stores/flowStore';
@@ -39,9 +42,11 @@ import PriorityIcon from './PriorityIcon';
 import { cn, getInitials } from '../lib/utils';
 import { getCurrentUserId } from '../lib/currentUser';
 import { displayUserName } from '../lib/userDisplay';
-import { EFFORT_PRESETS, formatEffortMinutes } from '../lib/effortPresets';
+import EffortPicker from './EffortPicker';
 import { useCreateTask } from '../../features/tasks/useTasks';
 import { useLabels } from '../../features/tasks/useLabels';
+import { LabelChip } from './LabelChip';
+import LabelPicker from './LabelPicker';
 import { useProjectStatuses } from '../../features/projects/useStatuses';
 import { useMilestones } from '../../features/milestones/useMilestones';
 import { useTaskTemplates } from '../../features/tasks/useTaskTemplates';
@@ -96,6 +101,32 @@ function FieldRow({
   );
 }
 
+const CREATE_MORE_KEY = 'flow.quickCreate.createMore';
+
+/**
+ * "Create more" lasts for the visit, like the task filters, and is kept per
+ * business through the tenant storage helpers.
+ */
+const createMoreStorage = (): { storage: Storage } | undefined =>
+  typeof window !== 'undefined' ? { storage: window.sessionStorage } : undefined;
+
+function readCreateMore(): boolean {
+  try {
+    return readTenantItem(CREATE_MORE_KEY, createMoreStorage()) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCreateMore(on: boolean) {
+  try {
+    if (on) writeTenantItem(CREATE_MORE_KEY, '1', createMoreStorage());
+    else removeTenantItem(CREATE_MORE_KEY, createMoreStorage());
+  } catch {
+    // Storage can be unavailable (private mode); the toggle still works for this dialog.
+  }
+}
+
 export const QuickCreate: React.FC = () => {
   const { t, i18n } = useTranslation();
   const openTask = useOpenTask();
@@ -107,6 +138,8 @@ export const QuickCreate: React.FC = () => {
   const setQuickCreateOpen = useFlowStore((state) => state.setQuickCreateOpen);
   const user = useUserStore((s) => s.user);
   const { projectId: currentProjectId } = useParams({ strict: false });
+  const { data: currentProject } = useProject(quickCreateOpen ? currentProjectId : undefined);
+  const currentProjectRecycled = Boolean(currentProject?.archivedAt);
   const canCreate = canFlowPermission('flow:tasks:create', user?.effectiveAccess);
   const { data: availableProjects } = useProjects({
     enabled: quickCreateOpen && canFlowPermission('flow:projects:view', user?.effectiveAccess),
@@ -129,7 +162,7 @@ export const QuickCreate: React.FC = () => {
   const [dueDate, setDueDate] = useState('');
   const [assignToMe, setAssignToMe] = useState(true);
   const [effortMinutes, setEffortMinutes] = useState<number | undefined>(30);
-  const [labelId, setLabelId] = useState('');
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   const [statusId, setStatusId] = useState('');
   const [milestoneId, setMilestoneId] = useState('');
   const { data: projectMilestones = [] } = useMilestones(quickCreateOpen ? projectId : '');
@@ -152,8 +185,12 @@ export const QuickCreate: React.FC = () => {
     quickCreateOpen && projectFields.some((f) => f.type === 'person') ? projectId : undefined
   );
   const [fieldValues, setFieldValues] = useState<Record<string, ApiTaskFieldValue>>({});
+  // A text field hands over its value when it loses the focus, so typing in it
+  // is noted here as well.
+  const fieldTypedRef = useRef(false);
   const [missingFields, setMissingFields] = useState<string[]>([]);
 
+  const [createMore, setCreateMore] = useState(readCreateMore);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -168,13 +205,20 @@ export const QuickCreate: React.FC = () => {
       setDueDate('');
       setAssignToMe(true);
       setEffortMinutes(30);
-      setLabelId('');
+      setLabelIds([]);
       setMilestoneId('');
       // Opened from a Backlog section: preselect that cycle.
       setCycleId(quickCreateCycleId ?? '');
       setStoryPoints('');
     }
   }, [quickCreateOpen, currentProjectId, quickCreateCycleId]);
+
+  // A project in the recycle bin takes no tasks. This can be known only after
+  // the dialog opened, so it changes the project alone and keeps what was typed.
+  useEffect(() => {
+    if (!quickCreateOpen || !currentProjectRecycled) return;
+    setProjectId((id) => (id === currentProjectId ? '' : id));
+  }, [quickCreateOpen, currentProjectId, currentProjectRecycled]);
 
   // Picking a type fills the description from the project's template (or the
   // built-in bug one) unless the user has already written something.
@@ -193,6 +237,7 @@ export const QuickCreate: React.FC = () => {
   useEffect(() => {
     if (!quickCreateOpen) return;
     setFieldValues(initialFieldValues(projectFields));
+    fieldTypedRef.current = false;
     setMissingFields([]);
   }, [quickCreateOpen, projectFields]);
 
@@ -237,7 +282,7 @@ export const QuickCreate: React.FC = () => {
         dueDate: dueDate || undefined,
         assigneeId: assignToMe ? (uid ?? undefined) : undefined,
         effortMinutes,
-        labels: labelId ? [labelId] : undefined,
+        labels: labelIds.length > 0 ? labelIds : undefined,
         milestoneId: projectMilestones.some((m) => m.id === milestoneId) ? milestoneId : undefined,
         fieldValues: toFieldValueInputs(projectFields, fieldValues),
         taskType: taskType === 'task' ? undefined : taskType,
@@ -249,6 +294,19 @@ export const QuickCreate: React.FC = () => {
       toast.success(t('flowToasts.task.createdWithId', { id: task.identifier ?? taskId }), {
         description: task.title,
       });
+      if (createMore) {
+        // Keep project, status, type and the other picks; start the next title fresh.
+        setTitle('');
+        if (!templated) setDescription('');
+        // Back to each field's default, as a freshly opened form starts.
+        setFieldValues(initialFieldValues(projectFields));
+        fieldTypedRef.current = false;
+        setMissingFields([]);
+        setStoryPoints('');
+        // After React re-renders the cleared form, so focus lands on the empty title.
+        window.setTimeout(() => titleRef.current?.focus(), 0);
+        return;
+      }
       setQuickCreateOpen(false);
       if (canFlowPermission('flow:tasks:view', user?.effectiveAccess)) {
         if (pathname.startsWith('/flow/')) openTask(taskId);
@@ -259,11 +317,23 @@ export const QuickCreate: React.FC = () => {
     }
   };
 
+  const initialFields = JSON.stringify(initialFieldValues(projectFields));
+  // Picks that "Create more" carries over to the next task do not count.
+  const { requestClose, discardPrompt } = useDiscardGuard({
+    hasInput: () =>
+      title.trim() !== '' ||
+      (description.trim() !== '' && !templated) ||
+      fieldTypedRef.current ||
+      JSON.stringify(fieldValues) !== initialFields,
+    onDiscard: () => setQuickCreateOpen(false),
+    fallbackFocusRef: titleRef,
+  });
+
   const priorities: Task['priority'][] = ['urgent', 'high', 'medium', 'low', 'no_priority'];
   const assigneeName = displayUserName(user);
 
   return (
-    <Dialog open={quickCreateOpen} onOpenChange={(open) => setQuickCreateOpen(open)}>
+    <Dialog open={quickCreateOpen} onOpenChange={requestClose}>
       <DialogContent
         className="portal-flow-dialog flex flex-col sm:max-w-lg"
         dir={i18n.dir()}
@@ -357,38 +427,7 @@ export const QuickCreate: React.FC = () => {
             </FieldRow>
 
             <FieldRow label={t('flow.taskDetail.effort')} icon={Gauge}>
-              <div className="flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEffortMinutes(undefined)}
-                  className="text-flow-meta px-2 py-1 rounded-md"
-                  style={{
-                    background: effortMinutes == null ? 'var(--flow-hover)' : 'transparent',
-                    color: 'var(--flow-text-muted)',
-                    border: '1px solid var(--flow-border)',
-                  }}
-                >
-                  {t('flow.quickCreate.noEffort')}
-                </button>
-                {EFFORT_PRESETS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setEffortMinutes(m)}
-                    className="text-flow-meta px-2 py-1 rounded-md"
-                    style={{
-                      background: effortMinutes === m ? 'var(--accent-muted)' : 'transparent',
-                      color: 'var(--flow-text)',
-                      border:
-                        effortMinutes === m
-                          ? `1px solid ${withAlpha('var(--accent)', 33)}`
-                          : '1px solid var(--flow-border)',
-                    }}
-                  >
-                    {formatEffortMinutes(m)}
-                  </button>
-                ))}
-              </div>
+              <EffortPicker value={effortMinutes} onChange={setEffortMinutes} />
             </FieldRow>
 
             <FieldRow label={t('flowCommon.dueDate')} icon={Calendar}>
@@ -522,7 +561,13 @@ export const QuickCreate: React.FC = () => {
                   label={field.required ? `${field.name} *` : field.name}
                   icon={SlidersHorizontal}
                 >
-                  <div className="max-w-[240px]" data-quick-create-field={field.id}>
+                  <div
+                    className="max-w-[240px]"
+                    data-quick-create-field={field.id}
+                    onInput={() => {
+                      fieldTypedRef.current = true;
+                    }}
+                  >
                     <CustomFieldInput
                       field={field}
                       value={fieldValues[field.id]}
@@ -569,31 +614,34 @@ export const QuickCreate: React.FC = () => {
             </FieldRow>
 
             <FieldRow label={t('flowCommon.settings.labels')} icon={Tag}>
-              <select
-                aria-label={t('flowCommon.settings.labels')}
-                value={labelId}
-                onChange={(e) => setLabelId(e.target.value)}
-                disabled={labels.length === 0}
-                className="w-full max-w-[240px] rounded-md px-2 py-1.5 text-flow-body disabled:opacity-50"
-                style={{
-                  background: 'var(--flow-input-bg)',
-                  border: '1px solid var(--flow-border-control)',
-                  color: 'var(--flow-text)',
-                }}
-              >
-                {labels.length === 0 ? (
-                  <option value="">{t('flowCommon.noData')}</option>
-                ) : (
-                  <>
-                    <option value="">{t('flow.quickCreate.noLabel')}</option>
-                    {labels.map((label) => (
-                      <option key={label.id} value={label.id}>
-                        {label.name}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
+              <div className="flex flex-wrap items-center gap-1">
+                {labels
+                  .filter((l) => labelIds.includes(String(l.id)))
+                  .map((l) => (
+                    <LabelChip
+                      key={l.id}
+                      label={{ id: String(l.id), name: l.name, color: l.color }}
+                      small
+                      onRemove={() => setLabelIds((ids) => ids.filter((id) => id !== String(l.id)))}
+                    />
+                  ))}
+                <LabelPicker
+                  selectedIds={labelIds}
+                  onChange={setLabelIds}
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={t('flow.labels.editTaskLabels')}
+                      className="flow-focus rounded-sm px-1.5 py-0.5 text-flow-meta hover:bg-[var(--flow-hover)]"
+                      style={{ color: 'var(--flow-text-dim)' }}
+                    >
+                      {labelIds.length === 0
+                        ? t('flow.taskDetail.addLabel')
+                        : t('flow.taskDetail.addShort')}
+                    </button>
+                  }
+                />
+              </div>
             </FieldRow>
           </div>
 
@@ -622,7 +670,21 @@ export const QuickCreate: React.FC = () => {
           </div>
         </div>
 
-        <DialogFooter className="shrink-0">
+        <DialogFooter className="shrink-0 sm:items-center">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-flow-meta sm:me-auto">
+            <input
+              type="checkbox"
+              checked={createMore}
+              onChange={(e) => {
+                setCreateMore(e.target.checked);
+                writeCreateMore(e.target.checked);
+              }}
+              className="size-4 accent-[var(--accent)]"
+            />
+            <span style={{ color: 'var(--flow-text-muted)' }}>
+              {t('flow.quickCreate.createMore')}
+            </span>
+          </label>
           <Button variant="outline" onClick={() => setQuickCreateOpen(false)}>
             {t('flowCommon.cancel')}
           </Button>
@@ -635,6 +697,7 @@ export const QuickCreate: React.FC = () => {
               : t('flow.quickCreate.createTask')}
           </Button>
         </DialogFooter>
+        {discardPrompt}
       </DialogContent>
     </Dialog>
   );

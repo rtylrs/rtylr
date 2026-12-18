@@ -153,7 +153,7 @@ func (a *PurchaseOrderAPI) UpdatePurchaseOrderStatus(ctx context.Context, req *e
 		}
 	}
 	if body.GetStatus() == string(domain.POStatusReceived) {
-		if receiveErr := a.Service.ReceivePurchaseOrder(ctx, ownerID, req.GetId(), ownerID, submitted); receiveErr != nil {
+		if receiveErr := a.Service.ReceivePurchaseOrder(ctx, ownerID, req.GetId(), ownerID, body.GetWarehouseId(), submitted); receiveErr != nil {
 			return nil, purchaseOrderMutationError(receiveErr, "Failed to receive purchase order")
 		}
 		return &erppurchaseorderv1.UpdatePurchaseOrderStatusResponse{Message: "Purchase order status updated successfully"}, nil

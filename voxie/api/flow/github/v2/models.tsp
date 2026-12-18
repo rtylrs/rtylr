@@ -251,6 +251,27 @@ model GitHubCheck {
   updated_at: string;
 }
 
+/** GitHubPreview is a preview environment of a pull request (T-377). */
+model GitHubPreview {
+  /** environment is the deployment environment, or the host's name (Vercel, Netlify...) for a bot link. */
+  environment: string;
+
+  /** url opens the preview; empty while it builds. */
+  url: string;
+
+  /** log_url links to the build log when the host gave one. */
+  log_url: string;
+
+  /** state is building, ready, failed or inactive. */
+  state: string;
+
+  /** source is deployment (a GitHub deployment) or comment (a bot's PR comment). */
+  source: string;
+
+  /** updated_at is RFC 3339. */
+  updated_at: string;
+}
+
 /** TaskPullRequest is a pull request linked to a task. */
 model TaskPullRequest {
   url: string;
@@ -270,6 +291,9 @@ model TaskPullRequest {
   checks_state: string;
 
   checks: GitHubCheck[];
+
+  /** previews are the newest preview per environment, newest first. */
+  previews: GitHubPreview[];
 }
 
 model ListTaskPullRequestsResponse {

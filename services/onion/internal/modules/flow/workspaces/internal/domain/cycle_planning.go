@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -18,8 +19,9 @@ const (
 	// can be dropped between two others without renumbering the list.
 	CycleRankGap int64 = 1024
 
-	// MaxCycleTaskBatch caps how many tasks one add or complete call may name.
-	MaxCycleTaskBatch = 500
+	// MaxCycleDecisions bounds the work of one complete call. Every unfinished
+	// task needs a decision, so it must stay above any real cycle's size.
+	MaxCycleDecisions = 5000
 
 	// DefaultCycleLengthDays is used when a cycle is started with no end date
 	// and no stored length.
@@ -43,9 +45,33 @@ var (
 type CycleDecisionError struct {
 	TaskID int64
 	Reason string
+	// Outdated means the cycle or the target changed after the decision was
+	// made, so reading the cycle again helps.
+	Outdated bool
 }
 
 func (e *CycleDecisionError) Error() string { return e.Reason }
+
+// CycleUndecidedError refuses to complete a cycle because Missing of its
+// unfinished tasks have no decision.
+type CycleUndecidedError struct {
+	Missing int
+}
+
+func (e *CycleUndecidedError) Error() string {
+	if e.Missing == 1 {
+		return "1 unfinished task has no decision. Reload the cycle and choose what happens to it."
+	}
+	return fmt.Sprintf("%d unfinished tasks have no decision. Reload the cycle and choose what happens to each.", e.Missing)
+}
+
+// UnfinishedCycleTask is a task completing its cycle needs a decision for.
+type UnfinishedCycleTask struct {
+	TaskID      int64
+	Title       string
+	ParentTitle string
+	Archived    bool
+}
 
 // CycleTotals counts a cycle's tasks by status bucket.
 type CycleTotals struct {

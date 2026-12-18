@@ -20,6 +20,7 @@
     "emergencyNotProvided": "غير متوفر",
     "aboutHeading": "نبذة",
     "noBio": "لا توجد نبذة بعد.",
+    "leaveBalances": "أرصدة الإجازات",
     "noDocuments": "لا توجد مستندات مسجلة.",
     "goToDocuments": "الانتقال إلى المستندات",
     "noCourses": "لا توجد دورات بعد.",
@@ -30,7 +31,43 @@
     "employment": "بيانات التوظيف",
     "documents": "المستندات",
     "training": "التدريب",
-    "benefits": "المزايا"
+    "benefits": "المزايا",
+    "edit": "تعديل الملف"
+  },
+  "edit": {
+    "title": "تعديل ملف الموظف",
+    "basicInfo": "البيانات الشخصية",
+    "firstName": "الاسم الأول",
+    "lastName": "اسم العائلة",
+    "role": "المسمى الوظيفي",
+    "department": "القسم",
+    "unassigned": "غير معيّن",
+    "manager": "المدير المباشر",
+    "employmentType": "نوع التوظيف",
+    "endDate": "تاريخ الانتهاء",
+    "sensitiveSection": "التعويضات والبيانات السرية",
+    "salary": "الراتب الشهري",
+    "hourlyRate": "الأجر بالساعة",
+    "overtimeRate": "أجر العمل الإضافي",
+    "emergencyContactName": "اسم جهة اتصال الطوارئ",
+    "emergencyContactPhone": "هاتف جهة اتصال الطوارئ",
+    "notes": "ملاحظات الموارد البشرية",
+    "saving": "جاري الحفظ…",
+    "saved": "تم تحديث ملف الموظف",
+    "invalidEmail": "أدخل بريداً إلكترونياً صالحاً",
+    "nonNegativeNumber": "أدخل 0 أو رقماً موجباً",
+    "employmentTypes": {
+      "full_time": "دوام كامل",
+      "part_time": "دوام جزئي",
+      "contractor": "متعاقد",
+      "intern": "متدرب"
+    },
+    "statuses": {
+      "active": "نشط",
+      "inactive": "غير نشط",
+      "on_leave": "في إجازة",
+      "terminated": "منتهي الخدمة"
+    }
   },
   "reportingLines": {
     "title": "خطوط التبعية",

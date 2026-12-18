@@ -44,7 +44,7 @@ func (h *GetLeaveCalendarHandler) Serve(ctx context.Context, req *GetLeaveCalend
 		return GetLeaveCalendarResponse{}, onekiterrors.PermissionDenied()
 	}
 
-	requests, err := h.Service.GetLeaveCalendar(ctx, businessID, domain.LeaveCalendarParams{
+	requests, err := h.Service.GetLeaveCalendarForCaller(ctx, businessID, device.User.UserID, domain.LeaveCalendarParams{
 		LocationID: req.LocationID,
 		DateFrom:   req.DateFrom,
 		DateTo:     req.DateTo,

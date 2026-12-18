@@ -10,6 +10,7 @@ import { assigneeOptions } from '../../../shared/lib/memberUtils';
 import PriorityIcon from '../../../shared/components/PriorityIcon';
 import { FLOW_MENU_SURFACE, FlowMenuItem } from '../../../shared/components/FlowSelect';
 import { LabelChip } from '../../../shared/components/LabelChip';
+import { LabelPickerItems } from '../../../shared/components/LabelPicker';
 import { AssigneeAvatar } from '../../../shared/components/AssigneeAvatar';
 import { useLabels } from '../../tasks/useLabels';
 import { useProjectStatuses } from '../useStatuses';
@@ -500,35 +501,13 @@ function LabelsCell({ task, width, canEdit }: CellProps) {
 function LabelsEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const { t } = useTranslation();
   const edit = useListCellEdit();
-  const { data: labels = [] } = useLabels();
-  // Held here so several toggles in one opening build on each other rather
-  // than each on the value the row had when the menu opened.
-  const [selected, setSelected] = useState<string[]>(() => (task.labelIds ?? []).map(String));
+  // The same checklist as the task panel and New task form (T-338).
   return (
     <CellMenu label={t(listColumn('labels').labelKey)} onClose={onClose}>
-      {labels.length === 0 && (
-        <p className="px-3 py-2 text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-          {t('flow.taskDetail.noLabels')}
-        </p>
-      )}
-      {labels.map((label) => {
-        const id = String(label.id);
-        const on = selected.includes(id);
-        return (
-          <FlowMenuItem
-            key={id}
-            checkable
-            label={label.name}
-            icon={<StatusDot color={label.color} />}
-            selected={on}
-            onSelect={() => {
-              const next = on ? selected.filter((value) => value !== id) : [...selected, id];
-              setSelected(next);
-              edit.setLabels(task.id, next);
-            }}
-          />
-        );
-      })}
+      <LabelPickerItems
+        selectedIds={(task.labelIds ?? []).map(String)}
+        onChange={(ids) => edit.setLabels(task.id, ids)}
+      />
     </CellMenu>
   );
 }

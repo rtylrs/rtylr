@@ -258,7 +258,9 @@ const StockTransfers: React.FC = () => {
             <EmptyState
               icon={ArrowLeftRight}
               title={t('erp.stockTransfers.empty.title')}
-              description={t('erp.stockTransfers.empty.description')}
+              description={
+                canCreateTransfer ? t('erp.stockTransfers.empty.description') : undefined
+              }
               action={
                 canCreateTransfer
                   ? {

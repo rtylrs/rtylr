@@ -43,6 +43,8 @@
     "epicDeleted_other": "حُذفت الملحمة. بقيت {{count}} مهمة بلا ملحمة",
     "duplicated": "تم التكرار باسم {{id}}",
     "duplicateFailed": "فشل تكرار المهمة",
+    "projectInBin": "هذا المشروع في سلة المحذوفات. استعده لإضافة مهام.",
+    "restoreProjectFirst": "هذا المشروع في سلة المحذوفات. استعده أولًا.",
     "imported_zero": "لم تُستورد أي مهمة",
     "imported_one": "تم استيراد مهمة واحدة",
     "imported_two": "تم استيراد مهمتين",
@@ -57,7 +59,9 @@
   },
   "subtask": {
     "addFailed": "تعذّر إضافة المهمة الفرعية",
-    "updateFailed": "تعذّر تحديث المهمة الفرعية"
+    "updateFailed": "تعذّر تحديث المهمة الفرعية",
+    "deleteFailed": "تعذّر حذف المهمة الفرعية",
+    "deleted": "تم حذف المهمة الفرعية"
   },
   "time": {
     "logged": "تم تسجيل الوقت",
@@ -84,7 +88,9 @@
     "createFailed": "تعذّر إنشاء التسمية",
     "deleted": "تم حذف التسمية",
     "deleteFailed": "تعذّر حذف التسمية",
-    "setFailed": "فشل تعيين تسميات المهمة"
+    "setFailed": "فشل تعيين تسميات المهمة",
+    "updated": "تم تحديث التسمية",
+    "updateFailed": "تعذّر تحديث التسمية"
   },
   "notification": {
     "markReadFailed": "فشل تعليم الإشعار كمقروء",
@@ -193,6 +199,7 @@
   "status": {
     "created": "تم إنشاء الحالة",
     "createFailed": "تعذّر إنشاء الحالة",
+    "nameTaken": "توجد حالة بهذا الاسم في هذا المشروع.",
     "updateFailed": "فشل تحديث الحالة",
     "deleted": "تم حذف الحالة",
     "deleteFailed": "تعذّر حذف الحالة",
@@ -233,5 +240,14 @@
     "saved": "تم حفظ القالب",
     "removed": "تمت إزالة القالب",
     "saveFailed": "فشل حفظ القالب"
+  },
+  "release": {
+    "created": "تم تسجيل الإصدار {{version}}",
+    "createFailed": "تعذّر تحديد المهام كصادرة",
+    "deleted": "تم التراجع عن الإصدار",
+    "deleteFailed": "تعذّر التراجع عن الإصدار",
+    "changelogSaved": "تم حفظ سجل التغييرات",
+    "changelogSaveFailed": "تعذّر حفظ سجل التغييرات",
+    "internalFailed": "تعذّر تحديث المهمة"
   }
 }

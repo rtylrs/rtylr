@@ -67,7 +67,14 @@
     "clearDate": "Effacer la date",
     "previousMonth": "Mois précédent",
     "nextMonth": "Mois suivant",
-    "pickDate": "Choisir une date"
+    "pickDate": "Choisir une date",
+    "typeLabel": "Saisir une date",
+    "typePlaceholder": "20/12, 20 déc., demain, +3d",
+    "typeInvalid": "Essayez une date comme 20/12, 20 déc., demain ou +3d.",
+    "typePast": "Choisissez aujourd'hui ou une date ultérieure.",
+    "chooseMonth": "Choisir le mois et l'année",
+    "previousYear": "Année précédente",
+    "nextYear": "Année suivante"
   },
   "insights": {
     "burndown": "Burndown (cycle actif)",

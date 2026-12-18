@@ -28,7 +28,7 @@ export function createHrSettingsRoutes<TParent extends AnyRoute>(parent: TParent
       getParentRoute: () => route,
       path: '/',
       component: () => (
-        <HRPermissionGuard permission="hub:business:settings:manage">
+        <HRPermissionGuard permission="hr:employees:manage">
           <General />
         </HRPermissionGuard>
       ),

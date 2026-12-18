@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_overtime/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -111,12 +113,20 @@ func (s *Service) callerEmployeeID(ctx context.Context, businessID, userID int64
 // else. The target is checked against the same resolved business before any
 // insert, so a numerically valid employee from another tenant cannot be used
 // as a subject id.
-func (s *Service) authorizeOvertimeSubject(ctx context.Context, businessID, callerUserID, targetEmployeeID int64) error {
-	callerEmployeeID, err := s.callerEmployeeID(ctx, businessID, callerUserID)
-	if err != nil {
-		return err
+func hasDashOvertimePermission(ctx context.Context, permissions ...string) bool {
+	device := authPkg.DeviceCtx(ctx)
+	if device.User == nil || !authPkg.HasAnyAppScope(device.User, authorization.AppHR) {
+		return false
 	}
+	for _, perm := range permissions {
+		if authPkg.HasAppPermission(device.User, authorization.AppHR, perm) {
+			return true
+		}
+	}
+	return false
+}
 
+func (s *Service) authorizeOvertimeSubject(ctx context.Context, businessID, callerUserID, targetEmployeeID int64) error {
 	businessProvider, ok := s.permissions.(employeeBusinessProvider)
 	if !ok {
 		return domain.ErrOvertimeAccessDenied
@@ -124,6 +134,14 @@ func (s *Service) authorizeOvertimeSubject(ctx context.Context, businessID, call
 	targetBusinessID, err := businessProvider.GetEmployeeBusinessID(ctx, businessID, targetEmployeeID)
 	if err != nil || targetBusinessID != businessID {
 		return domain.ErrOvertimeAccessDenied
+	}
+	if hasDashOvertimePermission(ctx, "hr:employees:manage") {
+		return nil
+	}
+
+	callerEmployeeID, err := s.callerEmployeeID(ctx, businessID, callerUserID)
+	if err != nil {
+		return err
 	}
 	if targetEmployeeID == callerEmployeeID {
 		return nil
@@ -219,13 +237,15 @@ func (s *Service) GetOvertimeConfig(ctx context.Context, businessID int64) (*dom
 }
 
 func (s *Service) UpsertOvertimeConfig(ctx context.Context, businessID, callerUserID int64, cfg domain.OvertimeConfigRecord) error {
-	employeeID, err := s.callerEmployeeID(ctx, businessID, callerUserID)
-	if err != nil {
-		return err
-	}
-	allowed, err := s.permissions.HasPermission(ctx, businessID, employeeID, domain.PermissionManageHRConfig)
-	if err != nil || !allowed {
-		return domain.ErrOvertimeAccessDenied
+	if !hasDashOvertimePermission(ctx, "hr:employees:manage") {
+		employeeID, err := s.callerEmployeeID(ctx, businessID, callerUserID)
+		if err != nil {
+			return err
+		}
+		allowed, err := s.permissions.HasPermission(ctx, businessID, employeeID, domain.PermissionManageHRConfig)
+		if err != nil || !allowed {
+			return domain.ErrOvertimeAccessDenied
+		}
 	}
 
 	if err := s.repo.UpsertOvertimeConfig(ctx, businessID, cfg); err != nil {
@@ -282,26 +302,36 @@ func (s *Service) DetectAndFlagOvertime(ctx context.Context, businessID int64, d
 }
 
 func (s *Service) authorizedOvertimeDecision(ctx context.Context, businessID, requestID, approverUserID int64) (*domain.OvertimeRequestRecord, int64, *domain.ApprovalChainInfo, error) {
-	if s.permissions == nil || approverUserID <= 0 {
+	dashCanApprove := hasDashOvertimePermission(ctx, "hr:time_off:approve")
+	if approverUserID <= 0 || (!dashCanApprove && s.permissions == nil) {
 		return nil, 0, nil, domain.ErrOvertimeAccessDenied
 	}
-	approverEmployeeID, err := s.permissions.GetEmployeeIDByUserID(ctx, businessID, approverUserID)
-	if err != nil || approverEmployeeID <= 0 {
-		return nil, 0, nil, domain.ErrOvertimeAccessDenied
+	var approverEmployeeID int64
+	if s.permissions != nil {
+		var err error
+		approverEmployeeID, err = s.permissions.GetEmployeeIDByUserID(ctx, businessID, approverUserID)
+		if !dashCanApprove && (err != nil || approverEmployeeID <= 0) {
+			return nil, 0, nil, domain.ErrOvertimeAccessDenied
+		}
 	}
-	allowed, err := s.permissions.HasPermission(ctx, businessID, approverEmployeeID, permissionApproveOvertime)
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	if !allowed {
-		return nil, 0, nil, domain.ErrOvertimeApproverNotAllowed
+	if !dashCanApprove {
+		allowed, err := s.permissions.HasPermission(ctx, businessID, approverEmployeeID, permissionApproveOvertime)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		if !allowed {
+			return nil, 0, nil, domain.ErrOvertimeApproverNotAllowed
+		}
 	}
 	req, err := s.repo.GetOvertimeRequest(ctx, businessID, requestID)
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	if req.EmployeeID == approverEmployeeID {
+	if approverEmployeeID > 0 && req.EmployeeID == approverEmployeeID {
 		return nil, 0, nil, domain.ErrOvertimeSelfApproval
+	}
+	if dashCanApprove {
+		return req, approverEmployeeID, &domain.ApprovalChainInfo{TotalLevels: req.CurrentApprovalLevel + 1}, nil
 	}
 	if s.approvalProvider == nil {
 		return nil, 0, nil, domain.ErrApprovalChainNotConfigured

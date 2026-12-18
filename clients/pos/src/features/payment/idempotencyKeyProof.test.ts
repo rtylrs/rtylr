@@ -12,6 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOneKitClient } from '@voxire/api';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import {
   buildCheckoutOrder,
@@ -46,6 +47,8 @@ let requests: { url: string; init: RequestInit }[] = [];
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
+  clearTestBusinessToken();
+  setTestBusinessToken(101);
   requests = [];
   originalFetch = globalThis.fetch;
   globalThis.fetch = vi.fn(async (input, init) => {
@@ -64,6 +67,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearTestBusinessToken();
   globalThis.fetch = originalFetch;
 });
 

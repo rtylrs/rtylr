@@ -1,11 +1,13 @@
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import type { PaymentMethod, Receipt } from '../../shared/types/pos';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 
 function normalizePaymentMethod(method: string | undefined): PaymentMethod {
   switch (method) {
     case 'cash':
     case 'card':
     case 'gift_card':
+    case 'on_account':
       return method;
     default:
       return 'other';
@@ -28,9 +30,11 @@ export function buildReceiptFromOrder(order: Order): Receipt {
       name: item.name || 'Item',
       qty,
       price: unitPrice,
+      note: item.notes?.trim() || undefined,
     };
   });
 
+  const { note, deliveryAddress } = parseOrderNotes(order.notes);
   const amount =
     order.paymentStatus === 'paid' && (order.amountPaid ?? 0) > 0 ? order.amountPaid! : total;
 
@@ -40,6 +44,8 @@ export function buildReceiptFromOrder(order: Order): Receipt {
     orderNumber: order.orderNumber || undefined,
     total,
     customerName: order.customerName || undefined,
+    note: note || undefined,
+    deliveryAddress: deliveryAddress || undefined,
     printedAt: timestamp,
     items,
     payments: [

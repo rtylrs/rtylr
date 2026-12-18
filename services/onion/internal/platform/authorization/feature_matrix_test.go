@@ -46,10 +46,13 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppPOS, "pos:cash:drop"},
 	{authorization.AppPOS, "pos:cash:pickup"},
 	{authorization.AppPOS, "pos:cash:approve"},
+	{authorization.AppPOS, "pos:register:use"},
+	{authorization.AppPOS, "pos:history:view"},
 	{authorization.AppPOS, "pos:employees:manage"},
 	{authorization.AppPOS, "pos:terminals:manage"},
 	{authorization.AppPOS, "pos:reports:view"},
 	{authorization.AppPOS, "pos:gift_cards:manage"},
+	{authorization.AppPOS, "pos:pager:manage"},
 	{authorization.AppERP, "erp:products:view"},
 	{authorization.AppERP, "erp:products:create"},
 	{authorization.AppERP, "erp:products:edit"},
@@ -81,9 +84,12 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppFinance, "finance:expenses:view"},
 	{authorization.AppFinance, "finance:expenses:create"},
 	{authorization.AppFinance, "finance:expenses:approve"},
+	{authorization.AppFinance, "finance:bills:view"},
+	{authorization.AppFinance, "finance:bills:manage"},
 	{authorization.AppFinance, "finance:bank_feeds:view"},
 	{authorization.AppFinance, "finance:bank_feeds:manage"},
 	{authorization.AppFinance, "finance:bank_feeds:sensitive_view"},
+	{authorization.AppFinance, "finance:reconciliation:view"},
 	{authorization.AppFinance, "finance:reconciliation:manage"},
 	{authorization.AppFinance, "finance:reports:view"},
 	{authorization.AppFinance, "finance:reports:export"},
@@ -134,6 +140,7 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppMenu, "menu:orders:view"},
 	{authorization.AppMenu, "menu:analytics:view"},
 	{authorization.AppRecruit, "recruit:jobs:view"},
+	{authorization.AppRecruit, "recruit:jobs:create"},
 	{authorization.AppRecruit, "recruit:jobs:manage"},
 	{authorization.AppRecruit, "recruit:jobs:publish"},
 	{authorization.AppRecruit, "recruit:candidates:view"},
@@ -142,9 +149,9 @@ var featureMatrixPermissions = []matrixPermission{
 	{authorization.AppRecruit, "recruit:candidates:export"},
 }
 
-func TestFeatureMatrixContainsExactly127UniquePermissions(t *testing.T) {
-	if len(featureMatrixPermissions) != 127 {
-		t.Fatalf("feature matrix permissions = %d, want 127", len(featureMatrixPermissions))
+func TestFeatureMatrixContainsExactly133UniquePermissions(t *testing.T) {
+	if len(featureMatrixPermissions) != 134 {
+		t.Fatalf("feature matrix permissions = %d, want 134", len(featureMatrixPermissions))
 	}
 	seen := make(map[string]struct{}, len(featureMatrixPermissions))
 	for _, entry := range featureMatrixPermissions {

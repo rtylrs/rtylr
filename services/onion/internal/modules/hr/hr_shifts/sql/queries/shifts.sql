@@ -16,7 +16,7 @@ WHERE business_id = ?
   AND (sqlc.narg('kind') IS NULL
        OR (sqlc.narg('kind') = 'template' AND staff_id IS NULL)
        OR (sqlc.narg('kind') = 'attendance' AND staff_id IS NOT NULL))
-ORDER BY date DESC, start_time ASC, name ASC
+ORDER BY date DESC, start_time ASC, name ASC, id ASC
 LIMIT ? OFFSET ?;
 
 -- name: CountShifts :one
@@ -73,4 +73,17 @@ SELECT id, owner_id, business_id, staff_id, department_id, date, start_time, end
 FROM hr_shifts
 WHERE business_id = ? AND location_id = ?
 ORDER BY start_time ASC
+LIMIT ? OFFSET ?;
+
+-- name: ListStaffShiftsInRange :many
+SELECT id, owner_id, business_id, staff_id, department_id, date, start_time, end_time,
+       break_duration_minutes, status, clock_in_at, clock_out_at,
+       hours_worked, overtime_hours, notes, location_id, name, color,
+       created_at, updated_at
+FROM hr_shifts
+WHERE business_id = ?
+  AND staff_id = ?
+  AND date >= ?
+  AND date < ?
+ORDER BY date ASC, start_time ASC, id ASC
 LIMIT ? OFFSET ?;

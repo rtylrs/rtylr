@@ -8,8 +8,23 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hub_menu/internal/domain"
+	"github.com/voxire/onion/internal/platform/cache/cacher"
+	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	posmenuitemv1 "github.com/voxire/voxie/gen/go/pos/menu_item/v1"
 )
+
+const (
+	publicMenuBundleCacheTTL   = time.Minute
+	publicMenuHostHitCacheTTL  = time.Minute
+	publicMenuHostMissCacheTTL = 15 * time.Second
+)
+
+func invalidatePublicMenuCache(ctx context.Context, businessID int64) {
+	if businessID <= 0 {
+		return
+	}
+	cacher.InvalidateScope(ctx, cacheKeys.MenuPrefix(businessID))
+}
 
 var ErrInvalidMenuItems = errors.New("invalid hub menu items")
 
@@ -104,7 +119,11 @@ func (s *Service) Update(ctx context.Context, businessID int64, items []*posmenu
 			return fmt.Errorf("%w: item[%d] is required", ErrInvalidMenuItems, i)
 		}
 	}
-	return s.repo.Update(ctx, businessID, items)
+	if err := s.repo.Update(ctx, businessID, items); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 func (s *Service) CreateBanner(ctx context.Context, businessID int64, input domain.BannerInput) (domain.Banner, error) {
@@ -116,6 +135,7 @@ func (s *Service) CreateBanner(ctx context.Context, businessID int64, input doma
 	if err != nil {
 		return domain.Banner{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	return s.repo.GetBanner(ctx, businessID, id)
 }
 
@@ -130,6 +150,7 @@ func (s *Service) UpdateBanner(ctx context.Context, businessID, id int64, input 
 	if err := s.repo.UpdateBanner(ctx, businessID, id, normalized); err != nil {
 		return domain.Banner{}, err
 	}
+	invalidatePublicMenuCache(ctx, businessID)
 	return s.repo.GetBanner(ctx, businessID, id)
 }
 
@@ -137,7 +158,11 @@ func (s *Service) DeleteBanner(ctx context.Context, businessID, id int64) error 
 	if id <= 0 {
 		return domain.ErrBannerNotFound
 	}
-	return s.repo.DeleteBanner(ctx, businessID, id)
+	if err := s.repo.DeleteBanner(ctx, businessID, id); err != nil {
+		return err
+	}
+	invalidatePublicMenuCache(ctx, businessID)
+	return nil
 }
 
 func normalizeBannerInput(input domain.BannerInput) (domain.BannerInput, error) {

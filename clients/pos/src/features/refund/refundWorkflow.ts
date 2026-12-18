@@ -1,11 +1,14 @@
 import type { ProcessRefundRequest } from '@voxire/voxie/pos/orders/refunds/v1/types';
 import type { Receipt } from '../../shared/types/pos';
+import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface BuildRefundRequestParams {
   orderId: string | undefined;
   fullRefund: boolean;
   amountInput: string;
   reason: string;
+  /** What the cashier added to the reason; required by the server with Other. */
+  note?: string;
   /** Order total from server order data; preferred over the local receipt. */
   orderTotal?: number;
   receipt?: Receipt;
@@ -26,7 +29,7 @@ interface ProcessRefundParams extends BuildRefundRequestParams {
 function parseOrderId(orderId: string | undefined): number {
   const numericOrderId = Number(orderId);
   if (!orderId || !Number.isInteger(numericOrderId) || numericOrderId <= 0) {
-    throw new Error('Select a valid order before refunding.');
+    throw new TranslatableError('Select a valid order before refunding.', 'refund.errors.selectOrder');
   }
   return numericOrderId;
 }
@@ -41,12 +44,16 @@ function parseRefundAmount(
     // Server order total first; local receipts are keyed by local refs and
     // are usually absent for server orders.
     const total = orderTotal && orderTotal > 0 ? orderTotal : (receipt?.total ?? 0);
-    if (total <= 0) throw new Error('Cannot determine order total for full refund.');
+    if (total <= 0)
+      throw new TranslatableError(
+        'Cannot determine order total for full refund.',
+        'refund.errors.totalUnknown'
+      );
     return total;
   }
   const amount = Number(amountInput);
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('Enter a refund amount greater than zero.');
+    throw new TranslatableError('Enter a refund amount greater than zero.', 'refund.errors.amountRequired');
   }
   return amount;
 }
@@ -63,6 +70,7 @@ export function buildRefundRequest({
   fullRefund,
   amountInput,
   reason,
+  note,
   orderTotal,
   receipt,
   refundMethod,
@@ -75,6 +83,7 @@ export function buildRefundRequest({
       orderId: String(numericOrderId),
       amount,
       reason,
+      ...(note ? { note } : {}),
     },
     cashRefundAmount: confirmedCashPortion(amount, refundMethod),
   };

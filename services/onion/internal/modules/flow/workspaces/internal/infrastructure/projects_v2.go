@@ -282,6 +282,25 @@ func (r *Repository) ArchiveProject(ctx context.Context, id, businessID int64, p
 	return nil
 }
 
+// ListProjectAssigneeIDs returns everyone a task of the project is assigned to.
+func (r *Repository) ListProjectAssigneeIDs(ctx context.Context, projectID, businessID int64) ([]int64, error) {
+	rows, err := r.pool.QueryContext(ctx, `SELECT DISTINCT assignee_id FROM flow_tasks
+WHERE project_id = ? AND business_id = ? AND assignee_id IS NOT NULL`, projectID, businessID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // PurgeProjectCascade irreversibly deletes one archived project and every row
 // that hangs off it, in a single transaction. Attachment object URLs are read
 // before deletion and returned so the caller can best-effort sweep the stored
@@ -333,6 +352,8 @@ func (r *Repository) PurgeProjectCascade(ctx context.Context, id, businessID int
 		`DELETE co FROM flow_cycle_carryovers co JOIN flow_cycles cy ON cy.id = co.cycle_id AND cy.business_id = co.business_id WHERE cy.project_id = ? AND cy.business_id = ?`,
 		`DELETE co FROM flow_cycle_carryovers co JOIN flow_tasks t ON t.id = co.task_id AND t.business_id = co.business_id WHERE t.project_id = ? AND t.business_id = ?`,
 		`DELETE mt FROM flow_milestone_tasks mt JOIN flow_milestones m ON m.id = mt.milestone_id WHERE m.project_id = ? AND m.business_id = ?`,
+		`DELETE rt FROM flow_release_tasks rt JOIN flow_releases rel ON rel.id = rt.release_id WHERE rel.project_id = ? AND rel.business_id = ?`,
+		`DELETE FROM flow_releases WHERE project_id = ? AND business_id = ?`,
 		`UPDATE flow_tasks SET parent_task_id = NULL WHERE parent_task_id IN (SELECT id FROM (SELECT id FROM flow_tasks WHERE project_id = ? AND business_id = ?) x)`,
 		`DELETE FROM flow_tasks WHERE project_id = ? AND business_id = ?`,
 		`DELETE FROM flow_project_columns WHERE project_id = ?`,

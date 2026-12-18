@@ -141,7 +141,17 @@ type storedMessage interface{ StoredID() int }
 
 // storeAIResponseID stores the reply and returns its stored message id, so
 // the client can rate this exact reply later; empty when unknown.
-func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w http.ResponseWriter, sessionID string, userID int, response string) (storedID string, err error) {
+func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w http.ResponseWriter, sessionID string, userID int, response string) (string, error) {
+	storedID, err := h.saveReply(ctx, w, sessionID, userID, response)
+	if err != nil {
+		return "", err
+	}
+	h.followUpReply(ctx, sessionID, userID)
+	return storedID, nil
+}
+
+// saveReply writes the reply to the chat with the steps it took.
+func (h *GenerateTextStreamHandler) saveReply(ctx context.Context, w http.ResponseWriter, sessionID string, userID int, response string) (storedID string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("store AI response panic: %v", r)
@@ -186,6 +196,12 @@ func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w htt
 			logger.Int("user_id", userID))
 		return "", err
 	}
+	return storedID, nil
+}
+
+// followUpReply titles the chat, learns from it and compacts it once a reply
+// is saved.
+func (h *GenerateTextStreamHandler) followUpReply(ctx context.Context, sessionID string, userID int) {
 	if titler, ok := h.MemoryService.(application.ChatTitler); ok && h.AiService != nil && h.AiService.IsAvailable() {
 		go h.titleChat(context.WithoutCancel(ctx), titler, sessionID, userID)
 	}
@@ -193,7 +209,7 @@ func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w htt
 		go h.learnFromChat(context.WithoutCancel(ctx), learner, sessionID, userID)
 	}
 	if !h.claimSessionSummary(sessionID) {
-		return storedID, nil
+		return
 	}
 	if compactor, ok := h.MemoryService.(application.ConversationCompactor); ok && h.AiService != nil && h.AiService.IsAvailable() {
 		// Compaction calls the model, so it runs after the reply instead of
@@ -202,7 +218,7 @@ func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w htt
 			defer h.releaseSessionSummary(sessionID)
 			h.compactConversation(context.WithoutCancel(ctx), compactor, sessionID, userID)
 		}()
-		return storedID, nil
+		return
 	}
 	defer h.releaseSessionSummary(sessionID)
 
@@ -215,7 +231,6 @@ func (h *GenerateTextStreamHandler) storeAIResponseID(ctx context.Context, w htt
 			logger.String("session_id", sessionID),
 			logger.Int("user_id", userID))
 	}
-	return storedID, nil
 }
 
 func (h *GenerateTextStreamHandler) claimSessionSummary(sessionID string) bool {

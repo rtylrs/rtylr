@@ -3,7 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { RealtimeEvent } from '@voxire/api';
 
 import { getCurrentUserId } from './currentUser';
+import { invalidateTaskProgress } from './invalidateTaskProgress';
 import { useRealtime } from './realtime';
+
+/** Events that move a project's tasks, cycles and milestones on or off every list. */
+const PROJECT_TAKES_ITS_WORK = new Set(['project.archived', 'project.restored', 'project.purged']);
 
 export function useLayoutRealtime(
   businessId: string | undefined,
@@ -25,8 +29,14 @@ export function useLayoutRealtime(
         return;
       }
       if (e.type.startsWith('project.')) {
-        qc.invalidateQueries({ queryKey: ['projects'] });
-        qc.invalidateQueries({ queryKey: ['projects-v2'] });
+        if (PROJECT_TAKES_ITS_WORK.has(e.type)) {
+          invalidateTaskProgress(qc);
+          // An open page of it says whether it is in the recycle bin.
+          qc.invalidateQueries({ queryKey: ['project-v2'] });
+        } else {
+          qc.invalidateQueries({ queryKey: ['projects'] });
+          qc.invalidateQueries({ queryKey: ['projects-v2'] });
+        }
         // archived / restored / purged move a project between the list and the
         // recycle bin, so the bin's own query has to refetch too.
         qc.invalidateQueries({ queryKey: ['archived-projects'] });

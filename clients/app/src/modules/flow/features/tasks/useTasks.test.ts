@@ -13,6 +13,8 @@ vi.mock('../../shared/services/flowApi', () => ({
     updateTask: vi.fn(),
     deleteTask: vi.fn(),
     updateTaskStatus: vi.fn(),
+    createSubtask: vi.fn(),
+    duplicateTask: vi.fn(),
   },
 }));
 
@@ -24,7 +26,10 @@ vi.mock('../../shared/stores/flowStore', () => ({
   useFlowStore: vi.fn(() => ({ activeWorkspaceId: 'ws-1' })),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   unwrap: vi.fn((val) => val),
 }));
 
@@ -38,8 +43,12 @@ import {
   useDeleteTask,
   useUpdateTaskStatus,
   useBulkUpdateArchive,
+  useAddSubtask,
+  useDuplicateTask,
 } from './useTasks';
 import { flowApi } from '../../shared/services/flowApi';
+import { toast } from 'sonner';
+import i18next from '../../shared/services/i18next';
 import { useFlowStore } from '../../shared/stores/flowStore';
 
 const createWrapper = () => {
@@ -232,6 +241,18 @@ describe('useDeleteTask', () => {
     await act(() => result.current.mutateAsync('t-3'));
     expect(flowApi.deleteTask).toHaveBeenCalledWith('t-3');
   });
+
+  it('names the failure with the toast key it was given', async () => {
+    (flowApi.deleteTask as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('Unavailable')
+    );
+    const { result } = renderHook(() => useDeleteTask('flowToasts.subtask.deleteFailed'), {
+      wrapper: createWrapper(),
+    });
+    await act(() => result.current.mutateAsync('t-3').catch(() => undefined));
+    expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.subtask.deleteFailed'));
+    expect(toast.error).not.toHaveBeenCalledWith(i18next.t('flowToasts.task.deleteFailed'));
+  });
 });
 
 describe('useUpdateTaskStatus', () => {
@@ -320,5 +341,73 @@ describe('useTasks without a projectId', () => {
     await waitFor(() =>
       expect(flowApi.getTasks).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p-9' }))
     );
+  });
+});
+
+describe('a task the recycle bin refuses', () => {
+  const refused = Object.assign(new Error('refused'), { status: 409 });
+  const inBin = 'flowToasts.task.projectInBin';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['new task', 'createTask', useCreateTask, { title: 'x' }, inBin],
+    ['subtask', 'createSubtask', useAddSubtask, { taskId: '1', title: 'x' }, inBin],
+    ['duplicate', 'duplicateTask', useDuplicateTask, { id: '1' }, inBin],
+    [
+      'restored task',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: false } },
+      'flowToasts.task.restoreProjectFirst',
+    ],
+  ] as const)('gives the reason: %s', async (_name, call, hook, input, key) => {
+    vi.mocked(flowApi[call]).mockRejectedValue(refused);
+    const { result } = renderHook(
+      () => hook() as { mutateAsync: (v: unknown) => Promise<unknown> },
+      {
+        wrapper: createWrapper(),
+      }
+    );
+    await act(() => result.current.mutateAsync(input).catch(() => undefined));
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledWith(i18next.t(key));
+  });
+
+  // The prompt to reload already says that the business changed in another tab.
+  it.each([
+    ['new task', 'createTask', useCreateTask, { title: 'x' }, 'createFailed'],
+    [
+      'restored task',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: false } },
+      'updateFailed',
+    ],
+  ] as const)(
+    'does not blame it for a changed business: %s',
+    async (_name, call, hook, input, key) => {
+      vi.mocked(flowApi[call]).mockRejectedValue(
+        Object.assign(new Error('refused'), { status: 409, body: '{"code":"business_mismatch"}' })
+      );
+      const { result } = renderHook(
+        () => hook() as { mutateAsync: (v: unknown) => Promise<unknown> },
+        { wrapper: createWrapper() }
+      );
+      await act(() => result.current.mutateAsync(input).catch(() => undefined));
+      expect(toast.error).toHaveBeenCalledWith(i18next.t(`flowToasts.task.${key}`));
+    }
+  );
+
+  // A cycle that was completed meanwhile is a conflict too.
+  it('does not blame the recycle bin for another conflict', async () => {
+    vi.mocked(flowApi.updateTask).mockRejectedValue(refused);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: createWrapper() });
+    await act(() =>
+      result.current.mutateAsync({ id: '1', data: { cycleId: '5' } }).catch(() => undefined)
+    );
+    expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.task.updateFailed'));
   });
 });

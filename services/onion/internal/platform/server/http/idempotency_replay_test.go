@@ -461,10 +461,13 @@ func TestIdempotencyClaimReleaseKeepsSuccessorClaim(t *testing.T) {
 // body labelled gzip.
 func TestIdempotentReplayDoesNotLieAboutItsContentEncoding(t *testing.T) {
 	store := newIdempotencyMemoryStore()
+	// Exceed responseCompressMiddleware's MinSize (1024 bytes) so the live
+	// response actually gets gzipped.
+	payload := `{"paid":true,"receipt":"` + string(bytes.Repeat([]byte("a"), 1200)) + `"}`
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		if _, err := w.Write([]byte(`{"paid":true}`)); err != nil {
+		if _, err := w.Write([]byte(payload)); err != nil {
 			t.Errorf("write: %v", err)
 		}
 	})
@@ -488,7 +491,7 @@ func TestIdempotentReplayDoesNotLieAboutItsContentEncoding(t *testing.T) {
 	if got := replayRec.Header().Get("Content-Encoding"); got != "" {
 		t.Fatalf("replay declared Content-Encoding %q to a client that did not accept it", got)
 	}
-	if replayRec.Body.String() != `{"paid":true}` {
+	if replayRec.Body.String() != payload {
 		t.Fatalf("replay body = %q, want the plain stored body", replayRec.Body.String())
 	}
 
@@ -508,7 +511,7 @@ func TestIdempotentReplayDoesNotLieAboutItsContentEncoding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read gzip replay body: %v", err)
 	}
-	if string(decoded) != `{"paid":true}` {
+	if string(decoded) != payload {
 		t.Fatalf("gzip replay decoded to %q", decoded)
 	}
 }

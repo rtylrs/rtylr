@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_leave/internal/domain"
@@ -26,7 +27,14 @@ func (r *Repository) ListLeaveBalances(ctx context.Context, ownerID, employeeID 
 
 	balances := make([]domain.LeaveBalanceRecord, 0, len(rows))
 	for _, row := range rows {
-		balances = append(balances, leaveBalanceFromRow(sqlc.GetLeaveBalanceRow(row)))
+		balance := leaveBalanceFromRow(sqlc.GetLeaveBalanceRow{
+			ID: row.ID, OwnerID: row.OwnerID, BusinessID: row.BusinessID, EmployeeID: row.EmployeeID,
+			LeaveTypeID: row.LeaveTypeID, Year: row.Year, EntitledDays: row.EntitledDays, UsedDays: row.UsedDays,
+			PendingDays: row.PendingDays, LastAccrualMonth: row.LastAccrualMonth,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		})
+		balance.EmployeeName = strings.TrimSpace(row.EmployeeName)
+		balances = append(balances, balance)
 	}
 	return balances, nil
 }
@@ -313,4 +321,11 @@ func leaveDateArg(v *string) (sql.NullTime, error) {
 		return sql.NullTime{}, fmt.Errorf("invalid date %q: %w", *v, err)
 	}
 	return sql.NullTime{Time: t, Valid: true}, nil
+}
+
+// leaveRequestWithName maps a list row that also carries the employee's name.
+func leaveRequestWithName(row sqlc.HrLeaveRequest, employeeName string) domain.LeaveRequestRecord {
+	record := leaveRequestFromRow(row)
+	record.EmployeeName = strings.TrimSpace(employeeName)
+	return record
 }

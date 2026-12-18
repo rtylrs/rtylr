@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/staff/internal/application"
@@ -163,12 +164,25 @@ func (a *StaffAPI) UpdateStaff(ctx context.Context, req *hrstaffv1.UpdateStaffRe
 	if err != nil {
 		return nil, err
 	}
+	device := authPkg.DeviceCtx(ctx)
+	if !canManageStaff(ctx, a.permissions, businessID, device.User.UserID) {
+		return nil, onekiterrors.PermissionDenied()
+	}
+
 	body := req.GetBody()
 	if body == nil {
 		return nil, onekiterrors.New(http.StatusBadRequest, "body is required")
 	}
 
-	updateErr := a.Service.UpdateStaff(ctx, businessID, domain.StaffUpdateInput{
+	existing, getErr := a.Service.GetStaffByID(ctx, businessID, req.GetId())
+	if getErr != nil {
+		if errors.Is(getErr, domain.ErrStaffNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "Staff member not found")
+		}
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load staff member")
+	}
+
+	input := domain.StaffUpdateInput{
 		ID:                    req.GetId(),
 		DepartmentID:          body.GetDepartmentId(),
 		ManagerStaffID:        body.GetManagerStaffId(),
@@ -190,7 +204,25 @@ func (a *StaffAPI) UpdateStaff(ctx context.Context, req *hrstaffv1.UpdateStaffRe
 		Notes:                 body.GetNotes(),
 		PhotoURL:              body.GetPhotoUrl(),
 		Bio:                   body.GetBio(),
-	})
+	}
+
+	// Callers without sensitive-detail access (e.g. HR Manager, even when
+	// editing their own record) must not overwrite compensation, personal
+	// contact, or HR notes; preserve stored values from the existing row.
+	if !canViewSensitiveDetails(ctx, a.permissions, businessID, device.User.UserID) {
+		input.Salary = existing.Salary
+		input.HourlyRate = existing.HourlyRate
+		input.OvertimeRate = existing.OvertimeRate
+		input.Address = existing.Address
+		input.EmergencyContactName = existing.EmergencyContactName
+		input.EmergencyContactPhone = existing.EmergencyContactPhone
+		input.Notes = existing.Notes
+	}
+	if input.Apps == "" {
+		input.Apps = existing.Apps
+	}
+
+	updateErr := a.Service.UpdateStaff(ctx, businessID, input)
 	if updateErr != nil {
 		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update staff member")
 	}
@@ -237,6 +269,59 @@ func (a *StaffAPI) ClockOut(ctx context.Context, req *hrstaffv1.ClockOutRequest)
 	return &hrstaffv1.ClockOutResponse{Success: true}, nil
 }
 
+// GetMyContact returns the signed-in employee's own contact fields in the
+// active business, or has_record=false when no HR record is linked.
+func (a *StaffAPI) GetMyContact(ctx context.Context, _ *hrstaffv1.GetMyContactRequest) (*hrstaffv1.GetMyContactResponse, error) {
+	businessID, err := resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	device := authPkg.DeviceCtx(ctx)
+
+	contact, getErr := a.Service.GetMyContact(ctx, businessID, device.User.UserID)
+	if getErr != nil {
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to load contact details")
+	}
+
+	return &hrstaffv1.GetMyContactResponse{
+		HasRecord:             contact.HasRecord,
+		Phone:                 contact.Phone,
+		Address:               contact.Address,
+		EmergencyContactName:  contact.EmergencyContactName,
+		EmergencyContactPhone: contact.EmergencyContactPhone,
+	}, nil
+}
+
+// UpdateMyContact updates only phone, address, and emergency contact on the
+// caller's own HR record in the active business.
+func (a *StaffAPI) UpdateMyContact(ctx context.Context, req *hrstaffv1.UpdateMyContactRequest) (*hrstaffv1.UpdateMyContactResponse, error) {
+	businessID, err := resolveBusinessID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	device := authPkg.DeviceCtx(ctx)
+
+	updated, updateErr := a.Service.UpdateMyContact(ctx, businessID, device.User.UserID, domain.SelfContact{
+		Phone:                 strings.TrimSpace(req.GetPhone()),
+		Address:               strings.TrimSpace(req.GetAddress()),
+		EmergencyContactName:  strings.TrimSpace(req.GetEmergencyContactName()),
+		EmergencyContactPhone: strings.TrimSpace(req.GetEmergencyContactPhone()),
+	})
+	if updateErr != nil {
+		if errors.Is(updateErr, domain.ErrStaffNotFound) {
+			return nil, onekiterrors.New(http.StatusNotFound, "No employee record is linked to your account in this business")
+		}
+		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to update contact details")
+	}
+
+	return &hrstaffv1.UpdateMyContactResponse{
+		Phone:                 updated.Phone,
+		Address:               updated.Address,
+		EmergencyContactName:  updated.EmergencyContactName,
+		EmergencyContactPhone: updated.EmergencyContactPhone,
+	}, nil
+}
+
 func resolveBusinessID(ctx context.Context) (int64, error) {
 	device := authPkg.DeviceCtx(ctx)
 	if device.IsAnonymous || device.User == nil {
@@ -262,6 +347,9 @@ func newStaffPayload(staff domain.Staff, hasSensitiveDetailsPermission bool, cal
 		staff.Address = ""
 		staff.EmergencyContactName = ""
 		staff.EmergencyContactPhone = ""
+	}
+	// Notes are HR's words about the person, not part of their own detail.
+	if !hasSensitiveDetailsPermission {
 		staff.Notes = ""
 	}
 

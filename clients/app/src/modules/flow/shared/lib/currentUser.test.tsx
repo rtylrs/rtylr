@@ -7,6 +7,7 @@ import { useUserStore } from '../stores/userStore';
 import { useFlowStore } from '../stores/flowStore';
 import {
   useCanCreateTask,
+  useCanContributeToProject,
   useCanEditTask,
   useCanEditTaskIn,
   useCanDeleteResource,
@@ -98,6 +99,21 @@ describe('Flow authorization in Portal', () => {
   it('grants task edits to an authorized project member', () => {
     const { result } = renderHook(() => useCanEditTask('p1'), { wrapper });
     expect(result.current).toBe(true);
+  });
+  it.each([
+    ['viewer', false],
+    ['member', true],
+    ['admin', true],
+  ])('lets a project %s plan the project: %s, without task write access', (role, allowed) => {
+    mocks.members.mockReturnValue([{ userId: '7', role }]);
+    useUserStore.setState({
+      user: {
+        id: 7,
+        effectiveAccess: createEffectiveAccess('flow', { permissions: ['flow:projects:view'] }),
+      },
+    });
+    const { result } = renderHook(() => useCanContributeToProject('p1'), { wrapper });
+    expect(result.current).toBe(allowed);
   });
   it('does not grant delete operations to a project member', () => {
     const { result } = renderHook(() => useCanDeleteResource('p1'), { wrapper });
@@ -227,6 +243,21 @@ describe('Flow task edits across several projects', () => {
     expect(result.current('p1')).toBe(false);
   });
 
+  it('treats the project owner as admin when the roster still says viewer', async () => {
+    mocks.members.mockReturnValue([{ userId: '7', role: 'viewer' }]);
+    useFlowStore.setState({
+      projects: [
+        { id: 'p1', ownerId: '7' },
+        { id: 'p2', ownerId: '9', createdBy: '7' },
+      ] as unknown as ReturnType<typeof useFlowStore.getState>['projects'],
+    });
+    const { result } = renderHook(() => useCanEditTaskIn(['p1', 'p2']), { wrapper: shared });
+    await rosterLoaded();
+    expect(result.current('p1')).toBe(true);
+    // Having created it is not owning it: the role on the project decides.
+    await waitFor(() => expect(result.current('p2')).toBe(false));
+  });
+
   it('treats the project owner off the roster as admin', async () => {
     mocks.members.mockReturnValue([{ userId: '9', role: 'admin' }]);
     useFlowStore.setState({
@@ -276,4 +307,25 @@ describe('Flow task edits across several projects', () => {
     const { result } = renderHook(() => useCanEditTaskIn(['p1']), { wrapper });
     expect(result.current('p1')).toBe(false);
   });
+});
+
+describe('a project in the recycle bin', () => {
+  it.each([{ isOwner: true }, { isAdmin: true }, {}])(
+    'takes no new tasks from %j, and keeps the ones it has editable',
+    (role) => {
+      const permissions = ['flow:projects:view', 'flow:tasks:create', 'flow:tasks:edit'];
+      useUserStore.setState({
+        user: { id: 7, effectiveAccess: createEffectiveAccess('flow', { permissions, ...role }) },
+      });
+      const read = () =>
+        renderHook(() => ({ create: useCanCreateTask('p1'), edit: useCanEditTask('p1') }), {
+          wrapper,
+        }).result.current;
+
+      mocks.project.mockReturnValue({ id: 'p1', archivedAt: '2026-12-17T09:00:00Z' });
+      expect(read()).toEqual({ create: false, edit: true });
+      mocks.project.mockReturnValue({ id: 'p1' });
+      expect(read()).toEqual({ create: true, edit: true });
+    }
+  );
 });

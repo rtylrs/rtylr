@@ -71,8 +71,13 @@
   "submit": "Submit",
   "submitting": "Submitting…",
   "pendingExplainer": "Waiting for approval. Reports such as the P&L and the dashboard count this expense once it is approved.",
+  "reviewRefused": {
+    "notValued": "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved.",
+    "fromRegister": "An expense from the Register cannot be rejected yet. Its cash has already left the drawer."
+  },
   "viewReceipt": "View receipt",
   "noReceipt": "No receipt attached.",
+  "receiptUnavailable": "Receipt file is unavailable.",
   "deleteTitle": "Delete expense",
   "deleteConfirm": "Delete “{{description}}”? This cannot be undone."
 }

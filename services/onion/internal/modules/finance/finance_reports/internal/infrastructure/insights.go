@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	financecontract "github.com/voxire/onion/internal/contracts/finance"
@@ -44,6 +45,26 @@ func (r *Repository) InsightsExpensesByDay(ctx context.Context, businessID int64
 		out[row.Day.Format(time.DateOnly)] = sqlutil.DecimalToMinorUnits(row.Amount)
 	}
 	return out, nil
+}
+
+// CashFlowByDay returns one entry per calendar day from from to to, with zeros
+// on days without money in or out. The Finance cash flow screen and Insights
+// both read it, so they show the same figures.
+func (r *Repository) CashFlowByDay(ctx context.Context, businessID int64, from, to time.Time) ([]financecontract.CashFlowDay, error) {
+	inflow, err := r.InsightsPaidInvoicesByDay(ctx, businessID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("paid invoices by day: %w", err)
+	}
+	outflow, err := r.InsightsExpensesByDay(ctx, businessID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("expenses by day: %w", err)
+	}
+	days := make([]financecontract.CashFlowDay, 0)
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		key := d.Format(time.DateOnly)
+		days = append(days, financecontract.CashFlowDay{Date: key, InflowMinorUnits: inflow[key], OutflowMinorUnits: outflow[key]})
+	}
+	return days, nil
 }
 
 // InsightsExpensesByCategory returns approved expense totals per category,

@@ -1,9 +1,11 @@
 import { createOneKitClient } from '@voxire/api';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import OrderNotes from '../../shared/components/OrderNotes';
 import PaymentMethodTile from '../../shared/components/PaymentMethodTile';
 import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
@@ -13,10 +15,12 @@ import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
+import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { isCounterTicketOrder } from '../rennili/counterTicket';
+import { parseOrderNotes } from '../../shared/utils/orderNotes';
 import { isOrderFinalized } from '../../shared/utils/orderStatus';
 import type { OrderStatus } from '../../shared/types/pos';
 
@@ -33,9 +37,23 @@ function isSettled(status: string | undefined): boolean {
   return isOrderFinalized((status ?? '') as OrderStatus) || status === 'completed';
 }
 
+const METHOD_LABEL_KEY: Record<PaymentMethod, string> = {
+  cash: 'payment.method.cash',
+  card: 'payment.method.card',
+  gift_card: 'payment.method.giftCard',
+  other: 'payment.method.other',
+  on_account: 'payment.method.onAccount',
+};
+
 const MultiPaymentScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const splitQueue = useMemo(
+    () => parseSplitTicketsRouteState(location?.state),
+    [location?.state],
+  );
   // MultiPayment pays a PERSISTED order (route /payment/:orderId), so totals
   // come from that order — never the live cart, which is unrelated.
   const [order, setOrder] = useState<Order | null>(null);
@@ -68,7 +86,7 @@ const MultiPaymentScreen: React.FC = () => {
     if (!Number.isInteger(id) || id <= 0) {
       if (canApply()) {
         setOrder(null);
-        setOrderError('This order link is invalid.');
+        setOrderError(t('payment.multi.invalidLink'));
         setLoadingOrder(false);
       }
       return;
@@ -79,11 +97,11 @@ const MultiPaymentScreen: React.FC = () => {
       const order = res.order ?? null;
       if (canApply()) {
         setOrder(order);
-        setOrderError(order ? null : 'The order response was empty.');
+        setOrderError(order ? null : t('payment.multi.emptyResponse'));
       }
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Could not load the order to charge';
+        error instanceof Error ? error.message : t('payment.multi.loadFailed');
       if (canApply()) {
         setOrder(null);
         setOrderError(message);
@@ -92,7 +110,7 @@ const MultiPaymentScreen: React.FC = () => {
     } finally {
       if (canApply()) setLoadingOrder(false);
     }
-  }, [orderId]);
+  }, [orderId, t]);
 
   useEffect(() => {
     let active = true;
@@ -118,7 +136,7 @@ const MultiPaymentScreen: React.FC = () => {
       const card = res.giftCard;
       if (!card) {
         setVerifiedCard(null);
-        toast.error('Gift card not found');
+        toast.error(t('payment.giftCard.notFound'));
         return;
       }
       const next = {
@@ -128,13 +146,13 @@ const MultiPaymentScreen: React.FC = () => {
       };
       setVerifiedCard(next);
       if (!next.active) {
-        toast.error('Gift card is inactive');
+        toast.error(t('payment.giftCard.inactive'));
       } else if (next.balance <= 0) {
-        toast.error('Gift card has zero remaining balance');
+        toast.error(t('payment.giftCard.zeroBalance'));
       }
     } catch {
       setVerifiedCard(null);
-      toast.error('Gift card not found');
+      toast.error(t('payment.giftCard.notFound'));
     } finally {
       setVerifyingCard(false);
     }
@@ -145,7 +163,7 @@ const MultiPaymentScreen: React.FC = () => {
     if (value <= 0) return;
     if (method === 'gift_card') {
       if (!verifiedCard || !verifiedCard.active) {
-        toast.error('Verify an active gift card before adding a gift card payment');
+        toast.error(t('payment.giftCard.verifyFirst'));
         return;
       }
       const alreadyQueued = payments
@@ -153,7 +171,7 @@ const MultiPaymentScreen: React.FC = () => {
         .reduce((sum, p) => sum + p.amount, 0);
       const availableOnCard = Math.max(0, verifiedCard.balance - alreadyQueued);
       if (availableOnCard <= 0) {
-        toast.error('No remaining balance left on this gift card');
+        toast.error(t('payment.giftCard.noBalanceLeft'));
         return;
       }
       const applied = Math.min(value, remaining, availableOnCard);
@@ -186,17 +204,21 @@ const MultiPaymentScreen: React.FC = () => {
 
   const finalize = async () => {
     if (order && isSettled(order.status)) {
+      const status = order.status ?? '';
       toast.error(
-        `Order #${order.orderNumber || order.id} is already ${order.status} — no charge was made`,
+        t('payment.multi.alreadySettled', {
+          id: order.orderNumber || order.id,
+          status: t(`payment.orderStatus.${status}`, { defaultValue: status }),
+        }),
       );
       return;
     }
     if (paid + 0.001 < total) {
-      toast.error('Remaining balance not covered');
+      toast.error(t('payment.multi.notCovered'));
       return;
     }
     if (paid > total + 0.001) {
-      toast.error('Collected payments exceed the amount due');
+      toast.error(t('payment.multi.exceeds'));
       return;
     }
     if (finalizing.current) return;
@@ -220,7 +242,37 @@ const MultiPaymentScreen: React.FC = () => {
           });
         },
       });
-      toast.success('Payment complete');
+      const nextSplitIndex =
+        splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
+          ? splitQueue.splitIndex + 1
+          : null;
+      if (splitQueue && nextSplitIndex !== null) {
+        const nextOrderId = splitQueue.splitTickets[nextSplitIndex];
+        setPayments([]);
+        setAmount('');
+        setTip(0);
+        setVerifiedCard(null);
+        setGiftCardCode('');
+        toast.success(
+          t('payment.multi.ticketPaidNext', {
+            paid: splitQueue.splitIndex + 1,
+            total: splitQueue.splitTickets.length,
+            next: nextSplitIndex + 1,
+          }),
+        );
+        navigate(`/payment/${nextOrderId}`, {
+          replace: true,
+          state: {
+            splitTickets: splitQueue.splitTickets,
+            splitIndex: nextSplitIndex,
+          },
+        });
+        return;
+      }
+
+      toast.success(
+        splitQueue ? t('payment.multi.allSplitPaid') : t('payment.multi.paymentComplete'),
+      );
       // A counter customer is still at the till: show the order placed screen,
       // which opens the Rennili ticket and prints it with the QR.
       const tableId = tablesEnabled ? Number(order?.tableId) || null : null;
@@ -238,7 +290,7 @@ const MultiPaymentScreen: React.FC = () => {
         navigate('/receipts');
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Payment failed. Please try again.');
+      toast.error(error instanceof Error ? error.message : t('payment.paymentFailed'));
     } finally {
       setBusy(false);
       finalizing.current = false;
@@ -247,7 +299,10 @@ const MultiPaymentScreen: React.FC = () => {
 
   if (loadingOrder) {
     return (
-      <ScreenLayout title="Payment" subtitle={`Order #${orderId ?? ''}`}>
+      <ScreenLayout
+        title={t('payment.title')}
+        subtitle={t('payment.orderRef', { id: orderId ?? '' })}
+      >
         <div className="flex justify-center py-16">
           <Loader2 className="w-7 h-7 animate-spin text-pos-muted" />
         </div>
@@ -257,12 +312,17 @@ const MultiPaymentScreen: React.FC = () => {
 
   if (!order) {
     return (
-      <ScreenLayout title="Payment" subtitle={`Order #${orderId ?? ''}`}>
+      <ScreenLayout
+        title={t('payment.title')}
+        subtitle={t('payment.orderRef', { id: orderId ?? '' })}
+      >
         <div className="p-5 space-y-4">
           <div className="rounded-xl border border-pos-border bg-pos-card p-4">
-            <p className="text-sm font-semibold text-pos-text">Couldn't load this order.</p>
+            <p className="text-sm font-semibold text-pos-text">
+              {t('payment.multi.couldNotLoad')}
+            </p>
             <p className="mt-1 text-sm text-pos-muted">
-              {orderError ?? 'Go back and reopen it from the order list.'}
+              {orderError ?? t('payment.multi.reopenHint')}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -270,14 +330,14 @@ const MultiPaymentScreen: React.FC = () => {
                 onClick={() => void loadOrder()}
                 className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-bold"
               >
-                Try again
+                {t('payment.multi.tryAgain')}
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/orders')}
                 className="h-10 px-4 rounded-lg bg-white/8 text-pos-text text-sm font-bold hover:bg-white/12"
               >
-                Back to orders
+                {t('payment.multi.backToOrders')}
               </button>
             </div>
           </div>
@@ -287,19 +347,77 @@ const MultiPaymentScreen: React.FC = () => {
   }
 
   return (
-    <ScreenLayout title="Payment" subtitle={`Order #${orderId ?? ''}`}>
+    <ScreenLayout
+      title={t('payment.title')}
+      subtitle={
+        splitQueue
+          ? t('payment.multi.splitSubtitle', {
+              index: splitQueue.splitIndex + 1,
+              total: splitQueue.splitTickets.length,
+              id: orderId ?? '',
+            })
+          : t('payment.orderRef', { id: orderId ?? '' })
+      }
+    >
+      {splitQueue && (
+        <div className="px-5 pt-5">
+          <div className="rounded-xl border border-pos-border bg-pos-card p-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-pos-text">
+              {t('payment.multi.payingSplit', {
+                index: splitQueue.splitIndex + 1,
+                total: splitQueue.splitTickets.length,
+              })}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {splitQueue.splitTickets.map((ticketId, idx) => (
+                <button
+                  key={ticketId}
+                  type="button"
+                  onClick={() => {
+                    if (idx === splitQueue.splitIndex) return;
+                    setPayments([]);
+                    setAmount('');
+                    setTip(0);
+                    navigate(`/payment/${ticketId}`, {
+                      replace: true,
+                      state: { splitTickets: splitQueue.splitTickets, splitIndex: idx },
+                    });
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                    idx === splitQueue.splitIndex
+                      ? 'bg-pos-text text-pos-bg'
+                      : 'bg-white/8 text-pos-muted hover:text-pos-text'
+                  }`}
+                >
+                  {t('payment.multi.ticket', { n: idx + 1 })}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => navigate('/orders')}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/8 text-pos-muted hover:text-pos-text"
+              >
+                {t('payment.multi.allOrders')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="w-full p-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="space-y-5">
           <div className="rounded-xl bg-pos-card border border-pos-border p-4">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div>
-                <p className="text-sm font-bold text-pos-text">Items purchased</p>
+                <p className="text-sm font-bold text-pos-text">
+                  {t('payment.multi.itemsPurchased')}
+                </p>
                 <p className="text-[11px] text-pos-muted">
-                  {(order.items ?? []).length} line{(order.items ?? []).length === 1 ? '' : 's'}
+                  {t('payment.multi.lineCount', { count: (order.items ?? []).length })}
                 </p>
               </div>
               <span className="text-xs text-pos-muted">#{order.orderNumber || order.id}</span>
             </div>
+            <OrderNotes {...parseOrderNotes(order.notes)} className="mb-3" />
             {(order.items ?? []).length > 0 ? (
               <ul className="space-y-2">
                 {(order.items ?? []).map((item) => (
@@ -313,12 +431,12 @@ const MultiPaymentScreen: React.FC = () => {
                           {item.quantity}x {item.name}
                         </p>
                         <p className="text-[11px] text-pos-muted">
-                          {formatCurrency(item.unitPrice ?? 0)} each
+                          {t('payment.multi.each', { price: formatCurrency(item.unitPrice ?? 0) })}
                           {item.sku ? ` · ${item.sku}` : ''}
                         </p>
                         {item.notes && (
                           <p className="text-[11px] italic text-pos-muted mt-1">
-                            Note: {item.notes}
+                            {t('payment.multi.note', { note: item.notes })}
                           </p>
                         )}
                       </div>
@@ -331,36 +449,36 @@ const MultiPaymentScreen: React.FC = () => {
               </ul>
             ) : (
               <p className="rounded-lg bg-white/6 border border-pos-border p-3 text-sm text-pos-muted">
-                No items were returned for this order.
+                {t('payment.multi.noItems')}
               </p>
             )}
           </div>
 
           <div className="rounded-xl bg-pos-card border border-pos-border p-4">
             <div className="flex justify-between text-sm text-pos-muted">
-              <span>Subtotal</span>
+              <span>{t('payment.summary.subtotal')}</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between text-sm text-pos-muted">
-              <span>Tax</span>
+              <span>{t('payment.summary.tax')}</span>
               <span>{formatCurrency(tax)}</span>
             </div>
             {tipsEnabled && (
               <div className="flex justify-between text-sm text-pos-muted">
-                <span>Tip</span>
+                <span>{t('payment.summary.tip')}</span>
                 <span>{formatCurrency(appliedTip)}</span>
               </div>
             )}
             <div className="flex justify-between pt-2 mt-2 border-t border-pos-border">
-              <span className="text-base font-bold text-pos-text">Total</span>
+              <span className="text-base font-bold text-pos-text">{t('payment.summary.total')}</span>
               <span className="text-base font-bold text-pos-text">{formatCurrency(total)}</span>
             </div>
             <div className="flex justify-between text-sm text-emerald-300">
-              <span>Paid</span>
+              <span>{t('payment.summary.paid')}</span>
               <span>{formatCurrency(paid)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-amber-300 pt-1">
-              <span>Remaining</span>
+              <span>{t('payment.summary.remaining')}</span>
               <span>{formatCurrency(remaining)}</span>
             </div>
           </div>
@@ -373,6 +491,7 @@ const MultiPaymentScreen: React.FC = () => {
               <PaymentMethodTile
                 key={m}
                 method={m}
+                label={t(METHOD_LABEL_KEY[m])}
                 active={method === m}
                 onClick={() => setMethod(m)}
               />
@@ -387,7 +506,7 @@ const MultiPaymentScreen: React.FC = () => {
                     setGiftCardCode(e.target.value);
                     setVerifiedCard(null);
                   }}
-                  placeholder="Gift card code (GC-XXXX-XXXX)"
+                  placeholder={t('payment.giftCard.codePlaceholder')}
                   className="flex-1 h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm font-mono text-pos-text outline-none focus:border-white/25"
                 />
                 <button
@@ -396,7 +515,7 @@ const MultiPaymentScreen: React.FC = () => {
                   disabled={verifyingCard || !giftCardCode.trim()}
                   className="h-11 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
-                  {verifyingCard ? 'Checking…' : 'Verify'}
+                  {verifyingCard ? t('payment.giftCard.checking') : t('payment.giftCard.verify')}
                 </button>
               </div>
               {verifiedCard && (
@@ -408,8 +527,11 @@ const MultiPaymentScreen: React.FC = () => {
                   }`}
                 >
                   {verifiedCard.active
-                    ? `${verifiedCard.code} · Available balance: ${formatCurrency(verifiedCard.balance)}`
-                    : `${verifiedCard.code} · Inactive`}
+                    ? t('payment.giftCard.available', {
+                        code: verifiedCard.code,
+                        amount: formatCurrency(verifiedCard.balance),
+                      })
+                    : t('payment.giftCard.inactiveTag', { code: verifiedCard.code })}
                 </p>
               )}
             </div>
@@ -427,7 +549,7 @@ const MultiPaymentScreen: React.FC = () => {
               onClick={addPayment}
               className="h-12 px-5 rounded-lg bg-white/10 text-pos-text font-semibold hover:bg-white/20"
             >
-              Add Payment
+              {t('payment.multi.addPayment')}
             </button>
           </div>
           <ul className="space-y-2">
@@ -436,15 +558,15 @@ const MultiPaymentScreen: React.FC = () => {
                 key={p.id}
                 className="flex items-center justify-between p-3 rounded-lg bg-white/6 border border-pos-border"
               >
-                <span className="text-sm text-pos-text capitalize">
-                  {p.method.replace('_', ' ')}
+                <span className="text-sm text-pos-text">
+                  {t(METHOD_LABEL_KEY[p.method])}
                   {p.reference ? ` (${p.reference})` : ''}
                 </span>
                 <span className="text-sm font-semibold text-pos-text">
                   {formatCurrency(p.amount)}
                 </span>
                 <button onClick={() => removePayment(p.id)} className="text-xs text-destructive">
-                  Remove
+                  {t('payment.multi.remove')}
                 </button>
               </li>
             ))}
@@ -454,7 +576,9 @@ const MultiPaymentScreen: React.FC = () => {
             disabled={busy || remaining > 0.001 || isSettled(order.status)}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
           >
-            {busy ? 'Processing…' : `Finalize ${formatCurrency(total)}`}
+            {busy
+              ? t('payment.processing')
+              : t('payment.multi.finalize', { amount: formatCurrency(total) })}
           </button>
         </div>
       </div>

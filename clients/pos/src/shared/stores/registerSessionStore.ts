@@ -2,14 +2,32 @@ import { create } from 'zustand';
 
 export type RegisterSessionStatus = 'unknown' | 'open' | 'none';
 
+export interface ActiveRegisterSession {
+  id: number;
+  openingFloat: number;
+  openedAt?: string;
+}
+
 interface RegisterSessionState {
   status: RegisterSessionStatus;
+  activeSession: ActiveRegisterSession | null;
   setStatus: (status: RegisterSessionStatus) => void;
+  setActiveSession: (session: ActiveRegisterSession | null) => void;
 }
 
 // Not persisted: the server owns register sessions, so the status is read
 // again after every sign-in instead of trusted from a previous shift.
 export const useRegisterSessionStore = create<RegisterSessionState>()((set) => ({
   status: 'unknown',
-  setStatus: (status) => set({ status }),
+  activeSession: null,
+  setStatus: (status) =>
+    set((state) => ({
+      status,
+      activeSession: status === 'none' ? null : state.activeSession,
+    })),
+  setActiveSession: (activeSession) =>
+    set({
+      activeSession,
+      status: activeSession ? 'open' : 'none',
+    }),
 }));

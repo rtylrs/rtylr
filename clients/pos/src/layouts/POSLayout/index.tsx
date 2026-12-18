@@ -8,6 +8,7 @@ import {
 } from '@voxire/caret';
 import { Moon, Power, Sun } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useThemeStore } from '../../shared/stores/themeStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useUserStore, businessDisplayName } from '../../shared/stores/userStore';
@@ -35,9 +36,11 @@ const POS_ROUTE_LABELS: Record<string, string> = {
   '/gift-cards': 'Gift Cards',
   '/kds': 'Kitchen Display',
   '/customer-lookup': 'Customer Lookup',
+  '/customer-statement': 'Customer Statement',
   '/receipts': 'Receipts',
   '/receipt': 'Receipt',
   '/day-summary': 'Day Summary',
+  '/history': 'History',
   '/override': 'Manager Override',
   '/products/quick': 'Quick Product Edit',
   '/orders': 'Orders',
@@ -47,6 +50,7 @@ const POS_ROUTE_LABELS: Record<string, string> = {
   '/settings': 'Settings',
   '/held-orders': 'Held Orders',
   '/cash-drop': 'Cash Drop',
+  '/register': 'Register',
   '/inventory': 'Inventory',
   '/staff': 'Staff',
 };
@@ -63,9 +67,11 @@ const POS_ROUTE_MODULES: Record<string, string> = {
   '/gift-cards': 'customers',
   '/kds': 'kitchen',
   '/customer-lookup': 'customers',
+  '/customer-statement': 'customers',
   '/receipts': 'receipts',
   '/receipt': 'receipts',
   '/day-summary': 'reporting',
+  '/history': 'reporting',
   '/override': 'security',
   '/products/quick': 'inventory',
   '/orders': 'orders',
@@ -74,6 +80,7 @@ const POS_ROUTE_MODULES: Record<string, string> = {
   '/settings': 'settings',
   '/held-orders': 'orders',
   '/cash-drop': 'cash',
+  '/register': 'cash',
   '/inventory': 'inventory',
   '/staff': 'staff',
 };
@@ -85,6 +92,7 @@ function selectedOrderId(pathname: string): string | null {
 
 const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
   const location = useLocation();
+  const { t } = useTranslation();
   const { theme, toggleTheme } = useThemeStore();
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const employee = useEmployeeSessionStore((s) => s.employee);
@@ -198,12 +206,12 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
           <RtylrWordmark className="text-xl" />
         </div>
         <div className="flex items-center gap-1">
-          {businessName && <span className="text-xs text-pos-muted mr-2">{businessName}</span>}
+          {businessName && <span className="text-xs text-pos-muted me-2">{businessName}</span>}
           <CaretButton />
           <button
             className="w-8 h-8 flex items-center justify-center rounded-lg text-pos-muted hover:bg-white/8 transition-colors"
             onClick={toggleTheme}
-            aria-label="Toggle theme"
+            aria-label={t('layout.toggleTheme')}
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4" aria-hidden="true" />
@@ -214,8 +222,8 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
           <button
             className="w-8 h-8 flex items-center justify-center rounded-lg text-pos-muted hover:bg-white/8 transition-colors"
             onClick={endSession}
-            aria-label="End session"
-            title="End employee session"
+            aria-label={t('layout.endSession')}
+            title={t('layout.endSessionHint')}
           >
             <Power className="h-4 w-4" aria-hidden="true" />
           </button>

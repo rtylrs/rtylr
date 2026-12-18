@@ -42,7 +42,9 @@ before(() => {
     existsSync(OUT),
     `no build output at ${OUT}. Run \`pnpm build\` before \`pnpm test:unit\`.`
   );
-  pages = globSync('**/index.html', { cwd: OUT }).sort();
+  pages = globSync('**/index.html', { cwd: OUT })
+    .map((rel) => rel.replaceAll(path.sep, '/'))
+    .sort();
   // A silent zero here would make every test below vacuously pass, which
   // is the exact "check that cannot fail" this project keeps hitting.
   // 19 since the six module pages merged into /workspace/.

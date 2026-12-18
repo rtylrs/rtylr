@@ -10,7 +10,7 @@ LEFT JOIN hr_departments d ON d.id = e.department_id AND d.business_id = e.busin
 LEFT JOIN hr_locations l ON l.id = e.location_id AND l.business_id = e.business_id
 WHERE e.business_id = ?
   AND e.status = 'active'
-  AND e.created_at <= ?
+  AND e.created_at < ?
   AND (sqlc.narg('location_id') IS NULL OR e.location_id = sqlc.narg('location_id'))
   AND (sqlc.narg('department_id') IS NULL OR e.department_id = sqlc.narg('department_id'))
   AND (sqlc.narg('employee_id') IS NULL OR e.id = sqlc.narg('employee_id'))
@@ -55,16 +55,16 @@ SELECT e.id AS employee_id,
 FROM hr_employees e
 LEFT JOIN hr_departments d ON d.id = e.department_id AND d.business_id = e.business_id
 CROSS JOIN hr_leave_types lt ON lt.business_id = e.business_id AND lt.is_active = TRUE
-LEFT JOIN hr_leave_balances lb ON lb.employee_id = e.id AND lb.business_id = e.business_id AND lb.leave_type_id = lt.id AND lb.year = YEAR(?)
+LEFT JOIN hr_leave_balances lb ON lb.employee_id = e.id AND lb.business_id = e.business_id AND lb.leave_type_id = lt.id AND lb.year = YEAR(sqlc.arg('date_to'))
 LEFT JOIN (
     SELECT req.employee_id, req.business_id, req.leave_type_id,
            COUNT(*) AS requests_in_period,
            COALESCE(SUM(CASE WHEN req.status = 'approved' THEN req.total_days ELSE 0 END), 0) AS approved_days_in_period
     FROM hr_leave_requests req
-    WHERE req.business_id = ? AND req.start_date <= ? AND req.end_date >= ?
+    WHERE req.business_id = sqlc.arg('business_id') AND req.start_date <= sqlc.arg('date_to') AND req.end_date >= sqlc.arg('date_from')
     GROUP BY req.employee_id, req.business_id, req.leave_type_id
 ) lr ON lr.employee_id = e.id AND lr.business_id = e.business_id AND lr.leave_type_id = lt.id
-WHERE e.business_id = ?
+WHERE e.business_id = sqlc.arg('business_id')
   AND e.status = 'active'
   AND (sqlc.narg('location_id') IS NULL OR e.location_id = sqlc.narg('location_id'))
   AND (sqlc.narg('department_id') IS NULL OR e.department_id = sqlc.narg('department_id'))
@@ -88,9 +88,19 @@ SELECT e.id AS employee_id,
        COALESCE(SUM(pe.overtime_hours), 0) AS total_overtime_hours
 FROM hr_employees e
 LEFT JOIN hr_departments d ON d.id = e.department_id AND d.business_id = e.business_id
-LEFT JOIN hr_payroll_entries pe ON pe.employee_id = e.id AND pe.business_id = e.business_id
-LEFT JOIN hr_payroll_runs pr ON pr.id = pe.payroll_run_id AND pr.business_id = e.business_id AND pr.period_start >= ? AND pr.period_end <= ?
-WHERE e.business_id = ?
+LEFT JOIN (
+    SELECT pe.employee_id, pe.business_id,
+           pe.base_pay, pe.overtime_pay, pe.bonuses, pe.deductions,
+           pe.net_pay, pe.hours_worked, pe.overtime_hours
+    FROM hr_payroll_entries pe
+    INNER JOIN hr_payroll_runs pr
+        ON pr.id = pe.payroll_run_id
+       AND pr.business_id = pe.business_id
+    WHERE pe.business_id = sqlc.arg('business_id')
+      AND pr.period_start <= sqlc.arg('period_end')
+      AND pr.period_end >= sqlc.arg('period_start')
+) pe ON pe.employee_id = e.id AND pe.business_id = e.business_id
+WHERE e.business_id = sqlc.arg('business_id')
   AND e.status = 'active'
   AND (sqlc.narg('location_id') IS NULL OR e.location_id = sqlc.narg('location_id'))
   AND (sqlc.narg('department_id') IS NULL OR e.department_id = sqlc.narg('department_id'))

@@ -33,6 +33,7 @@ func productFromSQLRow(row productRowScanner) (domain.Product, error) {
 		&reorderQuantity,
 		&product.IsActive,
 		&product.TrackInventory,
+		&product.IsSupply,
 		&imageURL,
 		&product.CreatedAt,
 		&product.UpdatedAt,

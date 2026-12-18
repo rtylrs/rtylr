@@ -137,6 +137,64 @@ describe('TaskActivityTabs', () => {
     expect(within(panel()).queryByText('composer')).not.toBeInTheDocument();
   });
 
+  it('names an added and a removed relation, with the other task key', () => {
+    renderTabs({
+      activity: [
+        activity(1, 'relation_added', 'blocked_by T-12', '2026-11-18T10:00:00Z'),
+        {
+          ...activity(2, 'relation_removed', '', '2026-11-18T11:00:00Z'),
+          oldValue: 'relates_to T-13',
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'flow.taskDetail.activityTabs.history' }));
+    expect(
+      within(panel()).getByText(
+        /flow\.taskDetail\.relationAdded\(flow\.taskDetail\.relationKinds\.blocked_by\|T-12\)/
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(panel()).getByText(
+        /flow\.taskDetail\.relationRemoved\(flow\.taskDetail\.relationKinds\.relates_to\|T-13\)/
+      )
+    ).toBeInTheDocument();
+  });
+
+  const statusLine = (oldValue: string, newValue: string) => {
+    const view = renderTabs({
+      activity: [{ ...activity(1, 'status_changed', newValue, '2026-11-18T10:00:00Z'), oldValue }],
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'flow.taskDetail.activityTabs.history' }));
+    const text = within(panel()).getByText(/flow\.taskDetail\.statusChanged/).textContent ?? '';
+    view.unmount();
+    return text;
+  };
+
+  it('keeps reading the older status lines, which hold the built-in status, as before', () => {
+    expect(statusLine('todo', 'in_progress')).toContain('statusChanged(Todo|In Progress)');
+    expect(statusLine('in_review', 'done')).toContain('statusChanged(In Review|Done)');
+    expect(statusLine('backlog', 'cancelled')).toContain('statusChanged(Backlog|Cancelled)');
+    expect(statusLine('', 'todo')).toContain('statusChanged(-|Todo)');
+  });
+
+  it('names a custom status as typed and translates a default one', () => {
+    expect(statusLine('In QA', 'ready_to ship')).toContain('statusChanged(In QA|ready_to ship)');
+    expect(statusLine('To Do', 'In Progress')).toContain(
+      'statusChanged(flowStatus.todo|flowStatus.inProgress)'
+    );
+  });
+
+  it('names the cycle a task left and where it went', () => {
+    const moved = (id: number, newValue: string) => ({
+      ...activity(id, 'cycle_changed', newValue, '2026-11-18T10:00:00Z'),
+      oldValue: 'Sprint 1',
+    });
+    renderTabs({ activity: [moved(1, 'Sprint 2'), moved(2, '')] });
+    fireEvent.click(screen.getByRole('tab', { name: 'flow.taskDetail.activityTabs.history' }));
+    expect(within(panel()).getByText(/cycleChanged\(Sprint 1\|Sprint 2\)/)).toBeInTheDocument();
+    expect(within(panel()).getByText(/cycleChangedToBacklog\(Sprint 1\)/)).toBeInTheDocument();
+  });
+
   it('lists the task time entries under Time', () => {
     renderTabs();
     const time = screen.getByRole('tab', { name: /flow\.taskDetail\.activityTabs\.time/ });

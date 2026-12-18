@@ -140,6 +140,7 @@ func toProtoKDSOrder(order domain.KDSOrder) *poskdsv1.KDSOrder {
 		TableId:      order.TableID,
 		CustomerName: order.CustomerName,
 		KitchenNotes: order.KitchenNotes,
+		Notes:        order.Notes,
 		CreatedAt:    order.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		Items:        items,
 	}

@@ -6,15 +6,17 @@ CREATE TABLE IF NOT EXISTS `pos_locations` (
   `phone` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT '1',
   `timezone` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'UTC',
-  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `tax_rate` decimal(5,2) DEFAULT '0.00',
   `receipt_header` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `receipt_footer` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `business_id` bigint NOT NULL DEFAULT '0',
+  `warehouse_id` bigint DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_pos_locations_owner` (`owner_id`),
-  KEY `idx_pos_locations_business_active_name` (`business_id`,`is_active`,`name`)
+  KEY `idx_pos_locations_business_active_name` (`business_id`,`is_active`,`name`),
+  KEY `idx_pos_locations_business_warehouse` (`business_id`,`warehouse_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_tables` (
@@ -85,10 +87,11 @@ CREATE TABLE IF NOT EXISTS `pos_orders` (
   `discount_amount` decimal(10,2) DEFAULT '0.00',
   `tax_amount` decimal(10,2) DEFAULT '0.00',
   `total` decimal(10,2) DEFAULT '0.00',
-  `payment_method` enum('cash','card','online','split') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'cash',
+  `payment_method` enum('cash','card','online','split','on_account') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'cash',
   `payment_status` enum('unpaid','partial','paid','refunded') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'unpaid',
   `amount_paid` decimal(10,2) DEFAULT '0.00',
   `change_due` decimal(10,2) DEFAULT '0.00',
+  `cash_amount` decimal(10,2) DEFAULT NULL,
   `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `kitchen_notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -151,6 +154,7 @@ CREATE TABLE IF NOT EXISTS `pos_refunds` (
   `owner_id` bigint NOT NULL,
   `business_id` bigint NOT NULL DEFAULT '0',
   `order_id` bigint NOT NULL,
+  `session_id` bigint DEFAULT NULL,
   `amount` decimal(10,2) NOT NULL,
   `reason` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `refunded_by` bigint DEFAULT NULL,
@@ -158,7 +162,8 @@ CREATE TABLE IF NOT EXISTS `pos_refunds` (
   PRIMARY KEY (`id`),
   KEY `idx_pos_refunds_owner` (`owner_id`),
   KEY `idx_pos_refunds_order` (`order_id`),
-  KEY `idx_pos_refunds_business_refunded_at` (`business_id`,`refunded_at`)
+  KEY `idx_pos_refunds_business_refunded_at` (`business_id`,`refunded_at`),
+  KEY `idx_pos_refunds_business_session` (`business_id`,`session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_modifiers` (

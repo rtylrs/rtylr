@@ -242,6 +242,7 @@ func taskToolPayload(task domain.Task) map[string]any {
 		"description":       task.Description,
 		"status":            task.Status,
 		"priority":          task.Priority,
+		"archived":          task.Archived,
 		"project_id":        task.ProjectID,
 		"project_name":      task.ProjectName,
 		"workspace_id":      task.WorkspaceID,

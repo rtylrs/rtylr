@@ -4,13 +4,35 @@ import { Wallet } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
 import { useListLeaveBalances, useListLeaveTypes } from '../../shared/hooks/queries/useLeave';
 import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
-import { Card, Skeleton } from '../../shared/components/ui';
+import { Card, QueryError, Skeleton } from '../../shared/components/ui';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 
-const LeaveBalances = (): React.JSX.Element => {
+interface LeaveBalancesProps {
+  employeeId?: string;
+  year?: number;
+}
+
+const LeaveBalances = ({
+  employeeId: explicitEmployeeId,
+  year,
+}: LeaveBalancesProps = {}): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
-  const { data: myEmployeeId } = useMyEmployeeId();
-  const employeeId = myEmployeeId !== undefined ? String(myEmployeeId) : undefined;
-  const { data: balances, isLoading, refetch } = useListLeaveBalances(employeeId);
+  const {
+    data: myEmployeeId,
+    isLoading: isEmployeeLoading,
+    error: employeeError,
+    isFetching: isEmployeeFetching,
+    refetch: refetchEmployee,
+  } = useMyEmployeeId({ enabled: explicitEmployeeId === undefined });
+  const employeeId =
+    explicitEmployeeId ?? (myEmployeeId !== undefined ? String(myEmployeeId) : undefined);
+  const {
+    data: balances,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useListLeaveBalances(employeeId, year);
   const { data: leaveTypes } = useListLeaveTypes();
 
   const leaveTypesById = useMemo(() => {
@@ -23,7 +45,15 @@ const LeaveBalances = (): React.JSX.Element => {
     return map;
   }, [leaveTypes]);
 
-  if (isLoading) {
+  if (employeeError && !isEmployeeProfileMissingError(employeeError)) {
+    return <QueryError onRetry={() => refetchEmployee()} isRetrying={isEmployeeFetching} />;
+  }
+
+  if (isError) {
+    return <QueryError onRetry={() => refetch()} isRetrying={isFetching} />;
+  }
+
+  if (isLoading || isEmployeeLoading) {
     return (
       <div
         style={{
@@ -36,6 +66,17 @@ const LeaveBalances = (): React.JSX.Element => {
           <Skeleton key={i} height={120} />
         ))}
       </div>
+    );
+  }
+
+  // Without an employee the server would answer with everybody's balances.
+  if (employeeId === undefined) {
+    return (
+      <EmptyState
+        icon={Wallet}
+        title={t('hrAttendance.noEmployeeProfileTitle')}
+        description={t('hrLeave.balances.noEmployeeProfile')}
+      />
     );
   }
 
@@ -78,13 +119,13 @@ const LeaveBalances = (): React.JSX.Element => {
             <div
               style={{ fontSize: 28, fontWeight: 700, color: 'var(--hr-text)', marginBottom: 12 }}
             >
-              {balance.remainingDays}
+              {balance.remainingDays ?? 0}
               <span
                 style={{
                   fontSize: 12,
                   fontWeight: 500,
                   color: 'var(--hr-text-muted)',
-                  marginLeft: 4,
+                  marginInlineStart: 4,
                 }}
               >
                 {t('hrLeave.balances.daysLeft')}

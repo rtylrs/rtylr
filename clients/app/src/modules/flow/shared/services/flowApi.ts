@@ -154,6 +154,10 @@ export interface ApiTask {
   // Worst CI state of the task's open pull requests (T-376); absent when none
   // has checks.
   prChecksState?: ContractTask['prChecksState'];
+  // The release that shipped the task (T-378); absent until one does.
+  releasedVersion?: ContractTask['releasedVersion'];
+  releasedAt?: ContractTask['releasedAt'];
+  releasedAsVersion?: ContractTask['releasedAsVersion'];
   sectionId?: string;
   cycleId?: string;
   cycleName?: ContractTask['cycleName'];
@@ -390,6 +394,15 @@ export interface ApiCycleCapacity {
   minutesPerDay?: number;
   unassignedMinutes?: number;
   unassignedCount?: number;
+}
+
+/** A task completing its cycle needs a decision for. False and empty are omitted. */
+export interface ApiUnfinishedCycleTask {
+  taskId: string;
+  title?: string;
+  /** Set when the task is a subtask. */
+  parentTitle?: string;
+  archived?: boolean;
 }
 
 /** What happens to one unfinished task when its cycle is completed. */
@@ -1160,9 +1173,9 @@ export const flowApi = {
   ) =>
     flowResult<{ attachment_id: number; message: string }>(() =>
       taskV2.createAttachment({
-        taskId,
+        taskId: String(taskId),
         name: data.name,
-        size: String(data.size),
+        size: String(Math.max(1, Math.round(data.size))),
         url: data.url ?? `attachment://${taskId}/${encodeURIComponent(data.name)}`,
       })
     ),
@@ -1457,6 +1470,12 @@ export const flowApi = {
       })
     ),
 
+  getUnfinishedCycleTasks: (id: string, page: number) =>
+    flowResult<{ tasks?: ApiUnfinishedCycleTask[]; pagination?: ApiPagination }>(() =>
+      cycleV2.listUnfinishedCycleTasks({ id, page, limit: 500 })
+    ),
+
+  // Answers 409 with code "cycle_tasks_undecided" when a task has no decision.
   completeCycle: (id: string, decisions: ApiCycleTaskDecision[]) =>
     flowResult<{ cycle: ApiCycle }>(() => cycleV2.completeCycle({ id, decisions })),
 

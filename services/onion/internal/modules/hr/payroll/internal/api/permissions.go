@@ -1,6 +1,11 @@
 package api
 
-import "context"
+import (
+	"context"
+
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
+)
 
 // PermissionProvider is the small portion of hr_core needed to decide whether
 // a payroll response may include compensation fields.
@@ -12,14 +17,24 @@ type PermissionProvider interface {
 var compensationPermissionKeys = []string{"manage_employees", "manage_payroll"}
 
 // canViewCompensation fails closed when the caller cannot be resolved or the
-// permission store is unavailable. The generated response omits zero-valued
-// monetary fields from JSON.
+// permission store is unavailable. Dash payroll / sensitive-view holders pass
+// directly without requiring an HR-internal employee role.
 func canViewCompensation(
 	ctx context.Context,
 	permissions PermissionProvider,
 	businessID, userID int64,
 ) bool {
-	if permissions == nil || userID <= 0 {
+	if userID <= 0 {
+		return false
+	}
+	device := authPkg.DeviceCtx(ctx)
+	if device.User != nil && authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		(authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:view") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:manage") ||
+			authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:employees:sensitive_view")) {
+		return true
+	}
+	if permissions == nil {
 		return false
 	}
 

@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { createTenantStateStorage } from "@voxire/api";
 import type {
   CaretMessage,
   ContentBlock,
@@ -497,6 +498,7 @@ export const useCaretStore = create<CaretStore>()(
     }),
     {
       name: "caret-session",
+      storage: createJSONStorage(() => createTenantStateStorage()),
       version: 2,
       partialize: (state): PersistedCaretState => ({
         isOpen: state.isOpen,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import type { POSFeatureKey } from '../shared/stores/settingsStore';
+import { CashDropRoute, RegisterRoute } from '../features/register/registerRoutes';
 
 const POS = React.lazy(() => import('../features/pos'));
 const Payment = React.lazy(() => import('../features/payment'));
@@ -15,6 +16,7 @@ const Discount = React.lazy(() => import('../features/discount'));
 const GiftCards = React.lazy(() => import('../features/gift-cards'));
 const KDS = React.lazy(() => import('../features/kds'));
 const CustomerLookup = React.lazy(() => import('../features/customer-lookup'));
+const CustomerStatement = React.lazy(() => import('../features/customer-statement'));
 const Receipts = React.lazy(() => import('../features/receipts/ReceiptList'));
 const DaySummary = React.lazy(() => import('../features/day-summary'));
 const Override = React.lazy(() => import('../features/override'));
@@ -24,10 +26,10 @@ const Tables = React.lazy(() => import('../features/tables'));
 const CloseSession = React.lazy(() => import('../features/close-session'));
 const Settings = React.lazy(() => import('../features/settings'));
 const HeldOrders = React.lazy(() => import('../features/orders/HeldOrders'));
-const CashDrop = React.lazy(() => import('../features/cash-drop'));
 const Inventory = React.lazy(() => import('../features/inventory'));
 const Staff = React.lazy(() => import('../features/staff'));
 const OfflineQueue = React.lazy(() => import('../features/offline-queue'));
+const History = React.lazy(() => import('../features/history'));
 
 export type AppRoute = {
   path: string;
@@ -48,9 +50,11 @@ const AppRoutes: AppRoute[] = [
   { path: '/gift-cards', element: <GiftCards />, feature: 'giftCards' },
   { path: '/kds', element: <KDS />, feature: 'kitchenDisplay' },
   { path: '/customer-lookup', element: <CustomerLookup />, feature: 'customers' },
+  { path: '/customer-statement/:customerId', element: <CustomerStatement />, feature: 'customers' },
   { path: '/receipts', element: <Receipts /> },
   { path: '/receipt', element: <Receipt /> },
   { path: '/day-summary', element: <DaySummary /> },
+  { path: '/history', element: <History /> },
   { path: '/override', element: <Override /> },
   { path: '/products/quick', element: <ProductQuickEdit />, feature: 'inventory' },
   { path: '/offline', element: <OfflineQueue /> },
@@ -59,7 +63,8 @@ const AppRoutes: AppRoute[] = [
   { path: '/close-session', element: <CloseSession /> },
   { path: '/settings', element: <Settings /> },
   { path: '/held-orders', element: <HeldOrders /> },
-  { path: '/cash-drop', element: <CashDrop />, feature: 'cashDrawer' },
+  { path: '/cash-drop', element: <CashDropRoute />, feature: 'cashDrawer' },
+  { path: '/register', element: <RegisterRoute />, feature: 'cashDrawer' },
   { path: '/inventory', element: <Inventory />, feature: 'inventory' },
   { path: '/staff', element: <Staff /> },
 ];

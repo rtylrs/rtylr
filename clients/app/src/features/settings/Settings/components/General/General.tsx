@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/hooks/queries/useBusiness';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import { useConfigStore } from '../../../../../shared/stores/configStore';
+import { loadBusinessConfig } from '../../../../../shared/services/loadBusinessConfig';
 import {
   Card,
   CardContent,
@@ -48,11 +49,20 @@ const General: React.FC = () => {
   const { t } = useTranslation();
   const { businessType } = useBusinessStore();
   const { user } = useUserStore();
-  const { websiteData, contactInfo } = useConfigStore();
+  const { websiteData, contactInfo, loadedBusinessId, configLoadError } = useConfigStore();
   const updateBusiness = useUpdateBusiness();
   const setSlug = useSetBusinessSlug();
-  const initialFormData = useMemo<BusinessFormData>(
-    () => ({
+  const [retryingConfig, setRetryingConfig] = useState(false);
+
+  const currentBusinessId = user?.businessId ? String(user.businessId) : null;
+  const isConfigForOtherBusiness = Boolean(
+    currentBusinessId && loadedBusinessId && String(loadedBusinessId) !== currentBusinessId
+  );
+  const configUnavailable = Boolean(configLoadError) || isConfigForOtherBusiness;
+
+  const initialFormData = useMemo<BusinessFormData>(() => {
+    if (configUnavailable) return { ...INITIAL_FORM_DATA };
+    return {
       ...INITIAL_FORM_DATA,
       contactEmail:
         contactInfo?.contactEmail ||
@@ -70,11 +80,10 @@ const General: React.FC = () => {
       country: (websiteData?.country as string | undefined) || 'Lebanon',
       senderEmail:
         (websiteData?.senderEmail as string | undefined) || contactInfo?.contactEmail || '',
-    }),
-    [user, websiteData, contactInfo]
-  );
+    };
+  }, [configUnavailable, user, websiteData, contactInfo]);
   const initialSlug =
-    typeof (websiteData as { slug?: unknown } | undefined)?.slug === 'string'
+    !configUnavailable && typeof (websiteData as { slug?: unknown } | undefined)?.slug === 'string'
       ? (websiteData as { slug: string }).slug
       : '';
   const [formData, setFormData] = useState<BusinessFormData>(INITIAL_FORM_DATA);
@@ -103,7 +112,7 @@ const General: React.FC = () => {
   const portalHost = PORTAL_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
   const handleSave = async (): Promise<void> => {
-    if (isSlugReserved) return;
+    if (isSlugReserved || configUnavailable) return;
 
     if (isFormDirty) {
       const formResult = await Promise.allSettled([
@@ -127,6 +136,16 @@ const General: React.FC = () => {
     void handleSave();
   };
 
+  const handleRetryConfig = async (): Promise<void> => {
+    if (retryingConfig) return;
+    setRetryingConfig(true);
+    try {
+      await loadBusinessConfig(currentBusinessId);
+    } finally {
+      setRetryingConfig(false);
+    }
+  };
+
   return (
     <>
       <HelmetContainer title={t('settings.general.pageTitle')} />
@@ -135,6 +154,29 @@ const General: React.FC = () => {
           title={t('common.nav.general')}
           description={t('common.management.generalDescription')}
         />
+
+        {configUnavailable && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm"
+            style={{
+              background: 'rgba(239, 68, 68, 0.08)',
+              borderColor: 'rgba(239, 68, 68, 0.35)',
+              color: 'var(--dash-text)',
+            }}
+          >
+            <span>{t(configLoadError ?? 'settings.general.configLoadError')}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={retryingConfig}
+              onClick={() => void handleRetryConfig()}
+            >
+              {t('settings.general.configRetry')}
+            </Button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Business Details */}
@@ -287,7 +329,9 @@ const General: React.FC = () => {
                     type="button"
                     className="rounded-full"
                     onClick={() => void handleSave()}
-                    disabled={isSaving || (isSlugDirty && !slug) || isSlugReserved}
+                    disabled={
+                      isSaving || configUnavailable || (isSlugDirty && !slug) || isSlugReserved
+                    }
                   >
                     {isSaving ? t('common.saving') : t('common.saveChanges')}
                   </Button>

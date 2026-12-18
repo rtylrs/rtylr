@@ -31,6 +31,8 @@ func invoiceServiceError(err error, fallbackMessage string) error {
 		return onekiterrors.New(http.StatusBadRequest, domain.ErrDiscountExceedsTotal.Error())
 	case errors.Is(err, domain.ErrInvalidPaymentAmount):
 		return onekiterrors.New(http.StatusBadRequest, domain.ErrInvalidPaymentAmount.Error())
+	case errors.Is(err, domain.ErrReservedPaymentReference):
+		return onekiterrors.New(http.StatusBadRequest, domain.ErrReservedPaymentReference.Error())
 	case errors.Is(err, domain.ErrPaymentExceedsBalance):
 		return onekiterrors.New(http.StatusBadRequest, domain.ErrPaymentExceedsBalance.Error())
 	case errors.Is(err, domain.ErrInvoiceNotFound):

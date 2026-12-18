@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { posLocationStorage } from "../services/storage/posTenantStorage";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -625,6 +626,8 @@ export const useCartStore = create<CartState & CartActions>()(
     }),
     {
       name: "pos-active-cart",
+      storage: posLocationStorage,
+      skipHydration: true,
       version: 1,
       partialize: (state): CartState => ({
         localOrderId: state.localOrderId,

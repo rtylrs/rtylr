@@ -144,25 +144,44 @@ func (r *Repository) CreateInviteToken(ctx context.Context, userID, businessID i
 	return err
 }
 
+// GetInviteToken reads an invitation. With ErrTokenAlreadyUsed it still says
+// whose invitation it was, and to which business.
 func (r *Repository) GetInviteToken(ctx context.Context, token string) (domain.InviteToken, error) {
 	row, err := r.queries.GetInviteToken(ctx, token)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.InviteToken{}, domain.ErrInviteNotFound
+	}
 	if err != nil {
 		return domain.InviteToken{}, err
 	}
 
+	invite := domain.InviteToken{
+		UserID:     row.UserID,
+		BusinessID: row.BusinessID,
+		ExpiresAt:  row.ExpiresAt,
+	}
 	if row.UsedAt.Valid {
-		return domain.InviteToken{}, domain.ErrTokenAlreadyUsed
+		return invite, domain.ErrTokenAlreadyUsed
 	}
 
 	if time.Now().After(row.ExpiresAt) {
 		return domain.InviteToken{}, domain.ErrTokenExpired
 	}
 
-	return domain.InviteToken{
-		UserID:     row.UserID,
-		BusinessID: row.BusinessID,
-		ExpiresAt:  row.ExpiresAt,
-	}, nil
+	return invite, nil
+}
+
+// GetInvitingBusinessName names the business that invited the user. Without the
+// business, or the membership it offered, there is no invitation any more.
+func (r *Repository) GetInvitingBusinessName(ctx context.Context, businessID, userID int64) (string, error) {
+	if businessID <= 0 {
+		return "", domain.ErrInviteNotFound
+	}
+	name, err := r.queries.GetInvitingBusinessName(ctx, sqlc.GetInvitingBusinessNameParams{UserID: userID, ID: businessID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", domain.ErrInviteNotFound
+	}
+	return name, err
 }
 
 func (r *Repository) MarkInviteTokenUsed(ctx context.Context, token string) error {

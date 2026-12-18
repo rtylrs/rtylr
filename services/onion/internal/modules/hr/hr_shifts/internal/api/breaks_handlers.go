@@ -84,7 +84,7 @@ func breakError(ctx context.Context, businessID int64, op string, err error) err
 }
 
 func ListBreaksRoutes() []string {
-	return []string{"/hr/shifts/breaks", "/hr/shift/v1/breaks"}
+	return []string{"/hr/shifts/breaks"}
 }
 
 type ListBreaksHandler struct{ Service *application.Service }
@@ -120,7 +120,7 @@ func (h *ListBreaksHandler) Serve(ctx context.Context, req *ListBreaksRequest) (
 }
 
 func StartBreakRoutes() []string {
-	return []string{"/hr/shifts/breaks", "/hr/shift/v1/breaks"}
+	return []string{"/hr/shifts/breaks"}
 }
 
 type StartBreakHandler struct{ Service *application.Service }
@@ -168,7 +168,7 @@ func (h *StartBreakHandler) Serve(ctx context.Context, req *StartBreakRequest) (
 }
 
 func EndBreakRoutes() []string {
-	return []string{"/hr/shifts/breaks/{id}/end", "/hr/shift/v1/breaks/{id}/end"}
+	return []string{"/hr/shifts/breaks/{id}/end"}
 }
 
 type EndBreakHandler struct{ Service *application.Service }

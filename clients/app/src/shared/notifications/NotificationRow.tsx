@@ -20,6 +20,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Reply,
+  UserPlus,
   UserRoundCheck,
   Wallet,
 } from 'lucide-react';
@@ -49,6 +50,7 @@ const KIND_ICON: Record<
   payment_received: { icon: Wallet, color: '#16a34a' },
   imported: { icon: FileInput, color: '#2b6cb0' },
   captured: { icon: Inbox, color: '#2b6cb0' },
+  received: { icon: UserPlus, color: '#0d9488' },
   other: { icon: Bell, color: 'var(--dash-text-dim)' },
 };
 
@@ -59,6 +61,7 @@ const APP_DOT: Record<string, string> = {
   hr: '#7c3aed',
   erp: '#b45309',
   pos: '#0e7490',
+  recruit: '#0d9488',
 };
 
 const SWIPE_TO_READ = 80;
@@ -166,7 +169,12 @@ function Sentence({ notification }: { notification: Notification }) {
     status = t(`notifications.status.${notification.body}`, { defaultValue: notification.body });
   } else if (kind === 'keyword') {
     status = notification.title;
-  } else if (kind === 'reassigned' || kind === 'stage_changed' || kind === 'captured') {
+  } else if (
+    kind === 'reassigned' ||
+    kind === 'stage_changed' ||
+    kind === 'captured' ||
+    kind === 'received'
+  ) {
     status = notification.body;
   } else if (kind === 'imported') {
     const count = Number(notification.body);

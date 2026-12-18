@@ -102,7 +102,7 @@ func TestWorkspaces_TaskMilestoneLink(t *testing.T) {
 	if err := repo.SetTaskMilestone(ctx, done, nil); err != nil {
 		t.Fatalf("SetTaskMilestone(nil): %v", err)
 	}
-	if err := repo.DeleteMilestoneV2(ctx, first, testutil.OwnerID); err != nil {
+	if err := repo.DeleteMilestoneV2(ctx, first, projID); err != nil {
 		t.Fatalf("DeleteMilestoneV2: %v", err)
 	}
 	links, err = repo.TaskMilestoneIDs(ctx, []int64{overdue, done})

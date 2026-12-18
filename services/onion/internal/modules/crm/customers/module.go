@@ -8,6 +8,7 @@ import (
 	"fmt"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
 	"net/http"
+	"strings"
 	"time"
 
 	moduleinfra "github.com/voxire/onion/internal/modules/crm/customers/internal/infrastructure"
@@ -113,6 +114,21 @@ func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error 
 	return m.service.CaptureContactFromEvent(ctx, event, contact)
 }
 
+func (m *Module) CustomerExists(ctx context.Context, businessID, customerID int64) (bool, error) {
+	if businessID <= 0 || customerID <= 0 {
+		return false, nil
+	}
+	var exists bool
+	err := m.db.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM crm_customers WHERE id = ? AND business_id = ?)`,
+		customerID, businessID,
+	).Scan(&exists)
+	if err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
 func (m *Module) ResolveEmailRecipient(ctx context.Context, businessID, customerID int64) (EmailRecipient, bool, error) {
 	customer, err := m.service.GetCustomer(ctx, businessID, customerID)
 	if errors.Is(err, domain.ErrCustomerNotFound) {
@@ -171,4 +187,14 @@ func (m *Module) CountCustomersCreatedBetween(ctx context.Context, businessID in
 
 func (m *Module) CapturePublicContact(ctx context.Context, businessID int64, contact crmcontract.CustomerContactCaptured) (int64, error) {
 	return m.service.CapturePublicContact(ctx, businessID, contact)
+}
+
+// CustomerContact returns the name a customer goes by and the phone number on
+// file, for a document a till hands them.
+func (m *Module) CustomerContact(ctx context.Context, businessID, customerID int64) (name, phone string, err error) {
+	c, err := m.service.GetCustomer(ctx, businessID, customerID)
+	if err != nil {
+		return "", "", err
+	}
+	return strings.TrimSpace(c.FirstName + " " + c.LastName), strings.TrimSpace(c.Phone), nil
 }

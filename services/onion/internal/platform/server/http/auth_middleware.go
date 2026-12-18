@@ -2,8 +2,11 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 
 	authPkg "github.com/voxire/onion/internal/platform/auth"
@@ -13,12 +16,26 @@ import (
 )
 
 const (
-	AuthHeaderKey = "Authorization"
-	BearerPrefix  = "Bearer "
+	AuthHeaderKey           = "Authorization"
+	BearerPrefix            = "Bearer "
+	BusinessIDHeaderKey     = "X-Business-Id"
+	BusinessMismatchCode    = "business_mismatch"
+	BusinessMismatchMessage = "Your active business has changed. Reload the page to continue."
 )
 
 func writeUnauthorizedResponse(ctx context.Context, w http.ResponseWriter, message string) {
 	WriteOneKitError(ctx, w, onekiterrors.New(http.StatusUnauthorized, message))
+}
+
+func writeBusinessMismatchResponse(ctx context.Context, w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	if err := json.NewEncoder(w).Encode(map[string]string{
+		"code":    BusinessMismatchCode,
+		"message": BusinessMismatchMessage,
+	}); err != nil {
+		logger.Ctx(ctx).Error("Failed to write business mismatch response", logger.Error(err))
+	}
 }
 
 func extractToken(authHeader string) string {
@@ -50,6 +67,7 @@ func processTokenAuthentication(ctx context.Context, token, path, remoteAddr str
 	authUser := &authPkg.AuthUser{
 		UserID:         claims.UserID,
 		BusinessID:     claims.BusinessID,
+		SessionID:      claims.SessionID,
 		IsConsoleAdmin: claims.IsConsoleAdmin,
 		Platform:       claims.Platform,
 		PlatformUserID: claims.PlatformUserID,
@@ -131,6 +149,17 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 
 				return
 			}
+			if rawBusinessID := strings.TrimSpace(r.Header.Get(BusinessIDHeaderKey)); rawBusinessID != "" {
+				claimedBusinessID, parseErr := strconv.ParseInt(rawBusinessID, 10, 64)
+				if parseErr != nil || claimedBusinessID <= 0 || authUser.BusinessID <= 0 || claimedBusinessID != authUser.BusinessID {
+					logger.Ctx(ctx).Warn("Rejected request due to business context mismatch",
+						logger.String("path", requestRouteTemplate(r)),
+						logger.Any("token_business_id", authUser.BusinessID),
+					)
+					writeBusinessMismatchResponse(ctx, w)
+					return
+				}
+			}
 			if authUser.IsOAuthToken() {
 				if required, allowed := requiredOAuthScope(r.Method, path); !allowed {
 					writeInsufficientScope(ctx, w, "")
@@ -148,12 +177,12 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 					return
 				}
 				authUser.EffectiveAccess = effectiveAccess
-				if !hasCrossAppReadAccess(r.Method, path, authUser) {
+				if !hasCrossAppReadAccess(r.Method, path, authUser) && !isSelfServiceAccountPath(r.Method, path) {
 					if appID, isAppPath := appForPath(path); isAppPath && !authPkg.HasAppAccess(authUser, appID) {
 						WriteOneKitError(ctx, w, onekiterrors.PermissionDenied())
 						return
 					}
-					if appID, permission, isFeaturePath := featurePermissionForRequest(r.Method, path); isFeaturePath && !hasFeaturePermission(authUser, appID, permission) {
+					if appID, permission, isFeaturePath := featurePermissionForRequest(r.Method, path); isFeaturePath && !hasAnyFeaturePermission(authUser, appID, append(alternateFeaturePermissions(r.Method, path), permission)) {
 						WriteOneKitError(ctx, w, onekiterrors.PermissionDenied())
 						return
 					}
@@ -186,6 +215,8 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 								writeUnauthorizedResponse(ctx, w, "MFA enrollment required")
 								return
 							}
+							// Verification is always read live: the provisioning status may come
+							// from cache, and an MFA session that expired since must not pass.
 							if status.MFAEnrolled && !isMFAPath(r, true) {
 								mfaResolver, ok := accessResolver.(authPkg.MFAVerifiedResolver)
 								if !ok {
@@ -215,6 +246,12 @@ func GetAuthMiddlewareFunc(accessPolicy *RouteAccessPolicy, tokenValidatorResolv
 	}
 }
 
+func hasAnyFeaturePermission(user *authPkg.AuthUser, appID authorization.AppID, permissions []string) bool {
+	return slices.ContainsFunc(permissions, func(permission string) bool {
+		return hasFeaturePermission(user, appID, permission)
+	})
+}
+
 func hasFeaturePermission(user *authPkg.AuthUser, appID authorization.AppID, permission string) bool {
 	if appID == authorization.AppHub {
 		// Owners and admins have full dashboard access, including permissions
@@ -239,7 +276,22 @@ func hasCrossAppReadAccess(method, path string, user *authPkg.AuthUser) bool {
 		return authPkg.HasAppPermission(user, authorization.AppFinance, "finance:invoices:view") ||
 			authPkg.HasAppPermission(user, authorization.AppFinance, "finance:invoices:create")
 	}
+	if normalized == "/pos/table/v1/tables" {
+		return authPkg.HasAppAccess(user, authorization.AppMenu) &&
+			authPkg.HasAppPermission(user, authorization.AppMenu, "menu:menus:view")
+	}
 	return false
+}
+
+// isSelfServiceAccountPath allows an authenticated business member to read or
+// edit their own personal HR contact fields from Settings > Account even when
+// they do not hold an HR app role. The handler derives both tenant and user
+// solely from the session and refuses updates when no linked HR record exists.
+func isSelfServiceAccountPath(method, path string) bool {
+	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPut) {
+		return false
+	}
+	return strings.ToLower(strings.TrimRight(path, "/")) == "/hr/staff/v1/staff/me/contact"
 }
 
 func appForPath(path string) (authorization.AppID, bool) {

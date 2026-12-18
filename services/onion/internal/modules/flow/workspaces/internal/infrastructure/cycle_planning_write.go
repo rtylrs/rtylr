@@ -18,6 +18,7 @@ import (
 type cycleRow struct {
 	ID        int64
 	ProjectID int64
+	Name      string
 	Status    string
 	StartDate time.Time
 	EndDate   time.Time
@@ -54,9 +55,9 @@ func lockProject(ctx context.Context, tx *sql.Tx, businessID, projectID int64) e
 func readCycleForUpdate(ctx context.Context, tx *sql.Tx, businessID, cycleID int64) (cycleRow, error) {
 	var c cycleRow
 	var start, end sql.NullTime
-	err := tx.QueryRowContext(ctx, `SELECT id, COALESCE(project_id, 0), COALESCE(status, 'upcoming'), start_date, end_date
+	err := tx.QueryRowContext(ctx, `SELECT id, COALESCE(project_id, 0), name, COALESCE(status, 'upcoming'), start_date, end_date
   FROM flow_cycles WHERE id = ? AND business_id = ? FOR UPDATE`, cycleID, businessID).
-		Scan(&c.ID, &c.ProjectID, &c.Status, &start, &end)
+		Scan(&c.ID, &c.ProjectID, &c.Name, &c.Status, &start, &end)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cycleRow{}, domain.ErrCycleNotFound
 	}
@@ -81,7 +82,8 @@ func (r *Repository) inCycleTx(ctx context.Context, operation string, run func(t
 
 func isCyclePlanningError(err error) bool {
 	var decision *domain.CycleDecisionError
-	if errors.As(err, &decision) {
+	var undecided *domain.CycleUndecidedError
+	if errors.As(err, &decision) || errors.As(err, &undecided) {
 		return true
 	}
 	for _, known := range []error{

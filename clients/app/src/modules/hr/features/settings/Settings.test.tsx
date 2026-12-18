@@ -17,6 +17,12 @@ vi.mock('./CompanyDirectorySetting', () => ({
   default: () => <div data-testid="company-directory-setting" />,
 }));
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
@@ -75,5 +81,6 @@ describe('Settings', () => {
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByTestId('company-directory-setting')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/settings/hr/leave-policy');
   });
 });

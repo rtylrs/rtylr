@@ -47,6 +47,11 @@ func (r *Repository) ListLabelsV2(ctx context.Context, businessID, limit, offset
 	return labels, total, nil
 }
 
+// CountLabelsInBusiness counts how many of labelIDs belong to the business.
+func (r *Repository) CountLabelsInBusiness(ctx context.Context, businessID int64, labelIDs []int64) (int64, error) {
+	return r.queries.CountLabelsInBusiness(ctx, sqlc.CountLabelsInBusinessParams{LabelIds: labelIDs, BusinessID: businessID})
+}
+
 func (r *Repository) CreateLabelV2(ctx context.Context, businessID int64, name, color string) (int64, error) {
 	res, err := r.queries.CreateLabelV2(ctx, sqlc.CreateLabelV2Params{BusinessID: businessID, Name: name, Color: color})
 	if err != nil {
@@ -100,11 +105,23 @@ func (r *Repository) ListCyclesV2(ctx context.Context, projectID, businessID, ca
 	return cycles, total, nil
 }
 
-func (r *Repository) CreateCycleV2(ctx context.Context, input domain.CycleInput) (int64, error) {
+// CreateCycleV2 refuses a project in the recycle bin.
+func (r *Repository) CreateCycleV2(ctx context.Context, input domain.CycleInput) (id int64, err error) {
 	if input.Status == "" {
 		input.Status = "upcoming"
 	}
-	res, err := r.queries.CreateCycleV2(ctx, sqlc.CreateCycleV2Params{
+	if input.ProjectID == nil {
+		return insertCycleV2(ctx, r.queries, input)
+	}
+	err = r.inLiveProject(ctx, *input.ProjectID, func(tx *sql.Tx) error {
+		id, err = insertCycleV2(ctx, r.queries.WithTx(tx), input)
+		return err
+	})
+	return id, err
+}
+
+func insertCycleV2(ctx context.Context, q *sqlc.Queries, input domain.CycleInput) (int64, error) {
+	res, err := q.CreateCycleV2(ctx, sqlc.CreateCycleV2Params{
 		BusinessID: input.BusinessID,
 		ProjectID:  nullInt64Ptr(input.ProjectID),
 		Name:       input.Name,

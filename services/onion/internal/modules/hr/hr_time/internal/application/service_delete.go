@@ -189,6 +189,9 @@ func (s *Service) GetTimesheetForCaller(ctx context.Context, businessID, callerU
 	if err != nil {
 		return nil, err
 	}
+	if hasDashHRTimePermission(ctx, "hr:time_off:approve", "hr:employees:manage") {
+		return ts, nil
+	}
 	employeeID, err := s.callerTimesheetEmployeeID(ctx, businessID, callerUserID)
 	if err != nil {
 		return nil, err

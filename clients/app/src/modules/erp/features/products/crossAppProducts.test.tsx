@@ -10,7 +10,10 @@ const api = vi.hoisted(() => ({
   listPOSCatalog: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({ createOneKitClient: () => api }));
+vi.mock('@voxire/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/api')>();
+  return { ...actual, createOneKitClient: () => api };
+});
 
 describe('ERP mutations refresh the POS catalog', () => {
   it('shows a newly created ERP product while the POS catalog cache is still fresh', async () => {

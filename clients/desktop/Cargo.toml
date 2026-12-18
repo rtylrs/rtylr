@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = ["app", "crates/*", "modules/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+gpui-kit = "0.13"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+ureq = { version = "3", features = ["json"] }
+base64 = "0.22"
+jiff = "0.2"
+dirs = "6"
+log = "0.4"
+
+rtylr-api = { path = "crates/api" }
+rtylr-core = { path = "crates/core" }
+rtylr-ui = { path = "crates/ui" }
+rtylr-hardware = { path = "crates/hardware" }
+
+[profile.dev]
+# Debug info for the GPUI dependency graph costs several GB of disk and most
+# of the link time; keep line tables for backtraces only.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# The generated contracts are ~1.5 MB of source and never edited by hand;
+# incremental caches for them cost gigabytes for no rebuild benefit.
+[profile.dev.package.rtylr-api]
+incremental = false

@@ -22,6 +22,7 @@ import {
   TableCell,
 } from '../../shared/components/ui';
 import { EmptyState, SkeletonList } from '../../shared/components/dash';
+import { ConfirmDialog } from '../../shared/components/dash/ConfirmDialog';
 import {
   useArchivePermissionProfile,
   useCreatePermissionProfile,
@@ -49,6 +50,7 @@ const Roles: React.FC = () => {
   const [roleAppId, setRoleAppId] = useState('dash');
   const [rolePermissions, setRolePermissions] = useState<string[]>([]);
   const [editingRole, setEditingRole] = useState<PermissionProfile | null>(null);
+  const [archivingRole, setArchivingRole] = useState<PermissionProfile | null>(null);
 
   const canCreateRole = user?.effectiveAccess
     ? canEffectiveAccess(user.effectiveAccess, 'hub:roles:create')
@@ -224,7 +226,7 @@ const Roles: React.FC = () => {
                             <Pencil size={16} />
                           </Button>
                         )}
-                        {canArchiveRole && (
+                        {canArchiveRole && !role.isSystem && (
                           <Button
                             type="button"
                             variant="ghost"
@@ -232,7 +234,7 @@ const Roles: React.FC = () => {
                             aria-label={`${t('common.archive')} ${role.name}`}
                             title={t('common.archive')}
                             className="px-2"
-                            onClick={() => archiveRole.mutate(role.id)}
+                            onClick={() => setArchivingRole(role)}
                             disabled={archiveRole.isPending}
                           >
                             <Archive size={16} />
@@ -409,6 +411,28 @@ const Roles: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={archivingRole !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setArchivingRole(null);
+        }}
+        title={t('common.permissionProfiles.archiveTitle', { name: archivingRole?.name ?? '' })}
+        description={t('common.permissionProfiles.archivePeople', {
+          count: archivingRole?.memberCount ?? 0,
+        })}
+        confirmLabel={t('common.archive')}
+        destructive
+        isLoading={archiveRole.isPending}
+        onConfirm={async () => {
+          if (!archivingRole) return;
+          try {
+            await archiveRole.mutateAsync(archivingRole.id);
+          } catch {
+            // The hook shows the error.
+          }
+        }}
+      />
     </>
   );
 };

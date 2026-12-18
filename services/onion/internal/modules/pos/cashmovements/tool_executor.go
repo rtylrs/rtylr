@@ -104,7 +104,7 @@ func parseListCashMovementsToolInput(input map[string]any) (listCashMovementsToo
 
 	movementType := normalizeCashMovementToolType(input["type"])
 	if strings.TrimSpace(posCashToolString(input["type"])) != "" && movementType == "" {
-		return listCashMovementsToolInput{}, errors.New("type must be one of drop, pickup, adjustment, float, tip_out, cash_in, or cash_out")
+		return listCashMovementsToolInput{}, errors.New("type must be one of drop, pickup, adjustment, float, tip_out, cash_in, cash_out, or expense")
 	}
 
 	branchID, err := posCashToolNonNegativeInt64(firstPosCashToolValue(input, "branch_id", "location_id", "branch"))
@@ -183,8 +183,9 @@ func cashMovementToolPayload(movement domain.CashMovement) map[string]any {
 		"session_id":  movement.SessionID,
 		"employee_id": movement.EmployeeID,
 		"type":        movement.Type,
-		"amount":      movement.Amount,
+		"amount":      movement.Amount.Float64(),
 		"reason":      posCashToolOptionalString(movement.Reason),
+		"note":        posCashToolOptionalString(movement.Note),
 		"approved_by": posCashToolOptionalID(movement.ApprovedBy),
 		"created_at":  formatPosCashToolTime(movement.CreatedAt),
 	}
@@ -197,7 +198,7 @@ func normalizeCashMovementToolType(value any) string {
 	switch movementType {
 	case "", "all":
 		return ""
-	case "drop", "pickup", "adjustment", "float", "tip_out", "cash_in", "cash_out":
+	case "drop", "pickup", "adjustment", "float", "tip_out", "cash_in", "cash_out", "expense":
 		return movementType
 	default:
 		return ""

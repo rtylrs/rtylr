@@ -28,7 +28,8 @@ func (a *ReconciliationAPI) GetOverview(ctx context.Context, _ *financereconcili
 	if !ok || authUser == nil {
 		return nil, onekiterrors.New(http.StatusUnauthorized, "unauthorized")
 	}
-	if !authPkg.HasAppPermission(authUser, authorization.AppFinance, "finance:reconciliation:manage") {
+	if !authPkg.HasAppPermission(authUser, authorization.AppFinance, "finance:reconciliation:view") &&
+		!authPkg.HasAppPermission(authUser, authorization.AppFinance, "finance:reconciliation:manage") {
 		return nil, onekiterrors.PermissionDenied()
 	}
 

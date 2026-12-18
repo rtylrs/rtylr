@@ -38,6 +38,11 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
       'crm.deal.stage_changed',
     ],
   },
+  {
+    app: 'recruit',
+    color: '#0d9488',
+    events: ['recruit.application.received'],
+  },
 ];
 
 export const CHANNELS: Channel[] = ['in_app', 'email', 'push'];

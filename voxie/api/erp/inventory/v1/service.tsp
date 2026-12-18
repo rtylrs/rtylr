@@ -20,6 +20,10 @@ interface InventoryService {
   @route("/valuation")
   getValuation(...GetValuationRequest): GetValuationResponse;
 
+  @get
+  @route("/levels")
+  listStockLevels(...ListStockLevelsRequest): ListStockLevelsResponse;
+
   @post
   @route("/adjust")
   adjustInventory(...AdjustInventoryRequest): AdjustInventoryResponse;

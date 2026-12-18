@@ -548,6 +548,14 @@ func WriteContractError(w http.ResponseWriter, r *http.Request, status int, mess
 	if len(violations) > 0 {
 		body["violations"] = violations
 	}
+	var detailed interface{ PublicDetails() map[string]any }
+	if cause != nil && stdErrors.As(cause, &detailed) {
+		for k, v := range detailed.PublicDetails() {
+			if k != "" && k != "message" && k != "violations" {
+				body[k] = v
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(body); err != nil {

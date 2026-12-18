@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChefHat } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
+import OrderNotes from '../../shared/components/OrderNotes';
 import Skeleton from '../../shared/components/Skeleton';
 import { useKDSOrders, KDSOrder } from './useKDSOrders';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useKdsTick, formatElapsed, elapsedSeconds } from './useKdsTimer';
 import { sendKdsTicket } from '../../shared/services/hardware/kdsHardware';
+import { navigationStep } from './kdsNavigation';
+
+const BUMP_LABEL_KEYS: Record<Exclude<KDSOrder['status'], 'served'>, string> = {
+  new: 'kds.startCooking',
+  cooking: 'kds.markReady',
+  ready: 'kds.markServed',
+};
 
 const STATUS_ORDER: KDSOrder['status'][] = ['new', 'cooking', 'ready', 'served'];
 
@@ -40,6 +49,7 @@ const KdsTicketCard = React.memo<KdsTicketCardProps>(function KdsTicketCard({
   isSelected,
   onBump,
 }) {
+  const { t } = useTranslation();
   useKdsTick();
   const elapsed = elapsedSeconds(order.createdAt);
   const { label: elapsedLabel, urgency } = formatElapsed(elapsed);
@@ -71,19 +81,23 @@ const KdsTicketCard = React.memo<KdsTicketCardProps>(function KdsTicketCard({
         {order.items.map((it, i) => (
           <li key={it.id || `${it.name}-${i}`} className="text-sm text-pos-text">
             <span className="font-semibold">{it.qty}×</span> {it.name}
-            {it.notes && <div className="text-[10px] italic text-pos-muted">{it.notes}</div>}
+            {it.notes && (
+              <p className="mt-0.5 w-fit max-w-full rounded bg-amber-500/25 px-1.5 text-sm font-semibold text-pos-text whitespace-pre-line break-words">
+                <bdi>{it.notes}</bdi>
+              </p>
+            )}
           </li>
         ))}
       </ul>
+
+      <OrderNotes note={order.note} />
 
       {order.status !== 'served' && (
         <button
           onClick={() => onBump(order)}
           className="h-11 rounded-lg bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 active:scale-95 transition-all"
         >
-          {order.status === 'new' && 'Start Cooking'}
-          {order.status === 'cooking' && 'Mark Ready'}
-          {order.status === 'ready' && 'Mark Served'}
+          {t(BUMP_LABEL_KEYS[order.status])}
         </button>
       )}
     </div>
@@ -91,6 +105,7 @@ const KdsTicketCard = React.memo<KdsTicketCardProps>(function KdsTicketCard({
 });
 
 const KDSScreen: React.FC = () => {
+  const { t } = useTranslation();
   const station = useSettingsStore((s) => s.kdsStation);
   const setStation = useSettingsStore((s) => s.setKdsStation);
   const kdsHardware = useSettingsStore((s) => s.kdsHardware);
@@ -143,10 +158,11 @@ const KDSScreen: React.FC = () => {
         return;
       }
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      const step = navigationStep(e.key, document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr');
+      if (step === 1) {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(i + 1, activeOrders.length - 1));
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      } else if (step === -1) {
         e.preventDefault();
         setSelectedIdx((i) => Math.max(i - 1, 0));
       }
@@ -179,15 +195,17 @@ const KDSScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title="Kitchen Display"
-      subtitle={`Station: ${station}`}
+      title={t('shared.commandPalette.kitchenDisplay')}
+      subtitle={
+        station === 'all' ? t('kds.allStations') : t('kds.station', { station })
+      }
       actions={
         <select
           value={station}
           onChange={(e) => setStation(e.target.value)}
           className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-sm"
         >
-          <option value="all">All stations</option>
+          <option value="all">{t('kds.allStations')}</option>
           {availableStations.map((s) => (
             <option key={s} value={s.toLowerCase()}>
               {s}
@@ -200,13 +218,13 @@ const KDSScreen: React.FC = () => {
         {loading ? (
           <Skeleton rows={6} />
         ) : error ? (
-          <EmptyState icon={ChefHat} title="Couldn't load tickets" message={error} />
+          <EmptyState icon={ChefHat} title={t('kds.loadFailed')} message={error} />
         ) : orders.length === 0 ? (
-          <EmptyState icon={ChefHat} title="No active tickets" />
+          <EmptyState icon={ChefHat} title={t('kds.empty')} />
         ) : (
           <>
             <p className="text-[10px] text-pos-muted mb-3">
-              Keys 1–9 bump ticket · Arrow keys navigate · Enter bump selected
+              {t('kds.shortcutsHint')}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {orders.map((o, idx) => {

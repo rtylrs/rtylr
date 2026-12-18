@@ -103,7 +103,7 @@ export interface Order {
   notes?: string;
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'gift_card' | 'other';
+export type PaymentMethod = 'cash' | 'card' | 'gift_card' | 'other' | 'on_account';
 
 export interface PaymentEntry {
   id: string;
@@ -125,12 +125,19 @@ export interface Receipt {
   customerName?: string;
   emailed?: boolean;
   printedAt: string;
-  items: { name: string; qty: number; price: number }[];
+  items: { name: string; qty: number; price: number; note?: string }[];
+  note?: string;
+  deliveryAddress?: string;
   payments: PaymentEntry[];
 }
 
 export interface DaySummary {
   date: string;
+  /**
+   * The drawer's own currency, every amount here is in it: the open
+   * session's, as the server counts it. Absent offline before it was read.
+   */
+  currency?: string;
   grossSales: number;
   netSales: number;
   taxCollected: number;
@@ -141,7 +148,16 @@ export interface DaySummary {
   averageTicket: number;
   cashDrops: number;
   openingFloat: number;
+  /** Cash this register's drawer should hold. */
   closingCash: number;
+  /**
+   * 'server' when closingCash is the open session's own figure, the same one
+   * Close Session shows; 'device' when the server could not be reached and it
+   * was worked out from this device's own drawer movements.
+   */
+  expectedCashSource: 'server' | 'device';
+  /** Cash sales across every register for the day: business-wide, not this drawer. */
+  cashSalesAllRegisters: number;
 }
 
 /**
@@ -153,20 +169,55 @@ export interface DaySummary {
  * entry existed with no tender, which is what the old payload-fingerprint
  * matching heuristic existed to paper over.
  */
+/** One currency of a sale's cash, at the rate the till had when it was taken. */
+export interface OfflineCashLine {
+  currency: string;
+  amount: number;
+  exchangeRate?: string;
+}
+
 export interface OfflineTender {
   paymentMethod: string;
   amountPaid: number;
   /** Local order id the tender was taken against; shown on the queue screen. */
   localOrderId: string;
+  /**
+   * A sale taken in more than one currency keeps its cash lines and the
+   * till's rate for the drawer's currency, so the replay is valued at the
+   * rates of the moment it was taken, not at today's.
+   */
+  cashTendered?: OfflineCashLine[];
+  changeGiven?: OfflineCashLine[];
+  orderExchangeRate?: string;
+}
+
+/** The failed sends of a queued entry that count towards giving up. */
+export interface FailedTries {
+  failedAttempts: number;
+  /** When the first of them was. */
+  failingSince?: string;
 }
 
 export interface OfflineQueuedOrder {
   id: string;
+  /** Business id captured when the sale was queued so replay announces its origin. */
+  businessId?: string | null;
+  /** Location id captured when the sale was queued. */
+  locationId?: number | null;
+  /** Register session id captured when the sale was queued. */
+  sessionId?: number | null;
+  /** Operator/user id captured when the sale was queued. */
+  userId?: string | null;
   /** Generated Voxie CreateOrderRequest, replayed verbatim on reconnect. */
   order: import('@voxire/voxie/pos/orders/v1/types').CreateOrderRequest;
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** Failed sends counted towards giving up; absent on an entry from an older build. */
+  failedAttempts?: number;
+  failingSince?: string;
+  /** The last send got no answer, so the server may have the sale; absent on an entry from an older build. */
+  unanswered?: boolean;
   status: 'pending' | 'syncing' | 'failed';
   /**
    * Optional only because an entry persisted by an older build has none: this

@@ -128,6 +128,7 @@ func (r *Repository) UpdateCareer(ctx context.Context, in domain.RecruitCareerIn
 		IsPublished:    in.IsPublished,
 		ID:             in.ID,
 		BusinessID:     businessID,
+		MayChangeLive:  !in.DraftOnly,
 	})
 	if err != nil {
 		return err

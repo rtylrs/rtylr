@@ -8,6 +8,7 @@ import (
 )
 
 type repository interface {
+	EraseUserData(ctx context.Context, userID int64) error
 	CreateChatSession(context.Context, *domain.ChatSession) (*domain.ChatSession, error)
 	GetChatSession(context.Context, string, int) (*domain.ChatSession, error)
 	UpdateChatSession(context.Context, string, int, string, string, string) (*domain.ChatSession, error)

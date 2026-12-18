@@ -19,6 +19,12 @@ type User struct {
 	TokenEpoch       int64
 }
 
+type RefreshSession struct {
+	ID               int64
+	UserID           int64
+	ActiveBusinessID int64
+}
+
 func NewUser(email, passwordHash, fullName, signupIP, deviceInfo string) *User {
 	return &User{
 		Email:            email,

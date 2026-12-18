@@ -37,6 +37,7 @@ vi.mock('../tasks/useLabels', () => ({
   useLabels: () => ({ data: labelsData.data, isLoading: false }),
   useCreateLabel: () => ({ mutate: createLabelMutate, isPending: false }),
   useDeleteLabel: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateLabel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const authState = vi.hoisted(() => ({ effectiveAccess: undefined as EffectiveAccess | undefined }));
@@ -67,7 +68,8 @@ vi.mock('../../../../shared/hooks/queries/useNotificationPreferences', () => ({
 }));
 const notificationsLink = { name: 'flow.settings.notifications.openAll' };
 
-import FlowSettings, { LabelsSection } from './FlowSettings';
+import FlowSettings from './FlowSettings';
+import { LabelsSection } from './sections/LabelsSection';
 
 function makeFlowAccess(
   permissions: string[] = [],
@@ -136,7 +138,7 @@ describe('Flow settings permissions', () => {
 
 describe('Labels section', () => {
   it('focuses the new-label input from the empty-state action', () => {
-    renderWith(<LabelsSection />);
+    renderWith(<LabelsSection canManage />);
     const input = screen.getByPlaceholderText('flow.settings.labels.namePlaceholder');
     fireEvent.click(screen.getByRole('button', { name: 'flow.settings.labels.newLabel' }));
     expect(input).toHaveFocus();

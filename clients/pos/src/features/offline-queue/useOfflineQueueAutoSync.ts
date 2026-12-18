@@ -1,28 +1,42 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { syncPendingOfflineOrders } from './offlineQueueSync';
-import { syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
-import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
+import {
+  getHydratedBusinessId,
+  onHydratedBusinessChange,
+} from '../../shared/services/storage/tenantHydration';
+import { getActiveDrainBusinessId } from './queueBusinessGuard';
+import { startResending } from './resendTimer';
+import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 
 export function useOfflineQueueAutoSync(): void {
   const online = useOfflineQueueStore((s) => s.online);
+  const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
+  const [hydratedBusinessId, setHydratedBusinessId] = useState<string | null>(() =>
+    getHydratedBusinessId()
+  );
 
   useEffect(() => {
-    if (!online) return;
+    setHydratedBusinessId(getHydratedBusinessId());
+    return onHydratedBusinessChange(setHydratedBusinessId);
+  }, []);
 
-    void syncPendingOfflineOrders();
-    void syncPendingSessionCloses();
-    void syncPendingCashMovements();
+  useEffect(() => {
+    if (!online || !hydratedBusinessId) return;
 
-    const onReconnected = (): void => {
-      void syncPendingOfflineOrders();
-      void syncPendingSessionCloses();
-      void syncPendingCashMovements();
-    };
-
-    window.addEventListener('rtylr-offline-queue-reconnected', onReconnected);
+    const resending = startResending();
+    window.addEventListener('rtylr-offline-queue-reconnected', resending.sendNow);
     return () => {
-      window.removeEventListener('rtylr-offline-queue-reconnected', onReconnected);
+      window.removeEventListener('rtylr-offline-queue-reconnected', resending.sendNow);
+      resending.stop();
     };
-  }, [online]);
+  }, [online, hydratedBusinessId]);
+
+  // A receipt photo refused for an expired or wrong sign-in waits for the next
+  // one: each new PIN sign-in sends the waiting photos again.
+  useEffect(() => {
+    if (!online || !hydratedBusinessId || !operatorToken) return;
+    if (!getActiveDrainBusinessId()) return;
+    void syncPendingReceiptPhotos();
+  }, [online, hydratedBusinessId, operatorToken]);
 }

@@ -47,8 +47,3 @@ export function formatNavCount(value: number): string {
 export function hasNavCount(count: NavCount | undefined): count is NavCount {
   return !!count && (count.newCount > 0 || count.liveCount > 0);
 }
-
-/** "Orders, 2 new, 5 live": the link's accessible name when it has counts. */
-export function describeNavCount(label: string, count: NavCount): string {
-  return `${label}, ${formatNavCount(count.newCount)} new, ${formatNavCount(count.liveCount)} live`;
-}

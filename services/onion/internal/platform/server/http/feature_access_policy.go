@@ -54,6 +54,23 @@ func featurePermissionForRequest(method, path string) (authorization.AppID, stri
 	return "", "", false
 }
 
+// alternateFeaturePermissions lists the permissions that open a route as well
+// as the one featurePermissionForRequest names. The handler still decides what
+// each of them may do there.
+func alternateFeaturePermissions(method, path string) []string {
+	path = strings.ToLower(strings.TrimRight(path, "/"))
+	method = strings.ToUpper(method)
+	switch {
+	case strings.HasPrefix(path, "/erp/warehouse") && method == http.MethodGet:
+		// Stock transfers, receiving and stock takes pick from this list.
+		return []string{"erp:inventory:view", "erp:inventory:transfer"}
+	case path == "/recruit/careers" && (method == http.MethodPost || method == http.MethodPut):
+		// People who draft postings; archiving one is a DELETE here.
+		return []string{"recruit:jobs:create"}
+	}
+	return nil
+}
+
 // The AI subsystem (the echo module: /caret, /ai, and the hub.caret.v1 and
 // hub.ai.v1 contract routes) is mounted outside every application prefix, so
 // appForPath and the per-app matchers below used to claim none of it and a
@@ -130,7 +147,14 @@ func hubFeaturePermission(method, path string) (string, bool) {
 
 func financeFeaturePermission(method, path string) (string, bool) {
 	switch {
-	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"), strings.HasPrefix(path, "/finance/bill"):
+	case strings.HasPrefix(path, "/finance/bill"):
+		if method == http.MethodGet {
+			return "finance:bills:view", true
+		}
+		return "finance:bills:manage", true
+	case path == "/finance/statement/v1/cash-flow/daily":
+		return "finance:reports:view", true
+	case strings.HasPrefix(path, "/finance/account"), strings.HasPrefix(path, "/finance/journal"), strings.HasPrefix(path, "/finance/statement"):
 		if method == http.MethodGet {
 			return "finance:accounts:view", true
 		}
@@ -180,6 +204,9 @@ func financeFeaturePermission(method, path string) (string, bool) {
 		}
 		return "finance:bank_feeds:manage", true
 	case strings.HasPrefix(path, "/finance/reconciliation"):
+		if method == http.MethodGet {
+			return "finance:reconciliation:view", true
+		}
 		return "finance:reconciliation:manage", true
 	case strings.HasPrefix(path, "/finance/report"), strings.HasPrefix(path, "/finance/dashboard"):
 		if strings.HasSuffix(path, "/export") {
@@ -242,7 +269,7 @@ func crmFeaturePermission(method, path string) (string, bool) {
 
 func erpFeaturePermission(method, path string) (string, bool) {
 	switch {
-	case strings.Contains(path, "/erp/product"), strings.Contains(path, "/erp/variant"), strings.Contains(path, "/erp/category"), strings.Contains(path, "/erp/brand"):
+	case strings.Contains(path, "/erp/product"), strings.Contains(path, "/erp/variant"), strings.Contains(path, "/erp/recipe"), strings.Contains(path, "/erp/category"), strings.Contains(path, "/erp/brand"):
 		if method == http.MethodGet {
 			return "erp:products:view", true
 		}
@@ -307,11 +334,22 @@ func erpFeaturePermission(method, path string) (string, bool) {
 }
 
 func isHRPolicyExemptPath(method, path string) bool {
-	// Attendance clock-in/clock-out and availability are self-scoped by their
-	// handlers. Keep these routes unmapped here rather than requiring a broad
-	// employee/schedule permission before the handler can resolve the caller.
+	// Attendance history, clock-in/clock-out, self profile lookup, and
+	// availability are self-scoped by their handlers. Keep these exact routes
+	// unmapped here so every HR app user can use them while app access remains
+	// enforced by auth middleware.
+	if method == http.MethodGet &&
+		(path == "/hr/attendance" || path == "/hr/attendance/v1/attendance") {
+		return true
+	}
 	if method == http.MethodPost && strings.HasPrefix(path, "/hr/attendance/") &&
 		(strings.HasSuffix(path, "/clock-in") || strings.HasSuffix(path, "/clock-out")) {
+		return true
+	}
+	if method == http.MethodGet && path == "/hr/employees/me" {
+		return true
+	}
+	if (method == http.MethodGet || method == http.MethodPut) && path == "/hr/staff/v1/staff/me/contact" {
 		return true
 	}
 	// Setting a clock-in PIN resolves the employee from the caller's session
@@ -323,12 +361,15 @@ func isHRPolicyExemptPath(method, path string) bool {
 		path == "/hr/shift/v1/availability" || strings.HasPrefix(path, "/hr/shift/v1/availability/") {
 		return true
 	}
-	if path == "/hr/shifts/breaks" || strings.HasPrefix(path, "/hr/shifts/breaks/") ||
-		path == "/hr/shift/v1/breaks" || strings.HasPrefix(path, "/hr/shift/v1/breaks/") {
+	if path == "/hr/shifts/breaks" || strings.HasPrefix(path, "/hr/shifts/breaks/") {
 		return true
 	}
 	if method == http.MethodGet &&
 		(path == "/hr/payroll/my-runs" || strings.HasPrefix(path, "/hr/payroll/my-runs/")) {
+		return true
+	}
+	// The handler takes the employee from the session and accepts only a week.
+	if method == http.MethodGet && path == "/hr/shifts/my-schedule" {
 		return true
 	}
 	// Invite acceptance and verification are self-scoped: both handlers take the
@@ -430,6 +471,8 @@ func insightsFeaturePermission(method, path string) (string, bool) {
 		return "insights:reports:create", true
 	case strings.Contains(path, "/insights/financial"):
 		return "insights:financial:view", true
+	case strings.Contains(path, "/insights/register"):
+		return "insights:financial:view", true
 	case strings.Contains(path, "/insights/customers"):
 		return "insights:customers:view", true
 	case strings.Contains(path, "/insights/dashboard"):
@@ -443,6 +486,15 @@ func posFeaturePermission(method, path string) (string, bool) {
 	// substrings such as "/employees" and "/reports" otherwise classify
 	// unmapped HR/Finance routes as POS features and deny legitimate users.
 	if path != "/pos" && !strings.HasPrefix(path, "/pos/") {
+		return "", false
+	}
+
+	// The reason lists are named for the actions they serve, so their paths
+	// contain /void, /refund and /discount. Without this they would need the
+	// permission to void, refund or discount just to read the list. Every
+	// member of the business may read a list and the handler checks who may
+	// save one, so they stay unmapped here.
+	if path == "/pos/reason/v1" || strings.HasPrefix(path, "/pos/reason/v1/") {
 		return "", false
 	}
 
@@ -467,6 +519,37 @@ func posFeaturePermission(method, path string) (string, bool) {
 		return "pos:orders:refund", true
 	case strings.Contains(path, "/discount"):
 		return "pos:orders:discount", true
+	case path == "/pos/supplier/v1/suppliers",
+		method == http.MethodGet && path == "/pos/expense-category/v1/categories",
+		method == http.MethodGet && path == "/pos/user/v1/register-staff",
+		method == http.MethodGet && path == "/pos/product/v1/products",
+		method == http.MethodGet && path == "/pos/bill/v1/open-bills",
+		method == http.MethodGet && path == "/pos/purchase-order/v1/open-orders",
+		method == http.MethodGet && path == "/pos/invoice/v1/open-invoices",
+		method == http.MethodGet && path == "/pos/customer-statement/v1/statement":
+		// The lists a Register step reads. Like an entry, the device only has
+		// to be a till of this business here; the handler checks Use the
+		// Register at the till's location against the PIN employee.
+		return "pos:orders:view", true
+	case method == http.MethodGet && path == "/pos/audit/v1/audit":
+		// The POS History. Any till of the business may ask; the handler
+		// decides what the PIN employee sees: their own recent lines, their
+		// location with pos:history:view there, or every location.
+		return "pos:orders:view", true
+	case path == "/pos/customer/v1/customers":
+		// Looking a customer up from the till needs the same permission as
+		// seeing orders, and adding one the same as taking an order. These
+		// routes used to need only the POS app.
+		if method == http.MethodPost {
+			return "pos:orders:create", true
+		}
+		return "pos:orders:view", true
+	case method == http.MethodPost && (path == "/pos/cash/v1/entries" || path == "/pos/cash/v1/entries/receipt" || path == "/pos/cash/v1/swaps"):
+		// The device only has to be a till of this business here: orders
+		// view is what PIN sign-in itself requires. The entry handler checks
+		// Use the Register against the employee who signed in with their
+		// PIN, or against the device account when no PIN token is sent.
+		return "pos:orders:view", true
 	case strings.Contains(path, "/orders"):
 		if method == http.MethodGet {
 			return "pos:orders:view", true
@@ -518,6 +601,9 @@ func flowFeaturePermission(method, path string) (string, bool) {
 			return "flow:tasks:view", true
 		}
 		if method == http.MethodPost {
+			if strings.Contains(path, "/attachments") {
+				return "flow:tasks:edit", true
+			}
 			return "flow:tasks:create", true
 		}
 		return "flow:tasks:edit", true

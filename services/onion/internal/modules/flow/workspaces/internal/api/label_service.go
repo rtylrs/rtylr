@@ -233,6 +233,9 @@ func (a *LabelAPI) SetTaskLabels(ctx context.Context, req *flowlabelv1.SetTaskLa
 		labelIDs = []int64{}
 	}
 
+	if err := requireTaskLabels(ctx, a.Service, businessID, req.GetTaskId(), labelIDs); err != nil {
+		return nil, err
+	}
 	if err := a.Service.SetTaskLabels(ctx, req.GetTaskId(), authUser.UserID, labelIDs); err != nil {
 		if errors.Is(err, domain.ErrUnauthorized) {
 			return nil, onekiterrors.PermissionDenied()

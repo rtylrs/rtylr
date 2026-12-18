@@ -37,4 +37,14 @@ interface UserService {
   @post
   @route("/users/set-pin")
   setPIN(...SetPINRequest): SetPINResponse;
+
+  /** Clears an operator's PIN so they must choose a new one at next sign-in. */
+  @post
+  @route("/users/reset-pin")
+  resetPIN(...ResetPINRequest): ResetPINResponse;
+
+  /** Lists the active staff at a location for a Register step (tips, advances): names only, under Use the Register. Send the PIN employee's token from verify-pin in the X-POS-Operator-Token header (OneKit contracts cannot declare headers yet, and a query parameter would put the token in URLs); without it the device account must hold Use the Register. */
+  @get
+  @route("/register-staff")
+  listRegisterStaff(...ListRegisterStaffRequest): ListRegisterStaffResponse;
 }

@@ -144,7 +144,7 @@ func writeInputHint(tool ToolDef) string {
 	case name == "crm.create_customer":
 		return `{"first_name":"optional","last_name":"optional","name":"optional full name","email":"optional","phone":"optional","notes":"optional"}`
 	case name == "flow.create_task":
-		return `{"title":"required task title","description":"optional","due_date":"YYYY-MM-DD","priority":"optional","assignee_id":"optional"}`
+		return `{"title":"required task title","project_id":"optional project id number, from flow.get_roadmap, never a name; leave it out for My tasks","description":"optional","due_date":"YYYY-MM-DD","priority":"none|low|medium|high|urgent","assignee_id":"optional user id number, or me; leave it out when the person did not say who"}`
 	case name == "finance.create_invoice":
 		return `{"customer_id":"customer id","items":[{"description":"text","quantity":number,"unit_price":number}],"due_date":"YYYY-MM-DD"}`
 	case name == "finance.record_expense":

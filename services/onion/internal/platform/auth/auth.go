@@ -17,6 +17,7 @@ const (
 type AuthUser struct {
 	UserID             int64                             `json:"user_id"`
 	BusinessID         int64                             `json:"business_id"`
+	SessionID          int64                             `json:"session_id,omitempty"`
 	IsConsoleAdmin     bool                              `json:"is_console_admin,omitempty"`
 	Platform           string                            `json:"platform,omitempty"`
 	PlatformUserID     int64                             `json:"platform_user_id,omitempty"`
@@ -59,6 +60,7 @@ type ProvisioningStateStore interface {
 type TokenClaims struct {
 	UserID         int64
 	BusinessID     int64
+	SessionID      int64
 	IsConsoleAdmin bool
 	Platform       string
 	PlatformUserID int64

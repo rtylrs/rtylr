@@ -8,7 +8,6 @@ import (
 var (
 	ErrSessionAlreadyOpen       = errors.New("staff already has an open session")
 	ErrSessionNotFound          = errors.New("session not found")
-	ErrSessionNotOpen           = errors.New("session is not open")
 	ErrOrderNotFound            = errors.New("order not found")
 	ErrOrderAlreadyPaid         = errors.New("order is already paid")
 	ErrOrderCannotBeDiscounted  = errors.New("order cannot be discounted after payment")
@@ -21,6 +20,7 @@ var (
 	ErrOrderNotPaid             = errors.New("order has not been paid")
 	ErrRefundExceedsTotal       = errors.New("refund exceeds order total")
 	ErrLocationNotFound         = errors.New("location not found")
+	ErrCustomerNotFound         = errors.New("customer not found")
 	ErrTableNotFound            = errors.New("table not found")
 	ErrOrderCannotBeTransferred = errors.New("order cannot be transferred in current status")
 	ErrOrderNotEditable         = errors.New("order cannot be edited in current status")
@@ -33,6 +33,23 @@ var (
 	// (paid -> payment, refunded -> refund, voided -> void).
 	ErrOrderStatusRequiresWorkflow = errors.New("order status must be changed through its dedicated flow")
 )
+
+// UnresolvedPricedItemsError wraps ErrPricedItemNotFound with the caller-supplied
+// menu item, combo, and modifier IDs whose price could not be resolved for the
+// active business. It never reveals whether an ID belongs to another business.
+type UnresolvedPricedItemsError struct {
+	MenuItemIDs []int64
+	ComboIDs    []int64
+	ModifierIDs []int64
+}
+
+func (e *UnresolvedPricedItemsError) Error() string {
+	return ErrPricedItemNotFound.Error()
+}
+
+func (e *UnresolvedPricedItemsError) Unwrap() error {
+	return ErrPricedItemNotFound
+}
 
 // ─── Location ────────────────────────────────────────────────────────────────
 
@@ -122,12 +139,6 @@ type OpenSessionInput struct {
 	OpeningCash float64
 }
 
-type CloseSessionInput struct {
-	SessionID   int64
-	ClosingCash float64
-	Notes       string
-}
-
 // ─── Order ───────────────────────────────────────────────────────────────────
 
 type OrderType string
@@ -197,6 +208,9 @@ const (
 	PaymentMethodCard   PaymentMethod = "card"
 	PaymentMethodOnline PaymentMethod = "online"
 	PaymentMethodSplit  PaymentMethod = "split"
+	// PaymentMethodOnAccount closes the sale with nothing paid: the customer
+	// owes it, and Finance holds the debt as an invoice for them.
+	PaymentMethodOnAccount PaymentMethod = "on_account"
 )
 
 type PaymentStatus string
@@ -318,6 +332,21 @@ type PaymentInput struct {
 	OrderID       int64
 	PaymentMethod PaymentMethod
 	AmountPaid    float64
+	// CashAmount is the cash share of a split tender; nil for one method.
+	CashAmount *float64
+	// Tendered and Change are the cash lines of a sale taken in more than
+	// one currency, as the till sent them; empty for a sale in the order's
+	// own currency alone.
+	Tendered []SaleCashInput
+	Change   []SaleCashInput
+	// OrderRate is the till's rate for the order's own currency; empty when
+	// the till sent none.
+	OrderRate string
+	// Cash is Tendered and Change decided, set by the service before the
+	// payment is stored.
+	Cash *SaleCash
+	// RecordedBy is the account that took the payment.
+	RecordedBy int64
 }
 
 // ─── Refund ──────────────────────────────────────────────────────────────────
@@ -337,6 +366,11 @@ type RefundInput struct {
 	OrderID int64
 	Amount  float64
 	Reason  string
+	// Note is what the cashier added to the reason; required with Other.
+	Note string
+	// Approval says how a refund past the till's own limit was allowed:
+	// "approved" or "override". Empty for an ordinary refund.
+	Approval string
 }
 
 // ─── Discount ───────────────────────────────────────────────────────────────
@@ -346,6 +380,8 @@ type DiscountInput struct {
 	DiscountType  string
 	DiscountValue float64
 	Reason        string
+	// Note is what the cashier added to the reason; required with Other.
+	Note string
 }
 
 // ─── Transfer Table ──────────────────────────────────────────────────────────

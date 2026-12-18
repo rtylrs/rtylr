@@ -26,26 +26,22 @@ func (s *Service) GetAvatar(ctx context.Context, userID int64) (*domain.Avatar, 
 	if err != nil {
 		return nil, err
 	}
-	return domain.DecodeAvatar(stored, s.avatarPhotoBase), nil
+	return domain.ReadableAvatar(stored, s.avatarPhotoBase), nil
 }
 
 // UpdateAvatar sets the user's avatar, or resets it to the default when nil.
 func (s *Service) UpdateAvatar(ctx context.Context, userID int64, avatar *domain.Avatar) (*domain.Avatar, error) {
 	defer invalidateUserScope(ctx, userID)
 	if avatar == nil {
-		return nil, s.repo.SetUserAvatar(ctx, userID, "")
+		return nil, s.repo.SetUserAvatar(ctx, userID, nil)
 	}
 	if err := avatar.Validate(s.avatarPhotoBase); err != nil {
 		return nil, err
 	}
-	stored, err := domain.EncodeAvatar(*avatar)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.repo.SetUserAvatar(ctx, userID, stored); err != nil {
-		return nil, err
-	}
 	normalized := avatar.Normalized()
+	if err := s.repo.SetUserAvatar(ctx, userID, &normalized); err != nil {
+		return nil, err
+	}
 	return &normalized, nil
 }
 
@@ -58,7 +54,7 @@ func (s *Service) ListBusinessAvatars(ctx context.Context, businessID int64) ([]
 	}
 	out := make([]BusinessAvatar, 0, len(rows))
 	for userID, stored := range rows {
-		if a := domain.DecodeAvatar(stored, s.avatarPhotoBase); a != nil {
+		if a := domain.ReadableAvatar(&stored, s.avatarPhotoBase); a != nil {
 			out = append(out, BusinessAvatar{UserID: userID, Avatar: *a})
 		}
 	}

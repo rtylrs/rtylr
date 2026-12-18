@@ -1,7 +1,32 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { OfflineQueuedOrder, OfflineTender } from '../types/pos';
+import { resolveTenantBusinessId } from '@voxire/api';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { useTerminalContextStore } from './terminalContextStore';
+import { useRegisterSessionStore } from './registerSessionStore';
+import { useEmployeeSessionStore } from './employeeSessionStore';
+import { useUserStore } from './userStore';
+import type { FailedTries, OfflineQueuedOrder, OfflineTender } from '../types/pos';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
+
+function resolveCurrentBusinessId(): string | null {
+  return resolveTenantBusinessId();
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  const num = typeof value === 'string' ? Number(value.trim()) : Number(value);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function nonEmptyStringOrNull(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.floor(value));
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
 
 /**
  * What checkout already knows about the sale when it hands it to the queue.
@@ -12,6 +37,10 @@ import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 export interface OfflineQueueEntryMeta {
   tender: OfflineTender;
   idempotencyKey: string;
+  businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
 }
 
 interface OfflineQueueState {
@@ -31,8 +60,14 @@ interface OfflineQueueActions {
   setOnline: (online: boolean) => void;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
-  markFailed: (id: string, err: string) => void;
-  /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
+  /** `unanswered` when the server may have the sale all the same. */
+  markFailed: (id: string, err: string, unanswered?: boolean) => void;
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
+  /**
+   * Recover entries stranded in 'syncing' by a crash. One without an order id
+   * may exist on the server, so it fails as unanswered instead of going again.
+   */
   requeueStalled: () => void;
   /** Persist the order id from createOrder before the charge is attempted. */
   recordServerOrderId: (id: string, serverOrderId: string) => void;
@@ -51,8 +86,26 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
       queue: [],
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       enqueue: (order, meta) => {
+        const locationId =
+          meta?.locationId ??
+          positiveIntOrNull(order.locationId) ??
+          useTerminalContextStore.getState().locationId;
+        const sessionId =
+          meta?.sessionId ??
+          positiveIntOrNull(order.sessionId) ??
+          useRegisterSessionStore.getState().activeSession?.id ??
+          null;
+        const userId =
+          meta?.userId ??
+          nonEmptyStringOrNull(useEmployeeSessionStore.getState().employee?.id) ??
+          nonEmptyStringOrNull(useUserStore.getState().userId);
+
         const queued: OfflineQueuedOrder = {
           id: 'oq_' + Math.random().toString(36).slice(2, 10),
+          businessId: meta?.businessId ?? resolveCurrentBusinessId(),
+          locationId,
+          sessionId,
+          userId,
           order,
           queuedAt: new Date().toISOString(),
           retries: 0,
@@ -64,7 +117,7 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           },
           idempotencyKey: meta?.idempotencyKey ?? crypto.randomUUID(),
         };
-        set((s) => ({ queue: [queued, ...s.queue] }));
+        set((s) => ({ queue: [...s.queue, queued] }));
         return queued;
       },
       setOnline: (online) => set({ online }),
@@ -75,15 +128,28 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
           ),
         })),
       markSynced: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
-      markFailed: (id, err) =>
+      markFailed: (id, err, unanswered = false) =>
         set((s) => ({
           queue: s.queue.map((q) =>
-            q.id === id ? { ...q, status: 'failed' as const, lastError: err } : q
+            q.id === id ? { ...q, status: 'failed' as const, lastError: err, unanswered } : q
+          ),
+        })),
+      markWaiting: (id, error, tries) =>
+        set((s) => ({
+          queue: s.queue.map((q) =>
+            q.id === id
+              ? { ...q, status: 'pending' as const, lastError: error, ...tries }
+              : q
           ),
         })),
       requeueStalled: () =>
         set((s) => ({
-          queue: s.queue.map((q) => (q.status === 'syncing' ? { ...q, status: 'pending' as const } : q)),
+          queue: s.queue.map((q) => {
+            if (q.status !== 'syncing') return q;
+            return q.serverOrderId
+              ? { ...q, status: 'pending' as const }
+              : { ...q, status: 'failed' as const, unanswered: true };
+          }),
         })),
       recordServerOrderId: (id, serverOrderId) =>
         set((s) => ({
@@ -97,7 +163,12 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
         })),
       clear: () => set({ queue: [] }),
     }),
-    { name: 'pos-offline-queue' }
+    {
+      name: 'pos-offline-queue',
+      storage: posBusinessStorage,
+      skipHydration: true,
+      partialize: (state) => ({ queue: state.queue }),
+    }
   )
 );
 
@@ -112,7 +183,12 @@ export const useOfflineQueueStore = create<OfflineQueueState & OfflineQueueActio
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     useOfflineQueueStore.getState().setOnline(true);
-    const pending = useOfflineQueueStore.getState().queue.filter((q) => q.status === 'pending');
+    const activeBusinessId = resolveCurrentBusinessId();
+    const pending = useOfflineQueueStore
+      .getState()
+      .queue.filter(
+        (q) => q.status === 'pending' && activeBusinessId !== null && q.businessId === activeBusinessId
+      );
     if (pending.length > 0) {
       window.dispatchEvent(
         new CustomEvent<{ count: number }>('rtylr-offline-queue-reconnected', {

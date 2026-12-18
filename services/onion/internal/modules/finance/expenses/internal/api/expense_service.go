@@ -13,6 +13,7 @@ import (
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/domain"
 	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/authorization"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	"github.com/voxire/onion/internal/platform/tenant"
 	financeexpensesv1 "github.com/voxire/voxie/gen/go/finance/expenses/v1"
@@ -26,8 +27,17 @@ const (
 	listExpensesMaxPageSize     int64 = 500
 )
 
+// FileLinks validates and signs CDN file links stored on expenses.
+type FileLinks interface {
+	BelongsTo(ctx context.Context, businessID int64, rawURL string) (bool, error)
+	CanonicalURL(rawURL string) string
+	IsCDNFileURL(rawURL string) bool
+	SignForBusiness(ctx context.Context, businessID int64, rawURL string) (string, error)
+}
+
 type ExpensesAPI struct {
-	Service *application.Service
+	Service   *application.Service
+	FileLinks FileLinks
 }
 
 // Registration only checks the interface at runtime, so a missing handler
@@ -73,6 +83,7 @@ func (a *ExpensesAPI) ListExpenses(ctx context.Context, req *financeexpensesv1.L
 	}
 	payloads := make([]*financeexpensesv1.Expense, 0, len(expenses))
 	for _, expense := range expenses {
+		expense.ReceiptURL = a.signReceiptURL(ctx, businessID, expense.ReceiptURL)
 		payloads = append(payloads, newExpensePayload(expense))
 	}
 	return &financeexpensesv1.ListExpensesResponse{
@@ -107,6 +118,10 @@ func (a *ExpensesAPI) CreateExpense(ctx context.Context, req *financeexpensesv1.
 	if validationErr := domain.ValidatePaymentMethod(req.GetPaymentMethod()); validationErr != nil {
 		return nil, expenseStatusError(http.StatusBadRequest, validationErr.Error())
 	}
+	receiptURL, receiptErr := a.prepareReceiptURL(ctx, businessID, req.GetReceiptUrl())
+	if receiptErr != nil {
+		return nil, receiptErr
+	}
 	id, createErr := a.Service.Create(ctx, domain.ExpenseInput{
 		OwnerID:         user.UserID,
 		BusinessID:      businessID,
@@ -116,7 +131,7 @@ func (a *ExpensesAPI) CreateExpense(ctx context.Context, req *financeexpensesv1.
 		Description:     req.GetDescription(),
 		Vendor:          req.GetVendor(),
 		PaymentMethod:   req.GetPaymentMethod(),
-		ReceiptURL:      req.GetReceiptUrl(),
+		ReceiptURL:      receiptURL,
 		IsTaxDeductible: req.GetIsTaxDeductible(),
 		TaxAmount:       req.GetTaxAmount(),
 		Notes:           req.GetNotes(),
@@ -157,6 +172,10 @@ func (a *ExpensesAPI) UpdateExpense(ctx context.Context, req *financeexpensesv1.
 	if validationErr := domain.ValidatePaymentMethod(body.GetPaymentMethod()); validationErr != nil {
 		return nil, expenseStatusError(http.StatusBadRequest, validationErr.Error())
 	}
+	receiptURL, receiptErr := a.prepareReceiptURL(ctx, businessID, body.GetReceiptUrl())
+	if receiptErr != nil {
+		return nil, receiptErr
+	}
 	if updateErr := a.Service.Update(ctx, domain.ExpenseUpdateInput{
 		ID:              req.GetId(),
 		OwnerID:         user.UserID,
@@ -167,7 +186,7 @@ func (a *ExpensesAPI) UpdateExpense(ctx context.Context, req *financeexpensesv1.
 		Description:     body.GetDescription(),
 		Vendor:          body.GetVendor(),
 		PaymentMethod:   body.GetPaymentMethod(),
-		ReceiptURL:      body.GetReceiptUrl(),
+		ReceiptURL:      receiptURL,
 		IsTaxDeductible: body.GetIsTaxDeductible(),
 		TaxAmount:       body.GetTaxAmount(),
 		Notes:           body.GetNotes(),
@@ -200,6 +219,8 @@ func (a *ExpensesAPI) DeleteExpense(ctx context.Context, req *financeexpensesv1.
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
 		case errors.Is(deleteErr, domain.ErrApprovedExpenseImmutable):
 			return nil, expenseStatusError(http.StatusConflict, "Approved expenses cannot be deleted")
+		case errors.Is(deleteErr, domain.ErrRegisterExpenseKept):
+			return nil, expenseStatusError(http.StatusConflict, "Expenses from the Register cannot be deleted")
 		}
 		return nil, expenseStatusError(http.StatusInternalServerError, "Failed to delete expense")
 	}
@@ -221,7 +242,39 @@ func (a *ExpensesAPI) GetExpense(ctx context.Context, req *financeexpensesv1.Get
 		}
 		return nil, expenseStatusError(http.StatusInternalServerError, "Failed to get expense")
 	}
+	expense.ReceiptURL = a.signReceiptURL(ctx, businessID, expense.ReceiptURL)
 	return &financeexpensesv1.GetExpenseResponse{Expense: newExpensePayload(expense)}, nil
+}
+
+func (a *ExpensesAPI) prepareReceiptURL(ctx context.Context, businessID int64, rawURL string) (string, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" || a.FileLinks == nil {
+		return trimmed, nil
+	}
+	canonical := a.FileLinks.CanonicalURL(trimmed)
+	if !a.FileLinks.IsCDNFileURL(canonical) {
+		return canonical, nil
+	}
+	owned, err := a.FileLinks.BelongsTo(ctx, businessID, canonical)
+	if err != nil {
+		return "", expenseStatusError(http.StatusInternalServerError, "Failed to verify receipt file")
+	}
+	if !owned {
+		return "", expenseStatusError(http.StatusBadRequest, "The receipt file must belong to this business")
+	}
+	return canonical, nil
+}
+
+func (a *ExpensesAPI) signReceiptURL(ctx context.Context, businessID int64, rawURL string) string {
+	if rawURL == "" || a.FileLinks == nil {
+		return rawURL
+	}
+	signed, err := a.FileLinks.SignForBusiness(ctx, businessID, rawURL)
+	if err != nil {
+		logger.Ctx(ctx).Warn("expenses: failed to sign receipt url", logger.Error(err))
+		return rawURL
+	}
+	return signed
 }
 
 func (a *ExpensesAPI) UpdateExpenseStatus(ctx context.Context, req *financeexpensesv1.UpdateExpenseStatusRequest) (*financeexpensesv1.UpdateExpenseStatusResponse, error) {
@@ -243,6 +296,10 @@ func (a *ExpensesAPI) UpdateExpenseStatus(ctx context.Context, req *financeexpen
 		switch {
 		case errors.Is(updateErr, domain.ErrExpenseNotFound):
 			return nil, expenseStatusError(http.StatusNotFound, "Expense not found")
+		case errors.Is(updateErr, domain.ErrExpenseNotValued):
+			return nil, expenseReviewRefusal("expense_not_valued", "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved")
+		case errors.Is(updateErr, domain.ErrRegisterExpenseNotRejectable):
+			return nil, expenseReviewRefusal("register_expense_not_rejectable", "An expense from the Register cannot be rejected yet. Its cash has already left the drawer")
 		case errors.Is(updateErr, domain.ErrInvalidStatusTransition):
 			return nil, expenseStatusError(http.StatusConflict, "Expense review status transitions are one-way")
 		}
@@ -371,7 +428,7 @@ func newCategoryPayload(category domain.ExpenseCategory) *financeexpensesv1.Expe
 }
 
 func newExpensePayload(expense domain.Expense) *financeexpensesv1.Expense {
-	return &financeexpensesv1.Expense{
+	payload := &financeexpensesv1.Expense{
 		Id:              expense.ID,
 		OwnerId:         expense.OwnerID,
 		CategoryId:      expense.CategoryID,
@@ -388,7 +445,24 @@ func newExpensePayload(expense domain.Expense) *financeexpensesv1.Expense {
 		Status:          expense.Status,
 		CreatedAt:       expense.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:       expense.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+		SourceId:        expense.SourceID,
+		ReviewStatus:    &expense.ReviewStatus,
+		OriginalAmount:  expense.OriginalAmount,
 	}
+	for _, field := range []struct {
+		to    **string
+		value string
+	}{
+		{&payload.Reference, expense.Reference},
+		{&payload.SourceType, expense.SourceType},
+		{&payload.OriginalCurrency, expense.OriginalCurrency},
+		{&payload.ExchangeRate, expense.ExchangeRate},
+	} {
+		if field.value != "" {
+			*field.to = &field.value
+		}
+	}
+	return payload
 }
 
 func parseExpenseDate(value string) (time.Time, error) {
@@ -425,6 +499,12 @@ func requireExpenseUserPermission(ctx context.Context, permission string) (*auth
 		return nil, onekiterrors.PermissionDenied()
 	}
 	return device.User, nil
+}
+
+// expenseReviewRefusal is a review the expense cannot have yet. The Portal
+// picks its translated message by the code.
+func expenseReviewRefusal(code, message string) error {
+	return onekiterrors.NewWithDetails(http.StatusConflict, message, map[string]any{"code": code})
 }
 
 func expenseStatusError(code int, message string) error {

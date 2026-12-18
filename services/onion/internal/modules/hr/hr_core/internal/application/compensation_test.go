@@ -188,3 +188,15 @@ func TestGateCompensation_DoesNotMutateInputRecords(t *testing.T) {
 		t.Errorf("expected input record to be left untouched, got salary cents %v", input[0].SalaryCents)
 	}
 }
+
+func TestGateCompensation_DashSensitiveViewSeesCoworkerPayButManageAloneDoesNot(t *testing.T) {
+	viewer := &fakeCompensationViewer{employeeIDErr: domain.ErrEmployeeNotFound}
+
+	adminCtx := dashHRContext(testViewerUserID, "hr:employees:sensitive_view")
+	gotAdmin := gateCompensation(adminCtx, viewer, testOwnerID, testViewerUserID, []domain.EmployeeRecord{testCoworker()})
+	assertCompensationVisible(t, gotAdmin[0], 500000, 3000, 4500)
+
+	managerCtx := dashHRContext(testViewerUserID, "hr:employees:manage", "hr:employees:view")
+	gotManager := gateCompensation(managerCtx, viewer, testOwnerID, testViewerUserID, []domain.EmployeeRecord{testCoworker()})
+	assertCompensationHidden(t, gotManager[0])
+}

@@ -8,9 +8,13 @@ const modifierClient = vi.hoisted(() => ({
   listModifiers: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => modifierClient,
-}));
+vi.mock('@voxire/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@voxire/api')>();
+  return {
+    ...actual,
+    createOneKitClient: () => modifierClient,
+  };
+});
 
 const createWrapper = () => {
   const queryClient = new QueryClient({

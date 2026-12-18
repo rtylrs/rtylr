@@ -61,7 +61,7 @@ const DialogContent = React.forwardRef<
           {children}
           <DialogPrimitive.Close
             aria-label={closeLabel}
-            className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 transition-opacity"
+            className="absolute end-4 top-4 rounded-sm opacity-70 hover:opacity-100 transition-opacity"
           >
             <svg
               width="16"

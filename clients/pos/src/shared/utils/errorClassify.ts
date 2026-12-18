@@ -1,18 +1,70 @@
+import { getOneKitErrorMessage } from '@voxire/api';
+
 const RETRYABLE_HTTP_STATUS = new Set([408, 429]);
+
+/** A queued entry that can never be sent as it is, however often it is tried. */
+export class UnsendableEntryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsendableEntryError';
+  }
+}
+
+function statusOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('statusCode' in error)) return null;
+  return typeof error.statusCode === 'number' ? error.statusCode : null;
+}
+
+/** Whether the server's idempotency check refused with this text, which it puts under `error`. */
+function isKeyRefusal(error: unknown, text: string): boolean {
+  if (statusOf(error) !== 409 || !error || typeof error !== 'object' || !('body' in error)) return false;
+  return typeof error.body === 'string' && error.body.toLowerCase().includes(text);
+}
+
+/**
+ * The server is still working on the first send of this key, or cannot reach
+ * the store that keeps the keys. Nothing is decided yet.
+ */
+function isStillProcessing(error: unknown): boolean {
+  return isKeyRefusal(error, 'idempotency-key is still being processed');
+}
+
+/** The key already succeeded for a different request. The server keeps a key only once it succeeded. */
+export function isKeyAlreadyUsed(error: unknown): boolean {
+  return isKeyRefusal(error, 'idempotency-key was already used with a different request');
+}
+
+const LOST_CONNECTION =
+  /failed to fetch|load failed|network ?error|network request failed|network connection was lost|timed? ?out|did not answer in time|^request failed with status (5\d\d|408|429)$/i;
+
+/** Whether an error text stored by an older version came from a send that got no answer. */
+export function readsAsLostConnection(message: string | undefined): boolean {
+  return message !== undefined && LOST_CONNECTION.test(message);
+}
+
+/** 401 messages that refuse the PIN sign-in stored with an entry, not the till's own sign-in. */
+const PIN_REFUSALS = new Set([
+  'pin sign-in is not accepted here',
+  'pin sign-in has expired: enter your pin again',
+  'invalid pin sign-in',
+]);
+
+/** True when the till itself is signed out, so the server never looked at the request. */
+export function isSignedOutError(error: unknown): boolean {
+  if (statusOf(error) !== 401) return false;
+  return !PIN_REFUSALS.has(getOneKitErrorMessage(error, '').trim().toLowerCase());
+}
 
 /**
  * True when a failure looks transport-related: no HTTP response at all
  * (network down, DNS, timeout - oneKit clients throw plain TypeErrors), or a
- * status the caller may legitimately retry (5xx, 408, 429). Definitive 4xx
+ * status the caller may legitimately retry (5xx, 408, 429, or a 409 for a
+ * request the server is still working on). Definitive 4xx
  * business rejections must NOT be replayed offline - they would fail forever
  * as poison queue entries.
  */
 export function isRetryableTransportError(error: unknown): boolean {
-  if (error && typeof error === 'object' && 'statusCode' in error) {
-    const status = (error as { statusCode?: unknown }).statusCode;
-    if (typeof status === 'number') {
-      return status >= 500 || RETRYABLE_HTTP_STATUS.has(status);
-    }
-  }
-  return true;
+  if (error instanceof UnsendableEntryError) return false;
+  const status = statusOf(error);
+  return status === null || status >= 500 || RETRYABLE_HTTP_STATUS.has(status) || isStillProcessing(error);
 }

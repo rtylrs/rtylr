@@ -1,21 +1,26 @@
 import { createOneKitClient } from '@voxire/api';
 import { CustomerServiceClient } from '@voxire/voxie/pos/customer/v1/client';
 import React, { useState } from 'react';
-import { AlertTriangle, Search, User, UserPlus, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, ReceiptText, Search, User, UserPlus, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import SearchBar from '../../shared/components/SearchBar';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
 import { useCustomerLookup } from './useCustomerLookup';
 import { useCartStore } from '../../shared/stores/cartStore';
-import { buildCustomerAttachment } from './customerLookupWorkflow';
+import { buildCustomerAttachment, CUSTOMER_ATTACHMENT_ERROR } from './customerLookupWorkflow';
 
 const customerClient = createOneKitClient(CustomerServiceClient, 'pos');
 
 const CustomerLookupScreen: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  // Statements are part of the POS Register and ship dark with it.
+  const statementsEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const { query, setQuery, results, loading, error } = useCustomerLookup();
   const setCustomer = useCartStore((s) => s.setCustomer);
   const currentCustomerId = useCartStore((s) => s.customerId);
@@ -32,9 +37,13 @@ const CustomerLookupScreen: React.FC = () => {
     try {
       const attachment = buildCustomerAttachment({ id, name });
       setCustomer(attachment.customerId, attachment.customerName);
-      toast.success(`Attached ${attachment.customerName} to order`);
+      toast.success(t('customerLookup.attached', { name: attachment.customerName }));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to attach customer');
+      if (error instanceof Error && error.message === CUSTOMER_ATTACHMENT_ERROR) {
+        toast.error(t('customerLookup.invalidCustomer'));
+      } else {
+        toast.error(error instanceof Error ? error.message : t('customerLookup.attachFailed'));
+      }
       return;
     }
     navigate(-1);
@@ -44,7 +53,7 @@ const CustomerLookupScreen: React.FC = () => {
     e.preventDefault();
     const trimmedFirst = firstName.trim();
     if (!trimmedFirst) {
-      toast.error('First name is required');
+      toast.error(t('customerLookup.form.firstNameRequired'));
       return;
     }
     setCreating(true);
@@ -60,12 +69,12 @@ const CustomerLookupScreen: React.FC = () => {
       if (created?.id) {
         attach(String(created.id), fullName);
       } else {
-        toast.success(`Created ${fullName}`);
+        toast.success(t('customerLookup.created', { name: fullName }));
         setShowCreate(false);
       }
     } catch (err) {
       const ex = err as { response?: { data?: { message?: string } }; message?: string };
-      toast.error(ex?.response?.data?.message ?? ex?.message ?? 'Failed to create customer');
+      toast.error(ex?.response?.data?.message ?? ex?.message ?? t('customerLookup.createFailed'));
     } finally {
       setCreating(false);
     }
@@ -73,7 +82,7 @@ const CustomerLookupScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title="Customer Lookup"
+      title={t('shared.commandPalette.customerLookup')}
       actions={
         <button
           type="button"
@@ -85,7 +94,7 @@ const CustomerLookupScreen: React.FC = () => {
           }`}
         >
           <UserPlus className="h-4 w-4" aria-hidden="true" />
-          {showCreate ? 'Close Form' : 'New Customer'}
+          {showCreate ? t('customerLookup.closeForm') : t('customerLookup.newCustomer')}
         </button>
       }
     >
@@ -94,7 +103,7 @@ const CustomerLookupScreen: React.FC = () => {
           <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-                Attached to current order
+                {t('customerLookup.attachedToOrder')}
               </p>
               <p className="text-sm font-semibold text-pos-text truncate">{currentCustomerName}</p>
             </div>
@@ -102,12 +111,12 @@ const CustomerLookupScreen: React.FC = () => {
               type="button"
               onClick={() => {
                 setCustomer(null, null);
-                toast.success('Detached customer from order');
+                toast.success(t('customerLookup.detached'));
               }}
               className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-pos-text inline-flex items-center gap-1"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
-              Remove
+              {t('pos.order.detachCustomer')}
             </button>
           </div>
         )}
@@ -117,36 +126,36 @@ const CustomerLookupScreen: React.FC = () => {
             onSubmit={(e) => void handleCreate(e)}
             className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-3"
           >
-            <h2 className="text-sm font-bold text-pos-text">Create &amp; Attach Customer</h2>
+            <h2 className="text-sm font-bold text-pos-text">{t('customerLookup.form.title')}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
-                placeholder="First name *"
-                aria-label="First name"
+                placeholder={t('customerLookup.form.firstNamePlaceholder')}
+                aria-label={t('customerLookup.form.firstName')}
                 className="h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm text-pos-text outline-none focus:border-white/25"
               />
               <input
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder="Last name"
-                aria-label="Last name"
+                placeholder={t('customerLookup.form.lastName')}
+                aria-label={t('customerLookup.form.lastName')}
                 className="h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm text-pos-text outline-none focus:border-white/25"
               />
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="Phone number"
-                aria-label="Phone number"
+                placeholder={t('customerLookup.form.phone')}
+                aria-label={t('customerLookup.form.phone')}
                 className="h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm text-pos-text outline-none focus:border-white/25"
               />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email address"
-                aria-label="Email address"
+                placeholder={t('customerLookup.form.email')}
+                aria-label={t('customerLookup.form.email')}
                 className="h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm text-pos-text outline-none focus:border-white/25"
               />
             </div>
@@ -155,7 +164,7 @@ const CustomerLookupScreen: React.FC = () => {
               disabled={creating || !firstName.trim()}
               className="h-11 px-5 rounded-lg bg-pos-text text-pos-bg text-sm font-bold disabled:opacity-50"
             >
-              {creating ? 'Creating…' : 'Create & Attach'}
+              {creating ? t('customerLookup.form.creating') : t('customerLookup.form.submit')}
             </button>
           </form>
         )}
@@ -163,26 +172,26 @@ const CustomerLookupScreen: React.FC = () => {
         <SearchBar
           value={query}
           onChange={setQuery}
-          placeholder="Search by name, phone, or email..."
+          placeholder={t('customerLookup.searchPlaceholder')}
         />
         {loading ? (
           <Skeleton rows={5} />
         ) : error ? (
-          <EmptyState icon={AlertTriangle} title="Search failed" message={error} />
+          <EmptyState icon={AlertTriangle} title={t('customerLookup.searchFailed')} message={error} />
         ) : !query ? (
-          <EmptyState icon={User} title="Start typing to search" />
+          <EmptyState icon={User} title={t('customerLookup.startTyping')} />
         ) : results.length === 0 ? (
           <EmptyState
             icon={Search}
-            title="No matches"
-            message="No existing customer matched your search. You can create a new customer above."
+            title={t('customerLookup.noMatches')}
+            message={t('customerLookup.noMatchesHint')}
           />
         ) : (
           <ul className="space-y-2">
             {results.map((c) => (
               <li
                 key={c.id}
-                className="p-4 rounded-xl bg-pos-card border border-pos-border flex items-center justify-between gap-3"
+                className="p-4 rounded-xl bg-pos-card border border-pos-border flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-pos-text truncate">{c.name}</div>
@@ -193,17 +202,29 @@ const CustomerLookupScreen: React.FC = () => {
                   </div>
                   {c.loyaltyPoints != null && (
                     <div className="text-[11px] font-medium text-amber-300 mt-0.5">
-                      {c.loyaltyPoints} loyalty points
+                      {t('customerLookup.loyaltyPoints', { count: c.loyaltyPoints })}
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => attach(c.id, c.name)}
-                  className="h-11 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold shrink-0"
-                >
-                  {String(currentCustomerId ?? '') === c.id ? 'Attached' : 'Attach'}
-                </button>
+                <div className="flex shrink-0 gap-2">
+                  {statementsEnabled && c.id && (
+                    <Link
+                      to={`/customer-statement/${c.id}`}
+                      aria-label={t('customerLookup.statementOf', { name: c.name })}
+                      className="h-11 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-sm font-semibold inline-flex items-center gap-2"
+                    >
+                      <ReceiptText className="h-4 w-4" aria-hidden="true" />
+                      {t('customerLookup.statement')}
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => attach(c.id, c.name)}
+                    className="h-11 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold"
+                  >
+                    {String(currentCustomerId ?? '') === c.id ? t('customerLookup.attachedState') : t('customerLookup.attach')}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

@@ -44,22 +44,22 @@ func (fakeApprovalChainProvider) GetApprovalChain(context.Context, int64, string
 	}, nil
 }
 
-func deviceContext(userID int64) context.Context {
+func deviceContextWithPerms(userID int64, permissions ...string) context.Context {
 	device := &authPkg.Device{User: &authPkg.AuthUser{
 		UserID:     userID,
 		BusinessID: testutil.BusinessID,
 		EffectiveAccess: &authorization.EffectiveAccess{Apps: []authorization.EffectiveAppAccess{{
-			AppID:     authorization.AppHR,
-			Licensed:  true,
-			HasAccess: true,
-			Permissions: []string{
-				"hr:payroll:view",
-				"hr:payroll:manage",
-				"hr:payroll:execute",
-			},
+			AppID:       authorization.AppHR,
+			Licensed:    true,
+			HasAccess:   true,
+			Permissions: permissions,
 		}}},
 	}}
 	return device.Ctx(context.Background())
+}
+
+func deviceContext(userID int64) context.Context {
+	return deviceContextWithPerms(userID, "hr:payroll:view", "hr:payroll:manage", "hr:payroll:execute")
 }
 
 func withURLParam(ctx context.Context, key, value string) context.Context {
@@ -82,7 +82,7 @@ func TestTriggerPayrollRunHandler_Serve_DeniedWithoutManagePayroll(t *testing.T)
 	svc := application.NewService(context.Background(), nil, fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 4102, allowed: false})
 	h := &TriggerPayrollRunHandler{Service: svc}
 
-	_, err := h.Serve(deviceContext(1001), &TriggerPayrollRunRequest{PeriodStart: "2026-04-01", PeriodEnd: "2026-04-30"})
+	_, err := h.Serve(deviceContextWithPerms(1001, "hr:employees:view"), &TriggerPayrollRunRequest{PeriodStart: "2026-04-01", PeriodEnd: "2026-04-30"})
 	if err == nil {
 		t.Fatal("expected permission denied error")
 	}
@@ -95,7 +95,7 @@ func TestApprovePayrollRunHandler_Serve_DeniedWithoutManagePayroll(t *testing.T)
 	svc := application.NewService(context.Background(), nil, fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 4102, allowed: false})
 	h := &ApprovePayrollRunHandler{Service: svc}
 
-	ctx := withURLParam(deviceContext(1001), "id", "4301")
+	ctx := withURLParam(deviceContextWithPerms(1001, "hr:payroll:view"), "id", "4301")
 	_, err := h.Serve(ctx, &ApprovePayrollRunRequest{})
 	if err == nil {
 		t.Fatal("expected permission denied error")
@@ -109,7 +109,7 @@ func TestGetPayrollRunHandler_Serve_DeniedWithoutManagePayroll(t *testing.T) {
 	svc := application.NewService(context.Background(), nil, fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 4102, allowed: false})
 	h := &GetPayrollRunHandler{Service: svc}
 
-	ctx := withURLParam(deviceContext(1001), "id", "4301")
+	ctx := withURLParam(deviceContextWithPerms(1001, "hr:employees:view"), "id", "4301")
 	_, err := h.Serve(ctx, &GetPayrollRunRequest{})
 	if err == nil {
 		t.Fatal("expected permission denied error")
@@ -123,7 +123,7 @@ func TestListPayrollRunsHandler_Serve_DeniedWithoutManagePayroll(t *testing.T) {
 	svc := application.NewService(context.Background(), nil, fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 4102, allowed: false})
 	h := &ListPayrollRunsHandler{Service: svc}
 
-	_, err := h.Serve(deviceContext(1001), &ListPayrollRunsRequest{Limit: 10})
+	_, err := h.Serve(deviceContextWithPerms(1001, "hr:employees:view"), &ListPayrollRunsRequest{Limit: 10})
 	if err == nil {
 		t.Fatal("expected permission denied error")
 	}
@@ -180,7 +180,7 @@ func TestApprovePayrollRunHandler_Serve_SucceedsWithManagePayroll(t *testing.T) 
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM hr_payroll_runs WHERE id = ? AND business_id = ?", run.ID, testutil.OwnerID)
 	})
 
-	svc := application.NewService(ctx, infrastructure.NewRepository(db), fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 4101, allowed: true})
+	svc := application.NewService(ctx, infrastructure.NewRepository(db), fakeApprovalChainProvider{}, fakePermissionProvider{employeeID: 0, allowed: false})
 	h := &ApprovePayrollRunHandler{Service: svc}
 
 	reqCtx := withURLParam(deviceContext(testutil.OwnerID), "id", strconv.FormatInt(run.ID, 10))

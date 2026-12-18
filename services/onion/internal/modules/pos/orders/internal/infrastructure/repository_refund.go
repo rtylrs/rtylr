@@ -12,7 +12,7 @@ import (
 	"github.com/voxire/onion/internal/platform/sqlutil"
 )
 
-func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refundedBy int64, amount float64, reason string) (int64, error) {
+func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refundedBy, sessionID int64, amount float64, reason string) (int64, error) {
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to begin refund transaction", logger.Error(err))
@@ -48,10 +48,15 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 	// alone cannot tell a live sale from one that was voided or cancelled,
 	// because those writes leave payment_status untouched.
 	var orderStatus string
+	var paymentMethod sql.NullString
 	if err = tx.QueryRowContext(ctx,
-		`SELECT status FROM pos_orders WHERE business_id = ? AND id = ?`,
-		businessID, orderID).Scan(&orderStatus); err != nil {
+		`SELECT status, payment_method FROM pos_orders WHERE business_id = ? AND id = ?`,
+		businessID, orderID).Scan(&orderStatus, &paymentMethod); err != nil {
 		logger.Ctx(ctx).Error("Failed to read order status for refund", logger.Error(err))
+		return 0, err
+	}
+	if domain.PaymentMethod(paymentMethod.String) == domain.PaymentMethodOnAccount {
+		err = domain.ErrOnAccountNotRefundable
 		return 0, err
 	}
 	if err = checkRefundable(domain.OrderStatus(orderStatus), domain.PaymentStatus(status)); err != nil {
@@ -108,6 +113,7 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 		OwnerID:    businessID,
 		BusinessID: businessID,
 		OrderID:    orderID,
+		SessionID:  sql.NullInt64{Int64: sessionID, Valid: sessionID > 0},
 		Amount:     refundCents.String(),
 		Reason:     sqlutil.NullString(reason),
 		RefundedBy: sqlutil.NullInt64(refundedBy),
@@ -135,6 +141,10 @@ func (r *Repository) CreateRefund(ctx context.Context, businessID, orderID, refu
 			ID:         orderID,
 		}); err != nil {
 			logger.Ctx(ctx).Error("Failed to mark order refunded", logger.Error(err))
+			return 0, err
+		}
+		if err = r.publishOrderRefunded(ctx, tx, businessID, orderID); err != nil {
+			logger.Ctx(ctx).Error("Failed to record refunded order fact", logger.Error(err), logger.Any("order_id", orderID))
 			return 0, err
 		}
 	}
@@ -237,6 +247,19 @@ func (r *Repository) VoidOrderItem(ctx context.Context, businessID, orderID, ite
 	}
 
 	return nil
+}
+
+// TableName returns the name of the business's table, or "" when the business
+// has no such table.
+func (r *Repository) TableName(ctx context.Context, businessID, tableID int64) (string, error) {
+	if tableID <= 0 {
+		return "", nil
+	}
+	name, err := r.queries.GetTableName(ctx, sqlc.GetTableNameParams{ID: tableID, BusinessID: businessID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
 }
 
 func (r *Repository) TransferTable(ctx context.Context, businessID, orderID, oldTableID, newTableID int64) error {

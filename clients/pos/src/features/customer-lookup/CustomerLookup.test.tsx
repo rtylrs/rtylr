@@ -5,6 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 
 const searchCustomersMock = vi.hoisted(() => vi.fn());
 const createCustomerMock = vi.hoisted(() => vi.fn());
+const flag = vi.hoisted(() => ({ on: false }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({
@@ -33,11 +39,13 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 
 import CustomerLookupScreen from './index';
 import { useCartStore } from '../../shared/stores/cartStore';
+import { switchLanguage } from '../../test/i18n';
 
 describe('CustomerLookupScreen', () => {
   beforeEach(() => {
     searchCustomersMock.mockReset();
     createCustomerMock.mockReset();
+    flag.on = false;
     useCartStore.getState().clearCart();
   });
 
@@ -102,5 +110,56 @@ describe('CustomerLookupScreen', () => {
 
     expect(useCartStore.getState().customerId).toBe(25);
     expect(useCartStore.getState().customerName).toBe('Tariq Mansour');
+  });
+
+  it('renders the lookup in Arabic, loyalty points counted in Arabic grammar', async () => {
+    await switchLanguage('ar');
+    searchCustomersMock.mockResolvedValue({
+      customers: [{ id: '14', firstName: 'Nadia', lastName: 'Khoury', loyaltyPoints: 2 }],
+    });
+
+    render(
+      <MemoryRouter>
+        <CustomerLookupScreen />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'البحث عن عميل' })).toBeTruthy();
+    expect(screen.getByText('ابدأ الكتابة للبحث')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('ابحث بالاسم أو الهاتف أو البريد الإلكتروني…'), {
+      target: { value: 'Nadia' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('نقطتا ولاء')).toBeTruthy();
+    });
+    expect(screen.getByRole('button', { name: 'ربط' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'عميل جديد' }));
+    expect(screen.getByLabelText('الاسم الأول')).toBeTruthy();
+  });
+
+  it('links each customer to their statement only while the Register is on', async () => {
+    searchCustomersMock.mockResolvedValue({
+      customers: [{ id: '14', firstName: 'Nadia', lastName: 'Khoury' }],
+    });
+    const search = async () => {
+      render(
+        <MemoryRouter>
+          <CustomerLookupScreen />
+        </MemoryRouter>
+      );
+      fireEvent.change(screen.getByPlaceholderText('Search by name, phone, or email...'), {
+        target: { value: 'Nadia' },
+      });
+      await screen.findByText('Nadia Khoury');
+    };
+    await search();
+    expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    flag.on = true;
+    await search();
+    expect(screen.getByRole('link', { name: 'Statement for Nadia Khoury' }).getAttribute('href')).toBe(
+      '/customer-statement/14'
+    );
   });
 });

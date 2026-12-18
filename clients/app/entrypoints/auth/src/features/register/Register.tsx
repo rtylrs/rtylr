@@ -190,26 +190,25 @@ const Register: React.FC = (): React.JSX.Element => {
           }}
           className="flex flex-col gap-4"
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <AuthField
-              id="register-name"
-              label={t('auth.common.fullName')}
-              type="text"
-              placeholder={t('auth.register.namePlaceholder')}
-              autoComplete="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <AuthField
-              id="register-business"
-              label={t('auth.common.businessName')}
-              type="text"
-              placeholder={t('auth.register.businessPlaceholder')}
-              value={businessName}
-              onChange={(e) => setBusinessName(e.target.value)}
-              required
-            />
-          </div>
+          <AuthField
+            id="register-name"
+            label={t('auth.common.fullName')}
+            type="text"
+            placeholder={t('auth.register.namePlaceholder')}
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+
+          <AuthField
+            id="register-business"
+            label={t('auth.common.businessName')}
+            type="text"
+            placeholder={t('auth.register.businessPlaceholder')}
+            value={businessName}
+            onChange={(e) => setBusinessName(e.target.value)}
+            required
+          />
 
           <AuthField
             id="register-email"

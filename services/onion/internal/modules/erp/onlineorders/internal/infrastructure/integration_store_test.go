@@ -338,7 +338,8 @@ func seedStoreOrderStock(t *testing.T, db *sql.DB, onHand, unitCost float64) (pr
 	}
 	defer tx.Rollback()
 
-	locationID, err = stock.DefaultLocationID(ctx, tx, testutil.OwnerID)
+	// Seed where an order with no warehouse moves stock from.
+	locationID, err = stock.SettingsDefaultLocationID(ctx, tx, testutil.OwnerID)
 	if err != nil {
 		t.Fatalf("default stock location: %v", err)
 	}
@@ -371,4 +372,38 @@ func storeOrderStockOnHand(t *testing.T, db *sql.DB, productID, locationID int64
 		t.Fatalf("read stock on_hand: %v", err)
 	}
 	return onHand
+}
+
+// Confirming an online order takes its stock out of the ERP Settings default
+// warehouse, where the stock is, instead of the hidden unassigned location.
+func TestStoreOrders_ConfirmTakesStockFromTheDefaultWarehouse(t *testing.T) {
+	db := testutil.OpenDB(t)
+	repo := infrastructure.NewRepository(db)
+	ctx := context.Background()
+	const secondary int64 = 2
+	testutil.SetDefaultWarehouse(t, db, testutil.BusinessID, secondary)
+
+	productID, _ := seedStoreOrderStock(t, db, 3, 4)
+	orderID, err := repo.Create(ctx, testutil.OwnerID, testutil.BusinessID, domain.StoreOrderInput{
+		CustomerName: "Default warehouse order",
+		Status:       "pending",
+		Items:        []domain.OrderItemInput{{ProductID: productID, Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, "DELETE FROM store_order_items WHERE order_id = ?", orderID)
+		_, _ = db.ExecContext(ctx, "DELETE FROM store_orders WHERE id = ?", orderID)
+	})
+	if err := repo.Update(ctx, testutil.BusinessID, orderID, domain.StoreOrderInput{Status: "confirmed"}); err != nil {
+		t.Fatalf("confirm order: %v", err)
+	}
+
+	if got := testutil.OnHandAt(t, db, testutil.BusinessID, productID, secondary); got != 2 {
+		t.Errorf("on hand at the default warehouse = %v, want 2", got)
+	}
+	if got := testutil.OnHandAt(t, db, testutil.BusinessID, productID, 0); got != 0 {
+		t.Errorf("on hand not assigned to a warehouse = %v, want 0", got)
+	}
 }

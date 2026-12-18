@@ -39,6 +39,10 @@
     "permissionCount": "{{count}} permissions",
     "permissionCount_one": "{{count}} permission",
     "permissionCount_other": "{{count}} permissions",
+    "archiveTitle": "Archive {{name}}?",
+    "archivePeople_zero": "Nobody has this role.",
+    "archivePeople_one": "{{count}} person has this role and loses it.",
+    "archivePeople_other": "{{count}} people have this role and lose it.",
     "highImpact": "High impact",
     "sensitive": "Sensitive"
   },
@@ -182,6 +186,8 @@
     "theme": "Theme",
     "account": "Account",
     "general": "General",
+    "currencies": "Currencies",
+    "reasons": "Reasons",
     "industry": "Industry",
     "customDomain": "Custom Domain",
     "emailSettings": "Email Settings",
@@ -305,6 +311,12 @@
     "delete": "Delete webhook",
     "rotate": "Rotate signing secret"
   },
+  "discardInput": {
+    "title": "Discard what you typed?",
+    "description": "It is not saved yet. If you leave now, it is lost.",
+    "discard": "Discard",
+    "keepEditing": "Keep editing"
+  },
   "closeDialog": "Close dialog",
   "closePanel": "Close panel",
   "userMenu": "User menu",
@@ -378,6 +390,8 @@
     "welcome": "What’s on your mind?",
     "welcomeHint": "Ask a question, explore an idea, or work with your business.",
     "composer": "Ask Caret anything…",
+    "replyFailed": "I couldn’t finish this answer. Nothing was changed. Please try again.",
+    "replyFailedAfterChange": "I couldn’t finish this answer. A change may already be made, so check it before you ask again.",
     "recents": "Chats",
     "newChat": "New chat",
     "search": "Search chats",
@@ -473,5 +487,10 @@
       "noAccess": "No access",
       "missing": "Not in rtylr"
     }
+  },
+  "businessMismatch": {
+    "title": "Active business changed",
+    "description": "Your account switched to a different business in another tab or session. Reload this page before continuing so your changes go to the right business.",
+    "reload": "Reload page"
   }
 }

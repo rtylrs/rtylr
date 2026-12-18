@@ -52,6 +52,7 @@ import { useMilestones } from '../milestones/useMilestones';
 import { apiTaskToTask } from '../../shared/lib/taskMapper';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import { useLabels, useSetTaskLabels } from './useLabels';
+import LabelPicker from '../../shared/components/LabelPicker';
 import { useCreateStatus, useProjectStatuses, useSetTaskStatus } from '../projects/useStatuses';
 import { displayStatusName, insertionPlan, sortStatuses } from '../projects/statusUtils';
 import NewStatusDialog from '../projects/components/NewStatusDialog';
@@ -88,7 +89,7 @@ import { displayUserName } from '../../shared/lib/userDisplay';
 import { priorityLabelKey } from '../../shared/lib/priorityLabels';
 import { assigneeOptions } from '../../shared/lib/memberUtils';
 import { displayDescription } from '../../shared/lib/stringUtils';
-import { EFFORT_PRESETS, formatEffortMinutes } from '../../shared/lib/effortPresets';
+import EffortPicker from '../../shared/components/EffortPicker';
 import { formatPoints, pointsOptions } from '../../shared/lib/storyPoints';
 import { TASK_STATUSES, STATUS_LABEL_KEYS } from '../../shared/lib/constantsFlow';
 import { withAlpha } from '../../shared/lib/colorUtils';
@@ -175,15 +176,18 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const updateCommentMut = useUpdateComment();
   const addSubtaskMut = useAddSubtask();
   const toggleSubtaskMut = useToggleSubtask();
+  const deleteSubtaskMut = useDeleteTask('flowToasts.subtask.deleteFailed');
   const setTaskLabelsMut = useSetTaskLabels();
 
   const { data: taskActivityData = [] } = useTaskActivity(id ?? '');
-  const { data: taskAttachmentData } = useTaskAttachments(id);
+  const { data: taskAttachmentData } = useTaskAttachments(
+    id !== undefined ? String(id) : undefined
+  );
   const addAttachmentMut = useAddAttachment();
   const removeAttachmentMut = useRemoveAttachment();
 
   const taskProjectId = detail?.task?.projectId;
-  const canDuplicate = useCanCreateTask(taskProjectId);
+  const canAddTasks = useCanCreateTask(taskProjectId);
   const duplicateTask = useDuplicateTask();
   const isDeveloperProject = useIsDeveloperProject(taskProjectId);
   const pointsScale = useProjectPointsScale(taskProjectId);
@@ -200,7 +204,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const members = useFlowStore((state) => state.members);
   const projects = useFlowStore((state) => state.projects);
 
-  const [labelPickerOpen, setLabelPickerOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -449,7 +452,6 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       ? current.filter((id) => id !== labelId)
       : [...current, labelId];
     setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: next });
-    setLabelPickerOpen(false);
   };
 
   return (
@@ -517,7 +519,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               <Copy size={11} />
               <span className="hidden sm:inline">{t('flow.taskDetail.copyId')}</span>
             </button>
-            {canDuplicate && (
+            {canAddTasks && (
               <button
                 type="button"
                 disabled={duplicateTask.isPending}
@@ -656,7 +658,15 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 subtasks={taskSubtasks}
                 onToggle={toggleSubtask}
                 onAdd={(title) => addSubtask(task.id, title)}
+                onOpen={openTask}
+                onRename={(id, title) => updateTask(id, { title })}
+                onDelete={(id) =>
+                  deleteSubtaskMut.mutate(id, {
+                    onSuccess: () => toast.success(t('flowToasts.subtask.deleted')),
+                  })
+                }
                 disabled={!canEdit}
+                canAdd={canAddTasks}
               />
             </section>
 
@@ -666,6 +676,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 typeLabel={t(`flow.taskType.${task.taskType ?? 'task'}`)}
                 branchName={branchNameFor(task)}
                 points={task.storyPoints ? formatPoints(task.storyPoints, pointsScale) : undefined}
+                released={{
+                  version: task.releasedVersion,
+                  at: task.releasedAt,
+                  asVersion: task.releasedAsVersion,
+                }}
               />
             )}
 
@@ -684,9 +699,15 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 canRemove={(attachment) =>
                   canRemove || String(attachment.uploadedBy) === currentUserId
                 }
-                onAdd={(name, size, mime, url) =>
-                  addAttachmentMut.mutate({ taskId: task.id, name, size, mime, url })
-                }
+                onAdd={async (name, size, mime, url) => {
+                  await addAttachmentMut.mutateAsync({
+                    taskId: String(task.id),
+                    name,
+                    size,
+                    mime,
+                    url,
+                  });
+                }}
                 onRemove={(attachmentId) =>
                   removeAttachmentMut.mutate({ taskId: task.id, attachmentId })
                 }
@@ -948,43 +969,17 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         />
 
         <DetailField icon={Gauge} label={t('flow.taskDetail.effort')}>
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              onClick={() => updateTask(task.id, { effortMinutes: 0, estimate: 0 })}
-              disabled={!canEdit}
-              className="text-flow-meta px-2 py-1 rounded-md disabled:opacity-40"
-              style={{
-                background: !task.effortMinutes ? 'var(--flow-hover)' : 'transparent',
-                color: 'var(--flow-text-muted)',
-                border: '1px solid var(--flow-border)',
-              }}
-            >
-              {t('flow.quickCreate.noEffort')}
-            </button>
-            {EFFORT_PRESETS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => updateTask(task.id, { effortMinutes: m })}
-                disabled={!canEdit}
-                className="text-flow-meta px-2 py-1 rounded-md transition-colors disabled:opacity-40"
-                style={{
-                  background: task.effortMinutes === m ? 'var(--accent-muted)' : 'transparent',
-                  color: 'var(--flow-text)',
-                  border:
-                    task.effortMinutes === m
-                      ? `1px solid ${withAlpha('var(--accent)', 40)}`
-                      : '1px solid var(--flow-border)',
-                }}
-                title={
-                  !canEdit ? t('flowCommon.readOnlyAccess') : `${m} ${t('flow.taskDetail.minutes')}`
-                }
-              >
-                {formatEffortMinutes(m)}
-              </button>
-            ))}
-          </div>
+          <EffortPicker
+            value={task.effortMinutes}
+            onChange={(m) =>
+              updateTaskMut.mutateAsync({
+                id: task.id,
+                data: m == null ? { effortMinutes: 0, estimate: 0 } : { effortMinutes: m },
+              })
+            }
+            disabled={!canEdit}
+            disabledTitle={t('flowCommon.readOnlyAccess')}
+          />
         </DetailField>
 
         {isDeveloperProject && (
@@ -1155,17 +1150,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         </DetailField>
 
         <DetailField icon={Tag} label={t('flow.taskDetail.labels')}>
-          <div className="flex flex-wrap gap-1 relative">
-            {taskLabels.length === 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addLabel')}
-              </button>
-            )}
+          <div className="flex flex-wrap gap-1">
             {taskLabels.map((l) => (
               <LabelChip
                 key={l.id}
@@ -1174,57 +1159,25 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 onRemove={canEdit ? () => handleToggleLabel(l.id) : undefined}
               />
             ))}
-            {taskLabels.length > 0 && canEdit && (
-              <button
-                type="button"
-                onClick={() => setLabelPickerOpen((v) => !v)}
-                className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                {t('flow.taskDetail.addShort')}
-              </button>
-            )}
-            {labelPickerOpen && (
-              <div
-                className="absolute top-6 start-0 z-50 rounded-lg shadow-lg p-2 min-w-[160px] space-y-0.5"
-                style={{ background: 'var(--flow-card)', border: '1px solid var(--flow-border)' }}
-              >
-                {allLabels.length === 0 && (
-                  <p className="text-flow-meta px-2 py-1" style={{ color: 'var(--flow-text-dim)' }}>
-                    {t('flow.taskDetail.noLabels')}
-                  </p>
-                )}
-                {allLabels.map((l) => {
-                  const active = taskLabelIds.includes(String(l.id));
-                  return (
-                    <button
-                      type="button"
-                      key={l.id}
-                      onClick={() => handleToggleLabel(l.id)}
-                      className="w-full flex items-center gap-2 px-2 py-1 rounded-sm text-start hover:bg-[var(--flow-hover)]"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ background: l.color }}
-                      />
-                      <span
-                        className="text-flow-meta flex-1"
-                        style={{
-                          color: active ? l.color : 'var(--flow-text)',
-                          fontWeight: active ? 600 : 400,
-                        }}
-                      >
-                        {l.name}
-                      </span>
-                      {active && (
-                        <span className="text-flow-meta" style={{ color: l.color }}>
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {canEdit && (
+              <LabelPicker
+                selectedIds={taskLabelIds}
+                onChange={(ids) =>
+                  setTaskLabelsMut.mutate({ task_id: Number(task.id), label_ids: ids.map(Number) })
+                }
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t('flow.labels.editTaskLabels')}
+                    className="text-flow-meta px-1.5 py-0.5 rounded-sm hover:bg-[var(--flow-hover)]"
+                    style={{ color: 'var(--flow-text-dim)' }}
+                  >
+                    {taskLabels.length === 0
+                      ? t('flow.taskDetail.addLabel')
+                      : t('flow.taskDetail.addShort')}
+                  </button>
+                }
+              />
             )}
           </div>
         </DetailField>

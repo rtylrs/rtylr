@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-var ErrTableNotFound = errors.New("table not found")
+var (
+	ErrTableNotFound    = errors.New("table not found")
+	ErrLocationNotFound = errors.New("location not found")
+)
 
 type Table struct {
 	ID         int64

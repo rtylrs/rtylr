@@ -32,6 +32,9 @@ func (s *Service) ListTimesheets(ctx context.Context, businessID int64, params d
 }
 
 func (s *Service) ListTimesheetsForCaller(ctx context.Context, businessID, callerUserID int64, params domain.ListTimesheetsParams) ([]domain.TimesheetRecord, int64, error) {
+	if hasDashHRTimePermission(ctx, "hr:time_off:approve", "hr:employees:manage") {
+		return s.ListTimesheets(ctx, businessID, params)
+	}
 	employeeID, err := s.callerTimesheetEmployeeID(ctx, businessID, callerUserID)
 	if err != nil {
 		return nil, 0, err
@@ -72,6 +75,17 @@ func (s *Service) SubmitTimesheet(ctx context.Context, businessID, timesheetID i
 }
 
 func (s *Service) resolveTimesheetApprover(ctx context.Context, businessID, approverUserID int64) (int64, error) {
+	if hasDashHRTimePermission(ctx, "hr:time_off:approve") {
+		if approverUserID <= 0 {
+			return 0, domain.ErrTimesheetAccessDenied
+		}
+		if s.permissions != nil {
+			if employeeID, err := s.permissions.GetEmployeeIDByUserID(ctx, businessID, approverUserID); err == nil && employeeID > 0 {
+				return employeeID, nil
+			}
+		}
+		return 0, nil
+	}
 	employeeID, err := s.callerTimesheetEmployeeID(ctx, businessID, approverUserID)
 	if err != nil {
 		return 0, err
@@ -87,8 +101,11 @@ func (s *Service) resolveTimesheetApprover(ctx context.Context, businessID, appr
 }
 
 func (s *Service) authorizeTimesheetDecision(ctx context.Context, businessID int64, ts *domain.TimesheetRecord, approverEmployeeID int64) (*domain.ApprovalChainInfo, error) {
-	if ts.EmployeeID == approverEmployeeID {
+	if approverEmployeeID > 0 && ts.EmployeeID == approverEmployeeID {
 		return nil, domain.ErrTimesheetSelfApproval
+	}
+	if hasDashHRTimePermission(ctx, "hr:time_off:approve") {
+		return &domain.ApprovalChainInfo{TotalLevels: ts.CurrentApprovalLevel}, nil
 	}
 	if s.approvalProvider == nil {
 		return nil, domain.ErrApprovalChainNotConfigured

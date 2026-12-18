@@ -6,6 +6,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { switchLanguage } from '../../test/i18n';
 import RefundScreen from './index';
 
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -13,6 +14,20 @@ const orderClient = vi.hoisted(() => ({ getOrderDetail: vi.fn() }));
 const recordCashRefund = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const flag = vi.hoisted(() => ({ on: false }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'refund', reasons: [{ code: 'wrong_item' }, { label: 'Cold coffee' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: (client: { name?: string }) => {
@@ -146,5 +161,68 @@ describe('RefundScreen confirm dialog', () => {
 
     await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
     expect(navigate).toHaveBeenCalledWith('/receipts');
+  });
+
+  it('shows Arabic labels but records the reason the server knows', async () => {
+    await switchLanguage('ar');
+    render(<RefundScreen />);
+
+    const reason = (await screen.findByRole('combobox')) as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: 'صنف خاطئ' })).toBeTruthy();
+    fireEvent.change(reason, { target: { value: 'Wrong item' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'إجراء استرداد كامل' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استرداد' }));
+
+    await waitFor(() =>
+      expect(refundClient.processRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'Wrong item' })
+      )
+    );
+    expect(toastMock.success).toHaveBeenCalledWith('تم الاسترداد');
+  });
+});
+
+describe('RefundScreen reason, with the Register on', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    flag.on = true;
+    orderClient.getOrderDetail.mockResolvedValue({ order: { total: 50 } });
+    refundClient.processRefund.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    flag.on = false;
+  });
+
+  it("sends the owner's reason and the note", async () => {
+    render(<RefundScreen />);
+    const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    expect(issue).toHaveProperty('disabled', true);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Cold coffee' }));
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Table 4' } });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+    expect(refundClient.processRefund).toHaveBeenCalledWith({
+      orderId: '7',
+      amount: 50,
+      reason: 'Cold coffee',
+      note: 'Table 4',
+    });
+  });
+
+  it('holds the refund until Other has a note', async () => {
+    render(<RefundScreen />);
+    const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(issue).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: '   ' } });
+    expect(issue).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: 'Card declined twice' } });
+    expect(issue).toHaveProperty('disabled', false);
   });
 });

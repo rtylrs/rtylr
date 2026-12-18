@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { tenantStorage } from '../utils/tenantStorage';
 
 export type BusinessType =
   'restaurant' | 'gym' | 'retail' | 'salon' | 'cafe' | 'bar' | 'hotel' | 'other';
@@ -42,6 +43,7 @@ export const useBusinessStore = create<BusinessState & BusinessActions>()(
     }),
     {
       name: 'business-store',
+      storage: tenantStorage,
       partialize: (state) => ({
         businessType: state.businessType,
         businessPreferences: state.businessPreferences,

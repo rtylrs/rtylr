@@ -27,6 +27,8 @@ func (m *mockRepo) Create(_ context.Context, notification domain.Notification) e
 	return m.createErr
 }
 
+func (m *mockRepo) EraseUserData(context.Context, int64) error { return nil }
+
 func (m *mockRepo) List(_ context.Context, _, _ int64) ([]domain.Notification, error) {
 	return m.list, nil
 }
@@ -152,5 +154,27 @@ func TestResolveSubjectNeedsASubject(t *testing.T) {
 	s := &Service{repo: &mockRepo{}}
 	if err := s.ResolveSubject(context.Background(), domain.Resolution{BusinessID: 1, App: "flow", SubjectType: "task"}); err == nil {
 		t.Fatal("want an error without a subject id")
+	}
+}
+
+// Pages are cached under their filter; two filters sharing a key would show
+// one list under the other's name.
+func TestEveryFilterHasItsOwnCachedPage(t *testing.T) {
+	seen := map[string]domain.ListFilter{}
+	for _, filter := range []domain.ListFilter{
+		{},
+		{NeedsYou: true},
+		{Done: true},
+		{Unread: true},
+		{NeedsYou: true, Unread: true},
+		{Kind: "commented"},
+		{App: "flow"},
+		{App: "flow", NeedsYou: true},
+	} {
+		key := notificationsKey(1, 2, filter, 50, nil)
+		if other, taken := seen[key]; taken {
+			t.Errorf("%+v and %+v share the key %q", filter, other, key)
+		}
+		seen[key] = filter
 	}
 }

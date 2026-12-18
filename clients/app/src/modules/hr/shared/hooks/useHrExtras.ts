@@ -12,12 +12,7 @@ import { toast } from 'sonner';
 import { hrExtras } from '../services/hrExtras';
 import { staffDetailSchema } from '../schemas/staff';
 import { timeOffEntrySchema } from '../schemas/timeOff';
-import {
-  scheduleShiftSchema,
-  swapRequestSchema,
-  breakLogSchema,
-  overtimeAlertSchema,
-} from '../schemas/shifts';
+import { swapRequestSchema, breakLogSchema, overtimeAlertSchema } from '../schemas/shifts';
 import { timesheetRowSchema } from '../schemas/timesheets';
 import { reviewSchema, oneOnOneSchema } from '../schemas/reviews';
 import type { Review, OneOnOne } from '../schemas/reviews';
@@ -39,7 +34,8 @@ import {
   topicsToActionItems,
 } from '../lib/hrPeopleMappers';
 import { trainingCourseSchema, trainingProgressSchema } from '../schemas/training';
-import { birthdaySchema, anniversarySchema, myEmployeeSchema } from '../schemas/staff';
+import { anniversarySchema, myEmployeeSchema } from '../schemas/staff';
+import type { Birthday } from '../schemas/staff';
 import { hrSettingsSchema } from '../schemas/settings';
 
 const staffClient = createOneKitClient(StaffServiceClient, 'hr');
@@ -66,9 +62,10 @@ async function fetchStaffNames(): Promise<Map<number, string>> {
  * user id where an employee_id is expected fails leave/overtime/equipment
  * requests outright once the receiving endpoint validates ownership.
  */
-export function useMyEmployeeId() {
+export function useMyEmployeeId(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'my-employee-id'],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.getMyEmployee());
       return myEmployeeSchema.parse(res.employee).id;
@@ -152,18 +149,6 @@ export function useApproveTimeOff() {
       qc.invalidateQueries({ queryKey: ['hr', 'time-off'] });
     },
     onError: () => toast.error(t('hrErrors.updateTimeOff')),
-  });
-}
-
-/* ── 33. useShiftSchedule ── */
-export function useShiftSchedule(weekStart?: string) {
-  return useQuery({
-    queryKey: ['hr', 'schedule', weekStart ?? 'all'],
-    queryFn: async () => {
-      const res = await unwrap(hrExtras.listSchedule(weekStart));
-      const raw = res ?? [];
-      return z.array(scheduleShiftSchema).parse(Array.isArray(raw) ? raw : []);
-    },
   });
 }
 
@@ -359,9 +344,10 @@ export function useDeleteDocument() {
   });
 }
 
-export function useExpiringDocuments(daysAhead = 30) {
+export function useExpiringDocuments(daysAhead = 30, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'documents', 'expiring', daysAhead],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.expiringDocuments(daysAhead));
       const raw = res ?? [];
@@ -494,14 +480,14 @@ export function useTrainingProgress() {
 }
 
 /* ── extras ── */
+// No /hr/staff route or date-of-birth column exists in onion, so keep the hook
+// inert instead of firing a guaranteed 404 on every HR dashboard load.
 export function useBirthdays() {
-  return useQuery({
+  return useQuery<Birthday[]>({
     queryKey: ['hr', 'birthdays'],
-    queryFn: async () => {
-      const res = await unwrap(hrExtras.listBirthdays());
-      const raw = res ?? [];
-      return z.array(birthdaySchema).parse(Array.isArray(raw) ? raw : []);
-    },
+    enabled: false,
+    initialData: [],
+    queryFn: async () => [],
   });
 }
 
@@ -588,9 +574,10 @@ export function useEndBreak() {
   });
 }
 
-export function useOvertimeAlerts() {
+export function useOvertimeAlerts(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'overtime-alerts'],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await unwrap(hrExtras.listOvertimeAlerts());
       const raw = res ?? [];

@@ -1,0 +1,115 @@
+name: Onion tests
+
+# Runs the onion Go suite against a real MySQL, the way `make test-db` and
+# `make authorization-evidence` run it locally. Without DB_HOST every
+# integration test skips, so a build that only compiles proves nothing about
+# DB-backed code or the operation-level authorization matrices.
+
+on:
+  pull_request:
+    paths:
+      - 'services/onion/**'
+      - 'voxie/**'
+      - '.github/workflows/onion-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/onion/**'
+      - 'voxie/**'
+      - '.github/workflows/onion-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onion-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Go tests with MySQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the Go version from the Dockerfile
+        id: go
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^FROM .*golang:\([0-9][0-9.]*\)-.*/\1/p' services/onion/Dockerfile | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "services/onion/Dockerfile has no golang builder stage" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        id: setup-go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+
+      # Restore only: go-build-cache.yml saves these on main.
+      - name: Restore the Go module cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+
+      - name: Restore the Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-${{ github.sha }}
+          restore-keys: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-
+
+      # onkt compiles the TypeSpec contracts and needs Node.js 22+.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Same sqlc release as services/onion/Dockerfile.
+      - name: Install sqlc
+        run: |
+          set -euo pipefail
+          curl -fsSL --output /tmp/sqlc.tar.gz \
+            https://github.com/sqlc-dev/sqlc/releases/download/v1.29.0/sqlc_1.29.0_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/sqlc.tar.gz -C /usr/local/bin sqlc
+          sqlc version
+
+      # Same image and server flags as local-env/docker-compose.yml, under the
+      # container name scripts/test-db.sh drives with docker exec.
+      - name: Start MySQL
+        run: |
+          set -euo pipefail
+          docker run -d --name onion-env-db-1 -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=onion_root_password \
+            mysql:8.0 \
+            --character-set-server=utf8mb4 \
+            --collation-server=utf8mb4_unicode_ci \
+            --default-authentication-plugin=mysql_native_password
+          for _ in $(seq 1 60); do
+            if docker exec onion-env-db-1 mysqladmin ping -h 127.0.0.1 -uroot -ponion_root_password --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs onion-env-db-1
+          exit 1
+
+      - name: Run the Go suite against MySQL
+        working-directory: services/onion
+        run: make test-db
+
+      # A fresh database seeded with the direct authorization fixtures; the
+      # matrices include allowed mutations, so they run on their own.
+      - name: Run the authorization matrices
+        working-directory: services/onion
+        run: make authorization-evidence

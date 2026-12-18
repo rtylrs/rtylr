@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_payroll/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -48,6 +50,13 @@ func calculateMonthlyBasePay(monthlySalary float64, startDate, endDate time.Time
 	return basePay
 }
 
+func hasDashPayrollManagePermission(ctx context.Context) bool {
+	device := authPkg.DeviceCtx(ctx)
+	return device.User != nil &&
+		authPkg.HasAnyAppScope(device.User, authorization.AppHR) &&
+		authPkg.HasAppPermission(device.User, authorization.AppHR, "hr:payroll:manage")
+}
+
 func (s *Service) ApprovePayrollRun(ctx context.Context, ownerID, runID, approverID int64) error {
 	defer invalidateHRPayrollScope(ctx, ownerID)
 	run, err := s.repo.GetPayrollRun(ctx, ownerID, runID)
@@ -62,6 +71,10 @@ func (s *Service) ApprovePayrollRun(ctx context.Context, ownerID, runID, approve
 	}
 	if err := s.repo.ValidatePayrollRunEmployees(ctx, ownerID, runID); err != nil {
 		return err
+	}
+
+	if hasDashPayrollManagePermission(ctx) {
+		return s.repo.SetPayrollRunApproved(ctx, ownerID, runID, approverID)
 	}
 
 	chain, err := s.approvalProvider.GetApprovalChain(ctx, ownerID, "payroll")

@@ -18,6 +18,14 @@ interface SessionService {
   @route("/sessions/open")
   openSession(...OpenSessionRequest): OpenSessionResponse;
 
+  /**
+   * Returns the cash a register session handled and the cash its drawer should
+   * hold. Close Session and Day Summary both show this figure.
+   */
+  @get
+  @route("/sessions/{id}/cash")
+  getSessionCash(...GetSessionCashRequest): GetSessionCashResponse;
+
   /** Closes an open register session. */
   @post
   @route("/sessions/{id}/close")

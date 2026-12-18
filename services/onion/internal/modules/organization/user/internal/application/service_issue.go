@@ -117,7 +117,16 @@ func (s *Service) GenerateToken(ctx context.Context, userID int64) (string, erro
 }
 
 func (s *Service) GenerateTokenWithPlatform(ctx context.Context, userID int64, pc *PlatformClaims) (string, error) {
-	claims := s.buildAccessTokenClaims(ctx, userID)
+	return s.GenerateTokenWithSessionAndPlatform(ctx, userID, 0, 0, pc)
+}
+
+func (s *Service) GenerateTokenWithSessionAndPlatform(ctx context.Context, userID, sessionID, businessID int64, pc *PlatformClaims) (string, error) {
+	claims := &AccessTokenClaims{
+		UserID:     userID,
+		BusinessID: businessID,
+		SessionID:  sessionID,
+	}
+	s.hydrateAccessTokenClaims(ctx, claims)
 
 	if pc != nil {
 		claims.Platform = pc.Platform

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { posLocationStorage } from '../services/storage/posTenantStorage';
 import type { Receipt } from '../types/pos';
 
 interface ReceiptsState {
@@ -53,6 +54,7 @@ function normalizeReceipt(receipt: Receipt): Receipt | null {
       name: item.name.trim(),
       qty: positiveInteger(item.qty),
       price: nonNegativeNumber(item.price),
+      note: textOrNull(item.note),
     })),
     payments: receipt.payments.map((payment) => ({
       ...payment,
@@ -81,6 +83,10 @@ export const useReceiptsStore = create<ReceiptsState & ReceiptsActions>()(
       clear: () => set({ receipts: [] }),
       byOrder: (orderId) => get().receipts.find((r) => r.orderId === orderId),
     }),
-    { name: 'pos-receipts' }
+    {
+      name: 'pos-receipts',
+      storage: posLocationStorage,
+      skipHydration: true,
+    }
   )
 );

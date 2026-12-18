@@ -24,4 +24,6 @@ var (
 	ErrBreakAlreadyOpen  = errors.New("break is already in progress")
 	ErrBreakAlreadyEnded = errors.New("break has already ended")
 	ErrInvalidBreakType  = errors.New("break type must be Lunch, Short, or Other")
+
+	ErrInvalidScheduleDate = errors.New("week_start must be a valid YYYY-MM-DD date")
 )

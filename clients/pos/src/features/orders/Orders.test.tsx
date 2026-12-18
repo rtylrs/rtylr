@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
+import { switchLanguage } from '../../test/i18n';
 
 const listOrdersMock = vi.hoisted(() => vi.fn());
 const getOrderDetailMock = vi.hoisted(() => vi.fn());
@@ -10,6 +11,20 @@ const updateOrderStatusMock = vi.hoisted(() => vi.fn());
 const voidOrderMock = vi.hoisted(() => vi.fn());
 const emailReceiptMock = vi.hoisted(() => vi.fn());
 const resolveOpenSessionIdMock = vi.hoisted(() => vi.fn());
+const flag = vi.hoisted(() => ({ on: false }));
+
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: () => flag.on,
+}));
+
+vi.mock('../../shared/services/reasons/useReasonList', () => ({
+  useReasonList: () => ({
+    list: { kind: 'void', reasons: [{ code: 'entered_by_mistake' }, { code: 'customer_left' }] },
+    loading: false,
+    failed: false,
+  }),
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({
@@ -108,6 +123,100 @@ describe('POS OrdersScreen', () => {
 
   afterEach(() => {
     cleanup();
+    flag.on = false;
+    vi.unstubAllGlobals();
+  });
+
+  const MENU_ORDER = order('4', 'pending', '2026-12-02T08:30:00Z', {
+    notes: 'Ring the bell\nDelivery address: 12 Hamra St\nDisplay currency: USD',
+    items: [
+      { id: '4-1', name: 'Burger', quantity: 2, unitPrice: 2, notes: 'no pickles' },
+      { id: '4-2', name: 'Fries', quantity: 1, unitPrice: 1 },
+      { id: '4-3', name: 'Cola', quantity: 1, unitPrice: 1 },
+      { id: '4-4', name: 'Salad', quantity: 1, unitPrice: 1, notes: 'dressing apart' },
+    ],
+  });
+
+  it('shows the notes a customer left on the menu, even on an item the preview cuts off', async () => {
+    stubOrders([MENU_ORDER, order('5', 'pending', '2026-12-02T08:31:00Z')]);
+    renderOrders();
+
+    const notes = await screen.findAllByRole('note');
+    expect(notes).toHaveLength(1);
+    expect(within(notes[0]).getByText('Burger: no pickles')).toBeTruthy();
+    expect(within(notes[0]).getByText('Salad: dressing apart')).toBeTruthy();
+    expect(within(notes[0]).getByText('Order note: Ring the bell')).toBeTruthy();
+    expect(within(notes[0]).getByText('Delivery address: 12 Hamra St')).toBeTruthy();
+    expect(screen.queryByText(/Display currency/)).toBeNull();
+  });
+
+  it('labels the notes in Arabic and keeps the customer’s words', async () => {
+    await switchLanguage('ar');
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z', { notes: 'بدون بصل\nDisplay currency: USD' })]);
+    renderOrders();
+
+    expect((await screen.findByRole('note')).textContent).toBe('ملاحظة الطلب: \u2068بدون بصل\u2069');
+  });
+
+  it('puts the notes on the receipt opened from the list', async () => {
+    stubOrders([{ ...MENU_ORDER, sessionId: '0' }]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipt' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #4' });
+    expect(within(dialog).getByText('no pickles')).toBeTruthy();
+    expect(within(dialog).getByText('Ring the bell')).toBeTruthy();
+    expect(within(dialog).getByText('12 Hamra St')).toBeTruthy();
+  });
+
+  it('asks for a reason from the owner list before voiding, with the Register on', async () => {
+    flag.on = true;
+    const confirm = vi.fn();
+    vi.stubGlobal('confirm', confirm);
+    voidOrderMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    const dialog = screen.getByRole('dialog');
+    expect(confirm).not.toHaveBeenCalled();
+    const voidButton = within(dialog).getByRole('button', { name: 'Void' });
+    expect(voidButton).toHaveProperty('disabled', true);
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Customer left' }));
+    fireEvent.change(within(dialog).getByLabelText('Note (optional)'), { target: { value: ' table 6 ' } });
+    fireEvent.click(voidButton);
+    await waitFor(() => expect(voidOrderMock).toHaveBeenCalledTimes(1));
+    // A refusal keeps the dialog and the cashier's reason, so a retry sends it again.
+    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Customer left' })).toHaveProperty(
+      'checked',
+      true
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Void' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(voidOrderMock).toHaveBeenLastCalledWith({ orderId: '4', reason: 'customer_left', note: 'table 6' });
+  });
+
+  it('never splits the full order number in the void dialog', async () => {
+    flag.on = true;
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    const title = within(screen.getByRole('dialog')).getByRole('heading').textContent ?? '';
+    expect(title).toContain('ORD\u201120261202\u20110004');
+    expect(title).not.toContain('ORD-');
+  });
+
+  it('keeps the plain confirm while the Register is off', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    voidOrderMock.mockResolvedValue({});
+    stubOrders([order('4', 'pending', '2026-12-02T08:30:00Z')]);
+    renderOrders();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+    await waitFor(() => expect(voidOrderMock).toHaveBeenCalledWith({ orderId: '4', reason: 'Manager void' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens on Active, keeps finished orders out of it and counts both views like the sidebar', async () => {
@@ -200,6 +309,26 @@ describe('POS OrdersScreen', () => {
     fireEvent.keyDown(pastTab, { key: 'Home' });
     expect(activeTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(activeTab.id);
+  });
+
+  it('renders in Arabic and still moves between views with the arrow keys', async () => {
+    await switchLanguage('ar');
+    stubOrders([order('1', 'pending', '2026-12-02T08:00:00Z')]);
+
+    renderOrders();
+
+    const activeTab = await screen.findByRole('tab', { name: 'النشطة 1' });
+    expect(screen.getByRole('heading', { name: 'الطلبات' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'تأكيد وإرسال إلى المطبخ' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'كل الطلبات' })).toBeTruthy();
+
+    // With two tabs both arrows reach the other one, so this pins that the
+    // keys still work in Arabic, not which way they point.
+    activeTab.focus();
+    fireEvent.keyDown(activeTab, { key: 'ArrowLeft' });
+    const pastTab = screen.getByRole('tab', { name: /^السابقة/ });
+    expect(pastTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(pastTab);
   });
 
   it('titles a card with the short number and keeps the full number beside it', async () => {

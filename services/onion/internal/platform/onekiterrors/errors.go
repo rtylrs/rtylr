@@ -5,11 +5,12 @@ import "net/http"
 const PermissionDeniedMessage = "You don't have permission to access this resource"
 
 // Error is the HTTP error type handlers return. The generated onekit server
-// reads HTTPStatusCode and PublicMessage through interfaces, so this package
-// carries no runtime dependency on onekit itself.
+// reads HTTPStatusCode, PublicMessage, and PublicDetails through interfaces,
+// so this package carries no runtime dependency on onekit itself.
 type Error struct {
 	statusCode int
 	message    string
+	details    map[string]any
 }
 
 func (e *Error) Error() string {
@@ -32,6 +33,19 @@ func (e *Error) GetStatusCode() int32 {
 // server prefers it over Error() when present.
 func (e *Error) PublicMessage() string {
 	return e.message
+}
+
+// PublicDetails returns optional structured fields safe to serialize alongside
+// message in JSON error responses.
+func (e *Error) PublicDetails() map[string]any {
+	if len(e.details) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(e.details))
+	for k, v := range e.details {
+		out[k] = v
+	}
+	return out
 }
 
 func NewError(statusCode int, message string) *Error {
@@ -62,12 +76,27 @@ func (e *PublicError) PublicMessage() string {
 	return e.err.GetMessage()
 }
 
+func (e *PublicError) PublicDetails() map[string]any {
+	return e.err.PublicDetails()
+}
+
 func (e *PublicError) Unwrap() error {
 	return e.err
 }
 
 func New(statusCode int, message string) error {
 	return &PublicError{err: NewError(statusCode, message)}
+}
+
+func NewWithDetails(statusCode int, message string, details map[string]any) error {
+	base := NewError(statusCode, message)
+	if len(details) > 0 {
+		base.details = make(map[string]any, len(details))
+		for k, v := range details {
+			base.details[k] = v
+		}
+	}
+	return &PublicError{err: base}
 }
 
 func PermissionDenied() error {

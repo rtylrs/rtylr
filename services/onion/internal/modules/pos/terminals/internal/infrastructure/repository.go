@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/terminals/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/terminals/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -12,6 +13,7 @@ import (
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -19,6 +21,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -52,6 +55,15 @@ func (r *Repository) List(ctx context.Context, businessID int64) ([]domain.Termi
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.TerminalInput) (int64, error) {
+	if input.BranchID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, input.BranchID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
 	result, err := r.queries.CreateTerminal(ctx, sqlc.CreateTerminalParams{
 		BusinessID: input.BusinessID,
 		BranchID:   input.BranchID,
@@ -66,7 +78,16 @@ func (r *Repository) Create(ctx context.Context, input domain.TerminalInput) (in
 }
 
 func (r *Repository) Update(ctx context.Context, input domain.TerminalUpdateInput) error {
-	err := r.queries.UpdateTerminal(ctx, sqlc.UpdateTerminalParams{
+	if input.BranchID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, input.BranchID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrLocationNotFound
+		}
+	}
+	res, err := r.queries.UpdateTerminal(ctx, sqlc.UpdateTerminalParams{
 		BranchID:   input.BranchID,
 		Name:       input.Name,
 		DeviceID:   nullStringPtr(input.DeviceID),
@@ -77,6 +98,19 @@ func (r *Repository) Update(ctx context.Context, input domain.TerminalUpdateInpu
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to update terminal", logger.Error(err))
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var exists bool
+		if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pos_terminals WHERE id = ? AND business_id = ?)`, input.ID, input.BusinessID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrTerminalNotFound
+		}
 	}
 	return nil
 }

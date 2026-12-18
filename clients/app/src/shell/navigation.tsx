@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import {
+  Coins,
   BarChart3,
   Bell,
   Briefcase,
@@ -9,6 +10,7 @@ import {
   Folder,
   Globe,
   History,
+  ListChecks,
   KeyRound,
   LayoutDashboard,
   Mail,
@@ -34,7 +36,8 @@ import {
   HrIcon,
   RecruitIcon,
 } from '@voxire/ui';
-import type { ComponentType } from 'react';
+import { useMemo, type ComponentType } from 'react';
+import { FLAG_KEYS, useFeatureFlag, type FlagKey } from '@voxire/config';
 import { routeKeys } from './routeTitles';
 export { routeKeys };
 
@@ -43,6 +46,8 @@ export interface PortalNavItem {
   path: string;
   icon: ComponentType<{ size?: number; className?: string }>;
   section?: 'account' | 'business' | 'apps';
+  /** Shown only while this feature flag is on for the business. */
+  flag?: FlagKey;
 }
 export const rawNavItems: PortalNavItem[] = [
   { key: 'dashboard', path: '/', icon: HomeIcon },
@@ -70,6 +75,20 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'notifications', path: '/settings/notifications', icon: Bell, section: 'account' },
   { key: 'businesses', path: '/settings/businesses', icon: Building2, section: 'account' },
   { key: 'general', path: '/settings/general', icon: Building2, section: 'business' },
+  {
+    key: 'currencies',
+    path: '/settings/currencies',
+    icon: Coins,
+    section: 'business',
+    flag: FLAG_KEYS.APP_POS_REGISTER,
+  },
+  {
+    key: 'reasons',
+    path: '/settings/reasons',
+    icon: ListChecks,
+    section: 'business',
+    flag: FLAG_KEYS.APP_POS_REGISTER,
+  },
   { key: 'industry', path: '/settings/industry', icon: Briefcase, section: 'business' },
   { key: 'aiUsage', path: '/settings/ai', icon: Sparkles, section: 'business' },
   { key: 'billing', path: '/settings/billing', icon: CreditCard, section: 'business' },
@@ -89,6 +108,32 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'flowSettings', path: '/settings/flow', icon: FlowIcon, section: 'apps' },
   { key: 'insightsSettings', path: '/settings/insights', icon: InsightsIcon, section: 'apps' },
 ];
+/** Which of the flags nav items carry are on for the business. */
+export type NavFlags = Partial<Record<FlagKey, boolean>>;
+
+/** Drops the items whose feature flag is off. A flag missing from `on` counts as off. */
+export function withoutFlaggedOff<T extends { flag?: FlagKey }>(
+  items: readonly T[],
+  on: NavFlags
+): T[] {
+  return items.filter((item) => !item.flag || on[item.flag] === true);
+}
+
+/**
+ * The flags nav items carry, as the business has them. A flag this hook does
+ * not read counts as off, so a new flagged item stays hidden everywhere (the
+ * settings list, the command palette, Caret's page cards) until it is read here.
+ */
+export function useNavFlags(): NavFlags {
+  const posRegister = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  return useMemo(() => ({ [FLAG_KEYS.APP_POS_REGISTER]: posRegister }), [posRegister]);
+}
+
+/** The items whose feature flag is on, or that carry none. */
+export function useFlagShownItems<T extends { flag?: FlagKey }>(items: T[]): T[] {
+  return withoutFlaggedOff(items, useNavFlags());
+}
+
 export const addonSettingsItems = [
   {
     key: 'customDomain',

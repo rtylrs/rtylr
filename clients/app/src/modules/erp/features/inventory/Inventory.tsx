@@ -14,6 +14,8 @@ import {
   useProducts,
 } from '../products/useProducts';
 import QuickAddProductModal from '../../shared/components/QuickAddProductModal';
+import { useStockLevels } from './useInventory';
+import StockLocationBreakdown from './StockLocationBreakdown';
 import PaginationControls from '../../shared/components/PaginationControls';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -51,7 +53,8 @@ const itemVariants: Variants = {
 
 const columns = ['Product', 'SKU', 'Stock', 'Low Stock', 'Cost Price', 'Sale Price', 'Status'];
 
-const tableColumns = 'minmax(260px, 2.2fr) minmax(140px, 1fr) 0.7fr 0.7fr 0.9fr 0.9fr 0.9fr';
+const tableColumns =
+  'minmax(260px, 2.2fr) minmax(140px, 1fr) minmax(150px, 1.1fr) 0.7fr 0.9fr 0.9fr 0.9fr';
 
 // ─── Skeleton row ─────────────────────────────────────────────────────────────
 
@@ -85,6 +88,7 @@ const Inventory: React.FC = () => {
   const products = productResult?.products ?? [];
   const totalProducts = productResult?.total ?? products.length;
   const hasMore = productResult?.hasMore ?? false;
+  const stockLevels = useStockLevels(products.map((product) => product.id ?? ''));
 
   const changePage = (nextPage: number): void => {
     setPage(nextPage);
@@ -162,7 +166,7 @@ const Inventory: React.FC = () => {
         }}
       >
         <div className="overflow-x-auto">
-          <div className="min-w-[860px]">
+          <div className="min-w-[940px]">
             {/* Column headers */}
             <div
               className="grid px-4 py-3"
@@ -253,19 +257,25 @@ const Inventory: React.FC = () => {
                       >
                         {product.sku}
                       </span>
-                      <span
-                        className="text-sm font-semibold"
-                        style={{
-                          color:
-                            product.stockQuantity === 0
-                              ? 'var(--erp-danger)'
-                              : (product.stockQuantity ?? 0) < (product.lowStockThreshold ?? 0)
-                                ? 'var(--erp-warning)'
-                                : 'var(--hub-text)',
-                        }}
-                      >
-                        {product.stockQuantity}
-                      </span>
+                      <div className="min-w-0 pe-2">
+                        <span
+                          className="text-sm font-semibold"
+                          style={{
+                            color:
+                              product.stockQuantity === 0
+                                ? 'var(--erp-danger)'
+                                : (product.stockQuantity ?? 0) < (product.lowStockThreshold ?? 0)
+                                  ? 'var(--erp-warning)'
+                                  : 'var(--hub-text)',
+                          }}
+                        >
+                          {product.stockQuantity}
+                        </span>
+                        <StockLocationBreakdown
+                          levels={stockLevels.data?.get(product.id ?? '')}
+                          isError={stockLevels.isError}
+                        />
+                      </div>
                       <span className="text-xs" style={{ color: 'var(--hub-text-muted)' }}>
                         {product.lowStockThreshold}
                       </span>

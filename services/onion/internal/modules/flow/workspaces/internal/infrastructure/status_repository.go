@@ -253,7 +253,7 @@ func (r *Repository) ReorderStatuses(ctx context.Context, businessID, projectID 
 // DeleteStatus removes a status. Its tasks move to moveToID, which is required
 // when it has any, and a project's last done status cannot be deleted. Returns
 // how many tasks moved.
-func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID int64) (int64, error) {
+func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID, actorID int64) (int64, error) {
 	existing, err := r.GetStatusByID(ctx, id, businessID)
 	if err != nil {
 		return 0, err
@@ -263,7 +263,7 @@ func (r *Repository) DeleteStatus(ctx context.Context, id, businessID, moveToID 
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	moved, err := deleteStatusTx(ctx, tx, existing, moveToID, func(target int64) (domain.Status, error) {
+	moved, err := deleteStatusTx(ctx, tx, existing, moveToID, actorID, func(target int64) (domain.Status, error) {
 		return r.GetStatusByID(ctx, target, businessID)
 	})
 	if err != nil {
@@ -300,8 +300,16 @@ func (r *Repository) SetTaskStatusID(ctx context.Context, taskID, businessID, st
 	if err != nil {
 		return err
 	}
+	// MySQL counts changed rows, so a task already on the status reports zero.
 	if affected == 0 {
-		return domain.ErrStatusNotFound
+		var one int
+		err := r.pool.QueryRowContext(ctx, "SELECT 1 FROM flow_tasks WHERE id = ? AND business_id = ?", taskID, businessID).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.ErrStatusNotFound
+		}
+		if err != nil {
+			return err
+		}
 	}
 	// Clearing a custom status re-picks the project status that matches the
 	// built-in one; either way section_id and completed_at follow.

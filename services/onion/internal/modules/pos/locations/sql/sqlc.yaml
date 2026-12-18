@@ -5,6 +5,7 @@ sql:
    schema:
     - ../../sql/schema/pos/schema.sql
     - migration_20261004_location_locks.sql
+    - migration_20261214_location_warehouse.sql
    gen:
     go:
      package: sqlc

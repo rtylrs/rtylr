@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUSINESS_ID_HEADER, resetBusinessContextForTests } from '@voxire/api';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { syncPendingCashMovements } from './cashMovementQueueSync';
+import { syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+
+interface SeenRequest {
+  url: string;
+  businessId: string | null;
+  body: Record<string, unknown>;
+}
+
+/** Every write sent. The question whether the server answers is a read, and is left out. */
+function captureRequests(): SeenRequest[] {
+  const seen: SeenRequest[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const headers = new Headers(init?.headers);
+    const answer = new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if ((init?.method ?? 'GET') === 'GET') return answer;
+    seen.push({
+      url: String(input),
+      businessId: headers.get(BUSINESS_ID_HEADER),
+      body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+    });
+    return answer;
+  });
+  return seen;
+}
+
+describe('queued swaps and per-currency closes reach the server whole', () => {
+  beforeEach(() => {
+    clearTestBusinessToken();
+    resetBusinessContextForTests();
+    useCashMovementQueueStore.getState().clear();
+    useSessionCloseQueueStore.getState().clear();
+    vi.restoreAllMocks();
+    setTestBusinessToken(101);
+  });
+
+  afterEach(() => {
+    clearTestBusinessToken();
+    resetBusinessContextForTests();
+    useCashMovementQueueStore.getState().clear();
+    useSessionCloseQueueStore.getState().clear();
+  });
+
+  it('replays a queued swap to the swaps route with its key, both sides and its business', async () => {
+    useCashMovementQueueStore.getState().enqueue({
+      action: 'swap',
+      payload: {
+        branch_id: 10,
+        terminal_id: 2,
+        session_id: 50,
+        employee_id: 1,
+        amount: 10,
+        swap: {
+          swap_key: 'swap-key-0001',
+          out_currency: 'USD',
+          out_amount: 10,
+          in_currency: 'LBP',
+          in_amount: 895000,
+          in_exchange_rate: '89500',
+        },
+      },
+    });
+    const seen = captureRequests();
+
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 1, synced: 1, failed: 0 });
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toMatch(/\/pos\/cash\/v1\/swaps$/);
+    expect(seen[0].businessId).toBe('101');
+    expect(seen[0].body).toMatchObject({
+      swap_key: 'swap-key-0001',
+      session_id: '50',
+      branch_id: '10',
+      out_currency: 'USD',
+      out_amount: 10,
+      in_currency: 'LBP',
+      in_amount: 895000,
+      in_exchange_rate: '89500',
+    });
+  });
+
+  it('replays a queued close with the count of each other currency', async () => {
+    useSessionCloseQueueStore.getState().enqueue({
+      sessionId: 50,
+      closingFloat: 79.5,
+      expected: 80,
+      variance: -0.5,
+      counts: [
+        { currency: 'LBP', counted: 890000 },
+        { currency: 'KWD', counted: 3.075 },
+      ],
+    });
+    const seen = captureRequests();
+
+    expect(await syncPendingSessionCloses()).toEqual({ attempted: 1, synced: 1, failed: 0 });
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0].body).toMatchObject({
+      closing_float: 79.5,
+      counts: [
+        { currency: 'LBP', counted: 890000 },
+        { currency: 'KWD', counted: 3.075 },
+      ],
+    });
+  });
+});

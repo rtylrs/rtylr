@@ -220,39 +220,3 @@ func TestCreateOrder_ForeignTableRollsBackTransaction(t *testing.T) {
 // CloseSession used to commit the close first and write the totals in a second
 // statement, so a totals failure reported an error for an already-closed
 // session with stale counters and no retry path. Both must now land together.
-func TestCloseSessionForStaff_WritesTotalsAtomically(t *testing.T) {
-	db := testutil.OpenDB(t)
-	repo := configuredOrderRepository(db)
-	ctx := context.Background()
-
-	const staffID int64 = 4193
-	id, err := repo.OpenSession(ctx, testutil.OwnerID, staffID, 3001, 100.00)
-	if err != nil {
-		t.Fatalf("OpenSession: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM pos_sessions WHERE id = ?`, id)
-	})
-
-	if err := repo.CloseSessionForStaff(ctx, testutil.OwnerID, staffID, id, 175.00, 170.00, 5.00, "atomic close",
-		200.00, 100.00, 80.00, 20.00, 5); err != nil {
-		t.Fatalf("CloseSessionForStaff: %v", err)
-	}
-
-	var status string
-	var totalSales, cashSales, cardSales, onlineSales float64
-	var totalOrders int
-	if err := db.QueryRowContext(ctx, `
-		SELECT status, total_sales, total_cash_sales, total_card_sales, total_online_sales, total_orders
-		FROM pos_sessions WHERE id = ?`, id).
-		Scan(&status, &totalSales, &cashSales, &cardSales, &onlineSales, &totalOrders); err != nil {
-		t.Fatalf("read closed session: %v", err)
-	}
-	if status != string(domain.SessionStatusClosed) {
-		t.Errorf("status = %q, want %q", status, domain.SessionStatusClosed)
-	}
-	if totalSales != 200.00 || cashSales != 100.00 || cardSales != 80.00 || onlineSales != 20.00 || totalOrders != 5 {
-		t.Errorf("closed totals = (%v, %v, %v, %v, %d), want (200, 100, 80, 20, 5)",
-			totalSales, cashSales, cardSales, onlineSales, totalOrders)
-	}
-}

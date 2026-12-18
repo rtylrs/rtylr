@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -12,6 +13,16 @@ var (
 	ErrCategoryInUse            = errors.New("expense category still has expenses")
 	ErrInvalidStatusTransition  = errors.New("invalid expense status transition")
 	ErrApprovedExpenseImmutable = errors.New("approved expense is immutable")
+	// ErrRegisterExpenseKept is a delete of an expense paid at the till.
+	ErrRegisterExpenseKept = errors.New("an expense from the register cannot be deleted")
+	// ErrExpenseNotValued is an approval of an expense that has no value in the
+	// business's own currency yet.
+	ErrExpenseNotValued = errors.New("expense has no value in the business currency yet")
+	// ErrRegisterExpenseNotRejectable is a rejection of an expense paid at the
+	// till.
+	ErrRegisterExpenseNotRejectable = errors.New("an expense from the register cannot be rejected yet")
+	// ErrSourceExists is an expense already created from the same source.
+	ErrSourceExists = errors.New("expense source already recorded")
 )
 
 // ValidateExpenseStatusTransition allows pending expenses to be approved or
@@ -25,6 +36,28 @@ func ValidateExpenseStatusTransition(current, next string) error {
 		return nil
 	}
 	return ErrInvalidStatusTransition
+}
+
+// ValidateExpenseReview refuses an outcome the expense cannot have yet,
+// whatever its status transition allows.
+func ValidateExpenseReview(expense Expense, next string) error {
+	if next == "approved" && expense.Status != next && expense.Unvalued() {
+		return ErrExpenseNotValued
+	}
+	// The Register entry posted its cash to the journal, and nothing reverses
+	// that posting yet. A rejected expense would leave the two disagreeing.
+	if next == "rejected" && expense.Status != next && expense.SourceType == SourceRegisterEntry {
+		return ErrRegisterExpenseNotRejectable
+	}
+	return nil
+}
+
+// Unvalued reports whether the expense still stands in the currency that was
+// paid. Finance totals add amounts up as one currency, so it must not count
+// until it is given its value. OriginalCurrency is only set when what was
+// paid is not the business's own currency.
+func (e Expense) Unvalued() bool {
+	return e.OriginalCurrency != "" && strings.EqualFold(e.Currency, e.OriginalCurrency)
 }
 
 type Expense struct {
@@ -45,6 +78,45 @@ type Expense struct {
 	Status          string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// Reference is the number on the receipt.
+	Reference string
+	// SourceType and SourceID name the record the expense came from, such as
+	// SourceRegisterEntry. Empty for one entered in Finance.
+	SourceType   string
+	SourceID     *int64
+	ReviewStatus string
+	// OriginalAmount is what was paid in OriginalCurrency when that is not
+	// Currency; ExchangeRate is how much of it one unit of Currency bought.
+	OriginalAmount   *float64
+	OriginalCurrency string
+	ExchangeRate     string
+}
+
+const (
+	// SourceRegisterEntry marks an expense a cashier paid at the till.
+	SourceRegisterEntry = "pos_register_entry"
+	// ReviewPending is an expense waiting for a manager to look at it. It
+	// counts in the meantime.
+	ReviewPending = "pending"
+)
+
+// RegisterExpense is a Register entry as the expense it becomes. Amounts are
+// exact decimal strings.
+type RegisterExpense struct {
+	BusinessID       int64
+	EntryID          int64
+	CategoryID       *int64
+	Amount           string
+	Currency         string
+	Description      string
+	Vendor           string
+	Reference        string
+	ReceiptURL       string
+	ExpenseDate      time.Time
+	Status           string
+	OriginalAmount   string
+	OriginalCurrency string
+	ExchangeRate     string
 }
 
 type ExpenseCategory struct {
@@ -54,6 +126,13 @@ type ExpenseCategory struct {
 	Name       string
 	Color      string
 	CreatedAt  time.Time
+}
+
+// CategoryPick is what the POS Register shows of an expense category.
+type CategoryPick struct {
+	ID    int64
+	Name  string
+	Color string
 }
 
 // ExpenseCategoryInput carries the writable fields of a category.

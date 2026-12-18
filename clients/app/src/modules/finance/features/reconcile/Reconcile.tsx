@@ -16,6 +16,8 @@ import { useListInvoices } from '../../shared/hooks/queries/useInvoices';
 import { cardStyle, ghostBtn, primaryBtn, ACCENT } from '../../shared/lib/tokens';
 import { financeApi } from '../../shared/services/financeApi';
 import { findExactMatches } from './reconcileHelper';
+import { canFinancePermission } from '../../shared/lib/financePermissions';
+import { useUserStore } from '../../../../shared/stores/userStore';
 
 interface Candidate {
   id: string;
@@ -25,6 +27,9 @@ interface Candidate {
 
 const Reconcile: React.FC = () => {
   const { t } = useTranslation('financeCommon');
+  const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
+  // Anyone with view sees the bank lines; only manage may match them.
+  const canMatch = canFinancePermission('finance:reconciliation:manage', effectiveAccess);
   const accountsQuery = useBankAccounts();
   const transactionsQuery = useBankTransactions();
   const transactions = transactionsQuery.data ?? [];
@@ -43,13 +48,14 @@ const Reconcile: React.FC = () => {
 
   const [autoMatching, setAutoMatching] = useState(false);
 
-  const match = async (txId: string, candidateId: string): Promise<void> => {
+  const match = async (txId: string, candidate: Candidate): Promise<void> => {
     try {
-      await unwrap(financeApi.matchReconcile(txId, candidateId));
-      setMatches((prev) => ({ ...prev, [txId]: candidateId }));
-      toast.success(`Matched transaction to ${candidateId}`);
+      await unwrap(financeApi.matchReconcile(txId, candidate.id));
+      setMatches((prev) => ({ ...prev, [txId]: candidate.id }));
+      // Name the invoice as the button showed it, not its internal id.
+      toast.success(t('financeReconcile.matched', { label: candidate.label }));
     } catch (error) {
-      toast.error(getOneKitErrorMessage(error, 'Failed to match transaction'));
+      toast.error(getOneKitErrorMessage(error, t('financeReconcile.matchFailed')));
     }
   };
 
@@ -72,7 +78,7 @@ const Reconcile: React.FC = () => {
       }
       toast.success(t('financeReconcile.autoMatched'));
     } catch (error) {
-      toast.error(getOneKitErrorMessage(error, 'Auto-match failed'));
+      toast.error(getOneKitErrorMessage(error, t('financeReconcile.autoMatchFailed')));
     } finally {
       setAutoMatching(false);
     }
@@ -93,7 +99,7 @@ const Reconcile: React.FC = () => {
             : t('financeReconcile.awaitingCount', { count: unmatched.length })
         }
         actions={
-          unmatched.length > 0 ? (
+          canMatch && unmatched.length > 0 ? (
             <button
               type="button"
               style={primaryBtn}
@@ -144,6 +150,11 @@ const Reconcile: React.FC = () => {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!canMatch && unmatched.length > 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)' }}>
+              {t('financeReconcile.viewOnly')}
+            </p>
+          )}
           {unmatched.map((t) => (
             <div key={t.id} style={{ ...cardStyle, padding: 16 }}>
               <div
@@ -173,22 +184,23 @@ const Reconcile: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {candidates
-                  .filter(
-                    (c) =>
-                      Math.abs(c.amount) === Math.abs(t.amount ?? 0) ||
-                      Math.abs(Math.abs(c.amount) - Math.abs(t.amount ?? 0)) < 500
-                  )
-                  .map((c) => (
-                    <button
-                      type="button"
-                      key={c.id}
-                      style={{ ...ghostBtn, padding: '6px 12px' }}
-                      onClick={() => match(t.id ?? '', c.id)}
-                    >
-                      <Link2 size={12} /> {c.label}
-                    </button>
-                  ))}
+                {canMatch &&
+                  candidates
+                    .filter(
+                      (c) =>
+                        Math.abs(c.amount) === Math.abs(t.amount ?? 0) ||
+                        Math.abs(Math.abs(c.amount) - Math.abs(t.amount ?? 0)) < 500
+                    )
+                    .map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        style={{ ...ghostBtn, padding: '6px 12px' }}
+                        onClick={() => match(t.id ?? '', c)}
+                      >
+                        <Link2 size={12} /> {c.label}
+                      </button>
+                    ))}
               </div>
             </div>
           ))}

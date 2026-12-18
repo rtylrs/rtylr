@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/voxire/onion/internal/modules/organization/team/internal/application"
 	"github.com/voxire/onion/internal/modules/organization/team/internal/domain"
@@ -18,6 +19,9 @@ func (r *hubProfileResolver) GetProfile(ctx context.Context, userID, businessID 
 	if err != nil {
 		if errors.Is(err, domain.ErrUserNotFound) {
 			return hubprofile.Profile{}, hubprofile.ErrUserNotFound
+		}
+		if errors.Is(err, domain.ErrForbidden) {
+			return hubprofile.Profile{}, fmt.Errorf("%w: %w", hubprofile.ErrNotInBusiness, err)
 		}
 		return hubprofile.Profile{}, err
 	}

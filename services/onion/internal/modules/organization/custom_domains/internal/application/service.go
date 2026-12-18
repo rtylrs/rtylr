@@ -11,7 +11,19 @@ import (
 	"strings"
 
 	"github.com/voxire/onion/internal/modules/organization/custom_domains/internal/domain"
+	"github.com/voxire/onion/internal/platform/cache/cacher"
+	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 )
+
+// forgetHosts drops cached public menu host lookups, so a domain that moved,
+// was verified or was removed stops resolving to its old answer at once.
+func forgetHosts(ctx context.Context, domainNames ...string) {
+	for _, name := range domainNames {
+		if name != "" {
+			cacher.InvalidateScope(ctx, cacheKeys.PublicMenuHost(name))
+		}
+	}
+}
 
 type txtResolver interface {
 	LookupTXT(context.Context, string) ([]string, error)
@@ -58,10 +70,12 @@ func (s *Service) Register(ctx context.Context, ownerID, businessID int64, rawDo
 	} else if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return domain.CustomDomain{}, err
 	}
+	previousDomain := ""
 	if current, err := s.repo.Get(ctx, businessID); err == nil {
 		if current.Domain == domainName && current.Status == domain.StatusVerified {
 			return current, nil
 		}
+		previousDomain = current.Domain
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return domain.CustomDomain{}, err
 	}
@@ -69,7 +83,12 @@ func (s *Service) Register(ctx context.Context, ownerID, businessID int64, rawDo
 	if _, err := rand.Read(tokenBytes); err != nil {
 		return domain.CustomDomain{}, err
 	}
-	return s.repo.Register(ctx, domain.CustomDomain{OwnerID: ownerID, BusinessID: businessID, Domain: domainName, VerificationToken: hex.EncodeToString(tokenBytes)})
+	registered, err := s.repo.Register(ctx, domain.CustomDomain{OwnerID: ownerID, BusinessID: businessID, Domain: domainName, VerificationToken: hex.EncodeToString(tokenBytes)})
+	if err != nil {
+		return domain.CustomDomain{}, err
+	}
+	forgetHosts(ctx, previousDomain, domainName)
+	return registered, nil
 }
 
 func (s *Service) Verify(ctx context.Context, businessID int64, token string) (domain.CustomDomain, error) {
@@ -95,11 +114,20 @@ func (s *Service) Verify(ctx context.Context, businessID int64, token string) (d
 	if err := s.repo.Verify(ctx, businessID, current.VerificationToken); err != nil {
 		return domain.CustomDomain{}, err
 	}
+	forgetHosts(ctx, current.Domain)
 	return s.repo.Get(ctx, businessID)
 }
 
 func (s *Service) Remove(ctx context.Context, businessID int64) error {
-	return s.repo.Remove(ctx, businessID)
+	current, err := s.repo.Get(ctx, businessID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if err := s.repo.Remove(ctx, businessID); err != nil {
+		return err
+	}
+	forgetHosts(ctx, current.Domain)
+	return nil
 }
 
 func validateDomain(value string) error {

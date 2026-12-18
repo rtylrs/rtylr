@@ -55,7 +55,7 @@ func TestUpdatePurchaseOrderStatus_ReceivedIsTerminal(t *testing.T) {
 		t.Fatalf("CreatePurchaseOrder: %v", err)
 	}
 
-	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, id, testutil.OwnerID, nil); err != nil {
+	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, id, testutil.OwnerID, 0, nil); err != nil {
 		t.Fatalf("ReceivePurchaseOrder: %v", err)
 	}
 
@@ -89,7 +89,7 @@ func TestApprovePurchaseOrder_ReceivedIsTerminal(t *testing.T) {
 		t.Fatalf("CreatePurchaseOrder: %v", err)
 	}
 
-	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, id, testutil.OwnerID, nil); err != nil {
+	if err := repo.ReceivePurchaseOrder(ctx, testutil.OwnerID, id, testutil.OwnerID, 0, nil); err != nil {
 		t.Fatalf("ReceivePurchaseOrder: %v", err)
 	}
 

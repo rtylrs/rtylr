@@ -11,7 +11,21 @@
   "type": {
     "checking": "Checking",
     "savings": "Savings",
-    "credit": "Credit"
+    "credit": "Credit",
+    "cash": "Cash",
+    "other": "Other"
+  },
+  "addAccountAction": "Add account",
+  "adding": "Adding...",
+  "manualTrackingNote": "This adds the account for tracking. Automatic bank synchronization is not configured yet.",
+  "namePlaceholder": "e.g. Operating account or Petty cash",
+  "bankOptionalPlaceholder": "Optional (e.g. Acme Bank)",
+  "last4OptionalPlaceholder": "Optional (4 digits)",
+  "validation": {
+    "nameRequired": "Enter an account name.",
+    "last4Invalid": "Last 4 digits must be empty or 4 digits.",
+    "balanceInvalid": "Opening balance must be 0 or greater.",
+    "currencyInvalid": "Enter a 3-letter currency code (e.g. USD)."
   },
   "payment": {
     "amountPositive": "Amount must be greater than zero",

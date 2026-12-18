@@ -100,3 +100,31 @@ FROM (
       AND sl.on_hand > 0
     GROUP BY c.name, l.name
 ) AS valuation_groups;
+
+-- name: ListActiveWarehouseIDs :many
+-- At most two rows: enough to tell "exactly one warehouse" from "several".
+SELECT id FROM erp_warehouses
+WHERE business_id = ? AND is_active = 1
+ORDER BY id
+LIMIT 2;
+
+-- name: WarehouseBelongsToBusiness :one
+SELECT COUNT(*) FROM erp_warehouses WHERE id = ? AND business_id = ?;
+
+-- name: ListStockLevelsForProducts :many
+-- Stock in a location whose warehouse no longer exists is reported with a
+-- NULL warehouse_id, the same as the native default location.
+SELECT sl.product_id,
+       l.kind AS location_kind,
+       w.id AS warehouse_id,
+       COALESCE(w.name, l.name) AS location_name,
+       sl.on_hand
+FROM stock_levels sl
+JOIN stock_locations l ON l.id = sl.location_id AND l.business_id = sl.business_id
+LEFT JOIN erp_warehouses w
+       ON l.source_table = 'erp_warehouses' AND w.id = l.source_id AND w.business_id = sl.business_id
+WHERE sl.business_id = sqlc.arg(business_id)
+  AND sl.owner_id = sqlc.arg(business_id)
+  AND sl.product_id IN (sqlc.slice('product_ids'))
+  AND sl.on_hand <> 0
+ORDER BY sl.product_id, location_name, l.id;

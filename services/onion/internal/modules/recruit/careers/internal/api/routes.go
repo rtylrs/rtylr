@@ -11,7 +11,11 @@ import (
 // RegisterRoutes wires the legacy /careers endpoint (global, voxire-
 // corporate list) plus the recruit product endpoints (tenant-scoped,
 // powering recruit.rtylr.com).
-func RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, careersService *application.Service) {
+func RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, careersService *application.Service, fileLinks ...FileLinks) {
+	var links FileLinks
+	if len(fileLinks) > 0 {
+		links = fileLinks[0]
+	}
 	// Legacy: voxire-corporate global careers list. Kept for back-compat
 	// while the landing site is migrated to the tenant-scoped recruit
 	// flow; once the voxire careers page redirects to recruit.rtylr.com
@@ -92,9 +96,13 @@ func RegisterRoutes(ctx context.Context, router serverHttp.LegacyRouter, careers
 		&ResumeUploadURLHandler{CareersService: careersService},
 		serverHttp.PerRouteRateLimit(10, time.Minute),
 	)
+	for _, path := range ResumeUploadRoutes() {
+		router.With(serverHttp.PerRouteRateLimit(10, time.Minute)).
+			Post(path, ResumeUploadHandler(careersService))
+	}
 	serverHttp.RegisterGETWithValidation[ResumeDownloadURLRequest, ResumeDownloadURLResponse](
 		ctx, router, ResumeDownloadURLRoutes(),
-		&ResumeDownloadURLHandler{CareersService: careersService},
+		&ResumeDownloadURLHandler{CareersService: careersService, FileLinks: links},
 	)
 
 	// OG card renders PNG bytes, not JSON — it doesn't fit the typed

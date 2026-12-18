@@ -38,6 +38,9 @@ func (c Cache[M]) PutMulti(ctx context.Context, keyVals map[string]M, options ..
 	shouldMemory := !configuration.remoteOnly
 	shouldRemote := !configuration.memoryOnly
 
+	// Redis is written in line, before the local copy. A background write
+	// could land after an invalidation and put stale access state back for
+	// every pod, and a full queue would drop the write without a trace.
 	if shouldRemote {
 		getRedisCache().PutMulti(ctx, marshalledKeyVals, configuration.expiry)
 	}

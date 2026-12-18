@@ -244,6 +244,7 @@ func TestCyclePlanningStartAndComplete(t *testing.T) {
 		Decisions: []domain.CycleTaskDecision{
 			{TaskID: carry, Decision: domain.CycleDecisionMove, ToCycleID: next},
 			{TaskID: cancel, Decision: domain.CycleDecisionCancel},
+			{TaskID: leftover, Decision: domain.CycleDecisionBacklog},
 		},
 	})
 	if err != nil {
@@ -569,7 +570,13 @@ func TestCyclePointsSplitCommittedAddedAndCompleted(t *testing.T) {
 	}
 
 	// Unfinished work sent back to the backlog still counts as committed.
-	closed, err := f.svc.CompleteCycle(f.ctx, domain.CompleteCycleInput{ID: sprint, BusinessID: v2Business, ActorID: v2UserA})
+	closed, err := f.svc.CompleteCycle(f.ctx, domain.CompleteCycleInput{
+		ID: sprint, BusinessID: v2Business, ActorID: v2UserA,
+		Decisions: []domain.CycleTaskDecision{
+			{TaskID: planned, Decision: domain.CycleDecisionBacklog},
+			{TaskID: late, Decision: domain.CycleDecisionBacklog},
+		},
+	})
 	if err != nil {
 		t.Fatalf("CompleteCycle: %v", err)
 	}

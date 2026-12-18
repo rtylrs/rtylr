@@ -3,9 +3,18 @@ import { OrderRefundServiceClient } from '@voxire/voxie/pos/orders/refunds/v1/cl
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
+import ReasonPicker from '../../shared/components/ReasonPicker';
+import {
+  NO_CHOICE,
+  choicePayload,
+  choiceReady,
+  type ReasonChoice,
+} from '../../shared/services/reasons/reasonChoice';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import ManagerRequired from '../../shared/components/ManagerRequired';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
@@ -13,24 +22,31 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { formatCurrency } from '../../shared/utils/format';
 import { processRefund } from './refundWorkflow';
+import { errorText } from '../../shared/utils/translatableError';
 
 const orderRefundClient = createOneKitClient(OrderRefundServiceClient, 'pos');
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 
+// The value is the reason the server records, so it stays English; only the
+// label a cashier picks from is translated.
 const REASONS = [
-  'Customer complaint',
-  'Wrong item',
-  'Quality issue',
-  'Service delay',
-  'Manager decision',
-  'Other',
-];
+  { value: 'Customer complaint', key: 'customerComplaint' },
+  { value: 'Wrong item', key: 'wrongItem' },
+  { value: 'Quality issue', key: 'qualityIssue' },
+  { value: 'Service delay', key: 'serviceDelay' },
+  { value: 'Manager decision', key: 'managerDecision' },
+  { value: 'Other', key: 'other' },
+] as const;
 
 const RefundScreen: React.FC = () => {
+  const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
   const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState(REASONS[0]);
+  const [reason, setReason] = useState<string>(REASONS[0].value);
+  // With the Register on, the reason comes from the owner's list, with a note.
+  const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
+  const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,7 +94,7 @@ const RefundScreen: React.FC = () => {
         orderId,
         fullRefund,
         amountInput: amount,
-        reason,
+        ...(reasonLists ? choicePayload(choice) : { reason }),
         orderTotal: order?.total,
         receipt,
         refundMethod,
@@ -87,11 +103,11 @@ const RefundScreen: React.FC = () => {
         },
         recordCashRefund,
       });
-      toast.success('Refund processed');
+      toast.success(t('refund.processed'));
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Refund failed');
+      toast.error(errorText(error, t, 'refund.failed'));
       // Keep the dialog open so the cashier can retry without re-entering
       // the amount; the latch is released below either way.
     } finally {
@@ -100,16 +116,26 @@ const RefundScreen: React.FC = () => {
     }
   };
 
+  const reasonLabels: Record<(typeof REASONS)[number]['key'], string> = {
+    customerComplaint: t('refund.reasons.customerComplaint'),
+    wrongItem: t('refund.reasons.wrongItem'),
+    qualityIssue: t('refund.reasons.qualityIssue'),
+    serviceDelay: t('refund.reasons.serviceDelay'),
+    managerDecision: t('refund.reasons.managerDecision'),
+    other: t('refund.reasons.other'),
+  };
+  const subtitle = orderId ? t('orders.orderNumber', { number: orderId }) : t('pos.order.title');
+
   if (!canRefund) {
     return (
-      <ScreenLayout title="Refund" subtitle={`Order #${orderId ?? 'current'}`}>
-        <ManagerRequired action="issue refunds" />
+      <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
+        <ManagerRequired action={t('refund.managerAction')} />
       </ScreenLayout>
     );
   }
 
   return (
-    <ScreenLayout title="Refund" subtitle={`Order #${orderId ?? 'current'}`}>
+    <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
       <div className="p-5 max-w-xl space-y-5">
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -118,7 +144,7 @@ const RefundScreen: React.FC = () => {
               fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
-            Full Refund
+            {t('refund.full')}
           </button>
           <button
             onClick={() => setFullRefund(false)}
@@ -126,12 +152,12 @@ const RefundScreen: React.FC = () => {
               !fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
-            Partial Refund
+            {t('refund.partial')}
           </button>
         </div>
         {!fullRefund && (
           <div className="space-y-1">
-            <label className="text-xs text-pos-muted">Amount</label>
+            <label className="text-xs text-pos-muted">{t('refund.amount')}</label>
             <input
               type="number"
               inputMode="decimal"
@@ -142,20 +168,26 @@ const RefundScreen: React.FC = () => {
             />
           </div>
         )}
+        {reasonLists ? (
+          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={busy} />
+        ) : (
+          <div className="space-y-1">
+            <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
+            >
+              {REASONS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {reasonLabels[r.key]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="space-y-1">
-          <label className="text-xs text-pos-muted">Reason</label>
-          <select
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
-          >
-            {REASONS.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs text-pos-muted">Refund method</label>
+          <label className="text-xs text-pos-muted">{t('refund.method')}</label>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -164,7 +196,7 @@ const RefundScreen: React.FC = () => {
                 refundMethod === 'cash' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
-              Cash
+              {t('shared.paymentMethod.cash')}
             </button>
             <button
               type="button"
@@ -173,28 +205,30 @@ const RefundScreen: React.FC = () => {
                 refundMethod === 'other' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
-              Card / Other
+              {t('refund.cardOther')}
             </button>
           </div>
           {refundMethod !== 'cash' && (
             <p className="text-[11px] text-pos-muted">
-              Non-cash refunds do not adjust the cash drawer.
+              {t('refund.nonCashHint')}
             </p>
           )}
         </div>
         <button
           onClick={() => setConfirm(true)}
-          disabled={!fullRefund && !Number(amount)}
+          disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
-          {fullRefund ? 'Issue Full Refund' : `Issue ${formatCurrency(Number(amount) || 0)}`}
+          {fullRefund
+            ? t('refund.issueFull')
+            : t('refund.issueAmount', { amount: formatCurrency(Number(amount) || 0) })}
         </button>
       </div>
       <ConfirmModal
         open={confirm}
-        title="Confirm refund"
-        message="This action cannot be undone."
-        confirmText={busy ? 'Refunding…' : 'Refund'}
+        title={t('refund.confirmTitle')}
+        message={t('refund.confirmMessage')}
+        confirmText={busy ? t('refund.refunding') : t('refund.confirm')}
         pending={busy}
         danger
         onCancel={() => {

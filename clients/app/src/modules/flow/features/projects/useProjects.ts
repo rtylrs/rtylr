@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { flowApi } from '../../shared/services/flowApi';
 import type { ApiProject, ProjectUpdate } from '../../shared/services/flowApi';
+import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 
 export function useProjects({ enabled = true } = {}) {
@@ -64,9 +65,10 @@ export function useArchiveProject() {
       return unwrap(flowApi.archiveProject(id));
     },
     onSuccess: (res) => {
-      void qc.invalidateQueries({ queryKey: ['projects'] });
-      void qc.invalidateQueries({ queryKey: ['projects-v2'] });
+      // Its tasks, cycles and milestones leave the lists that span projects.
+      invalidateTaskProgress(qc);
       void qc.invalidateQueries({ queryKey: ['archived-projects'] });
+      void qc.invalidateQueries({ queryKey: ['project-v2'] });
 
       // Ruling P3: state the scheduled permanent-deletion date explicitly. The
       // date is only knowable after the archive, because the server stamps

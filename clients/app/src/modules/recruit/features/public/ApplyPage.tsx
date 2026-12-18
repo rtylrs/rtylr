@@ -93,19 +93,21 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
     return <div>{t('recruitPublic.apply.invalidLink')}</div>;
   }
 
-  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function isAllowedResumeFile(file: File): boolean {
     const allowed = [
       'application/pdf',
       'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ];
-    if (!allowed.includes(file.type)) {
-      setUploadError(t('recruitPublic.apply.fileType'));
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
+    if (allowed.includes(file.type)) return true;
+    if (!file.type || file.type === 'application/octet-stream') {
+      const lower = file.name.toLowerCase();
+      return lower.endsWith('.pdf') || lower.endsWith('.doc') || lower.endsWith('.docx');
     }
+    return false;
+  }
+
+  async function startUpload(file: File) {
     setResumeFile(file);
     setUploadedKey(null);
     setUploadError(null);
@@ -121,11 +123,23 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
       if (uploadEpochRef.current !== epoch) return;
       const msg = err instanceof Error ? err.message : t('recruitPublic.apply.uploadFailed');
       setUploadError(msg);
-      setResumeFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } finally {
       if (uploadEpochRef.current === epoch) setUploading(false);
     }
+  }
+
+  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isAllowedResumeFile(file)) {
+      setResumeFile(null);
+      setUploadedKey(null);
+      setUploadError(t('recruitPublic.apply.fileType'));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    await startUpload(file);
   }
 
   function clearFile() {
@@ -192,6 +206,15 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
         toast.error(t('recruitPublic.apply.tooLong', { label: f.label, max: MAX_ANSWER_LENGTH }));
         return;
       }
+    }
+
+    if (uploading) {
+      return;
+    }
+
+    if (uploadError || (resumeFile && !uploadedKey)) {
+      toast.error(t('recruitPublic.apply.uploadMustResolve'));
+      return;
     }
 
     if (customization.requireConsent && !consented) {
@@ -324,7 +347,7 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
             />
           </Field>
           {isFileUploadEnabled && (
-            <Field label={t('recruitPublic.apply.resume')}>
+            <Field label={t('recruitPublic.apply.resume')} as="div">
               {/* Hidden native input; we render a styled dropzone ourselves. */}
               <input
                 ref={fileInputRef}
@@ -349,13 +372,22 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
               )}
               {resumeFile && (
                 <div
-                  className="flex items-center gap-3 rounded-md border bg-white px-3 py-2.5 text-sm"
-                  style={{ borderColor: 'var(--recruit-border)' }}
+                  className={`flex items-center gap-3 rounded-md border bg-white px-3 py-2.5 text-sm ${
+                    uploadError ? 'border-red-500 bg-red-50/40' : ''
+                  }`}
+                  style={uploadError ? undefined : { borderColor: 'var(--recruit-border)' }}
                 >
-                  <FileText className="h-4 w-4" style={{ color: 'var(--recruit-accent)' }} />
+                  <FileText
+                    className={`h-4 w-4 ${uploadError ? 'text-red-600' : ''}`}
+                    style={uploadError ? undefined : { color: 'var(--recruit-accent)' }}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{resumeFile.name}</div>
-                    <div className="text-xs" style={{ color: 'var(--recruit-muted)' }}>
+                    <div
+                      role={uploadError ? 'alert' : undefined}
+                      className={`text-xs ${uploadError ? 'font-medium text-red-600' : ''}`}
+                      style={uploadError ? undefined : { color: 'var(--recruit-muted)' }}
+                    >
                       {uploading
                         ? t('recruitPublic.apply.uploading')
                         : uploadedKey
@@ -368,18 +400,30 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
                   {uploadedKey && !uploading && (
                     <Check className="h-4 w-4" style={{ color: 'var(--recruit-accent)' }} />
                   )}
+                  {uploadError && !uploading && (
+                    <button
+                      type="button"
+                      onClick={() => void startUpload(resumeFile)}
+                      className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                    >
+                      {t('recruitPublic.apply.retryUpload')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={clearFile}
                     className="rounded-md p-1 hover:bg-gray-100"
                     title={t('recruitPublic.apply.remove')}
+                    aria-label={t('recruitPublic.apply.remove')}
                   >
                     <X className="h-4 w-4" style={{ color: 'var(--recruit-muted)' }} />
                   </button>
                 </div>
               )}
               {uploadError && !resumeFile && (
-                <p className="mt-1 text-xs text-red-600 font-medium">{uploadError}</p>
+                <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                  {uploadError}
+                </p>
               )}
             </Field>
           )}
@@ -396,7 +440,10 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
                 type="url"
                 placeholder="https://…"
                 value={resumeUrl}
-                onChange={(e) => setResumeUrl(e.target.value)}
+                onChange={(e) => {
+                  setResumeUrl(e.target.value);
+                  if (uploadError && !resumeFile) setUploadError(null);
+                }}
                 className="w-full rounded-md border bg-white px-3 py-2.5 text-base outline-none focus:ring-2"
                 style={{ borderColor: 'var(--recruit-border)' }}
               />
@@ -624,23 +671,27 @@ interface FieldProps {
   label: string;
   required?: boolean;
   hint?: string;
+  as?: 'label' | 'div';
   children: React.ReactNode;
 }
-const Field: React.FC<FieldProps> = ({ label, required, hint, children }) => (
-  <label className="block">
-    <div className="mb-1.5 flex items-baseline justify-between">
-      <span className="text-sm font-medium">
-        {label}
-        {required && <span style={{ color: 'var(--recruit-accent)' }}> *</span>}
-      </span>
-      {hint && (
-        <span className="text-xs" style={{ color: 'var(--recruit-muted)' }}>
-          {hint}
+const Field: React.FC<FieldProps> = ({ label, required, hint, as = 'label', children }) => {
+  const Wrapper = as;
+  return (
+    <Wrapper className="block">
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <span className="text-sm font-medium">
+          {label}
+          {required && <span style={{ color: 'var(--recruit-accent)' }}> *</span>}
         </span>
-      )}
-    </div>
-    {children}
-  </label>
-);
+        {hint && (
+          <span className="text-xs" style={{ color: 'var(--recruit-muted)' }}>
+            {hint}
+          </span>
+        )}
+      </div>
+      {children}
+    </Wrapper>
+  );
+};
 
 export default ApplyPage;

@@ -38,6 +38,9 @@ model KDSOrder {
   customer_name: string;
   kitchen_notes: string;
 
+  /** notes is the order note as stored: the customer's or cashier's words plus any appended lines. */
+  notes: string;
+
   /** created_at is when the record was created. */
   created_at: string;
 

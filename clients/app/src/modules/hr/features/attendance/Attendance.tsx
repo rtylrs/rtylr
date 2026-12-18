@@ -15,6 +15,7 @@ import {
   Skeleton,
   ACCENT,
 } from '../../shared/components/ui';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 import ClockInWidget from './ClockInWidget';
 
 function formatTime(timestamp: number): string {
@@ -40,7 +41,8 @@ const STATUS_COLORS: Record<string, string> = {
 
 const Attendance = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
-  const { data, isPending, isError, isFetching, refetch } = useGetMyAttendance({});
+  const { data, isPending, isError, error, isFetching, refetch } = useGetMyAttendance({});
+  const employeeProfileMissing = isError && isEmployeeProfileMissingError(error);
 
   const records = useMemo(() => data?.records ?? [], [data]);
 
@@ -54,7 +56,10 @@ const Attendance = (): React.JSX.Element => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SectionHeader title={t('hrAttendance.title')} subtitle={t('hrAttendance.subtitle')} />
 
-        <ClockInWidget activeRecord={activeRecord} />
+        <ClockInWidget
+          activeRecord={activeRecord}
+          employeeProfileMissing={employeeProfileMissing}
+        />
 
         <h3
           style={{
@@ -67,7 +72,13 @@ const Attendance = (): React.JSX.Element => {
           {t('hrAttendance.history')}
         </h3>
 
-        {isError ? (
+        {employeeProfileMissing ? (
+          <EmptyState
+            icon={CalendarCheck}
+            title={t('hrAttendance.noEmployeeProfileTitle')}
+            description={t('hrAttendance.noEmployeeProfileDescription')}
+          />
+        ) : isError ? (
           <QueryError onRetry={() => refetch()} isRetrying={isFetching} />
         ) : isPending ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

@@ -204,8 +204,13 @@ func (r *Repository) CreateInvoiceWithItems(ctx context.Context, businessID int6
 		AmountDue:      sqlNullString(fmtFloat(inv.AmountDue)),
 		Notes:          sqlNullString(inv.Notes),
 		Terms:          sqlNullString(inv.Terms),
+		SourceType:     sqlNullString(inv.SourceType),
+		SourceID:       sql.NullInt64{Int64: inv.SourceID, Valid: inv.SourceType != ""},
 	})
 	if err != nil {
+		if inv.SourceType != "" && isSourceDuplicate(err) {
+			return domain.Invoice{}, domain.ErrInvoiceSourceExists
+		}
 		logger.Ctx(ctx).Error("Failed to create invoice", logger.Error(err))
 
 		return domain.Invoice{}, err

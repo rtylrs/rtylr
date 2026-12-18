@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -16,6 +17,9 @@ import (
 // (exits after usage) or a minimal --serve responder.
 func stubEngine(t *testing.T, mode string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the stub engine is a shell script")
+	}
 	// The stub forks dd, od and tr for every frame, so it answers the serve
 	// probe orders of magnitude slower than the real binary and overruns the
 	// production window whenever the machine is busy with the rest of the

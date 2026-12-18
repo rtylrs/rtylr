@@ -4,8 +4,10 @@ vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({ listSessions: vi.fn() }),
 }));
 
+import i18n, { switchLanguage } from '../../test/i18n';
 import {
-  openRegisterErrorMessage,
+  OpenRegisterInputError,
+  openRegisterErrorKey,
   openRegisterSession,
   parseOpeningFloat,
 } from './openSessionWorkflow';
@@ -135,16 +137,28 @@ describe('parseOpeningFloat', () => {
   });
 });
 
-describe('openRegisterErrorMessage', () => {
+describe('openRegisterErrorKey', () => {
   it('tells a cashier without permission to ask a manager', () => {
-    expect(openRegisterErrorMessage({ statusCode: 403 })).toBe(
+    expect(i18n.t(openRegisterErrorKey({ statusCode: 403 }))).toBe(
       'You do not have permission to open a register. Ask a manager.'
     );
   });
 
   it('points at the connection for transport failures', () => {
-    expect(openRegisterErrorMessage(new TypeError('Failed to fetch'))).toBe(
+    expect(i18n.t(openRegisterErrorKey(new TypeError('Failed to fetch')))).toBe(
       'Could not open the register. Check your connection and try again.'
     );
+  });
+
+  it('shows an input mistake in the cashier\'s language', async () => {
+    let error: unknown;
+    try {
+      parseOpeningFloat('abc');
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(OpenRegisterInputError);
+    await switchLanguage('ar');
+    expect(i18n.t(openRegisterErrorKey(error))).toBe('أدخل رصيدًا افتتاحيًا صالحًا.');
   });
 });

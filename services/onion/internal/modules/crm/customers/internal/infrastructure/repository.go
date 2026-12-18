@@ -227,7 +227,7 @@ func (r *Repository) CreateCustomer(ctx context.Context, input domain.CustomerIn
 		Country:     sql.NullString{String: input.Country, Valid: input.Country != ""},
 		Tags:        tagsJSON,
 		Notes:       sql.NullString{String: input.Notes, Valid: input.Notes != ""},
-		Consent:     input.Consent,
+		Consent:     string(input.Consent), // text, so MySQL reads it as JSON; empty is stored as NULL
 	})
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to create customer", logger.Error(err))

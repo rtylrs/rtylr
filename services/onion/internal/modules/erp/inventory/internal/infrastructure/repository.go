@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/voxire/onion/internal/modules/erp/internal/stock"
@@ -27,7 +28,8 @@ func NewRepository(db *sql.DB) *Repository {
 	}
 }
 
-func (r *Repository) AdjustInventory(ctx context.Context, ownerID, productID int64, change float64, txType domain.InventoryTransactionType, notes string) error {
+func (r *Repository) AdjustInventory(ctx context.Context, ownerID int64, input domain.InventoryAdjustInput) error {
+	productID, change, txType, notes := input.ProductID, input.Change, input.Type, input.Notes
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to begin inventory transaction", logger.Error(err))
@@ -63,11 +65,12 @@ func (r *Repository) AdjustInventory(ctx context.Context, ownerID, productID int
 
 	// Route the stock change through the shared stock_core primitive so it lands
 	// in stock_levels + stock_ledger and keeps erp_products.stock_quantity (the
-	// legacy scalar) synced as the owner-wide total. ERP adjustments target the
-	// tenant's default warehouse location.
-	locID, err := stock.DefaultLocationID(ctx, tx, ownerID)
+	// legacy scalar) synced as the owner-wide total.
+	locID, err := adjustmentLocationID(ctx, tx, qtx, ownerID, input.WarehouseID)
 	if err != nil {
-		logger.Ctx(ctx).Error("Failed to resolve default location", logger.Error(err))
+		if !errors.Is(err, domain.ErrWarehouseRequired) && !errors.Is(err, domain.ErrWarehouseNotFound) {
+			logger.Ctx(ctx).Error("Failed to resolve adjustment location", logger.Error(err))
+		}
 
 		return err
 	}
@@ -119,6 +122,72 @@ func (r *Repository) AdjustInventory(ctx context.Context, ownerID, productID int
 	}
 
 	return nil
+}
+
+// adjustmentLocationID picks where a manual adjustment lands: the named
+// warehouse, else the business's only active warehouse. With several
+// warehouses the caller must choose. A business with no warehouse keeps using
+// the native default location, which ListStockLevels reports as unassigned.
+func adjustmentLocationID(ctx context.Context, tx stock.DBTX, qtx *sqlc.Queries, businessID, warehouseID int64) (int64, error) {
+	if warehouseID == 0 {
+		ids, err := qtx.ListActiveWarehouseIDs(ctx, businessID)
+		if err != nil {
+			return 0, err
+		}
+		switch len(ids) {
+		case 0:
+			return stock.DefaultLocationID(ctx, tx, businessID)
+		case 1:
+			warehouseID = ids[0]
+		default:
+			return 0, domain.ErrWarehouseRequired
+		}
+	}
+	owned, err := qtx.WarehouseBelongsToBusiness(ctx, sqlc.WarehouseBelongsToBusinessParams{ID: warehouseID, BusinessID: businessID})
+	if err != nil {
+		return 0, err
+	}
+	if owned == 0 {
+		return 0, domain.ErrWarehouseNotFound
+	}
+	return stock.WarehouseLocationID(ctx, tx, businessID, warehouseID)
+}
+
+// ListStockLevels returns each product's non-zero stock per location.
+func (r *Repository) ListStockLevels(ctx context.Context, businessID int64, productIDs []int64) ([]domain.StockLevel, error) {
+	if len(productIDs) == 0 {
+		return []domain.StockLevel{}, nil
+	}
+	rows, err := r.queries.ListStockLevelsForProducts(ctx, sqlc.ListStockLevelsForProductsParams{
+		BusinessID: businessID,
+		ProductIds: productIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	levels := make([]domain.StockLevel, 0, len(rows))
+	for _, row := range rows {
+		onHand, parseErr := strconv.ParseFloat(row.OnHand, 64)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse on_hand for product %d: %w", row.ProductID, parseErr)
+		}
+		level := domain.StockLevel{
+			ProductID:    row.ProductID,
+			LocationName: row.LocationName,
+			OnHand:       onHand,
+		}
+		switch {
+		case row.WarehouseID.Valid:
+			level.LocationKind = domain.LocationKindWarehouse
+			level.WarehouseID = row.WarehouseID.Int64
+		case row.LocationKind == sqlc.StockLocationsKindPosBranch:
+			level.LocationKind = domain.LocationKindPOSBranch
+		default:
+			level.LocationKind = domain.LocationKindUnassigned
+		}
+		levels = append(levels, level)
+	}
+	return levels, nil
 }
 
 func (r *Repository) GetInventoryReport(ctx context.Context, ownerID int64) ([]domain.InventoryReportItem, error) {

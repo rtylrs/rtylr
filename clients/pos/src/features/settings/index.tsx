@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { createOneKitClient } from '@voxire/api';
 import { SettingsServiceClient } from '@voxire/voxie/pos/settings/v1/client';
@@ -20,31 +21,45 @@ import appConfig from '../../app.json';
 import { HardwareHealthCheck } from './HardwareHealthCheck';
 
 const INPUT_CLS =
-  'w-full h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25';
+  'w-full h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-base text-pos-text outline-none focus:border-white/25';
 const SELECT_CLS =
-  'w-full h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25';
+  'w-full h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-base text-pos-text outline-none focus:border-white/25';
 
 const settingsClient = createOneKitClient(SettingsServiceClient, 'pos');
 
-const PROFILE_OPTIONS: { value: POSBusinessProfile; label: string }[] = [
-  { value: 'retail', label: 'Retail' },
-  { value: 'quick_service', label: 'Quick service' },
-  { value: 'restaurant', label: 'Restaurant' },
+/** The part of i18next's `t` these helpers need. */
+type Translate = (key: string) => string;
+
+// The values are saved; only the labels are translated.
+const profileOptions = (t: Translate): { value: POSBusinessProfile; label: string }[] => [
+  { value: 'retail', label: t('settings.profiles.retail') },
+  { value: 'quick_service', label: t('settings.profiles.quickService') },
+  { value: 'restaurant', label: t('settings.profiles.restaurant') },
 ];
 
-const FEATURE_OPTIONS: { key: POSFeatureKey; label: string }[] = [
-  { key: 'tables', label: 'Tables' },
-  { key: 'kitchenDisplay', label: 'Kitchen display' },
-  { key: 'modifiers', label: 'Modifiers' },
-  { key: 'combos', label: 'Combos' },
-  { key: 'tips', label: 'Tips' },
-  { key: 'giftCards', label: 'Gift cards' },
-  { key: 'customers', label: 'Customers' },
-  { key: 'inventory', label: 'Inventory' },
-  { key: 'cashDrawer', label: 'Cash drawer' },
+const themeLabels = (t: Translate): Record<POSTheme, string> => ({
+  dark: t('settings.themes.dark'),
+  light: t('settings.themes.light'),
+  midnight: t('settings.themes.midnight'),
+  slate: t('settings.themes.slate'),
+  aurora: t('settings.themes.aurora'),
+});
+
+const featureOptions = (t: Translate): { key: POSFeatureKey; label: string }[] => [
+  { key: 'tables', label: t('settings.features.tables') },
+  { key: 'kitchenDisplay', label: t('settings.features.kitchenDisplay') },
+  { key: 'modifiers', label: t('settings.features.modifiers') },
+  { key: 'combos', label: t('settings.features.combos') },
+  { key: 'tips', label: t('settings.features.tips') },
+  { key: 'giftCards', label: t('settings.features.giftCards') },
+  { key: 'customers', label: t('settings.features.customers') },
+  { key: 'inventory', label: t('settings.features.inventory') },
+  { key: 'cashDrawer', label: t('settings.features.cashDrawer') },
 ];
 
 const SettingsScreen: React.FC = () => {
+  const { t } = useTranslation();
+  const themeLabel = themeLabels(t);
   const autoLogoutMinutes = useSettingsStore((st) => st.autoLogoutMinutes);
   const barMode = useSettingsStore((st) => st.barMode);
   const business = useSettingsStore((st) => st.business);
@@ -93,16 +108,21 @@ const SettingsScreen: React.FC = () => {
       setPrinters(p);
       setSerialPorts(sp);
       if (p.length === 0 && sp.length === 0) {
-        toast.info('No hardware detected');
+        toast.info(t('settings.hardware.noHardware'));
       } else {
-        toast.success(`Found ${p.length} printer(s), ${sp.length} serial port(s)`);
+        toast.success(
+          t('settings.hardware.found', {
+            printers: t('settings.hardware.printers', { count: p.length }),
+            ports: t('settings.hardware.serialPorts', { count: sp.length }),
+          })
+        );
       }
     } catch {
-      toast.error('Hardware discovery failed');
+      toast.error(t('settings.hardware.discoveryFailed'));
     } finally {
       setDiscovering(false);
     }
-  }, [nativeHardwareAvailable]);
+  }, [nativeHardwareAvailable, t]);
 
   useEffect(() => {
     if (nativeHardwareAvailable) {
@@ -135,21 +155,21 @@ const SettingsScreen: React.FC = () => {
         setReceiptFooter(settings.receiptFooter ?? '');
         setTheme(settings.theme ?? '');
       }
-      toast.success('POS settings saved');
+      toast.success(t('settings.experience.saved'));
     } catch {
-      toast.error('Failed to save POS settings');
+      toast.error(t('settings.experience.saveFailed'));
     } finally {
       setSavingPOSSettings(false);
     }
   };
 
   return (
-    <ScreenLayout title="Settings">
+    <ScreenLayout title={t('settings.title')}>
       <div className="p-5 max-w-3xl space-y-5">
-        <Section title="Business">
+        <Section title={t('settings.business.title')}>
           <div className="grid grid-cols-1 gap-3">
             <div>
-              <label className="text-xs text-pos-muted">Business name (appears on receipt)</label>
+              <label className="text-xs text-pos-muted">{t('settings.business.name')}</label>
               <input
                 value={business.name}
                 onChange={(e) => setBusiness({ name: e.target.value })}
@@ -157,7 +177,7 @@ const SettingsScreen: React.FC = () => {
               />
             </div>
             <div>
-              <label className="text-xs text-pos-muted">Address</label>
+              <label className="text-xs text-pos-muted">{t('settings.business.address')}</label>
               <input
                 value={business.address}
                 onChange={(e) => setBusiness({ address: e.target.value })}
@@ -165,7 +185,7 @@ const SettingsScreen: React.FC = () => {
               />
             </div>
             <div>
-              <label className="text-xs text-pos-muted">Phone</label>
+              <label className="text-xs text-pos-muted">{t('settings.business.phone')}</label>
               <input
                 value={business.phone}
                 onChange={(e) => setBusiness({ phone: e.target.value })}
@@ -175,16 +195,16 @@ const SettingsScreen: React.FC = () => {
           </div>
         </Section>
 
-        <Section title="POS Experience">
+        <Section title={t('settings.experience.title')}>
           <div className="space-y-4">
             <div>
-              <label className="text-xs text-pos-muted">Workflow</label>
+              <label className="text-xs text-pos-muted">{t('settings.experience.workflow')}</label>
               <select
                 value={businessProfile}
                 onChange={(e) => setBusinessProfile(e.target.value as POSBusinessProfile)}
                 className={SELECT_CLS}
               >
-                {PROFILE_OPTIONS.map((profile) => (
+                {profileOptions(t).map((profile) => (
                   <option key={profile.value} value={profile.value}>
                     {profile.label}
                   </option>
@@ -192,7 +212,7 @@ const SettingsScreen: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="text-xs text-pos-muted">Default theme</label>
+              <label className="text-xs text-pos-muted">{t('settings.experience.defaultTheme')}</label>
               <select
                 value={normalizePOSTheme(theme)}
                 onChange={(e) => setTheme(e.target.value)}
@@ -200,13 +220,13 @@ const SettingsScreen: React.FC = () => {
               >
                 {POS_THEME_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {themeLabel[option.value]}
                   </option>
                 ))}
               </select>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {FEATURE_OPTIONS.map((feature) => (
+              {featureOptions(t).map((feature) => (
                 <label
                   key={feature.key}
                   className="flex items-center gap-2 rounded-lg bg-white/5 border border-pos-border p-3 text-sm text-pos-text"
@@ -227,13 +247,13 @@ const SettingsScreen: React.FC = () => {
               disabled={savingPOSSettings}
               className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-bold disabled:opacity-50"
             >
-              {savingPOSSettings ? 'Saving...' : 'Save Business Settings'}
+              {savingPOSSettings ? t('pos.order.saving') : t('settings.experience.save')}
             </button>
           </div>
         </Section>
 
-        <Section title="Tax">
-          <label className="text-xs text-pos-muted">Tax rate (%)</label>
+        <Section title={t('settings.tax.title')}>
+          <label className="text-xs text-pos-muted">{t('settings.tax.rate')}</label>
           <input
             type="number"
             step="0.01"
@@ -252,7 +272,7 @@ const SettingsScreen: React.FC = () => {
         </Section>
 
         {features.tips && (
-          <Section title="Tip Presets">
+          <Section title={t('settings.tips.title')}>
             <div className="grid grid-cols-4 gap-2">
               {tipPresets.map((pct, i) => (
                 <input
@@ -261,30 +281,33 @@ const SettingsScreen: React.FC = () => {
                   step="1"
                   value={Math.round(pct * 100)}
                   onChange={(e) => updateTip(i, Number(e.target.value))}
-                  className="h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 text-center"
+                  className="h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-base text-pos-text outline-none focus:border-white/25 text-center"
                 />
               ))}
             </div>
           </Section>
         )}
 
-        <Section title="Receipt">
-          <label className="text-xs text-pos-muted">Footer message</label>
+        <Section title={t('settings.receipt.title')}>
+          <label className="text-xs text-pos-muted">{t('settings.receipt.footer')}</label>
           <textarea
             value={receiptFooter}
             onChange={(e) => setReceiptFooter(e.target.value)}
             rows={3}
-            className="w-full px-3 py-2 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 resize-none"
+            className="w-full px-3 py-2 rounded-lg bg-white/8 border border-pos-border text-base text-pos-text outline-none focus:border-white/25 resize-none"
           />
         </Section>
 
-        <Section title="Printer & Cash Drawer">
+        <Section title={t('settings.printer.title')}>
           {nativeHardwareAvailable ? (
             <div className="flex items-center justify-between">
               <p className="text-xs text-pos-muted">
                 {discovering
-                  ? 'Scanning hardware...'
-                  : `${printers.length} printer(s) · ${serialPorts.length} serial port(s) detected`}
+                  ? t('settings.hardware.scanning')
+                  : t('settings.hardware.detected', {
+                      printers: t('settings.hardware.printers', { count: printers.length }),
+                      ports: t('settings.hardware.serialPorts', { count: serialPorts.length }),
+                    })}
               </p>
               <button
                 type="button"
@@ -292,18 +315,18 @@ const SettingsScreen: React.FC = () => {
                 disabled={discovering}
                 className="h-8 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
               >
-                Refresh
+                {t('settings.hardware.refresh')}
               </button>
             </div>
           ) : (
             <p className="text-xs text-pos-muted">
-              Native printer and cash drawer discovery is available in the desktop app only.
+              {t('settings.hardware.desktopOnly')}
             </p>
           )}
 
           {/* Transport */}
           <div>
-            <label className="text-xs text-pos-muted">Transport</label>
+            <label className="text-xs text-pos-muted">{t('settings.hardware.transport')}</label>
             <select
               value={printer.transport}
               onChange={(e) =>
@@ -311,16 +334,16 @@ const SettingsScreen: React.FC = () => {
               }
               className={SELECT_CLS}
             >
-              <option value="windows">Windows Spooler</option>
-              <option value="serial">Serial / USB-Serial</option>
-              <option value="network">Network (TCP/IP)</option>
+              <option value="windows">{t('settings.hardware.windows')}</option>
+              <option value="serial">{t('settings.hardware.serial')}</option>
+              <option value="network">{t('settings.hardware.network')}</option>
             </select>
           </div>
 
           {/* Transport-specific fields */}
           {printer.transport === 'windows' && (
             <div>
-              <label className="text-xs text-pos-muted">Windows printer name</label>
+              <label className="text-xs text-pos-muted">{t('settings.printer.windowsName')}</label>
               {printers.length > 0 ? (
                 <select
                   value={printer.name}
@@ -329,15 +352,19 @@ const SettingsScreen: React.FC = () => {
                 >
                   {printers.map((p) => (
                     <option key={p.name} value={p.name}>
-                      {p.name}
-                      {p.isDefault ? ' (default)' : ''} - {p.connectionType}
+                      {p.isDefault
+                        ? t('settings.printer.optionDefault', {
+                            name: p.name,
+                            connection: p.connectionType,
+                          })
+                        : t('settings.printer.option', { name: p.name, connection: p.connectionType })}
                     </option>
                   ))}
                 </select>
               ) : (
                 <input
                   value={printer.name}
-                  placeholder="e.g. EPSON TM-T88VI"
+                  placeholder={t('settings.hardware.example', { example: 'EPSON TM-T88VI' })}
                   onChange={(e) => setPrinter({ name: e.target.value })}
                   className={INPUT_CLS}
                 />
@@ -348,14 +375,14 @@ const SettingsScreen: React.FC = () => {
           {printer.transport === 'serial' && (
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className="text-xs text-pos-muted">Serial port</label>
+                <label className="text-xs text-pos-muted">{t('settings.hardware.serialPort')}</label>
                 {serialPorts.length > 0 ? (
                   <select
                     value={printer.serialPort}
                     onChange={(e) => setPrinter({ serialPort: e.target.value })}
                     className={SELECT_CLS}
                   >
-                    <option value="">- select port -</option>
+                    <option value="">{t('settings.hardware.selectPort')}</option>
                     {serialPorts.map((p) => (
                       <option key={p.portName} value={p.portName}>
                         {p.portName}
@@ -366,14 +393,17 @@ const SettingsScreen: React.FC = () => {
                 ) : (
                   <input
                     value={printer.serialPort}
-                    placeholder="e.g. /dev/tty.usbserial-1420 or COM3"
+                    placeholder={t('settings.hardware.exampleEither', {
+                      first: '/dev/tty.usbserial-1420',
+                      second: 'COM3',
+                    })}
                     onChange={(e) => setPrinter({ serialPort: e.target.value })}
                     className={INPUT_CLS}
                   />
                 )}
               </div>
               <div>
-                <label className="text-xs text-pos-muted">Baud rate</label>
+                <label className="text-xs text-pos-muted">{t('settings.hardware.baudRate')}</label>
                 <select
                   value={printer.serialBaudRate}
                   onChange={(e) => setPrinter({ serialBaudRate: Number(e.target.value) })}
@@ -392,16 +422,16 @@ const SettingsScreen: React.FC = () => {
           {printer.transport === 'network' && (
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
-                <label className="text-xs text-pos-muted">Printer host / IP</label>
+                <label className="text-xs text-pos-muted">{t('settings.printer.host')}</label>
                 <input
                   value={printer.networkHost}
-                  placeholder="e.g. 192.168.1.100"
+                  placeholder={t('settings.hardware.example', { example: '192.168.1.100' })}
                   onChange={(e) => setPrinter({ networkHost: e.target.value })}
                   className={INPUT_CLS}
                 />
               </div>
               <div>
-                <label className="text-xs text-pos-muted">TCP port</label>
+                <label className="text-xs text-pos-muted">{t('settings.hardware.tcpPort')}</label>
                 <input
                   type="number"
                   value={printer.networkPort}
@@ -414,7 +444,7 @@ const SettingsScreen: React.FC = () => {
 
           {/* Copies */}
           <div>
-            <label className="text-xs text-pos-muted">Copies</label>
+            <label className="text-xs text-pos-muted">{t('settings.printer.copies')}</label>
             <input
               type="number"
               min={1}
@@ -434,11 +464,11 @@ const SettingsScreen: React.FC = () => {
                   onChange={(e) => setPrinter({ cashDrawerKick: e.target.checked })}
                   className="w-5 h-5"
                 />
-                Kick cash drawer on print
+                {t('settings.printer.kickDrawer')}
               </label>
               {printer.cashDrawerKick && (
                 <div>
-                  <label className="text-xs text-pos-muted">Drawer pin</label>
+                  <label className="text-xs text-pos-muted">{t('settings.printer.drawerPin')}</label>
                   <select
                     value={printer.drawerPin}
                     onChange={(e) =>
@@ -446,8 +476,8 @@ const SettingsScreen: React.FC = () => {
                     }
                     className={SELECT_CLS}
                   >
-                    <option value={2}>Pin 2 (most printers)</option>
-                    <option value={5}>Pin 5</option>
+                    <option value={2}>{t('settings.printer.pin2')}</option>
+                    <option value={5}>{t('settings.printer.pin5')}</option>
                   </select>
                 </div>
               )}
@@ -456,13 +486,12 @@ const SettingsScreen: React.FC = () => {
         </Section>
 
         {nativeHardwareAvailable && features.kitchenDisplay && (
-          <Section title="KDS Hardware Display">
+          <Section title={t('settings.kds.title')}>
             <p className="text-xs text-pos-muted">
-              Connect a dedicated hardware KDS display (VFD, kitchen screen) via serial or network.
-              Set to None to use the browser-based KDS only.
+              {t('settings.kds.description')}
             </p>
             <div>
-              <label className="text-xs text-pos-muted">Transport</label>
+              <label className="text-xs text-pos-muted">{t('settings.hardware.transport')}</label>
               <select
                 value={kdsHardware.transport}
                 onChange={(e) =>
@@ -472,22 +501,22 @@ const SettingsScreen: React.FC = () => {
                 }
                 className={SELECT_CLS}
               >
-                <option value="none">None (software KDS only)</option>
-                <option value="serial">Serial / USB-Serial</option>
-                <option value="network">Network (TCP/IP)</option>
+                <option value="none">{t('settings.kds.none')}</option>
+                <option value="serial">{t('settings.hardware.serial')}</option>
+                <option value="network">{t('settings.hardware.network')}</option>
               </select>
             </div>
             {kdsHardware.transport === 'serial' && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="text-xs text-pos-muted">Serial port</label>
+                  <label className="text-xs text-pos-muted">{t('settings.hardware.serialPort')}</label>
                   {serialPorts.length > 0 ? (
                     <select
                       value={kdsHardware.serialPort}
                       onChange={(e) => setKdsHardware({ serialPort: e.target.value })}
                       className={SELECT_CLS}
                     >
-                      <option value="">- select port -</option>
+                      <option value="">{t('settings.hardware.selectPort')}</option>
                       {serialPorts.map((p) => (
                         <option key={p.portName} value={p.portName}>
                           {p.portName}
@@ -498,14 +527,14 @@ const SettingsScreen: React.FC = () => {
                   ) : (
                     <input
                       value={kdsHardware.serialPort}
-                      placeholder="e.g. /dev/tty.usbserial-1420"
+                      placeholder={t('settings.hardware.example', { example: '/dev/tty.usbserial-1420' })}
                       onChange={(e) => setKdsHardware({ serialPort: e.target.value })}
                       className={INPUT_CLS}
                     />
                   )}
                 </div>
                 <div>
-                  <label className="text-xs text-pos-muted">Baud rate</label>
+                  <label className="text-xs text-pos-muted">{t('settings.hardware.baudRate')}</label>
                   <select
                     value={kdsHardware.serialBaudRate}
                     onChange={(e) => setKdsHardware({ serialBaudRate: Number(e.target.value) })}
@@ -523,16 +552,16 @@ const SettingsScreen: React.FC = () => {
             {kdsHardware.transport === 'network' && (
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="text-xs text-pos-muted">Host / IP</label>
+                  <label className="text-xs text-pos-muted">{t('settings.hardware.host')}</label>
                   <input
                     value={kdsHardware.networkHost}
-                    placeholder="e.g. 192.168.1.200"
+                    placeholder={t('settings.hardware.example', { example: '192.168.1.200' })}
                     onChange={(e) => setKdsHardware({ networkHost: e.target.value })}
                     className={INPUT_CLS}
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-pos-muted">Port</label>
+                  <label className="text-xs text-pos-muted">{t('settings.hardware.port')}</label>
                   <input
                     type="number"
                     value={kdsHardware.networkPort}
@@ -546,7 +575,7 @@ const SettingsScreen: React.FC = () => {
         )}
 
         {nativeHardwareAvailable && (
-          <Section title="Hardware Status">
+          <Section title={t('settings.status.title')}>
             <HardwareHealthCheck
               printer={printer}
               kds={kdsHardware}
@@ -556,16 +585,19 @@ const SettingsScreen: React.FC = () => {
           </Section>
         )}
 
-        <Section title="Workstation">
+        <Section title={t('settings.workstation.title')}>
           <div className="space-y-3">
             <div className="rounded-lg bg-white/5 border border-pos-border p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs text-pos-muted">Assigned terminal</div>
+                  <div className="text-xs text-pos-muted">{t('settings.workstation.assignedTerminal')}</div>
                   <div className="text-sm text-pos-text">
                     {locationId && terminalId
-                      ? `Location ${locationId} / Terminal ${terminalId}`
-                      : 'Not assigned'}
+                      ? t('settings.workstation.assignment', {
+                          location: locationId,
+                          terminal: terminalId,
+                        })
+                      : t('settings.workstation.notAssigned')}
                   </div>
                 </div>
                 <button
@@ -574,16 +606,16 @@ const SettingsScreen: React.FC = () => {
                   onClick={() => {
                     clearCart();
                     clearTerminalContext();
-                    toast.success('Terminal assignment cleared');
+                    toast.success(t('settings.workstation.cleared'));
                   }}
                   className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
-                  Reassign
+                  {t('settings.workstation.reassign')}
                 </button>
               </div>
             </div>
             <div>
-              <label className="text-xs text-pos-muted">Auto logout after (minutes)</label>
+              <label className="text-xs text-pos-muted">{t('settings.workstation.autoLogout')}</label>
               <input
                 type="number"
                 min={0}
@@ -599,7 +631,7 @@ const SettingsScreen: React.FC = () => {
                 onChange={(e) => setSpeedMode(e.target.checked)}
                 className="w-5 h-5"
               />
-              Speed mode (one tap to add)
+              {t('settings.workstation.speedMode')}
             </label>
             <label className="flex items-center gap-2 text-sm text-pos-text">
               <input
@@ -608,7 +640,7 @@ const SettingsScreen: React.FC = () => {
                 onChange={(e) => setBarMode(e.target.checked)}
                 className="w-5 h-5"
               />
-              Bar mode UI
+              {t('settings.workstation.barMode')}
             </label>
             <label className="flex items-center gap-2 text-sm text-pos-text">
               <input
@@ -617,7 +649,7 @@ const SettingsScreen: React.FC = () => {
                 onChange={(e) => setQuickAccessSidebar(e.target.checked)}
                 className="w-5 h-5"
               />
-              Quick access sidebar
+              {t('settings.workstation.quickAccess')}
             </label>
           </div>
         </Section>
@@ -625,17 +657,17 @@ const SettingsScreen: React.FC = () => {
         <button
           onClick={() => {
             reset();
-            toast.success('Settings reset to defaults');
+            toast.success(t('settings.reset.done'));
           }}
           className="h-12 px-5 rounded-lg bg-destructive text-white font-semibold"
         >
-          Reset to defaults
+          {t('settings.reset.button')}
         </button>
 
-        <Section title="About">
+        <Section title={t('settings.about.title')}>
           {[
-            { label: 'Application', value: appConfig.name },
-            { label: 'Version', value: `v${appConfig.version}` },
+            { label: t('settings.about.application'), value: appConfig.name },
+            { label: t('settings.about.version'), value: `v${appConfig.version}` },
           ].map(({ label, value }) => (
             <div
               key={label}

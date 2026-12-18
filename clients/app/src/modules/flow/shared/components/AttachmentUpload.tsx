@@ -7,7 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '../../../../shared/components/ui/dialog';
-import { ExternalLink, Upload, FileText, Image as ImageIcon, X } from 'lucide-react';
+import { ExternalLink, Upload, FileText, Image as ImageIcon, X, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Attachment, useFlowStore } from '../stores/flowStore';
 import {
@@ -18,7 +18,7 @@ import {
 
 interface AttachmentUploadProps {
   attachments: Attachment[];
-  onAdd?: (name: string, size: number, mime: string, url: string) => void;
+  onAdd?: (name: string, size: number, mime: string, url: string) => void | Promise<void>;
   onRemove?: (id: string) => void;
   /**
    * Whether the viewer may remove this attachment. The server lets the uploader
@@ -137,7 +137,14 @@ const PreviewBody: React.FC<{ url: string; name: string }> = ({ url, name }) => 
         className="max-h-[75vh] w-full rounded-md object-contain"
         style={{ background: 'var(--flow-hover)' }}
         placeholder={
-          <div className="h-[40vh] rounded-md" style={{ background: 'var(--flow-hover)' }} />
+          <div
+            role="status"
+            className="h-[40vh] rounded-md flex flex-col items-center justify-center gap-2 text-flow-meta"
+            style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-muted)' }}
+          >
+            <AlertCircle size={20} />
+            <span>{t('flow.taskDetail.fileUnavailable')}</span>
+          </div>
         }
       />
       {original.url && (
@@ -189,9 +196,14 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
     setError(null);
     try {
       const uploaded = await uploadAsset(file);
-      onAdd?.(file.name, uploaded.size || file.size, uploaded.mime || file.type, uploaded.url);
+      await onAdd?.(
+        file.name,
+        uploaded.size || file.size,
+        uploaded.mime || file.type,
+        uploaded.url
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      setError(err instanceof Error ? err.message : t('flowToasts.attachment.addFailed'));
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -299,7 +311,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         }}
       >
         <Upload size={12} />
-        {uploading ? 'Uploading...' : 'Add attachment'}
+        {uploading ? t('flow.taskDetail.uploadingAttachment') : t('flow.taskDetail.addAttachment')}
       </button>
       {error && (
         <p className="mt-1 text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>

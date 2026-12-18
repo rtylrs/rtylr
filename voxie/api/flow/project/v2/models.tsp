@@ -728,3 +728,171 @@ model GetProjectLabourCostResponse {
   /** cost is the aggregate for the requested project. */
   cost: ProjectLabourCost;
 }
+
+/** ReleasePullRequest is a pull request linked to a released task. */
+model ReleasePullRequest {
+  /** ref is owner/repo#number. */
+  ref: string;
+
+  url: string;
+}
+
+/** ReleaseTask is a task a release shipped. */
+model ReleaseTask {
+  @encode(string)
+  id: int64;
+
+  /** identifier is the task key, e.g. T-42. */
+  identifier: string;
+
+  title: string;
+
+  /** task_type is task, bug, feature, chore, spike or epic. */
+  task_type: string;
+
+  /** internal_only leaves the task out of the client changelog (T-382). */
+  internal_only: boolean;
+
+  pull_requests: ReleasePullRequest[];
+}
+
+/** ProjectRelease is a shipped version of a project (T-378). */
+model ProjectRelease {
+  @encode(string)
+  id: int64;
+
+  version: string;
+
+  /** source is deployment (a production deploy), release (a GitHub release) or manual. */
+  source: string;
+
+  /** environment is the deployment environment, when a deploy made the release. */
+  environment: string;
+
+  /** url is the deployed site or the GitHub release page. */
+  url: string;
+
+  /** released_at is RFC 3339. */
+  released_at: string;
+
+  /** named_after_version is true for v1.4 or 2.0.1, false for a commit or a date. */
+  named_after_version: boolean;
+
+  tasks: ReleaseTask[];
+
+  /** changelog_updated_at is when a changelog was last saved (T-382), RFC 3339, absent until then. The texts come from getReleaseChangelog. */
+  changelog_updated_at?: string;
+}
+
+model ListProjectReleasesRequest {
+  /** id is the Flow project id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** The current result page. */
+  @query("page")
+  page: int32;
+
+  /** The maximum number of releases to return. */
+  @query("limit")
+  limit: int32;
+}
+
+model ListProjectReleasesResponse {
+  releases: ProjectRelease[];
+
+  pagination: PaginationResponse;
+}
+
+model CreateProjectReleaseRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  project_id: int64;
+
+  /** version is what the release is called, e.g. v1.4 (1 to 100 characters). */
+  @Onkt.required
+  version: string;
+
+  /** task_ids are the tasks that shipped; at most 500. */
+  @maxItems(500)
+  @Onkt.encode("string")
+  task_ids: int64[];
+}
+
+model CreateProjectReleaseResponse {
+  release: ProjectRelease;
+}
+
+model DeleteProjectReleaseRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model DeleteProjectReleaseResponse {
+  message: string;
+}
+
+model GetReleaseChangelogRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model GetReleaseChangelogResponse {
+  /** changelog_internal is the saved internal changelog (Markdown); empty below project member. */
+  changelog_internal: string;
+
+  /** changelog_client is the saved client changelog (Markdown). */
+  changelog_client: string;
+
+  /** language is en or ar. */
+  language: string;
+
+  /** internal_visible says whether the caller may read the internal changelog. */
+  internal_visible: boolean;
+
+  /** updated_at is RFC 3339, absent until saved. */
+  updated_at?: string;
+}
+
+model SaveReleaseChangelogRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** changelog_internal is Markdown, at most 20000 characters. */
+  changelog_internal: string;
+
+  /** changelog_client is Markdown, at most 20000 characters. */
+  changelog_client: string;
+
+  /** language is en or ar. */
+  @Onkt.required
+  language: string;
+}
+
+model SaveReleaseChangelogResponse {
+  message: string;
+}
+
+model SetReleaseTaskInternalRequest {
+  /** id is the release id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  @minValueExclusive(0)
+  @encode(string)
+  task_id: int64;
+
+  internal_only: boolean;
+}
+
+model SetReleaseTaskInternalResponse {
+  message: string;
+}

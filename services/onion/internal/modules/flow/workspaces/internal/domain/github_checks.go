@@ -15,6 +15,10 @@ type GitHubPullRequestUpdate struct {
 	HeadSHA string
 	HeadRef string
 	HTMLURL string
+	// MergedAt and MergeCommitSHA are set once merged; releases use them to
+	// tell whether a deploy contains the PR (T-378).
+	MergedAt       *time.Time
+	MergeCommitSHA string
 }
 
 // GitHubCheckUpdate is one check on a commit: a check run, or a commit status
@@ -51,6 +55,9 @@ type TaskPullRequest struct {
 	Known       bool
 	ChecksState string
 	Checks      []GitHubCheck
+	// Previews are the newest preview deployment per environment, newest
+	// first (T-377).
+	Previews []GitHubPreview
 }
 
 // Overall check states, worst first.

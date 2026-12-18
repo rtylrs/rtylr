@@ -6,6 +6,11 @@ import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
   useProducts: vi.fn(),
+  useStockLevels: vi.fn(),
+}));
+
+vi.mock('./useInventory', () => ({
+  useStockLevels: mocks.useStockLevels,
 }));
 
 // i18next is deliberately not mocked. An identity `t` makes an assertion and
@@ -48,6 +53,7 @@ beforeAll(async () => {
 describe('Inventory empty state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.useStockLevels.mockReturnValue({ data: new Map(), isError: false });
     mocks.useProducts.mockReturnValue({
       data: { products: [], total: 0, hasMore: false },
       isLoading: false,
@@ -83,5 +89,50 @@ describe('Inventory empty state', () => {
     render(<Inventory />);
 
     expect(screen.queryByText('No products found.')).not.toBeInTheDocument();
+  });
+});
+
+describe('Inventory stock by location', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.useProducts.mockReturnValue({
+      data: {
+        products: [{ id: 'p1', name: 'Widget', sku: 'W-1', stockQuantity: 15 }],
+        total: 1,
+        hasMore: false,
+      },
+      isLoading: false,
+    });
+  });
+
+  it('lists each warehouse and the stock not assigned to any warehouse', () => {
+    mocks.useStockLevels.mockReturnValue({
+      data: new Map([
+        [
+          'p1',
+          [
+            { productId: 'p1', locationKind: 'warehouse', locationName: 'Hamra Cafe', onHand: 10 },
+            { productId: 'p1', locationKind: 'unassigned', locationName: 'Default', onHand: 5 },
+          ],
+        ],
+      ]),
+      isError: false,
+    });
+
+    render(<Inventory />);
+
+    const breakdown = screen.getByRole('list', { name: 'Stock by location' });
+    expect(within(breakdown).getByText('Hamra Cafe')).toBeInTheDocument();
+    expect(within(breakdown).getByText('10')).toBeInTheDocument();
+    expect(within(breakdown).getByText('Not assigned to a warehouse')).toBeInTheDocument();
+    expect(within(breakdown).getByText('5')).toBeInTheDocument();
+  });
+
+  it('says so when stock per warehouse could not be loaded', () => {
+    mocks.useStockLevels.mockReturnValue({ data: undefined, isError: true });
+
+    render(<Inventory />);
+
+    expect(screen.getByText('Could not load stock per warehouse')).toBeInTheDocument();
   });
 });

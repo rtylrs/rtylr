@@ -8,9 +8,11 @@ import type {
   ApiCycleCapacity,
   ApiCycleTaskDecision,
   ApiTask,
+  ApiUnfinishedCycleTask,
 } from '../../shared/services/flowApi';
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
+import { isConflict } from '../../shared/lib/isConflict';
 
 // The wire omits zero counts, so a cycle with nothing done yet arrives without
 // `completed` (and an empty one without `scope`).
@@ -53,7 +55,14 @@ export function useCreateCycle() {
       return unwrap(flowApi.createCycle(data));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cycles'] }),
-    onError: () => toast.error(t('flowToasts.cycle.createFailed')),
+    onError: (error) =>
+      toast.error(
+        t(
+          isConflict(error)
+            ? 'flowToasts.task.restoreProjectFirst'
+            : 'flowToasts.cycle.createFailed'
+        )
+      ),
   });
 }
 
@@ -88,14 +97,27 @@ export function useDeleteCycle() {
   });
 }
 
-/** Whether a failed request was refused as a conflict (HTTP 409). */
-function isConflict(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'status' in error &&
-    (error as { status?: unknown }).status === 409
-  );
+const OUTDATED_COMPLETION_CODES: readonly unknown[] = [
+  // A task was added that has no decision.
+  'cycle_tasks_undecided',
+  // A task was finished or moved, or the next cycle was closed.
+  'cycle_decision_outdated',
+];
+
+/**
+ * Whether completing a cycle was refused because it changed after its tasks
+ * were decided on. Nothing was saved, and reading the tasks again helps.
+ */
+export function isOutdatedCompletion(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('body' in error)) return false;
+  const { body } = error as { body?: unknown };
+  if (typeof body !== 'string') return false;
+  try {
+    const parsed = JSON.parse(body) as { code?: unknown } | null;
+    return OUTDATED_COMPLETION_CODES.includes(parsed?.code);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -124,6 +146,30 @@ export function useStartCycle() {
   });
 }
 
+/**
+ * The tasks completing a cycle asks about, straight from the server: the task
+ * lists leave out subtasks, and the Backlog leaves out archived tasks. Read
+ * again each time the dialog opens, and on every change to the project's
+ * cycles, whose "detail" keys it shares.
+ */
+export function useUnfinishedCycleTasks(cycleId: string | undefined) {
+  return useQuery<ApiUnfinishedCycleTask[]>({
+    queryKey: ['cycles', 'detail', cycleId, 'unfinished'],
+    queryFn: async () => {
+      const all: ApiUnfinishedCycleTask[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await unwrap(flowApi.getUnfinishedCycleTasks(cycleId!, page));
+        const rows = res.tasks ?? [];
+        all.push(...rows);
+        if (rows.length === 0 || all.length >= (res.pagination?.total ?? 0)) return all;
+      }
+    },
+    enabled: cycleId !== undefined && cycleId !== '',
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 export function useCompleteCycle() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -134,7 +180,11 @@ export function useCompleteCycle() {
       invalidatePlanning(qc);
       toast.success(t('flowToasts.cycle.completed'));
     },
-    onError: () => toast.error(t('flowToasts.cycle.completeFailed')),
+    onError: (error) => {
+      // The dialog reloads its list and says what changed.
+      if (isOutdatedCompletion(error)) invalidatePlanning(qc);
+      else toast.error(t('flowToasts.cycle.completeFailed'));
+    },
   });
 }
 

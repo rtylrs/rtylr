@@ -32,7 +32,7 @@ func TestAdjustInventorySaleDecrementsStock(t *testing.T) {
 	registerInventoryProductCleanup(t, db, businessID, productID)
 
 	repo := infrastructure.NewRepository(db)
-	if err := repo.AdjustInventory(ctx, businessID, productID, 10, domain.InventoryTypePurchase, "seed stock"); err != nil {
+	if err := repo.AdjustInventory(ctx, businessID, domain.InventoryAdjustInput{ProductID: productID, Change: 10, Type: domain.InventoryTypePurchase, Notes: "seed stock"}); err != nil {
 		t.Fatalf("seed stock: %v", err)
 	}
 	before := inventoryRegressionDecimal(t, db, "SELECT stock_quantity FROM erp_products WHERE id = ?", productID)
@@ -105,7 +105,7 @@ func TestAdjustInventoryWasteDecrementsStock(t *testing.T) {
 	registerInventoryProductCleanup(t, db, businessID, productID)
 
 	repo := infrastructure.NewRepository(db)
-	if err := repo.AdjustInventory(ctx, businessID, productID, 10, domain.InventoryTypePurchase, "seed stock"); err != nil {
+	if err := repo.AdjustInventory(ctx, businessID, domain.InventoryAdjustInput{ProductID: productID, Change: 10, Type: domain.InventoryTypePurchase, Notes: "seed stock"}); err != nil {
 		t.Fatalf("seed stock: %v", err)
 	}
 	before := inventoryRegressionDecimal(t, db, "SELECT stock_quantity FROM erp_products WHERE id = ?", productID)

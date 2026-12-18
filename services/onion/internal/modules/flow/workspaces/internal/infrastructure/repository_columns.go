@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
@@ -15,13 +14,6 @@ import (
 // Columns are the project's statuses (see status_columns.go). The column API
 // keeps its shape so existing clients work unchanged; a column id is a status
 // id.
-
-// projectWriteGuard is the column write guard the column endpoints always had:
-// project member, owner or creator. %s is the project_id expression.
-const projectWriteGuard = `(
-    EXISTS (SELECT 1 FROM flow_project_members pm WHERE pm.project_id = %[1]s AND pm.user_id = ?)
-    OR EXISTS (SELECT 1 FROM flow_projects p WHERE p.id = %[1]s AND (p.owner_id = ? OR p.created_by = ?))
-  )`
 
 func (r *Repository) GetColumnsByProject(ctx context.Context, projectID, limit, offset int64) ([]domain.ProjectColumn, int64, error) {
 	var ownerID int64
@@ -82,11 +74,13 @@ VALUES (?, ?, ?, 'active', 'in_progress', ?, ?, FALSE, ?)`,
 	return res.LastInsertId()
 }
 
+// UpdateColumn writes a column of input.ProjectID, on which the service has
+// checked the caller's role.
 func (r *Repository) UpdateColumn(ctx context.Context, input domain.UpdateProjectColumnInput) error {
 	res, err := r.pool.ExecContext(ctx, `UPDATE flow_statuses
 SET name = ?, color = COALESCE(NULLIF(?, ''), color), sort_order = ?
-WHERE flow_statuses.id = ? AND `+fmt.Sprintf(projectWriteGuard, "flow_statuses.project_id"),
-		strings.TrimSpace(input.Name), input.Color, input.SortOrder, input.ID, input.ActorID, input.ActorID, input.ActorID)
+WHERE id = ? AND project_id = ?`,
+		strings.TrimSpace(input.Name), input.Color, input.SortOrder, input.ID, input.ProjectID)
 	if err != nil {
 		if isDuplicateKey(err) {
 			return domain.ErrStatusNameTaken
@@ -95,33 +89,30 @@ WHERE flow_statuses.id = ? AND `+fmt.Sprintf(projectWriteGuard, "flow_statuses.p
 		return err
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
-		// Zero rows is either "no access" or "nothing changed"; only the first
-		// is an error.
-		var one int
-		err := r.pool.QueryRowContext(ctx, "SELECT 1 FROM flow_statuses WHERE flow_statuses.id = ? AND "+
-			fmt.Sprintf(projectWriteGuard, "flow_statuses.project_id"), input.ID, input.ActorID, input.ActorID, input.ActorID).Scan(&one)
-		if errors.Is(err, sql.ErrNoRows) {
+		// Zero rows is either "no such column" or "nothing changed"; only the
+		// first is an error.
+		if input.ProjectID == 0 || r.GetColumnProject(ctx, input.ID) != input.ProjectID {
 			return domain.ErrUnauthorized
 		}
-		return err
 	}
 	return nil
 }
 
 // DeleteColumn deletes an empty status. The column endpoint has no way to say
 // where tasks should go, so a status with tasks is refused here; the status
-// endpoint takes a move target.
-func (r *Repository) DeleteColumn(ctx context.Context, id, actorID int64) error {
+// endpoint takes a move target. The service has checked the caller's role on
+// projectID.
+func (r *Repository) DeleteColumn(ctx context.Context, id, projectID, actorID int64) error {
 	var businessID int64
-	err := r.pool.QueryRowContext(ctx, "SELECT business_id FROM flow_statuses WHERE flow_statuses.id = ? AND "+
-		fmt.Sprintf(projectWriteGuard, "flow_statuses.project_id"), id, actorID, actorID, actorID).Scan(&businessID)
+	err := r.pool.QueryRowContext(ctx, "SELECT business_id FROM flow_statuses WHERE id = ? AND project_id = ?",
+		id, projectID).Scan(&businessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ErrUnauthorized
 	}
 	if err != nil {
 		return err
 	}
-	_, err = r.DeleteStatus(ctx, id, businessID, 0)
+	_, err = r.DeleteStatus(ctx, id, businessID, 0, actorID)
 	return err
 }
 
@@ -151,18 +142,32 @@ func (r *Repository) MoveTaskToColumn(ctx context.Context, taskID, columnID, act
 		logger.Ctx(ctx).Error("MoveTaskToColumn failed", logger.Error(err))
 		return err
 	}
-	if err := requireAffected(res); err != nil {
+	if err := requireMoved(ctx, r.pool, res, taskID, columnID, actorID); err != nil {
 		return err
 	}
 	return syncTaskFromSection(ctx, r.pool, taskID)
 }
 
 // moveTaskAccessSQL is moveTaskToColumnSQL's WHERE clause as a SELECT, taking
-// the same arguments minus the leading section_id. The ordered path uses it to
-// tell "not permitted" from "nothing to change": a same-column reorder inside
-// the second the row was last touched updates zero rows, which the plain
-// affected-row check would misreport as unauthorized.
+// the same arguments minus the leading section_id.
 var moveTaskAccessSQL = "SELECT 1 FROM flow_tasks " + moveTaskToColumnSQL[strings.Index(moveTaskToColumnSQL, "WHERE"):] + " FOR UPDATE"
+
+// requireMoved tells "not permitted" from "nothing to change" after
+// moveTaskToColumnSQL: a move to the same column inside the second the row was
+// last touched updates zero rows, which the plain affected-row check would
+// misreport as unauthorized.
+func requireMoved(ctx context.Context, q sqlRunner, res sql.Result, taskID, columnID, actorID int64) error {
+	err := requireAffected(res)
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		return err
+	}
+	var one int
+	scanErr := q.QueryRowContext(ctx, moveTaskAccessSQL, moveTaskToColumnArgs(taskID, columnID, actorID)[1:]...).Scan(&one)
+	if errors.Is(scanErr, sql.ErrNoRows) {
+		return domain.ErrUnauthorized
+	}
+	return scanErr
+}
 
 func moveTaskToColumnArgs(taskID, columnID, actorID int64) []any {
 	var sectionID sql.NullInt64
@@ -204,18 +209,8 @@ func (r *Repository) MoveTaskToColumnOrdered(ctx context.Context, taskID, column
 		logger.Ctx(ctx).Error("MoveTaskToColumnOrdered: move failed", logger.Error(err))
 		return err
 	}
-	if err := requireAffected(res); err != nil {
-		if !errors.Is(err, domain.ErrUnauthorized) {
-			return err
-		}
-		var one int
-		scanErr := tx.QueryRowContext(ctx, moveTaskAccessSQL, moveTaskToColumnArgs(taskID, columnID, actorID)[1:]...).Scan(&one)
-		if errors.Is(scanErr, sql.ErrNoRows) {
-			return domain.ErrUnauthorized
-		}
-		if scanErr != nil {
-			return scanErr
-		}
+	if err := requireMoved(ctx, tx, res, taskID, columnID, actorID); err != nil {
+		return err
 	}
 
 	var projectID int64

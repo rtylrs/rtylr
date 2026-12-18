@@ -39,11 +39,13 @@ const (
 	//   DB_MAX_IDLE_CONNS   (default 10)
 	//   DB_CONN_MAX_LIFETIME (default 30m, e.g. "30m", "1h")
 	//   DB_CONN_MAX_IDLE_TIME (default 10m)
-	DefaultMaxOpenConns    = 25
-	DefaultMaxIdleConns    = 10
-	DefaultConnMaxLifetime = 30 * time.Minute
-	DefaultConnMaxIdleTime = 10 * time.Minute
-	DefaultRetryInterval   = 2 * time.Second
+	DefaultMaxOpenConns        = 25
+	DefaultMaxIdleConns        = 10
+	DefaultReplicaMaxOpenConns = 5
+	DefaultReplicaMaxIdleConns = 2
+	DefaultConnMaxLifetime     = 30 * time.Minute
+	DefaultConnMaxIdleTime     = 10 * time.Minute
+	DefaultRetryInterval       = 2 * time.Second
 
 	// DSN-level timeouts — prevent a single slow query or dead socket
 	// from hanging a goroutine indefinitely.
@@ -133,7 +135,7 @@ func Connect(ctx context.Context) error {
 		if safetyErr := checkDSNSafety("read replica", replicaDSN); safetyErr != nil {
 			logger.Ctx(ctx).Error("skipping read replica; AI reads will use the primary",
 				logger.Error(safetyErr))
-		} else if replicaDB, repErr := openDB(ctx, replicaDSN); repErr != nil {
+		} else if replicaDB, repErr := openReplicaDB(ctx, replicaDSN); repErr != nil {
 			logger.Ctx(ctx).Warn("failed to connect to read replica; AI reads will use the primary",
 				logger.Error(repErr))
 		} else {
@@ -166,13 +168,23 @@ func Connect(ctx context.Context) error {
 }
 
 func openDB(ctx context.Context, dsn string) (*sql.DB, error) {
+	maxOpen := intEnvOrDefault("DB_MAX_OPEN_CONNS", DefaultMaxOpenConns)
+	maxIdle := intEnvOrDefault("DB_MAX_IDLE_CONNS", DefaultMaxIdleConns)
+	return openDBWithPoolLimits(ctx, dsn, maxOpen, maxIdle)
+}
+
+func openReplicaDB(ctx context.Context, dsn string) (*sql.DB, error) {
+	maxOpen := intEnvOrDefault("DB_REPLICA_MAX_OPEN_CONNS", DefaultReplicaMaxOpenConns)
+	maxIdle := intEnvOrDefault("DB_REPLICA_MAX_IDLE_CONNS", DefaultReplicaMaxIdleConns)
+	return openDBWithPoolLimits(ctx, dsn, maxOpen, maxIdle)
+}
+
+func openDBWithPoolLimits(ctx context.Context, dsn string, maxOpen, maxIdle int) (*sql.DB, error) {
 	db, err := sql.Open("mysql", normalizeDSN(dsn))
 	if err != nil {
 		return nil, err
 	}
 
-	maxOpen := intEnvOrDefault("DB_MAX_OPEN_CONNS", DefaultMaxOpenConns)
-	maxIdle := intEnvOrDefault("DB_MAX_IDLE_CONNS", DefaultMaxIdleConns)
 	lifetime := durationEnvOrDefault("DB_CONN_MAX_LIFETIME", DefaultConnMaxLifetime)
 	idleTime := durationEnvOrDefault("DB_CONN_MAX_IDLE_TIME", DefaultConnMaxIdleTime)
 

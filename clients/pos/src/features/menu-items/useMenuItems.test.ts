@@ -8,9 +8,13 @@ const menuItemClient = vi.hoisted(() => ({
   listPOSCatalog: vi.fn(),
 }));
 
-vi.mock("@voxire/api", () => ({
-  createOneKitClient: () => menuItemClient,
-}));
+vi.mock("@voxire/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@voxire/api")>();
+  return {
+    ...actual,
+    createOneKitClient: () => menuItemClient,
+  };
+});
 
 const createWrapper = () => {
   const queryClient = new QueryClient({

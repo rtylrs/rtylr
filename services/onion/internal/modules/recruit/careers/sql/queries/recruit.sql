@@ -71,8 +71,8 @@ SELECT
     created_at,
     updated_at
 FROM careers
-WHERE business_id = ? AND slug = ?
-ORDER BY slug ASC
+WHERE business_id = ? AND slug = ? AND is_active = true AND is_published = true
+ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
 -- name: GetRecruitCareerByID :one
@@ -120,23 +120,25 @@ INSERT INTO careers (
     is_active
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true);
 
+-- With may_change_live false only a draft matches.
 -- name: UpdateRecruitCareer :execresult
 UPDATE careers
 SET
-    slug = ?,
-    title = ?,
-    department = ?,
-    location = ?,
-    employment_type = ?,
-    work_mode = ?,
-    seniority = ?,
-    details = ?,
-    requirements = ?,
-    salary_min = ?,
-    salary_max = ?,
-    salary_currency = ?,
-    is_published = ?
-WHERE id = ? AND business_id = ?;
+    slug = sqlc.arg(slug),
+    title = sqlc.arg(title),
+    department = sqlc.arg(department),
+    location = sqlc.arg(location),
+    employment_type = sqlc.arg(employment_type),
+    work_mode = sqlc.arg(work_mode),
+    seniority = sqlc.arg(seniority),
+    details = sqlc.arg(details),
+    requirements = sqlc.arg(requirements),
+    salary_min = sqlc.arg(salary_min),
+    salary_max = sqlc.arg(salary_max),
+    salary_currency = sqlc.arg(salary_currency),
+    is_published = sqlc.arg(is_published)
+WHERE id = sqlc.arg(id) AND business_id = sqlc.arg(business_id)
+  AND is_published <= sqlc.arg(may_change_live);
 
 -- name: SoftDeleteRecruitCareer :execresult
 UPDATE careers

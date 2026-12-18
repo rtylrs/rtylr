@@ -7,9 +7,20 @@ import (
 	"time"
 
 	"github.com/voxire/onion/internal/modules/hr/hr_leave/internal/domain"
+	authPkg "github.com/voxire/onion/internal/platform/auth"
+	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 )
+
+const dashPermissionApproveTimeOff = "hr:time_off:approve"
+
+func hasDashLeaveApprovePermission(ctx context.Context) bool {
+	device := authPkg.DeviceCtx(ctx)
+	return device.User != nil &&
+		authPkg.HasAppPermission(device.User, authorization.AppHR, dashPermissionApproveTimeOff) &&
+		authPkg.HasAnyAppScope(device.User, authorization.AppHR)
+}
 
 func (s *Service) ListLeaveRequests(ctx context.Context, ownerID, callerUserID int64, params domain.ListLeaveRequestsParams) ([]domain.LeaveRequestRecord, int64, error) {
 	if params.Limit <= 0 {
@@ -46,15 +57,19 @@ func (s *Service) ApproveLeave(ctx context.Context, ownerID, requestID, approver
 	}
 
 	if lt.RequiresApproval {
-		chain, chainErr := s.approvalProvider.GetApprovalChain(ctx, ownerID, "leave")
-		if chainErr != nil {
-			return chainErr
+		var chain *domain.ApprovalChainInfo
+		if s.approvalProvider != nil {
+			var chainErr error
+			chain, chainErr = s.approvalProvider.GetApprovalChain(ctx, ownerID, "leave")
+			if chainErr != nil {
+				return chainErr
+			}
 		}
 		if chain == nil {
-			return domain.ErrApprovalChainNotConfigured
-		}
-
-		if req.CurrentApprovalLevel+1 < chain.TotalLevels {
+			if !hasDashLeaveApprovePermission(ctx) {
+				return domain.ErrApprovalChainNotConfigured
+			}
+		} else if req.CurrentApprovalLevel+1 < chain.TotalLevels {
 			if err := s.repo.AdvanceLeaveApprovalLevel(ctx, ownerID, requestID, req.CurrentApprovalLevel); err != nil {
 				return err
 			}
@@ -158,11 +173,17 @@ func (s *Service) CancelLeaveRequest(ctx context.Context, ownerID, callerUserID,
 }
 
 // scopeLeaveRequests resolves the authenticated user's employee row before
-// applying any client-supplied filter. A caller with the leave approval
-// permission may request the team feed; every other caller is forced to their
-// own employee row, even when employee_id is supplied by the client.
+// applying any client-supplied filter. A caller with the Dash or HR-internal
+// leave approval permission may request the team feed; every other caller is
+// forced to their own employee row, even when employee_id is supplied.
 func (s *Service) scopeLeaveRequests(ctx context.Context, ownerID, callerUserID, requestedEmployeeID int64) (int64, error) {
-	if s.permissions == nil || callerUserID <= 0 {
+	if callerUserID <= 0 {
+		return 0, domain.ErrLeaveAccessDenied
+	}
+	if hasDashLeaveApprovePermission(ctx) {
+		return requestedEmployeeID, nil
+	}
+	if s.permissions == nil {
 		return 0, domain.ErrLeaveAccessDenied
 	}
 
@@ -180,12 +201,14 @@ func (s *Service) scopeLeaveRequests(ctx context.Context, ownerID, callerUserID,
 
 // authorizeLeaveSubject verifies the caller may act on employeeID's leave -
 // either it is their own, or they hold the leave approval permission.
-// Unlike scopeLeaveRequests, which narrows an unauthorized list to the
-// caller's own view rather than fail the read, a write silently substituting
-// a different employee than the one requested would file the wrong person's
-// leave without anyone noticing - so this denies outright instead.
 func (s *Service) authorizeLeaveSubject(ctx context.Context, ownerID, callerUserID, requestedEmployeeID int64) error {
-	if s.permissions == nil || callerUserID <= 0 {
+	if callerUserID <= 0 {
+		return domain.ErrLeaveAccessDenied
+	}
+	if hasDashLeaveApprovePermission(ctx) {
+		return nil
+	}
+	if s.permissions == nil {
 		return domain.ErrLeaveAccessDenied
 	}
 
@@ -205,30 +228,38 @@ func (s *Service) authorizeLeaveSubject(ctx context.Context, ownerID, callerUser
 }
 
 // authorizedLeaveDecision performs the permission and approval-chain checks
-// before loading the requested row. This keeps an unauthorised caller from
-// using a request id to probe another employee's leave data or mutate it.
+// before loading the requested row. A Dash approver (hr:time_off:approve) is
+// not blocked by missing HR-internal roles or an unconfigured approval chain,
+// but still cannot approve their own request.
 func (s *Service) authorizedLeaveDecision(ctx context.Context, ownerID, requestID, approverUserID int64) (*domain.LeaveRequestRecord, *domain.LeaveTypeRecord, error) {
-	if s.permissions == nil || approverUserID <= 0 {
+	dashCanApprove := hasDashLeaveApprovePermission(ctx)
+	if approverUserID <= 0 || (!dashCanApprove && s.permissions == nil) {
 		return nil, nil, domain.ErrLeaveAccessDenied
 	}
 
-	employeeID, err := s.permissions.GetEmployeeIDByUserID(ctx, ownerID, approverUserID)
-	if err != nil || employeeID <= 0 {
-		return nil, nil, domain.ErrLeaveAccessDenied
+	var employeeID int64
+	if s.permissions != nil {
+		var err error
+		employeeID, err = s.permissions.GetEmployeeIDByUserID(ctx, ownerID, approverUserID)
+		if !dashCanApprove && (err != nil || employeeID <= 0) {
+			return nil, nil, domain.ErrLeaveAccessDenied
+		}
 	}
-	allowed, err := s.permissions.HasPermission(ctx, ownerID, employeeID, permissionApproveTimeOff)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !allowed {
-		return nil, nil, domain.ErrLeaveApproverNotAllowed
+	if !dashCanApprove {
+		allowed, err := s.permissions.HasPermission(ctx, ownerID, employeeID, permissionApproveTimeOff)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !allowed {
+			return nil, nil, domain.ErrLeaveApproverNotAllowed
+		}
 	}
 
 	req, err := s.repo.GetLeaveRequest(ctx, ownerID, requestID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if req.EmployeeID == employeeID {
+	if employeeID > 0 && req.EmployeeID == employeeID {
 		return nil, nil, domain.ErrLeaveSelfApproval
 	}
 	lt, err := s.repo.GetLeaveType(ctx, ownerID, req.LeaveTypeID)
@@ -240,6 +271,9 @@ func (s *Service) authorizedLeaveDecision(ctx context.Context, ownerID, requestI
 		return req, lt, nil
 	}
 	if s.approvalProvider == nil {
+		if dashCanApprove {
+			return req, lt, nil
+		}
 		return nil, nil, domain.ErrApprovalChainNotConfigured
 	}
 	chain, err := s.approvalProvider.GetApprovalChain(ctx, ownerID, "leave")
@@ -247,9 +281,12 @@ func (s *Service) authorizedLeaveDecision(ctx context.Context, ownerID, requestI
 		return nil, nil, err
 	}
 	if chain == nil {
+		if dashCanApprove {
+			return req, lt, nil
+		}
 		return nil, nil, domain.ErrApprovalChainNotConfigured
 	}
-	if len(chain.Levels) == 0 {
+	if len(chain.Levels) == 0 || dashCanApprove {
 		return req, lt, nil
 	}
 

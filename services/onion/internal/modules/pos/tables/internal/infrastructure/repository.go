@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/voxire/onion/internal/modules/pos/references"
 	"github.com/voxire/onion/internal/modules/pos/tables/internal/domain"
 	"github.com/voxire/onion/internal/modules/pos/tables/internal/infrastructure/persistence/sqlc"
 	"github.com/voxire/onion/internal/platform/logger"
@@ -12,6 +13,7 @@ import (
 type Repository struct {
 	queries *sqlc.Queries
 	pool    *sql.DB
+	refs    *references.Reader
 }
 
 func NewRepository(db *sql.DB) *Repository {
@@ -19,6 +21,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{
 		queries: sqlc.New(pool),
 		pool:    pool,
+		refs:    references.NewReader(pool),
 	}
 }
 
@@ -50,6 +53,15 @@ func (r *Repository) List(ctx context.Context, businessID int64) ([]domain.Table
 }
 
 func (r *Repository) Create(ctx context.Context, input domain.TableInput) (int64, error) {
+	if input.LocationID != nil && *input.LocationID > 0 {
+		ok, err := r.refs.LocationExists(ctx, input.BusinessID, *input.LocationID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, domain.ErrLocationNotFound
+		}
+	}
 	result, err := r.queries.CreateTable(ctx, sqlc.CreateTableParams{
 		OwnerID:    input.OwnerID,
 		BusinessID: input.BusinessID,
@@ -69,8 +81,17 @@ func (r *Repository) Update(ctx context.Context, input domain.TableUpdateInput) 
 	if businessID == 0 {
 		businessID = input.OwnerID
 	}
+	if input.LocationID != nil && *input.LocationID > 0 {
+		ok, err := r.refs.LocationExists(ctx, businessID, *input.LocationID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrLocationNotFound
+		}
+	}
 
-	err := r.queries.UpdateTable(ctx, sqlc.UpdateTableParams{
+	res, err := r.queries.UpdateTable(ctx, sqlc.UpdateTableParams{
 		LocationID: nullInt64Ptr(input.LocationID),
 		Name:       input.Label,
 		Capacity:   sql.NullInt32{Int32: int32(input.Seats), Valid: true}, // #nosec G115 -- Reviewed width conversion uses validated application limits and the established database or contract field width.
@@ -81,6 +102,19 @@ func (r *Repository) Update(ctx context.Context, input domain.TableUpdateInput) 
 	if err != nil {
 		logger.Ctx(ctx).Error("Failed to update table", logger.Error(err))
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var exists bool
+		if err := r.pool.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pos_tables WHERE id = ? AND business_id = ?)`, input.ID, businessID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrTableNotFound
+		}
 	}
 	return nil
 }

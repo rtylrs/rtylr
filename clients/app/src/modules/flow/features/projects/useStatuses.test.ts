@@ -15,7 +15,8 @@ vi.mock('../../shared/services/flowApi', () => ({
   },
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   unwrap: vi.fn((value) => value),
 }));
 
@@ -27,11 +28,13 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { toast } from 'sonner';
 import { flowApi } from '../../shared/services/flowApi';
 import {
   useCreateStatus,
   useDeleteStatus,
   useReorderStatuses,
+  useSetTaskStatus,
   useUpdateStatus,
 } from './useStatuses';
 
@@ -169,5 +172,68 @@ describe('status reorder', () => {
     expect(flowApi.reorderStatuses).toHaveBeenCalledTimes(1);
     expect(flowApi.reorderStatuses).toHaveBeenCalledWith('p-1', ['1', '9', '2']);
     expect(flowApi.updateStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a status name that is already used', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const refused = (status: number, body = '{}'): Error =>
+    Object.assign(new Error('refused'), { status, body });
+  const edit = { id: '1', name: 'Done', bucket: 'active', color: '#8b5cf6' };
+
+  it.each([
+    [409, 'flowToasts.status.nameTaken'],
+    [500, 'flowToasts.status.createFailed'],
+  ])('answers a create refused with %i by %s', async (status, message) => {
+    vi.mocked(flowApi.createStatus).mockRejectedValue(refused(status));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useCreateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ name: 'Done', bucket: 'active' }).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(message);
+  });
+
+  it('is not the answer to a changed business', async () => {
+    vi.mocked(flowApi.createStatus).mockRejectedValue(refused(409, '{"code":"business_mismatch"}'));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useCreateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ name: 'Done', bucket: 'active' }).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledWith('flowToasts.status.createFailed');
+  });
+
+  it.each([
+    [409, 'flowToasts.status.nameTaken'],
+    [500, 'flowToasts.status.updateFailed'],
+  ])('answers a rename refused with %i by %s', async (status, message) => {
+    vi.mocked(flowApi.updateStatus).mockRejectedValue(refused(status));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useUpdateStatus('p-1'), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(edit).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(message);
+  });
+});
+
+describe('History of an open task', () => {
+  // The panel reads History from its own query, and ignores the realtime event
+  // of a change its reader made.
+  it.each([
+    ['a status change', () => useSetTaskStatus(), { taskId: 't-1', statusId: '2' }],
+    ['a deleted status', () => useDeleteStatus('p-1'), { id: '1', moveToStatusId: '2' }],
+  ])('is asked for again after %s', async (_name, hook, input) => {
+    vi.mocked(flowApi.setTaskStatus).mockResolvedValue({ status: 'done' } as never);
+    vi.mocked(flowApi.deleteStatus).mockResolvedValue({ reassignedTaskCount: 1 } as never);
+    const { client, wrapper } = createWrapper();
+    client.setQueryData(['task-activity', 't-1'], []);
+    const { result } = renderHook(hook, { wrapper });
+    await act(() => result.current.mutateAsync(input as never));
+    expect(client.getQueryState(['task-activity', 't-1'])?.isInvalidated).toBe(true);
   });
 });

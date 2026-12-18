@@ -21,6 +21,8 @@ export interface ConfirmDialogProps {
   destructive?: boolean;
   onConfirm: () => void | Promise<void>;
   isLoading?: boolean;
+  /** Where focus goes afterwards. Without it, focus is lost unless the page places it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -33,6 +35,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   destructive,
   onConfirm,
   isLoading,
+  onCloseAutoFocus,
 }) => {
   const { t } = useTranslation();
   // Defaults resolved here rather than in the parameter list, which is evaluated
@@ -46,7 +49,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <div className="flex items-center gap-3">
             {destructive && (

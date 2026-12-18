@@ -17,12 +17,15 @@ import (
 //	</｜DSML｜invoke>
 //	</｜DSML｜function_calls>
 //
+// The number of bars differs from call to call, and so do the spaces around
+// them.
+//
 // It is read as the same tool calls, so the call still runs and the markup
 // never reaches the person.
 
 var (
-	nativeCallStartRe = regexp.MustCompile(`<\s*/?\s*[｜|]\s*DSML\s*[｜|]`)
-	nativeCallTagRe   = regexp.MustCompile(`<\s*(/?)\s*[｜|]\s*DSML\s*[｜|]\s*([^\s>/]+)([^<>]*)>`)
+	nativeCallStartRe = regexp.MustCompile(`<\s*/?(?:\s*[｜|])+\s*DSML(?:\s*[｜|])+`)
+	nativeCallTagRe   = regexp.MustCompile(`<\s*(/?)(?:\s*[｜|])+\s*DSML(?:\s*[｜|])+\s*([^\s>/｜|]+)([^<>]*)>`)
 	nativeCallAttrRe  = regexp.MustCompile(`([A-Za-z_]+)\s*=\s*"([^"]*)"`)
 )
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -25,6 +26,11 @@ func (s *Service) SetTaskLabels(ctx context.Context, taskID, actorID int64, labe
 		logger.Ctx(ctx).Error("SetTaskLabels: failed to read task, my-tasks cache left to expire",
 			logger.Error(err))
 	} else {
+		// Writing the same labels changes no row, which the repository reads as
+		// a refusal.
+		if slices.Equal(existing.Labels, labelIDs) {
+			return nil
+		}
 		defer invalidateUserScope(ctx, assigneeID(existing.AssigneeID))
 	}
 
@@ -92,6 +98,11 @@ func (s *Service) CreateMilestone(ctx context.Context, input domain.MilestoneInp
 }
 
 func (s *Service) UpdateMilestone(ctx context.Context, input domain.UpdateMilestoneInput) error {
+	projectID, err := s.authorizeMilestoneEdit(ctx, input)
+	if err != nil {
+		return err
+	}
+	input.ProjectID = projectID
 	return s.repo.UpdateMilestone(ctx, input)
 }
 
@@ -301,12 +312,23 @@ func (s *Service) CreateColumn(ctx context.Context, input domain.ProjectColumnIn
 	}, nil
 }
 
+// UpdateColumn takes the member role on the column's project, as creating one
+// does.
 func (s *Service) UpdateColumn(ctx context.Context, input domain.UpdateProjectColumnInput) error {
+	input.ProjectID = s.repo.GetColumnProject(ctx, input.ID)
+	if err := s.RequireProjectRole(ctx, input.ProjectID, input.ActorID, input.BusinessID, domain.FlowRoleMember); err != nil {
+		return err
+	}
 	return s.repo.UpdateColumn(ctx, input)
 }
 
-func (s *Service) DeleteColumn(ctx context.Context, id, actorID int64) error {
-	return s.repo.DeleteColumn(ctx, id, actorID)
+// DeleteColumn takes the same role as UpdateColumn.
+func (s *Service) DeleteColumn(ctx context.Context, id, actorID, businessID int64) error {
+	projectID := s.repo.GetColumnProject(ctx, id)
+	if err := s.RequireProjectRole(ctx, projectID, actorID, businessID, domain.FlowRoleMember); err != nil {
+		return err
+	}
+	return s.repo.DeleteColumn(ctx, id, projectID, actorID)
 }
 
 // MoveTaskToColumn is the board's drag-and-drop write path, reached from the
@@ -340,21 +362,18 @@ func (s *Service) watchColumnUnblocks(ctx context.Context, existing domain.Task,
 	return s.watchUnblocks(ctx, existing.BusinessID, existing.ID)
 }
 
-// recordColumnStatusChange logs and announces the status change a board move
-// causes now that a column is a status. existingErr is the error from reading
-// the task before the move; without that read there is nothing to compare.
+// recordColumnStatusChange logs the status change a board move causes now that
+// a column is a status, and announces it when the built-in status changed too.
+// existingErr is the error from reading the task before the move; without that
+// read there is nothing to compare.
 func (s *Service) recordColumnStatusChange(ctx context.Context, existing domain.Task, existingErr error, actorID int64) {
 	if existingErr != nil {
 		return
 	}
-	moved, err := s.repo.GetTaskByID(ctx, existing.ID)
-	if err != nil || moved.Status == existing.Status {
-		return
+	moved := s.recordStatusChange(ctx, existing, actorID)
+	if moved.Status != existing.Status {
+		s.announceStatusChange(ctx, moved, actorID, moved.Status)
 	}
-	if actErr := s.repo.LogActivity(ctx, existing.ID, actorID, "status_changed", existing.Status, moved.Status); actErr != nil {
-		logger.Ctx(ctx).Error("MoveTaskToColumn: failed to log activity", logger.Error(actErr))
-	}
-	s.announceStatusChange(ctx, moved, actorID, moved.Status)
 }
 
 // MoveTaskToColumnOrdered is MoveTaskToColumn plus the card's position: when
@@ -423,13 +442,13 @@ func (s *Service) EnsureMyTasksProject(
 			return 0, 0, wsErr
 		}
 		workspaceID = wsID
-	} else if !s.repo.IsWorkspaceMember(ctx, userID, workspaceID) {
+	} else if !s.IsWorkspaceMember(ctx, userID, businessID, workspaceID) {
 		return 0, 0, fmt.Errorf("workspace access denied")
 	}
 
 	if existingID, existingName := s.repo.GetMyTasksProject(ctx, userID, workspaceID); existingID != 0 {
 		if existingName == "Inbox" {
-			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, "My Tasks"); renameErr != nil {
+			if renameErr := s.repo.RenameProject(ctx, existingID, userID, workspaceID, businessID, "My Tasks"); renameErr != nil {
 				logger.Ctx(ctx).Warn("migrate Inbox->My Tasks failed", logger.Error(renameErr))
 			} else {
 				invalidateWorkspacesScope(ctx, businessID)

@@ -221,8 +221,8 @@ VALUES
     ('finance:expenses:view', 'finance', 'view', FALSE, FALSE),
     ('finance:expenses:create', 'finance', 'create', FALSE, FALSE),
     ('finance:expenses:approve', 'finance', 'approve', FALSE, TRUE),
-    ('finance:accounts:view', 'finance', 'view', FALSE, FALSE),
-    ('finance:accounts:manage', 'finance', 'manage', FALSE, TRUE),
+    ('finance:bills:view', 'finance', 'view', FALSE, FALSE),
+    ('finance:bills:manage', 'finance', 'manage', FALSE, FALSE),
     ('finance:bank_feeds:view', 'finance', 'view', TRUE, FALSE),
     ('finance:bank_feeds:sensitive_view', 'finance', 'sensitive.view', TRUE, TRUE),
     ('finance:bank_feeds:manage', 'finance', 'manage', TRUE, TRUE),
@@ -365,7 +365,7 @@ FROM authorization_roles r
 JOIN authorization_permission_catalog p ON p.app_id = r.app_id
 WHERE r.business_id = 0
   AND r.role_key = 'finance.manager'
-  AND p.permission_key IN ('finance:quotes:manage', 'finance:recurring_invoices:manage')
+  AND p.permission_key IN ('finance:quotes:manage', 'finance:recurring_invoices:manage', 'finance:bills:manage')
 ON DUPLICATE KEY UPDATE permission_key = VALUES(permission_key);
 
 INSERT INTO authorization_role_permissions (role_id, permission_key)

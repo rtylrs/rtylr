@@ -29,19 +29,9 @@ func (s *Service) businessWideOpens(ctx context.Context, p domain.Project, calle
 // opensProject is canSeeProject addressed by id, for reads scoped to one
 // project: whoever may open the project may read everything on its board. A
 // project that does not exist in businessID is false.
-//
-// It reads the four proxy facts rather than the full project row, because it
-// runs on every project-scoped listing and the full row carries count
-// subqueries none of these checks need.
 func (s *Service) opensProject(ctx context.Context, projectID, callerID, businessID int64) bool {
-	if projectID <= 0 || callerID <= 0 || businessID <= 0 || s.repo == nil {
-		return false
-	}
-	p, err := s.repo.GetProjectProxyFacts(ctx, projectID)
-	if err != nil || p.BusinessID != businessID {
-		return false
-	}
-	return s.canSeeProject(ctx, p, callerID, businessID)
+	p, ok := s.projectInBusiness(ctx, projectID, callerID, businessID)
+	return ok && s.canSeeProject(ctx, p, callerID, businessID)
 }
 
 // CanReadTask is the read gate for a task's subresources: its subtasks,
@@ -53,15 +43,12 @@ func (s *Service) opensProject(ctx context.Context, projectID, callerID, busines
 // IsTaskMember itself is left alone because it also gates writes such as adding
 // a comment; this only widens reads.
 func (s *Service) CanReadTask(ctx context.Context, userID, businessID, taskID int64) bool {
-	if s.IsTaskMember(ctx, userID, taskID) {
-		return true
-	}
-	if taskID <= 0 || s.repo == nil {
+	t, ok := s.taskInBusiness(ctx, taskID, userID, businessID)
+	if !ok {
 		return false
 	}
-	task, err := s.repo.GetTaskByID(ctx, taskID)
-	if err != nil || task.BusinessID != businessID {
-		return false
+	if t.ProjectID != 0 {
+		return s.canSeeProject(ctx, t.Project, userID, businessID)
 	}
-	return s.opensProject(ctx, task.ProjectID, userID, businessID)
+	return s.isScopedTaskMember(ctx, t, userID)
 }

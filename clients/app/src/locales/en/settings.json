@@ -72,6 +72,8 @@
     "publicSlug": "Public slug",
     "slugPlaceholder": "your-business",
     "slugReserved": "This slug is reserved. Choose another one.",
+    "configLoadError": "Could not load this business's settings. Retry before making changes.",
+    "configRetry": "Retry",
     "addressTitle": "Business address",
     "addressDescription": "Your physical business location",
     "country": "Country",
@@ -82,6 +84,135 @@
     "address": "Address",
     "city": "City",
     "zipcode": "Postcode"
+  },
+  "currencies": {
+    "description": "The cash currencies the till accepts and the exchange rates it uses.",
+    "loading": "Loading currencies",
+    "loadFailed": "Currencies could not be loaded.",
+    "retry": "Try again",
+    "acceptedTitle": "Accepted currencies",
+    "acceptedDescription": "{{base}} is the base currency. Every rate is quoted against it.",
+    "base": "Base",
+    "remove": "Remove {{code}}",
+    "confirmRemove": "Yes, remove {{code}}",
+    "cancel": "Cancel",
+    "addLabel": "Add a currency",
+    "addPlaceholder": "Choose a currency",
+    "addUnavailable": "The list of currencies could not be loaded.",
+    "add": "Add",
+    "readOnly": "Only people who manage business settings can change the accepted currencies.",
+    "ratesTitle": "Exchange rates",
+    "ratesDescription": "How much of each currency 1 {{base}} buys. Rates refresh automatically every day. An override stays until you clear it.",
+    "noRates": "Add a currency above to see its rate.",
+    "noRateYet": "No rate yet",
+    "source": {
+      "manual": "Override",
+      "auto": "Automatic",
+      "none": "No rate"
+    },
+    "overrideSetAt": "Override set {{when}}",
+    "fetchedAt": "Fetched {{when}}",
+    "automaticBeside": "Automatic rate:",
+    "overrideLabel": "Rate: how many {{code}} 1 {{base}} buys",
+    "invalidRate": "Enter a number above 0, with up to 10 decimals.",
+    "save": "Save",
+    "override": "Override rate",
+    "overrideFor": "Override rate for {{code}}",
+    "clearOverride": "Use the automatic rate",
+    "clearOverrideFor": "Use the automatic rate for {{code}}",
+    "history": "History",
+    "historyFor": "History for {{code}}",
+    "hideHistory": "Hide history",
+    "hideHistoryFor": "Hide history for {{code}}",
+    "historyFailed": "The history could not be loaded.",
+    "noHistory": "No changes yet.",
+    "loadMore": "Load more",
+    "none": "none",
+    "change": {
+      "auto": "Automatic",
+      "manual": "Override",
+      "manual_cleared": "Override cleared"
+    },
+    "added": "{{code}} added",
+    "addFailed": "The currency could not be added.",
+    "removed": "{{code}} removed",
+    "removeFailed": "The currency could not be removed.",
+    "rateSaved": "Rate for {{code}} saved",
+    "rateFailed": "The rate could not be saved.",
+    "overrideCleared": "{{code}} uses the automatic rate again"
+  },
+  "reasons": {
+    "description": "The reasons a cashier picks from when voiding, refunding or discounting an order, or recording cash at the Register. Each pick is kept on its History line.",
+    "loading": "Loading reasons",
+    "loadFailed": "These reasons could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change the reasons.",
+    "kinds": {
+      "void": {
+        "title": "Voiding an order",
+        "description": "Offered when a cashier voids a whole order."
+      },
+      "refund": {
+        "title": "Refunding an order",
+        "description": "Offered when a cashier refunds a paid order."
+      },
+      "discount": {
+        "title": "Discounting an order",
+        "description": "Offered when a cashier gives an order a discount."
+      },
+      "cash": {
+        "title": "Cash in and Other payout",
+        "description": "Offered when a cashier records Cash in or Other payout at the Register."
+      }
+    },
+    "other": "Other",
+    "otherHint": "Always offered last. The cashier has to add a note.",
+    "moveUp": "Move {{reason}} up",
+    "moveDown": "Move {{reason}} down",
+    "remove": "Remove {{reason}}",
+    "addLabel": "Add a reason",
+    "addPlaceholder": "For example: Wrong table",
+    "add": "Add",
+    "problems": {
+      "empty": "Type a reason first.",
+      "tooLong": "A reason is at most 120 characters.",
+      "duplicate": "That reason is already on the list.",
+      "reserved": "Other is always offered, so it needs no entry.",
+      "full": "A list holds at most 50 reasons."
+    },
+    "putBack": "Put back a built-in reason",
+    "putBackReason": "Put back {{reason}}",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Reasons saved",
+    "saveFailed": "The reasons could not be saved.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "Entered by mistake",
+        "customer_changed_mind": "Customer changed their mind",
+        "customer_left": "Customer left",
+        "kitchen_problem": "Problem in the kitchen"
+      },
+      "refund": {
+        "customer_complaint": "Customer complaint",
+        "wrong_item": "Wrong item",
+        "quality_issue": "Quality issue",
+        "service_delay": "Service delay",
+        "manager_decision": "Manager decision"
+      },
+      "discount": {
+        "regular_customer": "Regular customer",
+        "service_recovery": "Making up for a problem",
+        "promotion": "Promotion",
+        "manager_offer": "Manager's offer"
+      },
+      "cash": {
+        "small_purchase": "Small purchase",
+        "delivery_cost": "Delivery or transport",
+        "change_for_till": "Change for the till",
+        "count_correction": "Correcting a count"
+      }
+    }
   },
   "accountPage": {
     "pageTitle": "Account",
@@ -116,7 +247,15 @@
     "invalidateSessionsConfirm": "Invalidate sessions",
     "loadingLoginHistory": "Loading login history…",
     "statusSuccessful": "Successful",
-    "statusFailed": "Failed"
+    "statusFailed": "Failed",
+    "hrContactTitle": "Contact & emergency information",
+    "hrContactDescription": "Shared with HR on your employee profile for the active business",
+    "phone": "Phone number",
+    "address": "Address",
+    "emergencyContactName": "Emergency contact name",
+    "emergencyContactPhone": "Emergency contact phone",
+    "hrContactSaved": "Contact details updated",
+    "hrContactSaveFailed": "Couldn’t save your contact details. Please try again."
   },
   "email": {
     "pageTitle": "Email settings",

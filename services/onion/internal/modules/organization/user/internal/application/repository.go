@@ -18,16 +18,18 @@ type repository interface {
 	DeleteUser(ctx context.Context, id int64) error
 	EmailExists(ctx context.Context, email string) (bool, error)
 	GetUserAccessState(ctx context.Context, userID int64) (domain.UserAccessState, error)
-	GetUserAvatar(ctx context.Context, userID int64) (string, error)
-	SetUserAvatar(ctx context.Context, userID int64, stored string) error
-	ListBusinessUserAvatars(ctx context.Context, businessID int64) (map[int64]string, error)
+	GetUserAvatar(ctx context.Context, userID int64) (*domain.Avatar, error)
+	SetUserAvatar(ctx context.Context, userID int64, avatar *domain.Avatar) error
+	ListBusinessUserAvatars(ctx context.Context, businessID int64) (map[int64]domain.Avatar, error)
 	GetUserBusinessID(ctx context.Context, userID int64) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (*domain.User, error)
 	GetUserByID(ctx context.Context, id int64) (*domain.User, error)
 	GetUserByIdentifier(ctx context.Context, identifier string) (*domain.User, error)
 	RecordLogin(ctx context.Context, userID int64, email, method, ip, userAgent string, success bool) error
-	CreateSession(ctx context.Context, userID int64, tokenHash, ip, userAgent, method string, expiresAt time.Time) error
-	GetSessionUserID(ctx context.Context, tokenHash string) (int64, error)
+	CreateSession(ctx context.Context, userID, activeBusinessID int64, tokenHash, ip, userAgent, method string, expiresAt time.Time) (int64, error)
+	GetSession(ctx context.Context, tokenHash string) (*domain.RefreshSession, error)
+	UpdateSessionActiveBusiness(ctx context.Context, sessionID, userID, businessID int64) (bool, error)
+	UpdateSessionActiveBusinessByTokenHash(ctx context.Context, tokenHash string, userID, businessID int64) (int64, error)
 	RevokeSession(ctx context.Context, tokenHash string) error
 	SetUserBusinessID(ctx context.Context, userID, businessID int64) error
 	UpdateUser(ctx context.Context, user *domain.User) error

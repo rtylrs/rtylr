@@ -28,7 +28,7 @@ LIMIT 1;
 -- the repository tell the two apart via requireAffected.
 -- name: DeleteTimeLog :execresult
 DELETE FROM flow_time_logs
-WHERE id = ? AND user_id = ?;
+WHERE id = ? AND user_id = ? AND business_id = ?;
 
 -- name: GetTaskBusinessID :one
 SELECT w.business_id
@@ -78,7 +78,7 @@ LIMIT 1;
 -- name: RenameProject :exec
 UPDATE flow_projects
 SET name = ?
-WHERE id = ? AND owner_id = ? AND workspace_id = ?;
+WHERE id = ? AND owner_id = ? AND workspace_id = ? AND business_id = ?;
 
 -- name: GetProjectWorkspace :one
 SELECT workspace_id

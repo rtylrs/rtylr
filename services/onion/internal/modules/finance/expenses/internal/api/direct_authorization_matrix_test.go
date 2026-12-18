@@ -10,10 +10,15 @@ import (
 	"github.com/voxire/onion/internal/platform/authorization"
 	"github.com/voxire/onion/internal/testutil"
 	financeexpensesv1 "github.com/voxire/voxie/gen/go/finance/expenses/v1"
+	posexpensecategoryv1 "github.com/voxire/voxie/gen/go/pos/expense_category/v1"
 )
 
 func TestDirectAuthorizationMatrix(t *testing.T) {
 	cases := []testutil.DirectAuthorizationCase{
+		{Name: "pos register lists expense categories", App: authorization.AppPOS, Permission: "pos:register:use", Call: func(ctx context.Context) (any, error) {
+			api := &POSExpenseCategoryAPI{Service: application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx)))}
+			return api.ListRegisterExpenseCategories(ctx, &posexpensecategoryv1.ListRegisterExpenseCategoriesRequest{LocationId: 3001})
+		}},
 		{Name: "finance expenses view", App: authorization.AppFinance, Permission: "finance:expenses:view", Call: func(ctx context.Context) (any, error) {
 			response, err := NewExpensesAPI(application.NewService(ctx, moduleinfra.NewRepository(testutil.DirectAuthorizationDB(ctx)))).ListExpenses(ctx, nil)
 			return response, err

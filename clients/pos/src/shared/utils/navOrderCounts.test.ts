@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeNavOrderCounts,
-  describeNavCount,
   formatNavCount,
   hasNavCount,
 } from './navOrderCounts';
@@ -37,11 +36,6 @@ describe('nav count display', () => {
   it('caps the shown number at 99+', () => {
     expect(formatNavCount(99)).toBe('99');
     expect(formatNavCount(100)).toBe('99+');
-  });
-
-  it('builds the accessible name from the capped counts', () => {
-    expect(describeNavCount('Orders', { newCount: 2, liveCount: 5 })).toBe('Orders, 2 new, 5 live');
-    expect(describeNavCount('KDS', { newCount: 0, liveCount: 140 })).toBe('KDS, 0 new, 99+ live');
   });
 
   it('has nothing to show when both counts are zero', () => {

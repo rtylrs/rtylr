@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/pos/orders/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/logger"
+	"github.com/voxire/onion/internal/platform/poshistory"
 	"github.com/voxire/onion/internal/platform/wsbus"
 )
 
@@ -83,10 +85,17 @@ func (s *Service) CreateOrder(ctx context.Context, businessID, ownerID, staffID 
 // and returns it to the pending workflow. Paid, refunded, voided, and
 // kitchen-started orders are rejected by the repository before any write.
 func (s *Service) ResumeOrder(ctx context.Context, ownerID, staffID, orderID int64, input domain.OrderInput) error {
+	change, err := s.beginOrderChange(ctx, ownerID, orderID)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.ResumeOrder(ctx, ownerID, staffID, orderID, input); err != nil {
 		return err
 	}
 	invalidateOrderScope(ctx, ownerID)
+	if line, changed := s.orderChangedLine(ctx, change); changed {
+		change.record(ctx, line)
+	}
 	wsbus.Publish(wsbus.Event{
 		Topic:    businessTopic(ownerID),
 		Type:     "pos:order:resumed",
@@ -147,16 +156,16 @@ func (s *Service) UpdateOrderItemStatus(ctx context.Context, ownerID, orderID, i
 }
 
 type paymentSessionTotalsRefresher interface {
-	GetOrderSessionID(context.Context, int64) (int64, error)
-	GetSessionTotals(context.Context, int64) (float64, float64, float64, float64, int, error)
-	UpdateSessionTotals(context.Context, int64, float64, float64, float64, float64, int) error
+	GetOrderSessionID(context.Context, int64, int64) (int64, error)
+	GetSessionTotals(context.Context, int64, int64) (float64, float64, float64, float64, int, error)
+	UpdateSessionTotals(context.Context, int64, int64, float64, float64, float64, float64, int) error
 }
 
 // refreshSessionTotalsAfterPayment is deliberately best effort. The payment
 // transaction has already committed when this runs, so a totals refresh must
 // not turn a durable payment into a failed request.
-func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTotalsRefresher, orderID int64) {
-	sessionID, err := repo.GetOrderSessionID(ctx, orderID)
+func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTotalsRefresher, businessID, orderID int64) {
+	sessionID, err := repo.GetOrderSessionID(ctx, businessID, orderID)
 	if err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session lookup failed",
 			logger.Any("order_id", orderID),
@@ -168,7 +177,7 @@ func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTo
 		return
 	}
 
-	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, sessionID)
+	totalSales, cashSales, cardSales, onlineSales, totalOrders, err := repo.GetSessionTotals(ctx, businessID, sessionID)
 	if err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session totals read failed",
 			logger.Any("order_id", orderID),
@@ -178,7 +187,7 @@ func refreshSessionTotalsAfterPayment(ctx context.Context, repo paymentSessionTo
 		return
 	}
 
-	if err := repo.UpdateSessionTotals(ctx, sessionID, totalSales, cashSales, cardSales, onlineSales, totalOrders); err != nil {
+	if err := repo.UpdateSessionTotals(ctx, businessID, sessionID, totalSales, cashSales, cardSales, onlineSales, totalOrders); err != nil {
 		logger.Ctx(ctx).Warn("payment recorded but session totals update failed",
 			logger.Any("order_id", orderID),
 			logger.Any("session_id", sessionID),
@@ -192,9 +201,18 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 		return errors.New("order id is required")
 	}
 
+	var till domain.OrderTill
+	if len(input.Tendered) > 0 || len(input.Change) > 0 {
+		var err error
+		if till, input.Cash, err = s.decideSaleCash(ctx, ownerID, input); err != nil {
+			return err
+		}
+	}
+
 	if err := s.repo.ProcessPayment(ctx, ownerID, input.OrderID, input); err != nil {
 		return err
 	}
+	s.recordSaleCashFlags(ctx, ownerID, input, till)
 
 	wsbus.Publish(wsbus.Event{
 		Topic:    businessTopic(ownerID),
@@ -204,9 +222,28 @@ func (s *Service) ProcessPayment(ctx context.Context, ownerID int64, input domai
 
 	invalidateOrderScope(ctx, ownerID)
 
-	refreshSessionTotalsAfterPayment(ctx, s.repo, input.OrderID)
+	refreshSessionTotalsAfterPayment(ctx, s.repo, ownerID, input.OrderID)
+	s.syncOrderStock(ctx, ownerID, input.OrderID, poscontract.OrderPaidType)
+	if input.PaymentMethod == domain.PaymentMethodOnAccount {
+		s.chargeAccount(ctx, ownerID, input.OrderID)
+	}
 	s.observe(ctx, ownerID, input.OrderID)
 	return nil
+}
+
+// refundSession is the register session a refund is paid out of: the
+// refunder's open session, wherever the sale was taken. A refund made with no
+// register open, from the back office, has no drawer of its own and stays with
+// the session that took the sale. Zero means neither exists.
+func (s *Service) refundSession(ctx context.Context, businessID, refundedBy, orderID int64) (int64, error) {
+	open, err := s.repo.GetCurrentOpenSession(ctx, businessID, refundedBy)
+	if err != nil {
+		return 0, err
+	}
+	if open != nil {
+		return open.ID, nil
+	}
+	return s.repo.GetOrderSessionID(ctx, businessID, orderID)
 }
 
 func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, input domain.RefundInput) (int64, error) {
@@ -217,24 +254,47 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 	if input.Amount <= 0 {
 		return 0, errors.New("refund amount must be positive")
 	}
+	reason, note, err := domain.CleanReason(input.Reason, input.Note)
+	if err != nil {
+		return 0, err
+	}
+	input.Reason, input.Note = reason, note
 
 	// Confirm the order is this owner's before refunding — GetOrderSessionID and
 	// UpdateSessionRefundTotals below act on the order/session by id with no
 	// owner scope, so without this a refund could bump another tenant's session.
-	if _, err := s.repo.GetOrder(ctx, ownerID, input.OrderID); err != nil {
-		return 0, err
-	}
-
-	refundID, err := s.repo.CreateRefund(ctx, ownerID, input.OrderID, refundedBy, input.Amount, input.Reason)
+	change, err := s.beginOrderChange(ctx, ownerID, input.OrderID)
 	if err != nil {
 		return 0, err
 	}
 
+	sessionID, err := s.refundSession(ctx, ownerID, refundedBy, input.OrderID)
+	if err != nil {
+		return 0, err
+	}
+
+	refundID, err := s.repo.CreateRefund(ctx, ownerID, input.OrderID, refundedBy, sessionID, input.Amount, input.Reason)
+	if err != nil {
+		return 0, err
+	}
+	change.record(ctx, orderLine{
+		action: poshistory.ActionOrderRefunded,
+		key:    eventKey(poshistory.ActionOrderRefunded, input.OrderID, refundID),
+		reason: input.Reason,
+		note:   input.Note,
+		before: stateOf(change.order),
+		after: refundState{
+			orderState: stateAfter(ctx, change),
+			RefundID:   refundID,
+			Amount:     input.Amount,
+			Approval:   input.Approval,
+		},
+	})
+
 	invalidateOrderScope(ctx, ownerID)
 
-	sessionID, err := s.repo.GetOrderSessionID(ctx, input.OrderID)
-	if err == nil && sessionID > 0 {
-		if updateErr := s.repo.UpdateSessionRefundTotals(ctx, sessionID, input.Amount); updateErr != nil {
+	if sessionID > 0 {
+		if updateErr := s.repo.UpdateSessionRefundTotals(ctx, ownerID, sessionID, input.Amount); updateErr != nil {
 			logger.Ctx(ctx).Warn("refund recorded but session totals update failed",
 				logger.Any("session_id", sessionID),
 				logger.Any("order_id", input.OrderID),
@@ -245,8 +305,26 @@ func (s *Service) ProcessRefund(ctx context.Context, ownerID, refundedBy int64, 
 		}
 	}
 
+	s.syncOrderStock(ctx, ownerID, input.OrderID, poscontract.OrderRefundedType)
 	s.observe(ctx, ownerID, input.OrderID)
 	return refundID, nil
 }
 
 // ─── Split / Discount / Void / Hold ─────────────────────────────────────────
+
+// chargeAccount puts an order on its customer's account right after the sale.
+// A failure is only logged: the order's fact delivers the same charge again,
+// and charging is idempotent per order.
+func (s *Service) chargeAccount(ctx context.Context, businessID, orderID int64) {
+	if s.accountCharger == nil || s.orderCharge == nil {
+		return
+	}
+	charge, err := s.orderCharge(ctx, businessID, orderID)
+	if err == nil {
+		err = s.accountCharger.ChargePOSOrder(ctx, businessID, orderID, charge)
+	}
+	if err != nil {
+		logger.Ctx(ctx).Warn("order on account recorded; the account charge is left to its fact",
+			logger.Any("order_id", orderID), logger.Error(err))
+	}
+}

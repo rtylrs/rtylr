@@ -16,12 +16,14 @@ import (
 func applyGitHubCodeEffect(ctx context.Context, tx *sql.Tx, e domain.GitHubWebhookEffect) error {
 	for _, pr := range e.PullRequests {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO flow_github_pull_requests
-  (business_id, repository_id, repo_full_name, number, title, state, head_sha, head_ref, html_url)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (business_id, repository_id, repo_full_name, number, title, state, head_sha, head_ref, html_url, merged_at, merge_commit_sha)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE repo_full_name = VALUES(repo_full_name), title = VALUES(title), state = VALUES(state),
   head_sha = IF(VALUES(head_sha) = '', head_sha, VALUES(head_sha)), head_ref = VALUES(head_ref),
-  html_url = VALUES(html_url)`,
-			e.BusinessID, pr.RepositoryID, pr.RepoFullName, pr.Number, pr.Title, pr.State, pr.HeadSHA, pr.HeadRef, pr.HTMLURL); err != nil {
+  html_url = VALUES(html_url), merged_at = COALESCE(VALUES(merged_at), merged_at),
+  merge_commit_sha = IF(VALUES(merge_commit_sha) = '', merge_commit_sha, VALUES(merge_commit_sha))`,
+			e.BusinessID, pr.RepositoryID, pr.RepoFullName, pr.Number, pr.Title, pr.State, pr.HeadSHA, pr.HeadRef, pr.HTMLURL,
+			pr.MergedAt, pr.MergeCommitSHA); err != nil {
 			return err
 		}
 		// The link's state was read once when it was pasted; keep it current.
@@ -46,7 +48,10 @@ ON DUPLICATE KEY UPDATE name = VALUES(name),
 			return err
 		}
 	}
-	return nil
+	if err := applyGitHubDeployments(ctx, tx, e); err != nil {
+		return err
+	}
+	return applyGitHubReleases(ctx, tx, e)
 }
 
 func pullRequestRef(fullName string, number int64) string {
@@ -77,8 +82,26 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 		}
 		_ = rows.Close()
 	}
+	for _, d := range e.Deployments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, d.RepositoryID, d.PRNumber, d.SHA)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
+	}
+	for _, c := range e.DeletedComments {
+		names, err := r.pullRequestsOfDeployment(ctx, e.BusinessID, c.RepositoryID, c.PRNumber, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range names {
+			refs[ref] = true
+		}
+	}
 	if len(refs) == 0 {
-		return nil, nil
+		return r.tasksReleasedBy(ctx, e)
 	}
 	args := []any{e.BusinessID, domain.LinkKindGitHubPR}
 	for ref := range refs {
@@ -99,7 +122,11 @@ func (r *Repository) TasksLinkedToGitHubChange(ctx context.Context, e domain.Git
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	released, err := r.tasksReleasedBy(ctx, e)
+	return append(out, released...), err
 }
 
 type linkedPR struct {
@@ -204,8 +231,9 @@ func shaKeysOf(prs []linkedPR) []shaKey {
 	return keys
 }
 
-// ListTaskPullRequests returns the task's linked PRs with their checks.
-func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64) ([]domain.TaskPullRequest, error) {
+// ListTaskPullRequests returns the task's linked PRs with their checks, and
+// their previews when withPreviews (app.flow.previews) is set.
+func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskID int64, withPreviews bool) ([]domain.TaskPullRequest, error) {
 	prs, err := r.readLinkedPullRequests(ctx, businessID, []int64{taskID})
 	if err != nil {
 		return nil, err
@@ -213,6 +241,12 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 	checks, err := r.readChecks(ctx, businessID, shaKeysOf(prs))
 	if err != nil {
 		return nil, err
+	}
+	previews := map[string][]domain.GitHubPreview{}
+	if withPreviews {
+		if previews, err = r.readPreviews(ctx, businessID, prs); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]domain.TaskPullRequest, 0, len(prs))
 	for _, p := range prs {
@@ -223,6 +257,7 @@ func (r *Repository) ListTaskPullRequests(ctx context.Context, businessID, taskI
 		if p.known {
 			pr.Checks = checks[shaKey{p.repositoryID, p.headSHA}]
 			pr.ChecksState = domain.ChecksState(pr.Checks)
+			pr.Previews = previews[p.ref]
 		}
 		out = append(out, pr)
 	}

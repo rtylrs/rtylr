@@ -72,6 +72,8 @@
     "publicSlug": "المعرّف العام",
     "slugPlaceholder": "your-business",
     "slugReserved": "هذا المعرّف محجوز. اختر معرّفًا آخر.",
+    "configLoadError": "تعذّر تحميل إعدادات هذا النشاط. أعد المحاولة قبل إجراء أي تعديلات.",
+    "configRetry": "إعادة المحاولة",
     "addressTitle": "عنوان النشاط",
     "addressDescription": "الموقع الفعلي لنشاطك",
     "country": "البلد",
@@ -82,6 +84,135 @@
     "address": "العنوان",
     "city": "المدينة",
     "zipcode": "الرمز البريدي"
+  },
+  "currencies": {
+    "description": "العملات النقدية التي يقبلها الصندوق وأسعار الصرف التي يستخدمها.",
+    "loading": "جارٍ تحميل العملات",
+    "loadFailed": "تعذّر تحميل العملات.",
+    "retry": "إعادة المحاولة",
+    "acceptedTitle": "العملات المقبولة",
+    "acceptedDescription": "{{base}} هي العملة الأساسية، وتُحسب كل الأسعار مقابلها.",
+    "base": "أساسية",
+    "remove": "إزالة {{code}}",
+    "confirmRemove": "نعم، أزِل {{code}}",
+    "cancel": "إلغاء",
+    "addLabel": "إضافة عملة",
+    "addPlaceholder": "اختر عملة",
+    "addUnavailable": "تعذّر تحميل قائمة العملات.",
+    "add": "إضافة",
+    "readOnly": "لا يستطيع تغيير العملات المقبولة إلا من يدير إعدادات النشاط التجاري.",
+    "ratesTitle": "أسعار الصرف",
+    "ratesDescription": "ما يشتريه 1 {{base}} من كل عملة. تُحدَّث الأسعار تلقائيًا كل يوم، ويبقى السعر اليدوي قائمًا حتى تلغيه.",
+    "noRates": "أضف عملة أعلاه لترى سعرها.",
+    "noRateYet": "لا يوجد سعر بعد",
+    "source": {
+      "manual": "يدوي",
+      "auto": "تلقائي",
+      "none": "بلا سعر"
+    },
+    "overrideSetAt": "حُدِّد السعر اليدوي في {{when}}",
+    "fetchedAt": "جُلب في {{when}}",
+    "automaticBeside": "السعر التلقائي:",
+    "overrideLabel": "السعر: عدد {{code}} مقابل {{base}} واحد",
+    "invalidRate": "أدخل رقمًا أكبر من 0 بعشر خانات عشرية على الأكثر.",
+    "save": "حفظ",
+    "override": "تحديد سعر يدوي",
+    "overrideFor": "تحديد سعر يدوي للعملة {{code}}",
+    "clearOverride": "العودة إلى السعر التلقائي",
+    "clearOverrideFor": "العودة إلى السعر التلقائي للعملة {{code}}",
+    "history": "السجل",
+    "historyFor": "السجل للعملة {{code}}",
+    "hideHistory": "إخفاء السجل",
+    "hideHistoryFor": "إخفاء السجل للعملة {{code}}",
+    "historyFailed": "تعذّر تحميل السجل.",
+    "noHistory": "لا توجد تغييرات بعد.",
+    "loadMore": "عرض المزيد",
+    "none": "لا شيء",
+    "change": {
+      "auto": "تلقائي",
+      "manual": "سعر يدوي",
+      "manual_cleared": "أُلغي السعر اليدوي"
+    },
+    "added": "أُضيفت {{code}}",
+    "addFailed": "تعذّرت إضافة العملة.",
+    "removed": "أُزيلت {{code}}",
+    "removeFailed": "تعذّرت إزالة العملة.",
+    "rateSaved": "حُفظ سعر {{code}}",
+    "rateFailed": "تعذّر حفظ السعر.",
+    "overrideCleared": "عادت {{code}} إلى السعر التلقائي"
+  },
+  "reasons": {
+    "description": "الأسباب التي يختار منها الكاشير عند إلغاء طلب أو استرداد قيمته أو منحه خصمًا، أو عند إدخال النقد وإخراجه. يظهر كل اختيار في سطره في السجل.",
+    "loading": "جارٍ تحميل الأسباب",
+    "loadFailed": "تعذّر تحميل هذه الأسباب.",
+    "retry": "إعادة المحاولة",
+    "readOnly": "لا يستطيع تغيير الأسباب إلا من يدير إعدادات النشاط التجاري.",
+    "kinds": {
+      "void": {
+        "title": "إلغاء طلب",
+        "description": "تُعرض عندما يلغي الكاشير طلبًا كاملًا."
+      },
+      "refund": {
+        "title": "استرداد قيمة طلب",
+        "description": "تُعرض عندما يستردّ الكاشير قيمة طلب مدفوع."
+      },
+      "discount": {
+        "title": "خصم على طلب",
+        "description": "تُعرض عندما يمنح الكاشير خصمًا على طلب."
+      },
+      "cash": {
+        "title": "إدخال نقد وصرف آخر",
+        "description": "تُعرض عندما يسجّل الكاشير «إدخال نقد» أو «صرف آخر» في الصندوق."
+      }
+    },
+    "other": "أخرى",
+    "otherHint": "تُعرض دائمًا في الأخير، وعلى الكاشير أن يضيف ملاحظة.",
+    "moveUp": "نقل {{reason}} إلى الأعلى",
+    "moveDown": "نقل {{reason}} إلى الأسفل",
+    "remove": "إزالة {{reason}}",
+    "addLabel": "إضافة سبب",
+    "addPlaceholder": "مثلًا: طاولة خاطئة",
+    "add": "إضافة",
+    "problems": {
+      "empty": "اكتب سببًا أولًا.",
+      "tooLong": "لا يتجاوز السبب 120 حرفًا.",
+      "duplicate": "هذا السبب موجود في القائمة.",
+      "reserved": "«أخرى» معروضة دائمًا، فلا داعي لإضافتها.",
+      "full": "لا تتسع القائمة لأكثر من 50 سببًا."
+    },
+    "putBack": "إعادة سبب جاهز",
+    "putBackReason": "إعادة {{reason}}",
+    "save": "حفظ",
+    "discard": "تجاهل التغييرات",
+    "saved": "حُفظت الأسباب",
+    "saveFailed": "تعذّر حفظ الأسباب.",
+    "builtIn": {
+      "void": {
+        "entered_by_mistake": "أُدخل بالخطأ",
+        "customer_changed_mind": "غيّر العميل رأيه",
+        "customer_left": "غادر العميل",
+        "kitchen_problem": "مشكلة في المطبخ"
+      },
+      "refund": {
+        "customer_complaint": "شكوى العميل",
+        "wrong_item": "صنف خاطئ",
+        "quality_issue": "مشكلة في الجودة",
+        "service_delay": "تأخر الخدمة",
+        "manager_decision": "قرار المدير"
+      },
+      "discount": {
+        "regular_customer": "عميل دائم",
+        "service_recovery": "تعويض عن مشكلة",
+        "promotion": "عرض ترويجي",
+        "manager_offer": "عرض من المدير"
+      },
+      "cash": {
+        "small_purchase": "مشتريات صغيرة",
+        "delivery_cost": "توصيل أو نقل",
+        "change_for_till": "فكّة للصندوق",
+        "count_correction": "تصحيح العدّ"
+      }
+    }
   },
   "accountPage": {
     "pageTitle": "الحساب",
@@ -116,7 +247,15 @@
     "invalidateSessionsConfirm": "تأكيد إنهاء الجلسات",
     "loadingLoginHistory": "جاري تحميل سجل الدخول…",
     "statusSuccessful": "ناجح",
-    "statusFailed": "فاشل"
+    "statusFailed": "فاشل",
+    "hrContactTitle": "معلومات التواصل والطوارئ",
+    "hrContactDescription": "تُشارك مع الموارد البشرية في ملفك الوظيفي ضمن المنشأة النشطة",
+    "phone": "رقم الهاتف",
+    "address": "العنوان",
+    "emergencyContactName": "اسم جهة اتصال الطوارئ",
+    "emergencyContactPhone": "هاتف جهة اتصال الطوارئ",
+    "hrContactSaved": "تم تحديث معلومات التواصل",
+    "hrContactSaveFailed": "تعذّر حفظ معلومات التواصل. يرجى المحاولة مجددًا."
   },
   "email": {
     "pageTitle": "إعدادات البريد",

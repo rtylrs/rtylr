@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/voxire/onion/internal/modules/flow/workspaces/internal/domain"
-	authPkg "github.com/voxire/onion/internal/platform/auth"
 	"github.com/voxire/onion/internal/platform/onekiterrors"
 	flowtaskv1 "github.com/voxire/voxie/gen/go/flow/task/v1"
 )
@@ -26,19 +25,17 @@ func (a *TaskAPI) CreateSubtask(ctx context.Context, req *flowtaskv1.CreateSubta
 	}
 
 	parentID := req.GetParentTaskId()
+	if roleErr := a.Service.RequireTaskRole(ctx, parentID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
+		return nil, onekiterrors.PermissionDenied()
+	}
+	// Project and workspace ids come from the parent row, so a child cannot be
+	// persisted into a different tenant or project hierarchy.
 	parent, err := a.Service.GetTaskDetail(ctx, parentID)
 	if err != nil {
 		return nil, onekiterrors.New(http.StatusNotFound, "Parent task not found")
 	}
 	parentProjectID := parent.Task.ProjectID
 	parentWorkspaceID := parent.Task.WorkspaceID
-
-	// Gate on the parent task's scope. Project and workspace IDs are derived
-	// from the trusted parent row so a child cannot be persisted into a
-	// different tenant or project hierarchy.
-	if roleErr := a.Service.RequireTaskRole(ctx, parentID, authUser.UserID, businessID, domain.FlowRoleMember); roleErr != nil {
-		return nil, onekiterrors.PermissionDenied()
-	}
 	if req.GetProjectId() != 0 && req.GetProjectId() != parentProjectID {
 		return nil, onekiterrors.New(http.StatusBadRequest, "project_id must match the parent task")
 	}
@@ -71,7 +68,7 @@ func (a *TaskAPI) CreateSubtask(ctx context.Context, req *flowtaskv1.CreateSubta
 		EstimatedHours: req.EstimatedHours,
 	})
 	if createErr != nil {
-		return nil, onekiterrors.New(http.StatusInternalServerError, "Failed to create subtask")
+		return nil, createTaskError(ctx, createErr, "Failed to create subtask")
 	}
 
 	return &flowtaskv1.CreateSubtaskResponse{TaskId: task.ID, Message: "Subtask created successfully"}, nil
@@ -87,12 +84,16 @@ func (a *TaskAPI) CreateAttachment(ctx context.Context, req *flowtaskv1.CreateAt
 		return nil, onekiterrors.PermissionDenied()
 	}
 
+	attachmentURL, urlErr := prepareAttachmentURL(ctx, a.FileLinks, businessID, req.GetUrl())
+	if urlErr != nil {
+		return nil, urlErr
+	}
 	id, createErr := a.Service.CreateAttachment(ctx, domain.TaskAttachmentInput{
 		TaskID:     req.GetTaskId(),
 		OwnerID:    authUser.UserID,
 		BusinessID: businessID,
 		Name:       req.GetName(),
-		URL:        req.GetUrl(),
+		URL:        attachmentURL,
 		Size:       req.GetSize(),
 		UploadedBy: authUser.UserID,
 	})
@@ -104,11 +105,11 @@ func (a *TaskAPI) CreateAttachment(ctx context.Context, req *flowtaskv1.CreateAt
 }
 
 func (a *TaskAPI) GetSubtasks(ctx context.Context, req *flowtaskv1.GetSubtasksRequest) (*flowtaskv1.GetSubtasksResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -129,7 +130,7 @@ func (a *TaskAPI) AddComment(ctx context.Context, req *flowtaskv1.AddCommentRequ
 	if err != nil {
 		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -170,11 +171,11 @@ func (a *TaskAPI) DeleteComment(ctx context.Context, req *flowtaskv1.DeleteComme
 }
 
 func (a *TaskAPI) GetTaskActivity(ctx context.Context, req *flowtaskv1.GetTaskActivityRequest) (*flowtaskv1.GetTaskActivityResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -191,11 +192,11 @@ func (a *TaskAPI) GetTaskActivity(ctx context.Context, req *flowtaskv1.GetTaskAc
 }
 
 func (a *TaskAPI) GetAttachments(ctx context.Context, req *flowtaskv1.GetAttachmentsRequest) (*flowtaskv1.GetAttachmentsResponse, error) {
-	authUser, ok := authPkg.GetAuthUser(ctx)
-	if !ok {
-		return nil, onekiterrors.PermissionDenied()
+	authUser, businessID, err := a.resolveAuth(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !a.Service.IsTaskMember(ctx, authUser.UserID, req.GetTaskId()) {
+	if !a.Service.IsTaskMember(ctx, authUser.UserID, businessID, req.GetTaskId()) {
 		return nil, onekiterrors.PermissionDenied()
 	}
 
@@ -206,6 +207,7 @@ func (a *TaskAPI) GetAttachments(ctx context.Context, req *flowtaskv1.GetAttachm
 
 	out := make([]*flowtaskv1.Attachment, 0, len(attachments))
 	for _, att := range attachments {
+		att.URL = signAttachmentURL(ctx, a.FileLinks, businessID, att.URL)
 		out = append(out, toAttachment(att))
 	}
 	return &flowtaskv1.GetAttachmentsResponse{Attachments: out}, nil

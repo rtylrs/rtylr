@@ -21,6 +21,7 @@ import { createHrRoutes } from './modules/hr/routes';
 import { createFinanceRoutes } from './modules/finance/routes';
 import { createErpRoutes } from './modules/erp/routes';
 import { createInsightsRoutes } from './modules/insights/routes';
+import { notificationsSearchSchema } from './features/notifications/views';
 import { createSettingsRoutes } from './features/settings/settingsRoutes';
 import { openInSettingsModal } from './features/settings/settingsModalStore';
 import { requireDashManagement } from './shared/utils/requireDashManagement';
@@ -72,6 +73,7 @@ const rootRoute = createRootRoute({
       <Outlet />
     </ErrorBoundary>
   ),
+  notFoundComponent: NoMatch,
 });
 
 const businessRoute = createRoute({
@@ -189,6 +191,20 @@ const menuRoute = createRoute({
 const createItemRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/create-item',
+  validateSearch: (search: Record<string, unknown>) => {
+    const normalize = (value: unknown): string | undefined => {
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+      if (typeof value !== 'string') return undefined;
+      const trimmed = value.trim();
+      return trimmed || undefined;
+    };
+    const itemId = normalize(search.itemId);
+    const categoryId = normalize(search.categoryId);
+    return {
+      ...(itemId ? { itemId } : {}),
+      ...(categoryId ? { categoryId } : {}),
+    };
+  },
   component: () => wrap(<CreateItem />),
 });
 
@@ -293,7 +309,14 @@ const auditRoute = createRoute({
 const notificationsRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/notifications',
+  validateSearch: notificationsSearchSchema,
   component: () => wrap(<Notifications />),
+});
+
+const notificationsSettingsRedirectRoute = createRoute({
+  getParentRoute: () => businessRoute,
+  path: '/notifications/settings',
+  component: () => <Navigate to="/settings/notifications" replace />,
 });
 
 const accountRedirectRoute = createRoute({
@@ -336,12 +359,6 @@ const integrationsRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/integrations',
   component: () => <Navigate to="/extensions" replace />,
-});
-
-const notFoundRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '*',
-  component: NoMatch,
 });
 
 const standalonePosRoute = createRoute({
@@ -416,6 +433,7 @@ function buildPortalRouteTree() {
       rolesRoute,
       auditRoute,
       notificationsRoute,
+      notificationsSettingsRedirectRoute,
       accountRedirectRoute,
       billingRedirectRoute,
       themeRoute,
@@ -429,7 +447,6 @@ function buildPortalRouteTree() {
     standalonePosDeepLinkRoute,
     standalonePosSettingsRoute,
     ...createPublicMenuRoutes(rootRoute),
-    notFoundRoute,
   ]);
 }
 
@@ -437,7 +454,6 @@ function buildTenantRouteTree() {
   return rootRoute.addChildren([
     ...createTenantMenuRoutes(rootRoute),
     ...createPublicMenuRoutes(rootRoute),
-    notFoundRoute,
   ]);
 }
 
@@ -448,7 +464,10 @@ const activeRouteTree = isTenantMenuHost()
   ? (buildTenantRouteTree() as unknown as ReturnType<typeof buildPortalRouteTree>)
   : buildPortalRouteTree();
 
-export const router = createRouter({ routeTree: activeRouteTree });
+export const router = createRouter({
+  routeTree: activeRouteTree,
+  defaultNotFoundComponent: NoMatch,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

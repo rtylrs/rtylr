@@ -14,10 +14,13 @@ import {
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import type { ApiTaskActivity, ApiTimeLog } from '../../../shared/services/flowApi';
 import type { Comment } from '../../../shared/stores/flowStore';
+import { TASK_STATUSES } from '../../../shared/lib/constantsFlow';
 import { formatDurationClock } from '../../../shared/lib/durationUtils';
 import { formatEntryTimestamp } from '../../../shared/lib/dateUtils';
+import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
 import { hasQueryFailed } from '../../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
+import { displayStatusName } from '../../projects/statusUtils';
 import { useTimeLogs } from '../useTimeLogs';
 
 export type ActivityTab = 'all' | 'comments' | 'history' | 'time';
@@ -26,25 +29,22 @@ const DEFAULT_TAB: ActivityTab = 'comments';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatRelative(dateStr: string, t: TFunction): string {
-  const d = new Date(dateStr);
-  const diff = Date.now() - d.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return t('flow.taskDetail.justNow');
-  if (mins < 60) return t('flow.taskDetail.minutesAgo', { count: mins });
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return t('flow.taskDetail.hoursAgo', { count: hours });
-  const days = Math.floor(hours / 24);
-  if (days < 30) return t('flow.taskDetail.daysAgo', { count: days });
-  return d.toLocaleDateString(t('flow.taskDetail.dateLocale'), {
-    month: 'short',
-    day: 'numeric',
-  });
+function isStatusAction(action: string): boolean {
+  return action === 'status_changed' || action === 'status_change';
 }
 
-function humanizeValue(action: string, value: string): string {
+/**
+ * Status lines hold the status's name at the time. Older ones hold the built-in
+ * status instead ("in_progress"), and keep reading the way they always have.
+ */
+function holdsStatusName(value: string): boolean {
+  return value !== '' && !(TASK_STATUSES as readonly string[]).includes(value);
+}
+
+function humanizeValue(action: string, value: string, t: TFunction): string {
   if (!value) return '-';
-  if (action.includes('status') || action === 'status_changed' || action === 'status_change') {
+  if (isStatusAction(action) && holdsStatusName(value)) return displayStatusName(value, t);
+  if (action.includes('status')) {
     return value
       .split('_')
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -66,8 +66,8 @@ export function describeActivity(
   peopleNames: Record<string, string>
 ): React.ReactNode {
   const action = a.action;
-  const oldVal = humanizeValue(action, a.oldValue);
-  const newVal = humanizeValue(action, a.newValue);
+  const oldVal = humanizeValue(action, a.oldValue, t);
+  const newVal = humanizeValue(action, a.newValue, t);
 
   if (action === 'link_added') {
     return t('flow.taskDetail.linkAdded', { value: a.newValue });
@@ -76,8 +76,22 @@ export function describeActivity(
     return t('flow.taskDetail.linkRemoved', { value: a.oldValue });
   }
 
-  if (action === 'status_changed' || action === 'status_change') {
+  if (action === 'relation_added' || action === 'relation_removed') {
+    const added = action === 'relation_added';
+    const [kind = '', task = ''] = (added ? a.newValue : a.oldValue).split(' ');
+    return t(added ? 'flow.taskDetail.relationAdded' : 'flow.taskDetail.relationRemoved', {
+      relation: t(`flow.taskDetail.relationKinds.${kind}`),
+      task,
+    });
+  }
+
+  if (isStatusAction(action)) {
     return t('flow.taskDetail.statusChanged', { from: oldVal, to: newVal });
+  }
+  if (action === 'cycle_changed') {
+    return a.newValue
+      ? t('flow.taskDetail.cycleChanged', { from: a.oldValue, to: a.newValue })
+      : t('flow.taskDetail.cycleChangedToBacklog', { from: a.oldValue });
   }
   if (action === 'priority_changed' || action === 'priority_change') {
     return t('flow.taskDetail.priorityChanged', { from: oldVal, to: newVal });
@@ -114,6 +128,7 @@ function activityIcon(action: string): React.ComponentType<{ size?: number }> {
   if (action.includes('title')) return Type;
   if (action.includes('due_date')) return CalendarIcon;
   if (action.includes('label')) return Tag;
+  if (action.includes('cycle')) return Timer;
   return Activity;
 }
 
@@ -213,17 +228,20 @@ const HistoryRow: React.FC<{
   entry: ApiTaskActivity;
   peopleNames: Record<string, string>;
   t: TFunction;
-}> = ({ entry, peopleNames, t }) => (
-  <li className="flex items-start gap-2.5">
-    <RowIcon icon={activityIcon(entry.action)} />
-    <div className="flex-1 min-w-0 text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-      {describeActivity(entry, t, peopleNames)}
-      <span className="ms-2" style={{ color: 'var(--flow-text-dim)' }}>
-        {formatRelative(entry.createdAt, t)}
-      </span>
-    </div>
-  </li>
-);
+}> = ({ entry, peopleNames, t }) => {
+  const { i18n } = useTranslation();
+  return (
+    <li className="flex items-start gap-2.5">
+      <RowIcon icon={activityIcon(entry.action)} />
+      <div className="flex-1 min-w-0 text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+        {describeActivity(entry, t, peopleNames)}
+        <span className="ms-2" style={{ color: 'var(--flow-text-dim)' }}>
+          {formatRelativeTime(entry.createdAt, i18n.language)}
+        </span>
+      </div>
+    </li>
+  );
+};
 
 const TimeRow: React.FC<{
   log: ApiTimeLog;

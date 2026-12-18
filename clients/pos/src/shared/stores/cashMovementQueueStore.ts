@@ -1,7 +1,44 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { resolveTenantBusinessId } from '@voxire/api';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { useTerminalContextStore } from './terminalContextStore';
+import { useRegisterSessionStore } from './registerSessionStore';
+import { useEmployeeSessionStore } from './employeeSessionStore';
+import { useUserStore } from './userStore';
+import type { FailedTries } from '../types/pos';
 
-export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in';
+function positiveIntOrNull(value: unknown): number | null {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function nonEmptyStringOrNull(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return String(Math.floor(value));
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap';
+
+/**
+ * A currency swap inside the drawer: out_amount of out_currency leaves it and
+ * in_amount of in_currency comes in, each with the till's rate at the time.
+ */
+export interface CurrencySwapPayload {
+  /** Generated once per swap, so a retry of the same swap is never recorded twice. */
+  swap_key: string;
+  out_currency: string;
+  out_amount: number;
+  out_exchange_rate?: string | null;
+  in_currency: string;
+  in_amount: number;
+  in_exchange_rate?: string | null;
+}
 
 export interface CashMovementPayload {
   branch_id: number;
@@ -10,16 +47,65 @@ export interface CashMovementPayload {
   employee_id: number;
   amount: number;
   reason?: string | null;
+  /** What the cashier added to the reason. */
+  note?: string | null;
+  /** Generated once per entry, so a retry of the same entry is never recorded twice. */
+  client_entry_id?: string | null;
+  /** When the cashier made the entry, kept for entries sent later from the queue. */
+  occurred_at?: string | null;
+  /** The entry's currency; absent means the location's own. */
+  currency?: string | null;
+  /**
+   * The rate the till used: how much of the currency one unit of the base
+   * buys. Kept with a queued entry, so one synced later still carries the
+   * rate the till had when the cash moved.
+   */
+  exchange_rate?: string | null;
+  /**
+   * The PIN employee token in force when the entry was made. Kept with the
+   * entry so one synced later still names the employee who made it, even if
+   * someone else has signed in since.
+   */
+  operator_token?: string | null;
+  /** Set on, and only on, a queued currency swap. */
+  swap?: CurrencySwapPayload | null;
+  /** Where cash in came from: the safe for a top-up; absent means outside the business. */
+  source?: 'safe' | null;
+  /** The paper receipt's number, when there is no photo or as well as one. */
+  reference_number?: string | null;
+  /** Who issued the receipt: the shop or person named on it. */
+  receipt_name?: string | null;
+  /** What was bought or paid for. */
+  description?: string | null;
+  /** The Finance expense category, on an expense only. */
+  category_id?: string | null;
 }
 
 export interface QueuedCashMovement {
   id: string;
+  businessId?: string | null;
+  locationId?: number | null;
+  sessionId?: number | null;
+  userId?: string | null;
+  /** The name behind userId when the entry was made; absent on an older entry. */
+  cashierName?: string;
   action: QueuedCashMovementAction;
   payload: CashMovementPayload;
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** Failed sends counted towards giving up; absent on an entry from an older version. */
+  failedAttempts?: number;
+  failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+}
+
+/**
+ * Whether the server recognises a second send of the same entry. An entry from
+ * before client entry ids is recorded again each time it arrives.
+ */
+export function canSendTwice({ payload }: Pick<QueuedCashMovement, 'payload'>): boolean {
+  return Boolean(payload.client_entry_id || payload.swap?.swap_key);
 }
 
 interface CashMovementQueueState {
@@ -27,11 +113,23 @@ interface CashMovementQueueState {
 }
 
 interface CashMovementQueueActions {
-  enqueue: (movement: Pick<QueuedCashMovement, 'action' | 'payload'>) => QueuedCashMovement;
+  enqueue: (
+    movement: Pick<QueuedCashMovement, 'action' | 'payload'> & {
+      businessId?: string | null;
+      locationId?: number | null;
+      sessionId?: number | null;
+      userId?: string | null;
+    }
+  ) => QueuedCashMovement;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
-  /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
+  /** Keep an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
+  /**
+   * Reset entries stranded in 'syncing' by a crash back to 'pending', or to
+   * 'failed' when sending one twice would record it twice.
+   */
   requeueStalled: () => void;
   clear: () => void;
 }
@@ -42,16 +140,37 @@ export const useCashMovementQueueStore = create<
   persist(
     (set) => ({
       queue: [],
-      enqueue: ({ action, payload }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+        const resolvedLocationId =
+          locationId ??
+          positiveIntOrNull(payload.branch_id) ??
+          useTerminalContextStore.getState().locationId;
+        const resolvedSessionId =
+          sessionId ??
+          positiveIntOrNull(payload.session_id) ??
+          useRegisterSessionStore.getState().activeSession?.id ??
+          null;
+        const employee = useEmployeeSessionStore.getState().employee;
+        const resolvedUserId =
+          userId ??
+          nonEmptyStringOrNull(payload.employee_id) ??
+          nonEmptyStringOrNull(employee?.id) ??
+          nonEmptyStringOrNull(useUserStore.getState().userId);
+
         const queued: QueuedCashMovement = {
           id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          businessId: businessId ?? resolveTenantBusinessId(),
+          locationId: resolvedLocationId,
+          sessionId: resolvedSessionId,
+          userId: resolvedUserId,
+          ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
           payload,
           queuedAt: new Date().toISOString(),
           retries: 0,
           status: 'pending',
         };
-        set((state) => ({ queue: [queued, ...state.queue] }));
+        set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
       retry: (id) =>
@@ -70,14 +189,28 @@ export const useCashMovementQueueStore = create<
             item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
           ),
         })),
+      markWaiting: (id, error, tries) =>
+        set((state) => ({
+          queue: state.queue.map((item) =>
+            item.id === id
+              ? { ...item, status: 'pending' as const, lastError: error, ...tries }
+              : item
+          ),
+        })),
       requeueStalled: () =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
+            item.status !== 'syncing'
+              ? item
+              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
           ),
         })),
       clear: () => set({ queue: [] }),
     }),
-    { name: 'pos-cash-movement-queue' }
+    {
+      name: 'pos-cash-movement-queue',
+      storage: posBusinessStorage,
+      skipHydration: true,
+    }
   )
 );

@@ -1,18 +1,16 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
 import { ChevronLeft, ChevronRight, Send } from 'lucide-react';
-import {
-  useShiftSchedule,
-  usePublishWeek,
-  useUpsertShift,
-  useDeleteShift,
-} from '../../shared/hooks/useHrExtras';
-import { useStaff } from '../staff/useStaff';
+import { usePublishWeek, useUpsertShift, useDeleteShift } from '../../shared/hooks/useHrExtras';
+import { useShifts } from './useShifts';
+import { toLocalDateString as dayStr } from '../../shared/utils/dateRange';
 import {
   Card,
   SectionHeader,
+  QueryError,
+  Skeleton,
   Button,
   Modal,
   Input,
@@ -36,21 +34,19 @@ function addDays(d: Date, n: number) {
   return r;
 }
 
-function dayStr(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-    date.getDate()
-  ).padStart(2, '0')}`;
-}
-
 const ROLE_COLORS = ['#8b5cf6', '#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
 
 const Schedule: React.FC = () => {
   const { t } = useTranslation('hrCommon');
   const isMobile = useIsMobile(900);
   const [weekStart, setWeekStart] = useState(startOfWeek(new Date()));
-  const weekStartStr = dayStr(weekStart);
-  const { data: shifts = [] } = useShiftSchedule(weekStartStr);
-  const { data: staff = [] } = useStaff();
+  const days = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+    [weekStart]
+  );
+
+  const { schedule, shifts, staffQuery, staff } = useShifts(days.map(dayStr));
+  const saveInFlight = useRef(false);
   const publish = usePublishWeek();
   const upsert = useUpsertShift();
   const del = useDeleteShift();
@@ -58,17 +54,10 @@ const Schedule: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Partial<ScheduleShift> | null>(null);
 
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
-    [weekStart]
-  );
-
   const grid = useMemo(() => {
     const map = new Map<string, ScheduleShift[]>();
     days.forEach((d) => map.set(dayStr(d), []));
-    shifts.forEach((s) => {
-      if (map.has(s.day)) map.get(s.day)!.push(s);
-    });
+    shifts.forEach((shift) => map.get(shift.day)?.push(shift));
     return map;
   }, [days, shifts]);
 
@@ -78,12 +67,14 @@ const Schedule: React.FC = () => {
   };
 
   const saveShift = () => {
+    if (saveInFlight.current) return;
     if (!editing || !editing.staffId || !editing.day || !editing.start || !editing.end) {
       toast.error(t('hrShifts.schedule.fillAllFields'));
       return;
     }
-    const who = staff.find((s) => s.id === editing.staffId);
+    const who = staff?.find((s) => s.id === editing.staffId);
     if (!who) return;
+    saveInFlight.current = true;
     upsert.mutate(
       {
         id: editing.id,
@@ -102,6 +93,9 @@ const Schedule: React.FC = () => {
           setModalOpen(false);
           setEditing(null);
         },
+        onSettled: () => {
+          saveInFlight.current = false;
+        },
       }
     );
   };
@@ -110,6 +104,12 @@ const Schedule: React.FC = () => {
     month: 'short',
     day: 'numeric',
   })} - ${addDays(weekStart, 6).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+  if (schedule.isError) {
+    return <QueryError onRetry={() => void schedule.refetch()} isRetrying={schedule.isFetching} />;
+  }
+
+  if (schedule.isPending) return <Skeleton height={260} />;
 
   return (
     <>
@@ -144,6 +144,15 @@ const Schedule: React.FC = () => {
           }
         />
         <p style={{ margin: 0, fontSize: 12, color: 'var(--hr-text-muted)' }}>{weekLabel}</p>
+
+        {staffQuery.isError && (
+          <Card role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span>{t('hrStaff.restricted.title')}</span>
+            <Button onClick={() => void staffQuery.refetch()} disabled={staffQuery.isFetching}>
+              {t('hrCommon.retry')}
+            </Button>
+          </Card>
+        )}
 
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto' }}>
@@ -209,6 +218,7 @@ const Schedule: React.FC = () => {
                     ))}
                     <button
                       type="button"
+                      disabled={!staff}
                       onClick={() => openNew(dayStr(d))}
                       style={{
                         padding: '6px',
@@ -243,7 +253,7 @@ const Schedule: React.FC = () => {
                   onChange={(e) => setEditing({ ...editing, staffId: Number(e.target.value) })}
                 >
                   <option value="">{t('hrShifts.schedule.selectPlaceholder')}</option>
-                  {staff.map((s) => (
+                  {staff?.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
@@ -299,7 +309,7 @@ const Schedule: React.FC = () => {
                 <Button variant="ghost" onClick={() => setModalOpen(false)}>
                   {t('hrShifts.schedule.cancel')}
                 </Button>
-                <Button variant="primary" onClick={saveShift}>
+                <Button variant="primary" onClick={saveShift} disabled={!staff || upsert.isPending}>
                   {t('hrShifts.schedule.saveShift')}
                 </Button>
               </div>
