@@ -24,6 +24,7 @@ onion-crm-settings = { path = "../../contexts/crm-settings" }
 onion-crm-templates = { path = "../../contexts/crm-templates" }
 onion-erp-price-lists = { path = "../../contexts/erp-price-lists" }
 onion-erp-settings = { path = "../../contexts/erp-settings" }
+onion-hr-dashboard = { path = "../../contexts/hr-dashboard" }
 onion-hr-departments = { path = "../../contexts/hr-departments" }
 onion-hr-documents = { path = "../../contexts/hr-documents" }
 onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
