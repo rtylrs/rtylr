@@ -83,3 +83,79 @@ pub async fn adjust(
     tx.commit().await?;
     Ok(())
 }
+pub async fn receiving_location(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    warehouse: i64,
+) -> Result<i64, Error> {
+    if warehouse == 0 {
+        return Ok(super::pos::location(conn, b, 0).await?);
+    }
+    warehouse_location_id(conn, b, warehouse)
+        .await
+        .map_err(|e| {
+            if e.starts_with("warehouse not found:") {
+                Error::Warehouse
+            } else {
+                Error::Storage
+            }
+        })
+}
+pub struct ReceiptLine {
+    pub product: i64,
+    pub quantity: f64,
+    pub cost: f64,
+}
+pub async fn receive(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    location_id: i64,
+    po: i64,
+    items: impl IntoIterator<Item = ReceiptLine>,
+) -> Result<(), Error> {
+    let mut items = items.into_iter().peekable();
+    if items.peek().is_none() {
+        return Ok(());
+    }
+    let id=sqlx::query("INSERT INTO erp_purchase_order_receipts(owner_id,business_id,purchase_order_id,received_by) VALUES(?,?,?,?)").bind(b).bind(b).bind(po).bind(b).execute(&mut *conn).await?.last_insert_id();
+    let reference_id = Some(i64::try_from(id).map_err(|_| Error::Storage)?);
+    let note = format!("received from purchase order {po}");
+    for line in items {
+        let m = Movement {
+            created_by: Some(b),
+            employee: None,
+            business_id: b,
+            location_id,
+            product_id: line.product,
+            entry_type: "purchase",
+            change: line.quantity,
+            reference_id,
+            reference_type: "purchase_order_receipt",
+            transfer_group: None,
+            channel: "erp",
+            note: &note,
+            allow_negative: false,
+        };
+        let (before, after, _, applied) =
+            super::apply_movement_level_tx(conn, &m)
+                .await
+                .map_err(|e| {
+                    if e == INSUFFICIENT_STOCK {
+                        Error::Insufficient
+                    } else {
+                        Error::Storage
+                    }
+                })?;
+        if applied {
+            let quantity = super::inbound_layer_quantity(before, after);
+            if quantity > 0. {
+                super::insert_cost_layer(conn, &m, m.reference_type, quantity, line.cost)
+                    .await
+                    .map_err(|_| Error::Storage)?;
+            }
+        }
+        sqlx::query("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,reference_id,reference_type,created_by,notes) VALUES(?,?,?,'purchase',?,?,?,?,'purchase_order',?,?)")
+        .bind(b).bind(b).bind(line.product).bind(line.quantity.to_string()).bind(before.to_string()).bind(after.to_string()).bind(po).bind(b).bind(&note).execute(&mut *conn).await?;
+    }
+    Ok(())
+}

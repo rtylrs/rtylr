@@ -2081,6 +2081,7 @@ dependencies = [
  "onion-erp-categories",
  "onion-erp-inventory",
  "onion-erp-price-lists",
+ "onion-erp-purchases",
  "onion-erp-recipes",
  "onion-erp-settings",
  "onion-erp-stock-takes",
@@ -2478,6 +2479,20 @@ dependencies = [
  "sqlx",
  "tokio",
  "url",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-erp-purchases"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "onion-erp-stock-transfers",
+ "onion-platform",
+ "serde_json",
+ "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 

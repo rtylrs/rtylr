@@ -1,9 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use serde::Serialize;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
 use sqlx::Row;
@@ -1086,25 +1083,6 @@ fn stock_take_update_input_snapshot(input: &StockTakeUpdateInput) -> StockTakeUp
     }
 }
 
-fn new_audit_dedupe_key() -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    let count = u128::from(COUNTER.fetch_add(1, Ordering::Relaxed));
-    let pid = u128::from(std::process::id());
-    let seed = nanos ^ (count << 64) ^ (pid << 96);
-    let high = (seed >> 64) as u64;
-    let low = seed as u64;
-    let a = high as u32;
-    let b = (high >> 32) as u16;
-    let c = 0x4000u16 | ((low as u16) & 0x0fff);
-    let d = 0x8000u16 | (((low >> 16) as u16) & 0x3fff);
-    let e = (low >> 32) & 0xffff_ffff;
-    format!("mutation:{a:08x}-{b:04x}-{c:04x}-{d:04x}-{e:012x}")
-}
-
 async fn append_stock_take_audit_tx(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -1114,53 +1092,17 @@ async fn append_stock_take_audit_tx(
     actor_ip: &str,
     new_values: serde_json::Value,
 ) -> Result<(), StockTakeError> {
-    if business_id <= 0 || entity_id <= 0 {
-        return Err(StockTakeError::Other(
-            "eventbus: incomplete fact \"entity_mutated\"".to_string(),
-        ));
+    onion_platform::erp_outbox::Mutation {
+        business_id,
+        entity: "stock_take",
+        entity_id,
+        actor_id,
+        ip: actor_ip,
+        action,
+        old: serde_json::Value::Null,
+        new: new_values,
     }
-    let dedupe_key = new_audit_dedupe_key();
-    if dedupe_key.len() > 191 {
-        return Err(StockTakeError::Other(
-            "eventbus: dedupe key exceeds 191 bytes".to_string(),
-        ));
-    }
-    if dedupe_key.len() > 187 {
-        return Err(StockTakeError::Other(
-            "erp fact dedupe key exceeds archive capacity".to_string(),
-        ));
-    }
-    let payload = serde_json::json!({
-        "app": "erp",
-        "actor_id": actor_id,
-        "action": action,
-        "description": "",
-        "old_values": serde_json::Value::Null,
-        "new_values": new_values,
-        "ip_address": actor_ip,
-    });
-    let encoded = onion_platform::json::encode_go_json(&payload).map_err(|error| {
-        StockTakeError::Other(format!("eventbus: encode \"entity_mutated\": {error}"))
-    })?;
-    let mut payload =
-        String::from_utf8(encoded).map_err(|error| StockTakeError::Other(error.to_string()))?;
-    if payload.ends_with('\n') {
-        payload.pop();
-    }
-    let occurred_at = Utc::now().naive_utc();
-    sqlx::query(
-        "INSERT INTO erp_outbox \
-           (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) \
-         VALUES (?, 'entity_mutated', 'stock_take', ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE id = id",
-    )
-    .bind(business_id)
-    .bind(entity_id)
-    .bind(&payload)
-    .bind(&dedupe_key)
-    .bind(occurred_at)
-    .execute(&mut **tx)
+    .append(tx)
     .await
-    .map_err(db_err)?;
-    Ok(())
+    .map_err(db_err)
 }

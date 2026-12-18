@@ -104,6 +104,8 @@ jobs:
           cargo test --locked -p onion-erp-recipes --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE inventory'
           cargo test --locked -p onion-erp-inventory --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE purchasing'
+          cargo test --locked -p onion-erp-purchases --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

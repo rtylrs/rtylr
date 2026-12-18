@@ -8,6 +8,7 @@ pub mod config;
 pub mod cursor;
 pub mod database;
 pub mod email;
+pub mod erp_outbox;
 pub mod errors;
 pub mod feature_access;
 pub mod http;

@@ -90,7 +90,7 @@ pub async fn lookup_location(conn: &mut MySqlConnection, b: i64, branch: i64) ->
     Ok(id.unwrap_or_default())
 }
 
-async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
+pub(super) async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
     if let Some(id) = branch_warehouse(conn, b, branch).await? {
         return warehouse_location_id(conn, b, id)
             .await
