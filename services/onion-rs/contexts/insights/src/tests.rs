@@ -69,6 +69,54 @@ async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()>
     assert!(s.settings(9).await?.dashboard_widgets.is_empty());
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?;
+    sqlx::raw_sql("CREATE TABLE hr_employees(business_id BIGINT,status VARCHAR(16),start_date DATE,end_date DATE);
+        INSERT INTO hr_employees VALUES(1,'inactive',NULL,'2024-02-02'),(1,'active','2024-02-02',NULL),(2,'active',NULL,NULL);
+        CREATE TABLE hr_shift_assignments(business_id BIGINT,shift_id BIGINT,date DATE,status VARCHAR(16));
+        INSERT INTO hr_shift_assignments VALUES(1,1,'2024-02-02','completed'),(1,1,'2024-02-03','no_show'),(1,1,'2024-02-04','cancelled');
+        CREATE TABLE hr_shifts(id BIGINT,business_id BIGINT,start_time VARCHAR(5),end_time VARCHAR(5));
+        INSERT INTO hr_shifts VALUES(1,1,'09:00','11:30');
+        CREATE TABLE hr_leave_requests(business_id BIGINT,status VARCHAR(16),start_date DATE);
+        INSERT INTO hr_leave_requests VALUES(1,'pending','2024-02-02'),(1,'rejected','2024-02-02'),(1,'approved','2024-02-01')").execute(&pool).await?;
+    let s = Store(pool);
+    let range = || {
+        period(
+            "2024-02-02,2024-02-04",
+            chrono::Utc::now().date_naive(),
+            false,
+        )
+        .unwrap()
+    };
+    let h = s.headcount(1, range()).await?.metrics.unwrap();
+    assert_eq!(
+        (
+            h.current,
+            h.hired_this_period,
+            h.departed_this_period,
+            h.turnover_rate
+        ),
+        (1, 1, 1, 100.)
+    );
+    let shifts = s.shifts(1, range()).await?.metrics.unwrap();
+    assert_eq!(
+        (shifts.covered, shifts.missed, shifts.coverage_rate),
+        (1, 1, 50.)
+    );
+    let util = s.utilization(1, range()).await?.metrics.unwrap();
+    assert_eq!(
+        (util.available_hours, util.total_hours, util.avg_utilization),
+        (8., 5., 62.5)
+    );
+    assert_eq!(
+        s.leave(1, range()).await?.metrics.unwrap().total_requests,
+        1
+    );
+    assert_eq!(s.operations(1).await?.open_leave_requests, 2);
+    Ok(())
+}
 use crate::{domain::period, infrastructure::Store};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
