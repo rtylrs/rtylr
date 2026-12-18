@@ -28,6 +28,7 @@ onion-erp-categories = { path = "../../contexts/erp-categories" }
 onion-erp-brands = { path = "../../contexts/erp-brands" }
 onion-crm-segments = { path = "../../contexts/crm-segments" }
 onion-crm-sales = { path = "../../contexts/crm-sales" }
+onion-crm-customers = { path = "../../contexts/crm-customers" }
 onion-crm-campaigns = { path = "../../contexts/crm-campaigns" }
 async-trait.workspace = true
 axum.workspace = true

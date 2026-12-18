@@ -1,0 +1,14 @@
+use crate::{customer::*, dashboard::GetDashboardResponse};
+use onion_platform::{backplane::Backplane, tenant::TenantResolver};
+use std::sync::Arc;
+#[async_trait::async_trait]
+pub trait Repository: Send + Sync {
+    async fn list(&self, b: i64, f: ListCustomersRequest) -> sqlx::Result<ListCustomersResponse>;
+    async fn get(&self, b: i64, id: i64) -> sqlx::Result<Option<Customer>>;
+    async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse>;
+}
+pub struct Customers {
+    pub repo: Arc<dyn Repository>,
+    pub tenant: Arc<dyn TenantResolver>,
+    pub backplane: Arc<Backplane>,
+}

@@ -416,6 +416,13 @@ async fn run_server() -> Result<(), String> {
             identity: identity_service.clone(),
         }),
     });
+    let customers = Arc::new(onion_crm_customers::application::Customers {
+        repo: Arc::new(onion_crm_customers::infrastructure::SqlCustomers(
+            state.database.pool().clone(),
+        )),
+        tenant: identity_adapter.clone(),
+        backplane: backplane.clone(),
+    });
     let flow_notifications = onion_flow_notifications::api::router(Arc::new(
         onion_flow_notifications::application::Inbox::new(
             Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
@@ -954,6 +961,7 @@ async fn run_server() -> Result<(), String> {
         .merge(support_settings_router)
         .merge(crm_settings_router)
         .merge(onion_crm_sales::api::router(sales))
+        .merge(onion_crm_customers::api::router(customers))
         .merge(template_router)
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)

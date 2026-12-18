@@ -19,15 +19,7 @@ pub fn contact(input: CreateCustomerRequest) -> Result<Customer, &'static str> {
         loyalty_points: Some(0),
     })
 }
-pub fn prefix(query: &str) -> String {
-    query
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|v| !v.is_empty())
-        .map(|v| format!("+{v}*"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+pub use onion_platform::search::{pattern, prefix};
 pub struct Page {
     pub business: i64,
     pub location: i64,
@@ -44,16 +36,6 @@ impl Page {
 }
 pub fn overdue(status: &str, due: NaiveDate, today: NaiveDate) -> bool {
     status == "overdue" || due < today
-}
-pub fn pattern(query: &str) -> String {
-    format!(
-        "%{}%",
-        query
-            .trim()
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_")
-    )
 }
 #[cfg(test)]
 mod tests {

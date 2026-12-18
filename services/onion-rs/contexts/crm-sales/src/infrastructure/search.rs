@@ -13,13 +13,8 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 
 pub fn patterns(raw: &str) -> (String, Option<String>) {
     let phone = digits(raw);
-    let escaped = raw
-        .trim()
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
     (
-        format!("%{escaped}%"),
+        onion_platform::search::pattern(raw),
         (phone.len() >= 3).then(|| format!("%{phone}%")),
     )
 }
