@@ -47,10 +47,12 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
 }
 pub struct SqlSales(pub MySqlPool);
 mod contracts;
+mod deals;
 mod pipelines;
 mod search;
 mod work;
 use crate::domain::SalesError;
+use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDealResponse};
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 async fn write(
     conn: &mut sqlx::MySqlConnection,
@@ -139,7 +141,7 @@ mod tests {
             CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
             CREATE TABLE crm_pipelines(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,name TEXT,position INT,default_marker TINYINT,UNIQUE(business_id,default_marker));
             CREATE TABLE crm_pipeline_stages(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,pipeline_id BIGINT,name TEXT,position INT,probability TINYINT UNSIGNED,kind ENUM('open','won','lost'));
-            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT);
+            CREATE TABLE crm_deals(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT,owner_id BIGINT,company_id BIGINT,contact_name TEXT,company_name TEXT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),expected_close_date DATE,source TEXT,lost_reason TEXT,closed_at TIMESTAMP NULL,notes TEXT,stage_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
             CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         let (left, right) = tokio::join!(repo.pipelines(1), repo.pipelines(1));
@@ -212,6 +214,91 @@ mod tests {
             .unwrap();
         assert_eq!(draft.mrr, "8.33");
         assert_eq!(draft.customer_id, Some(18));
+        assert!(matches!(
+            repo.delete_deal(1, 8).await,
+            Err(SalesError::DealHasContract)
+        ));
+        let mut sale = DealFields {
+            company_name: " Example ".into(),
+            value: "12.34".into(),
+            billing: "monthly".into(),
+            ..Default::default()
+        };
+        crate::domain::deals::normalize(&mut sale).unwrap();
+        let (_, opened, _) = repo.save_deal(1, 10, None, sale.clone()).await.unwrap();
+        assert_eq!(opened.title, "Example");
+        assert_eq!(opened.amount, "148.08");
+        assert!(opened.closed_at.is_none());
+        assert!(matches!(
+            repo.deal(2, opened.id).await,
+            Err(SalesError::MissingDeal)
+        ));
+        sale.stage_id = Some(left[0].stages[4].id);
+        let (_, edited, _) = repo.save_deal(1, 10, Some(opened.id), sale).await.unwrap();
+        assert_eq!(edited.stage_id, opened.stage_id);
+        assert_eq!(
+            repo.deal(1, opened.id).await.unwrap().deal.as_deref(),
+            Some(&edited)
+        );
+        use crate::domain::deals::Transition;
+        use voxie_contracts::contracts::crm::sales::v1::types::ContractFields;
+        let lost = repo
+            .transition(1, 10, opened.id, Transition::Lose("Price".into()))
+            .await
+            .unwrap();
+        assert_eq!(lost.deal.lost_reason, "Price");
+        let again = repo
+            .transition(1, 10, opened.id, Transition::Lose("Changed".into()))
+            .await
+            .unwrap();
+        assert_eq!(again.deal.lost_reason, "Price");
+        let history = repo
+            .timeline(1, true, opened.id, String::new(), 50)
+            .await
+            .unwrap();
+        assert_eq!(history.activities.len(), 1);
+        assert_eq!(
+            history.activities[0].from_stage.as_deref(),
+            Some("Qualified")
+        );
+        let reopened = repo
+            .transition(1, 10, opened.id, Transition::Reopen(None))
+            .await
+            .unwrap();
+        assert!(reopened.deal.closed_at.is_none());
+        let bad = ContractFields {
+            start_date: Some("bad".into()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            repo.transition(1, 10, opened.id, Transition::Win(Some(Box::new(bad))))
+                .await,
+            Err(SalesError::Invalid(_))
+        ));
+        assert_eq!(
+            repo.deal(1, opened.id).await.unwrap().deal.unwrap().status,
+            "open"
+        );
+        let won = repo
+            .transition(1, 10, opened.id, Transition::Win(Some(Box::default())))
+            .await
+            .unwrap();
+        let contract = won.contract.unwrap();
+        assert_eq!(contract.mrr, "12.34");
+        assert_eq!(contract.plan, "Example");
+        assert_eq!(
+            repo.deal(1, opened.id).await.unwrap().contract.as_deref(),
+            Some(&contract)
+        );
+        assert!(matches!(
+            repo.delete_deal(1, opened.id).await,
+            Err(SalesError::DealHasContract)
+        ));
+        sqlx::query("DELETE FROM crm_contracts WHERE id=?")
+            .bind(contract.id)
+            .execute(&pool)
+            .await?;
+        repo.delete_deal(1, opened.id).await.unwrap();
         assert_eq!(repo.contracts(1, Some(true), 20, 0).await.unwrap().total, 0);
         terms.signed_at = Some("2027-01-01".into());
         let signed = repo
@@ -471,6 +558,30 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn transition(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        change: crate::domain::deals::Transition,
+    ) -> Result<crate::domain::deals::Moved, SalesError> {
+        deals::transition(&self.0, b, actor, id, change).await
+    }
+    async fn deal(&self, b: i64, id: i64) -> Result<GetDealResponse, SalesError> {
+        deals::detail(&self.0, b, id).await
+    }
+    async fn save_deal(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        fields: DealFields,
+    ) -> Result<(Option<i64>, Deal, String), SalesError> {
+        deals::save(&self.0, b, actor, id, fields).await
+    }
+    async fn delete_deal(&self, b: i64, id: i64) -> Result<(), SalesError> {
+        deals::delete(&self.0, b, id).await
+    }
     async fn contracts(
         &self,
         b: i64,

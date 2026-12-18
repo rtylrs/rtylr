@@ -47,12 +47,7 @@ pub async fn list(
         .map_err(|e| fail(e, "list contracts"))?;
     Ok(json_response(StatusCode::OK, &result))
 }
-fn path(raw: &str) -> Result<i64, Response> {
-    let mut checks = ContractChecks::default();
-    let id = checks.positive_path_id("id", raw)?;
-    checks.finish()?;
-    Ok(id)
-}
+use super::path;
 pub async fn get(
     State(s): State<Arc<Sales>>,
     Extension(u): Extension<AuthUser>,

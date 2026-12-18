@@ -32,6 +32,15 @@ fn record(row: MySqlRow) -> sqlx::Result<Contract> {
         updated_at: row.try_get("updated")?,
     })
 }
+pub async fn latest(c: &mut MySqlConnection, b: i64, deal: i64) -> sqlx::Result<Option<Contract>> {
+    sqlx::query(&format!("{SELECT} AND deal_id=? ORDER BY id DESC LIMIT 1"))
+        .bind(b)
+        .bind(deal)
+        .fetch_optional(c)
+        .await?
+        .map(record)
+        .transpose()
+}
 pub async fn read(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Contract, SalesError> {
     let row = sqlx::query(&format!("{SELECT} AND id=?"))
         .bind(b)
@@ -82,6 +91,17 @@ pub async fn save(
     terms: Terms,
 ) -> Result<Contract, SalesError> {
     let mut tx = pool.begin().await?;
+    let contract = write(&mut tx, b, actor, id, terms).await?;
+    tx.commit().await?;
+    Ok(contract)
+}
+pub async fn write(
+    tx: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    id: Option<i64>,
+    terms: Terms,
+) -> Result<Contract, SalesError> {
     let f = terms.fields;
     let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
         "UPDATE crm_contracts SET "
@@ -150,7 +170,5 @@ pub async fn save(
             .try_into()
             .map_err(|_| SalesError::Storage)?,
     };
-    let contract = read(&mut tx, b, id).await?;
-    tx.commit().await?;
-    Ok(contract)
+    read(tx, b, id).await
 }

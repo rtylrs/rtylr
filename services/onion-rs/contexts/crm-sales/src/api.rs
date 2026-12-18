@@ -25,6 +25,27 @@ pub fn router(sales: Arc<Sales>) -> Router {
         )
         .route("/crm/sales/v1/reps", get(reps))
         .route(
+            "/crm/sales/v1/deals/{id}/stage",
+            axum::routing::put(deals::move_stage),
+        )
+        .route(
+            "/crm/sales/v1/deals/{id}/win",
+            axum::routing::put(deals::win),
+        )
+        .route(
+            "/crm/sales/v1/deals/{id}/lose",
+            axum::routing::put(deals::lose),
+        )
+        .route(
+            "/crm/sales/v1/deals/{id}/reopen",
+            axum::routing::put(deals::reopen),
+        )
+        .route("/crm/sales/v1/deals", axum::routing::post(deals::create))
+        .route(
+            "/crm/sales/v1/deals/{id}",
+            get(deals::detail).put(deals::edit).delete(deals::delete),
+        )
+        .route(
             "/crm/sales/v1/contracts",
             get(contracts::list).post(contracts::create),
         )
@@ -231,6 +252,9 @@ async fn delete_activity(
 }
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::DealHasContract => {
+            onekit_error_response(StatusCode::CONFLICT, "This deal has a contract")
+        }
         SalesError::MissingContract => {
             onekit_error_response(StatusCode::NOT_FOUND, "Contract not found")
         }
@@ -266,8 +290,15 @@ fn fail(e: SalesError, op: &str) -> Response {
     }
 }
 mod contracts;
+mod deals;
 mod pipelines;
 mod work;
+fn path(raw: &str) -> Result<i64, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", raw)?;
+    checks.finish()?;
+    Ok(id)
+}
 async fn search<const STATS: bool>(
     State(s): State<Arc<Sales>>,
     Extension(u): Extension<AuthUser>,

@@ -2,9 +2,26 @@ use crate::domain::Lead;
 use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
+use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDealResponse};
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn transition(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        change: crate::domain::deals::Transition,
+    ) -> Result<crate::domain::deals::Moved, SalesError>;
+    async fn deal(&self, b: i64, id: i64) -> Result<GetDealResponse, SalesError>;
+    async fn save_deal(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        fields: DealFields,
+    ) -> Result<(Option<i64>, Deal, String), SalesError>;
+    async fn delete_deal(&self, b: i64, id: i64) -> Result<(), SalesError>;
     async fn contracts(
         &self,
         b: i64,
@@ -112,6 +129,20 @@ pub trait Repository: Send + Sync {
 }
 #[async_trait::async_trait]
 pub trait Notices: Send + Sync {
+    async fn moved(
+        &self,
+        b: i64,
+        actor: i64,
+        user: i64,
+        m: &crate::domain::deals::Moved,
+    ) -> Result<(), String>;
+    async fn resolve(
+        &self,
+        business: i64,
+        id: i64,
+        user: Option<i64>,
+        deal: bool,
+    ) -> Result<(), String>;
     async fn assigned(
         &self,
         business: i64,
@@ -119,8 +150,11 @@ pub trait Notices: Send + Sync {
         id: i64,
         user: i64,
         title: String,
+        pipeline: Option<String>,
     ) -> Result<(), String>;
-    async fn resolve_lead(&self, business: i64, id: i64, user: Option<i64>) -> Result<(), String>;
+    async fn resolve_lead(&self, business: i64, id: i64, user: Option<i64>) -> Result<(), String> {
+        self.resolve(business, id, user, false).await
+    }
     async fn captured(
         &self,
         business: i64,
@@ -136,6 +170,82 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn transition(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        change: crate::domain::deals::Transition,
+    ) -> Result<crate::domain::deals::Moved, SalesError> {
+        use crate::domain::deals::Transition;
+        if let Transition::Lose(reason) = &change {
+            if reason.is_empty() {
+                return Err(SalesError::Invalid("a lost deal needs a reason".into()));
+            }
+        }
+        if let Transition::Win(Some(f)) = &change {
+            if !f.value.trim().is_empty()
+                && onion_platform::money::from_string(f.value.trim()).is_none()
+            {
+                return Err(SalesError::Invalid("value must be a decimal amount".into()));
+            }
+        }
+        let moved = self.repo.transition(b, actor, id, change).await?;
+        if moved.deal.status == "won" {
+            self.backplane
+                .invalidate(&[format!("cache:crm_sales:{b}:*")])
+                .await;
+        }
+        if moved.deal.status != "open" && self.notices.resolve(b, id, None, true).await.is_err() {
+            eprintln!("crm sales: failed to clear closed deal notifications")
+        }
+        if let Some(user) = moved.deal.assigned_to.filter(|v| *v > 0 && *v != actor) {
+            if self.notices.moved(b, actor, user, &moved).await.is_err() {
+                eprintln!("crm sales: failed to notify deal owner of stage change")
+            }
+        }
+        Ok(moved)
+    }
+    pub async fn save_deal(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        mut f: DealFields,
+    ) -> Result<Deal, SalesError> {
+        crate::domain::deals::normalize(&mut f)?;
+        let (previous, deal, pipeline) = self.repo.save_deal(b, actor, id, f).await?;
+        if previous != deal.assigned_to {
+            let closed = id.is_some() && deal.status != "open";
+            if (previous.is_some() || closed)
+                && self
+                    .notices
+                    .resolve(b, deal.id, previous, true)
+                    .await
+                    .is_err()
+            {
+                eprintln!("crm sales: failed to resolve deal assignment")
+            }
+            if let Some(user) = deal.assigned_to.filter(|v| *v != actor && !closed) {
+                if self
+                    .notices
+                    .assigned(b, actor, deal.id, user, deal.title.clone(), Some(pipeline))
+                    .await
+                    .is_err()
+                {
+                    eprintln!("crm sales: failed to notify deal owner")
+                }
+            }
+        }
+        Ok(deal)
+    }
+    pub async fn delete_deal(&self, b: i64, id: i64) -> Result<(), SalesError> {
+        self.repo.delete_deal(b, id).await?;
+        if self.notices.resolve(b, id, None, true).await.is_err() {
+            eprintln!("crm sales: failed to clear deal notifications")
+        }
+        Ok(())
+    }
     pub async fn save_contract(
         &self,
         b: i64,
@@ -191,7 +301,7 @@ impl Sales {
                     if let Some(user) = next.filter(|v| *v != actor && index < 200) {
                         if self
                             .notices
-                            .assigned(business, actor, change.id, user, change.title)
+                            .assigned(business, actor, change.id, user, change.title, None)
                             .await
                             .is_err()
                         {
@@ -235,7 +345,7 @@ impl Sales {
                 };
                 if self
                     .notices
-                    .assigned(business, actor, lead.id, user, title)
+                    .assigned(business, actor, lead.id, user, title, None)
                     .await
                     .is_err()
                 {
