@@ -17,13 +17,214 @@ use onion_platform::{
 use std::sync::Arc;
 pub fn router(s: Arc<Customers>) -> Router {
     Router::new()
-        .route("/crm/customer/v1/customers", get(list::<false>))
-        .route("/crm/customer/v1/customers/{id}", get(detail))
+        .route(
+            "/crm/customer/v1/customers",
+            get(list::<false>).post(create::<false>),
+        )
+        .route(
+            "/crm/customer/v1/customers/{id}",
+            get(detail).delete(delete).put(update),
+        )
         .route("/crm/dashboard/v1/dashboard", get(dashboard::<false>))
-        .route("/crm/customers", get(list::<true>))
+        .route(
+            "/crm/customers",
+            get(list::<true>)
+                .delete(legacy_delete)
+                .post(create::<true>)
+                .put(legacy_update),
+        )
         .route("/crm/customers/detail", get(legacy_detail))
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
+}
+use crate::domain::{valid_date, Edit};
+use axum::extract::Request;
+use onion_platform::http::contract_body;
+fn bad(msg: &str) -> Response {
+    onekit_error_response(StatusCode::BAD_REQUEST, msg)
+}
+fn check_date(raw: &str) -> Result<(), Response> {
+    if valid_date(raw) {
+        Ok(())
+    } else {
+        Err(bad("Invalid date of birth format, expected YYYY-MM-DD"))
+    }
+}
+async fn fields<T: serde::de::DeserializeOwned>(
+    request: Request,
+) -> Result<(Option<T>, bool, bool), Response> {
+    let mut raw: serde_json::Value = contract_body(request).await?;
+    let tags = raw["tags"].is_array();
+    let consent = raw["consent"].is_object();
+    if let Some(obj) = raw.as_object_mut() {
+        obj.retain(|_, v| !v.is_null());
+    }
+    Ok((
+        serde_json::from_value(raw).map_err(|_| bad("invalid request body"))?,
+        tags,
+        consent,
+    ))
+}
+async fn create<const LEGACY: bool>(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let (body, tags, consent) = fields::<CreateCustomerRequest>(request).await?;
+    let input = body.unwrap_or_default();
+    if LEGACY && input.first_name.is_empty() {
+        return Err(bad("First name is required"));
+    }
+    let mut checks = ContractChecks::default();
+    checks.required("first_name", &input.first_name);
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:create", false).await?;
+    check_date(&input.date_of_birth)?;
+    let customer_id = s
+        .repo
+        .create(b, u.user_id, input, tags, consent)
+        .await
+        .map_err(|_| failed("Failed to create customer"))?;
+    s.invalidate(b).await;
+    let message = "Customer created successfully".to_owned();
+    if LEGACY {
+        #[derive(serde::Serialize)]
+        struct Created {
+            customer_id: i64,
+            message: String,
+        }
+        return Ok(json_response(
+            StatusCode::OK,
+            &Created {
+                customer_id,
+                message,
+            },
+        ));
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateCustomerResponse {
+            customer_id,
+            message,
+        },
+    ))
+}
+async fn legacy_update(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let edit: Edit = contract_body(request).await?;
+    if edit.id == 0 {
+        return Err(bad("Customer ID is required"));
+    }
+    if edit.first_name.is_empty() {
+        return Err(bad("First name is required"));
+    }
+    let b = caller(&s, &u, "crm:customers:edit", false).await?;
+    save(&s, b, edit).await
+}
+async fn update(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    request: Request,
+) -> Result<Response, Response> {
+    let (body, tags, consent) = fields::<UpdateCustomerBody>(request).await?;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    if let Some(f) = &body {
+        checks.required("body: first_name", &f.first_name)
+    }
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:edit", false).await?;
+    let f = body.ok_or_else(|| bad("Customer details are required"))?;
+    save(
+        &s,
+        b,
+        Edit {
+            id,
+            first_name: f.first_name,
+            last_name: Some(f.last_name),
+            email: Some(f.email),
+            phone: Some(f.phone),
+            date_of_birth: Some(f.date_of_birth),
+            gender: Some(f.gender),
+            address: Some(f.address),
+            city: Some(f.city),
+            country: Some(f.country),
+            notes: Some(f.notes),
+            tags: tags.then_some(f.tags),
+            consent: consent.then_some(f.consent),
+            is_active: f.is_active,
+            loyalty_tier: None,
+        },
+    )
+    .await
+}
+async fn save(s: &Customers, b: i64, edit: Edit) -> Result<Response, Response> {
+    let failure = |_| failed("Failed to update customer");
+    let missing = || onekit_error_response(StatusCode::NOT_FOUND, "Customer not found");
+    let mut current = s
+        .repo
+        .get(b, edit.id)
+        .await
+        .map_err(failure)?
+        .ok_or_else(missing)?;
+    check_date(edit.date_of_birth.as_deref().unwrap_or_default())?;
+    edit.apply(&mut current);
+    if !s.repo.update(b, current).await.map_err(failure)? {
+        return Err(missing());
+    }
+    s.invalidate(b).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateCustomerResponse {
+            message: "Customer updated successfully".into(),
+        },
+    ))
+}
+async fn delete(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    remove(&s, &u, path(&raw)?).await
+}
+async fn legacy_delete(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let id = parse_query_i32(q.as_deref(), "id")?;
+    if id == 0 {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Customer ID is required",
+        ));
+    }
+    remove(&s, &u, i64::from(id)).await
+}
+async fn remove(s: &Customers, u: &AuthUser, id: i64) -> Result<Response, Response> {
+    let b = caller(s, u, "crm:customers:delete", false).await?;
+    if !s
+        .repo
+        .delete(b, id)
+        .await
+        .map_err(|_| failed("Failed to delete customer"))?
+    {
+        return Err(onekit_error_response(
+            StatusCode::NOT_FOUND,
+            "Customer not found",
+        ));
+    }
+    s.invalidate(b).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &DeleteCustomerResponse {
+            message: "Customer deleted successfully".into(),
+        },
+    ))
 }
 async fn caller(
     s: &Customers,

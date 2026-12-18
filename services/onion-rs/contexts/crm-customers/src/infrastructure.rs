@@ -43,6 +43,52 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
         (1, 2, 1)
     );
     assert_eq!(stats.top_customers[0].total_spent, 12.35);
+    sqlx::query("ALTER TABLE crm_customers MODIFY id BIGINT AUTO_INCREMENT,MODIFY loyalty_tier ENUM('bronze','silver','gold')").execute(&repo.0).await?;
+    let id = repo
+        .create(
+            1,
+            10,
+            CreateCustomerRequest {
+                first_name: "Grace".into(),
+                date_of_birth: "2000-02-29".into(),
+                ..Default::default()
+            },
+            false,
+            false,
+        )
+        .await?;
+    let mut created = repo.get(1, id).await?.unwrap();
+    assert_eq!(created.loyalty_tier, "bronze");
+    created.first_name = "Ada".into();
+    created.loyalty_tier = "silver".into();
+    assert!(!repo.update(2, created.clone()).await?);
+    assert!(repo.update(1, created).await?);
+    let updated = repo.get(1, id).await?.unwrap();
+    assert_eq!(updated.date_of_birth.as_deref(), Some("2000-02-29"));
+    assert_eq!(updated.loyalty_tier, "silver");
+    assert_eq!(updated.first_name, "Ada");
+    assert!(!repo.delete(2, 1).await?);
+    assert!(repo.delete(1, 1).await.is_err());
+    assert!(repo.get(1, 1).await?.is_some());
+    for table in PURGE.iter().chain(DETACH) {
+        sqlx::raw_sql(&format!("CREATE TABLE {table}(business_id BIGINT,customer_id BIGINT); INSERT INTO {table} VALUES (1,1),(2,1)")).execute(&repo.0).await?;
+    }
+    assert!(repo.delete(1, 1).await?);
+    assert!(repo.get(1, 1).await?.is_none());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT business_id FROM crm_customer_timeline")
+            .fetch_all(&repo.0)
+            .await?,
+        [2]
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT customer_id FROM crm_deals ORDER BY business_id"
+        )
+        .fetch_all(&repo.0)
+        .await?,
+        [None, Some(1)]
+    );
     Ok(())
 }
 const COLUMNS:&str="SELECT id,owner_id,first_name,last_name,email,phone,CAST(date_of_birth AS CHAR) dob,gender,address,city,country,loyalty_points,CAST(total_spent AS DOUBLE) spent,visit_count,DATE_FORMAT(last_visit_at,'%Y-%m-%dT%H:%i:%sZ') visited,loyalty_tier,tags,notes,consent,is_active,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') created,DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ') updated FROM crm_customers WHERE business_id=";
@@ -134,8 +180,78 @@ fn filter<'a>(base: &str, b: i64, f: &'a ListCustomersRequest) -> QueryBuilder<'
     }
     q
 }
+const PURGE: &[&str] = &[
+    "crm_campaign_sends",
+    "crm_feedback",
+    "crm_loyalty_transactions",
+    "crm_customer_timeline",
+];
+const DETACH: &[&str] = &[
+    "crm_contacts",
+    "crm_leads",
+    "crm_deals",
+    "crm_touchpoints",
+    "crm_contracts",
+];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn create(
+        &self,
+        b: i64,
+        actor: i64,
+        f: CreateCustomerRequest,
+        tags_present: bool,
+        consent_present: bool,
+    ) -> sqlx::Result<i64> {
+        let result=sqlx::query("INSERT INTO crm_customers(owner_id,business_id,first_name,last_name,email,phone,date_of_birth,gender,address,city,country,tags,notes,consent,loyalty_tier,is_active) VALUES(?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,NULLIF(?,''),?,'bronze',TRUE)")
+            .bind(actor).bind(b).bind(f.first_name).bind(f.last_name).bind(f.email).bind(f.phone).bind(f.date_of_birth).bind(f.gender).bind(f.address).bind(f.city).bind(f.country)
+            .bind(sqlx::types::Json(tags_present.then_some(f.tags))).bind(f.notes).bind(consent_present.then_some(sqlx::types::Json(f.consent))).execute(&self.0).await?;
+        i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(Box::new(e)))
+    }
+    async fn update(&self, b: i64, c: Customer) -> sqlx::Result<bool> {
+        let mut tx = self.0.begin().await?;
+        let res=sqlx::query("UPDATE crm_customers SET first_name=?,last_name=NULLIF(?,''),email=NULLIF(?,''),phone=NULLIF(?,''),date_of_birth=?,gender=NULLIF(?,''),address=NULLIF(?,''),city=NULLIF(?,''),country=NULLIF(?,''),tags=?,notes=NULLIF(?,''),consent=?,is_active=? WHERE business_id=? AND id=?")
+            .bind(c.first_name).bind(c.last_name).bind(c.email).bind(c.phone).bind(c.date_of_birth).bind(c.gender).bind(c.address).bind(c.city).bind(c.country).bind(sqlx::types::Json(c.tags)).bind(c.notes).bind(sqlx::types::Json(c.consent)).bind(c.is_active).bind(b).bind(c.id).execute(&mut *tx).await?;
+        if res.rows_affected() == 0 {
+            return Ok(false);
+        }
+        if !c.loyalty_tier.is_empty() {
+            sqlx::query("UPDATE crm_customers SET loyalty_points=COALESCE(loyalty_points,0),loyalty_tier=? WHERE business_id=? AND id=?").bind(c.loyalty_tier).bind(b).bind(c.id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+    async fn delete(&self, b: i64, id: i64) -> sqlx::Result<bool> {
+        let mut tx = self.0.begin().await?;
+        let deleted = sqlx::query("DELETE FROM crm_customers WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        if deleted.rows_affected() == 0 {
+            return Ok(false);
+        }
+        for table in PURGE {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE business_id=? AND customer_id=?"
+            ))
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        for table in DETACH {
+            sqlx::query(&format!(
+                "UPDATE {table} SET customer_id=NULL WHERE business_id=? AND customer_id=?"
+            ))
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
     async fn list(
         &self,
         b: i64,

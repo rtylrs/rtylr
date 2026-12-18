@@ -1,6 +1,61 @@
 use crate::customer::ListCustomersRequest;
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Edit {
+    pub id: i64,
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub date_of_birth: Option<String>,
+    pub gender: Option<String>,
+    pub address: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub notes: Option<String>,
+    pub loyalty_tier: Option<String>,
+    pub is_active: Option<bool>,
+    pub tags: Option<Vec<String>>,
+    pub consent: Option<std::collections::HashMap<String, bool>>,
+}
+pub fn valid_date(raw: &str) -> bool {
+    raw.is_empty()
+        || chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").is_ok_and(|v| v.to_string() == raw)
+}
+impl Edit {
+    pub fn apply(self, c: &mut crate::customer::Customer) {
+        c.first_name = self.first_name;
+        for (dst, src) in [
+            (&mut c.last_name, self.last_name),
+            (&mut c.email, self.email),
+            (&mut c.phone, self.phone),
+            (&mut c.gender, self.gender),
+            (&mut c.address, self.address),
+            (&mut c.city, self.city),
+            (&mut c.country, self.country),
+            (&mut c.notes, self.notes),
+            (&mut c.loyalty_tier, self.loyalty_tier),
+        ] {
+            if let Some(v) = src {
+                *dst = v
+            }
+        }
+        if let Some(date) = self.date_of_birth.filter(|s| !s.is_empty()) {
+            c.date_of_birth = Some(date)
+        }
+        if let Some(active) = self.is_active {
+            c.is_active = active
+        }
+        if let Some(tags) = self.tags {
+            c.tags = tags
+        }
+        if let Some(consent) = self.consent {
+            c.consent = consent
+        }
+    }
+}
 pub fn page(f: &mut ListCustomersRequest) -> i64 {
     if !(1..=100).contains(&f.page_size) {
         f.page_size = 20
