@@ -11,8 +11,14 @@ use onion_platform::{
     http::{contract_body, json_response, onekit_error_response, parse_query_i64, ContractChecks},
 };
 use std::sync::Arc;
+mod journal;
 pub fn router(s: Arc<Accounts>) -> Router {
     Router::new()
+        .route(
+            "/finance/journal/v1/entries",
+            get(journal::list).post(journal::create),
+        )
+        .route("/finance/journal/v1/entries/{id}", get(journal::detail))
         .route("/finance/account/v1/accounts", get(list).post(create))
         .route(
             "/finance/account/v1/accounts/{id}",

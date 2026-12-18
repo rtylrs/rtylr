@@ -1,6 +1,7 @@
 use crate::{domain, wire::*};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
+mod journal;
 mod postings;
 impl Store {
     pub async fn list(&self, b: i64, limit: i64, offset: i64) -> sqlx::Result<Vec<Account>> {

@@ -28,6 +28,35 @@ async fn concurrent_postings_preserve_precision_and_tenant_boundaries() -> sqlx:
     assert_eq!(balance("4000"), 8.25);
     assert_eq!(balance("6000"), 1.125);
     assert!(s.list(2, 50, 0).await?.is_empty());
+    use crate::{domain::validate, journal::JournalLine};
+    let mut lines = [
+        JournalLine {
+            account_id: rows[0].id,
+            debit: 10.,
+            ..Default::default()
+        },
+        JournalLine {
+            account_id: rows[1].id,
+            credit: 9.996,
+            ..Default::default()
+        },
+    ];
+    assert!(validate(&lines).is_err());
+    lines[1].credit = 9.99;
+    assert!(validate(&lines).is_err());
+    lines[1].credit = 10.;
+    let postings = validate(&lines).unwrap();
+    assert!(matches!(
+        s.draft(2, 7, "2026-01-02", "Foreign", &postings).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
+    let draft = s.draft(1, 7, "2026-01-02", "Transfer", &postings).await?;
+    let entry = s.entries(1, Some(draft), 1, 0).await?.remove(0);
+    assert_eq!(entry.status, "draft");
+    assert_eq!(entry.lines[0].account_name, "Cash");
+    assert_eq!(entry.lines[1].credit, 10.);
+    assert!(s.entries(2, Some(draft), 1, 0).await?.is_empty());
+    assert_eq!(s.list(1, 50, 0).await?[0].current_balance, -1.125);
     let input = UpdateAccountBody {
         name: " Float ".into(),
         r#type: "asset".into(),

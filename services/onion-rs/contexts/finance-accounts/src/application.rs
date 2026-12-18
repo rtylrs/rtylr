@@ -12,11 +12,9 @@ impl Accounts {
             .invalidate(&[format!("cache:accounts:{b}:*")])
             .await
     }
-    pub async fn list(&self, b: i64, page: i64, size: i64) -> sqlx::Result<ListAccountsResponse> {
-        let page = page.max(1);
-        let page_size = if size < 1 { 50 } else { size.min(500) };
+    pub async fn sync(&self, b: i64) {
         let posted = self.store.sync(b).await.unwrap_or_else(|_| {
-            eprintln!("Ledger sync before listing accounts failed");
+            eprintln!("Finance ledger synchronization failed");
             false
         });
         if posted {
@@ -27,6 +25,11 @@ impl Accounts {
                 ])
                 .await;
         }
+    }
+    pub async fn list(&self, b: i64, page: i64, size: i64) -> sqlx::Result<ListAccountsResponse> {
+        let page = page.max(1);
+        let page_size = if size < 1 { 50 } else { size.min(500) };
+        self.sync(b).await;
         let mut accounts = self
             .store
             .list(b, page_size + 1, (page - 1).wrapping_mul(page_size))
