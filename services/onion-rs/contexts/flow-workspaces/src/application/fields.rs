@@ -111,17 +111,7 @@ impl Workspaces {
         let result = self.store.write_values(c.business, p, id, writes).await;
         self.invalidate(c.business).await;
         let field_values = result?;
-        self.backplane
-            .publish_as(&format!("project:{p}"), "task.updated", id, c.user)
-            .await;
-        self.backplane
-            .publish_as(
-                &format!("business:{}", c.business),
-                "business.task_updated",
-                id,
-                c.user,
-            )
-            .await;
+        self.task_event(c, p, id, "task.updated").await;
         Ok(SetTaskFieldValuesResponse { field_values })
     }
 }

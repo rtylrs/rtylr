@@ -37,27 +37,7 @@ async fn publish(s: &Workspaces, c: Caller, edge: &Edge, added: bool) {
         let Ok(t) = s.store.task_notice(c.business, id).await else {
             continue;
         };
-        s.backplane
-            .publish_as(&format!("task:{id}"), "task.updated", id, c.user)
-            .await;
-        if t.project > 0 {
-            s.backplane
-                .publish_as(
-                    &format!("project:{}", t.project),
-                    "task.updated",
-                    id,
-                    c.user,
-                )
-                .await;
-        }
-        s.backplane
-            .publish_as(
-                &format!("business:{}", c.business),
-                "business.task_updated",
-                id,
-                c.user,
-            )
-            .await;
+        s.task_event(c, t.project, id, "task.updated").await;
     }
 }
 pub async fn add<const DEP: bool>(

@@ -1,6 +1,7 @@
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
 pub mod comments;
 pub mod fields;
+pub mod hierarchy;
 pub mod links;
 pub mod relations;
 pub mod releases;

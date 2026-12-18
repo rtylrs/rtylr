@@ -1,7 +1,66 @@
 use super::Store;
+use crate::domain::{hierarchy::Node, statuses::Error};
 use sqlx::Row;
 use voxie_contracts::contracts::flow::task::v2::types::EpicRollup;
 impl Store {
+    pub async fn delete_task(&self, b: i64, id: i64) -> sqlx::Result<i32> {
+        let mut tx = self.0.begin().await?;
+        if sqlx::query("DELETE FROM flow_tasks WHERE id=? AND business_id=?")
+            .bind(id)
+            .bind(b)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            == 0
+        {
+            return Ok(0);
+        }
+        for sql in ["DELETE FROM flow_task_field_values WHERE task_id=? AND business_id=?",
+            "DELETE ct FROM flow_cycle_tasks ct JOIN flow_cycles cy ON cy.id=ct.cycle_id WHERE ct.task_id=? AND cy.business_id=?",
+            "DELETE FROM flow_cycle_carryovers WHERE task_id=? AND business_id=?"]{
+            sqlx::query(sql).bind(id).bind(b).execute(&mut *tx).await?;
+        }
+        let detached =
+            sqlx::query("UPDATE flow_tasks SET epic_id=NULL WHERE epic_id=? AND business_id=?")
+                .bind(id)
+                .bind(b)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+        tx.commit().await?;
+        Ok(detached as i32)
+    }
+    pub async fn move_under(&self, b: i64, id: i64, parent: Option<i64>) -> Result<(), Error> {
+        let mut tx = self.0.begin().await?;
+        let nodes=sqlx::query("SELECT id,project_id,task_type,parent_task_id FROM flow_tasks WHERE business_id=? AND id IN (?,?) ORDER BY id FOR UPDATE")
+            .bind(b).bind(id).bind(parent).try_map(|r:sqlx::mysql::MySqlRow|Ok(Node{id:r.try_get(0)?,project:r.try_get(1)?,epic:r.try_get::<&str,_>(2)?=="epic",parent:r.try_get(3)?})).fetch_all(&mut *tx).await?;
+        let child = nodes.iter().find(|n| n.id == id).ok_or(Error::Denied)?;
+        let (parent, epic) = if let Some(pid) = parent.filter(|v| *v != 0) {
+            let target = nodes.iter().find(|n| n.id == pid).ok_or(Error::Missing)?;
+            let children = sqlx::query(
+                "SELECT id FROM flow_tasks WHERE parent_task_id=? AND business_id=? LIMIT 1",
+            )
+            .bind(id)
+            .bind(b)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some();
+            child.place(target, children)?
+        } else {
+            (None, None)
+        };
+        sqlx::query(
+            "UPDATE flow_tasks SET parent_task_id=?,epic_id=? WHERE id=? AND business_id=?",
+        )
+        .bind(parent)
+        .bind(epic)
+        .bind(id)
+        .bind(b)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
     pub async fn subtasks(
         &self,
         b: i64,

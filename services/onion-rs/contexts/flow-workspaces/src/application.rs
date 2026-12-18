@@ -28,6 +28,26 @@ impl Caller {
     }
 }
 impl Workspaces {
+    pub async fn task_event(&self, c: Caller, p: i64, id: i64, kind: &str) {
+        self.backplane
+            .publish_as(&format!("task:{id}"), kind, id, c.user)
+            .await;
+        if p != 0 {
+            self.backplane
+                .publish_as(&format!("project:{p}"), kind, id, c.user)
+                .await;
+        }
+        if kind == "task.updated" {
+            self.backplane
+                .publish_as(
+                    &format!("business:{}", c.business),
+                    "business.task_updated",
+                    id,
+                    c.user,
+                )
+                .await;
+        }
+    }
     pub async fn change_line(
         &self,
         caller: Caller,
