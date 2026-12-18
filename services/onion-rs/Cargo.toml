@@ -29,6 +29,7 @@ members = [
     "contexts/organization-addons",
     "contexts/organization-apps",
     "contexts/organization-billing",
+    "contexts/pos-combos",
     "contexts/pos-day-summary",
     "contexts/support-canned",
     "contexts/support-customers",

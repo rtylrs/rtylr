@@ -77,6 +77,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_pos_combos::application::{CombosService, CombosTenantResolver};
+use onion_pos_combos::infrastructure::SqlxComboRepository;
 use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
@@ -262,6 +264,13 @@ impl AppsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl DaySummaryTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl CombosTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -539,6 +548,9 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let day_summary_router = onion_pos_day_summary::api::router(day_summary_service);
+    let combo_repo = Arc::new(SqlxComboRepository::new(state.database.pool().clone()));
+    let combo_service = Arc::new(CombosService::new(combo_repo, identity_adapter.clone()));
+    let combos_router = onion_pos_combos::api::router(combo_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -625,6 +637,7 @@ async fn run_server() -> Result<(), String> {
         .merge(addons_router)
         .merge(apps_router)
         .merge(day_summary_router)
+        .merge(combos_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)
