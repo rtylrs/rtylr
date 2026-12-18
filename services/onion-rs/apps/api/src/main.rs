@@ -396,6 +396,13 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let flow_settings_router = onion_flow_settings::api::router(flow_settings_service);
+    let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
+        onion_flow_workspaces::application::Workspaces {
+            identity: identity_service.clone(),
+            backplane: backplane.clone(),
+            store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+        },
+    ));
     let inbox = onion_notifications::application::Inbox::new(
         Arc::new(onion_notifications::infrastructure::SqlxInbox(
             state.database.pool().clone(),
@@ -1052,6 +1059,7 @@ async fn run_server() -> Result<(), String> {
         .merge(waitlist_router)
         .merge(integration_router)
         .merge(flow_settings_router)
+        .merge(flow_workspaces)
         .merge(flow_notifications)
         .merge(hr_timesheet_router)
         .merge(hr_one_on_one_router)

@@ -202,11 +202,14 @@ impl Backplane {
     }
 
     pub async fn publish(&self, topic: &str, kind: &str, entity: i64) {
+        self.publish_as(topic, kind, entity, 0).await
+    }
+    pub async fn publish_as(&self, topic: &str, kind: &str, entity: i64, actor_id: i64) {
         let event = realtime::Event {
             topic: topic.into(),
             kind: kind.into(),
             entity_id: entity,
-            actor_id: 0,
+            actor_id,
         };
         let Some(node) = self.nodes.first() else {
             let _ = self.events.send(event);

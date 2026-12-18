@@ -1,0 +1,291 @@
+use crate::{
+    application::Workspaces,
+    domain::{role, Change, Page},
+    wire::*,
+};
+use axum::{
+    extract::{Path, RawQuery, Request, State},
+    http::StatusCode,
+    response::Response,
+    routing::{get, put},
+    Extension, Router,
+};
+use onion_platform::{
+    auth::AuthUser,
+    authorization::APP_FLOW,
+    http::{
+        contract_body, first_query_value, json_response, onekit_error_response, parse_query_i32,
+        parse_query_i64, ContractChecks,
+    },
+};
+use std::sync::Arc;
+pub fn router(s: Arc<Workspaces>) -> Router {
+    Router::new()
+        .route("/flow/workspace/v1/workspaces", get(list).post(create))
+        .route(
+            "/flow/workspace/v1/workspaces/{id}",
+            put(update).delete(delete),
+        )
+        .route(
+            "/flow/workspace/v1/workspaces/members",
+            get(retired).post(add).delete(remove),
+        )
+        .route(
+            "/flow/workspace/v1/workspaces/members/role",
+            put(update_role),
+        )
+        .with_state(s)
+}
+fn denied() -> Response {
+    onekit_error_response(
+        StatusCode::FORBIDDEN,
+        "You don't have permission to access this resource",
+    )
+}
+fn failure(message: &str) -> Response {
+    onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, message)
+}
+async fn business(s: &Workspaces, u: &AuthUser) -> Result<i64, Response> {
+    s.identity
+        .resolve_business_id(u.business_id, u.user_id)
+        .await
+        .map_err(|_| denied())
+}
+fn page(q: Option<&str>) -> Result<Page, Response> {
+    Ok(Page::new(
+        parse_query_i32(q, "page")?,
+        parse_query_i32(q, "limit")?,
+    ))
+}
+fn fields(name: &str, description: &str, icon: &str, color: &str) -> ContractChecks {
+    let mut c = ContractChecks::default();
+    for (k, v) in [
+        ("name", name),
+        ("description", description),
+        ("icon", icon),
+        ("color", color),
+    ] {
+        c.required(k, v)
+    }
+    c
+}
+async fn list(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let p = page(q.as_deref())?;
+    let b = business(&s, &u).await?;
+    let result = s
+        .store
+        .list(b, p)
+        .await
+        .map_err(|_| failure("Failed to list workspaces"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+async fn create(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let f: CreateWorkspaceRequest = contract_body(req).await?;
+    fields(&f.name, &f.description, &f.icon, &f.color).finish()?;
+    let b = business(&s, &u).await?;
+    let result = s.store.create(b, u.user_id, f).await;
+    s.invalidate(b).await;
+    let w = result.map_err(|_| failure("Failed to create workspace"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateWorkspaceResponse {
+            workspace: Some(Box::new(w)),
+        },
+    ))
+}
+async fn update(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    let f: Option<UpdateWorkspaceBody> = contract_body(req).await?;
+    if let Some(v) = &f {
+        c.nested("body", fields(&v.name, &v.description, &v.icon, &v.color))
+    }
+    c.finish()?;
+    let b = business(&s, &u).await?;
+    if !s.admin(b, id, &u).await {
+        return Err(denied());
+    }
+    let result = s.store.update(b, id, f.unwrap_or_default()).await;
+    s.invalidate(b).await;
+    result.map_err(|_| failure("Failed to update workspace"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateWorkspaceResponse {
+            message: "Workspace updated successfully".into(),
+        },
+    ))
+}
+async fn delete(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    let id = c.positive_path_id("id", &raw)?;
+    c.finish()?;
+    let b = business(&s, &u).await?;
+    if !s.admin(b, id, &u).await {
+        return Err(denied());
+    }
+    let result = s.store.delete(b, id).await;
+    s.invalidate(b).await;
+    result.map_err(|_| failure("Failed to delete workspace"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &DeleteWorkspaceResponse {
+            message: "Workspace deleted successfully".into(),
+        },
+    ))
+}
+fn optional(q: Option<&str>, key: &str) -> Result<Option<i64>, Response> {
+    first_query_value(q, key)
+        .map(|_| parse_query_i64(q, key))
+        .transpose()
+}
+async fn retired(RawQuery(q): RawQuery) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    c.required_positive("workspace_id", optional(q.as_deref(), "workspace_id")?);
+    page(q.as_deref())?;
+    c.finish()?;
+    Err(onekit_error_response(
+        StatusCode::GONE,
+        "Workspace member listing is retired; use project members",
+    ))
+}
+async fn add(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let f: AddWorkspaceMemberRequest = contract_body(req).await?;
+    member(&s, &u, f.workspace_id, f.user_id, Some(&f.role), false).await
+}
+async fn update_role(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let f: UpdateWorkspaceMemberRoleRequest = contract_body(req).await?;
+    member(&s, &u, f.workspace_id, f.user_id, Some(&f.role), true).await
+}
+async fn remove(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    member(
+        &s,
+        &u,
+        optional(q.as_deref(), "workspace_id")?,
+        optional(q.as_deref(), "user_id")?,
+        None,
+        false,
+    )
+    .await
+}
+async fn member(
+    s: &Workspaces,
+    u: &AuthUser,
+    id: Option<i64>,
+    user: Option<i64>,
+    raw: Option<&str>,
+    update: bool,
+) -> Result<Response, Response> {
+    let mut c = ContractChecks::default();
+    c.required_positive("workspace_id", id);
+    c.required_positive("user_id", user);
+    if let Some(r) = raw {
+        c.required("role", r)
+    }
+    c.finish()?;
+    let permission = if update {
+        "flow:managers:manage"
+    } else {
+        "flow:team:manage"
+    };
+    if !u.has_app_permission(APP_FLOW, permission) || !u.has_any_app_scope(APP_FLOW) {
+        return Err(denied());
+    }
+    let b = business(s, u).await?;
+    let (id, user) = (id.unwrap_or_default(), user.unwrap_or_default());
+    let invalid = || {
+        onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "role must be admin, member, or viewer",
+        )
+    };
+    let canonical = raw.and_then(role);
+    if update && canonical.is_none() {
+        return Err(invalid());
+    }
+    if !s.admin(b, id, u).await {
+        return Err(denied());
+    }
+    let (op, message) = match (raw, canonical) {
+        (None, _) => (Change::Remove, "Failed to remove workspace member"),
+        (_, Some(r)) if update => (Change::Update(r), "Failed to update role"),
+        (_, Some(r)) => {
+            match s.identity.effective_access(b, user).await {
+                Err(e) if e == "forbidden" => {
+                    return Err(onekit_error_response(
+                        StatusCode::NOT_FOUND,
+                        "No such person in this business",
+                    ))
+                }
+                Err(_) => return Err(failure("Failed to add workspace member")),
+                Ok(_) => {}
+            }
+            (Change::Add(r), "Failed to add workspace member")
+        }
+        _ => return Err(invalid()),
+    };
+    if !s
+        .store
+        .change(id, user, op)
+        .await
+        .map_err(|_| failure(message))?
+    {
+        return Err(onekit_error_response(
+            StatusCode::NOT_FOUND,
+            "That person is not a member",
+        ));
+    }
+    Ok(if raw.is_none() {
+        s.backplane
+            .publish_as(&format!("user:{user}"), "workspace.evicted", id, u.user_id)
+            .await;
+        json_response(
+            StatusCode::OK,
+            &RemoveWorkspaceMemberResponse {
+                message: "Member removed successfully".into(),
+            },
+        )
+    } else if update {
+        json_response(
+            StatusCode::OK,
+            &UpdateWorkspaceMemberRoleResponse {
+                message: "Role updated".into(),
+            },
+        )
+    } else {
+        json_response(
+            StatusCode::OK,
+            &AddWorkspaceMemberResponse {
+                message: "Member added successfully".into(),
+            },
+        )
+    })
+}

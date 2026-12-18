@@ -129,6 +129,9 @@ jobs:
           cargo test --locked -p onion-finance-reports --lib -- --include-ignored
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < ../onion/internal/modules/insights/sql/schema/insights/schema.sql
           cargo test --locked -p onion-insights --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowtest'
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/schema.sql
+          cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
           cargo test --locked -p onion-finance-recurring --lib -- --include-ignored
