@@ -42,6 +42,14 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/my-project",
+            get(projects::mine::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/my-project",
+            get(projects::mine::<true>),
+        )
         .route("/flow/task/v2/tasks/epic-rollups", get(hierarchy::rollups))
         .route(
             "/flow/task/v1/tasks/{task_id}/dependencies",

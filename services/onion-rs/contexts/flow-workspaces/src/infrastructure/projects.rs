@@ -37,6 +37,33 @@ fn project(r: sqlx::mysql::MySqlRow) -> sqlx::Result<Project> {
     })
 }
 impl Store {
+    pub async fn my_board(&self, c: Caller, w: i64) -> sqlx::Result<(i64, bool)> {
+        let mut tx = self.0.begin().await?;
+        sqlx::query("SELECT id FROM flow_workspaces WHERE id=? AND business_id=? FOR UPDATE")
+            .bind(w)
+            .bind(c.business)
+            .fetch_one(&mut *tx)
+            .await?;
+        if let Some((id,name))=sqlx::query_as::<_,(i64,String)>("SELECT id,name FROM flow_projects WHERE owner_id=? AND workspace_id=? AND name IN ('My Tasks','Inbox') AND (business_id IN (0,?) OR (is_personal AND business_id=owner_id)) ORDER BY (name='My Tasks') DESC,created_at LIMIT 1")
+            .bind(c.user).bind(w).bind(c.business).fetch_optional(&mut *tx).await?{
+            let mut changed=false;
+            if name=="Inbox"{
+                match sqlx::query("UPDATE flow_projects SET name='My Tasks' WHERE id=? AND owner_id=? AND workspace_id=? AND business_id=?").bind(id).bind(c.user).bind(w).bind(c.business).execute(&mut *tx).await{
+                    Ok(r)=>changed=r.rows_affected()>0,
+                    Err(e)=>eprintln!("Flow personal board rename failed: {e}")
+                }
+            }
+            tx.commit().await?;
+            return Ok((id,changed))
+        }
+        let id=sqlx::query("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,description,icon,color,visibility,is_personal,created_by) VALUES(?,?,?,'My Tasks','Your personal task board. Quick-created tasks land here.','✅','#64C5B9','private',TRUE,?)")
+            .bind(w).bind(c.user).bind(c.business).bind(c.user).execute(&mut *tx).await?.last_insert_id() as i64;
+        tx.commit().await?;
+        if let Err(e) = self.statuses(c, id).await {
+            eprintln!("Flow personal board seeding failed: {e:?}")
+        }
+        Ok((id, true))
+    }
     pub async fn purge_project(
         &self,
         c: Caller,

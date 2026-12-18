@@ -1,4 +1,29 @@
 use super::*;
+pub async fn mine<const V2: bool>(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::task::{v1, v2};
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    let (project_id, workspace_id) = s
+        .my_board(c)
+        .await
+        .map_err(|_| failure("Failed to resolve My Tasks project"))?;
+    Ok(if V2 {
+        json_response(
+            StatusCode::OK,
+            &v2::types::GetMyTasksProjectResponse { project_id },
+        )
+    } else {
+        json_response(
+            StatusCode::OK,
+            &v1::types::GetMyTasksProjectResponse {
+                project_id,
+                workspace_id,
+            },
+        )
+    })
+}
 use voxie_contracts::contracts::flow::project::{v1::types as v1, v2::types as v2};
 fn legacy(p: v2::Project, workspace_id: i64) -> v1::Project {
     v1::Project {

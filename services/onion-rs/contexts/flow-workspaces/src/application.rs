@@ -63,6 +63,14 @@ impl Workspaces {
             .invalidate(&[format!("cache:workspaces:{b}:*")])
             .await;
     }
+    pub async fn my_board(&self, c: Caller) -> sqlx::Result<(i64, i64)> {
+        let workspace = self.store.personal(c.business, c.user).await?;
+        let (id, changed) = self.store.my_board(c, workspace).await?;
+        if changed {
+            self.invalidate(c.business).await
+        }
+        Ok((id, workspace))
+    }
     pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> sqlx::Result<()> {
         let result = self.store.archive_project(b, id, restore).await;
         if result.is_ok() || !restore {

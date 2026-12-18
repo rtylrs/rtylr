@@ -85,6 +85,16 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         s.project(127, id).await,
         Err(sqlx::Error::RowNotFound)
     ));
+    let w = s.personal(c.business, c.user).await?;
+    let (first, second) = tokio::join!(s.my_board(c, w), s.my_board(c, w));
+    let (first, second) = (first?, second?);
+    assert_eq!(first.0, second.0);
+    assert_ne!(first.1, second.1);
+    sqlx::query("UPDATE flow_projects SET name='Inbox' WHERE id=?")
+        .bind(first.0)
+        .execute(&s.0)
+        .await?;
+    assert_eq!(s.my_board(c, w).await?, (first.0, true));
     Ok(())
 }
 #[tokio::test]
