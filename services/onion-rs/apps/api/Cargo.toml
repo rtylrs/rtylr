@@ -45,6 +45,7 @@ onion-pos-kds = { path = "../../contexts/pos-kds" }
 onion-pos-loyalty = { path = "../../contexts/pos-loyalty" }
 onion-pos-modifiers = { path = "../../contexts/pos-modifiers" }
 onion-pos-settings = { path = "../../contexts/pos-settings" }
+onion-pos-tables = { path = "../../contexts/pos-tables" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }
 onion-support-customers = { path = "../../contexts/support-customers" }

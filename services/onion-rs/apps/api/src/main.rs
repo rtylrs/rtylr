@@ -99,6 +99,8 @@ use onion_pos_modifiers::application::{ModifiersService, ModifiersTenantResolver
 use onion_pos_modifiers::infrastructure::SqlxModifierRepository;
 use onion_pos_settings::application::PosSettingsService;
 use onion_pos_settings::infrastructure::SqlxSettingsRepository;
+use onion_pos_tables::application::{TablesService, TablesTenantResolver};
+use onion_pos_tables::infrastructure::SqlxTableRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
 use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
 use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
@@ -345,6 +347,13 @@ impl LoyaltyTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl KdsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TablesTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -662,6 +671,9 @@ async fn run_server() -> Result<(), String> {
     let pos_settings_repo = Arc::new(SqlxSettingsRepository::new(state.database.pool().clone()));
     let pos_settings_service = Arc::new(PosSettingsService::new(pos_settings_repo));
     let pos_settings_router = onion_pos_settings::api::router(pos_settings_service);
+    let pos_table_repo = Arc::new(SqlxTableRepository::new(state.database.pool().clone()));
+    let pos_table_service = Arc::new(TablesService::new(pos_table_repo, identity_adapter.clone()));
+    let pos_tables_router = onion_pos_tables::api::router(pos_table_service);
     let loyalty_repo = Arc::new(SqlxLoyaltyRepository::new(state.database.pool().clone()));
     let loyalty_service = Arc::new(LoyaltyService::new(loyalty_repo, identity_adapter.clone()));
     let loyalty_router = onion_pos_loyalty::api::router(loyalty_service);
@@ -764,6 +776,7 @@ async fn run_server() -> Result<(), String> {
         .merge(loyalty_router)
         .merge(kds_router)
         .merge(pos_settings_router)
+        .merge(pos_tables_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

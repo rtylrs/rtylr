@@ -40,6 +40,7 @@ members = [
     "contexts/pos-loyalty",
     "contexts/pos-modifiers",
     "contexts/pos-settings",
+    "contexts/pos-tables",
     "contexts/support-canned",
     "contexts/support-customers",
     "contexts/support-inbox",
