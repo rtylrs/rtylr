@@ -299,6 +299,12 @@ impl ContractChecks {
             self.0.push(format!("{field} is required"))
         }
     }
+    pub fn required_date(&mut self, field: &str, value: &str) {
+        self.required(field, value);
+        if !value.is_empty() && !crate::dates::date_pattern(value) {
+            self.0.push(format!("{field} has an invalid format"))
+        }
+    }
     pub fn range(&mut self, field: &str, value: Option<i32>, min: i32, max: i32) {
         if let Some(value) = value {
             if value < min {

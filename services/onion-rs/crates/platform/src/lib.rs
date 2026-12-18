@@ -7,6 +7,7 @@ pub mod booking_outbox;
 pub mod config;
 pub mod cursor;
 pub mod database;
+pub mod dates;
 pub mod email;
 pub mod erp_outbox;
 pub mod errors;

@@ -11,6 +11,7 @@ chrono.workspace = true
 croner = "3"
 onion-platform = { path = "../../crates/platform" }
 onion-automations = { path = "../../contexts/automations" }
+onion-finance-recurring = { path = "../../contexts/finance-recurring" }
 onion-pager = { path = "../../contexts/pager" }
 onion-notifications = { path = "../../contexts/notifications" }
 onion-hr-leave = { path = "../../contexts/hr-leave" }

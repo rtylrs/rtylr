@@ -62,19 +62,7 @@ pub struct BillInput {
     pub description: String,
 }
 
-pub fn parse_date_strict(value: &str) -> Option<NaiveDate> {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !bytes[..4].iter().all(u8::is_ascii_digit)
-        || !bytes[5..7].iter().all(u8::is_ascii_digit)
-        || !bytes[8..10].iter().all(u8::is_ascii_digit)
-    {
-        return None;
-    }
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
-}
+pub use onion_platform::dates::parse_date_strict;
 
 pub fn from_float64(value: f64) -> Option<i64> {
     if !value.is_finite() {

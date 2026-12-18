@@ -21,6 +21,7 @@ onion-finance-quotes = { path = "../../contexts/finance-quotes" }
 onion-finance-bills = { path = "../../contexts/finance-bills" }
 onion-finance-accounts = { path = "../../contexts/finance-accounts" }
 onion-finance-reports = { path = "../../contexts/finance-reports" }
+onion-finance-recurring = { path = "../../contexts/finance-recurring" }
 onion-finance-expenses = { path = "../../contexts/finance-expenses" }
 onion-erp-warehouses = { path = "../../contexts/erp-warehouses" }
 onion-erp-variants = { path = "../../contexts/erp-variants" }

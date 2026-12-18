@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    Recurring,
     Automations,
     InstantMail,
     DailySummary,
@@ -29,7 +30,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
+        Self::Recurring,
         Self::Automations,
         Self::InstantMail,
         Self::DailySummary,
@@ -45,6 +47,7 @@ impl Job {
     fn name(self) -> &'static str {
         match self {
             Self::Automations => "automations.process_due_runs",
+            Self::Recurring => "recurring_invoices.generate_due",
             Self::InstantMail => "notifications.send_due_emails",
             Self::DailySummary => "notifications.send_daily_summaries",
             Self::NotificationPush => "notifications.send_due_pushes",
@@ -60,6 +63,7 @@ impl Job {
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
             Self::Automations => ("AUTOMATIONS_PROCESS_DUE_RUNS_SCHEDULE", "* * * * *"),
+            Self::Recurring => ("RECURRING_INVOICES_GENERATE_DUE_SCHEDULE", "0 * * * *"),
             Self::InstantMail => ("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
             Self::DailySummary => ("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
@@ -93,6 +97,7 @@ fn enabled(key: &str, default: bool) -> bool {
 }
 
 struct Worker {
+    backplane: onion_platform::backplane::Backplane,
     database: Database,
     mailer: Mailer,
     delivery: std::sync::Arc<Mailer>,
@@ -140,6 +145,13 @@ impl Worker {
                     .await
                 }
                 Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
+                Job::Recurring => onion_finance_recurring::application::generate(
+                    pool,
+                    &self.backplane,
+                    Utc::now().date_naive(),
+                )
+                .await
+                .map_err(|e| e.to_string()),
                 Job::Automations => onion_automations::infrastructure::runs::process(pool)
                     .await
                     .map_err(|e| e.to_string()),
@@ -265,6 +277,7 @@ async fn main() -> Result<(), String> {
     let key = env_trimmed("RESEND_AUDIENCE_KEY");
     let duration = env_trimmed("JOB_TIMEOUT");
     let worker = std::sync::Arc::new(Worker {
+        backplane: onion_platform::backplane::Backplane::from_env()?,
         database: Database::connect(&cfg).await?,
         delivery: std::sync::Arc::new(Mailer::new(cfg.resend_key.clone())),
         mailer: Mailer::new(if key.is_empty() { cfg.resend_key } else { key }),

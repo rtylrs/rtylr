@@ -647,6 +647,13 @@ async fn run_server() -> Result<(), String> {
             backplane: backplane.clone(),
             store: onion_finance_reports::infrastructure::Store(state.database.pool().clone()),
         }));
+    let recurring = onion_finance_recurring::api::router(Arc::new(
+        onion_finance_recurring::application::Schedules {
+            tenant: identity_adapter.clone(),
+            backplane: backplane.clone(),
+            store: onion_finance_recurring::infrastructure::Store(state.database.pool().clone()),
+        },
+    ));
     let finance_bills_router = onion_finance_bills::api::router(Arc::new(
         onion_finance_bills::application::BillsService::new(
             Arc::new(
@@ -1065,6 +1072,7 @@ async fn run_server() -> Result<(), String> {
         .merge(finance_bills_router)
         .merge(accounts)
         .merge(finance_reports)
+        .merge(recurring)
         .merge(expense_router)
         .merge(finance_quotes_router)
         .merge(hr_equipment_router)
