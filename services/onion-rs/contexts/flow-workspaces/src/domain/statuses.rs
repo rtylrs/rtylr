@@ -45,6 +45,7 @@ impl From<sqlx::Error> for Error {
         {
             Self::Duplicate
         } else {
+            eprintln!("Flow status storage error: {e}");
             Self::Storage
         }
     }

@@ -25,7 +25,16 @@ async fn project_admin(db: &mut MySqlConnection, c: Caller, p: i64) -> Result<()
     row.map(|_| ()).ok_or(Error::Denied)
 }
 async fn list(db: &mut MySqlConnection, b: i64, p: i64) -> sqlx::Result<Vec<Status>> {
-    sqlx::query("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id FOR UPDATE")
+    read_statuses(db, b, p, true).await
+}
+async fn read_statuses(
+    db: &mut MySqlConnection,
+    b: i64,
+    p: i64,
+    lock: bool,
+) -> sqlx::Result<Vec<Status>> {
+    let suffix = if lock { "FOR UPDATE" } else { "" };
+    sqlx::query(&format!("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id {suffix}"))
         .bind(b).bind(p).try_map(|r:sqlx::mysql::MySqlRow|Ok(Status{id:r.try_get(0)?,project_id:r.try_get(1)?,name:r.try_get(2)?,bucket:r.try_get(3)?,legacy_status:r.try_get(4)?,color:r.try_get(5)?,sort_order:r.try_get(6)?,is_default:r.try_get(7)?,created_at:r.try_get(8)?})).fetch_all(db).await
 }
 impl Store {
@@ -47,12 +56,7 @@ impl Store {
     }
     pub async fn statuses(&self, c: Caller, p: i64) -> Result<Vec<Status>, Error> {
         let mut tx = self.0.begin().await?;
-        if !super::days::readable(&mut tx, c, p, None)
-            .await
-            .unwrap_or(false)
-        {
-            return Err(Error::Denied);
-        }
+        // Serialize seeders before the first snapshot read, without locking empty status ranges across projects.
         let b = c.business;
         sqlx::query("SELECT id FROM flow_projects WHERE business_id=? AND id=? FOR UPDATE")
             .bind(b)
@@ -60,7 +64,13 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::Denied)?;
-        let mut rows = list(&mut tx, b, p).await?;
+        if !super::days::readable(&mut tx, c, p, None)
+            .await
+            .unwrap_or(false)
+        {
+            return Err(Error::Denied);
+        }
+        let mut rows = read_statuses(&mut tx, b, p, false).await?;
         if rows.is_empty() {
             let mut assigned = false;
             for i in template(&mut tx, b).await? {
@@ -69,7 +79,7 @@ impl Store {
                 sqlx::query("INSERT INTO flow_statuses(business_id,project_id,name,bucket,legacy_status,color,sort_order,is_default,created_by) VALUES(?,?,?,?,?,?,?,?,?)")
                     .bind(b).bind(p).bind(i.name).bind(i.bucket).bind(i.legacy_status).bind(i.color).bind(i.sort_order).bind(default).bind(c.user).execute(&mut *tx).await?;
             }
-            rows = list(&mut tx, b, p).await?;
+            rows = read_statuses(&mut tx, b, p, false).await?;
         }
         tx.commit().await?;
         Ok(rows)
