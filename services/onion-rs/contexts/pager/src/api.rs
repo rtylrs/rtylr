@@ -19,9 +19,63 @@ use voxie_contracts::contracts::pager::v1::types::{
 
 pub fn staff_router(service: Pager) -> Router {
     Router::new()
-        .route("/pager/v1/settings", get(settings))
+        .route("/pager/v1/settings", get(settings).put(update))
         .route("/pager/v1/stats", get(stats))
+        .route("/pager/v1/busy", axum::routing::post(busy))
         .with_state(service)
+}
+
+fn timestamp(value: Option<chrono::NaiveDateTime>) -> String {
+    value
+        .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .unwrap_or_default()
+}
+
+async fn update(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::UpdateSettingsResponse;
+    let body = onion_platform::http::contract_body(request).await?;
+    let s = service.update(&user, body).await.map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateSettingsResponse {
+            enabled: s.enabled,
+            label_mode: s.label_mode,
+            review_url: s.review_url,
+            prep_minutes: s.prep_minutes.into(),
+            customer_numbers: s.customer_numbers,
+            ringtone: s.ringtone,
+            menu_orders: s.menu_orders,
+            menu_order_types: s.menu_order_types,
+            counter_orders: s.counter_orders,
+            orders_per_15min: s.orders_per_15min.into(),
+            busy_extra_minutes: s.busy_extra_minutes.into(),
+            busy_until: timestamp(s.busy_until),
+        },
+    ))
+}
+
+async fn busy(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{SetBusyModeRequest, SetBusyModeResponse};
+    let body: SetBusyModeRequest = onion_platform::http::contract_body(request).await?;
+    let settings = service
+        .busy(&user, body.extra_minutes, body.for_minutes)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetBusyModeResponse {
+            busy_extra_minutes: settings.busy_extra_minutes.into(),
+            busy_until: timestamp(settings.busy_until),
+        },
+    ))
 }
 
 async fn stats(
@@ -86,10 +140,7 @@ async fn settings(
             counter_orders: s.counter_orders,
             orders_per_15min: s.orders_per_15min.into(),
             busy_extra_minutes: s.busy_extra_minutes.into(),
-            busy_until: s
-                .busy_until
-                .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
-                .unwrap_or_default(),
+            busy_until: timestamp(s.busy_until),
         },
     )
 }
@@ -136,7 +187,39 @@ async fn venue(State(service): State<Pager>, Path(slug): Path<String>) -> Respon
 }
 
 fn pager_error(error: PagerError) -> Response {
+    let invalid =
+        |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::InvalidLabelMode => invalid(
+            "invalid_label_mode",
+            "The label mode must be number, name or either",
+        ),
+        PagerError::InvalidPrep => {
+            invalid("invalid_prep_minutes", "Enter a time from 0 to 120 minutes")
+        }
+        PagerError::InvalidRingtone => invalid(
+            "invalid_ringtone",
+            "Choose bell, chime, marimba, ring or beep",
+        ),
+        PagerError::InvalidOrderTypes => invalid(
+            "invalid_menu_order_types",
+            "Choose from self_service, pickup and dine_in",
+        ),
+        PagerError::InvalidCapacity => invalid(
+            "invalid_capacity",
+            "Enter from 0 to 50 orders per 15 minutes",
+        ),
+        PagerError::InvalidReview => invalid(
+            "invalid_review_url",
+            "Enter a review link that starts with https://",
+        ),
+        PagerError::InvalidBusyMode => json_response(
+            StatusCode::BAD_REQUEST,
+            &ErrorBody {
+                message: "Busy Mode adds 10, 15 or 20 minutes for 15, 30 or 60 minutes",
+                code: "invalid_busy_mode",
+            },
+        ),
         PagerError::Forbidden => json_response(
             StatusCode::FORBIDDEN,
             &ErrorBody {

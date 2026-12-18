@@ -8,6 +8,21 @@ pub struct SqlxVenues(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn save_settings(&self, business: i64, s: &Settings) -> Result<(), PagerError> {
+        sqlx::query("INSERT INTO pager_settings (business_id,enabled,label_mode,review_url,prep_minutes,customer_numbers,ringtone,
+            menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,busy_until)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),label_mode=VALUES(label_mode),
+            review_url=VALUES(review_url),prep_minutes=VALUES(prep_minutes),customer_numbers=VALUES(customer_numbers),
+            ringtone=VALUES(ringtone),menu_orders=VALUES(menu_orders),menu_order_types=VALUES(menu_order_types),
+            counter_orders=VALUES(counter_orders),orders_per_15min=VALUES(orders_per_15min),
+            busy_extra_minutes=VALUES(busy_extra_minutes),busy_until=VALUES(busy_until)")
+            .bind(business).bind(s.enabled).bind(&s.label_mode).bind((!s.review_url.is_empty()).then_some(&s.review_url))
+            .bind(s.prep_minutes).bind(s.customer_numbers).bind(&s.ringtone).bind(s.menu_orders)
+            .bind(s.menu_order_types.join(",")).bind(s.counter_orders).bind(s.orders_per_15min)
+            .bind(s.busy_extra_minutes).bind(s.busy_until).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
     async fn timezone(&self, business: i64) -> Result<String, PagerError> {
         sqlx::query_scalar("SELECT COALESCE(NULLIF(TRIM(timezone),''),'UTC') FROM businesses WHERE id=? AND is_active=TRUE")
             .bind(business).fetch_one(&self.0).await.map_err(|_|PagerError::Internal)

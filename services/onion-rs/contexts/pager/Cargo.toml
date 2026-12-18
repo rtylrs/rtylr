@@ -13,4 +13,5 @@ chrono-tz.workspace = true
 onion-platform = { path = "../../crates/platform" }
 serde.workspace = true
 sqlx.workspace = true
+url.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

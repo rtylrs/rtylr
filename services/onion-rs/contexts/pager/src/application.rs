@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn save_settings(&self, business: i64, settings: &Settings) -> Result<(), PagerError>;
     async fn timezone(&self, business: i64) -> Result<String, PagerError>;
     async fn tickets_since(
         &self,
@@ -23,6 +24,41 @@ pub struct Pager {
 }
 
 impl Pager {
+    pub async fn update(
+        &self,
+        user: &AuthUser,
+        patch: voxie_contracts::contracts::pager::v1::types::UpdateSettingsRequest,
+    ) -> Result<Settings, PagerError> {
+        let business = self.business(user).await?;
+        if !user.is_business_admin()
+            && !user.has_app_permission(onion_platform::authorization::APP_POS, "pos:pager:manage")
+        {
+            return Err(PagerError::Forbidden);
+        }
+        let mut settings = self.venues.settings(business).await?;
+        settings.apply(patch, chrono::Utc::now().naive_utc())?;
+        self.venues.save_settings(business, &settings).await?;
+        Ok(settings)
+    }
+    pub async fn busy(
+        &self,
+        user: &AuthUser,
+        extra: i32,
+        duration: Option<i32>,
+    ) -> Result<Settings, PagerError> {
+        use onion_platform::authorization::{APP_MENU, APP_POS};
+        let business = self.business(user).await?;
+        if !(user.has_app_permission(APP_POS, "pos:orders:create")
+            && user.has_any_app_scope(APP_POS)
+            || user.has_app_permission(APP_MENU, "menu:menus:edit"))
+        {
+            return Err(PagerError::Forbidden);
+        }
+        let mut settings = self.venues.settings(business).await?;
+        settings.set_busy(extra, duration, chrono::Utc::now().naive_utc())?;
+        self.venues.save_settings(business, &settings).await?;
+        Ok(settings)
+    }
     pub fn new(venues: Arc<dyn Venues>, tenant: Arc<dyn TenantResolver>, push_key: String) -> Self {
         Self {
             venues,
