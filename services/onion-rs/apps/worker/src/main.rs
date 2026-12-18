@@ -1,5 +1,8 @@
-use chrono::Local;
+use chrono::{Local, Utc};
 use croner::Cron;
+use onion_notifications::{
+    application::clean_unsubscribe_links, infrastructure::SqlxUnsubscribeLinks,
+};
 use onion_platform::{
     config::{self, env_trimmed},
     database::Database,
@@ -9,7 +12,40 @@ use onion_websitelead::{application::sync_audience, infrastructure::SqlxLeadRepo
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
-const NEWSLETTER: &str = "websitelead.sync_newsletter_audience";
+#[derive(Clone, Copy)]
+enum Job {
+    Newsletter,
+    CleanUnsubscribeLinks,
+}
+
+impl Job {
+    const ALL: [Self; 2] = [Self::Newsletter, Self::CleanUnsubscribeLinks];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Newsletter => "websitelead.sync_newsletter_audience",
+            Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
+        }
+    }
+
+    fn schedule(self) -> Result<Cron, String> {
+        let (key, default) = match self {
+            Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
+            Self::CleanUnsubscribeLinks => {
+                ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
+            }
+        };
+        let raw = env_trimmed(key);
+        let expression = if raw.is_empty() {
+            default
+        } else {
+            raw.as_str()
+        };
+        expression
+            .parse::<Cron>()
+            .map_err(|e| format!("{key}: {e}"))
+    }
+}
 
 fn enabled(key: &str, default: bool) -> bool {
     match env_trimmed(key).as_str() {
@@ -27,25 +63,36 @@ struct Worker {
 }
 
 impl Worker {
-    async fn newsletter(&self) -> Result<(), String> {
+    async fn run(&self, job: Job) -> Result<(), String> {
+        let name = job.name();
         let pool = self.database.pool();
         let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
         // Named locks belong to a MySQL session. Never pool a cancelled lock holder.
         conn.close_on_drop();
-        let lock = format!("onion.job.{NEWSLETTER}");
+        let lock = format!("onion.job.{name}");
         let acquired: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
             .bind(&lock)
             .fetch_one(&mut *conn)
             .await
             .map_err(|e| e.to_string())?;
         if acquired != Some(1) {
-            return Err(format!("job lock not acquired: {NEWSLETTER}"));
+            return Err(format!("job lock not acquired: {name}"));
         }
-        let repo = SqlxLeadRepository::new(pool.clone());
-        let result = timeout(
-            self.timeout,
-            sync_audience(&repo, &self.mailer, &self.audience),
-        )
+        let result = timeout(self.timeout, async {
+            match job {
+                Job::Newsletter => {
+                    sync_audience(
+                        &SqlxLeadRepository::new(pool.clone()),
+                        &self.mailer,
+                        &self.audience,
+                    )
+                    .await
+                }
+                Job::CleanUnsubscribeLinks => {
+                    clean_unsubscribe_links(&SqlxUnsubscribeLinks(pool.clone()), Utc::now()).await
+                }
+            }
+        })
         .await;
         let released: Option<i64> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
             .bind(&lock)
@@ -53,25 +100,44 @@ impl Worker {
             .await
             .map_err(|e| e.to_string())?;
         if released != Some(1) {
-            return Err(format!("lost job lock: {NEWSLETTER}"));
+            return Err(format!("lost job lock: {name}"));
         }
-        result.map_err(|_| format!("{NEWSLETTER} timed out"))?
+        result.map_err(|_| format!("{name} timed out"))?
     }
 
-    async fn schedule(&self) -> Result<(), String> {
+    async fn schedule(self: &std::sync::Arc<Self>) -> Result<(), String> {
         if enabled("SCHEDULER_DISABLED", false) || !enabled("SCHEDULER_ENABLED", true) {
             return shutdown().await;
         }
-        let schedule = env_trimmed("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE");
-        let cron = if schedule.is_empty() {
-            "*/5 * * * *"
-        } else {
-            &schedule
+        let mut tasks = tokio::task::JoinSet::new();
+        let (stop, receiver) = tokio::sync::watch::channel(false);
+        for job in Job::ALL {
+            let cron = job.schedule()?;
+            let worker = self.clone();
+            let watch = receiver.clone();
+            tasks.spawn(async move { worker.schedule_job(job, cron, watch).await });
         }
-        .parse::<Cron>()
-        .map_err(|e| e.to_string())?;
-        let stop = shutdown();
-        tokio::pin!(stop);
+        let result = tokio::select! {
+            result=shutdown()=>result,
+            result=tasks.join_next()=>result.ok_or("worker has no jobs")?.map_err(|e|e.to_string())?,
+        };
+        stop.send_replace(true);
+        timeout(Duration::from_secs(10), async {
+            while let Some(task) = tasks.join_next().await {
+                task.map_err(|e| e.to_string())??;
+            }
+            result
+        })
+        .await
+        .map_err(|_| "worker shutdown timed out".to_string())?
+    }
+
+    async fn schedule_job(
+        &self,
+        job: Job,
+        cron: Cron,
+        mut stop: tokio::sync::watch::Receiver<bool>,
+    ) -> Result<(), String> {
         loop {
             let now = Local::now();
             let next = cron
@@ -79,17 +145,11 @@ impl Worker {
                 .map_err(|e| e.to_string())?;
             tokio::select! {
                 biased;
-                result=&mut stop=>return result,
+                _=stop.changed()=>return Ok(()),
                 _=sleep((next-now).to_std().map_err(|e|e.to_string())?)=>{}
             }
-            let job = self.newsletter();
-            tokio::pin!(job);
-            tokio::select! {
-                result=&mut stop=>{
-                    result?;
-                    return timeout(Duration::from_secs(10),job).await.map_err(|_|"worker shutdown timed out".to_string())?;
-                }
-                result=&mut job=>if let Err(error)=result {eprintln!("{NEWSLETTER}: {error}");}
+            if let Err(error) = self.run(job).await {
+                eprintln!("{}: {error}", job.name());
             }
         }
     }
@@ -109,12 +169,19 @@ async fn main() -> Result<(), String> {
     config::load_dotenv();
     let cfg = config::load_and_validate()?;
     let job = env_trimmed("RUN_JOB");
-    if !job.is_empty() && job != NEWSLETTER {
-        return Err(format!("unknown job: {job}"));
-    }
+    let selected = if job.is_empty() {
+        None
+    } else {
+        Some(
+            Job::ALL
+                .into_iter()
+                .find(|item| item.name() == job)
+                .ok_or_else(|| format!("unknown job: {job}"))?,
+        )
+    };
     let key = env_trimmed("RESEND_AUDIENCE_KEY");
     let duration = env_trimmed("JOB_TIMEOUT");
-    let worker = Worker {
+    let worker = std::sync::Arc::new(Worker {
         database: Database::connect(&cfg).await?,
         mailer: Mailer::new(if key.is_empty() { cfg.resend_key } else { key }),
         audience: env_trimmed("RESEND_AUDIENCE_ID"),
@@ -123,11 +190,10 @@ async fn main() -> Result<(), String> {
             .or_else(|| duration.parse().ok().map(Duration::from_secs))
             .filter(|d| !d.is_zero())
             .unwrap_or(Duration::from_secs(1800)),
-    };
-    let result = if job.is_empty() {
-        worker.schedule().await
-    } else {
-        worker.newsletter().await
+    });
+    let result = match selected {
+        Some(job) => worker.run(job).await,
+        None => worker.schedule().await,
     };
     worker.database.pool().close().await;
     result

@@ -775,10 +775,14 @@ async fn run_server() -> Result<(), String> {
     ));
     let checkout_router = onion_store_checkout::api::router(checkout_service);
 
-    let public_pager =
-        onion_pager::api::public_router(onion_pager::application::Pager::new(Arc::new(
-            onion_pager::infrastructure::SqlxVenues(state.database.pool().clone()),
-        )));
+    let pager = onion_pager::application::Pager::new(
+        Arc::new(onion_pager::infrastructure::SqlxVenues(
+            state.database.pool().clone(),
+        )),
+        identity_adapter.clone(),
+        onion_pager::infrastructure::push_key(),
+    );
+    let public_pager = onion_pager::api::public_router(pager.clone());
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
@@ -861,6 +865,7 @@ async fn run_server() -> Result<(), String> {
         .merge(store_payment_router)
         .merge(store_shipping_router)
         .merge(checkout_router)
+        .merge(onion_pager::api::staff_router(pager))
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .merge(public_pager)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))

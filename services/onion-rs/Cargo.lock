@@ -1950,6 +1950,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-notifications"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "sqlx",
+]
+
+[[package]]
 name = "onion-organization-addons"
 version = "0.1.0"
 dependencies = [
@@ -1999,6 +2008,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
+ "chrono",
  "onion-platform",
  "serde",
  "sqlx",
@@ -2480,6 +2491,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "croner",
+ "onion-notifications",
  "onion-platform",
  "onion-websitelead",
  "sqlx",

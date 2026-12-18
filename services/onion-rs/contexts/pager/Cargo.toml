@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
 onion-platform = { path = "../../crates/platform" }
 serde.workspace = true
 sqlx.workspace = true
