@@ -13,6 +13,22 @@ pub struct Register {
     pub suppliers: Arc<SupplierService>,
 }
 impl Register {
+    pub async fn add_customer(
+        &self,
+        b: i64,
+        owner: i64,
+        mut customer: Customer,
+    ) -> sqlx::Result<Customer> {
+        customer.id = self.catalog.create_contact(b, owner, &customer).await?;
+        self.orders
+            .backplane
+            .invalidate(&[
+                format!("cache:customer:{b}:*"),
+                format!("crm:dashboard:{b}|domain=v2"),
+            ])
+            .await;
+        Ok(customer)
+    }
     pub async fn find_or_create(
         &self,
         b: i64,
@@ -49,3 +65,4 @@ impl Register {
         ))
     }
 }
+use voxie_contracts::contracts::pos::customer::v1::types::Customer;

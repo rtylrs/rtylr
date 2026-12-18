@@ -26,6 +26,11 @@ use voxie_contracts::contracts::pos::supplier::v1::types::{
 
 pub fn router(service: Register) -> Router {
     Router::new()
+        .route("/pos/product/v1/products", get(products))
+        .route(
+            "/pos/customer/v1/customers",
+            get(customers).post(create_customer),
+        )
         .route("/pos/expense-category/v1/categories", get(categories))
         .route("/pos/bill/v1/open-bills", get(bills))
         .route("/pos/invoice/v1/open-invoices", get(invoices))
@@ -35,6 +40,67 @@ pub fn router(service: Register) -> Router {
         )
         .route("/pos/purchase-order/v1/open-orders", get(purchases))
         .with_state(Arc::new(service))
+}
+async fn products(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+    req: Request,
+) -> Result<Response, Response> {
+    let p = page(&s, &u, raw.as_deref(), req, None, 100).await?;
+    let query = first_query_value(raw.as_deref(), "query").unwrap_or_default();
+    let result = s
+        .catalog
+        .products(p, &query)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list products").into_response())?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+use voxie_contracts::contracts::pos::customer::v1::types::{
+    CreateCustomerRequest, CreateCustomerResponse, SearchCustomersResponse,
+};
+async fn customers(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let query = first_query_value(raw.as_deref(), "query").unwrap_or_default();
+    let mut checks = ContractChecks::default();
+    checks.required("query", &query);
+    checks.finish()?;
+    let b = business(&s, &u).await?;
+    let customers = s
+        .catalog
+        .contacts(b, query.trim())
+        .await
+        .map_err(|_| ApiError::internal("Failed to search customers").into_response())?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SearchCustomersResponse { customers },
+    ))
+}
+async fn create_customer(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let input: CreateCustomerRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("first_name", &input.first_name);
+    checks.finish()?;
+    let b = business(&s, &u).await?;
+    let customer = crate::domain::contact(input)
+        .map_err(|message| ApiError::bad_request(message).into_response())?;
+    let saved = s
+        .add_customer(b, u.user_id, customer)
+        .await
+        .map_err(|_| ApiError::internal("Failed to create customer").into_response())?;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateCustomerResponse {
+            customer: Some(Box::new(saved)),
+        },
+    ))
 }
 async fn business(s: &Register, u: &AuthUser) -> Result<i64, Response> {
     s.tenant

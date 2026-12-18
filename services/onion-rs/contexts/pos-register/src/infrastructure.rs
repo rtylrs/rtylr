@@ -3,8 +3,10 @@ use onion_platform::money::{format_cents, from_string};
 use sqlx::{MySqlPool, Row};
 use voxie_contracts::contracts::pos::{
     bill::v1::types::{ListRegisterOpenBillsResponse, RegisterBill},
+    customer::v1::types::Customer,
     expense_category::v1::types::{ListRegisterExpenseCategoriesResponse, RegisterExpenseCategory},
     invoice::v1::types::{ListRegisterOpenInvoicesResponse, RegisterInvoice},
+    product::v1::types::{ListRegisterProductsResponse, RegisterProduct},
     purchase_order::v1::types::{
         ListRegisterOpenPurchaseOrdersResponse, RegisterPurchaseOrder, RegisterPurchaseOrderItem,
     },
@@ -17,6 +19,65 @@ fn money(raw: &str) -> sqlx::Result<String> {
         .ok_or_else(|| sqlx::Error::Protocol("invalid register balance".into()))
 }
 impl Catalog {
+    pub async fn products(
+        &self,
+        p: Page,
+        query: &str,
+    ) -> sqlx::Result<ListRegisterProductsResponse> {
+        let search = pattern(query);
+        let mut products=sqlx::query_as::<_,(i64,String,String,String,bool)>("SELECT id,name,COALESCE(sku,''),COALESCE(unit,''),is_supply FROM erp_products
+            WHERE business_id=? AND is_active=TRUE AND (name LIKE ? OR sku LIKE ?) ORDER BY is_supply DESC,name,id LIMIT ? OFFSET ?")
+            .bind(p.business).bind(&search).bind(&search).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?.into_iter()
+            .map(|(id,name,sku,unit,is_supply)|RegisterProduct{id,name,sku,unit,is_supply}).collect();
+        let has_more = p.trim(&mut products);
+        Ok(ListRegisterProductsResponse { products, has_more })
+    }
+    pub async fn contacts(&self, b: i64, query: &str) -> sqlx::Result<Vec<Customer>> {
+        let base="SELECT id,first_name,COALESCE(last_name,''),COALESCE(email,''),COALESCE(phone,''),CAST(COALESCE(loyalty_points,0) AS SIGNED) FROM crm_customers WHERE business_id=?";
+        let filter = if query.is_empty() {
+            ""
+        } else {
+            r" AND (phone=? OR email=? OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR (?<>'' AND MATCH(first_name,last_name,email,phone) AGAINST (? IN BOOLEAN MODE)))"
+        };
+        let sql = format!("{base}{filter} ORDER BY first_name LIMIT 20");
+        let mut stmt =
+            sqlx::query_as::<_, (i64, String, String, String, String, i64)>(&sql).bind(b);
+        let like = pattern(query);
+        let terms = crate::domain::prefix(query);
+        if !query.is_empty() {
+            stmt = stmt
+                .bind(query)
+                .bind(query)
+                .bind(&like)
+                .bind(&like)
+                .bind(&like)
+                .bind(&like)
+                .bind(&terms)
+                .bind(&terms);
+        }
+        stmt.fetch_all(&self.0)
+            .await?
+            .into_iter()
+            .map(|(id, first_name, last_name, email, phone, points)| {
+                let loyalty_points =
+                    Some(i32::try_from(points).map_err(|e| sqlx::Error::Decode(e.into()))?);
+                Ok(Customer {
+                    id,
+                    first_name,
+                    last_name,
+                    email,
+                    phone,
+                    loyalty_points,
+                })
+            })
+            .collect()
+    }
+    pub async fn create_contact(&self, b: i64, owner: i64, c: &Customer) -> sqlx::Result<i64> {
+        let result=sqlx::query("INSERT INTO crm_customers(owner_id,business_id,first_name,last_name,email,phone,tags,loyalty_tier,is_active)
+            VALUES(?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),'null','bronze',TRUE)")
+            .bind(owner).bind(b).bind(&c.first_name).bind(&c.last_name).bind(&c.email).bind(&c.phone).execute(&self.0).await?;
+        i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))
+    }
     pub async fn categories(&self, p: Page) -> sqlx::Result<ListRegisterExpenseCategoriesResponse> {
         let mut categories=sqlx::query_as::<_,(i64,String,String)>("SELECT id,name,COALESCE(color,'') FROM finance_expense_categories WHERE business_id=? ORDER BY name,id LIMIT ? OFFSET ?")
             .bind(p.business).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?.into_iter().map(|(id,name,color)|RegisterExpenseCategory{id,name,color}).collect();
