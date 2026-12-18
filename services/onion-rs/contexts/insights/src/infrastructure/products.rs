@@ -19,7 +19,7 @@ impl Store {
             avg_margin_pct: major(cents(margin)),
         })
     }
-    async fn sales(
+    async fn product_sales(
         &self,
         b: i64,
         start: NaiveDateTime,
@@ -50,7 +50,7 @@ impl Store {
         limit: i32,
     ) -> sqlx::Result<GetBestSellersResponse> {
         let mut products = self
-            .sales(b, now - Days::new(30), None)
+            .product_sales(b, now - Days::new(30), None)
             .await?
             .into_iter()
             .map(|s| BestSeller {
@@ -81,7 +81,7 @@ impl Store {
             .start
             .and_time(chrono::NaiveTime::MIN);
         let mut groups = std::collections::HashMap::new();
-        for s in self.sales(b, start, Some(now)).await? {
+        for s in self.product_sales(b, start, Some(now)).await? {
             let row = groups.entry(s.category).or_insert_with(|| CategorySales {
                 category_id: s.category,
                 category_name: s.label,
