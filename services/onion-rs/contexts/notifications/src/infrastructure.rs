@@ -87,6 +87,55 @@ impl From<sqlx::Error> for InboxError {
 
 #[async_trait::async_trait]
 impl InboxStore for SqlxInbox {
+    async fn create_event(
+        &self,
+        e: &crate::domain::Event,
+        user: i64,
+        push: bool,
+    ) -> sqlx::Result<bool> {
+        use crate::domain::{preferences::resolve, schedule::hold_until};
+        let r = Recipient {
+            business: e.business,
+            user,
+        };
+        let Some(owner)=sqlx::query_scalar::<_,i64>("SELECT owner_id FROM businesses b WHERE b.id=? AND b.is_active=TRUE AND (b.owner_id=? OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=? AND m.status='active'))")
+            .bind(e.business).bind(user).bind(user).fetch_optional(&self.0).await? else{return Ok(false)};
+        if e.subject_id>0&&!e.subject_type.is_empty()&&sqlx::query("SELECT 1 FROM hub_notification_mutes WHERE business_id=? AND user_id=? AND app=? AND subject_type=? AND subject_id=?")
+            .bind(e.business).bind(user).bind(&e.app).bind(&e.subject_type).bind(e.subject_id).fetch_optional(&self.0).await?.is_some(){return Ok(false)}
+        let (personal, workspace, settings) = self.settings(r).await?;
+        let (resolved, _) = resolve(personal, workspace);
+        let enabled = |channel: &str| {
+            resolved
+                .iter()
+                .find(|p| p.event_type == e.event && p.channel == channel)
+                .map_or(channel == "in_app", |p| p.enabled)
+        };
+        let (visible, email, push) = (enabled("in_app"), enabled("email"), push && enabled("push"));
+        if !visible && !email && !push {
+            return Ok(false);
+        }
+        let through = (email || push)
+            && e.actor > 0
+            && matches!(e.event.rsplit('.').next(), Some("assigned" | "mentioned"))
+            && self
+                .people(r, None)
+                .await?
+                .is_some_and(|ids| ids.contains(&e.actor));
+        let now = Utc::now();
+        let due = |minutes| {
+            let at = now + chrono::TimeDelta::minutes(minutes);
+            (if through {
+                at
+            } else {
+                hold_until(&settings, at)
+            })
+            .naive_utc()
+        };
+        let inserted=sqlx::query("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at,push_wanted,push_due_at,breakthrough)
+            VALUES(?,?,?,?,?,?,NULLIF(?,''),'info',?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
+            .bind(owner).bind(e.business).bind(user).bind(&e.app).bind(&e.event).bind(&e.title).bind(&e.body).bind((e.actor>0).then_some(e.actor)).bind(&e.subject_type).bind((e.subject_id>0).then_some(e.subject_id)).bind(&e.subject_title).bind(&e.context).bind(&e.color).bind(&e.dedupe).bind(&e.link).bind(e.needs_action).bind(visible).bind(email).bind((email&&settings.email_mode!="digest").then(||due(5))).bind(push).bind(push.then(||due(1))).bind(through).execute(&self.0).await?;
+        Ok(visible && inserted.last_insert_id() > 0)
+    }
     async fn link(
         &self,
         token: &str,
@@ -243,9 +292,11 @@ impl InboxStore for SqlxInbox {
         Ok(Some(ids))
     }
     async fn directory(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>> {
-        sqlx::query_as("SELECT u.id,IF(COALESCE(u.full_name,'')='',u.email,u.full_name) FROM users u JOIN businesses b ON b.id=? AND COALESCE(b.is_active,TRUE)=TRUE
-            WHERE b.owner_id=u.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id AND m.status='active')
-            ORDER BY COALESCE(u.full_name,''),u.id").bind(business).fetch_all(&self.0).await
+        Ok(onion_platform::tenant::active_users(&self.0, business)
+            .await?
+            .into_iter()
+            .map(|(id, name, email)| (id, if name.is_empty() { email } else { name }))
+            .collect())
     }
     async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError> {
         let Recipient { business, user } = recipient;

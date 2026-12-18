@@ -12,6 +12,12 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
+    async fn create_event(
+        &self,
+        event: &crate::domain::Event,
+        user: i64,
+        push: bool,
+    ) -> sqlx::Result<bool>;
     async fn link(
         &self,
         token: &str,
@@ -61,6 +67,58 @@ pub struct Inbox {
 }
 
 impl Inbox {
+    pub async fn audience(&self, business: i64) -> sqlx::Result<Vec<i64>> {
+        Ok(self
+            .store
+            .directory(business)
+            .await?
+            .into_iter()
+            .take(500)
+            .map(|p| p.0)
+            .collect())
+    }
+    pub async fn notify(
+        &self,
+        event: &crate::domain::Event,
+        recipients: Vec<i64>,
+    ) -> Result<usize, String> {
+        if event.business <= 0
+            || event.app.is_empty()
+            || event.event.is_empty()
+            || event.title.is_empty()
+        {
+            return Err("notifications: business, app, event type and title are required".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut created = 0;
+        let push = !onion_platform::webpush::public_key().is_empty();
+        for user in recipients {
+            if user <= 0 || user == event.actor || !seen.insert(user) {
+                continue;
+            }
+            if self
+                .store
+                .create_event(event, user, push)
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                created += 1;
+                self.invalidate(event.business, user).await;
+                self.backplane
+                    .publish(&format!("user:{user}"), "notification.created", user)
+                    .await;
+            }
+        }
+        Ok(created)
+    }
+    async fn invalidate(&self, business: i64, user: i64) {
+        self.backplane
+            .invalidate(&[
+                format!("cache:user:{user}:*"),
+                format!("cache:notifications:{business}:user:{user}*"),
+            ])
+            .await;
+    }
     pub async fn unsubscribe_link(
         &self,
         token: &str,
@@ -187,12 +245,7 @@ impl Inbox {
         };
         let changed = self.store.apply(recipient, change).await?;
         let Recipient { business, user } = recipient;
-        self.backplane
-            .invalidate(&[
-                format!("cache:user:{user}:*"),
-                format!("cache:notifications:{business}:user:{user}*"),
-            ])
-            .await;
+        self.invalidate(business, user).await;
         if publish {
             self.backplane.notification_updated(user).await;
         }

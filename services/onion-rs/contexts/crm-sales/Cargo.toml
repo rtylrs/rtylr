@@ -1,0 +1,16 @@
+[package]
+name = "onion-crm-sales"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+sqlx.workspace = true
+onion-platform = { path = "../../crates/platform" }
+voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true

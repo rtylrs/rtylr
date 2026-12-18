@@ -186,5 +186,22 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     .fetch_one(&pool)
     .await?;
     assert!(stamp.is_some());
+    sqlx::raw_sql("ALTER TABLE hub_notifications MODIFY id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,ADD owner_id BIGINT,ADD push_wanted BOOLEAN,ADD dedupe_key VARCHAR(100),ADD UNIQUE(business_id,user_id,dedupe_key)").execute(&pool).await?;
+    let event = crate::domain::Event {
+        business: 1,
+        app: "crm".into(),
+        event: "crm.lead.captured".into(),
+        title: "New lead to assign".into(),
+        subject_type: "crm_lead".into(),
+        subject_id: 42,
+        dedupe: "capture-42".into(),
+        ..Default::default()
+    };
+    assert!(!inbox.create_event(&event, 6, true).await?);
+    assert!(!inbox.create_event(&event, 4, true).await?);
+    assert!(inbox.create_event(&event, 5, true).await?);
+    assert!(!inbox.create_event(&event, 5, true).await?);
+    let route=sqlx::query_as::<_,(i64,bool,bool,bool)>("SELECT owner_id,show_in_app,email_wanted,push_wanted FROM hub_notifications WHERE dedupe_key='capture-42'").fetch_one(&pool).await?;
+    assert_eq!(route, (3, true, true, false));
     Ok(())
 }

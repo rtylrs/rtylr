@@ -2071,6 +2071,7 @@ dependencies = [
  "onion-cdn",
  "onion-crm-campaigns",
  "onion-crm-feedback",
+ "onion-crm-sales",
  "onion-crm-segments",
  "onion-crm-settings",
  "onion-crm-templates",
@@ -2321,6 +2322,18 @@ dependencies = [
  "sqlx",
  "tokio",
  "url",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-crm-sales"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 

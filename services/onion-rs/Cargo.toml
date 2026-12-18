@@ -70,6 +70,7 @@ members = [
     "contexts/support-settings",
     "contexts/crm-campaigns",
     "contexts/crm-segments",
+    "contexts/crm-sales",
     "contexts/erp-brands",
     "contexts/erp-categories",
     "contexts/erp-stock-takes",

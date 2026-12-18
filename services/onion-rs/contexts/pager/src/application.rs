@@ -99,6 +99,7 @@ pub trait Venues: Send + Sync {
 
 #[derive(Clone)]
 pub struct Pager {
+    activation: Option<Arc<dyn Activation>>,
     orders: onion_pos_orders::application::Orders,
     sender: Option<Arc<onion_platform::webpush::Sender>>,
     rounds: push::Rounds,
@@ -107,7 +108,15 @@ pub struct Pager {
     pub(crate) push_key: String,
 }
 
+#[async_trait::async_trait]
+pub trait Activation: Send + Sync {
+    async fn enabled(&self, business: i64) -> Result<(), String>;
+}
 impl Pager {
+    pub fn with_activation(mut self, activation: Arc<dyn Activation>) -> Self {
+        self.activation = Some(activation);
+        self
+    }
     pub async fn transition(
         &self,
         user: &AuthUser,
@@ -339,8 +348,25 @@ impl Pager {
             return Err(PagerError::Forbidden);
         }
         let mut settings = self.venues.settings(business).await?;
+        let was_enabled = settings.enabled;
         settings.apply(patch, chrono::Utc::now().naive_utc())?;
         self.venues.save_settings(business, &settings).await?;
+        if !was_enabled && settings.enabled {
+            if let Some(hook) = self.activation.clone() {
+                tokio::spawn(async move {
+                    if !matches!(
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(15),
+                            hook.enabled(business)
+                        )
+                        .await,
+                        Ok(Ok(()))
+                    ) {
+                        eprintln!("Rennili lead capture failed for business {business}");
+                    }
+                });
+            }
+        }
         Ok(settings)
     }
     pub async fn busy(
@@ -366,6 +392,7 @@ impl Pager {
     ) -> Self {
         Self {
             orders,
+            activation: None,
             venues,
             tenant,
             push_key,

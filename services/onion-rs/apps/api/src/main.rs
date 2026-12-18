@@ -1,5 +1,6 @@
 mod auth;
 mod probe;
+mod sales;
 mod subscriptions;
 
 use std::net::SocketAddr;
@@ -404,6 +405,16 @@ async fn run_server() -> Result<(), String> {
     );
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
     let unsubscribe = onion_notifications::api::public_router(inbox.clone());
+    let sales = Arc::new(onion_crm_sales::application::Sales {
+        repo: Arc::new(onion_crm_sales::infrastructure::SqlSales(
+            state.database.pool().clone(),
+        )),
+        tenant: identity_adapter.clone(),
+        notices: Arc::new(sales::Notices {
+            inbox: inbox.clone(),
+            identity: identity_service.clone(),
+        }),
+    });
     let flow_notifications = onion_flow_notifications::api::router(Arc::new(
         onion_flow_notifications::application::Inbox::new(
             Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
@@ -821,6 +832,7 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
         push_key,
     );
+    let pager = pager.with_activation(Arc::new(sales::Activation(sales.clone())));
     let public_pager = onion_pager::api::public_router(pager.clone());
     let observer = Arc::new(pager.clone());
     let public_orders = onion_pos_orders::api::public_router(orders.clone(), observer.clone());
@@ -940,6 +952,7 @@ async fn run_server() -> Result<(), String> {
         .merge(feedback_router)
         .merge(support_settings_router)
         .merge(crm_settings_router)
+        .merge(onion_crm_sales::api::router(sales))
         .merge(template_router)
         .merge(erp_settings_router)
         .merge(booking_dashboard_router)

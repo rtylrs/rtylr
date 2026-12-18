@@ -1,6 +1,23 @@
 use chrono::{DateTime, TimeDelta, Utc};
 pub mod delivery;
 pub mod email;
+#[derive(Default)]
+pub struct Event {
+    pub business: i64,
+    pub app: String,
+    pub event: String,
+    pub actor: i64,
+    pub subject_type: String,
+    pub subject_id: i64,
+    pub subject_title: String,
+    pub title: String,
+    pub body: String,
+    pub link: String,
+    pub context: String,
+    pub color: String,
+    pub needs_action: bool,
+    pub dedupe: String,
+}
 pub mod preferences;
 pub mod schedule;
 pub struct Filter {
