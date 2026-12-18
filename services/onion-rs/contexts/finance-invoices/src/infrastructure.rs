@@ -27,6 +27,16 @@ fn summary(r: &MySqlRow) -> sqlx::Result<InvoiceSummary> {
     })
 }
 impl Store {
+    pub async fn candidates(
+        &self,
+        today: chrono::NaiveDate,
+    ) -> sqlx::Result<Vec<crate::domain::Candidate>> {
+        sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND due_date BETWEEN DATE_SUB(?,INTERVAL 32 DAY) AND DATE_SUB(?,INTERVAL 1 DAY) AND overdue_notice_stage<3 ORDER BY business_id,id LIMIT 1000")
+            .bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
+    }
+    pub async fn claim(&self, b: i64, id: i64, stage: i8) -> sqlx::Result<bool> {
+        Ok(sqlx::query("UPDATE finance_invoices SET overdue_notice_stage=?,updated_at=updated_at WHERE business_id=? AND id=? AND overdue_notice_stage<?").bind(stage).bind(b).bind(id).bind(stage).execute(&self.0).await?.rows_affected()==1)
+    }
     pub async fn send(&self, b: i64, i: &InvoiceDetail) -> sqlx::Result<()> {
         use onion_notifications::domain::{
             delivery::html,

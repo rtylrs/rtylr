@@ -86,6 +86,20 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     assert_eq!(s.detail(5, draft).await?.invoice.unwrap().items.len(), 1);
     let invoice = s.detail(5, draft).await?.invoice.unwrap();
     s.send(5, &invoice).await?;
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 3).unwrap();
+    let candidate = s
+        .candidates(day)
+        .await?
+        .into_iter()
+        .find(|v| v.id == draft)
+        .unwrap();
+    assert_eq!(candidate.stage(day), Some(1));
+    assert_eq!(candidate.stage(day + chrono::Days::new(3)), None);
+    assert_eq!(candidate.stage(day + chrono::Days::new(6)), Some(2));
+    assert_eq!(candidate.stage(day + chrono::Days::new(31)), Some(3));
+    let (a, b) = tokio::join!(s.claim(5, draft, 1), s.claim(5, draft, 1));
+    assert_ne!(a?, b?);
+    assert!(!s.claim(4, draft, 2).await?);
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM email_jobs WHERE priority=5 AND to_email='example@example.invalid' AND subject=?").bind(format!("Invoice {} from rtylr",invoice.invoice_number)).fetch_one(&s.0).await?,1);
     assert!(matches!(
         s.save(5, 8, Some(draft), input).await,

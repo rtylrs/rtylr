@@ -23,6 +23,30 @@ impl Invoices {
         if settled {
             self.resolve(b, p.invoice_id).await;
         }
+        let recipients = self.recipients(b, creator).await?;
+        self.inbox
+            .notify(
+                &onion_notifications::domain::Event {
+                    business: b,
+                    actor,
+                    app: "finance".into(),
+                    event: "finance.invoice.payment_received".into(),
+                    subject_type: "finance_invoice".into(),
+                    subject_id: p.invoice_id,
+                    subject_title: number,
+                    title: "Payment recorded".into(),
+                    body: format!("{:.2} {}", p.amount, p.currency).trim().into(),
+                    context: client,
+                    link: format!("/finance/invoices/{}", p.invoice_id),
+                    dedupe: format!("finance.invoice.payment_received:{}", p.id),
+                    ..Default::default()
+                },
+                recipients,
+            )
+            .await?;
+        Ok(())
+    }
+    async fn recipients(&self, b: i64, creator: Option<i64>) -> Result<Vec<i64>, String> {
         let mut audience = self.inbox.audience(b).await.map_err(|e| e.to_string())?;
         if let Some(id) = creator {
             audience.push(id)
@@ -46,26 +70,49 @@ impl Invoices {
                 recipients.push(user_id)
             }
         }
-        self.inbox
-            .notify(
-                &onion_notifications::domain::Event {
-                    business: b,
-                    actor,
-                    app: "finance".into(),
-                    event: "finance.invoice.payment_received".into(),
-                    subject_type: "finance_invoice".into(),
-                    subject_id: p.invoice_id,
-                    subject_title: number,
-                    title: "Payment recorded".into(),
-                    body: format!("{:.2} {}", p.amount, p.currency).trim().into(),
-                    context: client,
-                    link: format!("/finance/invoices/{}", p.invoice_id),
-                    dedupe: format!("finance.invoice.payment_received:{}", p.id),
-                    ..Default::default()
-                },
-                recipients,
-            )
-            .await?;
+        Ok(recipients)
+    }
+    pub async fn overdue(&self, today: chrono::NaiveDate) -> sqlx::Result<()> {
+        for candidate in self.store.candidates(today).await? {
+            let Some(stage) = candidate.stage(today) else {
+                continue;
+            };
+            let b = candidate.business;
+            let id = candidate.id;
+            if !self.store.claim(b, id, stage).await? {
+                continue;
+            }
+            self.resolve(b, id).await;
+            let result = async {
+                let recipients = self.recipients(b, candidate.creator).await?;
+                self.inbox
+                    .notify(
+                        &onion_notifications::domain::Event {
+                            business: b,
+                            app: "finance".into(),
+                            event: "finance.invoice.overdue".into(),
+                            subject_type: "finance_invoice".into(),
+                            subject_id: id,
+                            subject_title: candidate.number,
+                            title: "Invoice overdue".into(),
+                            body: format!("{:.2} {}", candidate.amount, candidate.currency)
+                                .trim()
+                                .into(),
+                            context: candidate.client,
+                            link: format!("/finance/invoices/{id}"),
+                            needs_action: true,
+                            dedupe: format!("finance.invoice.overdue:{id}:{stage}"),
+                            ..Default::default()
+                        },
+                        recipients,
+                    )
+                    .await
+            }
+            .await;
+            if result.is_err() {
+                eprintln!("Failed to notify about overdue invoice {id}")
+            }
+        }
         Ok(())
     }
     pub async fn invalidate(&self, b: i64) {

@@ -2960,6 +2960,7 @@ dependencies = [
 name = "onion-identity"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "onion-platform",
  "serde",
@@ -3642,9 +3643,11 @@ dependencies = [
  "chrono",
  "croner",
  "onion-automations",
+ "onion-finance-invoices",
  "onion-finance-recurring",
  "onion-hr-leave",
  "onion-hr-overtime",
+ "onion-identity",
  "onion-notifications",
  "onion-pager",
  "onion-platform",

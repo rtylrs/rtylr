@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    Overdue,
     Recurring,
     Automations,
     InstantMail,
@@ -30,7 +31,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
+        Self::Overdue,
         Self::Recurring,
         Self::Automations,
         Self::InstantMail,
@@ -48,6 +50,7 @@ impl Job {
         match self {
             Self::Automations => "automations.process_due_runs",
             Self::Recurring => "recurring_invoices.generate_due",
+            Self::Overdue => "finance.invoice_overdue_notices",
             Self::InstantMail => "notifications.send_due_emails",
             Self::DailySummary => "notifications.send_daily_summaries",
             Self::NotificationPush => "notifications.send_due_pushes",
@@ -64,6 +67,7 @@ impl Job {
         let (key, default) = match self {
             Self::Automations => ("AUTOMATIONS_PROCESS_DUE_RUNS_SCHEDULE", "* * * * *"),
             Self::Recurring => ("RECURRING_INVOICES_GENERATE_DUE_SCHEDULE", "0 * * * *"),
+            Self::Overdue => ("FINANCE_OVERDUE_NOTICE_SCHEDULE", "7 6 * * *"),
             Self::InstantMail => ("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
             Self::DailySummary => ("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
@@ -97,7 +101,7 @@ fn enabled(key: &str, default: bool) -> bool {
 }
 
 struct Worker {
-    backplane: onion_platform::backplane::Backplane,
+    invoices: onion_finance_invoices::application::Invoices,
     database: Database,
     mailer: Mailer,
     delivery: std::sync::Arc<Mailer>,
@@ -145,9 +149,14 @@ impl Worker {
                     .await
                 }
                 Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
+                Job::Overdue => self
+                    .invoices
+                    .overdue(Utc::now().date_naive())
+                    .await
+                    .map_err(|e| e.to_string()),
                 Job::Recurring => onion_finance_recurring::application::generate(
                     pool,
-                    &self.backplane,
+                    &self.invoices.backplane,
                     Utc::now().date_naive(),
                 )
                 .await
@@ -276,9 +285,28 @@ async fn main() -> Result<(), String> {
     };
     let key = env_trimmed("RESEND_AUDIENCE_KEY");
     let duration = env_trimmed("JOB_TIMEOUT");
+    let database = Database::connect(&cfg).await?;
+    let backplane = std::sync::Arc::new(onion_platform::backplane::Backplane::from_env()?);
+    let pool = database.pool().clone();
+    let identity = std::sync::Arc::new(onion_identity::application::IdentityService::new(
+        onion_identity::infrastructure::IdentityRepository::new(pool.clone()),
+        cfg.jwt_secret.clone(),
+        cfg.jwt_duration,
+    ));
+    let inbox = onion_notifications::application::Inbox::new(
+        std::sync::Arc::new(onion_notifications::infrastructure::SqlxInbox(pool.clone())),
+        identity.clone(),
+        backplane.clone(),
+    );
     let worker = std::sync::Arc::new(Worker {
-        backplane: onion_platform::backplane::Backplane::from_env()?,
-        database: Database::connect(&cfg).await?,
+        invoices: onion_finance_invoices::application::Invoices {
+            store: onion_finance_invoices::infrastructure::Store(pool),
+            inbox,
+            tenant: identity.clone(),
+            identity,
+            backplane,
+        },
+        database,
         delivery: std::sync::Arc::new(Mailer::new(cfg.resend_key.clone())),
         mailer: Mailer::new(if key.is_empty() { cfg.resend_key } else { key }),
         audience: env_trimmed("RESEND_AUDIENCE_ID"),

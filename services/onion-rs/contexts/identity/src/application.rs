@@ -13,6 +13,12 @@ pub struct IdentityService {
     oauth_jwt: JwtHelper,
 }
 
+#[async_trait::async_trait]
+impl onion_platform::tenant::TenantResolver for IdentityService {
+    async fn resolve_business_id(&self, b: i64, u: i64) -> Result<i64, String> {
+        IdentityService::resolve_business_id(self, b, u).await
+    }
+}
 impl IdentityService {
     pub fn new(
         repository: IdentityRepository,

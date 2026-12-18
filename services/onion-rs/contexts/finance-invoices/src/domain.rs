@@ -26,6 +26,28 @@ pub fn method(raw: &str) -> Option<&'static str> {
     )
 }
 pub mod draft;
+pub struct Candidate {
+    pub id: i64,
+    pub business: i64,
+    pub number: String,
+    pub client: String,
+    pub currency: String,
+    pub amount: f64,
+    pub due: chrono::NaiveDate,
+    pub creator: Option<i64>,
+    pub previous: i8,
+}
+impl Candidate {
+    pub fn stage(&self, today: chrono::NaiveDate) -> Option<i8> {
+        let stage = match (today - self.due).num_days() {
+            1..=3 => 1,
+            7..=9 => 2,
+            30..=32 => 3,
+            _ => return None,
+        };
+        (stage > self.previous).then_some(stage)
+    }
+}
 pub fn validate_status(status: &str) -> Result<(), &'static str> {
     match status {
         "paid" | "partial" => Err("Invoice status is set by recording a payment"),
