@@ -38,6 +38,8 @@ onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
 onion-pos-combos = { path = "../../contexts/pos-combos" }
 onion-pos-day-summary = { path = "../../contexts/pos-day-summary" }
+onion-pos-floors = { path = "../../contexts/pos-floors" }
+onion-pos-modifiers = { path = "../../contexts/pos-modifiers" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }
 onion-support-customers = { path = "../../contexts/support-customers" }

@@ -85,6 +85,10 @@ use onion_pos_combos::application::{CombosService, CombosTenantResolver};
 use onion_pos_combos::infrastructure::SqlxComboRepository;
 use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
+use onion_pos_floors::application::{FloorsService, FloorsTenantResolver};
+use onion_pos_floors::infrastructure::SqlxFloorRepository;
+use onion_pos_modifiers::application::{ModifiersService, ModifiersTenantResolver};
+use onion_pos_modifiers::infrastructure::SqlxModifierRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
 use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
 use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
@@ -289,6 +293,20 @@ impl DaySummaryTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl CombosTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl FloorsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ModifiersTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -583,6 +601,15 @@ async fn run_server() -> Result<(), String> {
     let combo_repo = Arc::new(SqlxComboRepository::new(state.database.pool().clone()));
     let combo_service = Arc::new(CombosService::new(combo_repo, identity_adapter.clone()));
     let combos_router = onion_pos_combos::api::router(combo_service);
+    let floor_repo = Arc::new(SqlxFloorRepository::new(state.database.pool().clone()));
+    let floor_service = Arc::new(FloorsService::new(floor_repo, identity_adapter.clone()));
+    let floors_router = onion_pos_floors::api::router(floor_service);
+    let modifier_repo = Arc::new(SqlxModifierRepository::new(state.database.pool().clone()));
+    let modifier_service = Arc::new(ModifiersService::new(
+        modifier_repo,
+        identity_adapter.clone(),
+    ));
+    let modifiers_router = onion_pos_modifiers::api::router(modifier_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -672,6 +699,8 @@ async fn run_server() -> Result<(), String> {
         .merge(apps_router)
         .merge(day_summary_router)
         .merge(combos_router)
+        .merge(floors_router)
+        .merge(modifiers_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

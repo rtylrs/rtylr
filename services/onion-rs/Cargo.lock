@@ -1056,6 +1056,8 @@ dependencies = [
  "onion-platform",
  "onion-pos-combos",
  "onion-pos-day-summary",
+ "onion-pos-floors",
+ "onion-pos-modifiers",
  "onion-store-checkout",
  "onion-store-payments",
  "onion-store-shipping",
@@ -1480,6 +1482,36 @@ dependencies = [
 
 [[package]]
 name = "onion-pos-day-summary"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-floors"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-modifiers"
 version = "0.1.0"
 dependencies = [
  "async-trait",
