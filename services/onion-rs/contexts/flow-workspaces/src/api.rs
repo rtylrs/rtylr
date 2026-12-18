@@ -43,6 +43,14 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/task/v1/tasks/{task_id}/subtasks",
+            get(hierarchy::subtasks::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/subtasks",
+            get(hierarchy::subtasks::<true>),
+        )
+        .route(
             "/flow/task/v1/tasks/my-project",
             get(projects::mine::<false>),
         )
@@ -295,6 +303,7 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             axum::routing::delete(logs::delete),
         )
         .route("/flow/task/v1/tasks/my", get(dashboard::assigned))
+        .route("/flow/task/v2/tasks/my", get(dashboard::assigned_v2))
         .route(
             "/flow/dashboard/v1/dashboard",
             get(dashboard::get_dashboard::<false>),

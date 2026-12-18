@@ -20,6 +20,7 @@ mod relations;
 mod releases;
 mod statuses;
 mod task_events;
+mod task_page;
 mod task_templates;
 mod views;
 mod work_types;

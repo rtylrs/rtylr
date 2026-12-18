@@ -34,6 +34,15 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
     let sub=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,parent_task_id) VALUES(?,0,21,127,'Verify',21,?)").bind(id).bind(child).execute(&s.0).await?.last_insert_id();
     sqlx::query("INSERT INTO flow_time_logs(owner_id,business_id,task_id,user_id,duration_minutes) VALUES(21,127,?,21,7),(21,127,?,21,14)").bind(child).bind(sub).execute(&s.0).await?;
     let rollups = s.epic_rollups(127, id).await?;
+    let page = Page::new(1, 1);
+    assert_eq!(
+        s.subtasks(127, epic as i64, &page).await?.0[0].title,
+        "Ship"
+    );
+    assert_eq!(
+        s.subtasks(127, child as i64, &page).await?.0[0].title,
+        "Verify"
+    );
     assert_eq!(
         (
             rollups[0].total_tasks,
@@ -473,6 +482,17 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         .unwrap();
     assert_eq!(rel.tasks.len(), 1);
     assert!(rel.named_after_version);
+    sqlx::query("UPDATE flow_tasks SET story_points=5 WHERE id=?")
+        .bind(dependent)
+        .execute(&s.0)
+        .await
+        .unwrap();
+    let (assigned, total) = s.assigned_ids(81, 9, &page).await.unwrap();
+    assert_eq!(total, 1);
+    let tasks = s.task_page(81, 9, &assigned).await.unwrap();
+    assert_eq!(tasks[0].story_points, Some(5));
+    assert_eq!(tasks[0].released_version.as_deref(), Some("v2.1"));
+    assert!(tasks[0].blocked);
     assert!(s
         .manual_release(caller, project, "v2.2", &[dependent])
         .await

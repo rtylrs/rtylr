@@ -9,6 +9,25 @@ const ASSIGNED:&str=" FROM flow_tasks t LEFT JOIN flow_projects p ON p.id=t.proj
             WHERE t.business_id=? AND t.assignee_id=? AND (? IS NULL OR t.workspace_id=?) AND t.parent_task_id IS NULL AND p.archived_at IS NULL
             AND (t.status NOT IN ('done','cancelled') OR (t.status='done' AND t.completed_at>=?))";
 impl Store {
+    pub async fn assigned_ids(
+        &self,
+        b: i64,
+        user: i64,
+        page: &super::Page,
+    ) -> sqlx::Result<(Vec<i64>, i64)> {
+        let cutoff = (Utc::now() - Days::new(14)).naive_utc();
+        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){ASSIGNED}"))
+            .bind(b)
+            .bind(user)
+            .bind(None::<i64>)
+            .bind(None::<i64>)
+            .bind(cutoff)
+            .fetch_one(&self.0)
+            .await?;
+        let ids=sqlx::query_scalar(&format!("SELECT t.id{ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?"))
+            .bind(b).bind(user).bind(None::<i64>).bind(None::<i64>).bind(cutoff).bind(page.limit).bind(page.offset()).fetch_all(&self.0).await?;
+        Ok((ids, total))
+    }
     pub async fn dashboard(
         &self,
         b: i64,

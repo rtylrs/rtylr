@@ -1,4 +1,44 @@
 use super::*;
+pub async fn assigned_v2(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let page = page(q.as_deref())?;
+    let c = projects::caller(&s, &u, "flow:tasks:view").await?;
+    let fail = || failure("Failed to get my tasks");
+    let (ids, total) = s
+        .store
+        .assigned_ids(c.business, c.user, &page)
+        .await
+        .map_err(|_| fail())?;
+    let mut tasks = s
+        .store
+        .task_page(c.business, c.user, &ids)
+        .await
+        .map_err(|_| fail())?;
+    if !tasks.is_empty() {
+        let (name, _) = s
+            .identity
+            .member_contact(c.business, c.user)
+            .await
+            .map_err(|_| fail())?
+            .unwrap_or_default();
+        let initials = crate::domain::task_initials(&name);
+        for task in &mut tasks {
+            task.assignee_name.clone_from(&name);
+            task.assignee_initials.clone_from(&initials);
+        }
+    }
+    let pagination = Some(Box::new(page.response(total, tasks.len())));
+    Ok(json_response(
+        StatusCode::OK,
+        &voxie_contracts::contracts::flow::task::v2::types::GetMyTasksResponse {
+            tasks,
+            pagination,
+        },
+    ))
+}
 use voxie_contracts::contracts::flow::task::v1::types::{GetMyTasksResponse, Task};
 pub async fn assigned(
     State(s): State<Arc<Workspaces>>,

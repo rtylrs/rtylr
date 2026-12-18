@@ -1,0 +1,105 @@
+use super::Store;
+use crate::domain::releases::version_name;
+use sqlx::{types::Json, Row};
+use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
+impl Store {
+    pub async fn task_page(&self, b: i64, user: i64, ids: &[i64]) -> sqlx::Result<Vec<FlowTask>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        sqlx::query("WITH page AS (SELECT * FROM JSON_TABLE(?,'$[*]' COLUMNS(pos FOR ORDINALITY,tid BIGINT PATH '$')) j),
+        cycles AS (
+          SELECT ct.task_id,cy.id,cy.name,ct.sort_rank,ROW_NUMBER() OVER (PARTITION BY ct.task_id ORDER BY (COALESCE(cy.status,'upcoming')<>'completed') DESC,cy.id DESC) rn
+          FROM page JOIN flow_cycle_tasks ct ON ct.task_id=page.tid JOIN flow_cycles cy ON cy.id=ct.cycle_id
+          JOIN flow_tasks t ON t.id=ct.task_id AND t.business_id=cy.business_id LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id
+          WHERE cy.business_id=? AND (COALESCE(cy.status,'upcoming')<>'completed' OR COALESCE(fs.bucket,t.status) IN ('done','cancelled'))
+        ), checks AS (
+          SELECT l.task_id,MAX(CASE WHEN ch.status<>'completed' THEN 2 WHEN ch.conclusion IN ('failure','cancelled','timed_out','action_required','startup_failure') THEN 3 ELSE 1 END) severity
+          FROM page JOIN flow_task_links l ON l.task_id=page.tid AND l.business_id=? AND l.kind='github_pr'
+          JOIN flow_github_pull_requests pr ON pr.business_id=l.business_id AND CONCAT(pr.repo_full_name,'#',pr.number)=l.ref AND pr.state IN ('open','draft')
+          JOIN flow_github_checks ch ON ch.business_id=pr.business_id AND ch.repository_id=pr.repository_id AND ch.head_sha=pr.head_sha GROUP BY l.task_id
+        )
+        SELECT t.id,t.project_id,t.owner_id,t.parent_task_id,t.title,COALESCE(t.description,''),COALESCE(t.status,'todo'),t.status_id,COALESCE(fs.name,''),COALESCE(fs.color,''),COALESCE(t.priority,'none'),t.assignee_id,t.reporter_id,
+        DATE_FORMAT(t.due_date,'%Y-%m-%d'),DATE_FORMAT(t.start_date,'%Y-%m-%d'),DATE_FORMAT(t.completed_at,'%Y-%m-%dT%H:%i:%sZ'),CAST(t.estimated_hours AS DOUBLE),CAST(t.actual_hours AS DOUBLE),t.sort_order,t.labels,
+        COALESCE(DATE_FORMAT(t.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(DATE_FORMAT(t.updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(p.name,''),COALESCE(p.color,''),
+        (SELECT COUNT(*) FROM flow_tasks st WHERE st.parent_task_id=t.id),(SELECT COUNT(*) FROM flow_tasks st WHERE st.parent_task_id=t.id AND st.status='done'),
+        (SELECT COUNT(*) FROM flow_task_comments c WHERE c.task_id=t.id),(SELECT COUNT(*) FROM flow_task_attachments a WHERE a.task_id=t.id),
+        t.section_id,cy.id,cy.name,cy.sort_rank,(SELECT MIN(milestone_id) FROM flow_milestone_tasks WHERE task_id=t.id),t.archived,t.effort_minutes,t.story_points,COALESCE(t.waiting_on,''),COALESCE(t.decision_note,''),
+        EXISTS(SELECT 1 FROM flow_task_focus_pins fp WHERE fp.task_id=t.id AND fp.business_id=t.business_id AND fp.user_id=?),
+        (SELECT COUNT(*) FROM flow_task_dependencies d JOIN flow_tasks bt ON bt.id=d.depends_on_task_id AND bt.business_id=d.business_id LEFT JOIN flow_statuses bs ON bs.id=bt.status_id WHERE d.task_id=t.id AND d.business_id=t.business_id AND d.link_type='blocks' AND COALESCE(bs.bucket,bt.status,'todo') NOT IN ('done','cancelled')),
+        CASE ch.severity WHEN 3 THEN 'failing' WHEN 2 THEN 'running' WHEN 1 THEN 'passing' END,NULLIF(rel.version,''),DATE_FORMAT(rel.released_at,'%Y-%m-%dT%H:%i:%sZ'),
+        COALESCE(NULLIF(t.task_type,''),'task'),ep.id,COALESCE(ep.title,''),COALESCE(IF(t.task_type='epic',t.epic_color,ep.epic_color),'')
+        FROM page JOIN flow_tasks t ON t.id=page.tid AND t.business_id=?
+        LEFT JOIN flow_projects p ON p.id=t.project_id LEFT JOIN flow_statuses fs ON fs.id=t.status_id
+        LEFT JOIN flow_tasks pt ON pt.id=t.parent_task_id AND pt.business_id=t.business_id
+        LEFT JOIN flow_tasks ep ON ep.id=COALESCE(t.epic_id,pt.epic_id) AND ep.business_id=t.business_id AND ep.task_type='epic'
+        LEFT JOIN cycles cy ON cy.task_id=t.id AND cy.rn=1 LEFT JOIN checks ch ON ch.task_id=t.id
+        LEFT JOIN flow_release_tasks rt ON rt.task_id=t.id AND rt.business_id=t.business_id LEFT JOIN flow_releases rel ON rel.id=rt.release_id AND rel.business_id=t.business_id ORDER BY page.pos")
+        .bind(Json(ids)).bind(b).bind(b).bind(user).bind(b).try_map(decode).fetch_all(&self.0).await
+    }
+}
+fn decode(r: sqlx::mysql::MySqlRow) -> sqlx::Result<FlowTask> {
+    let id: i64 = r.try_get(0)?;
+    let count = |i: usize| {
+        r.try_get::<i64, _>(i)
+            .map(|v| v.min(i32::MAX.into()) as i32)
+    };
+    let blocker_count = count(39)?;
+    let released_version: Option<String> = r.try_get(41)?;
+    Ok(FlowTask {
+        id,
+        identifier: format!("T-{id}"),
+        project_id: r.try_get(1)?,
+        owner_id: r.try_get(2)?,
+        parent_task_id: r.try_get(3)?,
+        title: r.try_get(4)?,
+        description: r.try_get(5)?,
+        status: r.try_get(6)?,
+        status_id: r.try_get(7)?,
+        status_name: r.try_get(8)?,
+        status_color: r.try_get(9)?,
+        priority: r.try_get(10)?,
+        assignee_id: r.try_get(11)?,
+        reporter_id: r.try_get(12)?,
+        due_date: r.try_get(13)?,
+        start_date: r.try_get(14)?,
+        completed_at: r.try_get(15)?,
+        estimated_hours: r.try_get(16)?,
+        actual_hours: r.try_get(17)?,
+        sort_order: r.try_get::<Option<i32>, _>(18)?.unwrap_or_default().into(),
+        labels: r
+            .try_get::<Option<Json<Vec<i64>>>, _>(19)?
+            .map(|v| v.0)
+            .unwrap_or_default(),
+        created_at: r.try_get(20)?,
+        updated_at: r.try_get(21)?,
+        project_name: r.try_get(22)?,
+        project_color: r.try_get(23)?,
+        subtask_count: count(24)?,
+        completed_subtasks: count(25)?,
+        comment_count: count(26)?,
+        attachment_count: count(27)?,
+        section_id: r.try_get(28)?,
+        cycle_id: r.try_get(29)?,
+        cycle_name: r.try_get::<Option<String>, _>(30)?.unwrap_or_default(),
+        plan_rank: r.try_get(31)?,
+        milestone_id: r.try_get(32)?,
+        archived: r.try_get::<Option<bool>, _>(33)?.unwrap_or(false),
+        effort_minutes: r.try_get(34)?,
+        story_points: r.try_get(35)?,
+        waiting_on: r.try_get(36)?,
+        decision_note: r.try_get(37)?,
+        focus_pin: r.try_get(38)?,
+        blocker_count,
+        blocked: blocker_count > 0,
+        pr_checks_state: r.try_get(40)?,
+        released_as_version: released_version.as_deref().map(version_name),
+        released_at: r.try_get(42)?,
+        released_version,
+        task_type: r.try_get(43)?,
+        epic_id: r.try_get(44)?,
+        epic_title: r.try_get(45)?,
+        epic_color: r.try_get(46)?,
+        ..Default::default()
+    })
+}
