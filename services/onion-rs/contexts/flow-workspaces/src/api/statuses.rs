@@ -1,4 +1,74 @@
 use super::*;
+pub async fn legacy<const V2: bool>(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::task::v2::types::{
+        UpdateTaskStatusBody, UpdateTaskStatusResponse,
+    };
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    let body: Option<UpdateTaskStatusBody> = contract_body(req).await?;
+    if let Some(f) = &body {
+        let mut fields = ContractChecks::default();
+        fields.required("status", &f.status);
+        checks.nested("body", fields);
+    }
+    checks.finish()?;
+    let c = projects::caller(&s, &u, "flow:tasks:edit").await?;
+    if !s.store.task_writer(c, id, false).await.unwrap_or(false) {
+        return Err(denied());
+    }
+    let status = body.unwrap_or_default().status;
+    if !matches!(
+        status.as_str(),
+        "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
+    ) {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Invalid task status",
+        ));
+    }
+    let fail = || failure("Failed to update task status");
+    let task = s
+        .store
+        .task_notice(c.business, id)
+        .await
+        .map_err(|_| fail())?;
+    let result = s.store.legacy_status(c, id, &status).await;
+    if task.assignee > 0 {
+        s.backplane
+            .invalidate(&[format!("cache:user:{}:*", task.assignee)])
+            .await
+    }
+    let (_, changed, closed) = result.map_err(|_| fail())?;
+    if closed {
+        s.unblocked(c, vec![id]).await
+    }
+    if changed {
+        s.status_changed(c, id, &status).await
+    }
+    s.task_event(c, task.project, id, "task.status_changed")
+        .await;
+    if V2 {
+        s.backplane
+            .publish_as(
+                &format!("business:{}", c.business),
+                "business.task_updated",
+                id,
+                c.user,
+            )
+            .await
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateTaskStatusResponse {
+            message: "Task status updated".into(),
+        },
+    ))
+}
 use crate::{
     domain::{
         statuses::{template as normalize, Error},

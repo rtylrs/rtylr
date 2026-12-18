@@ -524,6 +524,14 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     assert_eq!(tasks[0].story_points, Some(5));
     assert_eq!(tasks[0].released_version.as_deref(), Some("v2.1"));
     assert!(tasks[0].blocked);
+    assert!(s.legacy_status(caller, blocker, "done").await.unwrap().2);
+    let finished = s.task_page(81, 9, &[blocker]).await.unwrap();
+    assert!(finished[0].completed_at.is_some());
+    assert!(!s.legacy_status(caller, blocker, "done").await.unwrap().1);
+    s.legacy_status(caller, blocker, "todo").await.unwrap();
+    let reopened = s.task_page(81, 9, &[blocker]).await.unwrap();
+    assert!(reopened[0].completed_at.is_none());
+    assert_eq!(reopened[0].section_id, Some(todo.id));
     let detail = s.detail_tasks(81, 9, dependent).await.unwrap();
     assert_eq!(detail[0].dependencies, vec![blocker]);
     assert!(matches!(

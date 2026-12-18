@@ -96,7 +96,15 @@ impl Store {
         id: i64,
         target: i64,
     ) -> Result<(String, bool, bool), Error> {
-        self.transition(c, id, target, None).await
+        self.transition(c, id, target, None, None).await
+    }
+    pub async fn legacy_status(
+        &self,
+        c: Caller,
+        id: i64,
+        status: &str,
+    ) -> Result<(String, bool, bool), Error> {
+        self.transition(c, id, 0, None, Some(status)).await
     }
     pub async fn move_card(
         &self,
@@ -109,7 +117,7 @@ impl Store {
             return Err(Error::Denied);
         }
         crate::domain::statuses::validate_task_order(id, order)?;
-        self.transition(c, id, target, Some(order)).await
+        self.transition(c, id, target, Some(order), None).await
     }
     async fn transition(
         &self,
@@ -117,6 +125,7 @@ impl Store {
         id: i64,
         target: i64,
         order: Option<&[i64]>,
+        legacy: Option<&str>,
     ) -> Result<(String, bool, bool), Error> {
         let b = c.business;
         let mut tx = self.0.begin().await?;
@@ -137,14 +146,19 @@ impl Store {
             .bind(id).bind(b).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
         let rows = list(&mut tx, b, project).await?;
         let dest = if target == 0 {
-            let fallback = match old.as_str() {
+            let desired = legacy.unwrap_or(&old);
+            let fallback = match desired {
                 "todo" | "backlog" => "backlog",
                 "in_progress" | "in_review" => "active",
                 other => other,
             };
             rows.iter()
-                .find(|s| order.is_some() && Some(s.id) == old_id && s.legacy_status == old)
-                .or_else(|| rows.iter().find(|s| s.legacy_status == old))
+                .find(|s| {
+                    (legacy.is_some() || order.is_some())
+                        && Some(s.id) == old_id
+                        && s.legacy_status == desired
+                })
+                .or_else(|| rows.iter().find(|s| s.legacy_status == desired))
                 .or_else(|| rows.iter().find(|s| s.bucket == fallback))
         } else {
             let Some(status) = rows.iter().find(|s| s.id == target) else {
@@ -185,7 +199,7 @@ impl Store {
                 .await?;
         }
         let status = if target == 0 {
-            old.clone()
+            legacy.unwrap_or(&old).to_owned()
         } else {
             dest.map(|v| v.legacy_status.clone())
                 .ok_or(Error::Missing)?
@@ -193,7 +207,7 @@ impl Store {
         let finished =
             !closed(&bucket) && closed(dest.map(|v| v.bucket.as_str()).unwrap_or(&status));
         sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=NULLIF(?,''),completed_at=CASE WHEN ?=0 THEN completed_at WHEN ?='done' THEN COALESCE(completed_at,NOW()) ELSE NULL END WHERE id=? AND business_id=?")
-            .bind(next).bind(next).bind(&status).bind(target).bind(&status).bind(id).bind(b).execute(&mut *tx).await?;
+            .bind(next).bind(next).bind(&status).bind(target!=0||legacy.is_some()).bind(&status).bind(id).bind(b).execute(&mut *tx).await?;
         tx.commit().await?;
         let mut from = shown(&old, &old_name);
         let mut to = shown(&status, dest.map(|v| v.name.as_str()).unwrap_or_default());

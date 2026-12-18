@@ -44,6 +44,14 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/task/v1/tasks/{task_id}/status",
+            axum::routing::patch(statuses::legacy::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/status",
+            axum::routing::patch(statuses::legacy::<true>),
+        )
+        .route(
             "/flow/task/v1/tasks/{task_id}",
             get(hierarchy::detail::<false>).delete(hierarchy::delete::<false>),
         )
