@@ -5,6 +5,7 @@ use crate::{
 use onion_finance_reports::{domain::Range, infrastructure::Store as Reports};
 mod customer;
 mod operations;
+mod products;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
 pub struct Store(pub sqlx::MySqlPool);

@@ -42,6 +42,26 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         .apps(7, feb().end.and_hms_opt(23, 59, 59).unwrap())
         .await?;
     assert_eq!(apps.apps[0].amount, 75.);
+    sqlx::raw_sql("CREATE TABLE erp_categories(id BIGINT PRIMARY KEY,business_id BIGINT,name TEXT);
+        CREATE TABLE erp_products(id BIGINT PRIMARY KEY,business_id BIGINT,name VARCHAR(50),category_id BIGINT,stock_quantity DECIMAL(10,3),track_inventory BOOLEAN,is_active BOOLEAN,sale_price DECIMAL(10,2),cost_price DECIMAL(10,2));
+        CREATE TABLE pos_order_items(order_id BIGINT,menu_item_id BIGINT,quantity DECIMAL(10,3),total DECIMAL(10,2),status VARCHAR(16));
+        INSERT INTO erp_categories VALUES(1,7,'Fruit');
+        INSERT INTO erp_products VALUES(1,7,'Apple',1,0,TRUE,TRUE,10,7.5),(2,7,'Pear',1,4,TRUE,TRUE,12,0),(3,7,'Orange',NULL,8,FALSE,TRUE,5,6);
+        INSERT INTO pos_order_items VALUES(2,1,2.50,25,'done'),(2,2,1,12,'cancelled'),(6,1,10,100,'done')").execute(&s.0).await?;
+    let now = feb().end.and_hms_opt(23, 59, 59).unwrap();
+    let best = s.best(7, now, 10).await?;
+    assert_eq!(best.products.len(), 1);
+    assert_eq!(best.products[0].units_sold, 2.5);
+    assert_eq!(
+        s.categories(7, now).await?.categories[0].revenue_minor_units,
+        2500
+    );
+    assert_eq!(s.performance(7).await?.out_of_stock, 1);
+    assert_eq!(s.slow(7, now, 60).await?.products[0].name, "Orange");
+    assert_eq!(s.buckets(7).await?[3].product_count, 1);
+    let margins = s.margins(7).await?;
+    assert_eq!(margins[0].cost_minor_units, Some(750));
+    assert_eq!(margins[1].cost_minor_units, None);
     assert_eq!(ltv.segments[0].customer_count, 2);
     assert_eq!(ltv.segments[1].customer_count, 1);
     Ok(())
