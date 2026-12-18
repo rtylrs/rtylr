@@ -51,3 +51,6 @@ jobs:
 
       - name: Newsletter worker retry behavior
         run: cargo test --locked -p onion-websitelead --test audience
+
+      - name: Notification actions
+        run: cargo test --locked -p onion-notifications --lib

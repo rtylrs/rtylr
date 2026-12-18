@@ -776,6 +776,13 @@ async fn run_server() -> Result<(), String> {
     let checkout_router = onion_store_checkout::api::router(checkout_service);
 
     let push_key = onion_platform::webpush::public_key();
+    let notification_inbox =
+        onion_notifications::api::inbox_router(onion_notifications::application::Inbox::new(
+            Arc::new(onion_notifications::infrastructure::SqlxInbox(
+                state.database.pool().clone(),
+            )),
+            identity_adapter.clone(),
+        ));
     let notifications =
         onion_notifications::api::router(onion_notifications::application::Profiles::new(
             Arc::new(onion_notifications::infrastructure::SqlxProfiles(
@@ -875,6 +882,7 @@ async fn run_server() -> Result<(), String> {
         .merge(checkout_router)
         .merge(onion_pager::api::staff_router(pager))
         .merge(notifications)
+        .merge(notification_inbox)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .merge(public_pager)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))

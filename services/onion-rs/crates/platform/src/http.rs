@@ -163,8 +163,23 @@ pub fn internal_token_valid(headers: &HeaderMap, expected: &str) -> bool {
     actual.as_bytes().ct_eq(expected.as_bytes()).into()
 }
 
-/// Reads at most `limit` bytes from a request body. Returns Err(()) when the
-/// payload exceeds the limit, matching the 413 path in the Go server.
+/// Go initializes an empty request for both EOF and JSON null.
+pub async fn contract_body<T: serde::de::DeserializeOwned + Default>(
+    request: Request,
+) -> Result<T, Response> {
+    let bytes = read_limited_body(request.into_body(), 4 << 20)
+        .await
+        .map_err(|_| {
+            onekit_error_response(StatusCode::PAYLOAD_TOO_LARGE, "request body too large")
+        })?;
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(T::default());
+    }
+    serde_json::from_slice::<Option<T>>(&bytes)
+        .map(Option::unwrap_or_default)
+        .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))
+}
+
 pub async fn read_limited_body(body: Body, limit: usize) -> Result<Vec<u8>, BodyReadError> {
     match axum::body::to_bytes(body, limit).await {
         Ok(bytes) => Ok(bytes.to_vec()),

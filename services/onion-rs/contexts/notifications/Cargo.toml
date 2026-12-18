@@ -9,6 +9,7 @@ publish.workspace = true
 axum.workspace = true
 onion-platform = { path = "../../crates/platform" }
 serde_json.workspace = true
+serde.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 async-trait.workspace = true
 chrono.workspace = true

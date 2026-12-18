@@ -2,10 +2,7 @@ use crate::domain::{Notice, Page};
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
 
-pub struct Recipient {
-    pub business: i64,
-    pub user: i64,
-}
+pub use onion_notifications::domain::Recipient;
 
 #[async_trait::async_trait]
 pub trait NotificationStore: Send + Sync {

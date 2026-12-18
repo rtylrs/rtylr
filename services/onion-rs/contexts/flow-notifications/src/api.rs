@@ -8,7 +8,7 @@ use axum::{
 };
 use onion_platform::{
     auth::AuthUser,
-    http::{json_response, onekit_error_response, parse_query_i32, read_limited_body},
+    http::{contract_body, json_response, onekit_error_response, parse_query_i32},
 };
 use std::sync::Arc;
 use voxie_contracts::contracts::{
@@ -86,26 +86,13 @@ async fn list(
     ))
 }
 
-async fn validate_body<T: serde::de::DeserializeOwned>(request: Request) -> Result<(), Response> {
-    let bytes = read_limited_body(request.into_body(), 4 << 20)
-        .await
-        .map_err(|_| {
-            onekit_error_response(StatusCode::PAYLOAD_TOO_LARGE, "request body too large")
-        })?;
-    if !bytes.iter().all(u8::is_ascii_whitespace) {
-        serde_json::from_slice::<Option<T>>(&bytes)
-            .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))?;
-    }
-    Ok(())
-}
-
 async fn mark(
     State(inbox): State<Arc<Inbox>>,
     Extension(auth): Extension<AuthUser>,
     Path(id): Path<String>,
     request: Request,
 ) -> Result<Response, Response> {
-    validate_body::<MarkNotificationReadRequest>(request).await?;
+    contract_body::<MarkNotificationReadRequest>(request).await?;
     let id = id.parse::<i64>().map_err(|_| {
         onekit_error_response(
             StatusCode::BAD_REQUEST,
@@ -135,7 +122,7 @@ async fn mark_all(
     Extension(auth): Extension<AuthUser>,
     request: Request,
 ) -> Result<Response, Response> {
-    validate_body::<MarkAllNotificationsReadRequest>(request).await?;
+    contract_body::<MarkAllNotificationsReadRequest>(request).await?;
     let recipient = inbox.recipient(&auth).await.map_err(denied)?;
     inbox
         .store

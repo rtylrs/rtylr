@@ -1,4 +1,102 @@
-use chrono::TimeDelta;
+use chrono::{DateTime, TimeDelta, Utc};
+
+#[derive(Clone, Copy)]
+pub struct Recipient {
+    pub business: i64,
+    pub user: i64,
+}
+
+pub enum Change {
+    Read(i64),
+    ReadAll,
+    Done(i64),
+    Snooze(i64, Option<DateTime<Utc>>),
+    Bulk(BulkAction, Vec<i64>),
+    Pause {
+        until: Option<DateTime<Utc>>,
+        release: DateTime<Utc>,
+    },
+}
+
+pub enum BulkAction {
+    Read,
+    Unread,
+    Done,
+    Snooze(DateTime<Utc>),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum InboxError {
+    Invalid(&'static str),
+    NotFound,
+    Storage,
+}
+
+fn valid_deadline(until: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    until > now && until - now <= TimeDelta::days(30)
+}
+
+const BAD_SNOOZE: InboxError =
+    InboxError::Invalid("notifications: invalid preference: snooze must end within 30 days");
+
+impl Change {
+    pub fn pause(until: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Result<Self, InboxError> {
+        if until.is_some_and(|end| !valid_deadline(end, now)) {
+            return Err(InboxError::Invalid(
+                "notifications: invalid preference: a pause must end within 30 days",
+            ));
+        }
+        Ok(Self::Pause {
+            until,
+            release: until.unwrap_or(now),
+        })
+    }
+    pub fn snooze(
+        id: i64,
+        until: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, InboxError> {
+        if until.is_some_and(|end| !valid_deadline(end, now)) {
+            return Err(BAD_SNOOZE);
+        }
+        Ok(Self::Snooze(id, until))
+    }
+    pub fn bulk(
+        action: &str,
+        mut ids: Vec<i64>,
+        until: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, InboxError> {
+        let action = match action {
+            "read" => BulkAction::Read,
+            "unread" => BulkAction::Unread,
+            "done" => BulkAction::Done,
+            "snooze" => BulkAction::Snooze(
+                until
+                    .filter(|end| valid_deadline(*end, now))
+                    .ok_or(BAD_SNOOZE)?,
+            ),
+            _ => {
+                return Err(InboxError::Invalid(
+                    "notifications: invalid preference: unknown action",
+                ))
+            }
+        };
+        if !(1..=200).contains(&ids.len()) {
+            return Err(InboxError::Invalid(
+                "notifications: invalid preference: choose between 1 and 200 notifications",
+            ));
+        }
+        if ids.iter().any(|id| *id <= 0) {
+            return Err(InboxError::Invalid(
+                "notifications: invalid preference: invalid notification id",
+            ));
+        }
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|id| seen.insert(*id));
+        Ok(Self::Bulk(action, ids))
+    }
+}
 
 pub const UNSUBSCRIBE_LINK_LIFETIME: TimeDelta = TimeDelta::days(90);
 
@@ -9,4 +107,42 @@ pub fn supported_language(value: &str) -> bool {
 pub enum ProfileError {
     UnknownLanguage,
     Storage,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snooze_allows_thirty_days_but_not_an_expired_deadline() {
+        let now = DateTime::UNIX_EPOCH;
+        let last = now + TimeDelta::days(30);
+        assert!(Change::snooze(1, Some(last), now).is_ok());
+        assert!(Change::snooze(1, Some(now), now).is_err());
+        assert!(Change::snooze(1, Some(last + TimeDelta::milliseconds(1)), now).is_err());
+        assert!(Change::snooze(1, None, now).is_ok());
+        assert!(Change::bulk("snooze", vec![1], None, now).is_err());
+    }
+
+    #[test]
+    fn bulk_validates_before_deduplication() {
+        let now = DateTime::UNIX_EPOCH;
+        assert!(Change::bulk("done", vec![1; 201], None, now).is_err());
+        assert!(Change::bulk("done", vec![1, 0], None, now).is_err());
+        let Ok(Change::Bulk(BulkAction::Done, ids)) =
+            Change::bulk("done", vec![5, 1, 5], None, now)
+        else {
+            panic!("valid batch rejected")
+        };
+        assert_eq!(ids, [5, 1]);
+    }
+
+    #[test]
+    fn ending_a_pause_releases_held_messages_at_the_request_time() {
+        let now = DateTime::UNIX_EPOCH;
+        assert!(
+            matches!(Change::pause(None,now),Ok(Change::Pause{until:None,release}) if release==now)
+        );
+        assert!(Change::pause(Some(now), now).is_err());
+    }
 }

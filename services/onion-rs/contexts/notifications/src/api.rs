@@ -1,3 +1,6 @@
+mod inbox;
+pub use inbox::inbox_router;
+
 use crate::{application::Profiles, domain::ProfileError};
 use axum::{
     extract::{Request, State},

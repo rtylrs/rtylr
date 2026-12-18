@@ -69,11 +69,15 @@ impl NotificationStore for SqlxInbox {
     }
 
     async fn mark_read(&self, recipient: Recipient, id: Option<i64>) -> Result<(), String> {
-        let query = match id {
-            Some(id) => sqlx::query("UPDATE hub_notifications SET is_read = TRUE WHERE id = ? AND business_id = ? AND user_id = ?").bind(id),
-            None => sqlx::query("UPDATE hub_notifications SET is_read = TRUE WHERE business_id = ? AND user_id = ? AND app = 'flow' AND is_read = FALSE"),
-        };
-        query
+        use onion_notifications::{application::InboxStore, domain::Change};
+        if let Some(id) = id {
+            return onion_notifications::infrastructure::SqlxInbox(self.0.clone())
+                .apply(recipient, Change::Read(id))
+                .await
+                .map(|_| ())
+                .map_err(|_| "failed to mark notification read".into());
+        }
+        sqlx::query("UPDATE hub_notifications SET is_read = TRUE WHERE business_id = ? AND user_id = ? AND app = 'flow' AND is_read = FALSE")
             .bind(recipient.business)
             .bind(recipient.user)
             .execute(&self.0)

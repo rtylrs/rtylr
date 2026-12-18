@@ -1,6 +1,38 @@
 use crate::domain::{supported_language, ProfileError, UNSUBSCRIBE_LINK_LIFETIME};
+use crate::domain::{Change, InboxError, Recipient};
 use chrono::{DateTime, Utc};
+use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
+
+#[async_trait::async_trait]
+pub trait InboxStore: Send + Sync {
+    async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError>;
+}
+
+#[derive(Clone)]
+pub struct Inbox {
+    store: Arc<dyn InboxStore>,
+    tenant: Arc<dyn TenantResolver>,
+}
+
+impl Inbox {
+    pub fn new(store: Arc<dyn InboxStore>, tenant: Arc<dyn TenantResolver>) -> Self {
+        Self { store, tenant }
+    }
+    pub async fn recipient(&self, user: &AuthUser) -> Result<Recipient, String> {
+        let business = self
+            .tenant
+            .resolve_business_id(user.business_id, user.user_id)
+            .await?;
+        Ok(Recipient {
+            business,
+            user: user.user_id,
+        })
+    }
+    pub async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError> {
+        self.store.apply(recipient, change).await
+    }
+}
 
 #[async_trait::async_trait]
 pub trait ProfileStore: Send + Sync {
