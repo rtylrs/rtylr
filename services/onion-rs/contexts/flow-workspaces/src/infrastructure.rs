@@ -3,7 +3,24 @@ use crate::{
     wire::*,
 };
 use sqlx::Row;
+mod labels;
 pub struct Store(pub sqlx::MySqlPool);
+pub async fn manages_project<'a>(
+    db: impl sqlx::Executor<'a, Database = sqlx::MySql>,
+    business: i64,
+    user: i64,
+    owner: i64,
+    creator: i64,
+    id: i64,
+    workspace: Option<i64>,
+) -> sqlx::Result<bool> {
+    Ok(sqlx::query("SELECT 1 FROM hr_staff s LEFT JOIN hr_departments d ON d.business_id=s.business_id AND d.id=s.department_id
+        JOIN hr_staff m ON m.business_id=s.business_id AND (m.id=d.manager_staff_id OR (m.id=s.manager_staff_id AND m.id<>s.id))
+        WHERE s.business_id=? AND m.user_id=? AND s.user_id<>m.user_id AND s.status<>'terminated'
+        AND (s.user_id IN (?,?) OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=? AND pm.user_id=s.user_id)
+        OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=? AND wm.user_id=s.user_id)) LIMIT 1")
+        .bind(business).bind(user).bind(owner).bind(creator).bind(id).bind(workspace).fetch_optional(db).await?.is_some())
+}
 impl Store {
     async fn count(&self, b: i64) -> sqlx::Result<i64> {
         sqlx::query_scalar("SELECT COUNT(*) FROM flow_workspaces WHERE business_id=?")

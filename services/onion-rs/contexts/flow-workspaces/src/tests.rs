@@ -5,6 +5,49 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx::Result<()> {
+    use crate::domain::LabelChange::*;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let w = s.personal(21, 27).await?;
+    assert_eq!(s.personal(21, 27).await?, w);
+    let legacy = s.create_label(21, w, "Legacy".into(), "red".into()).await?;
+    let shared = s
+        .create_label(21, 0, "Shared".into(), "blue".into())
+        .await?;
+    let foreign = s.create_label(22, 0, "Other".into(), "blue".into()).await?;
+    assert_eq!(s.labels(21, Some(w), &Page::new(1, 10)).await?.1, 1);
+    assert_eq!(s.labels(21, None, &Page::new(1, 10)).await?.1, 2);
+    assert!(!s.mutate_label(21, 27, foreign.id, None).await?);
+    sqlx::raw_sql("INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,created_by) VALUES(101,0,27,21,'Example',27);
+        INSERT INTO flow_project_members(project_id,user_id,role) VALUES (101,28,'viewer'),(101,29,'member');
+        INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id,assignee_id) VALUES(102,101,0,27,21,'Task',27,29)").execute(&s.0).await?;
+    assert_eq!(
+        s.set_labels(21, 28, 102, false, &[shared.id]).await?,
+        Denied
+    );
+    assert_eq!(
+        s.set_labels(22, 27, 102, true, &[foreign.id]).await?,
+        Denied
+    );
+    assert_eq!(
+        s.set_labels(21, 29, 102, false, &[foreign.id]).await?,
+        Unknown
+    );
+    assert_eq!(
+        s.set_labels(21, 29, 102, false, &[shared.id]).await?,
+        Updated(Some(29))
+    );
+    assert!(s.mutate_label(21, 27, shared.id, None).await?);
+    let ids = [shared.id, legacy.id];
+    assert_eq!(
+        s.set_labels(21, 27, 102, false, &ids).await?,
+        Updated(Some(29))
+    );
+    assert_eq!(s.set_labels(21, 27, 102, false, &ids).await?, Unchanged);
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn workspace_membership_and_default_are_tenant_scoped() -> sqlx::Result<()> {
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let input = |name: &str| CreateWorkspaceRequest {

@@ -32,6 +32,14 @@ pub fn role(value: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+#[derive(Debug, PartialEq)]
+pub enum LabelChange {
+    Denied,
+    Unknown,
+    Refused,
+    Unchanged,
+    Updated(Option<i64>),
+}
 pub enum Change {
     Add(&'static str),
     Update(&'static str),

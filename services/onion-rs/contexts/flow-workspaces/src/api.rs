@@ -19,8 +19,27 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+mod labels;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/label/v1/tasks/labels", put(labels::set::<false>))
+        .route("/flow/label/v2/tasks/labels", put(labels::set::<true>))
+        .route(
+            "/flow/label/v1/labels",
+            get(labels::list::<false>).post(labels::create::<false>),
+        )
+        .route(
+            "/flow/label/v2/labels",
+            get(labels::list::<true>).post(labels::create::<true>),
+        )
+        .route(
+            "/flow/label/v1/labels/{id}",
+            put(labels::update::<false>).delete(labels::delete::<false>),
+        )
+        .route(
+            "/flow/label/v2/labels/{id}",
+            put(labels::update::<true>).delete(labels::delete::<true>),
+        )
         .route("/flow/workspace/v1/workspaces", get(list).post(create))
         .route(
             "/flow/workspace/v1/workspaces/{id}",
