@@ -21,6 +21,7 @@ use onion_platform::{
 use std::sync::Arc;
 mod activity;
 mod attachments;
+mod comments;
 mod dashboard;
 mod days;
 mod fields;
@@ -34,6 +35,14 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/comments/{id}",
+            axum::routing::delete(comments::delete),
+        )
+        .route(
+            "/flow/task/v2/tasks/comments/{id}",
+            put(comments::update).delete(comments::delete),
+        )
         .route(
             "/flow/task/v2/follows/tasks/{task_id}",
             get(follows::read).put(follows::write),

@@ -497,6 +497,33 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
     );
     assert!(s.task_writer(caller, 9002, false).await?);
     assert!(s.task_member(caller, 9002).await?);
+    let comment = sqlx::query(
+        "INSERT INTO flow_task_comments(task_id,user_id,content) VALUES(9002,7,'Original')",
+    )
+    .execute(&s.0)
+    .await?
+    .last_insert_id() as i64;
+    assert!(
+        !s.change_comment(Caller { user: 8, ..caller }, comment, None)
+            .await?
+    );
+    assert!(
+        !s.change_comment(
+            Caller {
+                business: 42,
+                ..caller
+            },
+            comment,
+            Some("Foreign")
+        )
+        .await?
+    );
+    assert!(s.change_comment(caller, comment, Some("Revised")).await?);
+    assert!(!s.change_comment(caller, comment, Some("Revised")).await?);
+    let revised = s.comment(caller, comment).await?;
+    assert!(revised.is_edited);
+    assert_eq!(revised.content, "Revised");
+    assert!(s.change_comment(caller, comment, None).await?);
     let files = onion_cdn::file_links::FileLinks {
         base: "https://cdn.example.test".into(),
         secret: "fixture".into(),
