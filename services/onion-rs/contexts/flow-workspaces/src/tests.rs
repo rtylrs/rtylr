@@ -350,14 +350,27 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     let todo = rows.iter().find(|v| v.legacy_status == "todo").unwrap();
     let blocker=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status_id) VALUES(?,0,8,81,'Blocker',8,?)").bind(project).bind(todo.id).execute(&s.0).await.unwrap().last_insert_id() as i64;
     let dependent=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status_id,assignee_id) VALUES(?,0,8,81,'Dependent',8,?,9)").bind(project).bind(todo.id).execute(&s.0).await.unwrap().last_insert_id() as i64;
-    sqlx::query(
-        "INSERT INTO flow_task_dependencies(task_id,depends_on_task_id,business_id) VALUES(?,?,81)",
-    )
-    .bind(dependent)
-    .bind(blocker)
-    .execute(&s.0)
-    .await
-    .unwrap();
+    use crate::domain::relations::Edge;
+    let edge = Edge::new(blocker, dependent, "blocks".into(), "outward").unwrap();
+    s.add_edge(caller, &edge, true).await.unwrap();
+    s.add_edge(caller, &edge, true).await.unwrap();
+    let reverse = Edge::new(blocker, dependent, "blocks".into(), "inward").unwrap();
+    assert!(matches!(
+        s.add_edge(caller, &reverse, false).await,
+        Err(Error::Conflict(_))
+    ));
+    let pair = Edge::new(dependent, blocker, "relates".into(), "").unwrap();
+    let relation = s.add_edge(caller, &pair, false).await.unwrap();
+    assert!(matches!(
+        s.add_edge(caller, &pair, false).await,
+        Err(Error::Duplicate)
+    ));
+    assert_eq!(s.relations(81, dependent).await.unwrap().len(), 2);
+    assert!(matches!(
+        s.remove_edge(82, dependent, relation).await,
+        Err(Error::Missing)
+    ));
+    s.remove_edge(81, dependent, relation).await.unwrap();
     assert!(matches!(
         s.delete_status(caller, todo.id, 0).await,
         Err(Error::Conflict(_))

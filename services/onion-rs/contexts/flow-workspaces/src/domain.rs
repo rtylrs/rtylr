@@ -2,6 +2,7 @@ use voxie_contracts::contracts::common::pagination::v1::types::PaginationRespons
 pub mod comments;
 pub mod fields;
 pub mod links;
+pub mod relations;
 pub mod releases;
 pub fn task_type(value: &str) -> Result<(), &'static str> {
     match value {

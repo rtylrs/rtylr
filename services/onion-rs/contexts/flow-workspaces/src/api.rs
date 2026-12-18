@@ -33,6 +33,7 @@ mod logs;
 mod milestones;
 mod project_members;
 mod projects;
+mod relations;
 mod releases;
 mod statuses;
 mod task_templates;
@@ -40,6 +41,30 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/{task_id}/dependencies",
+            axum::routing::post(relations::add::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/dependencies",
+            axum::routing::post(relations::add::<true>),
+        )
+        .route(
+            "/flow/task/v1/tasks/{task_id}/dependencies/{depends_on_task_id}",
+            axum::routing::delete(relations::remove::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/dependencies/{depends_on_task_id}",
+            axum::routing::delete(relations::remove::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/relations",
+            get(relations::list).post(relations::add::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/relations/{relation_id}",
+            axum::routing::delete(relations::remove::<false>),
+        )
         .route(
             "/flow/task/v2/tasks/templates",
             get(task_templates::list).put(task_templates::set),

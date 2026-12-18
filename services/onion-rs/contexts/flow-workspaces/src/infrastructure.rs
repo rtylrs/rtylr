@@ -15,6 +15,7 @@ mod milestones;
 mod people;
 mod project_members;
 mod projects;
+mod relations;
 mod releases;
 mod statuses;
 mod task_events;
