@@ -5,6 +5,7 @@ use crate::{
 use sqlx::Row;
 mod days;
 mod labels;
+mod milestones;
 mod people;
 mod statuses;
 mod task_events;

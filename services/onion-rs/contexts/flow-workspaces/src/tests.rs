@@ -5,6 +5,79 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn milestones_scope_dates_and_archived_tasks() -> sqlx::Result<()> {
+    use crate::domain::Caller;
+    use voxie_contracts::contracts::flow::milestone::v2::types::Milestone;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let c = Caller {
+        business: 93,
+        user: 18,
+        admin: false,
+        team: false,
+    };
+    let p=sqlx::query("INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(930,93,18,18,'Release')").execute(&s.0).await?.last_insert_id() as i64;
+    sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role) VALUES(?,19,'member'),(?,20,'viewer')").bind(p).bind(p).execute(&s.0).await?;
+    assert!(s.project_writer(Caller { user: 19, ..c }, p, false).await?);
+    assert!(!s.project_writer(Caller { user: 19, ..c }, p, true).await?);
+    assert!(!s.project_writer(Caller { user: 20, ..c }, p, false).await?);
+    let mut m = Milestone {
+        project_id: p,
+        name: "Launch".into(),
+        target_date: "2020-03-01".into(),
+        ..Default::default()
+    };
+    m.id = s.create_milestone(c, Some(930), &m).await?;
+    for archived in [true, false] {
+        let task=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,archived,status,due_date) VALUES(?,930,18,93,'Task',18,?,?,'2020-02-01')").bind(p).bind(archived).bind(if archived{"done"}else{"todo"}).execute(&s.0).await?.last_insert_id();
+        sqlx::query("INSERT INTO flow_milestone_tasks VALUES(?,?)")
+            .bind(m.id)
+            .bind(task)
+            .execute(&s.0)
+            .await?;
+    }
+    let page = Page::new(1, 10);
+    let (legacy, total) = s.milestones(c, Some(930), None, &page).await?;
+    assert_eq!(
+        (total, legacy[0].progress, legacy[0].status.as_str()),
+        (1, 50, "at_risk")
+    );
+    let (modern, _) = s.milestones(c, None, None, &page).await?;
+    assert_eq!(
+        (
+            modern[0].task_count,
+            modern[0].overdue_count,
+            modern[0].target_date.as_str()
+        ),
+        (1, 1, "")
+    );
+    assert!(s
+        .milestones(Caller { user: 21, ..c }, None, None, &page)
+        .await?
+        .0
+        .is_empty());
+    assert_eq!(s.milestone_project(94, m.id).await?, 0);
+    m.target_date = "2030-04-02".into();
+    assert!(s.update_milestone(93, &m, true).await?);
+    assert_eq!(
+        s.milestones(c, None, None, &page).await?.0[0].target_date,
+        m.target_date
+    );
+    assert_eq!(
+        s.milestones(c, Some(930), None, &page).await?.0[0].target_date,
+        "2020-03-01"
+    );
+    assert!(s.delete_milestone(93, p, m.id).await?);
+    assert!(
+        sqlx::query("SELECT 1 FROM flow_milestone_tasks WHERE milestone_id=?")
+            .bind(m.id)
+            .fetch_optional(&s.0)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     use crate::{
         domain::{

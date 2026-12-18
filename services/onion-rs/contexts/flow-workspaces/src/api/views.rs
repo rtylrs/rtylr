@@ -13,7 +13,7 @@ fn legacy(v: v2::View) -> v1::View {
         group_by: v.group_by,
     }
 }
-async fn workspace(s: &Workspaces, b: i64, u: i64, raw: &str) -> Result<i64, Response> {
+pub(super) async fn workspace(s: &Workspaces, b: i64, u: i64, raw: &str) -> Result<i64, Response> {
     if raw == "personal" {
         return s.store.personal(b, u).await.map_err(|_| denied());
     }
