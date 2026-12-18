@@ -10,6 +10,7 @@ axum.workspace = true
 chrono.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-erp-suppliers = { path = "../erp-suppliers" }
+onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-pos-orders = { path = "../pos-orders" }
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

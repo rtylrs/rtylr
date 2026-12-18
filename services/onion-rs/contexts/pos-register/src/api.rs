@@ -1,4 +1,5 @@
 use crate::{application::Register, domain::Page};
+mod stock;
 use axum::{
     extract::{RawQuery, Request, State},
     http::StatusCode,
@@ -26,6 +27,16 @@ use voxie_contracts::contracts::pos::supplier::v1::types::{
 
 pub fn router(service: Register) -> Router {
     Router::new()
+        .route("/pos/stock/v1/adjust", axum::routing::post(stock::adjust))
+        .route("/pos/stock/v1/receive", axum::routing::post(stock::receive))
+        .route("/pos/stock/v1/waste", axum::routing::post(stock::waste))
+        .route(
+            "/pos/stock/v1/transfer",
+            axum::routing::post(stock::transfer),
+        )
+        .route("/pos/stock/v1/inventory", get(stock::inventory))
+        .route("/pos/stock/v1/low-stock", get(stock::low))
+        .route("/pos/stock/v1/movements", get(stock::movements))
         .route("/pos/product/v1/products", get(products))
         .route(
             "/pos/customer/v1/customers",

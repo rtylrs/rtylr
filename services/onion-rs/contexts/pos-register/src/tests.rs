@@ -1,4 +1,63 @@
 use crate::{domain::Page, infrastructure::Catalog};
+use onion_erp_stock_transfers::{
+    domain::{StockAction, StockChange},
+    infrastructure::pos::{record, StockError},
+};
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn recipe_waste_and_transfers_share_levels_and_ledger() -> sqlx::Result<()> {
+    let catalog =
+        Catalog(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/stocktest").await?);
+    sqlx::raw_sql(include_str!(
+        "../../pos-orders/src/infrastructure/delivery/fixtures.sql"
+    ))
+    .execute(&catalog.0)
+    .await?;
+    sqlx::raw_sql("ALTER TABLE erp_products ADD is_active BOOLEAN DEFAULT TRUE, ADD name TEXT, ADD sku TEXT, ADD unit TEXT, ADD low_stock_threshold INT, ADD reorder_quantity INT, ADD updated_at TIMESTAMP NULL;
+    ALTER TABLE stock_levels ADD reorder_point INT, ADD reorder_quantity INT, ADD updated_at TIMESTAMP NULL;
+    ALTER TABLE stock_ledger ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+    UPDATE erp_products SET name='Ingredient',low_stock_threshold=5;
+    INSERT INTO erp_products(id,business_id,track_inventory,name) VALUES(9,1,FALSE,'Recipe');
+    INSERT INTO pos_locations VALUES(6,1,'Other',7);
+    INSERT INTO erp_warehouses VALUES(7,1,'Other',TRUE);
+    INSERT INTO stock_locations VALUES(8,1,1,'warehouse','erp_warehouses',7,'Other',TRUE,FALSE);").execute(&catalog.0).await?;
+    let apply = |action, product, quantity| {
+        record(
+            &catalog.0,
+            1,
+            StockChange {
+                action,
+                product,
+                quantity,
+                branch: 3,
+                note: "test".into(),
+                employee: 12,
+            },
+        )
+    };
+    apply(StockAction::Waste, 9, 2.0).await.unwrap();
+    assert_eq!(catalog.inventory(1, 3, false).await?[0].quantity, 7.0);
+    assert!(catalog.inventory(1, 3, true).await?.is_empty());
+    assert_eq!(
+        apply(StockAction::Transfer(6), 10, 8.0).await,
+        Err(StockError::Insufficient)
+    );
+    let incoming = apply(StockAction::Transfer(6), 10, 2.0).await.unwrap();
+    let low = catalog.inventory(1, 3, true).await?;
+    assert_eq!((low[0].current_qty, low[0].unit.as_str()), (5.0, "units"));
+    let rows = catalog.movements(1, 6, 10).await?;
+    assert_eq!(
+        (rows.len(), rows[0].id, rows[0].employee_id),
+        (1, incoming, Some(12))
+    );
+    assert_eq!(
+        rows[0].reference_id,
+        Some(catalog.movements(1, 3, 10).await?[0].id)
+    );
+    assert!(catalog.movements(2, 6, 10).await?.is_empty());
+    Ok(())
+}
 use voxie_contracts::contracts::pos::customer::v1::types::Customer;
 
 #[tokio::test]

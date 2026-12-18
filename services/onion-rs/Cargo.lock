@@ -3162,6 +3162,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "onion-erp-stock-transfers",
  "onion-erp-suppliers",
  "onion-platform",
  "onion-pos-orders",

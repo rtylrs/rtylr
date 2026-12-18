@@ -115,6 +115,7 @@ impl SqlxStockTransferRepository {
                 location_id: from_location_id,
                 product_id,
                 entry_type: ENTRY_TRANSFER_OUT,
+                employee: None,
                 change: -quantity,
                 reference_id: Some(id),
                 reference_type: STOCK_TRANSFER_REFERENCE_TYPE,
@@ -128,6 +129,7 @@ impl SqlxStockTransferRepository {
                 location_id: to_location_id,
                 product_id,
                 entry_type: ENTRY_TRANSFER_IN,
+                employee: None,
                 change: quantity,
                 reference_id: Some(id),
                 reference_type: STOCK_TRANSFER_REFERENCE_TYPE,
@@ -517,6 +519,7 @@ async fn warehouse_location_id(
 }
 
 struct Movement<'a> {
+    employee: Option<i64>,
     business_id: i64,
     location_id: i64,
     product_id: i64,
@@ -675,8 +678,8 @@ async fn apply_known(
     .bind(movement.transfer_group)
     .bind(channel)
     .bind(null_str(movement.note))
-    .bind(None::<i64>)
-    .bind(None::<i64>)
+    .bind(movement.employee)
+    .bind(movement.employee)
     .execute(&mut *conn)
     .await
     .map_err(|error| format!("stock_core: insert ledger: {error}"))?;
@@ -699,7 +702,7 @@ async fn transfer_tx(
     conn: &mut MySqlConnection,
     out: &Movement<'_>,
     inbound: &Movement<'_>,
-) -> Result<(), String> {
+) -> Result<(i64, i64), String> {
     if out.product_id != inbound.product_id || out.business_id != inbound.business_id {
         return Err(
             "stock_core: transfer legs must move the same product for the same business"
@@ -722,17 +725,17 @@ async fn transfer_tx(
         lock_stock_level_on_hand(conn, leg.business_id, leg.location_id, leg.product_id).await?;
     }
 
-    let (_, _, _, out_applied) = apply_movement_level_tx(conn, out).await?;
+    let (_, _, out_id, out_applied) = apply_movement_level_tx(conn, out).await?;
     let mut carried = Vec::new();
     if out_applied {
         carried = consume_cost_layers_tx(conn, out, -out.change).await?;
     }
-    let (in_before, in_after, _, in_applied) = apply_movement_level_tx(conn, inbound).await?;
+    let (in_before, in_after, in_id, in_applied) = apply_movement_level_tx(conn, inbound).await?;
     if in_applied {
         let quantity = inbound_layer_quantity(in_before, in_after);
         open_cost_layers_tx(conn, inbound, quantity, &carried).await?;
     }
-    Ok(())
+    Ok((out_id, in_id))
 }
 
 async fn consume_cost_layers_tx(

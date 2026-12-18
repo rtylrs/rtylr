@@ -107,3 +107,18 @@ pub fn validate_stock_transfer_status_transition(current: &str, next: &str) -> R
         _ => Err(STOCK_TRANSFER_INVALID_TRANSITION.to_string()),
     }
 }
+#[derive(Clone, Copy, PartialEq)]
+pub enum StockAction {
+    Receive,
+    Adjust,
+    Waste,
+    Transfer(i64),
+}
+pub struct StockChange {
+    pub action: StockAction,
+    pub branch: i64,
+    pub product: i64,
+    pub quantity: f64,
+    pub note: String,
+    pub employee: i64,
+}

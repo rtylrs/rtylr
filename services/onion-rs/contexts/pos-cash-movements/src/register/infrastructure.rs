@@ -12,7 +12,8 @@ impl From<sqlx::Error> for Failure {
 fn timestamp(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
-const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt FROM pos_cash_movements m WHERE business_id=?";
+const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt,
+    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time FROM pos_cash_movements m WHERE business_id=?";
 pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
@@ -122,10 +123,10 @@ fn movement(r: sqlx::mysql::MySqlRow) -> Result<CashMovement, Failure> {
         review_status: r.try_get("review_status")?,
         approved_by: r.try_get("approved_by")?,
         occurred_at: r
-            .try_get::<Option<NaiveDateTime>, _>("occurred_at")?
+            .try_get::<Option<NaiveDateTime>, _>("occurrence_time")?
             .map(timestamp),
         created_at: r
-            .try_get::<Option<NaiveDateTime>, _>("created_at")?
+            .try_get::<Option<NaiveDateTime>, _>("creation_time")?
             .map(timestamp)
             .unwrap_or_else(|| "0001-01-01T00:00:00Z".into()),
     })

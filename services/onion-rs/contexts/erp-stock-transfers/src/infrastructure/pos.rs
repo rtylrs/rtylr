@@ -36,7 +36,11 @@ fn add(
     Ok(())
 }
 
-async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
+async fn branch_warehouse(
+    conn: &mut MySqlConnection,
+    b: i64,
+    branch: i64,
+) -> sqlx::Result<Option<i64>> {
     let mut wh = None;
     if branch != 0 {
         let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(
@@ -70,7 +74,27 @@ async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Resu
             wh = Some(*id)
         }
     }
-    if let Some(id) = wh {
+    Ok(wh)
+}
+
+pub async fn lookup_location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
+    let warehouse = match branch_warehouse(conn, b, branch).await {
+        Err(sqlx::Error::RowNotFound) => return Ok(0),
+        result => result?,
+    };
+    let id = if let Some(wh) = warehouse {
+        sqlx::query_scalar("SELECT l.id FROM stock_locations l JOIN erp_warehouses w ON w.id=l.source_id AND w.business_id=l.business_id
+            WHERE l.owner_id=? AND l.business_id=? AND l.source_table='erp_warehouses' AND l.source_id=? LIMIT 1")
+            .bind(b).bind(b).bind(wh).fetch_optional(conn).await?
+    } else {
+        sqlx::query_scalar("SELECT id FROM stock_locations WHERE owner_id=? AND business_id=? AND source_table='pos_locations' AND source_id=? LIMIT 1")
+            .bind(b).bind(b).bind(branch).fetch_optional(conn).await?
+    };
+    Ok(id.unwrap_or_default())
+}
+
+async fn location(conn: &mut MySqlConnection, b: i64, branch: i64) -> sqlx::Result<i64> {
+    if let Some(id) = branch_warehouse(conn, b, branch).await? {
         return warehouse_location_id(conn, b, id)
             .await
             .map_err(sqlx::Error::Protocol);
@@ -101,6 +125,7 @@ async fn movement(
         ("return", "order cancellation or refund")
     };
     let m = Movement {
+        employee: None,
         business_id: b,
         location_id: location,
         product_id: product,
@@ -113,15 +138,19 @@ async fn movement(
         note,
         allow_negative: true,
     };
-    let (before, after, _, applied) = apply_movement_level_tx(conn, &m).await?;
+    single(conn, &m).await.map(|_| ())
+}
+async fn single(conn: &mut MySqlConnection, m: &Movement<'_>) -> Result<i64, String> {
+    let change = m.change;
+    let (before, after, id, applied) = apply_movement_level_tx(conn, m).await?;
     if applied {
         if change < 0.0 {
-            consume_cost_layers_tx(conn, &m, -change).await?;
+            consume_cost_layers_tx(conn, m, -change).await?;
         } else {
-            open_cost_layers_tx(conn, &m, inbound_layer_quantity(before, after), &[]).await?
+            open_cost_layers_tx(conn, m, inbound_layer_quantity(before, after), &[]).await?
         }
     }
-    Ok(())
+    Ok(id)
 }
 
 pub async fn apply(
@@ -150,8 +179,34 @@ pub async fn apply(
         return Ok(());
     }
     let loc = location(conn, b, sale.branch_id).await?;
+    let totals = expand(conn, b, sale.items).await?;
+    for (id, qty) in totals {
+        if qty == 0 {
+            continue;
+        }
+        if tracked(conn, b, id).await? {
+            let change = qty as f64 / 1000.0;
+            movement(
+                conn,
+                b,
+                order,
+                loc,
+                id,
+                if refund { change } else { -change },
+            )
+            .await
+            .map_err(sqlx::Error::Protocol)?;
+        }
+    }
+    Ok(())
+}
+async fn expand(
+    conn: &mut MySqlConnection,
+    b: i64,
+    items: Vec<Item>,
+) -> sqlx::Result<BTreeMap<i64, i64>> {
     let mut totals = BTreeMap::new();
-    for item in sale.items {
+    for item in items {
         if item.product_id <= 0 || item.quantity <= 0.0 || !item.quantity.is_finite() {
             return Err(sqlx::Error::Protocol("invalid POS inventory line".into()));
         }
@@ -168,28 +223,15 @@ pub async fn apply(
             add(&mut totals, id.ok_or(sqlx::Error::RowNotFound)?, qty, ratio)?
         }
     }
-    for (id, qty) in totals {
-        if qty == 0 {
-            continue;
-        }
-        let tracked=sqlx::query_scalar::<_,i64>("SELECT CAST(COALESCE(track_inventory,0) AS SIGNED) FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
-            .bind(b).bind(id).fetch_optional(&mut *conn).await?;
-        if tracked == Some(1) {
-            let change = qty as f64 / 1000.0;
-            movement(
-                conn,
-                b,
-                order,
-                loc,
-                id,
-                if refund { change } else { -change },
-            )
-            .await
-            .map_err(sqlx::Error::Protocol)?;
-        }
-    }
-    Ok(())
+    Ok(totals)
 }
+async fn tracked(conn: &mut MySqlConnection, b: i64, id: i64) -> sqlx::Result<bool> {
+    let tracked=sqlx::query_scalar::<_,i64>("SELECT CAST(COALESCE(track_inventory,0) AS SIGNED) FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
+            .bind(b).bind(id).fetch_optional(&mut *conn).await?;
+    Ok(tracked == Some(1))
+}
+mod manual;
+pub use manual::{record, StockError};
 
 #[cfg(test)]
 mod tests {
