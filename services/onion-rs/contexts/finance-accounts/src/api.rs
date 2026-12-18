@@ -12,9 +12,20 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod bank;
+mod feeds;
 mod journal;
 pub fn router(s: Arc<Accounts>) -> Router {
     Router::new()
+        .route("/finance/bank-feeds", get(feeds::list))
+        .route("/finance/bank-feeds/sync", axum::routing::post(feeds::sync))
+        .route(
+            "/finance/reconciliation/v1/reconciliation",
+            get(feeds::overview),
+        )
+        .route(
+            "/finance/reconciliation/v1/reconciliation/match",
+            axum::routing::post(feeds::reconcile),
+        )
         .route(
             "/finance/bank-account/v1/bank-accounts",
             get(bank::list).post(bank::create),

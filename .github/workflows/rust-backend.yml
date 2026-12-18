@@ -119,6 +119,9 @@ jobs:
           cargo test --locked -p onion-finance-expenses --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE accounts'
           docker exec -i settlement-mysql mysql -uroot -pfixture accounts < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          for schema in schema_v4_bank_feeds schema_v5_reconciliation zz_finance_reconciliation_constraints; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "../onion/internal/modules/finance/sql/schema/finance/$schema.sql"
+          done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < ../onion/internal/modules/finance/sql/schema/finance/schema.sql

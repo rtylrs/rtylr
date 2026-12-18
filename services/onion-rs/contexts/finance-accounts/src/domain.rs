@@ -1,6 +1,7 @@
 use crate::wire::ChartOfAccountsNode as Node;
 use onion_platform::money::{format_cents, from_string};
 use std::collections::HashMap;
+pub mod feeds;
 pub fn bank_input(
     f: crate::bank::CreateBankAccountRequest,
 ) -> Result<(crate::bank::BankAccount, i64), String> {

@@ -1,6 +1,54 @@
 use crate::{infrastructure::Store, wire::UpdateAccountBody};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
+async fn feeds_sync_once_and_reserve_each_target_once() -> sqlx::Result<()> {
+    use crate::domain::feeds::MatchError;
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?;
+    let s = Store(pool.clone());
+    sqlx::raw_sql("INSERT INTO finance_bank_accounts(owner_id,business_id,name,balance) VALUES(9,9,'Bank',11);
+        INSERT INTO finance_bank_feeds(id,owner_id,business_id,bank_account_id,amount_minor_units,currency,occurred_at,external_id)
+        SELECT 9,9,9,id,-230,'USD','2026-01-03','a' FROM finance_bank_accounts WHERE business_id=9;
+        INSERT INTO finance_bank_feeds(id,owner_id,business_id,bank_account_id,amount_minor_units,currency,occurred_at,external_id)
+        SELECT 10,9,9,id,100,'EUR','2026-01-03','b' FROM finance_bank_accounts WHERE business_id=9;
+        INSERT INTO finance_expenses(id,owner_id,business_id,description,amount,currency,expense_date,status,source_type) VALUES
+        (900,9,9,'Fuel',2.30,'USD','2026-01-03','pending',NULL),
+        (901,9,9,'Cash',2.30,'USD','2026-01-03','approved','pos_register_entry')").execute(&pool).await?;
+    let (a, b) = tokio::join!(s.import(9), s.import(9));
+    assert_eq!(a? + b?, 2);
+    let mut page = s.feeds(9, 0, 20, 0).await?;
+    assert_eq!(
+        s.bank(9, page.transactions[0].bank_account_id)
+            .await?
+            .balance,
+        9.70
+    );
+    page.transactions[0].redact();
+    assert_eq!(page.transactions[0].bank_account_id, 0);
+    assert!(page.transactions[0].external_id.is_empty());
+    let overview = s.overview(9).await?;
+    assert_eq!(overview.suggestions.len(), 1);
+    assert_eq!(overview.suggestions[0].score, 0.);
+    assert!(matches!(
+        s.reconcile(8, 7, 9, "expense", 900).await,
+        Err(MatchError::Feed)
+    ));
+    assert!(matches!(
+        s.reconcile(9, 7, 9, "expense", 901).await,
+        Err(MatchError::Target)
+    ));
+    let (a, b) = tokio::join!(
+        s.reconcile(9, 7, 9, "expense", 900),
+        s.reconcile(9, 7, 10, "expense", 900)
+    );
+    assert!(matches!(
+        (a, b),
+        (Ok(_), Err(MatchError::Conflict)) | (Err(MatchError::Conflict), Ok(_))
+    ));
+    assert_eq!(s.overview(9).await?.unmatched_bank_txns.len(), 1);
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
 async fn bank_account_sorting_and_ownership() -> sqlx::Result<()> {
     use crate::{bank::*, domain::bank_input};
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?);

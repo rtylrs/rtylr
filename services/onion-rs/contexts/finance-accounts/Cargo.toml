@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+serde.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-pos-sessions = { path = "../pos-sessions" }
 sha2.workspace = true
