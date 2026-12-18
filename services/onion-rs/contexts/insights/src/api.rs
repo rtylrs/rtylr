@@ -12,6 +12,7 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod customer;
+mod dashboard;
 mod operations;
 mod products;
 mod register;
@@ -20,6 +21,10 @@ mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route("/insights/dashboard/v1/insights", get(dashboard::delivery))
+        .route("/insights/dashboard/v1/roadmap", get(dashboard::roadmap))
+        .route("/insights/dashboard/v1/workload", get(dashboard::workload))
+        .route("/insights/dashboard/v1/hours", get(dashboard::hours))
         .route("/insights/register/v1/locations", get(register::locations))
         .route("/insights/register/v1/cash-out", get(register::cash_out))
         .route("/insights/register/v1/waste-cost", get(register::waste))

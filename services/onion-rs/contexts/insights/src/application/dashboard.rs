@@ -1,0 +1,88 @@
+use crate::infrastructure::Store;
+use chrono::{Datelike, Months, NaiveDateTime, NaiveTime};
+use onion_flow_insights::infrastructure::Reader;
+use voxie_contracts::contracts::insights::dashboard::v1::types::*;
+pub fn windows(now: NaiveDateTime) -> [(NaiveDateTime, NaiveDateTime); 2] {
+    let start = now.date().with_day(1).unwrap().and_time(NaiveTime::MIN);
+    let prior = start - Months::new(1);
+    [(start, now), (prior, prior + (now - start))]
+}
+pub fn metric(value: i64, prior: i64) -> Option<Box<InsightsMetricCard>> {
+    Some(Box::new(InsightsMetricCard {
+        value,
+        delta_pct: if prior == 0 {
+            0.
+        } else {
+            (value - prior) as f64 / prior as f64 * 100.
+        },
+    }))
+}
+impl Store {
+    pub async fn delivery(&self, b: i64) -> sqlx::Result<GetInsightsResponse> {
+        let d = Reader(&self.0).delivery(b).await?;
+        Ok(GetInsightsResponse {
+            total_tasks: d.total,
+            completed_tasks: d.completed,
+            in_progress_tasks: d.active,
+            overdue_tasks: d.overdue,
+            avg_cycle_time_days: d.cycle_days,
+            velocity: d.this_week,
+            velocity_change: d.this_week - d.last_week,
+        })
+    }
+    pub async fn workload(&self, b: i64) -> sqlx::Result<GetWorkloadResponse> {
+        let workload = Reader(&self.0)
+            .workload(b)
+            .await?
+            .into_iter()
+            .map(|m| WorkloadEntry {
+                user_id: m.user_id,
+                open_tasks: (m.total - m.completed - m.active).max(0),
+                in_progress_tasks: m.active,
+                completed_tasks: m.completed,
+                overdue_tasks: m.overdue,
+                total_active: (m.total - m.completed).max(0),
+            })
+            .collect();
+        Ok(GetWorkloadResponse { workload })
+    }
+    pub async fn roadmap(&self, b: i64) -> sqlx::Result<GetRoadmapResponse> {
+        let projects = Reader(&self.0)
+            .public_roadmap(b)
+            .await?
+            .into_iter()
+            .map(|p| RoadmapProject {
+                progress_percent: p.progress(),
+                project_id: p.id,
+                project_name: p.name,
+                status: p.status,
+                total_tasks: p.total,
+                completed_tasks: p.done,
+                start_date: p.start,
+                due_date: p.due,
+            })
+            .collect();
+        Ok(GetRoadmapResponse { projects })
+    }
+    pub async fn hours(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetHoursSummaryResponse> {
+        let [(start, end), (a, z)] = windows(now);
+        let flow = Reader(&self.0);
+        let current = flow.logged(b, start, end).await?;
+        let prior_minutes = flow.logged(b, a, z).await?.iter().map(|v| v.minutes).sum();
+        let logged = metric(current.iter().map(|v| v.minutes).sum(), prior_minutes);
+        let projects = current
+            .into_iter()
+            .filter(|v| v.public && v.minutes > 0)
+            .map(|v| ProjectHours {
+                project_id: v.project_id,
+                project_name: v.name,
+                minutes: v.minutes,
+            })
+            .collect();
+        Ok(GetHoursSummaryResponse {
+            logged,
+            prior_minutes,
+            projects,
+        })
+    }
+}

@@ -22,6 +22,7 @@ members = [
     "contexts/erp-price-lists",
     "contexts/erp-settings",
     "contexts/flow-notifications",
+    "contexts/flow-insights",
     "contexts/pager",
     "contexts/notifications",
     "contexts/flow-settings",

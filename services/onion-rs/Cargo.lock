@@ -2721,6 +2721,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-flow-insights"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "sqlx",
+]
+
+[[package]]
 name = "onion-flow-notifications"
 version = "0.1.0"
 dependencies = [
@@ -2979,6 +2987,7 @@ dependencies = [
  "chrono-tz",
  "onion-erp-stock-transfers",
  "onion-finance-reports",
+ "onion-flow-insights",
  "onion-platform",
  "onion-pos-sessions",
  "serde_json",

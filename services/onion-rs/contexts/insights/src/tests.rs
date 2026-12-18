@@ -181,6 +181,48 @@ async fn schedules_preserve_omitted_activation_and_tenant_ownership() -> sqlx::R
     Ok(())
 }
 use crate::{domain::period, infrastructure::Store};
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx::Result<()> {
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
+    sqlx::raw_sql("CREATE TABLE flow_tasks(id BIGINT PRIMARY KEY,business_id BIGINT,project_id BIGINT,status VARCHAR(32),status_id BIGINT,assignee_id BIGINT,created_at DATETIME,completed_at DATETIME,due_date DATE,archived BOOLEAN,parent_task_id BIGINT);
+        CREATE TABLE flow_projects(id BIGINT PRIMARY KEY,business_id BIGINT,name VARCHAR(50),visibility VARCHAR(12),status VARCHAR(12),start_date DATE,due_date DATE,created_at DATETIME);
+        CREATE TABLE flow_statuses(id BIGINT,project_id BIGINT,bucket VARCHAR(16));
+        CREATE TABLE flow_time_logs(task_id BIGINT,time_entry_id BIGINT,logged_at DATETIME,duration_minutes INT);
+        INSERT INTO flow_projects VALUES(1,1,'Shared','public','active',NULL,NULL,NOW()),(2,1,'Private','private','active',NULL,NULL,NOW());
+        INSERT INTO flow_tasks VALUES(1,1,1,'done',NULL,7,NOW()-INTERVAL 2 DAY,NOW(),NULL,0,NULL),(2,1,2,'in_progress',NULL,7,NOW(),NULL,CURDATE()-INTERVAL 1 DAY,0,NULL),(3,1,1,'cancelled',NULL,7,NOW(),NULL,NULL,0,NULL),(4,2,3,'done',NULL,8,NOW(),NOW(),NULL,0,NULL);
+        INSERT INTO flow_time_logs VALUES(1,NULL,'2024-02-02',30),(2,NULL,'2024-02-02',60),(2,3,'2024-02-02',70),(1,NULL,'2024-01-02',45)").execute(&s.0).await?;
+    let d = s.delivery(1).await?;
+    assert_eq!(
+        (
+            d.total_tasks,
+            d.completed_tasks,
+            d.overdue_tasks,
+            d.velocity
+        ),
+        (3, 1, 1, 1)
+    );
+    let team = s.workload(1).await?.workload;
+    assert_eq!(
+        (
+            team.len(),
+            team[0].user_id,
+            team[0].open_tasks,
+            team[0].total_active
+        ),
+        (1, 7, 1, 2)
+    );
+    let projects = s.roadmap(1).await?.projects;
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].progress_percent, 100.);
+    let hours = s.hours(1, "2024-02-15T10:00:00".parse().unwrap()).await?;
+    assert_eq!(hours.projects.len(), 1);
+    assert_eq!(hours.projects[0].project_name, "Shared");
+    assert_eq!(hours.projects[0].minutes, 30);
+    let card = hours.logged.unwrap();
+    assert_eq!((card.value, card.delta_pct), (90, 100.));
+    Ok(())
+}
 
 #[tokio::test]
 #[ignore = "isolated Insights schema"]

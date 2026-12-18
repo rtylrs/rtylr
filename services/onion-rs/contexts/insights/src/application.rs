@@ -1,3 +1,4 @@
+pub mod dashboard;
 use crate::infrastructure::Store;
 use onion_platform::{auth::AuthUser, authorization::APP_INSIGHTS, tenant::TenantResolver};
 use std::sync::Arc;
