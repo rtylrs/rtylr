@@ -51,6 +51,8 @@ use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
+use onion_flow_settings::application::{FlowSettingsService, FlowSettingsTenantResolver};
+use onion_flow_settings::infrastructure::SqlxSettingsRepository as SqlxFlowSettingsRepository;
 use onion_hr_benefits::application::{BenefitsService, BenefitsTenantResolver};
 use onion_hr_benefits::infrastructure::SqlxBenefitRepository;
 use onion_hr_dashboard::application::{HrDashboardService, HrDashboardTenantResolver};
@@ -63,6 +65,8 @@ use onion_hr_one_on_ones::application::{OneOnOnesService, OneOnOnesTenantResolve
 use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
 use onion_hr_reviews::application::{ReviewsService, ReviewsTenantResolver};
 use onion_hr_reviews::infrastructure::SqlxReviewRepository;
+use onion_hr_setup::application::{SetupService, SetupTenantResolver};
+use onion_hr_setup::infrastructure::SqlxSetupRepository;
 use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolver};
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
@@ -248,6 +252,13 @@ impl IntegrationsTenantResolver for IdentityAdapter {
 }
 
 #[async_trait::async_trait]
+impl FlowSettingsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
 impl TimesheetsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
@@ -263,6 +274,13 @@ impl OneOnOnesTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl ReviewsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl SetupTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -586,6 +604,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let integration_router = onion_integrations::api::router(integration_service);
+    let flow_settings_repo = Arc::new(SqlxFlowSettingsRepository::new(
+        state.database.pool().clone(),
+    ));
+    let flow_settings_service = Arc::new(FlowSettingsService::new(
+        flow_settings_repo,
+        identity_adapter.clone(),
+    ));
+    let flow_settings_router = onion_flow_settings::api::router(flow_settings_service);
     let timesheet_repo = Arc::new(SqlxTimesheetRepository::new(state.database.pool().clone()));
     let timesheet_service = Arc::new(TimesheetsService::new(
         timesheet_repo,
@@ -601,6 +627,9 @@ async fn run_server() -> Result<(), String> {
     let review_repo = Arc::new(SqlxReviewRepository::new(state.database.pool().clone()));
     let review_service = Arc::new(ReviewsService::new(review_repo, identity_adapter.clone()));
     let hr_reviews_router = onion_hr_reviews::api::router(review_service);
+    let hr_setup_repo = Arc::new(SqlxSetupRepository::new(state.database.pool().clone()));
+    let hr_setup_service = Arc::new(SetupService::new(hr_setup_repo, identity_adapter.clone()));
+    let hr_setup_router = onion_hr_setup::api::router(hr_setup_service);
     let hr_document_repo = Arc::new(SqlxDocumentRepository::new(state.database.pool().clone()));
     let hr_document_service = Arc::new(DocumentsService::new(
         hr_document_repo,
@@ -757,9 +786,11 @@ async fn run_server() -> Result<(), String> {
         .merge(booking_service_router)
         .merge(waitlist_router)
         .merge(integration_router)
+        .merge(flow_settings_router)
         .merge(hr_timesheet_router)
         .merge(hr_one_on_one_router)
         .merge(hr_reviews_router)
+        .merge(hr_setup_router)
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)

@@ -1041,12 +1041,14 @@ dependencies = [
  "onion-crm-templates",
  "onion-erp-price-lists",
  "onion-erp-settings",
+ "onion-flow-settings",
  "onion-hr-benefits",
  "onion-hr-dashboard",
  "onion-hr-departments",
  "onion-hr-documents",
  "onion-hr-one-on-ones",
  "onion-hr-reviews",
+ "onion-hr-setup",
  "onion-hr-timesheets",
  "onion-hr-training",
  "onion-identity",
@@ -1059,8 +1061,11 @@ dependencies = [
  "onion-pos-combos",
  "onion-pos-day-summary",
  "onion-pos-floors",
+ "onion-pos-kds",
  "onion-pos-loyalty",
  "onion-pos-modifiers",
+ "onion-pos-settings",
+ "onion-pos-tables",
  "onion-store-checkout",
  "onion-store-payments",
  "onion-store-shipping",
@@ -1275,6 +1280,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-flow-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-hr-benefits"
 version = "0.1.0"
 dependencies = [
@@ -1356,6 +1375,20 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hr-setup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
  "onion-platform",
  "serde",
  "serde_json",
@@ -1545,6 +1578,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-pos-kds"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-pos-loyalty"
 version = "0.1.0"
 dependencies = [
@@ -1562,6 +1610,36 @@ dependencies = [
 
 [[package]]
 name = "onion-pos-modifiers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-tables"
 version = "0.1.0"
 dependencies = [
  "async-trait",

@@ -8,7 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::kds::v1::types::{
-    KdsItem as ContractKdsItem, KdsOrder as ContractKdsOrder, ListKDSOrdersRequest,
+    KDSItem as ContractKdsItem, KDSOrder as ContractKdsOrder, ListKDSOrdersRequest,
     ListKDSOrdersResponse, UpdateKDSItemStatusBody, UpdateKDSItemStatusResponse,
 };
 
