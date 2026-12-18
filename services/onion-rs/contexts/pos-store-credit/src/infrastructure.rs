@@ -5,6 +5,7 @@ use sqlx::{MySqlPool, Row};
 use voxie_contracts::contracts::pos::customer_statement::v1::types::StatementLine;
 
 pub struct Ledger(pub MySqlPool);
+mod deposits;
 #[cfg(test)]
 mod tests;
 impl From<sqlx::Error> for Error {

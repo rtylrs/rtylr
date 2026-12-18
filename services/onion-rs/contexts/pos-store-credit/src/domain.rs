@@ -45,6 +45,47 @@ pub struct Account {
 }
 pub type Accounts = BTreeMap<String, Account>;
 
+#[derive(Debug, PartialEq)]
+pub enum DepositError {
+    Invalid,
+    Missing,
+    ReferenceReused,
+    Storage,
+}
+#[derive(Debug, PartialEq)]
+pub struct Receipt {
+    pub transaction_id: i64,
+    pub currency: String,
+    pub amount: String,
+    pub balance: String,
+}
+pub struct Deposit<'a> {
+    pub customer: i64,
+    pub currency: &'a str,
+    pub amount: &'a str,
+    pub reference: &'a str,
+    pub register_entry: i64,
+    pub location: i64,
+    pub recorded_by: i64,
+    pub note: &'a str,
+}
+impl Deposit<'_> {
+    pub fn validate(&self) -> Result<CurrencyAmount, DepositError> {
+        let amount = CurrencyAmount::parse(self.amount).map_err(|_| DepositError::Invalid)?;
+        if self.customer <= 0
+            || self.reference.trim().is_empty()
+            || self.reference.trim().len() > 64
+            || self.note.len() > 500
+            || !onion_pos_sessions::domain::is_cash_currency(self.currency)
+            || amount.0 <= 0
+            || !amount.fits(minor_units(self.currency))
+        {
+            return Err(DepositError::Invalid);
+        }
+        Ok(amount)
+    }
+}
+
 pub fn build(accounts: Accounts, current: bool) -> Result<Vec<CurrencyStatement>, Error> {
     let mut result = Vec::new();
     for (currency, a) in accounts {
@@ -111,6 +152,29 @@ pub fn build(accounts: Accounts, current: bool) -> Result<Vec<CurrencyStatement>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deposits_enforce_currency_precision_and_replay_key() {
+        let mut input = Deposit {
+            customer: 7,
+            currency: " kwd ",
+            amount: "1.234",
+            reference: "receipt-1",
+            register_entry: 1,
+            location: 3,
+            recorded_by: 8,
+            note: "",
+        };
+        assert_eq!(input.validate().unwrap().0, 1234);
+        for code in ["JPY", "USD", "ZZZ"] {
+            input.currency = code;
+            assert!(input.validate().is_err());
+        }
+        input.amount = "1";
+        assert!(input.validate().is_err());
+        input.currency = "USD";
+        input.reference = " ";
+        assert!(input.validate().is_err());
+    }
     #[test]
     fn payment_and_unallocated_credit_share_a_line_but_reconcile_separately() {
         let day = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
