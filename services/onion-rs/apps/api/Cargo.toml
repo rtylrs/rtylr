@@ -29,6 +29,7 @@ onion-hr-dashboard = { path = "../../contexts/hr-dashboard" }
 onion-hr-departments = { path = "../../contexts/hr-departments" }
 onion-hr-documents = { path = "../../contexts/hr-documents" }
 onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
+onion-hr-reviews = { path = "../../contexts/hr-reviews" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }

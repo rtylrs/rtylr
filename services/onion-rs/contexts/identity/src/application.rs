@@ -117,6 +117,10 @@ impl IdentityService {
             .await
     }
 
+    pub async fn is_mfa_verified(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
+        self.repository.is_mfa_verified(business_id, user_id).await
+    }
+
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.repository
             .resolve_business_id(business_id, user_id)

@@ -17,6 +17,7 @@ pub const OAUTH_TOKEN_ISSUER: &str = "rtylr";
 pub struct AuthUser {
     pub user_id: i64,
     pub business_id: i64,
+    pub session_id: i64,
     pub is_console_admin: bool,
     pub platform: String,
     pub platform_user_id: i64,
@@ -179,6 +180,7 @@ pub struct Device {
 pub struct TokenClaims {
     pub user_id: i64,
     pub business_id: i64,
+    pub session_id: i64,
     pub is_console_admin: bool,
     pub platform: String,
     pub platform_user_id: i64,
@@ -295,6 +297,7 @@ fn token_claims_from_value(value: &serde_json::Value) -> Result<TokenClaims, Jwt
     Ok(TokenClaims {
         user_id: parse_flexible_i64(get("user_id"), "user_id")?,
         business_id: parse_flexible_i64(get("business_id"), "business_id")?,
+        session_id: parse_flexible_i64(get("session_id"), "session_id")?,
         is_console_admin: object
             .get("is_console_admin")
             .and_then(serde_json::Value::as_bool)

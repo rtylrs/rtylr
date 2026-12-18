@@ -25,6 +25,7 @@ members = [
     "contexts/hr-departments",
     "contexts/hr-documents",
     "contexts/hr-one-on-ones",
+    "contexts/hr-reviews",
     "contexts/hr-timesheets",
     "contexts/hr-training",
     "contexts/integrations",

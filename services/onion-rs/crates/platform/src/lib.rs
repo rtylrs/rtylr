@@ -6,6 +6,7 @@ pub mod booking_outbox;
 pub mod config;
 pub mod database;
 pub mod errors;
+pub mod feature_access;
 pub mod http;
 pub mod json;
 pub mod money;

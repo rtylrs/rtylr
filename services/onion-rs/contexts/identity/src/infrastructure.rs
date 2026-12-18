@@ -207,6 +207,40 @@ impl IdentityRepository {
         }))
     }
 
+    pub async fn is_mfa_verified(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
+        let row = sqlx::query(
+            "SELECT \
+                CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED), \
+                CAST(provisioning.mfa_enrolled AS SIGNED), \
+                provisioning.last_mfa_verified_at \
+             FROM user_provisioning_states AS provisioning \
+             LEFT JOIN businesses AS business ON business.id = CASE WHEN ? > 0 THEN ? ELSE provisioning.business_id END \
+             WHERE provisioning.user_id = ?",
+        )
+        .bind(business_id)
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        let Some(row) = row else {
+            return Ok(false);
+        };
+        let required = row.try_get::<i64, _>(0).map_err(|e| e.to_string())? != 0;
+        let enrolled = row.try_get::<i64, _>(1).map_err(|e| e.to_string())? != 0;
+        let last_verified: Option<NaiveDateTime> = row.try_get(2).map_err(|e| e.to_string())?;
+        if !required {
+            return Ok(true);
+        }
+        Ok(enrolled
+            && last_verified
+                .map(|verified| {
+                    let now = Utc::now().naive_utc();
+                    now.signed_duration_since(verified) <= chrono::Duration::minutes(5)
+                })
+                .unwrap_or(false))
+    }
+
     pub async fn get_business_exists(&self, business_id: i64) -> Result<bool, String> {
         let row = sqlx::query_scalar::<_, i64>(
             "SELECT business.id FROM businesses AS business WHERE business.id = ? LIMIT 1",

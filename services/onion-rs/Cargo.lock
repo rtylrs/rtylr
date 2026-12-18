@@ -1046,6 +1046,7 @@ dependencies = [
  "onion-hr-departments",
  "onion-hr-documents",
  "onion-hr-one-on-ones",
+ "onion-hr-reviews",
  "onion-hr-timesheets",
  "onion-hr-training",
  "onion-identity",
@@ -1335,6 +1336,21 @@ dependencies = [
 
 [[package]]
 name = "onion-hr-one-on-ones"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hr-reviews"
 version = "0.1.0"
 dependencies = [
  "async-trait",

@@ -61,6 +61,8 @@ use onion_hr_documents::application::{DocumentsService, DocumentsTenantResolver}
 use onion_hr_documents::infrastructure::SqlxDocumentRepository;
 use onion_hr_one_on_ones::application::{OneOnOnesService, OneOnOnesTenantResolver};
 use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
+use onion_hr_reviews::application::{ReviewsService, ReviewsTenantResolver};
+use onion_hr_reviews::infrastructure::SqlxReviewRepository;
 use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolver};
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
@@ -248,6 +250,13 @@ impl TimesheetsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl OneOnOnesTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ReviewsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -569,6 +578,9 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_one_on_one_router = onion_hr_one_on_ones::api::router(one_on_one_service);
+    let review_repo = Arc::new(SqlxReviewRepository::new(state.database.pool().clone()));
+    let review_service = Arc::new(ReviewsService::new(review_repo, identity_adapter.clone()));
+    let hr_reviews_router = onion_hr_reviews::api::router(review_service);
     let hr_document_repo = Arc::new(SqlxDocumentRepository::new(state.database.pool().clone()));
     let hr_document_service = Arc::new(DocumentsService::new(
         hr_document_repo,
@@ -718,6 +730,7 @@ async fn run_server() -> Result<(), String> {
         .merge(integration_router)
         .merge(hr_timesheet_router)
         .merge(hr_one_on_one_router)
+        .merge(hr_reviews_router)
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)

@@ -10,7 +10,14 @@ use onion_platform::authorization::{
     APP_CRM, APP_ERP, APP_FINANCE, APP_FLOW, APP_HR, APP_HUB, APP_INSIGHTS, APP_MENU, APP_POS,
     APP_RECRUIT,
 };
-use onion_platform::http::onekit_error_response;
+use onion_platform::feature_access::{
+    alternate_feature_permissions, feature_permission_for_request,
+};
+use onion_platform::http::{json_response, onekit_error_response};
+
+const BUSINESS_MISMATCH_CODE: &str = "business_mismatch";
+const BUSINESS_MISMATCH_MESSAGE: &str =
+    "Your active business has changed. Reload the page to continue.";
 
 const ANONYMOUS_ROUTES: &[&str] = &[
     "/health",
@@ -29,8 +36,6 @@ const PROVISIONING_PATHS: &[&str] = &[
     "/hub/user/v1/users/password",
     "/common/auth/v1/verify-email",
     "/common/auth/v1/resend-verification",
-    "/common/auth/v1/password-reset/confirm",
-    "/common/auth/v1/invite/accept",
 ];
 
 fn normalized_path(path: &str) -> String {
@@ -81,11 +86,15 @@ fn parse_oauth_scopes(scope: &str) -> Vec<String> {
 }
 
 fn required_oauth_scope(method: &Method, path: &str) -> (String, bool) {
-    let normalized = path.trim_start_matches('/').to_lowercase();
-    if normalized == "common/oauth/v1/me" || normalized == "common/oauth/v1/revoke" {
+    let cleaned = clean_path(&path.to_lowercase());
+    if cleaned == "/common/oauth/v1/me" || cleaned == "/common/oauth/v1/revoke" {
         return (String::new(), true);
     }
-    let app = normalized.split('/').next().unwrap_or("");
+    let app = cleaned
+        .trim_start_matches('/')
+        .split('/')
+        .next()
+        .unwrap_or("");
     if !["flow", "crm", "finance", "erp", "pos"].contains(&app) {
         return (String::new(), false);
     }
@@ -95,6 +104,20 @@ fn required_oauth_scope(method: &Method, path: &str) -> (String, bool) {
         "write"
     };
     (format!("{app}:{access}"), true)
+}
+
+fn clean_path(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 fn app_for_path(path: &str) -> Option<&'static str> {
@@ -126,86 +149,30 @@ fn app_for_path(path: &str) -> Option<&'static str> {
     None
 }
 
-fn feature_permission_for_request(
-    method: &Method,
-    path: &str,
-) -> Option<(&'static str, &'static str)> {
-    let lower = normalized_path(path);
-    if lower == "/caret"
-        || lower.starts_with("/caret/")
-        || lower == "/ai"
-        || lower.starts_with("/ai/")
-        || lower == "/hub/caret"
-        || lower.starts_with("/hub/caret/")
-        || lower == "/hub/ai"
-        || lower.starts_with("/hub/ai/")
-    {
-        return Some((APP_HUB, "hub:dashboard:view"));
-    }
-    if lower.starts_with("/hub/dashboard") {
-        return Some((APP_HUB, "hub:dashboard:view"));
-    }
-    if lower.starts_with("/pos/") && lower.contains("/cash") {
-        if lower.contains("/drop") {
-            return Some((APP_POS, "pos:cash:drop"));
-        }
-        if lower.contains("/pickup") {
-            return Some((APP_POS, "pos:cash:pickup"));
-        }
-        if lower.contains("/approve") {
-            return Some((APP_POS, "pos:cash:approve"));
-        }
-        return Some((APP_POS, "pos:cash:view"));
-    }
-    if lower.contains("/hr/benefit/") {
-        if lower.contains("/benefits/enrollments") {
-            // Self-service enrollment resolves the caller from the auth context.
-        } else if *method == Method::GET {
-            return Some((APP_HR, "hr:employees:view"));
-        } else {
-            return Some((APP_HR, "hr:employees:manage"));
-        }
-    }
-    if lower.contains("/hr/dashboard/") && *method != Method::GET {
-        return Some((APP_HR, "hr:employees:manage"));
-    }
-    if lower.contains("/hr/training/") {
-        if *method == Method::GET {
-            return Some((APP_HR, "hr:employees:view"));
-        }
-        return Some((APP_HR, "hr:employees:manage"));
-    }
-    if lower.contains("/crm/template") {
-        return Some((APP_CRM, "crm:templates:manage"));
-    }
-    if lower.contains("/crm/feedback") {
-        return Some((APP_CRM, "crm:customers:view"));
-    }
-    if lower.contains("/crm/settings") {
-        return Some((APP_CRM, "crm:customers:edit"));
-    }
-    if lower.contains("/erp/settings") {
-        if *method == Method::GET {
-            return Some((APP_ERP, "erp:settings:view"));
-        }
-        return Some((APP_ERP, "erp:settings:manage"));
-    }
-    None
-}
-
 fn has_cross_app_read_access(method: &Method, path: &str, user: &AuthUser) -> bool {
     if *method != Method::GET {
         return false;
     }
     let normalized = normalized_path(path);
-    if normalized != "/crm/customer/v1/customers" {
+    if normalized == "/crm/customer/v1/customers" {
+        if !user.has_app_access(APP_FINANCE) {
+            return false;
+        }
+        return user.has_app_permission(APP_FINANCE, "finance:invoices:view")
+            || user.has_app_permission(APP_FINANCE, "finance:invoices:create");
+    }
+    if normalized == "/pos/table/v1/tables" {
+        return user.has_app_access(APP_MENU)
+            && user.has_app_permission(APP_MENU, "menu:menus:view");
+    }
+    false
+}
+
+fn is_self_service_account_path(method: &Method, path: &str) -> bool {
+    if *method != Method::GET && *method != Method::PUT {
         return false;
     }
-    if !user.has_app_access(APP_FINANCE) {
-        return false;
-    }
-    user.has_app_permission(APP_FINANCE, "finance:invoices:view")
-        || user.has_app_permission(APP_FINANCE, "finance:invoices:create")
+    normalized_path(path) == "/hr/staff/v1/staff/me/contact"
 }
 
 fn has_feature_permission(user: &AuthUser, app_id: &str, permission: &str) -> bool {
@@ -213,6 +180,12 @@ fn has_feature_permission(user: &AuthUser, app_id: &str, permission: &str) -> bo
         return user.has_dashboard_permission(permission) || user.is_business_admin();
     }
     user.has_app_permission(app_id, permission)
+}
+
+fn has_any_feature_permission(user: &AuthUser, app_id: &str, permissions: &[&str]) -> bool {
+    permissions
+        .iter()
+        .any(|permission| has_feature_permission(user, app_id, permission))
 }
 
 fn insufficient_scope(required: &str) -> Response {
@@ -227,6 +200,16 @@ fn insufficient_scope(required: &str) -> Response {
             .insert(header::WWW_AUTHENTICATE, value);
     }
     response
+}
+
+fn business_mismatch_response() -> Response {
+    json_response(
+        StatusCode::CONFLICT,
+        &serde_json::json!({
+            "code": BUSINESS_MISMATCH_CODE,
+            "message": BUSINESS_MISMATCH_MESSAGE,
+        }),
+    )
 }
 
 pub async fn auth_middleware(
@@ -266,6 +249,7 @@ pub async fn auth_middleware(
     let mut auth_user = AuthUser {
         user_id: claims.user_id,
         business_id: claims.business_id,
+        session_id: claims.session_id,
         is_console_admin: claims.is_console_admin,
         platform: claims.platform,
         platform_user_id: claims.platform_user_id,
@@ -276,6 +260,23 @@ pub async fn auth_middleware(
         oauth_scopes: parse_oauth_scopes(&claims.scope),
         ..Default::default()
     };
+
+    let claimed_business_id = request
+        .headers()
+        .get("X-Business-Id")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    if !claimed_business_id.is_empty() {
+        let parsed = claimed_business_id.parse::<i64>().ok();
+        if parsed.is_none()
+            || parsed.unwrap_or(0) <= 0
+            || auth_user.business_id <= 0
+            || parsed.unwrap_or(0) != auth_user.business_id
+        {
+            return business_mismatch_response();
+        }
+    }
 
     if auth_user.is_oauth_token() {
         let (required, allowed) = required_oauth_scope(request.method(), &path);
@@ -297,7 +298,9 @@ pub async fn auth_middleware(
         }
     }
 
-    if !has_cross_app_read_access(request.method(), &path, &auth_user) {
+    if !has_cross_app_read_access(request.method(), &path, &auth_user)
+        && !is_self_service_account_path(request.method(), &path)
+    {
         if let Some(app_id) = app_for_path(&path) {
             if !auth_user.has_app_access(app_id) {
                 return onekit_error_response(
@@ -308,7 +311,9 @@ pub async fn auth_middleware(
         }
         if let Some((app_id, permission)) = feature_permission_for_request(request.method(), &path)
         {
-            if !has_feature_permission(&auth_user, app_id, permission) {
+            let mut permissions = alternate_feature_permissions(request.method(), &path);
+            permissions.push(permission);
+            if !has_any_feature_permission(&auth_user, app_id, &permissions) {
                 return onekit_error_response(
                     StatusCode::FORBIDDEN,
                     "You don't have permission to access this resource",
@@ -322,8 +327,7 @@ pub async fn auth_middleware(
         .await
     {
         Ok(status) => {
-            let gate = status.as_ref();
-            if let Some(status) = gate {
+            if let Some(status) = status.as_ref() {
                 if !is_provisioning_path(&path) {
                     if !status.email_verified {
                         return onekit_error_response(
@@ -344,12 +348,19 @@ pub async fn auth_middleware(
                                 "MFA enrollment required",
                             );
                         }
-                        if status.mfa_enrolled && !is_mfa_path(&path, true) && !status.mfa_verified
-                        {
-                            return onekit_error_response(
-                                StatusCode::UNAUTHORIZED,
-                                "MFA verification required",
-                            );
+                        if status.mfa_enrolled && !is_mfa_path(&path, true) {
+                            match identity
+                                .is_mfa_verified(auth_user.business_id, auth_user.user_id)
+                                .await
+                            {
+                                Ok(true) => {}
+                                _ => {
+                                    return onekit_error_response(
+                                        StatusCode::UNAUTHORIZED,
+                                        "MFA verification required",
+                                    )
+                                }
+                            }
                         }
                     }
                 }
