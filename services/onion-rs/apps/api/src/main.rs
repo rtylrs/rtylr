@@ -1,5 +1,6 @@
 mod auth;
 mod probe;
+mod subscriptions;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -272,6 +273,10 @@ async fn run_server() -> Result<(), String> {
         config.jwt_duration,
     ));
     let identity_adapter = Arc::new(IdentityAdapter(identity_service.clone()));
+    let topics = Arc::new(subscriptions::Topics {
+        pool: state.database.pool().clone(),
+        identity: identity_service.clone(),
+    });
     let activity_repo = Arc::new(
         SqlxActivityRepository::new(state.database.pool().clone())
             .with_actor_names(identity_adapter.clone()),
@@ -818,6 +823,16 @@ async fn run_server() -> Result<(), String> {
     let public_pager = onion_pager::api::public_router(pager.clone());
     let observer = Arc::new(pager.clone());
     let public_orders = onion_pos_orders::api::public_router(orders.clone(), observer.clone());
+    let tickets = onion_platform::backplane::realtime::tickets(orders.backplane.clone());
+    let sockets = onion_platform::backplane::realtime::sockets(
+        orders.backplane.clone(),
+        onion_platform::auth::JwtHelper::new(
+            config.jwt_secret.clone(),
+            "onion-platform",
+            config.jwt_duration,
+        ),
+        topics,
+    );
     let kds_service = Arc::new(KdsService::new(
         kds_repo,
         identity_adapter.clone(),
@@ -1001,7 +1016,9 @@ async fn run_server() -> Result<(), String> {
         .merge(order_router)
         .merge(notifications)
         .merge(notification_inbox)
+        .merge(tickets)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .merge(sockets)
         .merge(public_pager)
         .merge(public_orders)
         .merge(public_menu)

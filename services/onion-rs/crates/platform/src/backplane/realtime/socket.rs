@@ -1,0 +1,252 @@
+use super::*;
+use crate::{auth::JwtHelper, http::first_query_value, origins};
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        FromRequestParts, Request,
+    },
+    routing::get,
+};
+use futures_util::StreamExt;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Mutex,
+};
+use tokio::{
+    sync::broadcast::error::RecvError,
+    time::{interval, Instant},
+};
+
+#[async_trait::async_trait]
+pub trait Membership: Send + Sync {
+    async fn allowed(&self, user: i64, scope: &str, id: i64) -> bool;
+}
+struct Hub {
+    bus: Arc<Backplane>,
+    jwt: JwtHelper,
+    membership: Arc<dyn Membership>,
+    counts: Mutex<HashMap<i64, usize>>,
+}
+struct Lease {
+    hub: Arc<Hub>,
+    user: i64,
+}
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let mut counts = self.hub.counts.lock().unwrap();
+        if let Some(n) = counts.get_mut(&self.user) {
+            *n -= 1;
+            if *n == 0 {
+                counts.remove(&self.user);
+            }
+        }
+    }
+}
+impl Hub {
+    fn reserve(self: &Arc<Self>, user: i64) -> Option<Lease> {
+        let mut counts = self.counts.lock().unwrap();
+        let n = counts.entry(user).or_default();
+        if *n >= 8 {
+            return None;
+        }
+        *n += 1;
+        Some(Lease {
+            hub: self.clone(),
+            user,
+        })
+    }
+}
+impl Lease {
+    async fn allowed(&self, topic: &str) -> bool {
+        let Some((scope, raw)) = topic.split_once(':') else {
+            return false;
+        };
+        if !raw.bytes().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        let Ok(id) = raw.parse::<i64>() else {
+            return false;
+        };
+        if id <= 0 {
+            return false;
+        }
+        if scope == "user" {
+            return self.user == id;
+        }
+        self.hub.membership.allowed(self.user, scope, id).await
+    }
+}
+pub fn sockets(bus: Arc<Backplane>, jwt: JwtHelper, membership: Arc<dyn Membership>) -> Router {
+    if let Some(node) = bus.nodes.first() {
+        let client = node.client.clone();
+        let events = bus.events.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Ok(mut sub) = client.get_async_pubsub().await {
+                    if sub.subscribe("wsbus-events").await.is_ok() {
+                        let mut messages = sub.on_message();
+                        while let Some(msg) = messages.next().await {
+                            if let Ok(event) =
+                                serde_json::from_slice::<Event>(msg.get_payload_bytes())
+                            {
+                                let _ = events.send(event);
+                            }
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+    }
+    Router::new()
+        .route("/pos/ws", get(open))
+        .route("/dash/ws", get(open))
+        .route("/flow/ws", get(open))
+        .with_state(Arc::new(Hub {
+            bus,
+            jwt,
+            membership,
+            counts: Default::default(),
+        }))
+}
+async fn open(State(h): State<Arc<Hub>>, req: Request) -> Response {
+    let (mut parts, _) = req.into_parts();
+    let user = match first_query_value(parts.uri.query(), "ticket").filter(|v| !v.is_empty()) {
+        Some(ticket) => h.bus.consume(&ticket).await,
+        None => parts
+            .headers
+            .get("authorization")
+            .and_then(|s| s.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .and_then(|token| h.jwt.access_token_claims(token.trim()).ok())
+            .map(|c| c.user_id),
+    };
+    let Some(user) = user.filter(|v| *v > 0) else {
+        return (StatusCode::UNAUTHORIZED, "unauthorized\n").into_response();
+    };
+    if let Some(origin) = parts.headers.get("origin") {
+        if !origin.to_str().is_ok_and(origins::is_allowed) {
+            return (StatusCode::FORBIDDEN, "origin not allowed\n").into_response();
+        }
+    }
+    let Some(lease) = h.reserve(user) else {
+        return (StatusCode::TOO_MANY_REQUESTS, "too many connections\n").into_response();
+    };
+    match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+        Ok(ws) => ws
+            .max_message_size(32768)
+            .on_upgrade(move |socket| session(socket, lease)),
+        Err(e) => e.into_response(),
+    }
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Control {
+    op: String,
+    topics: Vec<String>,
+}
+fn response(op: &str, topics: Vec<String>, error: &str) -> serde_json::Value {
+    let mut msg = serde_json::json!({"op":op});
+    if !topics.is_empty() {
+        msg["topics"] = topics.into()
+    }
+    if !error.is_empty() {
+        msg["error"] = error.into()
+    }
+    msg
+}
+async fn send(ws: &mut WebSocket, msg: Message) -> bool {
+    matches!(
+        timeout(Duration::from_secs(5), ws.send(msg)).await,
+        Ok(Ok(()))
+    )
+}
+async fn session(mut ws: WebSocket, lease: Lease) {
+    let mut events = lease.hub.bus.events.subscribe();
+    let mut topics = HashSet::new();
+    let mut tick = interval(Duration::from_secs(30));
+    tick.tick().await;
+    let mut window = Instant::now();
+    let mut count = 0;
+    loop {
+        let mut replies = Vec::new();
+        tokio::select! {
+            _=tick.tick()=>{if !send(&mut ws,Message::Ping(Default::default())).await{return}},
+            event=events.recv()=>{
+                let event=match event{Ok(e)=>e,Err(RecvError::Lagged(_))=>continue,Err(_)=>return};
+                if !topics.contains(&event.topic){continue}
+                if !lease.allowed(&event.topic).await{topics.remove(&event.topic);continue}
+                replies.push(serde_json::json!({"op":"event","event":event}));
+            }
+            frame=ws.recv()=>{
+                let Some(Ok(frame))=frame else{return};
+                let data=match frame{Message::Text(v)=>v.as_bytes().to_vec(),Message::Binary(v)=>v.to_vec(),Message::Close(_)=>return,_=>continue};
+                match serde_json::from_slice::<Control>(&data){
+                    Err(_)=>replies.push(response("error",vec![],"invalid json")),
+                    Ok(c)=>match c.op.as_str(){
+                        "ping"=>replies.push(response("pong",vec![],"")),
+                        "unsubscribe"=>{for t in &c.topics{topics.remove(t);}replies.push(response("unsubscribed",c.topics,""))},
+                        "subscribe"=>{
+                            if window.elapsed()>=Duration::from_secs(1){window=Instant::now();count=0}
+                            count+=1;
+                            if count>100{replies.push(response("error",vec![],"rate limited"))}else{
+                                let mut accepted=Vec::new();
+                                let mut refused=Vec::new();
+                                for t in c.topics.into_iter().take(64){
+                                    if !lease.allowed(&t).await{continue}
+                                    if topics.len()>=256&&!topics.contains(&t){refused.push(t);continue}
+                                    topics.insert(t.clone());
+                                    accepted.push(t);
+                                }
+                                replies.push(response("subscribed",accepted,""));
+                                if !refused.is_empty(){replies.push(response("error",refused,"topic limit reached"))}
+                            }
+                        }
+                        op=>replies.push(response("error",vec![],&format!("unknown op: {op}")))
+                    }
+                }
+            }
+        }
+        for reply in replies {
+            if !send(&mut ws, Message::Text(reply.to_string().into())).await {
+                return;
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Deny;
+    #[async_trait::async_trait]
+    impl Membership for Deny {
+        async fn allowed(&self, _: i64, _: &str, _: i64) -> bool {
+            false
+        }
+    }
+    #[tokio::test]
+    async fn user_topics_and_connection_limits_are_per_identity() {
+        let hub = Arc::new(Hub {
+            bus: Arc::new(Backplane::new(vec![])),
+            jwt: JwtHelper::new("test", "onion-platform", Duration::from_secs(30)),
+            membership: Arc::new(Deny),
+            counts: Default::default(),
+        });
+        let mut leases = (0..8).map(|_| hub.reserve(9).unwrap()).collect::<Vec<_>>();
+        assert!(hub.reserve(9).is_none());
+        assert!(hub.reserve(10).is_some());
+        assert!(leases[0].allowed("user:9").await);
+        for topic in ["user:10", "user:9:1", "business:9", "user:+9", "user:"] {
+            assert!(!leases[0].allowed(topic).await)
+        }
+        leases.pop();
+        assert!(hub.reserve(9).is_some());
+        let mut subscriber = hub.bus.events.subscribe();
+        hub.bus.notification_updated(9).await;
+        let event = subscriber.recv().await.unwrap();
+        assert_eq!(
+            (event.topic.as_str(), event.kind.as_str()),
+            ("user:9", "notification.updated")
+        );
+    }
+}

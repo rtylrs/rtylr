@@ -49,6 +49,8 @@ jobs:
 
       - name: Public route client isolation
         run: cargo test --locked -p onion-platform --lib rate_limit::tests
+      - name: Single-use realtime tickets
+        run: cargo test --locked -p onion-platform --lib backplane::realtime
 
       - name: Newsletter worker retry behavior
         run: cargo test --locked -p onion-websitelead --test audience

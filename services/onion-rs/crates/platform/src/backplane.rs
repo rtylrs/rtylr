@@ -1,4 +1,5 @@
 use crate::config::env_trimmed;
+pub mod realtime;
 use redis::{
     aio::{ConnectionManager, ConnectionManagerConfig},
     Client, IntoConnectionInfo, RedisResult,
@@ -50,6 +51,8 @@ impl Node {
 }
 
 pub struct Backplane {
+    tickets: tokio::sync::Mutex<hashlink::LinkedHashMap<String, realtime::Ticket>>,
+    events: tokio::sync::broadcast::Sender<realtime::Event>,
     nodes: Vec<Node>,
     local_strings:
         tokio::sync::Mutex<hashlink::LinkedHashMap<String, (tokio::time::Instant, String)>>,
@@ -157,6 +160,8 @@ impl Backplane {
 
     fn new(clients: Vec<Client>) -> Self {
         Self {
+            tickets: Default::default(),
+            events: tokio::sync::broadcast::channel(1024).0,
             local_strings: Default::default(),
             nodes: clients
                 .into_iter()
@@ -169,7 +174,10 @@ impl Backplane {
     }
 
     pub async fn invalidate(&self, patterns: &[String]) {
-        for pattern in patterns.iter().filter(|p| p.starts_with("cache:")) {
+        for pattern in patterns
+            .iter()
+            .filter(|p| p.starts_with("cache:") || p.starts_with("crm:dashboard:"))
+        {
             let result = timeout(Duration::from_secs(3), async {
                 let mut failed = false;
                 for node in &self.nodes {
@@ -194,20 +202,27 @@ impl Backplane {
     }
 
     pub async fn publish(&self, topic: &str, kind: &str, entity: i64) {
+        let event = realtime::Event {
+            topic: topic.into(),
+            kind: kind.into(),
+            entity_id: entity,
+            actor_id: 0,
+        };
         let Some(node) = self.nodes.first() else {
+            let _ = self.events.send(event);
             return;
         };
-        let event = serde_json::json!({"topic":topic,"type":kind,"entity_id":entity});
         let result = timeout(Duration::from_secs(3), async {
             let mut conn = node.connection().await?;
             redis::cmd("PUBLISH")
                 .arg("wsbus-events")
-                .arg(event.to_string())
+                .arg(serde_json::to_string(&event).expect("event fields are JSON scalars"))
                 .query_async::<i64>(&mut conn)
                 .await
         })
         .await;
         if !matches!(result, Ok(Ok(_))) {
+            let _ = self.events.send(event);
             eprintln!("Redis event publication failed");
         }
     }
@@ -232,6 +247,16 @@ mod tests {
         receiver.subscribe("wsbus-events").await.unwrap();
         let reader = Backplane::new(vec![client.clone()]);
         let backplane = Backplane::new(vec![client]);
+        let user = crate::auth::AuthUser {
+            user_id: 42,
+            ..Default::default()
+        };
+        let token = backplane.issue(&user).await.unwrap();
+        let (local, remote) = tokio::join!(backplane.consume(&token), reader.consume(&token));
+        assert_eq!(
+            [local, remote].into_iter().flatten().collect::<Vec<_>>(),
+            [42]
+        );
         let key = "pos:public-order-token:17:19";
         backplane
             .cache_string(key, "issued", Duration::from_secs(3600))
