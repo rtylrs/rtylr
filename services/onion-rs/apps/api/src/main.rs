@@ -841,6 +841,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     );
     let gate = Arc::new(gate);
+    let audit_router = onion_pos_audit::api::router(onion_pos_audit::application::History {
+        tenant: identity_adapter.clone(),
+        orders: orders.clone(),
+        gate: gate.clone(),
+        logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
+    });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
     let order_router =
         onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, gate);
@@ -952,6 +958,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_sessions_router)
         .merge(pos_access_router)
         .merge(pos_users_router)
+        .merge(audit_router)
         .merge(pos_locations_router)
         .merge(pos_terminals_router)
         .merge(floors_router)

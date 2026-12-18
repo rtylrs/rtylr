@@ -62,6 +62,8 @@ jobs:
         run: cargo test --locked -p onion-pos-orders --lib
       - name: POS roster PIN and paging rules
         run: cargo test --locked -p onion-pos-users --lib
+      - name: POS audit boundaries
+        run: cargo test --locked -p onion-pos-audit --lib
       - name: POS recipe inventory
         run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
       - name: POS settlement delivery and replay

@@ -26,7 +26,32 @@ pub async fn register_access(
     location: i64,
     request: Request,
 ) -> Result<(), Response> {
+    let actor = till_actor(orders, gate, user, business, location, request).await?;
+    if !onion_platform::auth::has_scoped_app_permission(
+        &actor,
+        onion_platform::authorization::APP_POS,
+        "pos:register:use",
+        "pos_location",
+        &location.to_string(),
+    ) {
+        return Err(ApiError::permission_denied().into_response());
+    }
+    Ok(())
+}
+pub async fn till_actor(
+    orders: &Orders,
+    gate: &crate::application::resume::Gate,
+    user: &AuthUser,
+    business: i64,
+    location: i64,
+    request: Request,
+) -> Result<AuthUser, Response> {
     let token = legacy::operator(&request);
+    if location <= 0 && !token.is_empty() {
+        return Err(
+            ApiError::bad_request("location_id is required with a PIN sign-in").into_response(),
+        );
+    }
     let change = crate::application::resume::Change {
         business,
         user,
@@ -39,16 +64,7 @@ pub async fn register_access(
         .identify_at(orders.repository.as_ref(), location)
         .await
         .map_err(|reason| legacy::failure(crate::domain::resume::Failure::Actor(reason), ""))?;
-    if !onion_platform::auth::has_scoped_app_permission(
-        &actor,
-        onion_platform::authorization::APP_POS,
-        "pos:register:use",
-        "pos_location",
-        &location.to_string(),
-    ) {
-        return Err(ApiError::permission_denied().into_response());
-    }
-    Ok(())
+    Ok(actor)
 }
 mod settlement;
 #[cfg(test)]

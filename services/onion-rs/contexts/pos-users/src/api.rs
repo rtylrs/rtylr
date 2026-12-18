@@ -20,7 +20,7 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
     Router::new()
         .route(
             "/pos/user/v1/register-staff",
-            get(staff).layer(Extension(orders)).layer(Extension(gate)),
+            get(staff).layer(Extension((orders, gate))),
         )
         .route("/pos/user/v1/users", get(list).post(create))
         .route("/pos/user/v1/users/update", patch(update))
@@ -30,8 +30,7 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
 async fn staff(
     State(s): State<Arc<Roster>>,
     Extension(u): Extension<AuthUser>,
-    Extension(orders): Extension<Orders>,
-    Extension(gate): Extension<Arc<Gate>>,
+    Extension((orders, gate)): Extension<(Orders, Arc<Gate>)>,
     RawQuery(raw): RawQuery,
     request: Request,
 ) -> Result<Response, Response> {

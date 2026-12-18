@@ -2101,6 +2101,7 @@ dependencies = [
  "onion-pager",
  "onion-platform",
  "onion-pos-access",
+ "onion-pos-audit",
  "onion-pos-cash-movements",
  "onion-pos-combos",
  "onion-pos-dashboard",
@@ -2904,6 +2905,21 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-audit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "onion-platform",
+ "onion-pos-orders",
+ "serde",
+ "serde_json",
+ "sqlx",
  "voxie-contracts",
 ]
 
