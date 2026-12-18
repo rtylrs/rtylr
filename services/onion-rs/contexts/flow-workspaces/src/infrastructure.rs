@@ -7,6 +7,7 @@ mod days;
 mod labels;
 mod people;
 mod statuses;
+mod task_events;
 mod views;
 mod work_types;
 pub struct Store(pub sqlx::MySqlPool);

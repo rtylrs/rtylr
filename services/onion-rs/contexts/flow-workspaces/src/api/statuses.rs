@@ -9,6 +9,7 @@ use crate::{
 use onion_platform::http::validation_error_response;
 fn error(e: Error, fallback: &str) -> Response {
     match e {
+        Error::Conflict(message) => onekit_error_response(StatusCode::CONFLICT, message),
         Error::Denied => denied(),
         Error::Storage => failure(fallback),
         Error::Missing => onekit_error_response(StatusCode::NOT_FOUND, "Status not found"),
@@ -18,6 +19,62 @@ fn error(e: Error, fallback: &str) -> Response {
         ),
         Error::Invalid(message) => onekit_error_response(StatusCode::BAD_REQUEST, message),
     }
+}
+pub async fn delete(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    let target = parse_query_i64(q.as_deref(), "move_to_status_id")?;
+    checks.finish()?;
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    let (status, moved, blockers) = s
+        .store
+        .delete_status(c, id, target)
+        .await
+        .map_err(|e| error(e, "Failed to delete status"))?;
+    s.unblocked(c, blockers).await;
+    publish(&s, &status, u.user_id, "status.deleted").await;
+    Ok(json_response(
+        StatusCode::OK,
+        &DeleteStatusResponse {
+            message: "Status deleted".into(),
+            reassigned_task_count: moved.min(i32::MAX as u64) as i32,
+        },
+    ))
+}
+pub async fn set(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let f: SetTaskStatusRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive("task_id", f.task_id);
+    checks.finish()?;
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    let id = f.task_id.unwrap_or_default();
+    let (status, changed, closed) = s
+        .store
+        .set_status(c, id, f.status_id)
+        .await
+        .map_err(|e| error(e, "Failed to set task status"))?;
+    if closed {
+        s.unblocked(c, vec![id]).await
+    }
+    if changed {
+        s.status_changed(c, id, &status).await
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &SetTaskStatusResponse {
+            message: "Status set".into(),
+            status,
+        },
+    ))
 }
 async fn scope(s: &Workspaces, u: &AuthUser, permission: &str) -> Result<i64, Response> {
     if !u.has_app_permission(APP_FLOW, permission) || !u.has_any_app_scope(APP_FLOW) {

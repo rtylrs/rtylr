@@ -35,7 +35,11 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             get(statuses::list).post(statuses::create),
         )
         .route("/flow/status/v2/statuses/order", put(statuses::order))
-        .route("/flow/status/v2/statuses/{id}", put(statuses::update))
+        .route(
+            "/flow/status/v2/statuses/{id}",
+            put(statuses::update).delete(statuses::delete),
+        )
+        .route("/flow/status/v2/tasks/status", put(statuses::set))
         .route(
             "/flow/view/v1/views",
             get(views::list::<false>).post(views::create::<false>),

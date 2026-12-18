@@ -1,11 +1,31 @@
 use crate::status::StatusTemplateItem as Item;
 #[derive(Debug)]
 pub enum Error {
+    Conflict(&'static str),
     Missing,
     Duplicate,
     Invalid(&'static str),
     Denied,
     Storage,
+}
+pub struct TaskNotice {
+    pub id: i64,
+    pub project: i64,
+    pub assignee: i64,
+    pub reporter: i64,
+    pub title: String,
+    pub context: String,
+    pub color: String,
+}
+pub fn shown(status: &str, name: &str) -> String {
+    if !name.is_empty() {
+        return name.into();
+    }
+    defaults()
+        .into_iter()
+        .find(|v| v.legacy_status == status)
+        .map(|v| v.name)
+        .unwrap_or_else(|| status.into())
 }
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {

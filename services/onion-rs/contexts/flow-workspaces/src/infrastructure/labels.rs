@@ -12,68 +12,13 @@ impl Store {
         use crate::domain::LabelChange::*;
         use sqlx::{types::Json, Row};
         let mut tx = self.0.begin().await?;
-        let Some(row)=sqlx::query("SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,t.assignee_id,t.labels,
-            COALESCE(tw.business_id,0),p.owner_id,p.created_by,IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id),
-            p.is_personal,p.workspace_id,pm.role,wm.role,tw.owner_id,w.owner_id,tm.user_id
-            FROM flow_tasks t LEFT JOIN flow_workspaces tw ON tw.id=t.workspace_id
-            LEFT JOIN flow_projects p ON p.id=t.project_id LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
-            LEFT JOIN flow_project_members pm ON pm.project_id=p.id AND pm.user_id=?
-            LEFT JOIN flow_workspace_members wm ON wm.workspace_id=IF(t.project_id=0,t.workspace_id,p.workspace_id) AND wm.user_id=?
-            LEFT JOIN flow_workspace_members tm ON tm.workspace_id=t.workspace_id AND tm.user_id=?
-            WHERE t.id=? AND t.business_id IN (0,?) FOR UPDATE").bind(user).bind(user).bind(user).bind(id).bind(b).fetch_optional(&mut *tx).await? else{return Ok(Denied)};
-        let project: i64 = row.try_get(0)?;
-        let workspace: i64 = row.try_get(1)?;
-        let owner: i64 = row.try_get(2)?;
-        let stamp: i64 = row.try_get(3)?;
-        let po: Option<i64> = row.try_get(7)?;
-        let creator: Option<i64> = row.try_get(8)?;
-        let owns = po == Some(user) || creator == Some(user);
-        let member: Option<&str> = row.try_get(12)?;
-        let roster: Option<&str> = row.try_get(13)?;
-        let workspace_owner = row.try_get::<Option<i64>, _>(14)? == Some(user);
-        let writes = |role: Option<&str>| matches!(role, Some("admin" | "manager" | "member"));
-        let allowed = if project > 0 {
-            let Some(tenant) = row.try_get::<Option<i64>, _>(9)? else {
-                return Ok(Denied);
-            };
-            if tenant != b && !(tenant == 0 && (stamp == b || owns)) {
-                return Ok(Denied);
-            }
-            if admin || po == Some(user) {
-                true
-            } else if member.is_some() {
-                writes(member)
-            } else {
-                row.try_get::<Option<i64>, _>(15)? == Some(user)
-                    || writes(roster)
-                    || (!row.try_get::<bool, _>(10)?
-                        && super::manages_project(
-                            &mut *tx,
-                            b,
-                            user,
-                            po.unwrap_or_default(),
-                            creator.unwrap_or_default(),
-                            project,
-                            row.try_get(11)?,
-                        )
-                        .await
-                        .unwrap_or(false))
-            }
-        } else {
-            let tenant = if stamp == 0 { row.try_get(6)? } else { stamp };
-            if tenant != b && !(tenant == 0 && owner == user) {
-                return Ok(Denied);
-            }
-            admin
-                || if workspace > 0 {
-                    workspace_owner || writes(roster)
-                } else {
-                    owner == user
-                }
-        };
-        if !allowed {
+        let Some(row) = Self::lock_editable_task(&mut tx, b, user, id, admin).await? else {
             return Ok(Denied);
-        }
+        };
+        let owns = row.try_get::<Option<i64>, _>(7)? == Some(user)
+            || row.try_get::<Option<i64>, _>(8)? == Some(user);
+        let member: Option<&str> = row.try_get(12)?;
+        let workspace_owner = row.try_get::<Option<i64>, _>(14)? == Some(user);
         let current = row
             .try_get::<Option<Json<Vec<i64>>>, _>(5)?
             .map(|v| v.0)
@@ -116,6 +61,75 @@ impl Store {
             .await?;
         tx.commit().await?;
         Ok(Updated(row.try_get(4)?))
+    }
+    pub(super) async fn lock_editable_task(
+        tx: &mut sqlx::MySqlConnection,
+        b: i64,
+        user: i64,
+        id: i64,
+        admin: bool,
+    ) -> sqlx::Result<Option<sqlx::mysql::MySqlRow>> {
+        use sqlx::Row;
+        let Some(row)=sqlx::query("SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,t.assignee_id,t.labels,
+            COALESCE(tw.business_id,0),p.owner_id,p.created_by,IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id),
+            p.is_personal,p.workspace_id,pm.role,wm.role,tw.owner_id,w.owner_id,tm.user_id
+            FROM flow_tasks t LEFT JOIN flow_workspaces tw ON tw.id=t.workspace_id
+            LEFT JOIN flow_projects p ON p.id=t.project_id LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
+            LEFT JOIN flow_project_members pm ON pm.project_id=p.id AND pm.user_id=?
+            LEFT JOIN flow_workspace_members wm ON wm.workspace_id=IF(t.project_id=0,t.workspace_id,p.workspace_id) AND wm.user_id=?
+            LEFT JOIN flow_workspace_members tm ON tm.workspace_id=t.workspace_id AND tm.user_id=?
+            WHERE t.id=? AND t.business_id IN (0,?) FOR UPDATE").bind(user).bind(user).bind(user).bind(id).bind(b).fetch_optional(&mut *tx).await? else{return Ok(None)};
+        let project: i64 = row.try_get(0)?;
+        let workspace: i64 = row.try_get(1)?;
+        let owner: i64 = row.try_get(2)?;
+        let stamp: i64 = row.try_get(3)?;
+        let po: Option<i64> = row.try_get(7)?;
+        let creator: Option<i64> = row.try_get(8)?;
+        let owns = po == Some(user) || creator == Some(user);
+        let member: Option<&str> = row.try_get(12)?;
+        let roster: Option<&str> = row.try_get(13)?;
+        let workspace_owner = row.try_get::<Option<i64>, _>(14)? == Some(user);
+        let writes = |role: Option<&str>| matches!(role, Some("admin" | "manager" | "member"));
+        let allowed = if project > 0 {
+            let Some(tenant) = row.try_get::<Option<i64>, _>(9)? else {
+                return Ok(None);
+            };
+            if tenant != b && !(tenant == 0 && (stamp == b || owns)) {
+                return Ok(None);
+            }
+            if admin || po == Some(user) {
+                true
+            } else if member.is_some() {
+                writes(member)
+            } else {
+                row.try_get::<Option<i64>, _>(15)? == Some(user)
+                    || writes(roster)
+                    || (!row.try_get::<bool, _>(10)?
+                        && super::manages_project(
+                            &mut *tx,
+                            b,
+                            user,
+                            po.unwrap_or_default(),
+                            creator.unwrap_or_default(),
+                            project,
+                            row.try_get(11)?,
+                        )
+                        .await
+                        .unwrap_or(false))
+            }
+        } else {
+            let tenant = if stamp == 0 { row.try_get(6)? } else { stamp };
+            if tenant != b && !(tenant == 0 && owner == user) {
+                return Ok(None);
+            }
+            admin
+                || if workspace > 0 {
+                    workspace_owner || writes(roster)
+                } else {
+                    owner == user
+                }
+        };
+        Ok(allowed.then_some(row))
     }
     pub async fn personal(&self, b: i64, user: i64) -> sqlx::Result<i64> {
         let mut tx = self.0.begin().await?;

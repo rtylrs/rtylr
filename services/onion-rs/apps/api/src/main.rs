@@ -396,13 +396,6 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let flow_settings_router = onion_flow_settings::api::router(flow_settings_service);
-    let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
-        onion_flow_workspaces::application::Workspaces {
-            identity: identity_service.clone(),
-            backplane: backplane.clone(),
-            store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
-        },
-    ));
     let inbox = onion_notifications::application::Inbox::new(
         Arc::new(onion_notifications::infrastructure::SqlxInbox(
             state.database.pool().clone(),
@@ -411,6 +404,14 @@ async fn run_server() -> Result<(), String> {
         backplane.clone(),
     );
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
+    let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
+        onion_flow_workspaces::application::Workspaces {
+            inbox: inbox.clone(),
+            identity: identity_service.clone(),
+            backplane: backplane.clone(),
+            store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+        },
+    ));
     let unsubscribe = onion_notifications::api::public_router(inbox.clone());
     let sales = Arc::new(onion_crm_sales::application::Sales {
         backplane: backplane.clone(),

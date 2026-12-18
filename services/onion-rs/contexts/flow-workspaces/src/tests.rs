@@ -66,6 +66,69 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     assert!(rows[0].is_default);
     assert_eq!(rows[0].id, saved.id);
     assert!(rows[1..].iter().all(|v| !v.is_default));
+    let todo = rows.iter().find(|v| v.legacy_status == "todo").unwrap();
+    let blocker=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status_id) VALUES(?,0,8,81,'Blocker',8,?)").bind(project).bind(todo.id).execute(&s.0).await.unwrap().last_insert_id() as i64;
+    let dependent=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status_id,assignee_id) VALUES(?,0,8,81,'Dependent',8,?,9)").bind(project).bind(todo.id).execute(&s.0).await.unwrap().last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO flow_task_dependencies(task_id,depends_on_task_id,business_id) VALUES(?,?,81)",
+    )
+    .bind(dependent)
+    .bind(blocker)
+    .execute(&s.0)
+    .await
+    .unwrap();
+    assert!(matches!(
+        s.delete_status(caller, todo.id, 0).await,
+        Err(Error::Conflict(_))
+    ));
+    assert!(matches!(
+        s.set_status(
+            Caller {
+                business: 82,
+                ..caller
+            },
+            blocker,
+            saved.id
+        )
+        .await,
+        Err(Error::Denied)
+    ));
+    assert_eq!(
+        s.set_status(caller, blocker, saved.id).await.unwrap(),
+        ("done".into(), true, true)
+    );
+    assert_eq!(
+        s.unblocked_ids(81, vec![blocker]).await.unwrap(),
+        vec![dependent]
+    );
+    assert_eq!(
+        s.set_status(caller, blocker, saved.id).await.unwrap(),
+        ("done".into(), false, false)
+    );
+    let (_, moved, _) = s.delete_status(caller, saved.id, todo.id).await.unwrap();
+    assert_eq!(moved, 1);
+    let history = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM flow_task_activity WHERE task_id=? AND action='status_changed'",
+    )
+    .bind(blocker)
+    .fetch_one(&s.0)
+    .await
+    .unwrap();
+    assert_eq!(history, 2);
+    let last = rows
+        .iter()
+        .find(|r| r.bucket == "done" && r.id != saved.id)
+        .unwrap();
+    assert!(matches!(
+        s.delete_status(caller, last.id, todo.id).await,
+        Err(Error::Conflict(_))
+    ));
+    sqlx::raw_sql("CREATE TABLE hub_notification_follows(business_id BIGINT,app VARCHAR(16),subject_type VARCHAR(32),subject_id BIGINT,user_id BIGINT,following BOOLEAN);
+        CREATE TABLE hub_notification_levels(business_id BIGINT,app VARCHAR(16),scope_type VARCHAR(32),scope_id BIGINT,user_id BIGINT,level VARCHAR(16));").execute(&s.0).await.unwrap();
+    sqlx::query("INSERT INTO hub_notification_follows VALUES(81,'flow','task',?,9,FALSE),(81,'flow','task',?,10,TRUE)").bind(dependent).bind(dependent).execute(&s.0).await.unwrap();
+    sqlx::query("INSERT INTO hub_notification_levels VALUES(81,'flow','project',?,10,'mute'),(81,'flow','project',?,11,'all')").bind(project).bind(project).execute(&s.0).await.unwrap();
+    let notice = s.task_notice(81, dependent).await.unwrap();
+    assert_eq!(s.task_followers(81, &notice).await.unwrap(), vec![8, 11]);
 }
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
@@ -220,6 +283,23 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
         saved.id
     );
     s.recalculate(caller, 9002).await?;
+    let hours = "SELECT CAST(actual_hours AS CHAR) FROM flow_tasks WHERE id=9002";
+    let before = sqlx::query_scalar::<_, Option<String>>(hours)
+        .fetch_one(&s.0)
+        .await?;
+    assert!(before.is_none());
+    let workspace = s.personal(41, 7).await?;
+    sqlx::query("UPDATE flow_tasks SET workspace_id=? WHERE id=9002")
+        .bind(workspace)
+        .execute(&s.0)
+        .await?;
+    s.recalculate(caller, 9002).await?;
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(hours)
+            .fetch_one(&s.0)
+            .await?,
+        "1.50"
+    );
     let (day, lines) = s.work_day(41, 7, date).await?;
     assert_eq!(lines.len(), 1);
     assert_eq!(day.unwrap().gap_minutes, 330);

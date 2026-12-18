@@ -124,10 +124,11 @@ impl Store {
         Ok((Some(saved), previous))
     }
     pub async fn recalculate(&self, c: Caller, id: i64) -> sqlx::Result<()> {
-        sqlx::query("UPDATE flow_tasks t SET actual_hours=ROUND((
+        // Go's GetTaskBusinessID resolves through the workspace, even for v2 tasks.
+        sqlx::query("UPDATE flow_tasks t JOIN flow_workspaces ws ON ws.id=t.workspace_id SET t.actual_hours=ROUND((
             COALESCE((SELECT SUM(duration_minutes) FROM flow_time_logs WHERE task_id=t.id AND time_entry_id IS NULL),0)+
-            COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries WHERE task_id=t.id AND business_id=t.business_id AND source='flow'),0))/60,2)
-            WHERE t.id=? AND t.business_id IN (0,?) AND (EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=t.project_id AND user_id=?)
+            COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries WHERE task_id=t.id AND business_id=ws.business_id AND source='flow'),0))/60,2)
+            WHERE t.id=? AND ws.business_id=? AND t.business_id IN (0,ws.business_id) AND (EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=t.project_id AND user_id=?)
             OR EXISTS(SELECT 1 FROM flow_projects WHERE id=t.project_id AND ? IN (owner_id,created_by))
             OR EXISTS(SELECT 1 FROM flow_workspaces WHERE id=t.workspace_id AND owner_id=?)
             OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=t.workspace_id AND user_id=?))")

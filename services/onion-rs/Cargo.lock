@@ -2764,6 +2764,7 @@ dependencies = [
  "chrono",
  "onion-hr-leave",
  "onion-identity",
+ "onion-notifications",
  "onion-platform",
  "serde_json",
  "sqlx",

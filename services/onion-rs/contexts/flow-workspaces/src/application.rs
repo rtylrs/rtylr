@@ -2,7 +2,9 @@ use crate::infrastructure::Store;
 use onion_identity::application::IdentityService;
 use onion_platform::{auth::AuthUser, backplane::Backplane};
 use std::sync::Arc;
+mod task_events;
 pub struct Workspaces {
+    pub inbox: onion_notifications::application::Inbox,
     pub identity: Arc<IdentityService>,
     pub store: Store,
     pub backplane: Arc<Backplane>,

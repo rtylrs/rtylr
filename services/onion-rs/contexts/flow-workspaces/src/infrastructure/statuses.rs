@@ -7,6 +7,7 @@ use crate::{
     status::{Status, StatusTemplateItem as Item},
 };
 use sqlx::{MySqlConnection, Row};
+mod transitions;
 async fn template(db: &mut MySqlConnection, b: i64) -> sqlx::Result<Vec<Item>> {
     let rows=sqlx::query("SELECT name,bucket,legacy_status,color,sort_order FROM flow_status_templates WHERE business_id=? ORDER BY sort_order,id").bind(b).try_map(|r:sqlx::mysql::MySqlRow|Ok(Item{name:r.try_get(0)?,bucket:r.try_get(1)?,legacy_status:r.try_get(2)?,color:r.try_get(3)?,sort_order:r.try_get(4)?})).fetch_all(db).await?;
     Ok(if rows.is_empty() {
