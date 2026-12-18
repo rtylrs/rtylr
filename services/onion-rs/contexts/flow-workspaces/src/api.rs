@@ -45,6 +45,14 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/task/v2/tasks/{task_id}/duplicate",
+            axum::routing::post(task_create::duplicate),
+        )
+        .route(
+            "/flow/task/v2/tasks/import",
+            axum::routing::post(task_create::import),
+        )
+        .route(
             "/flow/task/v2/tasks",
             get(task_search::business_list).post(task_create::create),
         )

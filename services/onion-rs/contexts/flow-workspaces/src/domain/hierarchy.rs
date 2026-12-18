@@ -1,4 +1,38 @@
 use super::statuses::Error;
+use voxie_contracts::contracts::flow::task::v2::types::{
+    CreateTaskRequest, FlowTask, TaskFieldValueInput,
+};
+pub fn copy_input(src: &FlowTask, keep: bool, parent: Option<i64>) -> CreateTaskRequest {
+    let mut f = CreateTaskRequest {
+        project_id: src.project_id,
+        title: src.title.clone(),
+        description: src.description.clone(),
+        priority: src.priority.clone(),
+        assignee_id: src.assignee_id.filter(|_| keep),
+        due_date: src.due_date.clone().unwrap_or_default(),
+        start_date: src.start_date.clone().unwrap_or_default(),
+        estimated_hours: src.estimated_hours,
+        effort_minutes: src.effort_minutes,
+        labels: src.labels.clone(),
+        parent_task_id: parent,
+        ..Default::default()
+    };
+    if parent.is_none() {
+        f.parent_task_id = src.parent_task_id.or(src.epic_id);
+        f.task_type = src.task_type.clone();
+        f.epic_color = src.epic_color.clone();
+        f.field_values = src
+            .field_values
+            .iter()
+            .map(|(id, v)| TaskFieldValueInput {
+                field_id: id.parse().ok(),
+                value: v.value.clone(),
+                values: v.values.clone(),
+            })
+            .collect();
+    }
+    f
+}
 pub fn valid_status(status: &str) -> bool {
     matches!(
         status,

@@ -1,4 +1,162 @@
 use super::*;
+pub async fn duplicate(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let f: v2::DuplicateTaskRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.length("title", f.title.as_deref(), 0, 500);
+    checks.finish()?;
+    let c = caller(&s, &u, None).await?;
+    if !s.store.task_writer(c, id, false).await.unwrap_or(false) {
+        return Err(denied());
+    }
+    let task = s
+        .duplicate_task(
+            c,
+            id,
+            f.title.unwrap_or_default().trim(),
+            u.has_app_permission(APP_FLOW, "flow:tasks:assign"),
+        )
+        .await
+        .map_err(|e| match e {
+            Error::Denied => denied(),
+            _ => error(e, "Internal server error"),
+        })?;
+    s.task_event(c, task.project_id, task.id, "task.created")
+        .await;
+    s.backplane
+        .publish_as(
+            &format!("business:{}", c.business),
+            "business.task_created",
+            task.id,
+            c.user,
+        )
+        .await;
+    Ok(json_response(
+        StatusCode::OK,
+        &v2::DuplicateTaskResponse {
+            task: Some(Box::new(task)),
+        },
+    ))
+}
+pub async fn import(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let mut raw: serde_json::Value = contract_body(req).await?;
+    if raw.is_null() {
+        raw = serde_json::json!({})
+    }
+    let missing = raw.get("rows").is_none_or(|v| v.is_null());
+    if missing && raw.is_object() {
+        raw["rows"] = serde_json::json!([])
+    }
+    let f: v2::ImportTasksRequest =
+        serde_json::from_value(raw).map_err(|_| bad("invalid request body"))?;
+    let mut checks = ContractChecks::default();
+    let p = f.project_id;
+    checks.required_positive("project_id", Some(p));
+    if missing {
+        checks.required("rows", "")
+    }
+    checks.max_items("rows", f.rows.len(), 500);
+    for r in &f.rows {
+        let mut fields = ContractChecks::default();
+        fields.required("title", &r.title);
+        fields.length("title", Some(&r.title), 0, 500);
+        fields.length("description", r.description.as_deref(), 0, 20000);
+        if let Some(n) = r.effort_minutes {
+            fields.required_nonnegative("effort_minutes", Some(n.into()))
+        }
+        fields.max_items("subtasks", r.subtasks.len(), 50);
+        checks.nested("rows", fields);
+    }
+    checks.finish()?;
+    let c = caller(&s, &u, None).await?;
+    if !s.store.project_writer(c, p, false).await.unwrap_or(false) {
+        return Err(denied());
+    }
+    s.check_import(c, p)
+        .await
+        .map_err(|e| error(e, "This project cannot take imported tasks"))?;
+    let mut errors = vec![];
+    let mut rows = vec![];
+    for (index, r) in f.rows.into_iter().enumerate() {
+        let title = r.title.trim().to_owned();
+        let raw = r.priority.unwrap_or_default();
+        let priority = raw.trim().to_lowercase();
+        let due_date = r.due_date.unwrap_or_default().trim().to_owned();
+        let problem = if title.is_empty() {
+            Some("Title is empty".into())
+        } else if !matches!(
+            priority.as_str(),
+            "" | "none" | "low" | "medium" | "high" | "urgent"
+        ) {
+            Some(format!(
+                "Priority {raw:?} is not none, low, medium, high or urgent"
+            ))
+        } else if task_date(&due_date).is_err() {
+            Some("Due date must be YYYY-MM-DD".into())
+        } else if let Some(section) = r.section_id {
+            (s.store.status_project(c.business, section).await.ok() != Some(p))
+                .then(|| "Section is not a status of this project".into())
+        } else {
+            None
+        };
+        let problem = problem.or_else(|| {
+            (r.assignee_id.is_some_and(|id| id != c.user)
+                && !u.has_app_permission(APP_FLOW, "flow:tasks:assign"))
+            .then(|| "You cannot assign tasks to other people".into())
+        });
+        if let Some(message) = problem {
+            errors.push(v2::ImportRowError {
+                row: index as i32 + 1,
+                message,
+            });
+            continue;
+        }
+        let input = v2::CreateTaskRequest {
+            project_id: p,
+            title,
+            description: r.description.unwrap_or_default(),
+            assignee_id: r.assignee_id,
+            section_id: r.section_id,
+            priority,
+            due_date,
+            effort_minutes: r.effort_minutes.filter(|n| *n > 0),
+            ..Default::default()
+        };
+        let subs = r
+            .subtasks
+            .into_iter()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect();
+        rows.push((input, subs));
+    }
+    let task_ids = if errors.is_empty() {
+        s.import_rows(c, rows).await.map_err(|n| {
+            failure(&format!(
+                "Import stopped after {n} tasks; the rest were not created"
+            ))
+        })?
+    } else {
+        vec![]
+    };
+    Ok(json_response(
+        StatusCode::OK,
+        &v2::ImportTasksResponse {
+            created: task_ids.len() as i32,
+            task_ids,
+            errors,
+        },
+    ))
+}
 pub async fn create(
     State(s): State<Arc<Workspaces>>,
     Extension(u): Extension<AuthUser>,
