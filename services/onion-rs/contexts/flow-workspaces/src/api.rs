@@ -28,6 +28,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod follows;
+mod github;
 mod hierarchy;
 mod insights;
 mod labels;
@@ -84,6 +85,37 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route("/flow/insights/v2/overview", get(insights::overview))
         .route("/flow/insights/v2/team/workload", get(insights::workload))
         .route("/flow/insights/v2/roadmap", get(insights::roadmap))
+        .route(
+            "/flow/github/v2/connection",
+            get(github::connection).delete(github::disconnect),
+        )
+        .route(
+            "/flow/github/v2/install",
+            axum::routing::post(github::start_install),
+        )
+        .route(
+            "/flow/github/v2/install/complete",
+            axum::routing::post(github::complete_install),
+        )
+        .route("/flow/github/v2/repositories", get(github::repositories))
+        .route(
+            "/flow/github/v2/project-repositories",
+            get(github::project_repositories).put(github::set_project_repositories),
+        )
+        .route(
+            "/flow/github/v2/link",
+            get(github::my_link)
+                .post(github::start_link)
+                .delete(github::unlink),
+        )
+        .route(
+            "/flow/github/v2/link/complete",
+            axum::routing::post(github::complete_link),
+        )
+        .route(
+            "/flow/github/v2/tasks/{task_id}/pull-requests",
+            get(github::task_pull_requests),
+        )
         .route(
             "/flow/task/v2/tasks/{task_id}/duplicate",
             axum::routing::post(task_create::duplicate),

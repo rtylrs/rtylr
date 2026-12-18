@@ -10,6 +10,7 @@ mod cycles;
 mod dashboard;
 mod days;
 mod fields;
+mod github;
 mod hierarchy;
 mod insights;
 mod labels;

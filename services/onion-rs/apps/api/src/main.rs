@@ -426,6 +426,7 @@ async fn run_server() -> Result<(), String> {
             inbox: inbox.clone(),
             identity: identity_service.clone(),
             backplane: backplane.clone(),
+            github: onion_flow_workspaces::application::github_from_env(),
             store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
         },
     ));

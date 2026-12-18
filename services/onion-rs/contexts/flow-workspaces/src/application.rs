@@ -5,8 +5,10 @@ use std::sync::Arc;
 mod comments;
 mod cycles;
 mod fields;
+pub mod github;
 mod insights;
 mod task_create;
+pub use github::from_env as github_from_env;
 mod task_events;
 mod task_update;
 pub struct Workspaces {
@@ -15,6 +17,7 @@ pub struct Workspaces {
     pub identity: Arc<IdentityService>,
     pub store: Store,
     pub backplane: Arc<Backplane>,
+    pub github: Option<onion_platform::github::Client>,
 }
 use crate::domain::{Caller, DayError, LineChange};
 impl Caller {

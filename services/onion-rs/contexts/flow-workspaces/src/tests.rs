@@ -1658,3 +1658,183 @@ async fn cycles_plan_move_complete_capacity_and_delete() -> sqlx::Result<()> {
     ));
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
+async fn github_installations_repositories_links_and_pull_requests() -> sqlx::Result<()> {
+    use crate::domain::github::Error as GitHubError;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let pid = sqlx::query(
+        "INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,147,41,41,'GitHub Board')",
+    )
+    .execute(&s.0)
+    .await?
+    .last_insert_id() as i64;
+    s.create_github_installation(147, 5001, "acme", "Organization", 41)
+        .await
+        .unwrap();
+    assert!(matches!(
+        s.create_github_installation(148, 5001, "other", "User", 41)
+            .await,
+        Err(GitHubError::InstallationClaimed)
+    ));
+    let installation = s.github_installation(147).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            installation.business_id,
+            installation.installation_id,
+            installation.account_login.as_str(),
+            installation.account_type.as_str(),
+            installation.installed_by,
+            installation.suspended
+        ),
+        (147, 5001, "acme", "Organization", 41, false)
+    );
+    assert!(s.github_installation(149).await.unwrap().is_none());
+    s.update_github_installation_account(147, 5001, "acme-renamed", "User")
+        .await
+        .unwrap();
+    let installation = s.github_installation(147).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            installation.account_login.as_str(),
+            installation.account_type.as_str()
+        ),
+        ("acme-renamed", "User")
+    );
+    s.replace_project_repositories(
+        147,
+        pid,
+        5001,
+        41,
+        &[
+            (10, "acme/zeta".into(), false),
+            (11, "acme/alpha".into(), true),
+        ],
+    )
+    .await
+    .unwrap();
+    let repositories = s.list_project_repositories(147, pid).await.unwrap();
+    assert_eq!(
+        repositories
+            .iter()
+            .map(|repo| (repo.repository_id, repo.full_name.as_str(), repo.private))
+            .collect::<Vec<_>>(),
+        vec![(11, "acme/alpha", true), (10, "acme/zeta", false)]
+    );
+    assert!(repositories[0].created_at.ends_with('Z'));
+    s.replace_project_repositories(148, pid, 5001, 41, &[(10, "acme/zeta".into(), false)])
+        .await
+        .unwrap();
+    assert!(s
+        .list_project_repositories(147, pid)
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        s.list_project_repositories(148, pid).await.unwrap().len(),
+        1
+    );
+
+    s.replace_github_user_link(147, 41, 583231, "octocat", "https://avatars/a")
+        .await
+        .unwrap();
+    assert!(matches!(
+        s.replace_github_user_link(147, 42, 583231, "other", "")
+            .await,
+        Err(GitHubError::AccountLinkedElsewhere)
+    ));
+    s.replace_github_user_link(147, 41, 583232, "octocat2", "https://avatars/b")
+        .await
+        .unwrap();
+    let link = s.github_user_link(147, 41).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            link.github_user_id,
+            link.login.as_str(),
+            link.avatar_url.as_str()
+        ),
+        (583232, "octocat2", "https://avatars/b")
+    );
+    assert!(link.created_at.ends_with('Z'));
+    assert!(s.github_user_link(147, 42).await.unwrap().is_none());
+    s.delete_github_user_link(147, 41).await.unwrap();
+    assert!(s.github_user_link(147, 41).await.unwrap().is_none());
+
+    let task = sqlx::query(
+        "INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id) VALUES(?,0,41,147,'Tracked',41)",
+    )
+    .bind(pid)
+    .execute(&s.0)
+    .await?
+    .last_insert_id() as i64;
+    sqlx::query("INSERT INTO flow_task_links(task_id,business_id,url,kind,ref,title,state,added_by) VALUES(?,147,'https://github.com/acme/repo/pull/7','github_pr','acme/repo#7','Tracked','open',41),(?,147,'https://github.com/acme/repo/pull/8','github_pr','acme/repo#8','Pending','open',41)")
+        .bind(task)
+        .bind(task)
+        .execute(&s.0)
+        .await?;
+    sqlx::query("INSERT INTO flow_github_pull_requests(business_id,repository_id,repo_full_name,number,title,state,head_sha) VALUES(147,10,'acme/repo',7,'Live PR','open','abc123')")
+        .execute(&s.0)
+        .await?;
+    sqlx::query("INSERT INTO flow_github_checks(business_id,repository_id,head_sha,external_id,name,status,conclusion,details_url,updated_at) VALUES(147,10,'abc123','1','build','completed','success','', '2026-01-01 00:00:00'),(147,10,'abc123','2','build','completed','failure','', '2026-01-02 00:00:00'),(147,10,'abc123','3','test','in_progress','', 'https://checks/3', '2026-01-02 00:00:00')")
+        .execute(&s.0)
+        .await?;
+    sqlx::query("INSERT INTO flow_github_deployments(business_id,repository_id,external_id,source,sha,pr_number,environment,production,state,url,log_url,updated_at) VALUES(147,10,'deploy:1','deployment','abc123',7,'preview','0','building','https://old','https://old/log','2026-01-01 00:00:00'),(147,10,'deploy:2','deployment','abc123',7,'preview','0','ready','https://new','https://new/log','2026-01-02 00:00:00'),(147,10,'deploy:3','deployment','abc123',7,'production','1','ready','https://prod','','2026-01-03 00:00:00'),(147,10,'comment:1:preview','comment','',7,'pr-7','0','ready','https://bot','','2026-01-04 00:00:00'),(147,10,'comment:2:preview','comment','',7,'pr-7','0','ready','https://bot2','','2026-01-05 00:00:00')")
+        .execute(&s.0)
+        .await?;
+    let prs = s.github_task_pull_requests(147, task, true).await.unwrap();
+    assert_eq!(prs.len(), 2);
+    assert_eq!(
+        (
+            prs[0].reference.as_str(),
+            prs[0].title.as_str(),
+            prs[0].known,
+            prs[0].checks_state.as_str(),
+            prs[0].checks.len()
+        ),
+        ("acme/repo#7", "Live PR", true, "failing", 2)
+    );
+    let build = prs[0].checks.iter().find(|c| c.name == "build").unwrap();
+    assert_eq!(
+        (
+            build.status.as_str(),
+            build.conclusion.as_str(),
+            build.updated_at.as_str()
+        ),
+        ("completed", "failure", "2026-01-02T00:00:00Z")
+    );
+    assert_eq!(
+        prs[0]
+            .previews
+            .iter()
+            .map(|preview| (
+                preview.environment.as_str(),
+                preview.url.as_str(),
+                preview.source.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("pr-7", "https://bot2", "comment"),
+            ("pr-7", "https://bot", "comment"),
+            ("preview", "https://new", "deployment")
+        ]
+    );
+    assert_eq!(
+        (
+            prs[1].reference.as_str(),
+            prs[1].title.as_str(),
+            prs[1].known,
+            prs[1].checks_state.as_str()
+        ),
+        ("acme/repo#8", "Pending", false, "none")
+    );
+    let without_previews = s.github_task_pull_requests(147, task, false).await.unwrap();
+    assert!(without_previews[0].previews.is_empty());
+    s.delete_github_installation(147).await.unwrap();
+    assert!(s.github_installation(147).await.unwrap().is_none());
+    assert!(s
+        .list_project_repositories(147, pid)
+        .await
+        .unwrap()
+        .is_empty());
+    Ok(())
+}

@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::Caller;
-use voxie_contracts::contracts::flow::insights::{v1, v2};
+use voxie_contracts::contracts::flow::insights::{v1::types as v1, v2::types as v2};
 
 fn clamp(value: i64) -> i32 {
     value.clamp(i32::MIN.into(), i32::MAX.into()) as i32

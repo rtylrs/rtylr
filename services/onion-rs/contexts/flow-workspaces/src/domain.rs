@@ -2,6 +2,7 @@ use voxie_contracts::contracts::common::pagination::v1::types::PaginationRespons
 pub mod comments;
 pub mod cycles;
 pub mod fields;
+pub mod github;
 pub mod hierarchy;
 pub mod insights;
 pub mod links;
