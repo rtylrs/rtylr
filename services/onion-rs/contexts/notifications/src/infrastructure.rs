@@ -68,6 +68,9 @@ impl InboxStore for SqlxInbox {
     async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError> {
         let Recipient { business, user } = recipient;
         let statement = match change {
+            Change::ReadAllForApp(app)=>sqlx::query(
+                "UPDATE hub_notifications SET is_read=TRUE WHERE app=? AND business_id=? AND user_id=? AND is_read=FALSE"
+            ).bind(app),
             Change::Read(id) => sqlx::query(
                 "UPDATE hub_notifications SET is_read=TRUE WHERE id=? AND business_id=? AND user_id=?",
             ).bind(id),

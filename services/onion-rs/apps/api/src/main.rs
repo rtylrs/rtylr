@@ -237,9 +237,10 @@ async fn run_server() -> Result<(), String> {
         database,
     };
 
-    let cache_service = Arc::new(onion_cache::application::CacheService::new(Arc::new(
-        onion_cache::application::NoopCacheInvalidator,
-    )));
+    let backplane = Arc::new(onion_platform::backplane::Backplane::from_env()?);
+    let cache_service = Arc::new(onion_cache::application::CacheService::new(
+        backplane.clone(),
+    ));
     let cache_router =
         onion_cache::api::default_router(cache_service, config.internal_token.clone());
     let websitelead_repo = Arc::new(onion_websitelead::infrastructure::SqlxLeadRepository::new(
@@ -374,12 +375,20 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let flow_settings_router = onion_flow_settings::api::router(flow_settings_service);
+    let inbox = onion_notifications::application::Inbox::new(
+        Arc::new(onion_notifications::infrastructure::SqlxInbox(
+            state.database.pool().clone(),
+        )),
+        identity_adapter.clone(),
+        backplane,
+    );
+    let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
     let flow_notifications = onion_flow_notifications::api::router(Arc::new(
         onion_flow_notifications::application::Inbox::new(
             Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
                 state.database.pool().clone(),
             )),
-            identity_adapter.clone(),
+            inbox,
         ),
     ));
     let timesheet_repo = Arc::new(SqlxTimesheetRepository::new(state.database.pool().clone()));
@@ -776,13 +785,6 @@ async fn run_server() -> Result<(), String> {
     let checkout_router = onion_store_checkout::api::router(checkout_service);
 
     let push_key = onion_platform::webpush::public_key();
-    let notification_inbox =
-        onion_notifications::api::inbox_router(onion_notifications::application::Inbox::new(
-            Arc::new(onion_notifications::infrastructure::SqlxInbox(
-                state.database.pool().clone(),
-            )),
-            identity_adapter.clone(),
-        ));
     let notifications =
         onion_notifications::api::router(onion_notifications::application::Profiles::new(
             Arc::new(onion_notifications::infrastructure::SqlxProfiles(

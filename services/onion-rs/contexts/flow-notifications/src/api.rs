@@ -107,7 +107,6 @@ async fn mark(
     }
     let recipient = inbox.recipient(&auth).await.map_err(denied)?;
     inbox
-        .store
         .mark_read(recipient, Some(id))
         .await
         .map_err(internal)?;
@@ -124,11 +123,7 @@ async fn mark_all(
 ) -> Result<Response, Response> {
     contract_body::<MarkAllNotificationsReadRequest>(request).await?;
     let recipient = inbox.recipient(&auth).await.map_err(denied)?;
-    inbox
-        .store
-        .mark_read(recipient, None)
-        .await
-        .map_err(internal)?;
+    inbox.mark_read(recipient, None).await.map_err(internal)?;
     Ok(json_response(
         StatusCode::OK,
         &MarkAllNotificationsReadResponse {},

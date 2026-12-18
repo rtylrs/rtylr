@@ -1,0 +1,195 @@
+use crate::config::env_trimmed;
+use redis::{
+    aio::{ConnectionManager, ConnectionManagerConfig},
+    Client, IntoConnectionInfo, RedisResult,
+};
+use std::{env, time::Duration};
+use tokio::{sync::OnceCell, time::timeout};
+
+struct Node {
+    client: Client,
+    manager: OnceCell<ConnectionManager>,
+}
+
+impl Node {
+    async fn connection(&self) -> RedisResult<ConnectionManager> {
+        self.manager
+            .get_or_try_init(|| async {
+                let config = ConnectionManagerConfig::new().set_number_of_retries(1);
+                ConnectionManager::new_with_config(self.client.clone(), config).await
+            })
+            .await
+            .cloned()
+    }
+
+    async fn delete(&self, pattern: &str) -> RedisResult<()> {
+        let mut conn = self.connection().await?;
+        let mut cursor = 0u64;
+        loop {
+            let (next, keys): (u64, Vec<Vec<u8>>) = redis::cmd("SCAN")
+                .arg(cursor)
+                .arg("MATCH")
+                .arg(pattern)
+                .arg("COUNT")
+                .arg(200)
+                .query_async(&mut conn)
+                .await?;
+            for batch in keys.chunks(200) {
+                let mut pipeline = redis::pipe();
+                for key in batch {
+                    pipeline.cmd("DEL").arg(key).ignore();
+                }
+                pipeline.query_async::<()>(&mut conn).await?;
+            }
+            cursor = next;
+            if cursor == 0 {
+                return Ok(());
+            }
+        }
+    }
+}
+
+pub struct Backplane {
+    nodes: Vec<Node>,
+}
+
+impl Backplane {
+    pub fn from_env() -> Result<Self, String> {
+        if !env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true") {
+            return Ok(Self { nodes: Vec::new() });
+        }
+        let url = env_trimmed("REDIS_URL");
+        if !url.is_empty() {
+            if let Ok(client) = Client::open(url) {
+                return Ok(Self::new(vec![client]));
+            }
+            eprintln!("invalid REDIS_URL; falling back to REDIS_HOSTS");
+        }
+        let hosts = env_trimmed("REDIS_HOSTS");
+        let hosts = if hosts.is_empty() {
+            "localhost:6379"
+        } else {
+            hosts.as_str()
+        };
+        let mut clients = Vec::new();
+        for host in hosts.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let mut info = format!("redis://{host}/")
+                .into_connection_info()
+                .map_err(|_| "invalid Redis host")?;
+            info.redis.username = env::var("REDIS_USERNAME").ok().filter(|s| !s.is_empty());
+            info.redis.password = env::var("REDIS_PASSWORD").ok().filter(|s| !s.is_empty());
+            clients.push(Client::open(info).map_err(|_| "invalid Redis configuration")?);
+        }
+        if clients.is_empty() {
+            return Err("REDIS_HOSTS contains no usable host".into());
+        }
+        Ok(Self::new(clients))
+    }
+
+    fn new(clients: Vec<Client>) -> Self {
+        Self {
+            nodes: clients
+                .into_iter()
+                .map(|client| Node {
+                    client,
+                    manager: OnceCell::new(),
+                })
+                .collect(),
+        }
+    }
+
+    pub async fn invalidate(&self, patterns: &[String]) {
+        for pattern in patterns.iter().filter(|p| p.starts_with("cache:")) {
+            let result = timeout(Duration::from_secs(3), async {
+                let mut failed = false;
+                for node in &self.nodes {
+                    if node.delete(pattern).await.is_err()
+                        || node.delete(&format!("*{pattern}")).await.is_err()
+                    {
+                        failed = true;
+                    }
+                }
+                !failed
+            })
+            .await;
+            if !matches!(result, Ok(true)) {
+                eprintln!("Redis cache invalidation failed");
+            }
+        }
+    }
+
+    pub async fn notification_updated(&self, user: i64) {
+        let Some(node) = self.nodes.first() else {
+            return;
+        };
+        let event = serde_json::json!({"topic":format!("user:{user}"),"type":"notification.updated","entity_id":user});
+        let result = timeout(Duration::from_secs(3), async {
+            let mut conn = node.connection().await?;
+            redis::cmd("PUBLISH")
+                .arg("wsbus-events")
+                .arg(event.to_string())
+                .query_async::<i64>(&mut conn)
+                .await
+        })
+        .await;
+        if !matches!(result, Ok(Ok(_))) {
+            eprintln!("Redis notification publication failed");
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    #[ignore = "requires a private Redis Unix socket"]
+    async fn notification_invalidation_and_fanout() {
+        let socket = env::var("TEST_REDIS_SOCKET").unwrap();
+        let client = Client::open(redis::ConnectionInfo {
+            addr: redis::ConnectionAddr::Unix(socket.into()),
+            redis: Default::default(),
+        })
+        .unwrap();
+        let mut conn = client.get_multiplexed_async_connection().await.unwrap();
+        let mut receiver = client.get_async_pubsub().await.unwrap();
+        receiver.subscribe("wsbus-events").await.unwrap();
+        let backplane = Backplane::new(vec![client]);
+        for key in [
+            "cache:user:7:profile",
+            "typed:cache:user:7:inbox",
+            "cache:user:70:profile",
+            "session:7",
+        ] {
+            redis::cmd("SET")
+                .arg(key)
+                .arg(1)
+                .query_async::<()>(&mut conn)
+                .await
+                .unwrap();
+        }
+        backplane.invalidate(&["cache:user:7:*".into()]).await;
+        let remaining: Vec<Option<i64>> = redis::cmd("MGET")
+            .arg(&[
+                "cache:user:7:profile",
+                "typed:cache:user:7:inbox",
+                "cache:user:70:profile",
+                "session:7",
+            ])
+            .query_async(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(remaining, [None, None, Some(1), Some(1)]);
+        backplane.notification_updated(7).await;
+        let message = timeout(Duration::from_secs(3), receiver.on_message().next())
+            .await
+            .unwrap()
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(message.get_payload_bytes()).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"topic":"user:7","type":"notification.updated","entity_id":7})
+        );
+    }
+}

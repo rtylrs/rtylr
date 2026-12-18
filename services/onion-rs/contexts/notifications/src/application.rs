@@ -1,6 +1,7 @@
 use crate::domain::{supported_language, ProfileError, UNSUBSCRIBE_LINK_LIFETIME};
 use crate::domain::{Change, InboxError, Recipient};
 use chrono::{DateTime, Utc};
+use onion_platform::backplane::Backplane;
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
 
@@ -13,11 +14,20 @@ pub trait InboxStore: Send + Sync {
 pub struct Inbox {
     store: Arc<dyn InboxStore>,
     tenant: Arc<dyn TenantResolver>,
+    backplane: Arc<Backplane>,
 }
 
 impl Inbox {
-    pub fn new(store: Arc<dyn InboxStore>, tenant: Arc<dyn TenantResolver>) -> Self {
-        Self { store, tenant }
+    pub fn new(
+        store: Arc<dyn InboxStore>,
+        tenant: Arc<dyn TenantResolver>,
+        backplane: Arc<Backplane>,
+    ) -> Self {
+        Self {
+            store,
+            tenant,
+            backplane,
+        }
     }
     pub async fn recipient(&self, user: &AuthUser) -> Result<Recipient, String> {
         let business = self
@@ -30,7 +40,23 @@ impl Inbox {
         })
     }
     pub async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError> {
-        self.store.apply(recipient, change).await
+        let publish = match change {
+            Change::Pause { .. } => return self.store.apply(recipient, change).await,
+            Change::Read(_) | Change::ReadAll | Change::ReadAllForApp(_) => false,
+            Change::Bulk(..) | Change::Snooze(..) | Change::Done(_) => true,
+        };
+        let changed = self.store.apply(recipient, change).await?;
+        let Recipient { business, user } = recipient;
+        self.backplane
+            .invalidate(&[
+                format!("cache:user:{user}:*"),
+                format!("cache:notifications:{business}:user:{user}*"),
+            ])
+            .await;
+        if publish {
+            self.backplane.notification_updated(user).await;
+        }
+        Ok(changed)
     }
 }
 

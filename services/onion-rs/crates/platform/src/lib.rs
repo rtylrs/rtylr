@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod authorization;
+pub mod backplane;
 pub mod booking_outbox;
 pub mod config;
 pub mod database;

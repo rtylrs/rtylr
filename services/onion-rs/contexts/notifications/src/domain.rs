@@ -9,6 +9,7 @@ pub struct Recipient {
 pub enum Change {
     Read(i64),
     ReadAll,
+    ReadAllForApp(&'static str),
     Done(i64),
     Snooze(i64, Option<DateTime<Utc>>),
     Bulk(BulkAction, Vec<i64>),

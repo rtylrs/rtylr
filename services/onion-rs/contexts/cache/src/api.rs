@@ -52,10 +52,14 @@ async fn invalidate_cache(State(state): State<CacheApiState>, request: Request) 
         Err(()) => return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid request body"),
     };
 
-    match state.service.invalidate_group(
-        request.invalidation_type.as_deref().unwrap_or(""),
-        request.ids.as_deref().unwrap_or(&[]),
-    ) {
+    match state
+        .service
+        .invalidate_group(
+            request.invalidation_type.as_deref().unwrap_or(""),
+            request.ids.as_deref().unwrap_or(&[]),
+        )
+        .await
+    {
         Ok(()) => json_response(StatusCode::OK, &serde_json::json!({ "status": "ok" })),
         Err(InvalidationError::UnknownGroup) => {
             onekit_error_response(StatusCode::BAD_REQUEST, "unknown cache invalidation group")

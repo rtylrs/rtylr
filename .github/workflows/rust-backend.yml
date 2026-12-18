@@ -54,3 +54,19 @@ jobs:
 
       - name: Notification actions
         run: cargo test --locked -p onion-notifications --lib
+
+      - name: Redis invalidation and notification delivery
+        run: |
+          if ! command -v redis-server >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y redis-server
+          fi
+          export TEST_REDIS_SOCKET="$RUNNER_TEMP/onion-test.sock"
+          redis-server --port 0 --unixsocket "$TEST_REDIS_SOCKET" --save '' --appendonly no &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          for attempt in {1..50}; do
+            if test -S "$TEST_REDIS_SOCKET"; then break; fi
+            sleep 0.1
+          done
+          cargo test --locked -p onion-platform --lib backplane::tests -- --ignored
