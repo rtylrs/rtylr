@@ -4,6 +4,47 @@ use crate::{
 };
 use onion_platform::{config::env_trimmed, tenant::active_users};
 use sqlx::MySqlPool;
+use sqlx::Row;
+use voxie_contracts::contracts::crm::sales::v1::types::{Lead as Record, ListLeadFacetsResponse};
+const LEADS:&str="SELECT l.*,CAST(value AS CHAR) amount,CAST(UNIX_TIMESTAMP(last_activity_at) AS SIGNED) activity,DATE_FORMAT(next_follow_up,'%Y-%m-%d') follow_up,CAST(UNIX_TIMESTAMP(converted_at) AS SIGNED) converted,CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) created,CAST(UNIX_TIMESTAMP(updated_at) AS SIGNED) updated FROM crm_leads l WHERE business_id=?";
+fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
+    let text = |column: &str| {
+        row.try_get::<Option<String>, _>(column)
+            .map(Option::unwrap_or_default)
+    };
+    Ok(Record {
+        id: row.try_get("id")?,
+        first_name: text("first_name")?,
+        last_name: text("last_name")?,
+        job_title: text("job_title")?,
+        email: text("email")?,
+        phone: text("phone")?,
+        company_name: text("company_name")?,
+        website: text("website")?,
+        linkedin: text("linkedin")?,
+        industry: text("industry")?,
+        size: text("size")?,
+        city: text("city")?,
+        country: text("country")?,
+        source: text("source")?,
+        status: text("status")?,
+        disqualify_reason: text("disqualify_reason")?,
+        assigned_to: row.try_get("assigned_to")?,
+        value: row.try_get("amount")?,
+        billing: text("billing")?,
+        notes: text("notes")?,
+        attempt_count: row.try_get("attempt_count")?,
+        last_activity_at: row.try_get("activity")?,
+        next_follow_up: row.try_get("follow_up")?,
+        customer_id: row.try_get("customer_id")?,
+        company_id: row.try_get("company_id")?,
+        deal_id: row.try_get("deal_id")?,
+        converted_at: row.try_get("converted")?,
+        import_batch_id: row.try_get("import_batch_id")?,
+        created_at: row.try_get("created")?,
+        updated_at: row.try_get("updated")?,
+    })
+}
 pub struct SqlSales(pub MySqlPool);
 #[cfg(test)]
 mod tests {
@@ -28,6 +69,16 @@ mod tests {
         assert!(repo.capture(1).await?.is_none());
         let (a, b) = tokio::try_join!(repo.capture(2), repo.capture(2))?;
         assert_ne!(a.is_some(), b.is_some());
+        let (_, id, _) = a.or(b).unwrap();
+        sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+            UPDATE crm_leads SET value=0,next_follow_up='2027-02-01';").execute(&pool).await?;
+        let lead = repo.lead(1, id).await?.unwrap();
+        assert_eq!(lead.value.as_deref(), Some("0.00"));
+        assert_eq!(lead.next_follow_up.as_deref(), Some("2027-02-01"));
+        assert!(lead.last_activity_at.is_none());
+        assert!(repo.lead(2, id).await?.is_none());
+        assert_eq!(repo.facets(1).await?.sources, ["rennili"]);
+        assert!(repo.facets(2).await?.sources.is_empty());
         let stored = sqlx::query_as::<_, (i64, i64, String, String, String, String)>(
             "SELECT business_id,owner_id,company_name,last_name,email,phone_digits FROM crm_leads",
         )
@@ -49,6 +100,28 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn lead(&self, business: i64, id: i64) -> sqlx::Result<Option<Record>> {
+        sqlx::query(&format!("{LEADS} AND id=?"))
+            .bind(business)
+            .bind(id)
+            .fetch_optional(&self.0)
+            .await?
+            .map(record)
+            .transpose()
+    }
+    async fn facets(&self, business: i64) -> sqlx::Result<ListLeadFacetsResponse> {
+        let mut facets = ListLeadFacetsResponse::default();
+        for (column, values) in [
+            ("source", &mut facets.sources),
+            ("industry", &mut facets.industries),
+            ("size", &mut facets.sizes),
+            ("country", &mut facets.countries),
+            ("city", &mut facets.cities),
+        ] {
+            *values=sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await?;
+        }
+        Ok(facets)
+    }
     async fn reps(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>> {
         Ok(active_users(&self.0, business)
             .await?
