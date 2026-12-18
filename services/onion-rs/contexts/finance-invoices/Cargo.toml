@@ -9,6 +9,7 @@ publish.workspace = true
 axum.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-notifications = { path = "../notifications" }
+onion-identity = { path = "../identity" }
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 

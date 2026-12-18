@@ -649,6 +649,7 @@ async fn run_server() -> Result<(), String> {
         }));
     let invoices = onion_finance_invoices::api::router(Arc::new(
         onion_finance_invoices::application::Invoices {
+            identity: identity_service.clone(),
             inbox,
             backplane: backplane.clone(),
             tenant: identity_adapter.clone(),

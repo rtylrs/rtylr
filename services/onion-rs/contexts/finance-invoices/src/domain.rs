@@ -1,3 +1,30 @@
+#[derive(Debug)]
+pub enum PaymentError {
+    Missing,
+    Closed,
+    Excess,
+    Storage,
+}
+impl From<sqlx::Error> for PaymentError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+pub fn method(raw: &str) -> Option<&'static str> {
+    Some(
+        match raw.trim().to_lowercase().replace(['-', ' '], "_").as_str() {
+            "" | "cash" => "cash",
+            "card" | "credit_card" | "debit_card" => "card",
+            "bank_transfer" | "transfer" | "bank" | "ach" | "wire" | "wire_transfer" => {
+                "bank_transfer"
+            }
+            "cheque" | "check" => "cheque",
+            "online" | "paypal" | "stripe" => "online",
+            "other" => "other",
+            _ => return None,
+        },
+    )
+}
 pub fn validate_status(status: &str) -> Result<(), &'static str> {
     match status {
         "paid" | "partial" => Err("Invoice status is set by recording a payment"),

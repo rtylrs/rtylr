@@ -26,6 +26,50 @@ fn summary(r: &MySqlRow) -> sqlx::Result<InvoiceSummary> {
     })
 }
 impl Store {
+    pub async fn notice(
+        &self,
+        b: i64,
+        id: i64,
+    ) -> sqlx::Result<(Option<i64>, String, String, bool)> {
+        sqlx::query_as("SELECT created_by,invoice_number,client_name,COALESCE(amount_due,0)<=0 FROM finance_invoices WHERE business_id=? AND id=?").bind(b).bind(id).fetch_one(&self.0).await
+    }
+    pub async fn pay(
+        &self,
+        b: i64,
+        p: crate::payments::RecordPaymentRequest,
+    ) -> Result<RecordPaymentResponsePayload, crate::domain::PaymentError> {
+        use crate::domain::PaymentError;
+        use onion_platform::money::format_cents;
+        let invoice_id = p.invoice_id;
+        let mut tx = self.0.begin().await?;
+        let (status,total,paid)=sqlx::query_as::<_,(String,i64,i64)>("SELECT COALESCE(status,''),CAST(COALESCE(total,0)*100 AS SIGNED),CAST(COALESCE(amount_paid,0)*100 AS SIGNED) FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(invoice_id).fetch_optional(&mut *tx).await?.ok_or(PaymentError::Missing)?;
+        if !p.reference.trim().is_empty() {
+            if let Some(r)=sqlx::query("SELECT id,CAST(amount AS DOUBLE),COALESCE(currency,''),DATE_FORMAT(payment_date,'%Y-%m-%d'),method,reference,COALESCE(notes,'') FROM finance_payments WHERE business_id=? AND invoice_id=? AND reference=?").bind(b).bind(invoice_id).bind(&p.reference).fetch_optional(&mut *tx).await?{
+                return Ok(RecordPaymentResponsePayload{id:r.try_get(0)?,invoice_id,amount:r.try_get(1)?,currency:r.try_get(2)?,payment_date:r.try_get(3)?,method:r.try_get(4)?,reference:r.try_get(5)?,notes:r.try_get(6)?})
+            }
+        }
+        if matches!(status.as_str(), "paid" | "cancelled" | "void") {
+            return Err(PaymentError::Closed);
+        }
+        let cents = (p.amount * 100.).round() as i64;
+        if cents > total - paid {
+            return Err(PaymentError::Excess);
+        }
+        let due = total - paid - cents;
+        let id=sqlx::query("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference,notes) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''))").bind(b).bind(b).bind(invoice_id).bind(format!("{:.2}",p.amount)).bind(&p.currency).bind(&p.payment_date).bind(&p.method).bind(&p.reference).bind(&p.notes).execute(&mut *tx).await?.last_insert_id() as i64;
+        sqlx::query("UPDATE finance_invoices SET amount_paid=?,amount_due=?,status=?,paid_date=IF(?,?,paid_date) WHERE business_id=? AND id=?").bind(format_cents(paid+cents)).bind(format_cents(due)).bind(if due==0{"paid"}else{"partial"}).bind(due==0).bind(&p.payment_date).bind(b).bind(invoice_id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(RecordPaymentResponsePayload {
+            id,
+            invoice_id,
+            amount: p.amount,
+            currency: p.currency,
+            payment_date: p.payment_date,
+            method: p.method,
+            reference: p.reference,
+            notes: p.notes,
+        })
+    }
     pub async fn status(&self, b: i64, id: i64, to: &str) -> sqlx::Result<bool> {
         let mut tx = self.0.begin().await?;
         let from=sqlx::query_scalar::<_,String>("SELECT COALESCE(status,'') FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_one(&mut *tx).await?;

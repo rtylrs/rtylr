@@ -17,6 +17,10 @@ pub fn router(s: Arc<Invoices>) -> Router {
     Router::new()
         .route("/finance/invoices/v1/invoices", get(list))
         .route(
+            "/finance/invoices/payments/v1/invoices/{invoice_id}/payment",
+            axum::routing::post(payment),
+        )
+        .route(
             "/finance/invoices/v1/invoices/{id}/status",
             axum::routing::patch(status),
         )
@@ -81,6 +85,65 @@ async fn status(
         StatusCode::OK,
         &UpdateInvoiceStatusResponse {
             message: "Invoice status updated successfully".into(),
+        },
+    ))
+}
+async fn payment(
+    State(s): State<Arc<Invoices>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: axum::extract::Request,
+) -> Result<Response, Response> {
+    use crate::{
+        domain::{method, PaymentError},
+        payments::*,
+    };
+    let mut p: RecordPaymentRequest = onion_platform::http::contract_body(req).await?;
+    let mut c = ContractChecks::default();
+    p.invoice_id = c.positive_path_id("invoice_id", &raw)?;
+    c.required_nonnegative("amount", Some(p.amount));
+    c.required("currency", &p.currency);
+    c.required("payment_date", &p.payment_date);
+    c.required("method", &p.method);
+    c.required("reference", &p.reference);
+    c.finish()?;
+    let b = access(&s, &u, "finance:invoices:create").await?;
+    let bad = |m: &str| onekit_error_response(StatusCode::BAD_REQUEST, m);
+    if p.amount <= 0. {
+        return Err(bad("Amount must be greater than zero"));
+    }
+    p.method = method(&p.method)
+        .ok_or_else(|| bad("Invalid payment method"))?
+        .into();
+    if p.reference
+        .trim()
+        .to_lowercase()
+        .starts_with("pos-register-")
+    {
+        return Err(bad("payment reference is reserved for till payments"));
+    }
+    if onion_platform::dates::parse_date_strict(&p.payment_date).is_none() {
+        return Err(failed("Failed to record payment"));
+    }
+    let result = s.store.pay(b, p).await;
+    s.invalidate(b).await;
+    let payment = result.map_err(|e| match e {
+        PaymentError::Missing => missing(),
+        PaymentError::Excess => bad("payment cannot exceed the remaining amount due"),
+        PaymentError::Closed => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Invoice lifecycle does not allow this change",
+        ),
+        PaymentError::Storage => failed("Failed to record payment"),
+    })?;
+    if s.announce(b, u.user_id, &payment).await.is_err() {
+        eprintln!("Failed to announce invoice payment {}", payment.id);
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &RecordPaymentResponse {
+            payment: Some(Box::new(payment)),
+            message: "Payment recorded successfully".into(),
         },
     ))
 }

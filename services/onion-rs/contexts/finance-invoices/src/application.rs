@@ -2,12 +2,72 @@ use crate::infrastructure::Store;
 use onion_platform::{auth::AuthUser, authorization::APP_FINANCE, tenant::TenantResolver};
 use std::sync::Arc;
 pub struct Invoices {
+    pub identity: Arc<onion_identity::application::IdentityService>,
     pub inbox: onion_notifications::application::Inbox,
     pub backplane: Arc<onion_platform::backplane::Backplane>,
     pub tenant: Arc<dyn TenantResolver>,
     pub store: Store,
 }
 impl Invoices {
+    pub async fn announce(
+        &self,
+        b: i64,
+        actor: i64,
+        p: &crate::wire::RecordPaymentResponsePayload,
+    ) -> Result<(), String> {
+        let (creator, number, client, settled) = self
+            .store
+            .notice(b, p.invoice_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        if settled {
+            self.resolve(b, p.invoice_id).await;
+        }
+        let mut audience = self.inbox.audience(b).await.map_err(|e| e.to_string())?;
+        if let Some(id) = creator {
+            audience.push(id)
+        }
+        let mut recipients = Vec::new();
+        for user_id in audience {
+            let Ok(access) = self.identity.effective_access(b, user_id).await else {
+                continue;
+            };
+            let u = AuthUser {
+                business_id: b,
+                user_id,
+                effective_access: Some(access),
+                ..Default::default()
+            };
+            if u.has_app_access(APP_FINANCE)
+                && (u.has_app_permission(APP_FINANCE, "finance:invoices:create")
+                    || (creator == Some(user_id)
+                        && u.has_app_permission(APP_FINANCE, "finance:invoices:view")))
+            {
+                recipients.push(user_id)
+            }
+        }
+        self.inbox
+            .notify(
+                &onion_notifications::domain::Event {
+                    business: b,
+                    actor,
+                    app: "finance".into(),
+                    event: "finance.invoice.payment_received".into(),
+                    subject_type: "finance_invoice".into(),
+                    subject_id: p.invoice_id,
+                    subject_title: number,
+                    title: "Payment recorded".into(),
+                    body: format!("{:.2} {}", p.amount, p.currency).trim().into(),
+                    context: client,
+                    link: format!("/finance/invoices/{}", p.invoice_id),
+                    dedupe: format!("finance.invoice.payment_received:{}", p.id),
+                    ..Default::default()
+                },
+                recipients,
+            )
+            .await?;
+        Ok(())
+    }
     pub async fn invalidate(&self, b: i64) {
         self.backplane
             .invalidate(&[format!("cache:invoices:{b}:*")])

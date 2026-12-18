@@ -1,5 +1,38 @@
 use crate::{domain::Page, infrastructure::Store, wire::ListInvoicesRequest};
 #[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
+    use crate::{domain::PaymentError, payments::RecordPaymentRequest};
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/invoices").await?;
+    sqlx::query("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total,amount_due) VALUES(400,4,4,'D','Customer','2026-01-01','2026-01-10',10,10)").execute(&pool).await?;
+    let s = Store(pool);
+    let payment = |amount, reference: &str| RecordPaymentRequest {
+        invoice_id: 400,
+        amount,
+        currency: "USD".into(),
+        method: "card".into(),
+        payment_date: "2026-01-02".into(),
+        reference: reference.into(),
+        notes: String::new(),
+    };
+    let (a, b) = tokio::join!(
+        s.pay(4, payment(6.15, "first")),
+        s.pay(4, payment(6.15, "first"))
+    );
+    assert_eq!(a.unwrap().id, b.unwrap().id);
+    assert!(matches!(
+        s.pay(4, payment(3.86, "excess")).await,
+        Err(PaymentError::Excess)
+    ));
+    let last = s.pay(4, payment(3.85, "last")).await.unwrap();
+    assert_eq!(last.id, s.pay(4, payment(3.85, "last")).await.unwrap().id);
+    assert!(s.notice(4, 400).await?.3);
+    let result = s.detail(4, 400).await?;
+    assert_eq!(result.payments.len(), 2);
+    assert_eq!(result.invoice.unwrap().status, "paid");
+    Ok(())
+}
+#[tokio::test]
 #[ignore = "isolated Finance and HR schemas"]
 async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/invoices").await?;

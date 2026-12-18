@@ -5,7 +5,7 @@ async fn feeds_sync_once_and_reserve_each_target_once() -> sqlx::Result<()> {
     use crate::domain::feeds::MatchError;
     let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?;
     let s = Store(pool.clone());
-    sqlx::raw_sql("INSERT INTO finance_bank_accounts(owner_id,business_id,name,balance) VALUES(9,9,'Bank',11);
+    sqlx::raw_sql("INSERT INTO finance_bank_accounts(owner_id,business_id,name,balance,is_connected) VALUES(9,9,'Bank',11,TRUE);
         INSERT INTO finance_bank_feeds(id,owner_id,business_id,bank_account_id,amount_minor_units,currency,occurred_at,external_id)
         SELECT 9,9,9,id,-230,'USD','2026-01-03','a' FROM finance_bank_accounts WHERE business_id=9;
         INSERT INTO finance_bank_feeds(id,owner_id,business_id,bank_account_id,amount_minor_units,currency,occurred_at,external_id)
