@@ -2766,9 +2766,11 @@ dependencies = [
  "onion-identity",
  "onion-notifications",
  "onion-platform",
+ "rand 0.8.8",
  "serde_json",
  "sqlx",
  "tokio",
+ "url",
  "voxie-contracts",
 ]
 

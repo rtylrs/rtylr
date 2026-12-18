@@ -5,6 +5,74 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
+    use crate::domain::{
+        fields::{normalize, Error, Field, FieldOption},
+        Caller,
+    };
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
+    let c = Caller {
+        business: 95,
+        user: 22,
+        team: false,
+        admin: false,
+    };
+    let p=sqlx::query("INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,95,22,22,'Fields')").execute(&s.0).await.unwrap().last_insert_id() as i64;
+    let mut f = Field {
+        project_id: p,
+        name: "Tags".into(),
+        r#type: "multi_select".into(),
+        options: ["Alpha", "Beta"]
+            .map(|label| FieldOption {
+                label: label.into(),
+                ..Default::default()
+            })
+            .to_vec(),
+        default_values: vec!["alpha".into(), " Alpha ".into()],
+        ..Default::default()
+    };
+    normalize(&mut f, &[]).unwrap();
+    let mut saved = s.save_field(c, &f, &[]).await.unwrap();
+    let a = saved.options[0].id.clone();
+    let b = saved.options[1].id.clone();
+    assert_eq!(saved.default_values, vec![a.clone()]);
+    assert!(matches!(
+        s.save_field(c, &f, &[]).await,
+        Err(Error::Conflict(_))
+    ));
+    assert!(matches!(s.field(96, saved.id).await, Err(Error::Missing)));
+    for (task, values) in [(1, vec![a.clone()]), (2, vec![a, b.clone()])] {
+        sqlx::query("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_json) VALUES(95,?,?,?)").bind(task).bind(saved.id).bind(sqlx::types::Json(values)).execute(&s.0).await.unwrap();
+    }
+    assert_eq!(s.fields(c, p).await.unwrap()[0].value_count, 2);
+    let previous = saved.options.clone();
+    saved.options.remove(0);
+    saved.options[0].label = "Renamed".into();
+    saved.default_values.clear();
+    let removed = normalize(&mut saved, &previous).unwrap();
+    s.save_field(c, &saved, &removed).await.unwrap();
+    let values = sqlx::query_scalar::<_, sqlx::types::Json<Vec<String>>>(
+        "SELECT value_json FROM flow_task_field_values WHERE field_id=?",
+    )
+    .bind(saved.id)
+    .fetch_all(&s.0)
+    .await
+    .unwrap();
+    assert_eq!(values.len(), 1);
+    assert_eq!(values[0].0, vec![b]);
+    assert!(matches!(
+        s.reorder_fields(95, p, &[saved.id, saved.id]).await,
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(s.delete_field(95, saved.id).await.unwrap(), 1);
+    assert!(s.fields(c, p).await.unwrap().is_empty());
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn milestones_scope_dates_and_archived_tasks() -> sqlx::Result<()> {
     use crate::domain::Caller;
     use voxie_contracts::contracts::flow::milestone::v2::types::Milestone;

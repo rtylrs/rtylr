@@ -20,6 +20,7 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod days;
+mod fields;
 mod labels;
 mod milestones;
 mod statuses;
@@ -27,6 +28,15 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/field/v2/fields",
+            get(fields::list).post(fields::create),
+        )
+        .route("/flow/field/v2/fields/order", put(fields::order))
+        .route(
+            "/flow/field/v2/fields/{id}",
+            put(fields::update).delete(fields::delete),
+        )
         .route(
             "/flow/milestone/v1/milestones",
             get(milestones::list::<false>).post(milestones::create::<false>),

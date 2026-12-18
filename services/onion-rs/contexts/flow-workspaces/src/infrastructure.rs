@@ -4,6 +4,7 @@ use crate::{
 };
 use sqlx::Row;
 mod days;
+mod fields;
 mod labels;
 mod milestones;
 mod people;
