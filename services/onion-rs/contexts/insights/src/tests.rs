@@ -238,6 +238,43 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     assert_eq!(report.totals[0].amount, "500");
     assert_eq!(report.totals[1].amount, "3.25");
     assert_eq!(report.base_totals[0].amount, "1.025");
+    sqlx::raw_sql("ALTER TABLE businesses ADD owner_id BIGINT;
+        CREATE TABLE users(id BIGINT,business_id BIGINT,full_name TEXT,email TEXT);
+        CREATE TABLE authorization_business_members(business_id BIGINT,user_id BIGINT);
+        CREATE TABLE pos_users(id BIGINT,business_id BIGINT,user_id BIGINT,name TEXT);
+        CREATE TABLE pos_sessions(id BIGINT,business_id BIGINT,location_id BIGINT,pos_user_id BIGINT,staff_id BIGINT,status VARCHAR(12),opened_at DATETIME,closed_at DATETIME,cash_difference DECIMAL(12,3),closing_cash DECIMAL(12,3),expected_cash DECIMAL(12,3));
+        CREATE TABLE pos_session_close_counts(business_id BIGINT,session_id BIGINT,currency VARCHAR(3),counted DECIMAL(12,3),expected DECIMAL(12,3),difference DECIMAL(12,3));
+        INSERT INTO users VALUES(12,1,'Alex',NULL),(13,2,'Other',NULL);
+        INSERT INTO pos_users VALUES(3,1,12,'');
+        INSERT INTO pos_sessions VALUES
+        (1,1,1,3,0,'closed',NULL,'2024-03-10 12:00:00',99,NULL,NULL),
+        (2,1,1,NULL,12,'closed',NULL,'2024-03-10 13:00:00',NULL,8,10),
+        (3,1,1,NULL,13,'closed',NULL,'2024-03-10 14:00:00',99,NULL,NULL),
+        (4,1,1,NULL,13,'open','2024-03-10 14:00:00',NULL,NULL,NULL,NULL);
+        INSERT INTO pos_session_close_counts VALUES(1,1,'USD',12,11,NULL),(1,1,'JPY',2,2,NULL),(1,1,'KWD',NULL,10,NULL),(1,3,'USD',NULL,9,NULL)").execute(&s.0).await?;
+    let w = Window::new(
+        chrono::Utc::now(),
+        &tz,
+        "KWD".into(),
+        None,
+        "2024-03-10",
+        "2024-03-10",
+    )
+    .unwrap();
+    let drawers = s.drawers(1, w, page()).await?;
+    assert_eq!(
+        (
+            drawers.counted_sessions_count,
+            drawers.open_sessions_excluded,
+            drawers.uncounted_sessions_excluded,
+            drawers.uncounted_currency_counts_excluded
+        ),
+        (2, 1, 1, 2)
+    );
+    assert_eq!(drawers.cashiers[0].cashier_name, "Alex");
+    assert_eq!(drawers.cashiers[0].session_count, 2);
+    assert_eq!(drawers.totals[0].exact_count, 1);
+    assert_eq!(drawers.totals[1].net_amount, "-1.00");
     Ok(())
 }
 #[tokio::test]

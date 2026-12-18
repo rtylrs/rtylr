@@ -4,6 +4,129 @@ use chrono::{DateTime, Days, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use onion_pos_sessions::domain::{minor_units, CurrencyAmount as Money};
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
+#[derive(Default)]
+struct Difference {
+    over: Money,
+    short: Money,
+    positive: i64,
+    negative: i64,
+    exact: i64,
+}
+impl Difference {
+    fn add(&mut self, value: Money) {
+        match value.0.cmp(&0) {
+            std::cmp::Ordering::Less => {
+                self.short.0 -= value.0;
+                self.negative += 1
+            }
+            std::cmp::Ordering::Greater => {
+                self.over.0 += value.0;
+                self.positive += 1
+            }
+            _ => self.exact += 1,
+        }
+    }
+}
+fn differences(rows: BTreeMap<String, Difference>) -> Vec<DrawerCurrencyDifference> {
+    rows.into_iter()
+        .map(|(currency, d)| {
+            let minor_units = minor_units(&currency);
+            DrawerCurrencyDifference {
+                currency,
+                minor_units,
+                over_amount: d.over.format(minor_units),
+                short_amount: d.short.format(minor_units),
+                net_amount: Money(d.over.0 - d.short.0).format(minor_units),
+                over_count: clamp(d.positive),
+                short_count: clamp(d.negative),
+                exact_count: clamp(d.exact),
+            }
+        })
+        .collect()
+}
+#[derive(Default)]
+struct Cashier {
+    name: String,
+    sessions: BTreeSet<i64>,
+    currencies: BTreeMap<String, Difference>,
+    discrepancies: i64,
+}
+#[derive(Default)]
+pub struct Drawers {
+    sessions: BTreeSet<i64>,
+    closed: BTreeSet<i64>,
+    skipped: i64,
+    cashiers: BTreeMap<String, Cashier>,
+    totals: BTreeMap<String, Difference>,
+}
+impl Drawers {
+    pub fn record(
+        &mut self,
+        session: i64,
+        key: String,
+        name: String,
+        currency: String,
+        value: Option<Money>,
+        has_count_row: bool,
+    ) {
+        self.closed.insert(session);
+        let Some(diff) = value else {
+            self.skipped += i64::from(has_count_row);
+            return;
+        };
+        self.sessions.insert(session);
+        let cashier = self.cashiers.entry(key).or_default();
+        if cashier.name.is_empty() {
+            cashier.name = name
+        }
+        cashier.discrepancies += i64::from(diff.0 != 0);
+        cashier.sessions.insert(session);
+        cashier
+            .currencies
+            .entry(currency.clone())
+            .or_default()
+            .add(diff);
+        self.totals.entry(currency).or_default().add(diff);
+    }
+    pub fn finish(self, w: Window, p: Ranking, open: i64) -> GetDrawerDifferencesReportResponse {
+        let mut rows = self.cashiers.into_iter().collect::<Vec<_>>();
+        rows.sort_by(|(ka, a), (kb, b)| {
+            b.discrepancies
+                .cmp(&a.discrepancies)
+                .then(b.sessions.len().cmp(&a.sessions.len()))
+                .then(a.name.is_empty().cmp(&b.name.is_empty()))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                .then(ka.cmp(kb))
+        });
+        let pagination = Some(Box::new(p.pagination(rows.len() as i64)));
+        let cashiers = rows
+            .into_iter()
+            .skip(p.offset() as usize)
+            .take(p.limit as usize)
+            .map(|(cashier_key, c)| CashierDrawerDifference {
+                cashier_key,
+                is_unassigned: c.name.is_empty(),
+                cashier_name: c.name,
+                session_count: clamp(c.sessions.len() as i64),
+                currencies: differences(c.currencies),
+            })
+            .collect();
+        GetDrawerDifferencesReportResponse {
+            from: w.from,
+            to: w.to,
+            timezone: w.timezone,
+            counted_sessions_count: clamp(self.sessions.len() as i64),
+            open_sessions_excluded: clamp(open),
+            uncounted_sessions_excluded: clamp((self.closed.len() - self.sessions.len()) as i64),
+            uncounted_currency_counts_excluded: clamp(self.skipped),
+            totals: differences(self.totals),
+            cashiers,
+            pagination,
+        }
+    }
+}
 
 pub struct Window {
     pub start: NaiveDateTime,

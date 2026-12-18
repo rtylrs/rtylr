@@ -9,6 +9,56 @@ use crate::{
 use onion_pos_sessions::domain::CurrencyAmount as Money;
 use sqlx::Row;
 impl Store {
+    pub async fn drawers(
+        &self,
+        b: i64,
+        w: Window,
+        p: Ranking,
+    ) -> sqlx::Result<GetDrawerDifferencesReportResponse> {
+        let open=sqlx::query_scalar("SELECT COUNT(*) FROM pos_sessions WHERE business_id=? AND (status='open' OR closed_at IS NULL) AND opened_at>=? AND opened_at<? AND (? IS NULL OR location_id=?)").bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_one(&self.0).await?;
+        // A close-count row suppresses the legacy session total even when it was left uncounted.
+        let rows=sqlx::query("SELECT s.id,pu.id,pu.user_id,COALESCE(pu.name,''),u.id,COALESCE(NULLIF(TRIM(u.full_name),''),TRIM(u.email),''),
+            UPPER(COALESCE(NULLIF(TRIM(cc.currency),''),NULLIF(TRIM(l.currency),''),?)),cc.session_id,
+            CAST(CAST(CASE WHEN cc.session_id IS NULL THEN COALESCE(s.cash_difference,s.closing_cash-s.expected_cash)
+                WHEN cc.counted IS NOT NULL THEN COALESCE(cc.difference,cc.counted-cc.expected) END AS DECIMAL(19,3)) AS CHAR)
+            FROM pos_sessions s JOIN businesses b ON b.id=s.business_id
+            LEFT JOIN pos_session_close_counts cc ON cc.business_id=s.business_id AND cc.session_id=s.id
+            LEFT JOIN pos_locations l ON l.business_id=s.business_id AND l.id=s.location_id
+            LEFT JOIN pos_users pu ON pu.business_id=s.business_id AND pu.id=s.pos_user_id
+            LEFT JOIN users u ON u.id=IF(pu.id IS NULL,s.staff_id,pu.user_id) AND
+                (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))
+            WHERE s.business_id=? AND s.status='closed' AND s.closed_at>=? AND s.closed_at<? AND (? IS NULL OR s.location_id=?)
+            ORDER BY cc.session_id IS NULL,s.id,7").bind(&w.base).bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_all(&self.0).await?;
+        let mut result = crate::domain::register::Drawers::default();
+        for r in rows {
+            let pos = r.try_get::<Option<i64>, _>(1)?;
+            let account = r.try_get::<Option<i64>, _>(2)?.filter(|v| *v > 0);
+            let mut name = r.try_get::<&str, _>(3)?.trim().to_owned();
+            if name.is_empty() {
+                name = r.try_get(5)?
+            }
+            let key = match (pos, account) {
+                (Some(_), Some(id)) => format!("user:{id}"),
+                (Some(id), None) => format!("pos_user:{id}"),
+                _ if !name.is_empty() => format!("user:{}", r.try_get::<i64, _>(4)?),
+                _ => "unassigned".into(),
+            };
+            let amount = r
+                .try_get::<Option<&str>, _>(8)?
+                .map(Money::parse)
+                .transpose()
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
+            result.record(
+                r.try_get(0)?,
+                key,
+                name,
+                r.try_get(6)?,
+                amount,
+                r.try_get::<Option<i64>, _>(7)?.is_some(),
+            );
+        }
+        Ok(result.finish(w, p, open))
+    }
     pub async fn register_access(&self, b: i64, user: i64) -> sqlx::Result<bool> {
         let mut conn = self.0.acquire().await?;
         onion_platform::feature_flags::register_enabled(&mut conn, b, user).await

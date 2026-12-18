@@ -34,17 +34,18 @@ pub async fn locations(
         .map_err(|_| failure("Failed to load register locations"))?;
     Ok(json_response(StatusCode::OK, &result))
 }
-pub async fn cash_out(
-    State(s): State<Arc<Insights>>,
-    Extension(u): Extension<AuthUser>,
-    RawQuery(q): RawQuery,
-) -> Result<Response, Response> {
-    let q = q.as_deref();
+async fn report(
+    s: &Insights,
+    u: &AuthUser,
+    q: Option<&str>,
+    cash: bool,
+    message: &str,
+) -> Result<(i64, Window, Ranking, String), Response> {
     let location = first_query_value(q, "location_id")
         .map(|_| parse_query_i64(q, "location_id"))
         .transpose()?;
     let p = page(q, 20)?;
-    let b = access(&s, &u).await?;
+    let b = access(s, u).await?;
     if location.is_some_and(|v| v <= 0) {
         return Err(onekit_error_response(
             StatusCode::BAD_REQUEST,
@@ -56,21 +57,22 @@ pub async fn cash_out(
     if group.is_empty() {
         group = "type".into()
     }
-    if !matches!(
-        group.as_str(),
-        "type" | "location" | "category" | "supplier"
-    ) {
+    if cash
+        && !matches!(
+            group.as_str(),
+            "type" | "location" | "category" | "supplier"
+        )
+    {
         return Err(onekit_error_response(
             StatusCode::BAD_REQUEST,
             "Invalid group_by; expected type, category, supplier, or location",
         ));
     }
-    let error = |_| failure("Failed to load register cash out report");
     let (base, zone) = s
         .store
         .preferences(b, location)
         .await
-        .map_err(error)?
+        .map_err(|_| failure(message))?
         .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Location not found"))?;
     let w = Window::new(
         chrono::Utc::now(),
@@ -81,6 +83,33 @@ pub async fn cash_out(
         &get("to"),
     )
     .ok_or_else(|| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid date range"))?;
-    let rows = s.store.cash_buckets(b, &w, &group).await.map_err(error)?;
+    Ok((b, w, p, group))
+}
+pub async fn cash_out(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let message = "Failed to load register cash out report";
+    let (b, w, p, group) = report(&s, &u, q.as_deref(), true, message).await?;
+    let rows = s
+        .store
+        .cash_buckets(b, &w, &group)
+        .await
+        .map_err(|_| failure(message))?;
     Ok(json_response(StatusCode::OK, &aggregate(w, group, p, rows)))
+}
+pub async fn drawers(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let message = "Failed to load drawer differences report";
+    let (b, w, p, _) = report(&s, &u, q.as_deref(), false, message).await?;
+    let result = s
+        .store
+        .drawers(b, w, p)
+        .await
+        .map_err(|_| failure(message))?;
+    Ok(json_response(StatusCode::OK, &result))
 }
