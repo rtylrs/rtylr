@@ -3,6 +3,9 @@ use crate::domain::Lead;
 use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    ConvertLeadBody, ConvertLeadResponse, GetSalesActivityResponse,
+};
 use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDealResponse};
 use voxie_contracts::contracts::crm::sales::v1::types::{
     GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
@@ -10,6 +13,20 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn activity(
+        &self,
+        b: i64,
+        rep: Option<i64>,
+        days: i32,
+        day: (chrono::NaiveDate, chrono::Duration),
+    ) -> Result<GetSalesActivityResponse, SalesError>;
+    async fn convert(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        fields: Option<DealFields>,
+    ) -> Result<(ConvertLeadResponse, String), SalesError>;
     async fn deals(&self, b: i64, f: ListDealsRequest) -> Result<ListDealsResponse, SalesError>;
     async fn board(
         &self,
@@ -187,6 +204,63 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn convert(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        body: ConvertLeadBody,
+    ) -> Result<ConvertLeadResponse, SalesError> {
+        let mut f = *body.deal.unwrap_or_default();
+        let cents = if f.value.trim().is_empty() {
+            0
+        } else {
+            onion_platform::money::from_string(f.value.trim())
+                .ok_or_else(|| SalesError::Invalid("value must be a decimal amount".into()))?
+        };
+        let lead = self.repo.lead(b, id).await?.ok_or(SalesError::Missing)?;
+        if lead.status == "qualified" {
+            return Err(SalesError::Converted);
+        }
+        if body.create_deal {
+            if f.title.is_empty() {
+                f.title = if lead.company_name.is_empty() {
+                    format!("{} {}", lead.first_name, lead.last_name)
+                        .trim()
+                        .into()
+                } else {
+                    lead.company_name
+                };
+            }
+            if let Some(value) = lead.value.filter(|_| cents == 0) {
+                f.value = value;
+                if f.billing.is_empty() {
+                    f.billing = lead.billing;
+                }
+            }
+            crate::domain::deals::normalize(&mut f)?;
+        }
+        let (result, pipeline) = self
+            .repo
+            .convert(b, actor, id, body.create_deal.then_some(f))
+            .await?;
+        if self.notices.resolve_lead(b, id, None).await.is_err() {
+            eprintln!("crm sales: failed to clear converted lead notifications")
+        }
+        if let Some(deal) = &result.deal {
+            if let Some(user) = deal.assigned_to.filter(|n| *n > 0 && *n != actor) {
+                if self
+                    .notices
+                    .assigned(b, actor, deal.id, user, deal.title.clone(), Some(pipeline))
+                    .await
+                    .is_err()
+                {
+                    eprintln!("crm sales: failed to announce converted deal")
+                }
+            }
+        }
+        Ok(result)
+    }
     pub async fn transition(
         &self,
         b: i64,

@@ -330,6 +330,18 @@ pub async fn save(
         pipelines::list(pool, b).await?;
     }
     let mut tx = pool.begin().await?;
+    let result = write(&mut tx, b, actor, id, f, None).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+async fn write(
+    tx: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    id: Option<i64>,
+    f: DealFields,
+    lead: Option<&super::Record>,
+) -> Result<(Option<i64>, Deal, String), SalesError> {
     let previous = if let Some(id) = id {
         sqlx::query_scalar::<_, Option<i64>>(
             "SELECT assigned_to FROM crm_deals WHERE business_id=? AND id=? FOR UPDATE",
@@ -348,7 +360,23 @@ pub async fn save(
         "INSERT INTO crm_deals SET "
     });
     if id.is_none() {
-        let (pipeline, stage, kind) = stage(&mut tx, b, f.pipeline_id, f.stage_id).await?;
+        let (pipeline, stage, mut kind) = stage(tx, b, f.pipeline_id, f.stage_id).await?;
+        if let Some(l) = lead {
+            kind = "open".into();
+            let last = l
+                .last_activity_at
+                .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
+                .map(|d| d.naive_utc());
+            q.push("lead_id=")
+                .push_bind(l.id)
+                .push(",customer_id=")
+                .push_bind(l.customer_id)
+                .push(",company_id=")
+                .push_bind(l.company_id)
+                .push(",last_activity_at=")
+                .push_bind(last)
+                .push(",");
+        }
         q.push("owner_id=")
             .push_bind(actor)
             .push(",business_id=")
@@ -396,7 +424,18 @@ pub async fn save(
             .try_into()
             .map_err(|_| SalesError::Storage)?,
     };
-    let deal = read(&mut tx, b, id).await?;
+    if let Some(l) = lead {
+        sqlx::query(
+            "UPDATE crm_tasks SET deal_id=? WHERE business_id=? AND lead_id=? AND deal_id IS NULL",
+        )
+        .bind(id)
+        .bind(b)
+        .bind(l.id)
+        .execute(&mut *tx)
+        .await?;
+        super::work::refresh(tx, b, None, Some(id)).await?;
+    }
+    let deal = read(tx, b, id).await?;
     let pipeline = sqlx::query_scalar::<_, String>(
         "SELECT name FROM crm_pipelines WHERE business_id=? AND id=?",
     )
@@ -405,8 +444,104 @@ pub async fn save(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or_default();
-    tx.commit().await?;
     Ok((previous, deal, pipeline))
+}
+pub async fn convert(
+    pool: &MySqlPool,
+    b: i64,
+    actor: i64,
+    id: i64,
+    fields: Option<DealFields>,
+) -> Result<(super::ConvertLeadResponse, String), SalesError> {
+    use onion_platform::booking_outbox::{contact_dedupe_key, contact_payload, CustomerContact};
+    if let Some(f) = &fields {
+        validate_assignee(&mut *pool.acquire().await?, b, f.assigned_to).await?;
+        if f.stage_id.is_none() && f.pipeline_id.is_none() {
+            pipelines::list(pool, b).await?;
+        }
+    }
+    let mut tx = pool.begin().await?;
+    let select = format!("{} AND id=? FOR UPDATE", super::LEADS);
+    let mut lead = super::record(
+        sqlx::query(&select)
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(SalesError::Missing)?,
+    )?;
+    if lead.status == "qualified" {
+        return Err(SalesError::Converted);
+    }
+    lead.company_id = if lead.company_name.is_empty() {
+        None
+    } else {
+        let existing = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM crm_companies WHERE business_id=? AND name=? ORDER BY id LIMIT 1",
+        )
+        .bind(b)
+        .bind(&lead.company_name)
+        .fetch_optional(&mut *tx)
+        .await?;
+        match existing {
+            Some(found) => Some(found),
+            None => {
+                let result=sqlx::query("INSERT INTO crm_companies(business_id,owner_id,name,website,industry,size,city,country,assigned_to) VALUES(?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?)")
+                    .bind(b).bind(actor).bind(&lead.company_name).bind(&lead.website).bind(&lead.industry).bind(&lead.size).bind(&lead.city).bind(&lead.country).bind(lead.assigned_to).execute(&mut *tx).await?;
+                Some(
+                    result
+                        .last_insert_id()
+                        .try_into()
+                        .map_err(|_| SalesError::Storage)?,
+                )
+            }
+        }
+    };
+    let person = format!("{} {}", lead.first_name, lead.last_name)
+        .trim()
+        .to_owned();
+    let (deal, pipeline) = if let Some(mut f) = fields {
+        f.assigned_to = f.assigned_to.or(lead.assigned_to);
+        f.contact_name = person.clone();
+        f.company_name = lead.company_name.clone();
+        f.source = lead.source.clone();
+        let (_, deal, pipeline) = write(&mut tx, b, actor, None, f, Some(&lead)).await?;
+        (Some(Box::new(deal)), pipeline)
+    } else {
+        (None, String::new())
+    };
+    sqlx::query("UPDATE crm_leads SET status='qualified',disqualify_reason=NULL,company_id=?,deal_id=?,converted_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
+        .bind(lead.company_id).bind(deal.as_ref().map(|d|d.id)).bind(b).bind(id).execute(&mut *tx).await?;
+    if lead.customer_id.is_none()
+        && !(person.is_empty() && lead.email.is_empty() && lead.phone.is_empty())
+    {
+        let payload = contact_payload(&CustomerContact {
+            name: if person.is_empty() {
+                &lead.company_name
+            } else {
+                &person
+            },
+            email: &lead.email,
+            phone: &lead.phone,
+        });
+        let key = contact_dedupe_key("crm_lead", id, &payload);
+        sqlx::query("INSERT INTO crm_outbox(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'customer_contact_captured','crm_lead',?,?,?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE id=id").bind(b).bind(id).bind(payload).bind(key).execute(&mut *tx).await?;
+    }
+    let lead = super::record(
+        sqlx::query(&select)
+            .bind(b)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?,
+    )?;
+    tx.commit().await?;
+    Ok((
+        super::ConvertLeadResponse {
+            lead: Some(Box::new(lead)),
+            deal,
+        },
+        pipeline,
+    ))
 }
 pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError> {
     let mut tx = pool.begin().await?;

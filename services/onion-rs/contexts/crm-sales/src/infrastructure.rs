@@ -46,9 +46,13 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+mod activity;
 mod contracts;
 mod deals;
 use crate::domain::deals::Board;
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    ConvertLeadResponse, GetSalesActivityResponse,
+};
 use voxie_contracts::contracts::crm::sales::v1::types::{
     GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
 };
@@ -585,11 +589,80 @@ mod tests {
                 .await?,
             2
         );
+        sqlx::raw_sql("CREATE TABLE crm_companies(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,name TEXT,website TEXT,industry TEXT,size TEXT,city TEXT,country TEXT,assigned_to BIGINT);
+            CREATE TABLE crm_outbox(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,event_type VARCHAR(64),subject_type VARCHAR(64),subject_id BIGINT,payload JSON,dedupe_key VARCHAR(191),occurred_at TIMESTAMP,UNIQUE(business_id,dedupe_key))").execute(&pool).await?;
+        let (_, prospect) = repo
+            .save(
+                1,
+                10,
+                None,
+                Lead {
+                    first: "Ada".into(),
+                    ..input(Some(10))
+                },
+            )
+            .await
+            .unwrap();
+        let mut fields = DealFields {
+            title: "Example".into(),
+            ..Default::default()
+        };
+        crate::domain::deals::normalize(&mut fields).unwrap();
+        let (a, b) = tokio::join!(
+            repo.convert(1, 10, prospect.id, Some(fields.clone())),
+            repo.convert(1, 10, prospect.id, Some(fields))
+        );
+        let (result, _) = match (a, b) {
+            (Ok(v), Err(SalesError::Converted)) | (Err(SalesError::Converted), Ok(v)) => v,
+            _ => panic!("conversion must have a single winner"),
+        };
+        let opened = result.deal.unwrap();
+        assert_eq!(opened.assigned_to, Some(10));
+        assert_eq!(opened.contact_name, "Ada");
+        assert_eq!(opened.company_id, result.lead.unwrap().company_id);
+        let report = repo
+            .activity(1, Some(10), 7, crate::domain::search::day("", 0))
+            .await
+            .unwrap();
+        assert_eq!(report.days.len(), 7);
+        assert_eq!(report.leads_qualified, 1);
+        repo.delete_deal(1, opened.id).await.unwrap();
+        assert_eq!(
+            repo.lead(1, prospect.id).await?.unwrap().status,
+            "connected"
+        );
+        repo.convert(1, 10, prospect.id, None).await.unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT COUNT(*) FROM crm_outbox WHERE subject_type='crm_lead'"
+            )
+            .fetch_one(&pool)
+            .await?,
+            1
+        );
         Ok(())
     }
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn activity(
+        &self,
+        b: i64,
+        rep: Option<i64>,
+        days: i32,
+        day: (chrono::NaiveDate, chrono::Duration),
+    ) -> Result<GetSalesActivityResponse, SalesError> {
+        activity::report(&self.0, b, rep, days, day).await
+    }
+    async fn convert(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        fields: Option<DealFields>,
+    ) -> Result<(ConvertLeadResponse, String), SalesError> {
+        deals::convert(&self.0, b, actor, id, fields).await
+    }
     async fn deals(&self, b: i64, f: ListDealsRequest) -> Result<ListDealsResponse, SalesError> {
         deals::list(&self.0, b, f).await
     }

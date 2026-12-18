@@ -5,7 +5,7 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
     Activity, LogActivityRequest, LogActivityResponse, SalesTask, SalesTaskFields,
 };
 
-async fn refresh(
+pub(super) async fn refresh(
     c: &mut MySqlConnection,
     b: i64,
     lead: Option<i64>,

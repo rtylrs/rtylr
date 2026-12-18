@@ -24,6 +24,11 @@ pub fn router(sales: Arc<Sales>) -> Router {
             axum::routing::put(work::complete),
         )
         .route("/crm/sales/v1/reps", get(reps))
+        .route("/crm/sales/v1/activity", get(work::activity))
+        .route(
+            "/crm/sales/v1/leads/{id}/conversion",
+            axum::routing::put(deals::convert),
+        )
         .route(
             "/crm/sales/v1/deals/{id}/stage",
             axum::routing::put(deals::move_stage),

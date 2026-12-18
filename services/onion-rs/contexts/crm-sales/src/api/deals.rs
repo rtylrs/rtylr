@@ -15,6 +15,22 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 };
 
 use super::path;
+pub async fn convert(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: voxie_contracts::contracts::crm::sales::v1::types::ConvertLeadBody =
+        contract_body(req).await?;
+    let id = path(&raw)?;
+    let b = caller(&s, &u, "crm:customers:edit").await?;
+    let reply = s
+        .convert(b, u.user_id, id, body)
+        .await
+        .map_err(|e| fail(e, "convert lead"))?;
+    Ok(json_response(StatusCode::OK, &reply))
+}
 use super::work::optional;
 use crate::domain::deals::Board;
 use axum::extract::RawQuery;

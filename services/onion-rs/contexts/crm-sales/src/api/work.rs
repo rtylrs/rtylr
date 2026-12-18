@@ -23,6 +23,34 @@ pub(super) fn optional(q: Option<&str>, key: &str) -> Result<Option<i64>, Respon
         .map(|_| parse_query_i64(q, key))
         .transpose()
 }
+pub async fn activity(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let q = raw.as_deref();
+    let days = parse_query_i32(q, "days")?;
+    let assigned = optional(q, "assigned_to")?;
+    let offset = parse_query_i32(q, "utc_offset_minutes")?;
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let day =
+        crate::domain::search::day(&first_query_value(q, "today").unwrap_or_default(), offset);
+    let result = s
+        .repo
+        .activity(
+            b,
+            assigned,
+            if matches!(days, 7 | 30 | 90) {
+                days
+            } else {
+                30
+            },
+            day,
+        )
+        .await
+        .map_err(|e| fail(e, "load sales activity"))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
 pub async fn counts(
     State(s): State<Arc<Sales>>,
     Extension(u): Extension<AuthUser>,
