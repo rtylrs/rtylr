@@ -21,6 +21,7 @@ pub fn staff_router(service: Pager) -> Router {
     Router::new()
         .route("/pager/v1/settings", get(settings).put(update))
         .route("/pager/v1/stats", get(stats))
+        .route("/pager/v1/tickets", get(board))
         .route("/pager/v1/busy", axum::routing::post(busy))
         .with_state(service)
 }
@@ -29,6 +30,48 @@ fn timestamp(value: Option<chrono::NaiveDateTime>) -> String {
     value
         .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .unwrap_or_default()
+}
+
+fn wire_ticket(
+    t: crate::domain::ticket::Ticket,
+) -> voxie_contracts::contracts::pager::v1::types::Ticket {
+    voxie_contracts::contracts::pager::v1::types::Ticket {
+        id: t.id,
+        code: t.shown_code(),
+        label: t.label,
+        label_kind: t.kind,
+        status: t.status,
+        created_at: timestamp(Some(t.created)),
+        ready_at: timestamp(t.ready),
+        reminded_at: timestamp(t.reminded),
+        acknowledged_at: timestamp(t.acknowledged),
+        expected_ready_at: timestamp(t.expected),
+        phone_seen_at: timestamp(t.seen),
+        push_on: t.push,
+        order_id: t.order,
+        order_status: t.order_status,
+        source: t.source,
+        alert_at: timestamp(t.alert),
+        cancel_reason: t.cancel_reason,
+    }
+}
+
+async fn board(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::ListTicketsResponse;
+    let (tickets, settings, now) = service.board(&user).await.map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ListTicketsResponse {
+            tickets: tickets.into_iter().map(wire_ticket).collect(),
+            server_time: timestamp(Some(now)),
+            can_manage_orders: crate::application::can_manage_orders(&user),
+            busy_extra_minutes: settings.busy_extra_minutes.into(),
+            busy_until: timestamp(settings.busy_until),
+        },
+    ))
 }
 
 async fn update(
@@ -182,6 +225,11 @@ pub fn public_router(service: Pager) -> Router {
             enforce,
         ))
         .route("/pager/v1/public/venues/{slug}", get(venue))
+        .route("/pager/v1/public/tickets/{public_token}", get(view))
+        .route(
+            "/pager/v1/public/tickets/{public_token}/acknowledge",
+            axum::routing::post(acknowledge),
+        )
         .route("/pager/v1/public/push-key", get(push_key))
         .route_layer(from_fn_with_state(
             Arc::new(RouteLimit::new(60, Duration::from_secs(60))),
@@ -194,6 +242,54 @@ pub fn public_router(service: Pager) -> Router {
 struct ErrorBody {
     message: &'static str,
     code: &'static str,
+}
+
+async fn view(
+    State(service): State<Pager>,
+    Path(token): Path<String>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::GetPublicTicketResponse;
+    let view = service.view(&token).await.map_err(pager_error)?;
+    let t = wire_ticket(view.ticket);
+    Ok(json_response(
+        StatusCode::OK,
+        &GetPublicTicketResponse {
+            label: t.label,
+            label_kind: t.label_kind,
+            code: t.code,
+            status: t.status,
+            venue_name: view.name,
+            venue_logo_url: view.logo,
+            ahead: view.ahead,
+            ready_at: t.ready_at,
+            reminded_at: t.reminded_at,
+            acknowledged_at: t.acknowledged_at,
+            expected_ready_at: t.expected_ready_at,
+            review_url: view.settings.review_url,
+            ringtone: view.settings.ringtone,
+            server_time: timestamp(Some(view.now)),
+            order_status: t.order_status,
+            source: t.source,
+            alert_at: t.alert_at,
+            cancel_reason: t.cancel_reason,
+        },
+    ))
+}
+async fn acknowledge(
+    State(service): State<Pager>,
+    Path(token): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{
+        AcknowledgeTicketRequest, AcknowledgeTicketResponse,
+    };
+    let mut body: AcknowledgeTicketRequest = onion_platform::http::contract_body(request).await?;
+    body.public_token = token;
+    service
+        .acknowledge(&body.public_token)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(StatusCode::OK, &AcknowledgeTicketResponse {}))
 }
 
 async fn join(
@@ -260,6 +356,13 @@ fn pager_error(error: PagerError) -> Response {
     let invalid =
         |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::TicketNotFound => json_response(
+            StatusCode::NOT_FOUND,
+            &ErrorBody {
+                code: "ticket_not_found",
+                message: "Ticket not found",
+            },
+        ),
         PagerError::JoinOff => json_response(
             StatusCode::CONFLICT,
             &ErrorBody {

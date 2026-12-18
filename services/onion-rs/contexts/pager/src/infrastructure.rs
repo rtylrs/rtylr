@@ -1,13 +1,110 @@
+use crate::domain::ticket::Ticket;
 use crate::{
     application::Venues,
     domain::{menu_order_types, PagerError, Settings, Venue},
 };
+use chrono::{Duration, NaiveDateTime};
 use sqlx::{MySqlPool, Row};
+
+const TICKETS:&str="SELECT id,business_id,label,label_kind,COALESCE(match_number,match_word,match_code,'') AS code,
+    status,created_at,ready_at,reminded_at,acknowledged_at,expected_ready_at,phone_seen_at,
+    source,pos_order_id,order_status,alert_at,cancel_reason FROM pager_tickets";
+
+fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
+    let text = |field: &str| {
+        r.try_get::<Option<String>, _>(field)
+            .map(Option::unwrap_or_default)
+    };
+    Ok(Ticket {
+        id: r.try_get("id")?,
+        business: r.try_get("business_id")?,
+        label: text("label")?,
+        kind: text("label_kind")?,
+        code: text("code")?,
+        status: r.try_get("status")?,
+        created: r.try_get("created_at")?,
+        ready: r.try_get("ready_at")?,
+        reminded: r.try_get("reminded_at")?,
+        acknowledged: r.try_get("acknowledged_at")?,
+        expected: r.try_get("expected_ready_at")?,
+        seen: r.try_get("phone_seen_at")?,
+        push: false,
+        order: r
+            .try_get::<Option<i64>, _>("pos_order_id")?
+            .filter(|id| *id > 0),
+        order_status: text("order_status")?,
+        source: r.try_get("source")?,
+        alert: r.try_get("alert_at")?,
+        cancel_reason: text("cancel_reason")?,
+    })
+}
 
 pub struct SqlxVenues(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn board(&self, business: i64, now: NaiveDateTime) -> Result<Vec<Ticket>, PagerError> {
+        let since = now - Duration::hours(6);
+        let sql=format!("{TICKETS} WHERE business_id=? AND status IN ('waiting','ready')
+            AND ((pos_order_id IS NULL AND created_at>=? AND (label_kind IS NOT NULL OR created_at>=?))
+            OR (pos_order_id IS NOT NULL AND created_at>=?)) ORDER BY id");
+        let mut rows = sqlx::query(&sql)
+            .bind(business)
+            .bind(now - Duration::hours(1))
+            .bind(now - Duration::minutes(15))
+            .bind(since)
+            .try_map(ticket)
+            .fetch_all(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)?;
+        if !rows.is_empty() {
+            let pushed:std::collections::HashSet<i64>=sqlx::query_scalar("SELECT DISTINCT ticket_id FROM pager_push_subscriptions WHERE business_id=? AND created_at>=?")
+                .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)?.into_iter().collect();
+            for t in &mut rows {
+                t.push = pushed.contains(&t.id)
+            }
+        }
+        Ok(rows)
+    }
+    async fn by_token(&self, token: &str) -> Result<Ticket, PagerError> {
+        sqlx::query(&format!("{TICKETS} WHERE public_token=?"))
+            .bind(token)
+            .try_map(ticket)
+            .fetch_optional(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)?
+            .ok_or(PagerError::TicketNotFound)
+    }
+    async fn profile(&self, business: i64) -> Result<(String, String), PagerError> {
+        sqlx::query_as(
+            "SELECT name,COALESCE(logo_url,'') FROM businesses WHERE id=? AND is_active=TRUE",
+        )
+        .bind(business)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)?
+        .ok_or(PagerError::TicketNotFound)
+    }
+    async fn touch(&self, t: &Ticket, now: NaiveDateTime) -> Result<(), PagerError> {
+        sqlx::query("UPDATE pager_tickets SET phone_seen_at=? WHERE id=? AND business_id=?")
+            .bind(now)
+            .bind(t.id)
+            .bind(t.business)
+            .execute(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)?;
+        Ok(())
+    }
+    async fn ahead(&self, t: &Ticket, now: NaiveDateTime) -> Result<i32, PagerError> {
+        sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM pager_tickets WHERE business_id=? AND status='waiting' AND label_kind IS NOT NULL AND created_at>=? AND id<?")
+            .bind(t.business).bind(t.since(now)).bind(t.id).fetch_one(&self.0).await.map(|n|n as i32).map_err(|_|PagerError::Internal)
+    }
+    async fn acknowledge(&self, t: &Ticket, now: NaiveDateTime) -> Result<(), PagerError> {
+        sqlx::query("UPDATE pager_tickets SET acknowledged_at=? WHERE id=? AND business_id=? AND acknowledged_at IS NULL
+            AND (status='ready' OR (status='waiting' AND pos_order_id IS NOT NULL AND alert_at IS NOT NULL)) AND created_at>=?")
+            .bind(now).bind(t.id).bind(t.business).bind(t.since(now)).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
     async fn join(
         &self,
         business: i64,

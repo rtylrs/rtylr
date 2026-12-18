@@ -7,6 +7,7 @@ pub struct Venue {
 }
 
 pub enum PagerError {
+    TicketNotFound,
     JoinOff,
     InvalidLabel,
     LabelTaken,
@@ -213,6 +214,7 @@ pub fn menu_order_types(raw: &str) -> Option<Vec<String>> {
     Some(modes)
 }
 pub mod stats;
+pub mod ticket;
 
 #[cfg(test)]
 mod tests {

@@ -1,10 +1,33 @@
 use crate::domain::stats::{Period, Stats, TicketTimes};
+use crate::domain::ticket::Ticket;
 use crate::domain::{PagerError, Scan, Settings, Venue};
+use chrono::NaiveDateTime;
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
 
+pub struct View {
+    pub ticket: Ticket,
+    pub name: String,
+    pub logo: String,
+    pub ahead: i32,
+    pub settings: Settings,
+    pub now: NaiveDateTime,
+}
+
+pub fn can_manage_orders(user: &AuthUser) -> bool {
+    use onion_platform::authorization::{APP_MENU, APP_POS};
+    user.has_app_permission(APP_POS, "pos:orders:create") && user.has_any_app_scope(APP_POS)
+        || user.has_app_permission(APP_MENU, "menu:menus:edit")
+}
+
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn board(&self, business: i64, now: NaiveDateTime) -> Result<Vec<Ticket>, PagerError>;
+    async fn by_token(&self, token: &str) -> Result<Ticket, PagerError>;
+    async fn profile(&self, business: i64) -> Result<(String, String), PagerError>;
+    async fn touch(&self, ticket: &Ticket, now: NaiveDateTime) -> Result<(), PagerError>;
+    async fn ahead(&self, ticket: &Ticket, now: NaiveDateTime) -> Result<i32, PagerError>;
+    async fn acknowledge(&self, ticket: &Ticket, now: NaiveDateTime) -> Result<(), PagerError>;
     async fn join(
         &self,
         business: i64,
@@ -47,6 +70,66 @@ pub struct Pager {
 }
 
 impl Pager {
+    pub async fn board(
+        &self,
+        user: &AuthUser,
+    ) -> Result<(Vec<Ticket>, Settings, NaiveDateTime), PagerError> {
+        let business = self.business(user).await?;
+        let now = chrono::Utc::now().naive_utc();
+        let tickets = self.venues.board(business, now).await?;
+        let mut settings = self.venues.settings(business).await?;
+        settings.clear_inactive_busy_mode(now);
+        Ok((tickets, settings, now))
+    }
+    async fn ticket(
+        &self,
+        token: &str,
+        now: NaiveDateTime,
+    ) -> Result<(Ticket, Settings), PagerError> {
+        if token.len() != 32
+            || !token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return Err(PagerError::TicketNotFound);
+        }
+        let mut ticket = self.venues.by_token(token).await?;
+        let settings = self.venues.settings(ticket.business).await?;
+        if !settings.enabled {
+            return Err(PagerError::TicketNotFound);
+        }
+        ticket.expire(now);
+        Ok((ticket, settings))
+    }
+    pub async fn acknowledge(&self, token: &str) -> Result<(), PagerError> {
+        let now = chrono::Utc::now().naive_utc();
+        let (ticket, _) = self.ticket(token, now).await?;
+        if ticket.ringing() && ticket.acknowledged.is_none() {
+            self.venues.acknowledge(&ticket, now).await?;
+        }
+        Ok(())
+    }
+    pub async fn view(&self, token: &str) -> Result<View, PagerError> {
+        let now = chrono::Utc::now().naive_utc();
+        let (ticket, settings) = self.ticket(token, now).await?;
+        let (name, logo) = self.venues.profile(ticket.business).await?;
+        if ticket.needs_touch(now) && self.venues.touch(&ticket, now).await.is_err() {
+            eprintln!("Pager phone seen update failed")
+        }
+        let ahead = if ticket.status == "waiting" && !ticket.kind.is_empty() {
+            self.venues.ahead(&ticket, now).await?
+        } else {
+            0
+        };
+        Ok(View {
+            ticket,
+            settings,
+            name,
+            logo,
+            ahead,
+            now,
+        })
+    }
     pub async fn join(&self, slug: &str, number: &str) -> Result<Scan, PagerError> {
         let venue = self.public_venue(slug).await?;
         if !venue.customer_numbers {
@@ -102,12 +185,8 @@ impl Pager {
         extra: i32,
         duration: Option<i32>,
     ) -> Result<Settings, PagerError> {
-        use onion_platform::authorization::{APP_MENU, APP_POS};
         let business = self.business(user).await?;
-        if !(user.has_app_permission(APP_POS, "pos:orders:create")
-            && user.has_any_app_scope(APP_POS)
-            || user.has_app_permission(APP_MENU, "menu:menus:edit"))
-        {
+        if !can_manage_orders(user) {
             return Err(PagerError::Forbidden);
         }
         let mut settings = self.venues.settings(business).await?;
