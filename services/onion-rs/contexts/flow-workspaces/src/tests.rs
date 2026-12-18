@@ -5,6 +5,61 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
+    use crate::domain::{statuses::Error, Caller};
+    use voxie_contracts::contracts::flow::project::v2::types::{
+        CreateProjectRequest, UpdateProjectBody,
+    };
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let c = Caller {
+        user: 21,
+        business: 127,
+        team: false,
+        admin: false,
+    };
+    let id = s
+        .create_project(
+            c,
+            0,
+            &CreateProjectRequest {
+                name: "Board".into(),
+                visibility: "private".into(),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(s.project(127, id).await?.member_count, 1);
+    assert!(matches!(
+        s.purge_project(c, id).await,
+        Err(Error::Conflict(_))
+    ));
+    s.update_project(
+        127,
+        id,
+        &UpdateProjectBody {
+            name: "Renamed".into(),
+            ..Default::default()
+        },
+    )
+    .await?;
+    assert_eq!(
+        s.workspace_projects(127, 0, &Page::new(1, 5)).await?.0[0].name,
+        "Renamed"
+    );
+    s.archive_project(127, id, false).await?;
+    assert!(matches!(
+        s.purge_project(Caller { user: 22, ..c }, id).await,
+        Err(Error::Denied)
+    ));
+    assert_eq!(s.purge_project(c, id).await.unwrap(), 0);
+    assert!(matches!(
+        s.project(127, id).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn dashboard_keeps_counts_separate_from_assigned_work() -> sqlx::Result<()> {
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     sqlx::query("INSERT INTO flow_tasks(business_id,workspace_id,project_id,owner_id,reporter_id,assignee_id,title,status,due_date,completed_at) VALUES

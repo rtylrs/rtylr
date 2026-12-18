@@ -40,6 +40,10 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/project/v2/projects/purged/{id}",
+            axum::routing::delete(projects::purge),
+        )
+        .route(
             "/flow/project/v2/projects/{id}/releases",
             get(releases::list),
         )
@@ -131,18 +135,27 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             "/flow/project/v2/projects/{id}/labour-cost",
             get(projects::labour),
         )
-        .route("/flow/project/v2/projects", get(projects::list::<false>))
+        .route(
+            "/flow/project/v2/projects",
+            get(projects::list::<false>).post(projects::create::<true>),
+        )
+        .route(
+            "/flow/project/v1/projects",
+            get(projects::legacy_list).post(projects::create::<false>),
+        )
         .route(
             "/flow/project/v2/projects/archived",
             get(projects::list::<true>),
         )
         .route(
             "/flow/project/v2/projects/{id}",
-            get(projects::detail).delete(projects::archive::<true>),
+            get(projects::detail)
+                .delete(projects::archive::<true>)
+                .put(projects::update::<true>),
         )
         .route(
             "/flow/project/v1/projects/{id}",
-            axum::routing::delete(projects::archive::<false>),
+            axum::routing::delete(projects::archive::<false>).put(projects::update::<false>),
         )
         .route(
             "/flow/project/v2/projects/archived/restore",

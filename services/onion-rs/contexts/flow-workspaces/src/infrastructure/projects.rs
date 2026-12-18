@@ -37,6 +37,124 @@ fn project(r: sqlx::mysql::MySqlRow) -> sqlx::Result<Project> {
     })
 }
 impl Store {
+    pub async fn purge_project(
+        &self,
+        c: Caller,
+        id: i64,
+    ) -> Result<u64, crate::domain::statuses::Error> {
+        use crate::domain::statuses::Error;
+        let mut tx = self.0.begin().await?;
+        let b = c.business;
+        let (owner,creator,archived)=sqlx::query_as::<_,(i64,i64,bool)>("SELECT owner_id,created_by,archived_at IS NOT NULL FROM flow_projects WHERE id=? AND business_id=? FOR UPDATE")
+            .bind(id).bind(b).fetch_one(&mut *tx).await?;
+        if !archived {
+            return Err(Error::Conflict("only archived projects can be purged"));
+        }
+        if !c.team && c.user != owner && c.user != creator {
+            return Err(Error::Denied);
+        }
+        let mut files = 0;
+        for table in [
+            "flow_task_attachments",
+            "flow_task_links",
+            "flow_time_logs",
+            "flow_task_comments",
+            "flow_task_activity",
+            "flow_task_focus_pins",
+            "flow_task_field_values",
+            "flow_cycle_tasks",
+            "flow_cycle_carryovers",
+        ] {
+            let affected=sqlx::query(&format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?"))
+                .bind(id).bind(b).execute(&mut *tx).await?.rows_affected();
+            if table == "flow_task_attachments" {
+                files = affected
+            }
+        }
+        for sql in [
+            "DELETE d FROM flow_task_dependencies d JOIN flow_tasks t ON t.id=d.task_id OR t.id=d.depends_on_task_id WHERE t.project_id=? AND t.business_id=?",
+            "DELETE x FROM flow_cycle_tasks x JOIN flow_cycles y ON y.id=x.cycle_id WHERE y.project_id=? AND y.business_id=?",
+            "DELETE x FROM flow_cycle_carryovers x JOIN flow_cycles y ON y.id=x.cycle_id AND x.business_id=y.business_id WHERE y.project_id=? AND y.business_id=?",
+            "DELETE x FROM flow_milestone_tasks x JOIN flow_milestones y ON y.id=x.milestone_id WHERE y.project_id=? AND y.business_id=?",
+            "DELETE x FROM flow_release_tasks x JOIN flow_releases y ON y.id=x.release_id WHERE y.project_id=? AND y.business_id=?",
+            "UPDATE flow_tasks x JOIN flow_tasks t ON t.id=x.parent_task_id AND x.business_id=t.business_id SET x.parent_task_id=NULL WHERE t.project_id=? AND t.business_id=?"
+        ]{sqlx::query(sql).bind(id).bind(b).execute(&mut *tx).await?;}
+        for table in [
+            "flow_custom_fields",
+            "flow_releases",
+            "flow_tasks",
+            "flow_statuses",
+            "flow_project_repositories",
+            "flow_milestones",
+            "flow_cycles",
+        ] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE project_id=? AND business_id=?"
+            ))
+            .bind(id)
+            .bind(b)
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query("DELETE FROM flow_project_columns WHERE project_id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM flow_projects WHERE id=? AND business_id=?")
+            .bind(id)
+            .bind(b)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(files)
+    }
+    pub async fn workspace_projects(
+        &self,
+        b: i64,
+        w: i64,
+        page: &super::Page,
+    ) -> sqlx::Result<(Vec<Project>, i64)> {
+        let total = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM flow_projects WHERE workspace_id=? AND business_id=?",
+        )
+        .bind(w)
+        .bind(b)
+        .fetch_one(&self.0)
+        .await?;
+        let projects=sqlx::query(&format!("{SELECT} WHERE p.workspace_id=? AND p.business_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?"))
+            .bind(w).bind(b).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(project).fetch_all(&self.0).await?;
+        Ok((projects, total))
+    }
+    pub async fn create_project(
+        &self,
+        c: Caller,
+        w: i64,
+        f: &voxie_contracts::contracts::flow::project::v2::types::CreateProjectRequest,
+    ) -> sqlx::Result<i64> {
+        let id=sqlx::query("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,description,icon,color,visibility,is_personal,developer_mode,start_date,due_date,created_by)
+            VALUES(?,?,?,?,NULLIF(?,''),COALESCE(NULLIF(?,''),'📋'),COALESCE(NULLIF(?,''),'#4583C4'),?,FALSE,?,NULLIF(?,''),NULLIF(?,''),?)")
+            .bind(w).bind(c.user).bind(c.business).bind(&f.name).bind(&f.description).bind(&f.icon).bind(&f.color).bind(&f.visibility).bind(f.developer_mode).bind(&f.start_date).bind(&f.due_date).bind(c.user).execute(&self.0).await?.last_insert_id() as i64;
+        if let Err(e) = self
+            .change_project_member(c, id, c.user, Some("admin"), true)
+            .await
+        {
+            eprintln!("Flow owner membership failed: {e}")
+        }
+        if let Err(e) = self.statuses(c, id).await {
+            eprintln!("Flow project status seeding failed: {e:?}")
+        }
+        Ok(id)
+    }
+    pub async fn update_project(
+        &self,
+        b: i64,
+        id: i64,
+        f: &voxie_contracts::contracts::flow::project::v2::types::UpdateProjectBody,
+    ) -> sqlx::Result<()> {
+        sqlx::query("UPDATE flow_projects SET name=?,description=NULLIF(?,''),icon=NULLIF(?,''),color=NULLIF(?,''),status=COALESCE(NULLIF(?,''),'active'),start_date=NULLIF(?,''),due_date=NULLIF(?,'') WHERE id=? AND business_id=?")
+            .bind(&f.name).bind(&f.description).bind(&f.icon).bind(&f.color).bind(&f.status).bind(&f.start_date).bind(&f.due_date).bind(id).bind(b).execute(&self.0).await?;
+        Ok(())
+    }
     pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> sqlx::Result<()> {
         let sql = if restore {
             "UPDATE flow_projects SET status='active',archived_at=NULL,purge_at=NULL,updated_at=NOW() WHERE id=? AND business_id=?"
