@@ -25,6 +25,14 @@ pub fn router(sales: Arc<Sales>) -> Router {
         )
         .route("/crm/sales/v1/reps", get(reps))
         .route(
+            "/crm/sales/v1/pipelines",
+            get(pipelines::list).post(pipelines::create),
+        )
+        .route(
+            "/crm/sales/v1/pipelines/{id}",
+            axum::routing::put(pipelines::edit).delete(pipelines::delete),
+        )
+        .route(
             "/crm/sales/v1/leads/{id}/activities",
             get(timeline::<false>),
         )
@@ -215,6 +223,16 @@ async fn delete_activity(
 }
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::MissingPipeline => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Pipeline not found")
+        }
+        SalesError::MissingStage => onekit_error_response(StatusCode::NOT_FOUND, "Stage not found"),
+        SalesError::PipelineInUse => {
+            onekit_error_response(StatusCode::CONFLICT, "This pipeline still has deals")
+        }
+        SalesError::StageInUse => {
+            onekit_error_response(StatusCode::CONFLICT, "A removed stage still has deals")
+        }
         SalesError::MissingTask => onekit_error_response(StatusCode::NOT_FOUND, "Task not found"),
         SalesError::MissingDeal => onekit_error_response(StatusCode::NOT_FOUND, "Deal not found"),
         SalesError::MissingActivity => {
@@ -236,6 +254,7 @@ fn fail(e: SalesError, op: &str) -> Response {
         ),
     }
 }
+mod pipelines;
 mod work;
 async fn search<const STATS: bool>(
     State(s): State<Arc<Sales>>,

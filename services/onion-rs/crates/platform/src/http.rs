@@ -232,6 +232,11 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
 pub struct ContractChecks(Vec<String>);
 
 impl ContractChecks {
+    pub fn min_items(&mut self, key: &str, count: usize, min: usize) {
+        if count < min {
+            self.0.push(format!("{key} must have at least {min} items"))
+        }
+    }
     pub fn max_items(&mut self, key: &str, count: usize, max: usize) {
         if count > max {
             self.0.push(format!("{key} must have at most {max} items"))

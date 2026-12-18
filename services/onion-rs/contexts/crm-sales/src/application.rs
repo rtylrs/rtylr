@@ -2,8 +2,17 @@ use crate::domain::Lead;
 use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
+use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn pipelines(&self, b: i64) -> Result<Vec<Pipeline>, SalesError>;
+    async fn save_pipeline(
+        &self,
+        b: i64,
+        id: Option<i64>,
+        p: PipelineFields,
+    ) -> Result<Pipeline, SalesError>;
+    async fn delete_pipeline(&self, b: i64, id: i64) -> Result<(), SalesError>;
     async fn leads(
         &self,
         b: i64,
@@ -107,6 +116,18 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn save_pipeline(
+        &self,
+        b: i64,
+        id: Option<i64>,
+        mut p: PipelineFields,
+    ) -> Result<Pipeline, SalesError> {
+        crate::domain::pipelines::normalize(&mut p)?;
+        if id.is_none() {
+            self.repo.pipelines(b).await?;
+        }
+        self.repo.save_pipeline(b, id, p).await
+    }
     pub async fn bulk(
         &self,
         business: i64,

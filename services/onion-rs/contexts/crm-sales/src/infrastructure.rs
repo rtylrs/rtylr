@@ -46,9 +46,11 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+mod pipelines;
 mod search;
 mod work;
 use crate::domain::SalesError;
+use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 async fn write(
     conn: &mut sqlx::MySqlConnection,
     business: i64,
@@ -134,9 +136,49 @@ mod tests {
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
             CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
-            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE);
+            CREATE TABLE crm_pipelines(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,name TEXT,position INT,default_marker TINYINT,UNIQUE(business_id,default_marker));
+            CREATE TABLE crm_pipeline_stages(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,pipeline_id BIGINT,name TEXT,position INT,probability TINYINT UNSIGNED,kind ENUM('open','won','lost'));
+            CREATE TABLE crm_deals(id BIGINT,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT);
             CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
+        let (left, right) = tokio::join!(repo.pipelines(1), repo.pipelines(1));
+        let left = left.unwrap();
+        assert_eq!(left, right.unwrap());
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].stages.len(), 6);
+        assert!(matches!(
+            repo.delete_pipeline(1, left[0].id).await,
+            Err(SalesError::Invalid(_))
+        ));
+        let mut fields = crate::domain::pipelines::defaults();
+        fields.name = "Renewals".into();
+        let extra = repo.save_pipeline(1, None, fields.clone()).await.unwrap();
+        assert!(matches!(
+            repo.delete_pipeline(2, extra.id).await,
+            Err(SalesError::MissingPipeline)
+        ));
+        sqlx::query("INSERT INTO crm_deals(id,business_id,pipeline_id,stage_id) VALUES(77,1,?,?)")
+            .bind(extra.id)
+            .bind(extra.stages[0].id)
+            .execute(&pool)
+            .await?;
+        fields.name = "Renamed".into();
+        assert!(matches!(
+            repo.save_pipeline(1, Some(extra.id), fields.clone()).await,
+            Err(SalesError::StageInUse)
+        ));
+        assert_eq!(repo.pipelines(1).await.unwrap()[1], extra);
+        fields.stages[0].id = Some(extra.stages[0].id);
+        let saved = repo.save_pipeline(1, Some(extra.id), fields).await.unwrap();
+        assert_eq!(saved.stages[0].id, extra.stages[0].id);
+        assert!(matches!(
+            repo.delete_pipeline(1, extra.id).await,
+            Err(SalesError::PipelineInUse)
+        ));
+        sqlx::query("DELETE FROM crm_deals WHERE id=77")
+            .execute(&pool)
+            .await?;
+        repo.delete_pipeline(1, extra.id).await.unwrap();
         assert_eq!(repo.reps(1).await?, [(10, String::new())]);
         assert_eq!(repo.reps(2).await?, [(20, "Ada A Test".into())]);
         assert!(repo.capture(1).await?.is_none());
@@ -389,6 +431,20 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn pipelines(&self, b: i64) -> Result<Vec<Pipeline>, SalesError> {
+        pipelines::list(&self.0, b).await
+    }
+    async fn save_pipeline(
+        &self,
+        b: i64,
+        id: Option<i64>,
+        p: PipelineFields,
+    ) -> Result<Pipeline, SalesError> {
+        pipelines::save(&self.0, b, id, p).await
+    }
+    async fn delete_pipeline(&self, b: i64, id: i64) -> Result<(), SalesError> {
+        pipelines::delete(&self.0, b, id).await
+    }
     async fn leads(
         &self,
         b: i64,
