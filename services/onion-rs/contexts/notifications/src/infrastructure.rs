@@ -87,6 +87,19 @@ impl From<sqlx::Error> for InboxError {
 
 #[async_trait::async_trait]
 impl InboxStore for SqlxInbox {
+    async fn resolve(&self, res: &crate::domain::Resolution<'_>) -> sqlx::Result<Vec<i64>> {
+        let mut tx = self.0.begin().await?;
+        let mut users=sqlx::query_scalar::<_,i64>("SELECT user_id FROM hub_notifications WHERE business_id=? AND app=? AND subject_type=? AND subject_id=? AND needs_action=TRUE AND resolved_at IS NULL AND (? IS NULL OR user_id=?) AND (? IS NULL OR event_type=?) FOR UPDATE")
+            .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).fetch_all(&mut *tx).await?;
+        if !users.is_empty() {
+            sqlx::query("UPDATE hub_notifications SET resolved_at=CURRENT_TIMESTAMP,is_read=TRUE WHERE business_id=? AND app=? AND subject_type=? AND subject_id=? AND needs_action=TRUE AND resolved_at IS NULL AND (? IS NULL OR user_id=?) AND (? IS NULL OR event_type=?)")
+                .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        users.sort_unstable();
+        users.dedup();
+        Ok(users)
+    }
     async fn create_event(
         &self,
         e: &crate::domain::Event,

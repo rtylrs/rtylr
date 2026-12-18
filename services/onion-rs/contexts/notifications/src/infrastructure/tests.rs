@@ -195,6 +195,7 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
         subject_type: "crm_lead".into(),
         subject_id: 42,
         dedupe: "capture-42".into(),
+        needs_action: true,
         ..Default::default()
     };
     assert!(!inbox.create_event(&event, 6, true).await?);
@@ -203,5 +204,17 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     assert!(!inbox.create_event(&event, 5, true).await?);
     let route=sqlx::query_as::<_,(i64,bool,bool,bool)>("SELECT owner_id,show_in_app,email_wanted,push_wanted FROM hub_notifications WHERE dedupe_key='capture-42'").fetch_one(&pool).await?;
     assert_eq!(route, (3, true, true, false));
+    let mut resolution = crate::domain::Resolution {
+        business: 1,
+        app: "crm",
+        subject_type: "crm_lead",
+        id: 42,
+        user: Some(5),
+        event: Some("crm.lead.assigned"),
+    };
+    assert!(inbox.resolve(&resolution).await?.is_empty());
+    resolution.event = None;
+    assert_eq!(inbox.resolve(&resolution).await?, [5]);
+    assert!(inbox.resolve(&resolution).await?.is_empty());
     Ok(())
 }

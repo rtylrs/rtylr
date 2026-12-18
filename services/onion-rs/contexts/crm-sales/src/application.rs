@@ -1,8 +1,29 @@
 use crate::domain::Lead;
+use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn bulk(
+        &self,
+        business: i64,
+        ids: &[i64],
+        change: &crate::domain::Bulk,
+    ) -> Result<(i64, Vec<crate::domain::Handover>), SalesError>;
+    async fn save(
+        &self,
+        business: i64,
+        actor: i64,
+        id: Option<i64>,
+        lead: Lead,
+    ) -> Result<
+        (
+            Option<i64>,
+            voxie_contracts::contracts::crm::sales::v1::types::Lead,
+        ),
+        SalesError,
+    >;
+    async fn remove(&self, business: i64, ids: &[i64], single: bool) -> Result<i64, SalesError>;
     async fn lead(
         &self,
         business: i64,
@@ -17,6 +38,15 @@ pub trait Repository: Send + Sync {
 }
 #[async_trait::async_trait]
 pub trait Notices: Send + Sync {
+    async fn assigned(
+        &self,
+        business: i64,
+        actor: i64,
+        id: i64,
+        user: i64,
+        title: String,
+    ) -> Result<(), String>;
+    async fn resolve_lead(&self, business: i64, id: i64, user: Option<i64>) -> Result<(), String>;
     async fn captured(
         &self,
         business: i64,
@@ -31,6 +61,118 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn bulk(
+        &self,
+        business: i64,
+        actor: i64,
+        req: voxie_contracts::contracts::crm::sales::v1::types::UpdateLeadsRequest,
+    ) -> Result<i64, SalesError> {
+        use crate::domain::Bulk;
+        let change = Bulk::parse(&req)?;
+        let (count, changes) = self.repo.bulk(business, &req.ids, &change).await?;
+        match change {
+            Bulk::Status(status, _) if status == "disqualified" => {
+                for id in req.ids {
+                    if self.notices.resolve_lead(business, id, None).await.is_err() {
+                        eprintln!("crm sales: failed to resolve disqualified lead {id}")
+                    }
+                }
+            }
+            Bulk::Assign(next) => {
+                for (index, change) in changes.into_iter().enumerate() {
+                    if self
+                        .notices
+                        .resolve_lead(business, change.id, change.previous)
+                        .await
+                        .is_err()
+                    {
+                        eprintln!("crm sales: failed to resolve lead {}", change.id)
+                    }
+                    if let Some(user) = next.filter(|v| *v != actor && index < 200) {
+                        if self
+                            .notices
+                            .assigned(business, actor, change.id, user, change.title)
+                            .await
+                            .is_err()
+                        {
+                            eprintln!("crm sales: failed to announce assignment")
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(count)
+    }
+    pub async fn save(
+        &self,
+        business: i64,
+        actor: i64,
+        id: Option<i64>,
+        mut input: Lead,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Lead, SalesError> {
+        if id.is_none() {
+            input.normalize().map_err(SalesError::Invalid)?
+        }
+        let (before, lead) = self.repo.save(business, actor, id, input).await?;
+        if before != lead.assigned_to {
+            if id.is_some()
+                && self
+                    .notices
+                    .resolve_lead(business, lead.id, before)
+                    .await
+                    .is_err()
+            {
+                eprintln!("crm sales: failed to clear previous lead assignment")
+            }
+            if let Some(user) = lead.assigned_to.filter(|v| *v != actor) {
+                let title = if lead.company_name.is_empty() {
+                    format!("{} {}", lead.first_name, lead.last_name)
+                        .trim()
+                        .into()
+                } else {
+                    lead.company_name.clone()
+                };
+                if self
+                    .notices
+                    .assigned(business, actor, lead.id, user, title)
+                    .await
+                    .is_err()
+                {
+                    eprintln!("crm sales: failed to notify new lead owner")
+                }
+            }
+        }
+        if matches!(lead.status.as_str(), "qualified" | "disqualified")
+            && self
+                .notices
+                .resolve_lead(business, lead.id, None)
+                .await
+                .is_err()
+        {
+            eprintln!("crm sales: failed to clear closed lead notifications")
+        }
+        Ok(lead)
+    }
+    pub async fn remove(
+        &self,
+        business: i64,
+        ids: &[i64],
+        single: bool,
+    ) -> Result<i64, SalesError> {
+        if ids.is_empty() || ids.len() > 1000 {
+            return Err(SalesError::Invalid(
+                "delete between 1 and 1000 leads at a time".into(),
+            ));
+        }
+        let count = self.repo.remove(business, ids, single).await?;
+        for &id in ids {
+            if self.notices.resolve_lead(business, id, None).await.is_err() {
+                eprintln!("crm sales: failed to clear lead notification {id}")
+            }
+        }
+        Ok(count)
+    }
     pub async fn activate(&self, venue: i64) -> Result<(), String> {
         if let Some((business, id, lead)) = self
             .repo

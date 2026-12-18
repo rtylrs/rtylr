@@ -12,6 +12,7 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
+    async fn resolve(&self, res: &crate::domain::Resolution<'_>) -> sqlx::Result<Vec<i64>>;
     async fn create_event(
         &self,
         event: &crate::domain::Event,
@@ -67,6 +68,16 @@ pub struct Inbox {
 }
 
 impl Inbox {
+    pub async fn resolve(&self, res: crate::domain::Resolution<'_>) -> Result<(), String> {
+        if res.business <= 0 || res.app.is_empty() || res.subject_type.is_empty() || res.id <= 0 {
+            return Err("notifications: business, app and subject are required to resolve".into());
+        }
+        for user in self.store.resolve(&res).await.map_err(|e| e.to_string())? {
+            self.invalidate(res.business, user).await;
+            self.backplane.notification_updated(user).await;
+        }
+        Ok(())
+    }
     pub async fn audience(&self, business: i64) -> sqlx::Result<Vec<i64>> {
         Ok(self
             .store

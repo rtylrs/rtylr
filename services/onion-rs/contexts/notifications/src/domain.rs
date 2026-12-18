@@ -1,5 +1,13 @@
 use chrono::{DateTime, TimeDelta, Utc};
 pub mod delivery;
+pub struct Resolution<'a> {
+    pub business: i64,
+    pub app: &'a str,
+    pub subject_type: &'a str,
+    pub id: i64,
+    pub user: Option<i64>,
+    pub event: Option<&'a str>,
+}
 pub mod email;
 #[derive(Default)]
 pub struct Event {

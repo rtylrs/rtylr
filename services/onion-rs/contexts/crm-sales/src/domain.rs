@@ -1,5 +1,16 @@
 #[derive(Default)]
 pub struct Lead {
+    pub job_title: String,
+    pub linkedin: String,
+    pub industry: String,
+    pub size: String,
+    pub city: String,
+    pub country: String,
+    pub assigned: Option<i64>,
+    pub value: Option<i64>,
+    pub billing: String,
+    pub status: String,
+    pub reason: String,
     pub first: String,
     pub last: String,
     pub email: String,
@@ -26,6 +37,37 @@ fn trim(value: &str, max: usize) -> String {
         .into()
 }
 impl Lead {
+    pub fn changes(&mut self, current: &str) -> Result<(), SalesError> {
+        self.normalize().map_err(SalesError::Invalid)?;
+        if self.status.is_empty() {
+            self.status = current.into()
+        }
+        if !matches!(
+            self.status.as_str(),
+            "new" | "attempting" | "connected" | "nurture" | "qualified" | "disqualified"
+        ) {
+            return Err(SalesError::Invalid(format!(
+                "unknown lead status {:?}",
+                self.status
+            )));
+        }
+        if self.status == "qualified" && current != "qualified" {
+            return Err(SalesError::Invalid("convert the lead to qualify it".into()));
+        }
+        if current == "qualified" && self.status != "qualified" {
+            return Err(SalesError::Converted);
+        }
+        self.reason = trim(&self.reason, 255);
+        if self.status == "disqualified" && self.reason.is_empty() {
+            return Err(SalesError::Invalid(
+                "a disqualified lead needs a reason".into(),
+            ));
+        }
+        if self.status != "disqualified" {
+            self.reason.clear()
+        }
+        Ok(())
+    }
     pub fn normalize(&mut self) -> Result<(), String> {
         self.first = trim(&self.first, 100);
         self.last = trim(&self.last, 100);
@@ -50,6 +92,22 @@ impl Lead {
         if !self.phone.is_empty() && digits(&self.phone).is_empty() {
             return Err(format!("{:?} is not a phone number", self.phone));
         }
+        self.job_title = trim(&self.job_title, 150);
+        self.linkedin = trim(&self.linkedin, 255);
+        self.industry = trim(&self.industry, 100);
+        self.city = trim(&self.city, 100);
+        self.country = trim(&self.country, 100);
+        self.size = trim(&self.size, 50);
+        if self.billing.is_empty() {
+            self.billing = "one_time".into()
+        }
+        if !matches!(self.billing.as_str(), "one_time" | "monthly" | "yearly") {
+            return Err("billing must be one_time, monthly or yearly".into());
+        }
+        if self.value.is_some_and(|v| v < 0) {
+            return Err("value cannot be negative".into());
+        }
+        self.assigned = self.assigned.filter(|id| *id > 0);
         Ok(())
     }
     pub fn display_name(&self) -> String {
@@ -58,5 +116,58 @@ impl Lead {
         } else {
             self.company.clone()
         }
+    }
+}
+#[derive(Debug)]
+pub enum SalesError {
+    Missing,
+    Converted,
+    Invalid(String),
+    Storage,
+}
+impl From<sqlx::Error> for SalesError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+pub struct Handover {
+    pub id: i64,
+    pub previous: Option<i64>,
+    pub title: String,
+}
+pub enum Bulk {
+    Assign(Option<i64>),
+    Status(String, String),
+}
+impl Bulk {
+    pub fn parse(
+        req: &voxie_contracts::contracts::crm::sales::v1::types::UpdateLeadsRequest,
+    ) -> Result<Self, SalesError> {
+        let invalid = |message: &str| SalesError::Invalid(message.into());
+        if req.ids.len() > 1000 {
+            return Err(invalid("update at most 1000 leads at a time"));
+        }
+        let user = req.assign_to.filter(|id| *id > 0);
+        let assignment = user.is_some() || req.unassign;
+        if !req.status.is_empty() {
+            if !matches!(
+                req.status.as_str(),
+                "new" | "attempting" | "connected" | "nurture" | "disqualified"
+            ) {
+                return Err(invalid(
+                    "leads can be set to new, attempting, connected, nurture or disqualified",
+                ));
+            }
+            let reason = trim(&req.disqualify_reason, 255);
+            if req.status == "disqualified" && reason.is_empty() {
+                return Err(invalid("disqualifying needs a reason"));
+            }
+            if !assignment {
+                return Ok(Self::Status(req.status.clone(), reason));
+            }
+        } else if assignment {
+            return Ok(Self::Assign(if req.unassign { None } else { user }));
+        }
+        Err(invalid("choose either an assignee or a status"))
     }
 }

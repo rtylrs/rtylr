@@ -46,6 +46,73 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+use crate::domain::SalesError;
+async fn write(
+    conn: &mut sqlx::MySqlConnection,
+    business: i64,
+    actor: i64,
+    id: Option<i64>,
+    lead: &Lead,
+) -> sqlx::Result<i64> {
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
+        "UPDATE crm_leads SET "
+    } else {
+        "INSERT INTO crm_leads SET "
+    });
+    if id.is_none() {
+        q.push("business_id=")
+            .push_bind(business)
+            .push(",owner_id=")
+            .push_bind(actor)
+            .push(",");
+    }
+    let phone = digits(&lead.phone);
+    for (key, value) in [
+        ("first_name", &lead.first),
+        ("last_name", &lead.last),
+        ("job_title", &lead.job_title),
+        ("email", &lead.email),
+        ("phone", &lead.phone),
+        ("phone_digits", &phone),
+        ("website", &lead.website),
+        ("linkedin", &lead.linkedin),
+        ("industry", &lead.industry),
+        ("size", &lead.size),
+        ("city", &lead.city),
+        ("country", &lead.country),
+        ("disqualify_reason", &lead.reason),
+        ("notes", &lead.notes),
+    ] {
+        q.push(key)
+            .push("=")
+            .push_bind((!value.is_empty()).then_some(value.clone()))
+            .push(",");
+    }
+    q.push("company_name=")
+        .push_bind(&lead.company)
+        .push(",source=")
+        .push_bind(&lead.source)
+        .push(",status=")
+        .push_bind(if id.is_none() { "new" } else { &lead.status })
+        .push(",assigned_to=")
+        .push_bind(lead.assigned)
+        .push(",value=")
+        .push_bind(lead.value.map(onion_platform::money::format_cents))
+        .push(",billing=")
+        .push_bind(&lead.billing);
+    if let Some(id) = id {
+        q.push(" WHERE business_id=")
+            .push_bind(business)
+            .push(" AND id=")
+            .push_bind(id);
+    }
+    let result = q.build().execute(conn).await?;
+    match id {
+        Some(id) => Ok(id),
+        None => i64::try_from(result.last_insert_id())
+            .map_err(|_| sqlx::Error::Protocol("lead id overflow".into())),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +130,9 @@ mod tests {
             CREATE TABLE config(business_id BIGINT,site_name TEXT,contact_email TEXT,contact_number TEXT);
             INSERT INTO config VALUES(2,' Venue Name ',NULL,'+1 234');
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
+        sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+            CREATE TABLE crm_tasks(business_id BIGINT,lead_id BIGINT);
+            CREATE TABLE crm_touchpoints(business_id BIGINT,lead_id BIGINT);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         assert_eq!(repo.reps(1).await?, [(10, String::new())]);
         assert_eq!(repo.reps(2).await?, [(20, "Ada A Test".into())]);
@@ -70,8 +140,9 @@ mod tests {
         let (a, b) = tokio::try_join!(repo.capture(2), repo.capture(2))?;
         assert_ne!(a.is_some(), b.is_some());
         let (_, id, _) = a.or(b).unwrap();
-        sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
-            UPDATE crm_leads SET value=0,next_follow_up='2027-02-01';").execute(&pool).await?;
+        sqlx::query("UPDATE crm_leads SET value=0,next_follow_up='2027-02-01'")
+            .execute(&pool)
+            .await?;
         let lead = repo.lead(1, id).await?.unwrap();
         assert_eq!(lead.value.as_deref(), Some("0.00"));
         assert_eq!(lead.next_follow_up.as_deref(), Some("2027-02-01"));
@@ -95,11 +166,218 @@ mod tests {
                 "1234".into()
             )
         );
+        let input = |assigned| Lead {
+            company: "Example".into(),
+            assigned,
+            billing: "one_time".into(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            repo.save(1, 10, None, input(Some(20))).await,
+            Err(SalesError::Invalid(_))
+        ));
+        let (_, other) = repo.save(1, 10, None, input(Some(10))).await.unwrap();
+        let (previous, updated) = repo.save(1, 10, Some(other.id), input(None)).await.unwrap();
+        assert_eq!(previous, Some(10));
+        assert!(updated.assigned_to.is_none());
+        let assign = crate::domain::Bulk::Assign(Some(10));
+        let (changed, notices) = repo.bulk(1, &[other.id, other.id], &assign).await.unwrap();
+        assert_eq!((changed, notices.len()), (1, 1));
+        assert_eq!(repo.bulk(1, &[other.id], &assign).await.unwrap().0, 0);
+        let status = crate::domain::Bulk::Status("disqualified".into(), "Closed".into());
+        assert_eq!(repo.bulk(1, &[other.id], &status).await.unwrap().0, 1);
+        assert_eq!(repo.bulk(1, &[other.id], &status).await.unwrap().0, 0);
+        sqlx::query("UPDATE crm_leads SET status='qualified' WHERE id=?")
+            .bind(id)
+            .execute(&pool)
+            .await?;
+        assert!(matches!(
+            repo.remove(1, &[id], true).await,
+            Err(SalesError::Converted)
+        ));
+        assert_eq!(repo.bulk(1, &[id], &status).await.unwrap().0, 0);
+        assert!(matches!(
+            repo.remove(2, &[other.id], true).await,
+            Err(SalesError::Missing)
+        ));
+        sqlx::query("INSERT INTO crm_tasks VALUES(1,?),(1,?),(2,?)")
+            .bind(id)
+            .bind(other.id)
+            .bind(other.id)
+            .execute(&pool)
+            .await?;
+        assert_eq!(
+            repo.remove(1, &[id, other.id, other.id], false)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM crm_tasks")
+                .fetch_one(&pool)
+                .await?,
+            2
+        );
         Ok(())
     }
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn bulk(
+        &self,
+        business: i64,
+        ids: &[i64],
+        change: &crate::domain::Bulk,
+    ) -> Result<(i64, Vec<crate::domain::Handover>), SalesError> {
+        use crate::domain::{Bulk, Handover};
+        let mut tx = self.0.begin().await?;
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("UPDATE crm_leads SET ");
+        let mut changes = Vec::new();
+        match change {
+            Bulk::Assign(next) => {
+                validate_assignee(&mut tx, business, *next).await?;
+                let mut select=sqlx::QueryBuilder::<sqlx::MySql>::new("SELECT id,assigned_to,COALESCE(NULLIF(company_name,''),TRIM(CONCAT_WS(' ',first_name,last_name))) FROM crm_leads WHERE business_id=");
+                select.push_bind(business).push(" AND id IN (");
+                let mut args = select.separated(",");
+                for &id in ids {
+                    args.push_bind(id);
+                }
+                let refs = select
+                    .push(") ORDER BY id FOR UPDATE")
+                    .build_query_as::<(i64, Option<i64>, String)>()
+                    .fetch_all(&mut *tx)
+                    .await?;
+                changes = refs
+                    .into_iter()
+                    .filter_map(|(id, previous, title)| {
+                        (previous != *next).then_some(Handover {
+                            id,
+                            previous,
+                            title,
+                        })
+                    })
+                    .collect();
+                query
+                    .push("assigned_to=")
+                    .push_bind(*next)
+                    .push(" WHERE NOT (assigned_to <=> ")
+                    .push_bind(*next)
+                    .push(")");
+            }
+            Bulk::Status(status, reason) => {
+                let reason = (!reason.is_empty()).then_some(reason.as_str());
+                query
+                    .push("status=")
+                    .push_bind(status)
+                    .push(",disqualify_reason=")
+                    .push_bind(reason)
+                    .push(" WHERE status<>'qualified' AND (status<>")
+                    .push_bind(status)
+                    .push(" OR NOT (BINARY disqualify_reason <=> ")
+                    .push_bind(reason)
+                    .push("))");
+            }
+        }
+        query
+            .push(" AND business_id=")
+            .push_bind(business)
+            .push(" AND id IN (");
+        let mut args = query.separated(",");
+        for &id in ids {
+            args.push_bind(id);
+        }
+        let count = query
+            .push(")")
+            .build()
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok((count as i64, changes))
+    }
+    async fn save(
+        &self,
+        business: i64,
+        actor: i64,
+        id: Option<i64>,
+        mut lead: Lead,
+    ) -> Result<(Option<i64>, Record), SalesError> {
+        let mut tx = self.0.begin().await?;
+        validate_assignee(&mut tx, business, lead.assigned).await?;
+        let previous = if let Some(id) = id {
+            let (status, assigned) = sqlx::query_as::<_, (String, Option<i64>)>(
+                "SELECT status,assigned_to FROM crm_leads WHERE id=? AND business_id=? FOR UPDATE",
+            )
+            .bind(id)
+            .bind(business)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(SalesError::Missing)?;
+            lead.changes(&status)?;
+            assigned
+        } else {
+            None
+        };
+        let id = write(&mut tx, business, actor, id, &lead).await?;
+        tx.commit().await?;
+        Ok((
+            previous,
+            self.lead(business, id).await?.ok_or(SalesError::Missing)?,
+        ))
+    }
+    async fn remove(
+        &self,
+        business: i64,
+        ids: &[i64],
+        single: bool,
+    ) -> Result<i64, crate::domain::SalesError> {
+        use crate::domain::SalesError;
+        let mut tx = self.0.begin().await?;
+        let mut select = sqlx::QueryBuilder::<sqlx::MySql>::new(
+            "SELECT id,status FROM crm_leads WHERE business_id=",
+        );
+        select.push_bind(business).push(" AND id IN (");
+        let mut args = select.separated(",");
+        for &id in ids {
+            args.push_bind(id);
+        }
+        select.push(") ORDER BY id FOR UPDATE");
+        let records = select
+            .build_query_as::<(i64, String)>()
+            .fetch_all(&mut *tx)
+            .await?;
+        if single && records.is_empty() {
+            return Err(SalesError::Missing);
+        }
+        let valid: Vec<_> = records
+            .into_iter()
+            .filter_map(|(id, status)| (status != "qualified").then_some(id))
+            .collect();
+        if valid.is_empty() {
+            return if single {
+                Err(SalesError::Converted)
+            } else {
+                Ok(0)
+            };
+        }
+        for (table, key) in [
+            ("crm_tasks", "lead_id"),
+            ("crm_touchpoints", "lead_id"),
+            ("crm_leads", "id"),
+        ] {
+            let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(format!(
+                "DELETE FROM {table} WHERE business_id="
+            ));
+            q.push_bind(business).push(format!(" AND {key} IN ("));
+            let mut args = q.separated(",");
+            for &id in &valid {
+                args.push_bind(id);
+            }
+            q.push(")").build().execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(valid.len() as i64)
+    }
     async fn lead(&self, business: i64, id: i64) -> sqlx::Result<Option<Record>> {
         sqlx::query(&format!("{LEADS} AND id=?"))
             .bind(business)
@@ -168,6 +446,7 @@ impl Repository for SqlSales {
                 format!("https://rennili.rtylr.com/{}", slug.trim())
             },
             notes: format!("Signed up for free Rennili pager (business #{venue})"),
+            ..Default::default()
         };
         lead.normalize()
             .map_err(|_| sqlx::Error::Protocol("invalid venue contact".into()))?;
@@ -191,11 +470,19 @@ impl Repository for SqlSales {
                 return Ok(None);
             }
         }
-        let result=sqlx::query("INSERT INTO crm_leads(owner_id,business_id,first_name,last_name,email,phone,phone_digits,company_name,website,source,status,billing,notes) VALUES(?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,NULLIF(?,''),?,'new','one_time',NULLIF(?,''))")
-            .bind(owner).bind(business).bind(&lead.first).bind(&lead.last).bind(&lead.email).bind(&lead.phone).bind(digits(&lead.phone)).bind(&lead.company).bind(&lead.website).bind(&lead.source).bind(&lead.notes).execute(&mut *tx).await?;
-        let id = i64::try_from(result.last_insert_id())
-            .map_err(|_| sqlx::Error::Protocol("lead id overflow".into()))?;
+        let id = write(&mut tx, business, owner, None, &lead).await?;
         tx.commit().await?;
         Ok(Some((business, id, lead)))
     }
+}
+async fn validate_assignee(
+    conn: &mut sqlx::MySqlConnection,
+    business: i64,
+    assigned: Option<i64>,
+) -> Result<(), SalesError> {
+    if let Some(user) = assigned.filter(|id| *id > 0) {
+        if sqlx::query("SELECT id FROM businesses b WHERE b.id=? AND COALESCE(b.is_active,TRUE)=TRUE AND (b.owner_id=? OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=? AND m.status='active'))")
+            .bind(business).bind(user).bind(user).fetch_optional(conn).await?.is_none(){return Err(SalesError::Invalid("Assignee is not a member of this business".into()))}
+    }
+    Ok(())
 }

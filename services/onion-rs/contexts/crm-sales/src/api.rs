@@ -14,8 +14,177 @@ pub fn router(sales: Arc<Sales>) -> Router {
     Router::new()
         .route("/crm/sales/v1/reps", get(reps))
         .route("/crm/sales/v1/leads/facets", get(facets))
-        .route("/crm/sales/v1/leads/{id}", get(lead))
+        .route("/crm/sales/v1/leads", axum::routing::post(create).put(bulk))
+        .route(
+            "/crm/sales/v1/leads/{id}",
+            get(lead).put(edit).delete(remove),
+        )
+        .route(
+            "/crm/sales/v1/leads/delete",
+            axum::routing::post(remove_many),
+        )
         .with_state(sales)
+}
+use crate::domain::SalesError;
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    CreateLeadRequest, CreateLeadResponse, LeadFields, UpdateLeadBody, UpdateLeadResponse,
+};
+fn fields(body: Option<Box<LeadFields>>) -> Result<crate::domain::Lead, Response> {
+    let f =
+        body.ok_or_else(|| onekit_error_response(StatusCode::BAD_REQUEST, "lead is required"))?;
+    let value = f
+        .value
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            onion_platform::money::from_string(s).ok_or_else(|| {
+                onekit_error_response(StatusCode::BAD_REQUEST, "value must be a decimal amount")
+            })
+        })
+        .transpose()?;
+    Ok(crate::domain::Lead {
+        first: f.first_name,
+        last: f.last_name,
+        job_title: f.job_title,
+        email: f.email,
+        phone: f.phone,
+        company: f.company_name,
+        website: f.website,
+        linkedin: f.linkedin,
+        industry: f.industry,
+        size: f.size,
+        city: f.city,
+        country: f.country,
+        source: f.source,
+        assigned: f.assigned_to,
+        value,
+        billing: f.billing,
+        notes: f.notes,
+        ..Default::default()
+    })
+}
+async fn create(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    let body: CreateLeadRequest = onion_platform::http::contract_body(request).await?;
+    let b = caller(&s, &u, "crm:customers:create").await?;
+    let lead = s
+        .save(b, u.user_id, None, fields(body.lead)?)
+        .await
+        .map_err(|e| fail(e, "create lead"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateLeadResponse {
+            lead: Some(Box::new(lead)),
+        },
+    ))
+}
+async fn edit(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    let body: UpdateLeadBody = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:edit").await?;
+    let mut input = fields(body.lead)?;
+    input.status = body.status;
+    input.reason = body.disqualify_reason;
+    let lead = s
+        .save(b, u.user_id, Some(id), input)
+        .await
+        .map_err(|e| fail(e, "update lead"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateLeadResponse {
+            lead: Some(Box::new(lead)),
+        },
+    ))
+}
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    DeleteLeadResponse, DeleteLeadsRequest, DeleteLeadsResponse,
+};
+async fn bulk(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::crm::sales::v1::types::{
+        UpdateLeadsRequest, UpdateLeadsResponse,
+    };
+    let body: UpdateLeadsRequest = onion_platform::http::contract_body(request).await?;
+    if body.ids.is_empty() {
+        return Err(onion_platform::http::validation_error_response(vec![
+            "ids must have at least 1 items".into(),
+        ]));
+    }
+    let b = caller(&s, &u, "crm:customers:edit").await?;
+    let updated = s
+        .bulk(b, u.user_id, body)
+        .await
+        .map_err(|e| fail(e, "update leads"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateLeadsResponse { updated },
+    ))
+}
+fn fail(e: SalesError, op: &str) -> Response {
+    match e {
+        SalesError::Missing => onekit_error_response(StatusCode::NOT_FOUND, "Lead not found"),
+        SalesError::Converted => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This lead is converted; its work continues on its deal",
+        ),
+        SalesError::Invalid(reason) => onekit_error_response(StatusCode::BAD_REQUEST, &reason),
+        SalesError::Storage => onekit_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("Failed to {op}"),
+        ),
+    }
+}
+async fn remove(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:delete").await?;
+    s.remove(b, &[id], true)
+        .await
+        .map_err(|e| fail(e, "delete lead"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &DeleteLeadResponse { deleted: true },
+    ))
+}
+async fn remove_many(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    let body: DeleteLeadsRequest = onion_platform::http::contract_body(request).await?;
+    if body.ids.is_empty() {
+        return Err(onion_platform::http::validation_error_response(vec![
+            "ids must have at least 1 items".into(),
+        ]));
+    }
+    let b = caller(&s, &u, "crm:customers:delete").await?;
+    let deleted = s
+        .remove(b, &body.ids, false)
+        .await
+        .map_err(|e| fail(e, "delete leads"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &DeleteLeadsResponse { deleted },
+    ))
 }
 async fn caller(s: &Sales, u: &AuthUser, permission: &str) -> Result<i64, Response> {
     let denied = || {
