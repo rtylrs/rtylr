@@ -12,7 +12,7 @@ import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
 import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
 import { formatClockTime } from '../../shared/utils/format';
-import { printedPaymentMethod } from '../payment/receiptArtifact';
+import { printedPaymentMethod, receiptAmountPaid } from '../payment/receiptArtifact';
 import CounterTicketQr from '../rennili/CounterTicketQr';
 import { useCounterTicket } from '../rennili/useCounterTicket';
 
@@ -60,8 +60,9 @@ const Receipt: React.FC = () => {
         discountAmount: 0,
         tipAmount: 0,
         total: receipt.total,
-        paymentMethod: printedPaymentMethod(receipt.payments[0]?.method ?? 'cash'),
-        amountPaid: receipt.payments.reduce((s, p) => s + p.amount, 0),
+        paymentMethod: printedPaymentMethod(receipt.payments[0]?.method ?? ''),
+        amountPaid: receiptAmountPaid(receipt),
+        paymentStatus: receipt.paymentStatus ?? (receipt.payments.length > 0 ? 'paid' : 'unpaid'),
         changeDue: 0,
         footerMessage: receiptFooter.trim() || undefined,
         renniliUrl: renniliUrl ?? undefined,

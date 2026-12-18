@@ -59,6 +59,18 @@ describe('printReceipt payload', () => {
     });
   });
 
+  it('sends the payment status, and paid when the receipt names none', async () => {
+    await printReceipt({ type: 'network', host: '10.0.0.5' }, receipt);
+    expect(sentReceipt()).toMatchObject({ payment_status: 'paid' });
+
+    vi.mocked(invoke).mockClear();
+    await printReceipt(
+      { type: 'network', host: '10.0.0.5' },
+      { ...receipt, paymentMethod: '', amountPaid: 0, paymentStatus: 'unpaid' },
+    );
+    expect(sentReceipt()).toMatchObject({ payment_status: 'unpaid', amount_paid: 0 });
+  });
+
   it('sends nulls when the order has no ticket, which the native side reads as no QR', async () => {
     await printReceipt({ type: 'windows', printerName: 'Default' }, receipt);
 

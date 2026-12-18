@@ -31,6 +31,7 @@ import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { receiptBalanceDue } from '../payment/receiptArtifact';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
@@ -678,6 +679,17 @@ const OrdersScreen: React.FC = () => {
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+            {activeReceipt.paymentStatus && activeReceipt.paymentStatus !== 'paid' && (
+              <p role="status" className="text-center text-sm font-semibold text-amber-500">
+                {activeReceipt.paymentStatus === 'unpaid'
+                  ? t('orders.receiptDialog.unpaid')
+                  : activeReceipt.paymentStatus === 'partial'
+                    ? t('orders.receiptDialog.partlyPaid', {
+                        amount: formatCurrency(receiptBalanceDue(activeReceipt)),
+                      })
+                    : t('orders.receiptDialog.refunded')}
+              </p>
+            )}
             {loadingReceipt ? (
               <p className="text-center text-xs text-pos-muted py-4">{t('orders.receiptDialog.loading')}</p>
             ) : (
