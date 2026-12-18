@@ -90,6 +90,22 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     let filtered = repo.transactions(1, 1, 1, 10).await?;
     assert_eq!(filtered.total, 1);
     assert_eq!(filtered.transactions[0].reference_id, None);
+    assert!(matches!(
+        repo.merge(1, 10, 1, 3).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
+    sqlx::raw_sql(
+        "ALTER TABLE crm_customer_timeline ADD owner_id BIGINT;
+    UPDATE crm_customers SET loyalty_points=2147483647,total_spent=1.05 WHERE id=2",
+    )
+    .execute(&repo.0)
+    .await?;
+    repo.merge(1, 10, 1, 2).await?;
+    assert!(repo.get(1, 2).await?.is_none());
+    let merged = repo.get(1, 1).await?.unwrap();
+    assert_eq!(merged.loyalty_points, i64::from(i32::MAX));
+    assert_eq!(merged.total_spent, 13.40);
+    assert_eq!(repo.transactions(1, 1, 1, 10).await?.total, 2);
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -212,6 +228,43 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn merge(&self, b: i64, actor: i64, primary: i64, secondary: i64) -> sqlx::Result<()> {
+        if primary == secondary {
+            return Err(sqlx::Error::Protocol("customer ids must differ".into()));
+        }
+        let mut tx = self.0.begin().await?;
+        let mut points = 0i64;
+        let mut visits = 0i64;
+        let mut spent = 0.0;
+        for id in [primary.min(secondary), primary.max(secondary)] {
+            let (p,v,s)=sqlx::query_as::<_,(Option<i64>,Option<i64>,Option<f64>)>("SELECT loyalty_points,visit_count,CAST(total_spent AS DOUBLE) FROM crm_customers WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_one(&mut *tx).await?;
+            points += p.unwrap_or_default();
+            visits += v.unwrap_or_default();
+            spent += s.unwrap_or_default();
+        }
+        let max = i64::from(i32::MAX);
+        sqlx::query("UPDATE crm_customers SET loyalty_points=?,visit_count=?,total_spent=? WHERE business_id=? AND id=?").bind(points.min(max)).bind(visits.min(max)).bind(format!("{spent:.2}")).bind(b).bind(primary).execute(&mut *tx).await?;
+        for table in PURGE.iter().chain(DETACH) {
+            sqlx::query(&format!(
+                "UPDATE {table} SET customer_id=? WHERE business_id=? AND customer_id=?"
+            ))
+            .bind(primary)
+            .bind(b)
+            .bind(secondary)
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query("DELETE FROM crm_customers WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(secondary)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        if sqlx::query("INSERT INTO crm_customer_timeline(owner_id,business_id,customer_id,type,description,metadata) VALUES(?,?,?,'note',?,JSON_OBJECT('merged_customer_id',?))").bind(actor).bind(b).bind(primary).bind(format!("Merged customer #{secondary} into this profile")).bind(secondary).execute(&self.0).await.is_err(){
+            eprintln!("crm: failed to record customer merge in timeline");
+        }
+        Ok(())
+    }
     async fn transactions(
         &self,
         b: i64,

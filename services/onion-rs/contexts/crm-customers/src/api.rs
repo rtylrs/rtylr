@@ -34,6 +34,7 @@ pub fn router(s: Arc<Customers>) -> Router {
                 .put(legacy_update),
         )
         .route("/crm/customers/detail", get(legacy_detail))
+        .route("/crm/customers/merge", axum::routing::post(merge))
         .route("/crm/customers/detail/full", get(history::<false>))
         .route("/crm/customers/export", get(history::<true>))
         .route("/crm/loyalty/v1/transactions", get(transactions::<false>))
@@ -41,6 +42,46 @@ pub fn router(s: Arc<Customers>) -> Router {
         .route("/crm/customers/timeline", get(timeline))
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
+}
+async fn merge(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Merge {
+        primary_id: i64,
+        secondary_id: i64,
+    }
+    let Merge {
+        primary_id,
+        secondary_id,
+    } = contract_body(request).await?;
+    if primary_id == 0 {
+        return Err(bad("Primary customer ID is required"));
+    }
+    if secondary_id == 0 {
+        return Err(bad("Secondary customer ID is required"));
+    }
+    if primary_id == secondary_id {
+        return Err(bad("Cannot merge a customer with itself"));
+    }
+    let b = caller(&s, &u, "crm:customers:delete", false).await?;
+    s.repo
+        .merge(b, u.user_id, primary_id, secondary_id)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => {
+                onekit_error_response(StatusCode::NOT_FOUND, "Customer not found")
+            }
+            _ => failed("Failed to merge customers"),
+        })?;
+    s.invalidate(b).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &serde_json::json!({"message":"Customers merged successfully"}),
+    ))
 }
 use crate::{domain::Entry, loyalty::LoyaltyTransaction};
 async fn history<const EXPORT: bool>(

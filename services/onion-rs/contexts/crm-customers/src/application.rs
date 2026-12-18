@@ -3,6 +3,7 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn merge(&self, b: i64, actor: i64, primary: i64, secondary: i64) -> sqlx::Result<()>;
     async fn transactions(
         &self,
         b: i64,
