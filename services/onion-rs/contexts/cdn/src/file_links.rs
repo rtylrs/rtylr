@@ -48,12 +48,36 @@ impl FileLinks {
         .fetch_optional(pool)
         .await
         .ok()??;
-        let path = format!("/files/{id}");
-        if public {
-            return Some(format!("{}{path}", self.base));
-        }
-        if self.secret.is_empty() {
+        if !public && self.secret.is_empty() {
             return None;
+        }
+        Some(self.file_url(&id, public))
+    }
+    pub async fn sign_for_business(
+        &self,
+        pool: &MySqlPool,
+        b: i64,
+        raw: &str,
+    ) -> sqlx::Result<String> {
+        let Some(id) = self.id(raw) else {
+            return Ok(raw.trim().into());
+        };
+        let access = sqlx::query_as::<_, (Option<i64>, bool)>(
+            "SELECT business_id,is_public FROM cdn_files WHERE file_uuid=?",
+        )
+        .bind(&id)
+        .fetch_optional(pool)
+        .await?;
+        match access {
+            Some((Some(owner), false)) if owner > 0 && owner != b => Ok(String::new()),
+            Some((Some(owner), false)) if owner > 0 => Ok(self.file_url(&id, false)),
+            _ => Ok(self.file_url(&id, true)),
+        }
+    }
+    fn file_url(&self, id: &str, public: bool) -> String {
+        let path = format!("/files/{id}");
+        if public || self.secret.is_empty() {
+            return format!("{}{path}", self.base);
         }
         let expires = ((chrono::Utc::now().timestamp() / 3600 + 2) * 3600).to_string();
         let sig = crate::domain::signature(
@@ -61,6 +85,6 @@ impl FileLinks {
             &path,
             vec![("expires".into(), expires.as_str().into())],
         );
-        Some(format!("{}{path}?expires={expires}&sig={sig}", self.base))
+        format!("{}{path}?expires={expires}&sig={sig}", self.base)
     }
 }

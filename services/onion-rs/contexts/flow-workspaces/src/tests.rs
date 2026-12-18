@@ -482,6 +482,47 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
     );
     assert!(s.task_writer(caller, 9002, false).await?);
     assert!(s.task_member(caller, 9002).await?);
+    let files = onion_cdn::file_links::FileLinks {
+        base: "https://cdn.example.test".into(),
+        secret: "fixture".into(),
+    };
+    let file_id = "3aa4c222-2a2f-436b-90d1-088b82f116f5";
+    sqlx::query("CREATE TABLE cdn_files(file_uuid CHAR(36) PRIMARY KEY,business_id BIGINT,is_public BOOLEAN)").execute(&s.0).await?;
+    sqlx::query("INSERT INTO cdn_files VALUES(?,41,FALSE)")
+        .bind(file_id)
+        .execute(&s.0)
+        .await?;
+    let raw = format!("/files/{file_id}?sig=expired");
+    assert!(files.owned(&s.0, 42, &raw).await?.is_none());
+    let canonical = files.owned(&s.0, 41, &raw).await?.unwrap();
+    assert_eq!(canonical, format!("{}/files/{file_id}", files.base));
+    assert_eq!(files.sign_for_business(&s.0, 42, &canonical).await?, "");
+    let url = files.sign_for_business(&s.0, 41, &canonical).await?;
+    assert!(url.starts_with(&format!("{canonical}?expires=")) && url.contains("&sig="));
+    let attachment = s
+        .add_attachment(
+            caller,
+            voxie_contracts::contracts::flow::task::v2::types::CreateAttachmentRequest {
+                task_id: 9002,
+                name: "Notes".into(),
+                url: canonical.clone(),
+                size: Some(1024),
+            },
+        )
+        .await?;
+    assert_eq!(s.attachments(9002).await?[0].url, canonical);
+    assert!(
+        !s.remove_attachment(
+            Caller {
+                business: 42,
+                ..caller
+            },
+            attachment
+        )
+        .await?
+    );
+    assert!(s.remove_attachment(caller, attachment).await?);
+    assert!(s.attachments(9002).await?.is_empty());
     let log = s.add_log(caller, 9002, 30, "Investigation").await?;
     let logs = s.time_logs(9002).await?;
     assert_eq!(logs[0].id, log);

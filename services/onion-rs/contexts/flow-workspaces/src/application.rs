@@ -5,6 +5,7 @@ use std::sync::Arc;
 mod fields;
 mod task_events;
 pub struct Workspaces {
+    pub files: onion_cdn::file_links::FileLinks,
     pub inbox: onion_notifications::application::Inbox,
     pub identity: Arc<IdentityService>,
     pub store: Store,

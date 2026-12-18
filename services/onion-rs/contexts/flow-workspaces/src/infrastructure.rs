@@ -3,6 +3,7 @@ use crate::{
     wire::*,
 };
 use sqlx::Row;
+mod attachments;
 mod dashboard;
 mod days;
 mod fields;

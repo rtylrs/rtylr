@@ -404,8 +404,25 @@ async fn run_server() -> Result<(), String> {
         backplane.clone(),
     );
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
+    let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
+    let cdn_secret = if api_key.is_empty() {
+        config.jwt_secret.clone()
+    } else {
+        api_key.clone()
+    };
+    let cdn_base = ["UPLOAD_URL", "CDN_BASE_URL"]
+        .into_iter()
+        .map(config::env_trimmed)
+        .find(|v| !v.is_empty())
+        .unwrap_or_else(|| "https://api.voxire.com".into())
+        .trim_end_matches('/')
+        .to_owned();
     let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
         onion_flow_workspaces::application::Workspaces {
+            files: onion_cdn::file_links::FileLinks {
+                base: cdn_base.clone(),
+                secret: cdn_secret.clone(),
+            },
             inbox: inbox.clone(),
             identity: identity_service.clone(),
             backplane: backplane.clone(),
@@ -955,19 +972,6 @@ async fn run_server() -> Result<(), String> {
         logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
     });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
-    let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
-    let cdn_secret = if api_key.is_empty() {
-        config.jwt_secret.clone()
-    } else {
-        api_key.clone()
-    };
-    let cdn_base = ["UPLOAD_URL", "CDN_BASE_URL"]
-        .into_iter()
-        .map(config::env_trimmed)
-        .find(|v| !v.is_empty())
-        .unwrap_or_else(|| "https://api.voxire.com".into())
-        .trim_end_matches('/')
-        .to_owned();
     let expense_router = onion_finance_expenses::api::router(Arc::new(
         onion_finance_expenses::application::Expenses {
             names: identity_adapter.clone(),
