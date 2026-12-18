@@ -3,6 +3,78 @@ use crate::domain::releases::version_name;
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
 impl Store {
+    pub async fn search_tasks(
+        &self,
+        c: crate::domain::Caller,
+        w: Option<i64>,
+        term: &str,
+        page: &super::Page,
+    ) -> sqlx::Result<(Vec<FlowTask>, i64)> {
+        let query = onion_platform::search::prefix(term);
+        if query.is_empty() {
+            return Ok((vec![], 0));
+        }
+        let scope=" FROM flow_tasks t WHERE t.business_id=? AND t.archived=FALSE AND MATCH(t.title,t.description) AGAINST (? IN BOOLEAN MODE)
+            AND (t.workspace_id=? OR (? IS NULL AND EXISTS(SELECT 1 FROM flow_projects p WHERE p.id=t.project_id AND (p.created_by=? OR p.owner_id=? OR EXISTS(SELECT 1 FROM flow_project_members m WHERE m.project_id=p.id AND m.user_id=?)))))";
+        let count = format!("SELECT COUNT(*){scope}");
+        let rows = format!("SELECT t.id{scope} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?");
+        let bind = |sql| {
+            sqlx::query(sql)
+                .bind(c.business)
+                .bind(&query)
+                .bind(w)
+                .bind(w)
+                .bind(c.user)
+                .bind(c.user)
+                .bind(c.user)
+        };
+        let total = bind(&count).fetch_one(&self.0).await?.try_get(0)?;
+        let ids = bind(&rows)
+            .bind(page.limit)
+            .bind(page.offset().min(i32::MAX.into()))
+            .try_map(|r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0))
+            .fetch_all(&self.0)
+            .await?;
+        let tasks = self
+            .task_page(c.business, c.user, &ids)
+            .await?
+            .into_iter()
+            .map(|t| FlowTask {
+                id: t.id,
+                identifier: t.identifier,
+                project_id: t.project_id,
+                owner_id: t.owner_id,
+                parent_task_id: t.parent_task_id,
+                section_id: t.section_id,
+                title: t.title,
+                description: t.description,
+                status: t.status,
+                priority: t.priority,
+                assignee_id: t.assignee_id,
+                reporter_id: t.reporter_id,
+                due_date: t.due_date,
+                start_date: t.start_date,
+                completed_at: t.completed_at,
+                estimated_hours: t.estimated_hours,
+                actual_hours: t.actual_hours,
+                sort_order: t.sort_order,
+                labels: t.labels,
+                archived: t.archived,
+                created_at: t.created_at,
+                updated_at: t.updated_at,
+                task_type: "task".into(),
+                blocked: t.blocked,
+                blocker_count: t.blocker_count,
+                story_points: t.story_points,
+                milestone_id: t.milestone_id,
+                cycle_id: t.cycle_id,
+                cycle_name: t.cycle_name,
+                plan_rank: t.plan_rank,
+                ..Default::default()
+            })
+            .collect();
+        Ok((tasks, total))
+    }
     pub async fn task_page(&self, b: i64, user: i64, ids: &[i64]) -> sqlx::Result<Vec<FlowTask>> {
         if ids.is_empty() {
             return Ok(vec![]);

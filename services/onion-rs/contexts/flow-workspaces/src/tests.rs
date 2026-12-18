@@ -493,6 +493,9 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     assert_eq!(tasks[0].story_points, Some(5));
     assert_eq!(tasks[0].released_version.as_deref(), Some("v2.1"));
     assert!(tasks[0].blocked);
+    let (hits, total) = s.search_tasks(caller, None, "Depend", &page).await.unwrap();
+    assert_eq!(total, 1);
+    assert_eq!(hits[0].id, dependent);
     assert!(s
         .manual_release(caller, project, "v2.2", &[dependent])
         .await
@@ -542,6 +545,12 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         .0
         .is_empty());
     assert!(s.project_visible(admin, &board).await.unwrap());
+    assert!(s
+        .search_tasks(admin, None, "Depend", &page)
+        .await
+        .unwrap()
+        .0
+        .is_empty());
     assert_eq!(s.project_assignees(81, project).await.unwrap(), vec![9]);
     s.archive_project(82, project, false).await.unwrap();
     assert!(s.project(81, project).await.unwrap().archived_at.is_none());

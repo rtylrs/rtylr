@@ -37,11 +37,20 @@ mod projects;
 mod relations;
 mod releases;
 mod statuses;
+mod task_search;
 mod task_templates;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/search",
+            get(task_search::search::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/search",
+            get(task_search::search::<true>),
+        )
         .route(
             "/flow/task/v1/tasks/{task_id}/subtasks",
             get(hierarchy::subtasks::<false>),
