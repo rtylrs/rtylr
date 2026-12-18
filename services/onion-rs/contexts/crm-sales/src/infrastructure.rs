@@ -48,6 +48,10 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
 pub struct SqlSales(pub MySqlPool);
 mod contracts;
 mod deals;
+use crate::domain::deals::Board;
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
+};
 mod pipelines;
 mod search;
 mod work;
@@ -228,6 +232,31 @@ mod tests {
         let (_, opened, _) = repo.save_deal(1, 10, None, sale.clone()).await.unwrap();
         assert_eq!(opened.title, "Example");
         assert_eq!(opened.amount, "148.08");
+        let board = Board {
+            pipeline: Some(opened.pipeline_id),
+            assigned: Some(0),
+        };
+        let summary = repo.board(1, board, "Example".into()).await.unwrap();
+        assert_eq!(summary.columns[0].weighted_amount, "14.80");
+        let day = crate::domain::search::day("", 0);
+        let stats = repo.deal_stats(1, board, day).await.unwrap();
+        assert_eq!(stats.open_amount, "148.08");
+        let request = ListDealsRequest {
+            pipeline_id: board.pipeline,
+            sort: "value".into(),
+            limit: 1,
+            ..Default::default()
+        };
+        let page = repo.deals(1, request).await.unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.deals[0], opened);
+        let column = ListDealsRequest {
+            stage_id: Some(opened.stage_id),
+            sort: "stage".into(),
+            limit: 10,
+            ..Default::default()
+        };
+        assert_eq!(repo.deals(1, column).await.unwrap().deals, page.deals);
         assert!(opened.closed_at.is_none());
         assert!(matches!(
             repo.deal(2, opened.id).await,
@@ -284,6 +313,9 @@ mod tests {
             .await
             .unwrap();
         let contract = won.contract.unwrap();
+        let stats = repo.deal_stats(1, board, day).await.unwrap();
+        assert_eq!(stats.won_amount_this_month, "148.08");
+        assert_eq!(stats.win_rate, 100.0);
         assert_eq!(contract.mrr, "12.34");
         assert_eq!(contract.plan, "Example");
         assert_eq!(
@@ -558,6 +590,25 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn deals(&self, b: i64, f: ListDealsRequest) -> Result<ListDealsResponse, SalesError> {
+        deals::list(&self.0, b, f).await
+    }
+    async fn board(
+        &self,
+        b: i64,
+        f: Board,
+        search: String,
+    ) -> Result<GetDealBoardResponse, SalesError> {
+        deals::board(&self.0, b, f, search).await
+    }
+    async fn deal_stats(
+        &self,
+        b: i64,
+        f: Board,
+        day: (chrono::NaiveDate, chrono::Duration),
+    ) -> Result<GetDealStatsResponse, SalesError> {
+        deals::stats(&self.0, b, f, day).await
+    }
     async fn transition(
         &self,
         b: i64,

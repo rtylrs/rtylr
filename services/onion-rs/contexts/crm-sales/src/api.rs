@@ -40,7 +40,10 @@ pub fn router(sales: Arc<Sales>) -> Router {
             "/crm/sales/v1/deals/{id}/reopen",
             axum::routing::put(deals::reopen),
         )
-        .route("/crm/sales/v1/deals", axum::routing::post(deals::create))
+        .route("/crm/sales/v1/deals", get(deals::list).post(deals::create))
+        .route("/crm/sales/v1/deals/board", get(deals::board))
+        .route("/crm/sales/v1/deals/stats", get(deals::stats))
+        .route("/crm/sales/v1/stages/{id}/deals", get(deals::column))
         .route(
             "/crm/sales/v1/deals/{id}",
             get(deals::detail).put(deals::edit).delete(deals::delete),

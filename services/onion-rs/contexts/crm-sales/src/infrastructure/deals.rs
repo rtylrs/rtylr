@@ -37,6 +37,250 @@ fn record(r: MySqlRow) -> sqlx::Result<Deal> {
         created_at: r.try_get("created")?,
     })
 }
+use super::{
+    Board, GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
+};
+use crate::domain::{search::split, timeline::Cursor, work::date};
+use chrono::{Datelike, Duration, NaiveDate, NaiveTime};
+use onion_platform::money::{format_cents, from_string};
+use voxie_contracts::contracts::crm::sales::v1::types::BoardColumn;
+type Query<'a> = sqlx::QueryBuilder<'a, sqlx::MySql>;
+fn criteria(q: &mut Query<'_>, b: i64, filter: Board, search: &str) {
+    q.push_bind(b);
+    if let Some(p) = filter.pipeline {
+        q.push(" AND pipeline_id=").push_bind(p);
+    }
+    if let Some(a) = filter.assigned {
+        q.push(" AND COALESCE(assigned_to,0)=").push_bind(a);
+    }
+    if !search.trim().is_empty() {
+        let (pattern, _) = super::search::patterns(search);
+        q.push(" AND (title LIKE ")
+            .push_bind(pattern.clone())
+            .push(" OR company_name LIKE ")
+            .push_bind(pattern.clone())
+            .push(" OR contact_name LIKE ")
+            .push_bind(pattern)
+            .push(")");
+    }
+}
+pub async fn list(
+    pool: &MySqlPool,
+    b: i64,
+    mut f: ListDealsRequest,
+) -> Result<ListDealsResponse, SalesError> {
+    let column = f.sort == "stage";
+    if column {
+        f.pipeline_id = Some(
+            sqlx::query_scalar(
+                "SELECT pipeline_id FROM crm_pipeline_stages WHERE business_id=? AND id=?",
+            )
+            .bind(b)
+            .bind(f.stage_id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or(SalesError::MissingStage)?,
+        );
+    }
+    let mut statuses = split(&f.statuses);
+    if statuses
+        .iter()
+        .any(|s| !matches!(s.as_str(), "won" | "lost" | "open"))
+    {
+        return Err(SalesError::Invalid("unknown deal status".into()));
+    }
+    statuses.sort();
+    statuses.dedup();
+    let cursor = Cursor::decode(&f.cursor, &f.sort)?;
+    let filter = |q: &mut Query<'_>| {
+        criteria(
+            q,
+            b,
+            Board {
+                pipeline: f.pipeline_id,
+                assigned: f.assigned_to,
+            },
+            &f.search,
+        );
+        if let Some(id) = f.stage_id {
+            q.push(" AND stage_id=").push_bind(id);
+        }
+        if !statuses.is_empty() {
+            q.push(" AND status IN (");
+            let mut args = q.separated(",");
+            for s in &statuses {
+                args.push_bind(s.clone());
+            }
+            q.push(")");
+        }
+    };
+    let mut q = Query::new(SELECT.trim_end_matches('?'));
+    filter(&mut q);
+    let key = match f.sort.as_str() {
+        "value" => "value*IF(billing='monthly',12,1)",
+        "close_date" => "COALESCE(expected_close_date,'9999-12-31')",
+        _ => "created_at",
+    };
+    let asc = f.sort == "close_date";
+    if let Some(c) = cursor {
+        q.push(" AND (")
+            .push(key)
+            .push(if asc { ",id)>(" } else { ",id)<(" });
+        match f.sort.as_str() {
+            "close_date" => {
+                q.push_bind(
+                    date(&c.v).ok_or_else(|| SalesError::Invalid("Invalid cursor".into()))?,
+                );
+            }
+            "value" => {
+                q.push("CAST(").push_bind(c.v).push(" AS DECIMAL(16,2))");
+            }
+            _ => {
+                q.push_bind(c.at()?);
+            }
+        }
+        q.push(",").push_bind(c.id).push(")");
+    }
+    q.push(" ORDER BY ")
+        .push(key)
+        .push(if asc {
+            ",id LIMIT "
+        } else {
+            " DESC,id DESC LIMIT "
+        })
+        .push_bind(f.limit + 1);
+    let mut rows = q.build().fetch_all(pool).await?;
+    let more = rows.len() > f.limit as usize;
+    rows.truncate(f.limit as usize);
+    let deals = rows
+        .into_iter()
+        .map(record)
+        .collect::<sqlx::Result<Vec<_>>>()?;
+    let total = if column {
+        0
+    } else {
+        let mut count = Query::new("SELECT COUNT(*) FROM crm_deals WHERE business_id=");
+        filter(&mut count);
+        count.build_query_scalar::<i64>().fetch_one(pool).await?
+    };
+    let mut next_cursor = String::new();
+    if let Some(last) = deals.last().filter(|_| more) {
+        let v = match f.sort.as_str() {
+            "close_date" => last
+                .expected_close_date
+                .clone()
+                .unwrap_or_else(|| "9999-12-31".into()),
+            "value" => last.amount.clone(),
+            _ => chrono::DateTime::from_timestamp(last.created_at, 0)
+                .ok_or(SalesError::Storage)?
+                .format("%Y-%m-%dT%H:%M:%SZ")
+                .to_string(),
+        };
+        next_cursor = Cursor::encode(&f.sort, v, last.id);
+    }
+    Ok(ListDealsResponse {
+        deals,
+        total,
+        next_cursor,
+    })
+}
+pub async fn board(
+    pool: &MySqlPool,
+    b: i64,
+    mut f: Board,
+    search: String,
+) -> Result<GetDealBoardResponse, SalesError> {
+    let pipelines = if f.pipeline.is_none() {
+        pipelines::list(pool, b).await?
+    } else {
+        pipelines::load(&mut *pool.acquire().await?, b).await?
+    };
+    let index = if let Some(id) = f.pipeline {
+        pipelines
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or(SalesError::MissingPipeline)?
+    } else {
+        pipelines.iter().position(|p| p.is_default).unwrap_or(0)
+    };
+    let pipeline = pipelines
+        .into_iter()
+        .nth(index)
+        .ok_or(SalesError::MissingPipeline)?;
+    f.pipeline = Some(pipeline.id);
+    let mut q=Query::new("SELECT stage_id,COUNT(*),CAST(SUM(value*IF(billing='monthly',12,1)*100) AS SIGNED) FROM crm_deals WHERE business_id=");
+    criteria(&mut q, b, f, &search);
+    let totals = q
+        .push(" GROUP BY stage_id")
+        .build_query_as::<(i64, i64, i64)>()
+        .fetch_all(pool)
+        .await?;
+    let mut columns = Vec::new();
+    for stage in &pipeline.stages {
+        let (_, deals, cents) = totals
+            .iter()
+            .find(|t| t.0 == stage.id)
+            .copied()
+            .unwrap_or_default();
+        let weighted = (i128::from(cents) * i128::from(stage.probability) / 100) as i64;
+        columns.push(BoardColumn {
+            stage: Some(Box::new(stage.clone())),
+            deals,
+            amount: format_cents(cents),
+            weighted_amount: format_cents(weighted),
+        });
+    }
+    Ok(GetDealBoardResponse {
+        pipeline: Some(Box::new(pipeline)),
+        columns,
+    })
+}
+pub async fn stats(
+    pool: &MySqlPool,
+    b: i64,
+    mut f: Board,
+    (today, offset): (NaiveDate, Duration),
+) -> Result<GetDealStatsResponse, SalesError> {
+    let summary = board(pool, b, f, String::new()).await?;
+    f.pipeline = Some(summary.pipeline.ok_or(SalesError::MissingPipeline)?.id);
+    let (mut open_deals, mut amount, mut weighted) = (0, 0, 0);
+    for col in summary.columns {
+        if col.stage.is_some_and(|s| s.kind == "open") {
+            open_deals += col.deals;
+            amount += from_string(&col.amount).ok_or(SalesError::Storage)?;
+            weighted += from_string(&col.weighted_amount).ok_or(SalesError::Storage)?;
+        }
+    }
+    let month = today
+        .with_day(1)
+        .ok_or(SalesError::Storage)?
+        .and_time(NaiveTime::MIN)
+        - offset;
+    let quarter = today.and_time(NaiveTime::MIN) - offset - Duration::days(90);
+    let mut q = Query::new("SELECT COUNT(IF(status='won' AND closed_at>=");
+    q.push_bind(month).push(",1,NULL)),CAST(COALESCE(SUM(IF(status='won' AND closed_at>=").push_bind(month).push(",value*IF(billing='monthly',12,1)*100,0)),0) AS SIGNED),COUNT(*),COUNT(IF(status='won',1,NULL)),CAST(COALESCE(SUM(IF(status='won',value*IF(billing='monthly',12,1)*100,0)),0) AS SIGNED),CAST(CAST(COALESCE(AVG(IF(status='won',DATEDIFF(closed_at,created_at),NULL)),0) AS DECIMAL(10,1)) AS DOUBLE) FROM crm_deals WHERE business_id=");
+    criteria(&mut q, b, f, "");
+    let (won_this_month, monthly, closed, won, total, average_days_to_win) = q
+        .push(" AND status IN ('won','lost') AND closed_at>=")
+        .push_bind(quarter)
+        .build_query_as::<(i64, i64, i64, i64, i64, f64)>()
+        .fetch_one(pool)
+        .await?;
+    Ok(GetDealStatsResponse {
+        open_deals,
+        open_amount: format_cents(amount),
+        weighted_amount: format_cents(weighted),
+        won_this_month,
+        won_amount_this_month: format_cents(monthly),
+        win_rate: if closed == 0 {
+            0.0
+        } else {
+            won as f64 * 100.0 / closed as f64
+        },
+        average_days_to_win,
+        average_won_amount: format_cents(total.checked_div(won).unwrap_or(0)),
+    })
+}
 async fn read(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Deal, SalesError> {
     let r = sqlx::query(&format!("{SELECT} AND id=?"))
         .bind(b)

@@ -18,7 +18,7 @@ use onion_platform::{
 use std::sync::Arc;
 use voxie_contracts::contracts::crm::sales::v1::types::*;
 
-fn optional(q: Option<&str>, key: &str) -> Result<Option<i64>, Response> {
+pub(super) fn optional(q: Option<&str>, key: &str) -> Result<Option<i64>, Response> {
     first_query_value(q, key)
         .map(|_| parse_query_i64(q, key))
         .transpose()

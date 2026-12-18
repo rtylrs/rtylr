@@ -3,7 +3,7 @@ use crate::domain::pipelines::defaults;
 use sqlx::{MySqlConnection, MySqlPool};
 use voxie_contracts::contracts::crm::sales::v1::types::{Stage, StageFields};
 
-async fn load(c: &mut MySqlConnection, b: i64) -> sqlx::Result<Vec<Pipeline>> {
+pub(super) async fn load(c: &mut MySqlConnection, b: i64) -> sqlx::Result<Vec<Pipeline>> {
     let rows = sqlx::query_as::<_, (i64, String, Option<i8>)>(
         "SELECT id,name,default_marker FROM crm_pipelines WHERE business_id=? ORDER BY position,id",
     )

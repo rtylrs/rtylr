@@ -1,11 +1,28 @@
+use crate::domain::deals::Board;
 use crate::domain::Lead;
 use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDealResponse};
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
+};
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn deals(&self, b: i64, f: ListDealsRequest) -> Result<ListDealsResponse, SalesError>;
+    async fn board(
+        &self,
+        b: i64,
+        f: Board,
+        search: String,
+    ) -> Result<GetDealBoardResponse, SalesError>;
+    async fn deal_stats(
+        &self,
+        b: i64,
+        f: Board,
+        day: (chrono::NaiveDate, chrono::Duration),
+    ) -> Result<GetDealStatsResponse, SalesError>;
     async fn transition(
         &self,
         b: i64,

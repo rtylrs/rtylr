@@ -15,6 +15,117 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 };
 
 use super::path;
+use super::work::optional;
+use crate::domain::deals::Board;
+use axum::extract::RawQuery;
+use onion_platform::http::{first_query_value, parse_query_i32};
+use voxie_contracts::contracts::crm::sales::v1::types::{ListDealsRequest, ListStageDealsResponse};
+
+fn query(q: Option<&str>, stage: Option<i64>) -> Result<ListDealsRequest, Response> {
+    let field = |key: &str| first_query_value(q, key).unwrap_or_default();
+    let mut f = ListDealsRequest::default();
+    if let Some(id) = stage {
+        f.stage_id = Some(id);
+        f.sort = "stage".into();
+    } else {
+        f.pipeline_id = optional(q, "pipeline_id")?.filter(|v| *v > 0);
+        f.stage_id = optional(q, "stage_id")?.filter(|v| *v > 0);
+        f.statuses = field("statuses");
+        f.sort = field("sort");
+    }
+    f.assigned_to = optional(q, "assigned_to")?;
+    f.search = field("search");
+    f.cursor = field("cursor");
+    let limit = parse_query_i32(q, "limit")?;
+    f.limit = if limit <= 0 { 50 } else { limit.min(200) };
+    Ok(f)
+}
+pub async fn list(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let mut f = query(raw.as_deref(), None)?;
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    if f.sort.is_empty() {
+        f.sort = "newest".into()
+    }
+    if !matches!(f.sort.as_str(), "newest" | "close_date" | "value") {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "unknown sort",
+        ));
+    }
+    let reply = s
+        .repo
+        .deals(b, f)
+        .await
+        .map_err(|e| fail(e, "list deals"))?;
+    Ok(json_response(StatusCode::OK, &reply))
+}
+pub async fn column(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("stage_id", &raw)?;
+    let f = query(q.as_deref(), Some(id))?;
+    checks.finish()?;
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let page = s
+        .repo
+        .deals(b, f)
+        .await
+        .map_err(|e| fail(e, "list stage deals"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ListStageDealsResponse {
+            deals: page.deals,
+            next_cursor: page.next_cursor,
+        },
+    ))
+}
+fn selection(q: Option<&str>) -> Result<Board, Response> {
+    Ok(Board {
+        pipeline: optional(q, "pipeline_id")?.filter(|v| *v > 0),
+        assigned: optional(q, "assigned_to")?,
+    })
+}
+pub async fn board(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let f = selection(q.as_deref())?;
+    let search = first_query_value(q.as_deref(), "search").unwrap_or_default();
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let reply = s
+        .repo
+        .board(b, f, search)
+        .await
+        .map_err(|e| fail(e, "load deal board"))?;
+    Ok(json_response(StatusCode::OK, &reply))
+}
+pub async fn stats(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let q = q.as_deref();
+    let f = selection(q)?;
+    let offset = parse_query_i32(q, "utc_offset_minutes")?;
+    let day =
+        crate::domain::search::day(&first_query_value(q, "today").unwrap_or_default(), offset);
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let reply = s
+        .repo
+        .deal_stats(b, f, day)
+        .await
+        .map_err(|e| fail(e, "load deal stats"))?;
+    Ok(json_response(StatusCode::OK, &reply))
+}
 use crate::domain::deals::Transition;
 use onion_platform::http::{onekit_error_response, ContractChecks};
 use voxie_contracts::contracts::crm::sales::v1::types::{

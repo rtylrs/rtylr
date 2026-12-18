@@ -10,6 +10,11 @@ pub enum Transition {
     Lose(String),
     Win(Option<Box<ContractFields>>),
 }
+#[derive(Clone, Copy)]
+pub struct Board {
+    pub pipeline: Option<i64>,
+    pub assigned: Option<i64>,
+}
 pub struct Moved {
     pub deal: Deal,
     pub contract: Option<Contract>,

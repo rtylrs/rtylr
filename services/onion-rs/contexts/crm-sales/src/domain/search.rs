@@ -21,7 +21,18 @@ pub struct Filter {
     pub today: NaiveDate,
     pub offset: Duration,
 }
-fn split(s: &str) -> Vec<String> {
+pub fn day(raw: &str, minutes: i32) -> (NaiveDate, Duration) {
+    let offset = Duration::minutes(if (-840..=840).contains(&minutes) {
+        i64::from(minutes)
+    } else {
+        0
+    });
+    (
+        date(raw).unwrap_or_else(|| (Utc::now() + offset).date_naive()),
+        offset,
+    )
+}
+pub fn split(s: &str) -> Vec<String> {
     s.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -80,12 +91,7 @@ impl Filter {
                 values[i] = Some(format_cents(n));
             }
         }
-        let offset = Duration::minutes(if (-840..=840).contains(&f.utc_offset_minutes) {
-            i64::from(f.utc_offset_minutes)
-        } else {
-            0
-        });
-        let today = date(&f.today).unwrap_or_else(|| (Utc::now() + offset).date_naive());
+        let (today, offset) = day(&f.today, f.utc_offset_minutes);
         let mut bounds = [None; 4];
         for (i, (key, s)) in [
             ("created_from", &f.created_from),
