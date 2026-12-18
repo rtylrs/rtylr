@@ -9,8 +9,7 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::combo::v1::types::{
     Combo, CreateComboRequest, CreateComboResponse, DeleteComboRequest, DeleteComboResponse,
-    ListCombosRequest, ListCombosResponse, UpdateComboBody, UpdateComboRequest,
-    UpdateComboResponse,
+    ListCombosResponse, UpdateComboBody, UpdateComboRequest, UpdateComboResponse,
 };
 
 use crate::application::CombosService;
@@ -96,7 +95,6 @@ async fn list_combos(
     State(service): State<Arc<CombosService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListCombosRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

@@ -10,8 +10,8 @@ use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::terminal::v1::types::{
     CreateTerminalRequest, CreateTerminalResponse, HeartbeatTerminalRequest,
-    HeartbeatTerminalResponse, ListTerminalsRequest, ListTerminalsResponse, Terminal,
-    UpdateTerminalBody, UpdateTerminalRequest, UpdateTerminalResponse,
+    HeartbeatTerminalResponse, ListTerminalsResponse, Terminal, UpdateTerminalBody,
+    UpdateTerminalRequest, UpdateTerminalResponse,
 };
 
 use crate::application::TerminalsService;
@@ -137,7 +137,6 @@ async fn list_terminals(
     State(service): State<Arc<TerminalsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListTerminalsRequest::default();
     if let Err(response) =
         require_any_terminal_permission(&auth_user, &["pos:orders:view", "pos:terminals:manage"])
     {

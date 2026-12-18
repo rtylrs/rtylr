@@ -9,7 +9,7 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hub::app::v1::types::{
     Addon, AddonStatusRequest, AddonStatusResponse, DisableAddonRequest, DisableAddonResponse,
-    EnableAddonRequest, EnableAddonResponse, ListAddonsRequest, ListAddonsResponse,
+    EnableAddonRequest, EnableAddonResponse, ListAddonsResponse,
 };
 
 use crate::application::AddonsService;
@@ -78,7 +78,6 @@ async fn list_addons(
     State(service): State<Arc<AddonsService>>,
     auth_user: Option<Extension<AuthUser>>,
 ) -> Response {
-    let _ = ListAddonsRequest::default();
     let auth_user = match authenticated(auth_user) {
         Ok(user) => user,
         Err(response) => return response,

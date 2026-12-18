@@ -11,9 +11,8 @@ use onion_platform::http::{
     first_query_value, json_response, onekit_error_response, parse_query_i32, parse_query_i64,
 };
 use voxie_contracts::contracts::support::tickets::v1::types::{
-    CreateTicketRequest, CreateTicketResponse, GetTicketRequest, GetTicketResponse,
-    ListTicketsRequest, ListTicketsResponse, Ticket as ContractTicket, TicketMessage,
-    UpdateTicketRequest, UpdateTicketResponse,
+    CreateTicketRequest, CreateTicketResponse, GetTicketResponse, ListTicketsResponse,
+    Ticket as ContractTicket, TicketMessage, UpdateTicketRequest, UpdateTicketResponse,
 };
 
 use crate::application::SupportTicketsService;
@@ -96,7 +95,6 @@ async fn list_tickets(
     if page_size < 1 {
         page_size = 20;
     }
-    let _ = ListTicketsRequest::default();
     let (items, total) = match service
         .list(auth_user.business_id, &status, page, page_size)
         .await
@@ -129,7 +127,6 @@ async fn get_ticket(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let _ = GetTicketRequest::default();
     if id == 0 {
         return onekit_error_response(StatusCode::BAD_REQUEST, "ID is required");
     }

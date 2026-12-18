@@ -7,7 +7,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
-use voxie_contracts::contracts::hub::app::v1::types::{App, ListAppsRequest, ListAppsResponse};
+use voxie_contracts::contracts::hub::app::v1::types::{App, ListAppsResponse};
 
 use crate::application::AppsService;
 
@@ -21,7 +21,6 @@ async fn list_apps(
     State(service): State<Arc<AppsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListAppsRequest::default();
     let apps = match service
         .get_visible_apps_for_user(
             auth_user.business_id,

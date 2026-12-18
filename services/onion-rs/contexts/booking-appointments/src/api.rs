@@ -10,8 +10,8 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::booking::appointment::v1::types::{
     Appointment, CreateAppointmentRequest, CreateAppointmentResponse, DeleteAppointmentResponse,
-    ListAppointmentsRequest, ListAppointmentsResponse, ListTodayAppointmentsRequest,
-    ListTodayAppointmentsResponse, UpdateAppointmentRequest, UpdateAppointmentResponse,
+    ListAppointmentsResponse, ListTodayAppointmentsResponse, UpdateAppointmentRequest,
+    UpdateAppointmentResponse,
 };
 
 use crate::application::BookingAppointmentsService;
@@ -172,7 +172,6 @@ async fn list_appointments(
     State(service): State<Arc<BookingAppointmentsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListAppointmentsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -198,7 +197,6 @@ async fn list_today_appointments(
     State(service): State<Arc<BookingAppointmentsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListTodayAppointmentsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

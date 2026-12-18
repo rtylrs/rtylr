@@ -8,8 +8,8 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::booking::resource::v1::types::{
-    CreateResourceRequest, CreateResourceResponse, DeleteResourceResponse, ListResourcesRequest,
-    ListResourcesResponse, Resource, UpdateResourceRequest, UpdateResourceResponse,
+    CreateResourceRequest, CreateResourceResponse, DeleteResourceResponse, ListResourcesResponse,
+    Resource, UpdateResourceRequest, UpdateResourceResponse,
 };
 
 use crate::application::BookingResourcesService;
@@ -90,7 +90,6 @@ async fn list_resources(
     State(service): State<Arc<BookingResourcesService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListResourcesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

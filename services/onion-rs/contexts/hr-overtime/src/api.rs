@@ -13,8 +13,7 @@ use onion_platform::http::{
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::hr::overtime::v1::types::{
     ApproveOvertimeBody, ApproveOvertimeResponse, CreateOvertimeRequestRequest,
-    CreateOvertimeRequestResponse, ListOvertimeRequestsRequest, ListOvertimeRequestsResponse,
-    OvertimeRequestPayload,
+    CreateOvertimeRequestResponse, ListOvertimeRequestsResponse, OvertimeRequestPayload,
 };
 
 use crate::application::OvertimeService;
@@ -173,7 +172,6 @@ async fn list_overtime_requests(
     Extension(auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
-    let _ = ListOvertimeRequestsRequest::default();
     let employee_id = match parse_optional_query_i64(raw_query.as_deref(), "employee_id") {
         Ok(value) => value,
         Err(response) => return response,

@@ -8,8 +8,8 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::booking::waitlist::v1::types::{
-    CreateEntryRequest, CreateEntryResponse, ListEntriesRequest, ListEntriesResponse,
-    UpdateEntryRequest, UpdateEntryResponse, WaitlistEntry,
+    CreateEntryRequest, CreateEntryResponse, ListEntriesResponse, UpdateEntryRequest,
+    UpdateEntryResponse, WaitlistEntry,
 };
 
 use crate::application::BookingWaitlistService;
@@ -152,7 +152,6 @@ async fn list_entries(
     State(service): State<Arc<BookingWaitlistService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListEntriesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

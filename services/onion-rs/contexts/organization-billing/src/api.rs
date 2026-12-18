@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
 use voxie_contracts::contracts::hub::billing::v1::types::{
-    BillingSummary, GetBillingSummaryRequest, GetBillingSummaryResponse, ListInvoicesRequest,
-    ListInvoicesResponse,
+    BillingSummary, GetBillingSummaryResponse, ListInvoicesResponse,
 };
 
 use crate::application::BillingService;
@@ -39,7 +38,6 @@ async fn get_billing_summary(
     State(service): State<Arc<BillingService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetBillingSummaryRequest::default();
     if !can_view_billing(&auth_user) {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }
@@ -70,7 +68,6 @@ async fn list_invoices(
     State(service): State<Arc<BillingService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListInvoicesRequest::default();
     if !can_view_billing(&auth_user) {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

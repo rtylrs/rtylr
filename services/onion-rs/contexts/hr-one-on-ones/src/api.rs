@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::one_on_one::v1::types::{
-    CreateOneOnOneRequest, CreateOneOnOneResponse, ListOneOnOnesRequest, ListOneOnOnesResponse,
-    OneOnOne,
+    CreateOneOnOneRequest, CreateOneOnOneResponse, ListOneOnOnesResponse, OneOnOne,
 };
 
 use crate::application::OneOnOnesService;
@@ -75,7 +74,6 @@ async fn list_one_on_ones(
     State(service): State<Arc<OneOnOnesService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListOneOnOnesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

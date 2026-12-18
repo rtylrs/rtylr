@@ -9,8 +9,8 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::support::canned::v1::types::{
     CannedResponse, CreateCannedResponseRequest, CreateCannedResponseResponse,
-    DeleteCannedResponseResponse, ListCannedResponsesRequest, ListCannedResponsesResponse,
-    UpdateCannedResponseRequest, UpdateCannedResponseResponse,
+    DeleteCannedResponseResponse, ListCannedResponsesResponse, UpdateCannedResponseRequest,
+    UpdateCannedResponseResponse,
 };
 
 use crate::application::SupportCannedService;
@@ -87,7 +87,6 @@ async fn list_canned_responses(
     State(service): State<Arc<SupportCannedService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListCannedResponsesRequest::default();
     let business_id = match business_id(&auth_user) {
         Ok(id) => id,
         Err(response) => return response,

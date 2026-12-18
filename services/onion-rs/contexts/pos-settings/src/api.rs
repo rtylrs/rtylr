@@ -8,8 +8,8 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
 use voxie_contracts::contracts::pos::settings::v1::types::{
-    GetPOSSettingsRequest, GetPOSSettingsResponse, POSBusinessSettings, POSFeatureSettings,
-    UpdatePOSSettingsRequest, UpdatePOSSettingsResponse,
+    GetPOSSettingsResponse, POSBusinessSettings, POSFeatureSettings, UpdatePOSSettingsRequest,
+    UpdatePOSSettingsResponse,
 };
 
 use crate::application::PosSettingsService;
@@ -115,7 +115,6 @@ async fn get_pos_settings(
     State(service): State<Arc<PosSettingsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetPOSSettingsRequest::default();
     let business_id = match business_id_from_auth(&auth_user) {
         Ok(id) => id,
         Err(response) => return response,

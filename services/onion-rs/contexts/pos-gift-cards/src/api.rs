@@ -13,8 +13,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::pos::gift_card::v1::types::{
     CreateGiftCardRequest, CreateGiftCardResponse, GetGiftCardByCodeRequest,
-    GetGiftCardByCodeResponse, GiftCard as ContractGiftCard, ListGiftCardsRequest,
-    ListGiftCardsResponse, RedeemGiftCardRequest, RedeemGiftCardResponse,
+    GetGiftCardByCodeResponse, GiftCard as ContractGiftCard, ListGiftCardsResponse,
+    RedeemGiftCardRequest, RedeemGiftCardResponse,
 };
 
 use crate::application::GiftCardsService;
@@ -396,7 +396,6 @@ async fn list_gift_cards(
     State(service): State<Arc<GiftCardsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListGiftCardsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{first_query_value, json_response, onekit_error_response};
 use voxie_contracts::contracts::hr::timesheet::v1::types::{
-    ListTimesheetsRequest, ListTimesheetsResponse, TimesheetEntry,
+    ListTimesheetsResponse, TimesheetEntry,
 };
 
 use crate::application::TimesheetsService;
@@ -45,7 +45,6 @@ async fn list_timesheets(
             "week_start must be a date in YYYY-MM-DD format",
         );
     }
-    let _ = ListTimesheetsRequest::default();
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

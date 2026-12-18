@@ -12,8 +12,8 @@ use onion_platform::http::{
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
 use voxie_contracts::contracts::hr::benefit::v1::types::{
     BenefitEnrollment, BenefitPlan, CreateBenefitRequest, CreateBenefitResponse,
-    EnrollInBenefitRequest, EnrollInBenefitResponse, ListBenefitsRequest, ListBenefitsResponse,
-    ListMyBenefitEnrollmentsRequest, ListMyBenefitEnrollmentsResponse,
+    EnrollInBenefitRequest, EnrollInBenefitResponse, ListBenefitsResponse,
+    ListMyBenefitEnrollmentsResponse,
 };
 
 use crate::application::BenefitsService;
@@ -106,7 +106,6 @@ async fn list_benefits(
     State(service): State<Arc<BenefitsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListBenefitsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -257,7 +256,6 @@ async fn list_my_benefit_enrollments(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let _ = ListMyBenefitEnrollmentsRequest::default();
     let (business_id, employee_id) = match caller_employee(&service, &auth_user).await {
         Ok(result) => result,
         Err(response) => return response,

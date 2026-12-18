@@ -11,8 +11,8 @@ use onion_platform::http::json_response;
 use serde_json::{json, Value};
 use voxie_contracts::contracts::hr::department::v1::types::{
     CreateDepartmentRequest, CreateDepartmentResponse, DeleteDepartmentRequest,
-    DeleteDepartmentResponse, DepartmentPayload, ListDepartmentsRequest, ListDepartmentsResponse,
-    UpdateDepartmentBody, UpdateDepartmentRequest, UpdateDepartmentResponse,
+    DeleteDepartmentResponse, DepartmentPayload, ListDepartmentsResponse, UpdateDepartmentBody,
+    UpdateDepartmentRequest, UpdateDepartmentResponse,
 };
 
 use crate::application::DepartmentsService;
@@ -170,7 +170,6 @@ async fn list_departments(
     State(service): State<Arc<DepartmentsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListDepartmentsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

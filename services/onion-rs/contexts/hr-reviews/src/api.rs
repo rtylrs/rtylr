@@ -8,7 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::review::v1::types::{
-    CreateReviewRequest, CreateReviewResponse, ListReviewsRequest, ListReviewsResponse, Review,
+    CreateReviewRequest, CreateReviewResponse, ListReviewsResponse, Review,
 };
 
 use crate::application::ReviewsService;
@@ -69,7 +69,6 @@ async fn list_reviews(
     State(service): State<Arc<ReviewsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListReviewsRequest::default();
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

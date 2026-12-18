@@ -11,9 +11,9 @@ use onion_platform::http::{
 };
 use voxie_contracts::contracts::pos::loyalty::v1::types::{
     EarnPointsRequest, EarnPointsResponse, GetLoyaltyBalanceRequest, GetLoyaltyBalanceResponse,
-    GetLoyaltyConfigRequest, GetLoyaltyConfigResponse, ListLoyaltyTransactionsRequest,
-    ListLoyaltyTransactionsResponse, LoyaltyConfig, LoyaltyTransaction, RedeemPointsRequest,
-    RedeemPointsResponse, UpdateLoyaltyConfigRequest, UpdateLoyaltyConfigResponse,
+    GetLoyaltyConfigResponse, ListLoyaltyTransactionsResponse, LoyaltyConfig, LoyaltyTransaction,
+    RedeemPointsRequest, RedeemPointsResponse, UpdateLoyaltyConfigRequest,
+    UpdateLoyaltyConfigResponse,
 };
 
 use crate::application::LoyaltyService;
@@ -88,7 +88,6 @@ async fn get_loyalty_config(
     State(service): State<Arc<LoyaltyService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetLoyaltyConfigRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -210,7 +209,6 @@ async fn list_loyalty_transactions(
         Ok(value) => value.unwrap_or(0),
         Err(response) => return response,
     };
-    let _ = ListLoyaltyTransactionsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

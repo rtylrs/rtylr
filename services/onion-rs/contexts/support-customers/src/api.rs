@@ -10,7 +10,7 @@ use onion_platform::http::{
     json_response, onekit_error_response, parse_query_i32, validation_error_response,
 };
 use voxie_contracts::contracts::support::customer::v1::types::{
-    Customer, GetCustomerResponse, ListCustomersRequest, ListCustomersResponse,
+    Customer, GetCustomerResponse, ListCustomersResponse,
 };
 
 use crate::application::SupportCustomersService;
@@ -71,7 +71,6 @@ async fn list_customers(
     if page_size < 1 {
         page_size = 20;
     }
-    let _ = ListCustomersRequest::default();
     let business_id = auth_user.business_id;
     let (items, total) = match service.list(business_id, page, page_size).await {
         Ok(result) => result,

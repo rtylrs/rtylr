@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::crm::feedback::v1::types::{
-    CreateFeedbackRequest, CreateFeedbackResponse, Feedback, ListFeedbackRequest,
-    ListFeedbackResponse,
+    CreateFeedbackRequest, CreateFeedbackResponse, Feedback, ListFeedbackResponse,
 };
 
 use crate::application::FeedbackService;
@@ -82,7 +81,6 @@ async fn list_feedback(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let _ = ListFeedbackRequest::default();
 
     if page < 1 {
         page = 1;

@@ -17,9 +17,9 @@ use voxie_contracts::contracts::hr::onboarding::v1::types::{
     ChecklistTemplatePayload, CompleteChecklistItemRequest, CompleteChecklistItemResponse,
     CreateChecklistTemplateRequest, CreateChecklistTemplateResponse, EmployeeChecklistItemPayload,
     EmployeeChecklistPayload, GetEmployeeChecklistRequest, GetEmployeeChecklistResponse,
-    ListChecklistTemplatesRequest, ListChecklistTemplatesResponse, ListEmployeeChecklistsRequest,
-    ListEmployeeChecklistsResponse, TriggerChecklistRequest, TriggerChecklistResponse,
-    UpdateChecklistTemplateBody, UpdateChecklistTemplateRequest, UpdateChecklistTemplateResponse,
+    ListChecklistTemplatesResponse, ListEmployeeChecklistsResponse, TriggerChecklistRequest,
+    TriggerChecklistResponse, UpdateChecklistTemplateBody, UpdateChecklistTemplateRequest,
+    UpdateChecklistTemplateResponse,
 };
 
 use crate::application::{has_onboarding_manage_permission, OnboardingService};
@@ -642,7 +642,6 @@ async fn list_templates(
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let trigger_type = first_query_value(raw_query.as_deref(), "trigger_type");
-    let _ = ListChecklistTemplatesRequest::default();
     if let Err(response) = require_authenticated(&auth_user) {
         return response;
     }
@@ -927,7 +926,6 @@ async fn list_employee_checklists(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let _ = ListEmployeeChecklistsRequest::default();
     if let Err(response) = require_authenticated(&auth_user) {
         return response;
     }

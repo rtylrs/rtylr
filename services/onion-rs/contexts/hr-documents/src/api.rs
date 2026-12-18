@@ -10,7 +10,7 @@ use onion_platform::authorization::APP_HR;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::document::v1::types::{
     CreateDocumentRequest, CreateDocumentResponse, DeleteDocumentRequest, DeleteDocumentResponse,
-    Document, ListDocumentsRequest, ListDocumentsResponse,
+    Document, ListDocumentsResponse,
 };
 
 use crate::application::DocumentsService;
@@ -115,7 +115,6 @@ async fn list_documents(
     State(service): State<Arc<DocumentsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListDocumentsRequest::default();
     if let Err(response) = require_document_permission(&auth_user, "hr:employees:view") {
         return response;
     }

@@ -8,7 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, parse_query_i32};
 use voxie_contracts::contracts::support::inbox::v1::types::{
-    GetUnreadCountRequest, GetUnreadCountResponse, InboxItem, ListInboxRequest, ListInboxResponse,
+    GetUnreadCountResponse, InboxItem, ListInboxResponse,
 };
 
 use crate::application::SupportInboxService;
@@ -48,7 +48,6 @@ async fn list_inbox(
     if page_size < 1 {
         page_size = 20;
     }
-    let _ = ListInboxRequest::default();
     let (items, total) = match service.list(auth_user.business_id, page, page_size).await {
         Ok(result) => result,
         Err(_) => {
@@ -84,7 +83,6 @@ async fn get_unread_count(
     State(service): State<Arc<SupportInboxService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetUnreadCountRequest::default();
     let count = match service.unread_count(auth_user.business_id).await {
         Ok(count) => count,
         Err(_) => {

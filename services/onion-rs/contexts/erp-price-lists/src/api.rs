@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::erp::price_list::v1::types::{
-    CreatePriceListRequest, CreatePriceListResponse, ListPriceListsRequest, ListPriceListsResponse,
-    PriceList,
+    CreatePriceListRequest, CreatePriceListResponse, ListPriceListsResponse, PriceList,
 };
 
 use crate::application::PriceListService;
@@ -86,7 +85,6 @@ async fn list_price_lists(
     if let Err(response) = parse_i64_param(&values, "offset") {
         return response;
     }
-    let _ = ListPriceListsRequest::default();
 
     if auth_user.user_id == 0 {
         return onekit_error_response(StatusCode::UNAUTHORIZED, "unauthorized");

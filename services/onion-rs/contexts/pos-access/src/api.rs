@@ -13,8 +13,8 @@ use onion_platform::http::{
 use voxie_contracts::contracts::pos::access::v1::types::{
     AssignLocationRequest, AssignLocationResponse, GetLocationRosterRequest,
     GetLocationRosterResponse, GetMemberLocationsRequest, GetMemberLocationsResponse,
-    GetMyLocationsRequest, GetMyLocationsResponse, MemberLocationEntry, MyLocation,
-    RemoveLocationRequest, RemoveLocationResponse, RosterEntry,
+    GetMyLocationsResponse, MemberLocationEntry, MyLocation, RemoveLocationRequest,
+    RemoveLocationResponse, RosterEntry,
 };
 
 use crate::application::MemberLocationsService;
@@ -138,7 +138,6 @@ async fn get_my_locations(
     State(service): State<Arc<MemberLocationsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetMyLocationsRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

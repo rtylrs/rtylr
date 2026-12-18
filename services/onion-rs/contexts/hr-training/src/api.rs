@@ -8,8 +8,8 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::training::v1::types::{
-    CreateTrainingCourseRequest, CreateTrainingCourseResponse, ListTrainingCoursesRequest,
-    ListTrainingCoursesResponse, TrainingCourse,
+    CreateTrainingCourseRequest, CreateTrainingCourseResponse, ListTrainingCoursesResponse,
+    TrainingCourse,
 };
 
 use crate::application::TrainingService;
@@ -85,7 +85,6 @@ async fn list_training_courses(
     State(service): State<Arc<TrainingService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListTrainingCoursesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

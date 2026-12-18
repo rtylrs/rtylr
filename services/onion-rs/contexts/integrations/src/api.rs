@@ -9,7 +9,7 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hub::integration::v1::types::{
     ConnectIntegrationRequest, ConnectIntegrationResponse, DisconnectIntegrationRequest,
-    DisconnectIntegrationResponse, Integration, ListIntegrationsRequest, ListIntegrationsResponse,
+    DisconnectIntegrationResponse, Integration, ListIntegrationsResponse,
 };
 
 use crate::application::{redact_config, IntegrationsService};
@@ -86,7 +86,6 @@ async fn list_integrations(
     State(service): State<Arc<IntegrationsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListIntegrationsRequest::default();
     if auth_user.user_id == 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

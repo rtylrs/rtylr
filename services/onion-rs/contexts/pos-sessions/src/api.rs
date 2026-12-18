@@ -11,8 +11,8 @@ use onion_platform::http::{json_response, onekit_error_response, validation_erro
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::pos::session::v1::types::{
     CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount,
-    DrawerCurrencyCash, GetSessionCashRequest, GetSessionCashResponse, ListSessionsRequest,
-    ListSessionsResponse, OpenSessionRequest, OpenSessionResponse, Session as ContractSession,
+    DrawerCurrencyCash, GetSessionCashRequest, GetSessionCashResponse, ListSessionsResponse,
+    OpenSessionRequest, OpenSessionResponse, Session as ContractSession,
     SessionCash as ContractSessionCash,
 };
 
@@ -522,7 +522,6 @@ async fn list_sessions(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListSessionsRequest::default();
     let business_id =
         match require_session_permission(&service, &auth_user, "pos:orders:view").await {
             Ok(id) => id,

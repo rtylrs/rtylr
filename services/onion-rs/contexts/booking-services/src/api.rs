@@ -9,7 +9,7 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::booking::service::v1::types::{
     BookingService, CreateServiceRequest, CreateServiceResponse, DeleteServiceResponse,
-    ListServicesRequest, ListServicesResponse, UpdateServiceRequest, UpdateServiceResponse,
+    ListServicesResponse, UpdateServiceRequest, UpdateServiceResponse,
 };
 
 use crate::application::BookingServicesDomainService;
@@ -164,7 +164,6 @@ async fn list_services(
     State(service): State<Arc<BookingServicesDomainService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListServicesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

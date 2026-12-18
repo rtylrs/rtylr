@@ -9,8 +9,8 @@ use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::location::v1::types::{
-    CreateLocationRequest, CreateLocationResponse, ListLocationsRequest, ListLocationsResponse,
-    Location, UpdateLocationBody, UpdateLocationRequest, UpdateLocationResponse,
+    CreateLocationRequest, CreateLocationResponse, ListLocationsResponse, Location,
+    UpdateLocationBody, UpdateLocationRequest, UpdateLocationResponse,
 };
 
 use crate::application::LocationsService;
@@ -108,7 +108,6 @@ async fn list_locations(
     State(service): State<Arc<LocationsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListLocationsRequest::default();
     let business_id = match require_location_device(&service, &auth_user, "pos:orders:view").await {
         Ok(id) => id,
         Err(response) => return response,

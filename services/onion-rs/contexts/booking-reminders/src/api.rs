@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::booking::reminder::v1::types::{
-    CreateReminderRequest, CreateReminderResponse, ListRemindersRequest, ListRemindersResponse,
-    Reminder,
+    CreateReminderRequest, CreateReminderResponse, ListRemindersResponse, Reminder,
 };
 
 use crate::application::BookingRemindersService;
@@ -50,7 +49,6 @@ async fn list_reminders(
     State(service): State<Arc<BookingRemindersService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListRemindersRequest::default();
     if auth_user.user_id == 0 {
         return onekit_error_response(StatusCode::UNAUTHORIZED, "unauthorized");
     }

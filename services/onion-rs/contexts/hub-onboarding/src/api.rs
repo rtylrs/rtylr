@@ -7,9 +7,7 @@ use axum::routing::patch;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
-use voxie_contracts::contracts::hub::team::onboarding::v1::types::{
-    MarkOnboardedRequest, MarkOnboardedResponse,
-};
+use voxie_contracts::contracts::hub::team::onboarding::v1::types::MarkOnboardedResponse;
 
 use crate::application::OnboardingService;
 
@@ -25,7 +23,6 @@ async fn mark_onboarded(
     State(service): State<Arc<OnboardingService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = MarkOnboardedRequest::default();
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

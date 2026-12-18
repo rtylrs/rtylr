@@ -11,7 +11,7 @@ use onion_platform::http::{
 };
 use voxie_contracts::contracts::support::knowledge::v1::types::{
     Article, CreateArticleRequest, CreateArticleResponse, DeleteArticleResponse,
-    ListArticlesRequest, ListArticlesResponse, UpdateArticleRequest, UpdateArticleResponse,
+    ListArticlesResponse, UpdateArticleRequest, UpdateArticleResponse,
 };
 
 use crate::application::SupportKnowledgeService;
@@ -101,7 +101,6 @@ async fn list_articles(
     if page_size < 1 {
         page_size = 20;
     }
-    let _ = ListArticlesRequest::default();
     let business_id = auth_user.business_id;
     let (items, total) = match service.list(business_id, page, page_size).await {
         Ok(result) => result,

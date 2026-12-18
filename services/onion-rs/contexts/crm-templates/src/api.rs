@@ -9,9 +9,8 @@ use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_CRM;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::crm::template::v1::types::{
-    CreateTemplateRequest, CreateTemplateResponse, DeleteTemplateResponse, ListTemplatesRequest,
-    ListTemplatesResponse, Template, UpdateTemplateBody, UpdateTemplateRequest,
-    UpdateTemplateResponse,
+    CreateTemplateRequest, CreateTemplateResponse, DeleteTemplateResponse, ListTemplatesResponse,
+    Template, UpdateTemplateBody, UpdateTemplateRequest, UpdateTemplateResponse,
 };
 
 use crate::application::TemplatesService;
@@ -156,7 +155,6 @@ async fn list_templates(
     State(service): State<Arc<TemplatesService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListTemplatesRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

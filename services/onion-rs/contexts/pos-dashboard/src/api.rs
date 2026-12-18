@@ -8,7 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response};
-use voxie_contracts::contracts::pos::dashboard::v1::types::{DashboardRequest, DashboardResponse};
+use voxie_contracts::contracts::pos::dashboard::v1::types::DashboardResponse;
 
 use crate::application::DashboardService;
 
@@ -24,7 +24,6 @@ async fn dashboard(
     State(service): State<Arc<DashboardService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = DashboardRequest::default();
     if auth_user.user_id <= 0
         || !auth_user.has_app_permission(APP_POS, "pos:reports:view")
         || !auth_user.has_any_app_scope(APP_POS)

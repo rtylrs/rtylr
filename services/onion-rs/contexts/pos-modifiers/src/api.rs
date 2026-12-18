@@ -9,8 +9,8 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::modifier::v1::types::{
     CreateModifierRequest, CreateModifierResponse, DeleteModifierRequest, DeleteModifierResponse,
-    ListModifiersRequest, ListModifiersResponse, Modifier, UpdateModifierBody,
-    UpdateModifierRequest, UpdateModifierResponse,
+    ListModifiersResponse, Modifier, UpdateModifierBody, UpdateModifierRequest,
+    UpdateModifierResponse,
 };
 
 use crate::application::ModifiersService;
@@ -88,7 +88,6 @@ async fn list_modifiers(
     State(service): State<Arc<ModifiersService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListModifiersRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

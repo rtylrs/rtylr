@@ -8,8 +8,8 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::kds::v1::types::{
-    KDSItem as ContractKdsItem, KDSOrder as ContractKdsOrder, ListKDSOrdersRequest,
-    ListKDSOrdersResponse, UpdateKDSItemStatusBody, UpdateKDSItemStatusResponse,
+    KDSItem as ContractKdsItem, KDSOrder as ContractKdsOrder, ListKDSOrdersResponse,
+    UpdateKDSItemStatusBody, UpdateKDSItemStatusResponse,
 };
 
 use crate::application::KdsService;
@@ -81,7 +81,6 @@ async fn list_kds_orders(
     State(service): State<Arc<KdsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListKDSOrdersRequest::default();
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,

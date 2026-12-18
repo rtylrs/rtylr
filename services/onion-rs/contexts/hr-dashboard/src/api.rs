@@ -9,8 +9,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::dashboard::v1::types::{
-    DashboardStats, DashboardWidgetPayload, GetDashboardWidgetsRequest,
-    GetDashboardWidgetsResponse, GetHRDashboardRequest, GetHRDashboardResponse,
+    DashboardStats, DashboardWidgetPayload, GetDashboardWidgetsResponse, GetHRDashboardResponse,
     UpdateDashboardWidgetsRequest, UpdateDashboardWidgetsResponse,
 };
 
@@ -100,7 +99,6 @@ async fn get_hr_dashboard(
     State(service): State<Arc<HrDashboardService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetHRDashboardRequest::default();
     let auth_user = match authenticated(auth_user) {
         Ok(user) => user,
         Err(response) => return response,
@@ -135,7 +133,6 @@ async fn get_dashboard_widgets(
     State(service): State<Arc<HrDashboardService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetDashboardWidgetsRequest::default();
     let auth_user = match authenticated(auth_user) {
         Ok(user) => user,
         Err(response) => return response,

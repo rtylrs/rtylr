@@ -17,9 +17,8 @@ use voxie_contracts::contracts::hr::leave::v1::types::{
     ApproveLeaveBody, ApproveLeaveRequest, ApproveLeaveResponse, CancelLeaveRequestRequest,
     CancelLeaveResponse, CreateLeaveRequestRequest, CreateLeaveRequestResponse,
     CreateLeaveTypeRequest, CreateLeaveTypeResponse, LeaveBalancePayload, LeaveRequestPayload,
-    LeaveTypePayload, ListLeaveBalancesRequest, ListLeaveBalancesResponse,
-    ListLeaveRequestsRequest, ListLeaveRequestsResponse, ListLeaveTypesRequest,
-    ListLeaveTypesResponse, UpdateLeaveTypeBody, UpdateLeaveTypeRequest, UpdateLeaveTypeResponse,
+    LeaveTypePayload, ListLeaveBalancesResponse, ListLeaveRequestsResponse, ListLeaveTypesResponse,
+    UpdateLeaveTypeBody, UpdateLeaveTypeRequest, UpdateLeaveTypeResponse,
 };
 
 use crate::application::{leave_balance_refusal, LeaveService};
@@ -672,7 +671,6 @@ async fn list_leave_requests(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let _ = ListLeaveRequestsRequest::default();
 
     if let Err(response) = require_authenticated(&auth_user) {
         return response;
@@ -1053,7 +1051,6 @@ async fn list_leave_types(
     State(service): State<Arc<LeaveService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = ListLeaveTypesRequest::default();
     if let Err(response) = require_authenticated(&auth_user) {
         return response;
     }
@@ -1335,7 +1332,6 @@ async fn list_leave_balances(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let _ = ListLeaveBalancesRequest::default();
 
     if let Err(response) = require_authenticated(&auth_user) {
         return response;
