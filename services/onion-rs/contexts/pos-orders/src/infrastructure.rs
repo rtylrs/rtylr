@@ -13,6 +13,22 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn register_sale(
+        &self,
+        business: i64,
+        user: i64,
+        sale: &crate::domain::resume::RegisterSale,
+        compat: bool,
+    ) -> Result<i64, crate::domain::resume::Failure> {
+        use crate::domain::resume::Failure;
+        for _ in 0..5 {
+            match create::register(&self.0, business, user, sale, compat).await {
+                Err(Failure::Duplicate) => continue,
+                other => return other,
+            }
+        }
+        Err(Failure::Internal)
+    }
     async fn resume(
         &self,
         change: crate::application::resume::Change<'_>,

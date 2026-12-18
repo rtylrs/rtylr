@@ -149,7 +149,8 @@ pub fn router(
             "/pos/orders/holds/v1/orders/{order_id}/hold",
             axum::routing::post(hold),
         )
-        .route("/pos/orders/v1/orders", get(list))
+        .route("/pos/orders/v1/orders", get(list).post(create))
+        .route("/pos/orders/compat", axum::routing::post(legacy::create))
         .route("/pos/orders", get(legacy::list))
         .route("/pos/orders/v1/orders/{order_id}", get(detail))
         .route("/pos/orders/v1/orders/{order_id}/status", put(update))
@@ -175,6 +176,75 @@ impl Api {
             .await
             .map_err(|_| denied())
     }
+}
+
+async fn create(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::domain::resume::{valid_type, Edit, Line, RegisterSale};
+    use voxie_contracts::contracts::pos::orders::v1::types::{
+        CreateOrderRequest, CreateOrderResponse,
+    };
+    let req: CreateOrderRequest = contract_body(request).await?;
+    if req.items.is_empty() {
+        return Err(onion_platform::http::validation_error_response(vec![
+            "items must have at least 1 items".into(),
+        ]));
+    }
+    let bad = |msg: &str| ApiError::bad_request(msg).into_response();
+    if req.session_id < 0 {
+        return Err(bad("Invalid session ID"));
+    }
+    if !req.r#type.is_empty() && !valid_type(&req.r#type) {
+        return Err(bad("Unsupported order type"));
+    }
+    let mut items = Vec::with_capacity(req.items.len());
+    for line in req.items {
+        if line.quantity <= 0.0 {
+            return Err(bad("Item quantity must be positive"));
+        }
+        if line.menu_item_id <= 0 {
+            return Err(bad("Each item must reference a menu item"));
+        }
+        items.push(Line {
+            menu_item_id: line.menu_item_id,
+            quantity: line.quantity,
+            discount_pct: line.discount_pct,
+            notes: line.notes,
+            ..Default::default()
+        });
+    }
+    let sale = RegisterSale {
+        session_id: req.session_id,
+        payment_method: req.payment_method,
+        edit: Edit {
+            table_id: req.table_id,
+            location_id: req.location_id,
+            r#type: req.r#type,
+            customer_id: req.customer_id,
+            customer_name: req.customer_name,
+            notes: req.notes,
+            kitchen_notes: req.kitchen_notes,
+            items,
+            ..Default::default()
+        },
+    };
+    let business = api.business(&user, can_edit_items(&user)).await?;
+    let (order_id, order_number) = api
+        .orders
+        .register_sale(business, user.user_id, &sale, false)
+        .await
+        .map_err(|e| legacy::failure(e, "Failed to create order"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateOrderResponse {
+            order_id,
+            order_number,
+            message: "Order created".into(),
+        },
+    ))
 }
 
 async fn held(

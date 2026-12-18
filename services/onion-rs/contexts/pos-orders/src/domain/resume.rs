@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Edit {
     pub order_id: i64,
@@ -13,7 +13,16 @@ pub struct Edit {
     pub kitchen_notes: String,
     pub items: Vec<Line>,
 }
+
 #[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct RegisterSale {
+    pub session_id: i64,
+    pub payment_method: String,
+    #[serde(flatten)]
+    pub edit: Edit,
+}
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Line {
     pub menu_item_id: i64,
@@ -106,6 +115,9 @@ pub enum Refusal {
     Unavailable,
 }
 pub enum Failure {
+    SessionCheck,
+    ClosedSession,
+    Duplicate,
     Missing(&'static str),
     Locked,
     Discount,
@@ -118,6 +130,21 @@ pub enum Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn register_sale_keeps_combo_and_modifier_inputs_for_repricing() {
+        let mut sale:RegisterSale=serde_json::from_str(r#"{"session_id":42,"location_id":7,"type":"takeaway","items":[{"combo_id":12,"modifier_ids":[4,9],"quantity":2}]}"#).unwrap();
+        assert_eq!((sale.session_id, sale.edit.location_id), (42, 7));
+        assert!(sale.edit.validate().is_ok());
+        assert_eq!(
+            sale.edit.items[0].modifier_ids.as_deref(),
+            Some([4, 9].as_slice())
+        );
+        sale.edit.items[0].menu_item_id = 5;
+        assert_eq!(
+            sale.edit.validate(),
+            Err("Each item cannot reference both a menu item and combo")
+        );
+    }
     #[test]
     fn changing_quantity_reapplies_and_caps_the_existing_discount() {
         let edit = Edit {

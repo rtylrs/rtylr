@@ -1,5 +1,73 @@
+use crate::domain::resume::{Failure, RegisterSale};
 use crate::domain::PublicSale;
 use sqlx::{MySqlConnection, MySqlPool};
+
+pub(super) async fn register(
+    pool: &MySqlPool,
+    business: i64,
+    staff: i64,
+    sale: &RegisterSale,
+    compat: bool,
+) -> Result<i64, Failure> {
+    let mut edit = sale.edit.clone();
+    let mut tx = pool.begin().await?;
+    if compat {
+        let open=sqlx::query_scalar::<_,i64>("SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open' LIMIT 1 FOR UPDATE")
+            .bind(business).bind(staff).fetch_optional(&mut *tx).await.map_err(|_|Failure::SessionCheck)?;
+        if open != Some(sale.session_id) {
+            return Err(Failure::ClosedSession);
+        }
+    } else if sale.session_id > 0
+        && sqlx::query("SELECT id FROM pos_sessions WHERE business_id=? AND id=?")
+            .bind(business)
+            .bind(sale.session_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_none()
+    {
+        return Err(Failure::Missing("Session not found"));
+    }
+    super::resume::verify_references(&mut tx, business, &edit).await?;
+    if edit.r#type.is_empty() {
+        let profile = sqlx::query_scalar::<_, String>(
+            "SELECT business_profile FROM pos_business_settings WHERE business_id=? LIMIT 1",
+        )
+        .bind(business)
+        .fetch_optional(&mut *tx)
+        .await
+        .unwrap_or_default()
+        .unwrap_or_default();
+        edit.r#type = if profile.trim() == "restaurant" {
+            "dine_in"
+        } else {
+            "takeaway"
+        }
+        .into();
+    }
+    let number = allocate(&mut tx, business).await?;
+    super::resume::reprice(&mut tx, business, staff, &mut edit).await?;
+    let (subtotal, tax, total) = edit.totals(0.0);
+    let result=sqlx::query("INSERT INTO pos_orders (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,
+        customer_id,customer_name,staff_id,subtotal,tax_amount,total,payment_method,notes,kitchen_notes)
+        VALUES (?,?,NULLIF(?,0),NULLIF(?,0),NULLIF(?,0),?,?,'pending',NULLIF(?,0),NULLIF(?,''),?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))")
+        .bind(business).bind(business).bind(sale.session_id).bind(edit.table_id).bind(edit.location_id).bind(&number).bind(&edit.r#type)
+        .bind(edit.customer_id).bind(&edit.customer_name).bind(staff).bind(format!("{subtotal:.2}")).bind(format!("{tax:.2}")).bind(format!("{total:.2}"))
+        .bind(optional(&sale.payment_method).unwrap_or("cash")).bind(&edit.notes).bind(&edit.kitchen_notes).execute(&mut *tx).await?;
+    let id = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;
+    super::resume::insert_lines(&mut tx, id, &edit).await?;
+    if edit.table_id>0&&sqlx::query("UPDATE pos_tables SET status='occupied',current_session_order_id=? WHERE business_id=? AND id=?")
+        .bind(id).bind(business).bind(edit.table_id).execute(&mut *tx).await?.rows_affected()==0{return Err(Failure::Missing("Table not found"))}
+    let mut payload = serde_json::json!({"order_id":id,"order_number":number,"order_type":edit.r#type,"item_count":edit.items.len()});
+    if edit.customer_id > 0 {
+        payload["customer_id"] = edit.customer_id.into()
+    }
+    sqlx::query("INSERT INTO pos_outbox (business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at)
+        VALUES (?,'order_created','order',?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
+        .bind(business).bind(id).bind(payload.to_string()).bind(format!("order_created:order:{id}")).bind(chrono::Utc::now().naive_utc())
+        .execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(id)
+}
 
 async fn allocate(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<String> {
     let prefix = chrono::Utc::now().format("ORD-%Y%m%d-").to_string();

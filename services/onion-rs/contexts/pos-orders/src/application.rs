@@ -21,6 +21,13 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn register_sale(
+        &self,
+        business: i64,
+        user: i64,
+        sale: &crate::domain::resume::RegisterSale,
+        compat: bool,
+    ) -> Result<i64, crate::domain::resume::Failure>;
     async fn resume(
         &self,
         change: resume::Change<'_>,
@@ -81,14 +88,37 @@ impl Orders {
     ) -> Result<(i64, String, String), OrderError> {
         let business = sale.request.owner_id;
         let (id, number) = self.repository.insert_public(sale).await?;
+        self.created(business, id).await;
+        let token = self.issue_public_token(business, id).await;
+        Ok((id, number, token))
+    }
+    pub async fn register_sale(
+        &self,
+        business: i64,
+        user: i64,
+        sale: &crate::domain::resume::RegisterSale,
+        compat: bool,
+    ) -> Result<(i64, String), crate::domain::resume::Failure> {
+        let id = self
+            .repository
+            .register_sale(business, user, sale, compat)
+            .await?;
+        self.created(business, id).await;
+        let number = self
+            .repository
+            .detail(business, id)
+            .await
+            .map(|order| order.order_number)
+            .unwrap_or_default();
+        Ok((id, number))
+    }
+    async fn created(&self, business: i64, id: i64) {
         self.backplane
             .invalidate(&[format!("cache:order:{business}:*")])
             .await;
         self.backplane
             .publish(&format!("business:{business}"), "pos:order:created", id)
             .await;
-        let token = self.issue_public_token(business, id).await;
-        Ok((id, number, token))
     }
     async fn issue_public_token(&self, business: i64, id: i64) -> String {
         let token = uuid::Uuid::new_v4().to_string();

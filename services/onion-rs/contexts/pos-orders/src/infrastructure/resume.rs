@@ -10,8 +10,15 @@ use sqlx::{MySql, MySqlConnection, QueryBuilder, Row};
 use std::collections::HashSet;
 
 impl From<sqlx::Error> for Failure {
-    fn from(_: sqlx::Error) -> Self {
-        Self::Internal
+    fn from(error: sqlx::Error) -> Self {
+        if error
+            .as_database_error()
+            .is_some_and(|e| e.is_unique_violation())
+        {
+            Self::Duplicate
+        } else {
+            Self::Internal
+        }
     }
 }
 
@@ -86,6 +93,9 @@ pub(super) async fn reprice(
     }
     let mut bad = MissingPrices::default();
     for item in &mut edit.items {
+        if !(0.0..=100.0).contains(&item.discount_pct) {
+            return Err(Failure::Limit);
+        }
         if item.discount_pct > 0.0 || item.discount_amount > 0.0 {
             if !allowed {
                 return Err(Failure::Discount);
@@ -202,28 +212,9 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
         return Err(Failure::Locked);
     }
     let edit = &mut change.edit;
-    if edit.location_id > 0 {
-        if sqlx::query("SELECT id FROM pos_locations WHERE business_id=? AND id=?")
-            .bind(business)
-            .bind(edit.location_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .is_none()
-        {
-            return Err(Failure::Missing("Location not found"));
-        }
-    } else {
+    verify_references(&mut tx, business, edit).await?;
+    if edit.location_id <= 0 {
         edit.location_id = original
-    }
-    if edit.customer_id > 0
-        && sqlx::query("SELECT id FROM crm_customers WHERE business_id=? AND id=?")
-            .bind(business)
-            .bind(edit.customer_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .is_none()
-    {
-        return Err(Failure::Missing("Customer not found"));
     }
     if edit.r#type.is_empty() {
         edit.r#type = row.try_get("type")?
@@ -264,6 +255,37 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
         .is_err()
     {
         eprintln!("failed to record resumed POS order history")
+    }
+    Ok(())
+}
+
+pub(super) async fn verify_references(
+    conn: &mut MySqlConnection,
+    business: i64,
+    edit: &Edit,
+) -> Result<(), Failure> {
+    for (id, sql, message) in [
+        (
+            edit.location_id,
+            "SELECT id FROM pos_locations WHERE business_id=? AND id=?",
+            "Location not found",
+        ),
+        (
+            edit.customer_id,
+            "SELECT id FROM crm_customers WHERE business_id=? AND id=?",
+            "Customer not found",
+        ),
+    ] {
+        if id > 0
+            && sqlx::query(sql)
+                .bind(business)
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await?
+                .is_none()
+        {
+            return Err(Failure::Missing(message));
+        }
     }
     Ok(())
 }
