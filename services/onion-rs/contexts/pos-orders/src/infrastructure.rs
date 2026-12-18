@@ -7,6 +7,7 @@ mod adjustments;
 mod checkout;
 mod create;
 mod history;
+mod payment;
 mod reads;
 mod resume;
 mod settlement;
@@ -15,6 +16,21 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn pay(
+        &self,
+        business: i64,
+        recorder: i64,
+        p: &crate::domain::cash::Payment,
+    ) -> Result<Option<i64>, crate::domain::resume::Failure> {
+        payment::settle(&self.0, business, recorder, p).await
+    }
+    async fn refresh_sales(
+        &self,
+        business: i64,
+        session: i64,
+    ) -> Result<(), crate::domain::resume::Failure> {
+        payment::refresh(&self.0, business, session).await
+    }
     async fn reverse(
         &self,
         change: crate::application::resume::Change<'_, crate::domain::settlement::Reversal>,

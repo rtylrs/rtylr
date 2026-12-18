@@ -115,6 +115,7 @@ pub enum Refusal {
     Unavailable,
 }
 pub enum Failure {
+    Cash(String),
     Invalid(&'static str),
     Conflict(&'static str),
     SessionCheck,

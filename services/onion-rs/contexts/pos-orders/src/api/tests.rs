@@ -48,6 +48,11 @@ async fn adjustments_validate_before_permission_checks_and_refuse_unscoped_users
     )
     .layer(Extension(AuthUser::default()));
     for (path, body, violations) in [
+        ("/pos/orders/payments/v1/orders/0/payment",r#"{"cash_amount":-1,"cash_tendered":[{"currency":"ABCDEFGHIJK","amount":0}]}"#,vec![
+            "order_id must be greater than 0","payment_method is required","amount_paid is required",
+            "cash_amount must be greater than or equal to 0","cash_tendered: currency must be between 0 and 10 characters; amount must be greater than 0"
+        ]),
+        ("/pos/orders/payments/v1/orders/1/payment",r#"{"payment_method":"cash","amount_paid":20}"#,vec![]),
         (
             "/pos/orders/discounts/v1/orders/0/discount",
             r#"{"discount_value":-1}"#,

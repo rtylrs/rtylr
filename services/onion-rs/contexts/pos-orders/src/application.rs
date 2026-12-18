@@ -21,6 +21,17 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn pay(
+        &self,
+        business: i64,
+        recorder: i64,
+        p: &crate::domain::cash::Payment,
+    ) -> Result<Option<i64>, crate::domain::resume::Failure>;
+    async fn refresh_sales(
+        &self,
+        business: i64,
+        session: i64,
+    ) -> Result<(), crate::domain::resume::Failure>;
     async fn reverse(
         &self,
         change: resume::Change<'_, crate::domain::settlement::Reversal>,
@@ -90,6 +101,37 @@ fn public_token_key(business: i64, id: i64) -> String {
 }
 
 impl Orders {
+    pub async fn pay(
+        &self,
+        business: i64,
+        recorder: i64,
+        p: &crate::domain::cash::Payment,
+        observer: &dyn OrderObserver,
+    ) -> Result<(), crate::domain::resume::Failure> {
+        let session = self.repository.pay(business, recorder, p).await?;
+        self.backplane
+            .publish(
+                &format!("business:{business}"),
+                "pos:order:paid",
+                p.order_id,
+            )
+            .await;
+        self.backplane
+            .invalidate(&[format!("cache:order:{business}:*")])
+            .await;
+        if let Some(session) = session {
+            if self
+                .repository
+                .refresh_sales(business, session)
+                .await
+                .is_err()
+            {
+                eprintln!("payment recorded but session sales refresh failed")
+            }
+        }
+        observer.changed(business, p.order_id).await;
+        Ok(())
+    }
     async fn commit_public_sale(
         &self,
         sale: &crate::domain::PublicSale<'_>,

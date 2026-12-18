@@ -10,7 +10,7 @@ use onion_platform::money::{format_cents, from_string};
 use serde_json::{json, Value};
 use sqlx::{MySqlConnection, Row};
 
-async fn fact(
+pub(super) async fn fact(
     conn: &mut MySqlConnection,
     business: i64,
     id: i64,
@@ -23,7 +23,7 @@ async fn fact(
         .bind(chrono::Utc::now().naive_utc()).execute(conn).await?;
     Ok(())
 }
-async fn inventory(
+pub(super) async fn inventory(
     conn: &mut MySqlConnection,
     business: i64,
     id: i64,

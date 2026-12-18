@@ -115,5 +115,6 @@ impl PublicSale<'_> {
     }
 }
 pub mod adjustments;
+pub mod cash;
 pub mod resume;
 pub mod settlement;

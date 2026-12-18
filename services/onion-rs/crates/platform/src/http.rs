@@ -233,6 +233,16 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
 pub struct ContractChecks(Vec<String>);
 
 impl ContractChecks {
+    pub fn max_items(&mut self, key: &str, count: usize, max: usize) {
+        if count > max {
+            self.0.push(format!("{key} must have at most {max} items"))
+        }
+    }
+    pub fn nested(&mut self, key: &str, fields: Self) {
+        if !fields.0.is_empty() {
+            self.0.push(format!("{key}: {}", fields.0.join("; ")))
+        }
+    }
     pub fn required_positive_amount(&mut self, key: &str, value: Option<f64>) {
         match value {
             None => self.0.push(format!("{key} is required")),

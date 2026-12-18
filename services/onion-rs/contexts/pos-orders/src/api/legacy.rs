@@ -191,6 +191,7 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
     use crate::domain::resume::{Failure, Refusal};
     match err {
         Failure::Invalid(msg) => ApiError::bad_request(msg),
+        Failure::Cash(msg) => ApiError::bad_request(&format!("Invalid cash line: {msg}")),
         Failure::Conflict(msg) => ApiError::new(StatusCode::CONFLICT, msg),
         Failure::SessionCheck => ApiError::bad_request("Could not verify the register session"),
         Failure::ClosedSession => {

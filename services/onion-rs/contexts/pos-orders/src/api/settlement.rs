@@ -23,6 +23,10 @@ enum Action {
 pub(super) fn routes() -> Router<Api> {
     Router::new()
         .route(
+            "/pos/orders/payments/v1/orders/{order_id}/payment",
+            post(payment),
+        )
+        .route(
             "/pos/orders/v1/orders/{order_id}/void",
             post(reverse).layer(Extension(Action::Void)),
         )
@@ -46,6 +50,56 @@ pub(super) fn routes() -> Router<Api> {
             "/pos/orders/{id}/refund/override",
             post(reverse).layer(Extension(Action::OverrideRefund)),
         )
+}
+
+async fn payment(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    Path(path): Path<String>,
+    request: Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pos::orders::payments::v1::types::{
+        ProcessPaymentRequest, ProcessPaymentResponse,
+    };
+    let mut p: ProcessPaymentRequest = contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    p.order_id = checks.positive_path_id("order_id", &path)?;
+    checks.required("payment_method", &p.payment_method);
+    checks.required_positive_amount("amount_paid", p.amount_paid);
+    if p.cash_amount.is_some() {
+        checks.required_nonnegative("cash_amount", p.cash_amount)
+    }
+    for (key, lines) in [
+        ("cash_tendered", &p.cash_tendered),
+        ("change_given", &p.change_given),
+    ] {
+        checks.max_items(key, lines.len(), 10);
+        for line in lines {
+            let mut fields = ContractChecks::default();
+            fields.length("currency", Some(&line.currency), 0, 10);
+            fields.required_positive_amount("amount", Some(line.amount));
+            fields.length("exchange_rate", line.exchange_rate.as_deref(), 0, 32);
+            checks.nested(key, fields);
+        }
+    }
+    checks.length(
+        "order_exchange_rate",
+        p.order_exchange_rate.as_deref(),
+        0,
+        32,
+    );
+    checks.finish()?;
+    let business = api.business(&user, can_edit_items(&user)).await?;
+    api.orders
+        .pay(business, user.user_id, &p, api.observer.as_ref())
+        .await
+        .map_err(|e| legacy::failure(e, "Failed to process payment"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ProcessPaymentResponse {
+            message: "Payment processed".into(),
+        },
+    ))
 }
 
 #[derive(serde::Deserialize, Default)]

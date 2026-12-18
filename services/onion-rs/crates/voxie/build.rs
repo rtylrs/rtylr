@@ -39,6 +39,9 @@ fn patch_types_file(path: &Path) {
         return;
     };
     let mut patched = original.replace(
+        "skip_serializing_if = \"Option::is_none\",\n        skip_serializing_if = \"Vec::is_empty\"",
+        "skip_serializing_if = \"Vec::is_empty\"",
+    ).replace(
         "skip_serializing_if = \"Option::is_none\", skip_serializing_if = \"Vec::is_empty\"",
         "skip_serializing_if = \"Vec::is_empty\"",
     );
