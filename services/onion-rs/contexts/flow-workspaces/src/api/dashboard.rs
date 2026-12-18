@@ -33,12 +33,7 @@ async fn identify(s: &Workspaces, b: i64, user: i64, tasks: &mut [Task]) -> Resu
         .member_contact(b, user)
         .await?
         .unwrap_or_default();
-    let initials: String = name
-        .split([' ', '\t'])
-        .filter_map(|s| s.chars().next())
-        .take(2)
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
+    let initials = crate::domain::task_initials(&name);
     for t in tasks {
         t.assignee_name.clone_from(&name);
         t.assignee_initials.clone_from(&initials);

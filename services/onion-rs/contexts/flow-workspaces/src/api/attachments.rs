@@ -57,18 +57,7 @@ pub async fn list<const V2: bool>(
     Extension(u): Extension<AuthUser>,
     Path(raw): Path<String>,
 ) -> Result<Response, Response> {
-    let mut checks = ContractChecks::default();
-    let id = checks.positive_path_id("task_id", &raw)?;
-    checks.finish()?;
-    let c = Caller::for_user(business(&s, &u).await?, &u);
-    let allowed = if V2 {
-        s.store.task_visible(c, id).await
-    } else {
-        s.store.task_member(c, id).await.unwrap_or(false)
-    };
-    if !allowed {
-        return Err(denied());
-    }
+    let (c, id) = activity::readable::<V2>(&s, &u, &raw).await?;
     let mut attachments = s
         .store
         .attachments(id)

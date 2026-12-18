@@ -19,6 +19,7 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+mod activity;
 mod attachments;
 mod dashboard;
 mod days;
@@ -31,6 +32,14 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/{task_id}/activity",
+            get(activity::list::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/activity",
+            get(activity::list::<true>),
+        )
         .route(
             "/flow/task/v1/tasks/attachments",
             axum::routing::post(attachments::create),

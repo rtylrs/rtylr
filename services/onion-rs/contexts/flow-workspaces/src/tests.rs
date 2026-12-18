@@ -295,6 +295,10 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     .await
     .unwrap();
     assert_eq!(history, 2);
+    let activity = s.task_history(81, blocker).await.unwrap();
+    assert_eq!(activity[0].new_value, todo.name);
+    assert_eq!(activity[1].new_value, saved.name);
+    assert!(s.task_history(82, blocker).await.unwrap().is_empty());
     let last = rows
         .iter()
         .find(|r| r.bucket == "done" && r.id != saved.id)

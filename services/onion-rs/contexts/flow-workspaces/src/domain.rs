@@ -60,6 +60,13 @@ pub fn filters(raw: &str, modern: bool) -> String {
         .map(|v| v.trim_end().into())
         .unwrap_or_else(|| fallback.into())
 }
+pub fn task_initials(name: &str) -> String {
+    name.split([' ', '\t'])
+        .filter_map(|s| s.chars().next())
+        .take(2)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
 pub fn initials(name: &str) -> String {
     let mut words = name.split_whitespace();
     let Some(first) = words.next() else {

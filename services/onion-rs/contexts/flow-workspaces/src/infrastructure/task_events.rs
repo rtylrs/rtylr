@@ -1,7 +1,13 @@
 use super::Store;
 use crate::domain::{statuses::TaskNotice, Caller};
 use sqlx::{types::Json, Row};
+use voxie_contracts::contracts::flow::task::v2::types::TaskActivity;
 impl Store {
+    pub async fn task_history(&self, b: i64, id: i64) -> sqlx::Result<Vec<TaskActivity>> {
+        sqlx::query("SELECT a.id,a.user_id,a.action,COALESCE(a.old_value,''),COALESCE(a.new_value,''),COALESCE(DATE_FORMAT(a.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z')
+        FROM flow_task_activity a JOIN flow_tasks t ON t.id=a.task_id WHERE a.task_id=? AND t.business_id IN (0,?) ORDER BY a.created_at DESC,a.id DESC LIMIT 100")
+            .bind(id).bind(b).try_map(|r:sqlx::mysql::MySqlRow|Ok(TaskActivity{id:r.try_get(0)?,task_id:id,user_id:r.try_get(1)?,action:r.try_get(2)?,old_value:r.try_get(3)?,new_value:r.try_get(4)?,created_at:r.try_get(5)?,..Default::default()})).fetch_all(&self.0).await
+    }
     pub async fn task_notice(&self, b: i64, id: i64) -> sqlx::Result<TaskNotice> {
         sqlx::query("SELECT t.id,t.project_id,COALESCE(t.assignee_id,0),t.reporter_id,t.title,COALESCE(p.name,''),COALESCE(p.color,'') FROM flow_tasks t LEFT JOIN flow_projects p ON p.id=t.project_id AND p.business_id=t.business_id WHERE t.business_id=? AND t.id=?")
             .bind(b).bind(id).try_map(|r:sqlx::mysql::MySqlRow|Ok(TaskNotice{id:r.try_get(0)?,project:r.try_get(1)?,assignee:r.try_get(2)?,reporter:r.try_get(3)?,title:r.try_get(4)?,context:r.try_get(5)?,color:r.try_get(6)?})).fetch_one(&self.0).await
