@@ -36,9 +36,15 @@ pub fn router(service: Delivery) -> Router {
         .route("/images/{id}/info", get(analyze))
         .route("/images/{id}/responsive", get(image_responsive))
         .route("/upload/responsive", get(upload_responsive))
+        .route("/upload/plan", get(plans::upload))
+        .route("/upload/variants", get(plans::upload))
+        .route("/images/{id}/plan", get(plans::image))
+        .route("/images/{id}/variants", get(plans::image))
         .route("/images/{id}/analyze", get(analyze))
         .with_state(Arc::new(service))
 }
+
+mod plans;
 
 fn error(status: StatusCode, message: &str) -> Response {
     (

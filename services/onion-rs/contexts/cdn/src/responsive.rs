@@ -1,6 +1,5 @@
-use crate::{domain::escape, signing::transform_key};
+use crate::transform::Query;
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 struct Variant {
@@ -16,9 +15,9 @@ pub struct Responsive {
     variants: Vec<Variant>,
 }
 
-fn widths(query: &str) -> Vec<i64> {
+fn widths(query: &Query) -> Vec<i64> {
     let number = |key, default| {
-        let value = onion_platform::http::first_query_value(Some(query), key).unwrap_or_default();
+        let value = query.get(key);
         if value.trim().is_empty() {
             default
         } else {
@@ -40,41 +39,26 @@ fn widths(query: &str) -> Vec<i64> {
 }
 
 pub fn build(base: &str, id: &str, source: &str, query: &str) -> Responsive {
-    let widths = widths(query);
-    let mut params: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (k, v) in url::form_urlencoded::parse(query.as_bytes()) {
-        if transform_key(&k) && !v.trim().is_empty() {
-            params
-                .entry(k.into_owned())
-                .or_default()
-                .push(v.into_owned());
-        }
-    }
+    let query = Query::parse(query);
+    let widths = widths(&query);
+    let mut params = query.filtered();
     if !["format", "f", "auto"]
         .iter()
-        .any(|k| params.contains_key(*k))
+        .any(|k| !params.get(k).is_empty())
     {
-        params.insert("format".into(), vec!["auto".into()]);
+        params.set("format", "auto");
     }
     let prefix = if source.is_empty() {
         format!("{base}/images/{id}")
     } else {
-        params.insert("url".into(), vec![source.into()]);
+        params.set("url", source);
         format!("{base}/upload")
     };
     let mut variants = Vec::new();
     let mut srcset = Vec::new();
     for &width in &widths {
-        params.insert("width".into(), vec![width.to_string()]);
-        let encoded = params
-            .iter()
-            .flat_map(|(k, values)| {
-                values
-                    .iter()
-                    .map(move |v| format!("{}={}", escape(k), escape(v)))
-            })
-            .collect::<Vec<_>>()
-            .join("&");
+        params.set("width", &width.to_string());
+        let encoded = params.encoded();
         let url = format!("{prefix}?{encoded}");
         srcset.push(format!("{url} {width}w"));
         variants.push(Variant { width, url });
@@ -103,6 +87,6 @@ mod tests {
             result.variants[0].url,
             "https://cdn.test/images/a?format=auto&quality=80&width=16"
         );
-        assert_eq!(widths("min=200&max=800&count=1"), [800]);
+        assert_eq!(widths(&Query::parse("min=200&max=800&count=1")), [800]);
     }
 }

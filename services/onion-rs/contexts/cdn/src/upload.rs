@@ -77,7 +77,7 @@ impl Delivery {
     }
 }
 
-fn extension(mime: &str) -> Option<&str> {
+pub(crate) fn extension(mime: &str) -> Option<&str> {
     Some(match mime {
         "image/jpeg" => "jpg",
         "video/quicktime" => "mov",

@@ -10,6 +10,29 @@ mod limits;
 #[derive(Clone, Default)]
 pub struct Query(pub BTreeMap<String, Vec<String>>);
 impl Query {
+    pub fn filtered(&self) -> Self {
+        let mut params = self.clone();
+        params.0.retain(|key, values| {
+            values.retain(|v| !v.trim().is_empty());
+            !values.is_empty() && transform_key(key)
+        });
+        params
+    }
+    pub fn set(&mut self, key: &str, value: &str) {
+        self.0.insert(key.into(), vec![value.into()]);
+    }
+    pub fn encoded(&self) -> String {
+        use crate::domain::escape;
+        self.0
+            .iter()
+            .flat_map(|(k, values)| {
+                values
+                    .iter()
+                    .map(move |v| format!("{}={}", escape(k), escape(v)))
+            })
+            .collect::<Vec<_>>()
+            .join("&")
+    }
     pub fn parse(raw: &str) -> Self {
         let mut out = Self::default();
         for (key, value) in url::form_urlencoded::parse(raw.as_bytes()) {
@@ -118,6 +141,14 @@ fn quality(value: &str) -> Option<i64> {
 
 impl Transform {
     pub fn parse(query: &Query, accept: &str, full: bool) -> Result<Option<Self>, String> {
+        Self::parse_with_negotiation(query, accept, full, true)
+    }
+    pub fn parse_with_negotiation(
+        query: &Query,
+        accept: &str,
+        full: bool,
+        negotiate_default: bool,
+    ) -> Result<Option<Self>, String> {
         let mut raw = query.first(&["format", "f"]);
         if matches!(raw.to_ascii_lowercase().as_str(), "original" | "source") {
             return Ok(None);
@@ -128,7 +159,7 @@ impl Transform {
             let auto = query.get("auto").trim().to_ascii_lowercase();
             if matches!(auto.as_str(), "true" | "1" | "on")
                 || auto.split([',', ' ']).any(|v| matches!(v, "avif" | "webp"))
-                || negotiate(accept).is_some()
+                || (negotiate_default && negotiate(accept).is_some())
             {
                 raw = "auto"
             }
