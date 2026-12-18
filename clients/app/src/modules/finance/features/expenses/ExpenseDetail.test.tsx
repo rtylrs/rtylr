@@ -91,6 +91,7 @@ vi.mock('./useExpenses', () => ({
 vi.mock('../../shared/hooks/queries/useExpenses', () => ({
   useApproveExpense: () => ({ mutate: vi.fn(), isPending: false }),
   useRejectExpense: () => ({ mutate: vi.fn(), isPending: false }),
+  useReviewRegisterExpense: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({

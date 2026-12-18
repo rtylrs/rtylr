@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	poscontract "github.com/voxire/onion/internal/contracts/pos"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/domain"
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
@@ -30,6 +31,8 @@ type repository interface {
 	FillRegisterExpenseReceipt(ctx context.Context, businessID, entryID int64, receiptURL string) error
 	Update(ctx context.Context, input domain.ExpenseUpdateInput) error
 	UpdateStatus(ctx context.Context, businessID, id int64, status string) error
+	ReviewRegisterExpense(ctx context.Context, businessID, id int64, reviewerName string, decide func(domain.ReviewedExpense) (*domain.Review, error)) (domain.Expense, error)
+	RegisterExpenseReview(ctx context.Context, businessID, expenseID int64, version int32) (poscontract.RegisterExpenseReview, error)
 	Delete(ctx context.Context, businessID, id int64) error
 	ListCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error)
 	ListCategoryPicks(ctx context.Context, businessID int64, limit, offset int) ([]domain.CategoryPick, bool, error)
@@ -42,7 +45,8 @@ type repository interface {
 }
 
 type Service struct {
-	repo repository
+	repo    repository
+	reviews RegisterReviews
 }
 
 func NewService(_ context.Context, repo repository) *Service {
@@ -62,7 +66,7 @@ func invalidateExpensesScope(ctx context.Context, businessID int64) {
 
 func (s *Service) List(ctx context.Context, businessID int64) ([]domain.Expense, error) {
 	return cacher.Of[[]domain.Expense]().GetOrComputeSingle(ctx,
-		cacheKeys.Scoped(expensesScope, businessID, "list")+"|domain=v2",
+		cacheKeys.Scoped(expensesScope, businessID, "list")+"|domain=v3",
 		func(ctx context.Context) ([]domain.Expense, error) {
 			return s.repo.List(ctx, businessID)
 		},
@@ -88,7 +92,7 @@ func (s *Service) ListPaginated(ctx context.Context, businessID int64, limit, of
 
 func (s *Service) GetByID(ctx context.Context, businessID, id int64) (domain.Expense, error) {
 	key := cacheKeys.Scoped(expensesScope, businessID, fmt.Sprintf("id=%d", id))
-	return cacher.Of[domain.Expense]().GetOrComputeSingle(ctx, key+"|domain=v2",
+	return cacher.Of[domain.Expense]().GetOrComputeSingle(ctx, key+"|domain=v3",
 		func(ctx context.Context) (domain.Expense, error) {
 			return s.repo.GetByID(ctx, businessID, id)
 		},

@@ -11,6 +11,7 @@ import (
 
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/api"
 	"github.com/voxire/onion/internal/modules/finance/expenses/internal/application"
+	"github.com/voxire/onion/internal/platform/currency"
 	"github.com/voxire/onion/internal/platform/eventbus"
 	"github.com/voxire/onion/internal/platform/posoperator"
 	serverHttp "github.com/voxire/onion/internal/platform/server/http"
@@ -76,12 +77,28 @@ func (m *Module) RecordRegisterExpense(ctx context.Context, businessID, entryID 
 	return m.service.RecordRegisterExpense(ctx, businessID, entryID, entry)
 }
 
+// SetRegisterReviews lets a manager review an expense paid at the till. entries
+// is the POS side, which follows each review; quotes gives the business's own
+// currency and values what was paid; names shows who did what.
+func (m *Module) SetRegisterReviews(entries poscontract.RegisterExpenseReviews, quotes currency.QuoteReader, names application.UserNameReader) {
+	m.service.SetRegisterReviews(application.RegisterReviews{Entries: entries, Quotes: quotes, Names: names})
+}
+
 // DispatchEvent creates the Finance expense of a Register entry from its fact,
-// when the till could not when the entry was recorded.
+// when the till could not when the entry was recorded, and takes a manager's
+// review of one to its entry, when Finance could not right after it.
 func (m *Module) DispatchEvent(ctx context.Context, event eventbus.Event) error {
-	if event.Type != poscontract.RegisterEntryRecordedType {
+	switch event.Type {
+	case poscontract.RegisterEntryRecordedType:
+		return m.recordFromFact(ctx, event)
+	case poscontract.RegisterExpenseReviewedType:
+		return m.service.DeliverReviews(ctx, event.BusinessID, event.SubjectID)
+	default:
 		return nil
 	}
+}
+
+func (m *Module) recordFromFact(ctx context.Context, event eventbus.Event) error {
 	var entry poscontract.RecordedRegisterEntry
 	if err := eventbus.DecodePayload(event.Payload, &entry); err != nil {
 		return fmt.Errorf("register entry fact %d: %w", event.ID, err)

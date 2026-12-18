@@ -11,6 +11,7 @@ import (
 	"github.com/voxire/onion/internal/platform/cache/cacher"
 	cacheKeys "github.com/voxire/onion/internal/platform/cache/keys"
 	"github.com/voxire/onion/internal/platform/cursor"
+	"github.com/voxire/onion/internal/platform/logger"
 	"github.com/voxire/onion/internal/platform/poshistory"
 )
 
@@ -25,6 +26,7 @@ type repository interface {
 	List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 	Create(ctx context.Context, input domain.AuditLogInput) (int64, error)
 	HistoryAfter(ctx context.Context, businessID int64, key string) (json.RawMessage, bool, error)
+	HistoryLineID(ctx context.Context, businessID int64, key string) (int64, bool, error)
 	PlacesInBusiness(ctx context.Context, businessID, locationID int64, terminalID *int64) (bool, error)
 }
 
@@ -121,7 +123,7 @@ func (s *Service) Record(ctx context.Context, event poshistory.Event) error {
 		Note:        event.Note,
 		BeforeState: before,
 		AfterState:  after,
-		CorrectsID:  event.CorrectsID,
+		CorrectsID:  s.correctedLine(ctx, event),
 		HistoryKey:  &key,
 	}
 	if event.RecordedByUserID > 0 {
@@ -133,6 +135,23 @@ func (s *Service) Record(ctx context.Context, event poshistory.Event) error {
 	}
 	invalidatePosAuditScope(ctx, event.BusinessID)
 	return nil
+}
+
+// correctedLine is the id of the line an event corrects, or nil. An event is
+// worth more than its link, so a line that cannot be read costs the link only.
+func (s *Service) correctedLine(ctx context.Context, event poshistory.Event) *int64 {
+	if event.CorrectsID != nil || event.CorrectsKey == "" {
+		return event.CorrectsID
+	}
+	id, found, err := s.repo.HistoryLineID(ctx, event.BusinessID, event.CorrectsKey)
+	if err != nil {
+		logger.Ctx(ctx).Warn("history line to correct not read", logger.Error(err),
+			logger.Any("business_id", event.BusinessID), logger.String("key", event.CorrectsKey))
+	}
+	if !found {
+		return nil
+	}
+	return &id
 }
 
 func strOrEmpty(p *string) string {

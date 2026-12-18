@@ -1,12 +1,12 @@
 -- name: ListExpenses :many
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate, review_version, reviewed_by, reviewed_at, review_reason
 FROM finance_expenses
 WHERE business_id = ?
 ORDER BY expense_date DESC, id DESC
 LIMIT 500;
 
 -- name: GetExpenseByID :one
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate, review_version, reviewed_by, reviewed_at, review_reason
 FROM finance_expenses
 WHERE id = ? AND business_id = ?;
 
@@ -33,6 +33,36 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending'
 UPDATE finance_expenses SET receipt_url = sqlc.arg(receipt_url)
 WHERE business_id = sqlc.arg(business_id) AND source_type = sqlc.arg(source_type) AND source_id = sqlc.arg(source_id)
   AND (receipt_url IS NULL OR receipt_url = '');
+
+-- name: LockExpense :one
+-- Holds the expense while a manager's review is checked and written, so two
+-- reviews at the same moment run one after the other.
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate, review_version, reviewed_by, reviewed_at, review_reason
+FROM finance_expenses
+WHERE id = ? AND business_id = ?
+FOR UPDATE;
+
+-- name: ReviewRegisterExpense :execresult
+-- Writes a manager's review. The receipt photo is left alone: the till may
+-- send it at the same moment. What was paid is never written here.
+UPDATE finance_expenses
+SET category_id = sqlc.arg(category_id),
+    description = sqlc.arg(description),
+    vendor = sqlc.arg(vendor),
+    reference = sqlc.arg(reference),
+    amount = sqlc.arg(amount),
+    currency = sqlc.arg(currency),
+    exchange_rate = sqlc.arg(exchange_rate),
+    status = 'approved',
+    review_status = 'approved',
+    review_version = review_version + 1,
+    reviewed_by = sqlc.arg(reviewed_by),
+    reviewed_at = sqlc.arg(reviewed_at),
+    review_reason = sqlc.arg(review_reason)
+WHERE id = sqlc.arg(id)
+  AND business_id = sqlc.arg(business_id)
+  AND source_type = 'pos_register_entry'
+  AND review_version = sqlc.arg(review_version);
 
 -- name: UpdateExpenseStatus :execresult
 UPDATE finance_expenses
@@ -99,7 +129,7 @@ WHERE business_id = ?
 GROUP BY category_id;
 
 -- name: ListExpensesPaginated :many
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
+SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at, reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate, review_version, reviewed_by, reviewed_at, review_reason
 FROM finance_expenses
 WHERE business_id = ?
 ORDER BY expense_date DESC, id DESC

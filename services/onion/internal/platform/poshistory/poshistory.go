@@ -18,6 +18,9 @@ import (
 const (
 	ActionRegisterEntryRecorded = "register.entry.recorded"
 	ActionRegisterReceiptAdded  = "register.entry.receipt_attached"
+	// ActionRegisterEntryReviewed is a manager's review of an expense paid at
+	// the till, made in Finance: one line per review, with what it changed.
+	ActionRegisterEntryReviewed = "register.entry.reviewed"
 	// ActionRegisterRateFlagged marks a Register entry whose exchange rate a
 	// manager should look at, such as one made offline at a rate far from
 	// the server's. The entry itself is recorded either way.
@@ -80,6 +83,10 @@ type Event struct {
 	After  any
 	// CorrectsID is the earlier line this one corrects.
 	CorrectsID *int64
+	// CorrectsKey names that line by its Key when its id is not at hand. The
+	// recorder looks it up in the same business. A line that is not found
+	// leaves the new one without a link.
+	CorrectsKey string
 	// Key identifies the event so a retried write lands once per business,
 	// such as the action and the record id.
 	Key string

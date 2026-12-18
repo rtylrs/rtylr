@@ -9,3 +9,8 @@ FROM finance_outbox WHERE relayed_at IS NULL ORDER BY id LIMIT ?;
 
 -- name: MarkRelayed :exec
 UPDATE finance_outbox SET relayed_at = CURRENT_TIMESTAMP WHERE id = ? AND relayed_at IS NULL;
+
+-- name: FactPayload :one
+-- One fact the business published, waiting or relayed, by its key.
+SELECT payload FROM finance_outbox
+WHERE business_id = ? AND dedupe_key = ?;

@@ -15,9 +15,9 @@ var (
 	ErrApprovedExpenseImmutable = errors.New("approved expense is immutable")
 	// ErrRegisterExpenseKept is a delete of an expense paid at the till.
 	ErrRegisterExpenseKept = errors.New("an expense from the register cannot be deleted")
-	// ErrExpenseNotValued is an approval of an expense that has no value in the
-	// business's own currency yet.
-	ErrExpenseNotValued = errors.New("expense has no value in the business currency yet")
+	// ErrRegisterExpenseNeedsReview is an edit or an approval of an expense
+	// paid at the till through the actions meant for one entered in Finance.
+	ErrRegisterExpenseNeedsReview = errors.New("an expense from the register is confirmed or corrected in its review")
 	// ErrRegisterExpenseNotRejectable is a rejection of an expense paid at the
 	// till.
 	ErrRegisterExpenseNotRejectable = errors.New("an expense from the register cannot be rejected yet")
@@ -38,26 +38,32 @@ func ValidateExpenseStatusTransition(current, next string) error {
 	return ErrInvalidStatusTransition
 }
 
-// ValidateExpenseReview refuses an outcome the expense cannot have yet,
-// whatever its status transition allows.
+// ValidateExpenseReview refuses every change of status of an expense paid at
+// the till: a manager confirms or corrects it, and cannot reject it yet. The
+// Register entry posted its cash to the journal, and nothing reverses that
+// posting. A rejected expense would leave the two disagreeing.
 func ValidateExpenseReview(expense Expense, next string) error {
-	if next == "approved" && expense.Status != next && expense.Unvalued() {
-		return ErrExpenseNotValued
-	}
-	// The Register entry posted its cash to the journal, and nothing reverses
-	// that posting yet. A rejected expense would leave the two disagreeing.
-	if next == "rejected" && expense.Status != next && expense.SourceType == SourceRegisterEntry {
+	switch {
+	case !expense.FromRegister():
+		return nil
+	case next == "rejected":
 		return ErrRegisterExpenseNotRejectable
+	default:
+		return ErrRegisterExpenseNeedsReview
 	}
-	return nil
 }
 
-// Unvalued reports whether the expense still stands in the currency that was
-// paid. Finance totals add amounts up as one currency, so it must not count
-// until it is given its value. OriginalCurrency is only set when what was
-// paid is not the business's own currency.
-func (e Expense) Unvalued() bool {
-	return e.OriginalCurrency != "" && strings.EqualFold(e.Currency, e.OriginalCurrency)
+// FromRegister reports whether a cashier paid the expense at the till.
+func (e Expense) FromRegister() bool {
+	return e.SourceType == SourceRegisterEntry
+}
+
+// NeedsRate reports whether the expense has no value in base, the business's
+// own currency, yet. Finance totals add amounts up as one currency, so it must
+// not count until it is given its value. OriginalCurrency is only set when
+// what was paid was not the business's own currency.
+func (e Expense) NeedsRate(base string) bool {
+	return e.OriginalCurrency != "" && !strings.EqualFold(e.Currency, base)
 }
 
 type Expense struct {
@@ -90,6 +96,13 @@ type Expense struct {
 	OriginalAmount   *float64
 	OriginalCurrency string
 	ExchangeRate     string
+	// ReviewVersion counts the reviews of an expense paid at the till. The
+	// three below describe the last one; ReviewReason is empty when it was
+	// confirmed as recorded.
+	ReviewVersion int32
+	ReviewedBy    int64
+	ReviewedAt    time.Time
+	ReviewReason  string
 }
 
 const (

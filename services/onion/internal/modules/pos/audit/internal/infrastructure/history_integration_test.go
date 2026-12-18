@@ -185,3 +185,36 @@ func TestHistoryAfterReadsOnlyTheBusinessLine(t *testing.T) {
 		t.Fatalf("a missing key: found %t, %v", found, err)
 	}
 }
+
+// TestHistoryLinksTheLineItCorrects: a line named by its key is found in the
+// same business only, and a missing one leaves no link.
+func TestHistoryLinksTheLineItCorrects(t *testing.T) {
+	history, db, key := newHistory(t)
+	ctx := context.Background()
+	if err := history.Record(ctx, historyEvent(historyBusinessA, key)); err != nil {
+		t.Fatal(err)
+	}
+	link := func(businessID int64, corrects string) (line, linked sql.NullInt64) {
+		t.Helper()
+		correction := historyEvent(businessID, key+":correction:"+corrects)
+		correction.CorrectsKey = corrects
+		t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM pos_audit_log WHERE history_key = ?`, correction.Key) })
+		if err := history.Record(ctx, correction); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRow(`SELECT (SELECT id FROM pos_audit_log WHERE business_id = ? AND history_key = ?), corrects_id
+			FROM pos_audit_log WHERE business_id = ? AND history_key = ?`, businessID, corrects, businessID, correction.Key).Scan(&line, &linked); err != nil {
+			t.Fatal(err)
+		}
+		return line, linked
+	}
+	if line, linked := link(historyBusinessA, key); !line.Valid || linked != line {
+		t.Fatalf("linked to %v, want %v", linked, line)
+	}
+	if _, linked := link(historyBusinessB, key); linked.Valid {
+		t.Fatalf("another business linked A's line %d", linked.Int64)
+	}
+	if _, linked := link(historyBusinessA, key+":missing"); linked.Valid {
+		t.Fatalf("linked a missing line to %d", linked.Int64)
+	}
+}

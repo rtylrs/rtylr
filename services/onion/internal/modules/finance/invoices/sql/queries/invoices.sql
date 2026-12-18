@@ -121,32 +121,12 @@ WHERE business_id = ? AND invoice_id = ? AND reference = ?;
 
 -- cross-schema read from expenses — count tenant expenses for invoice reporting.
 
--- cross-schema read from expenses — resolve an expense referenced by invoice reporting.
--- name: GetExpenseByID :one
-SELECT id, owner_id, business_id, category_id, description, amount, currency, expense_date, vendor,
-       payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, created_at, updated_at,
-       reference, source_type, source_id, review_status, original_amount, original_currency, exchange_rate
-FROM finance_expenses
-WHERE id = ? AND business_id = ?;
-
 -- cross-schema write to expenses — create expense data exposed by invoice flows.
 -- name: CreateExpense :execresult
 INSERT INTO finance_expenses
   (owner_id, business_id, category_id, description, amount, currency, expense_date, vendor,
    payment_method, receipt_url, is_tax_deductible, tax_amount, notes)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?);
-
--- cross-schema write to expenses — update expense data exposed by invoice flows.
--- name: UpdateExpense :exec
-UPDATE finance_expenses SET
-  category_id = ?, description = ?, amount = ?, currency = ?, expense_date = ?,
-  vendor = ?, payment_method = ?, receipt_url = ?, is_tax_deductible = ?,
-  tax_amount = ?, notes = ?
-WHERE id = ? AND business_id = ?;
-
--- cross-schema write to expenses — remove expense data exposed by invoice flows.
--- name: DeleteExpense :exec
-DELETE FROM finance_expenses WHERE id = ? AND business_id = ?;
 
 -- cross-schema read from expenses — expose expense categories for invoice forms.
 -- name: ListExpenseCategories :many
@@ -219,8 +199,11 @@ SELECT COUNT(*) FROM finance_invoices WHERE business_id = ? AND customer_id = ?;
 
 -- cross-schema read from expenses — reports count approved expenses only, so
 -- the ones still awaiting approval are reported beside the totals instead.
+-- An expense from the till with no rate still stands in the currency that was
+-- paid. It is counted, and its amount is left out until it has a value in the
+-- business's own currency.
 -- name: SumPendingExpenses :one
-SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS expense_count
+SELECT COALESCE(SUM(CASE WHEN source_type IS NOT NULL AND currency = original_currency THEN 0 ELSE amount END),0) AS total, COUNT(*) AS expense_count
 FROM finance_expenses
 WHERE business_id = ? AND status = 'pending' AND expense_date BETWEEN ? AND ?;
 

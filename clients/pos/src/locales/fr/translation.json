@@ -1438,6 +1438,7 @@
       "description": "Description",
       "reason": "Motif",
       "review_status": "Validation",
+      "category": "Catégorie",
       "server_exchange_rate": "Taux du serveur",
       "gap_percent": "Écart avec le taux du serveur",
       "flag": "Contrôle du taux",
@@ -1484,7 +1485,8 @@
       },
       "review_status": {
         "none": "Non requise",
-        "pending": "En attente de validation"
+        "pending": "En attente de validation",
+        "approved": "Validée"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1515,6 +1517,7 @@
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
+      "register_entry_reviewed": "Dépense vérifiée par un responsable",
       "register_currency_swapped": "Change de devises",
       "session_close_counted": "Caisse comptée à la clôture",
       "order_voided": "Commande annulée",

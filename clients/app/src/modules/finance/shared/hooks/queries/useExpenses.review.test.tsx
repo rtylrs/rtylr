@@ -7,7 +7,7 @@ import { ApiError } from '@voxire/voxie/finance/expenses/v1/client';
 import { initTestI18n } from '../../testing/i18n';
 
 const mocks = vi.hoisted(() => ({
-  client: { updateExpenseStatus: vi.fn() },
+  client: { updateExpenseStatus: vi.fn(), reviewRegisterExpense: vi.fn() },
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
@@ -18,7 +18,7 @@ vi.mock('@voxire/api', () => ({
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 
-import { useApproveExpense, useRejectExpense } from './useExpenses';
+import { useApproveExpense, useRejectExpense, useReviewRegisterExpense } from './useExpenses';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider
@@ -70,5 +70,88 @@ describe('a refused expense review', () => {
     await initTestI18n('en');
     refuseWith('Expense review status transitions are one-way');
     expect(await refusal(useApproveExpense)).toBe('Expense review status transitions are one-way');
+  });
+});
+
+describe('the review of a till expense', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await initTestI18n('en');
+    mocks.client.reviewRegisterExpense.mockResolvedValue({});
+  });
+
+  const correction = {
+    categoryId: 12,
+    description: 'Ice',
+    vendor: 'Corner shop',
+    reference: 'R-2',
+    reason: 'Wrong category',
+  };
+
+  it('confirms the version the manager saw and refreshes every figure it moves', async () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useReviewRegisterExpense(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(() => result.current.mutateAsync({ id: '7', version: 2 }));
+
+    expect(mocks.client.reviewRegisterExpense).toHaveBeenCalledWith({
+      id: '7',
+      body: { action: 'confirm', reviewVersion: 2 },
+    });
+    expect(mocks.toast.success).toHaveBeenCalledWith('Expense confirmed');
+    const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey?.join('/'));
+    expect(keys).toEqual(
+      expect.arrayContaining(['finance/expenses', 'finance/pl', 'finance/expense/7'])
+    );
+  });
+
+  it('sends a correction with no category as none, and no rate unless one is given', async () => {
+    const { result } = renderHook(() => useReviewRegisterExpense(), { wrapper });
+    await act(() =>
+      result.current.mutateAsync({
+        id: '7',
+        version: 0,
+        correction: { ...correction, categoryId: null },
+      })
+    );
+    expect(mocks.client.reviewRegisterExpense).toHaveBeenCalledWith({
+      id: '7',
+      body: { action: 'correct', reviewVersion: 0, ...correction, categoryId: undefined },
+    });
+    expect(mocks.toast.success).toHaveBeenCalledWith('Expense corrected');
+  });
+
+  // Each refusal is told in the reader's language, never as the server's text.
+  it.each([
+    'expense_not_valued',
+    'expense_review_stale',
+    'invalid_exchange_rate',
+    'exchange_rate_not_needed',
+    'expense_category_not_found',
+    'nothing_to_correct',
+    'register_expense_needs_review',
+    'register_expense_not_deletable',
+  ])('translates the refusal %s', async (code) => {
+    const told = new Set<string>();
+    for (const lang of ['en', 'fr', 'ar']) {
+      await initTestI18n(lang);
+      mocks.toast.error.mockClear();
+      mocks.client.reviewRegisterExpense.mockRejectedValue(
+        new ApiError(409, JSON.stringify({ message: 'server text', code }))
+      );
+      const { result } = renderHook(() => useReviewRegisterExpense(), { wrapper });
+      await act(async () => {
+        await result.current.mutateAsync({ id: '7', version: 0 }).catch(() => undefined);
+      });
+      const message = mocks.toast.error.mock.calls[0]?.[0] as string;
+      expect(message).not.toContain('server text');
+      expect(message).not.toContain('reviewRefused');
+      told.add(message);
+    }
+    expect(told.size).toBe(3);
   });
 });

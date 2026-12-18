@@ -9,6 +9,7 @@
       "internal/contracts/pos/order_charged.go",
       "internal/contracts/pos/order_paid.go",
       "internal/contracts/pos/register_entry.go",
+      "internal/contracts/pos/register_expense_review.go",
       "internal/contracts/crm/contact_captured.go"
     ],
     "Reason": "These published facts are durable JSON wire contracts. Their field names must survive Go identifier changes and replay of persisted events.",

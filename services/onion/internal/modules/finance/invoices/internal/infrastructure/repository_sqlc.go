@@ -15,28 +15,6 @@ import (
 	"github.com/voxire/onion/internal/platform/money"
 )
 
-func expenseFromSqlc(row sqlc.FinanceExpense) domain.Expense {
-	return domain.Expense{
-		ID:              row.ID,
-		OwnerID:         row.OwnerID,
-		BusinessID:      row.BusinessID,
-		CategoryID:      toInt64(row.CategoryID),
-		Description:     row.Description,
-		Amount:          parseFloat(row.Amount),
-		Currency:        nullStr(row.Currency, "USD"),
-		ExpenseDate:     row.ExpenseDate,
-		Vendor:          nullStr(row.Vendor, ""),
-		PaymentMethod:   nullEnumStr(row.PaymentMethod.FinanceExpensesPaymentMethod, row.PaymentMethod.Valid, "cash"),
-		ReceiptURL:      nullStr(row.ReceiptUrl, ""),
-		IsTaxDeductible: nullBool(row.IsTaxDeductible),
-		TaxAmount:       parseFloatNull(row.TaxAmount),
-		Notes:           nullStr(row.Notes, ""),
-		Status:          nullStr(row.Status, "pending"),
-		CreatedAt:       nullTime(row.CreatedAt),
-		UpdatedAt:       nullTime(row.UpdatedAt),
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Conversion helpers
 // ---------------------------------------------------------------------------
