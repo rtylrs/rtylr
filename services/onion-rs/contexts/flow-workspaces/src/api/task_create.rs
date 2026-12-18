@@ -202,7 +202,16 @@ pub async fn create(
             return Err(bad("Column must belong to the selected project"));
         }
     }
-    if let Some(n) = f.story_points.filter(|n| *n != 0) {
+    points(&s, c, p, f.story_points).await?;
+    links(&s, c, p, f.milestone_id, f.cycle_id, false).await?;
+    dates(&f)?;
+    if !f.status.is_empty() && !crate::domain::hierarchy::valid_status(&f.status) {
+        return Err(bad("Invalid status"));
+    }
+    finish_create(&s, c, f).await
+}
+async fn points(s: &Workspaces, c: Caller, p: i64, n: Option<i32>) -> Result<(), Response> {
+    if let Some(n) = n.filter(|n| *n != 0) {
         let scale = if p == 0 {
             String::new()
         } else {
@@ -218,18 +227,38 @@ pub async fn create(
             ));
         }
     }
-    if let Some(id) = f.milestone_id {
+    Ok(())
+}
+async fn links(
+    s: &Workspaces,
+    c: Caller,
+    p: i64,
+    milestone: Option<i64>,
+    cycle: Option<i64>,
+    edit: bool,
+) -> Result<(), Response> {
+    if let Some(id) = milestone.filter(|v| *v != 0) {
         if p == 0
             || s.store
                 .milestone_project(c.business, id)
                 .await
-                .map_err(|_| failure("Failed to create task"))?
+                .map_err(|_| {
+                    failure(if edit {
+                        "Failed to update task"
+                    } else {
+                        "Failed to create task"
+                    })
+                })?
                 != p
         {
-            return Err(bad("Milestone must belong to the selected project"));
+            return Err(bad(if edit {
+                "Milestone must belong to the task project"
+            } else {
+                "Milestone must belong to the selected project"
+            }));
         }
     }
-    if let Some(id) = f.cycle_id {
+    if let Some(id) = cycle.filter(|v| *v != 0) {
         let cycle = s
             .store
             .cycle_scope(c.business, id)
@@ -244,10 +273,13 @@ pub async fn create(
             _ => return Err(bad("Cycle must belong to the task project")),
         }
     }
-    dates(&f)?;
-    if !f.status.is_empty() && !crate::domain::hierarchy::valid_status(&f.status) {
-        return Err(bad("Invalid status"));
-    }
+    Ok(())
+}
+async fn finish_create(
+    s: &Workspaces,
+    c: Caller,
+    f: v2::CreateTaskRequest,
+) -> Result<Response, Response> {
     let (milestone, cycle, points) = (f.milestone_id, f.cycle_id, f.story_points);
     let mut task = s
         .create_task(c, 0, f)
@@ -277,6 +309,109 @@ use crate::domain::{fields::Error, hierarchy::task_date, Caller};
 use voxie_contracts::contracts::flow::task::{v1::types as v1, v2::types as v2};
 fn bad(msg: &str) -> Response {
     onekit_error_response(StatusCode::BAD_REQUEST, msg)
+}
+pub async fn update<const V2: bool>(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let mut body: serde_json::Value = contract_body(req).await?;
+    let missing = body.is_null();
+    if missing {
+        body = serde_json::json!({})
+    }
+    let labels = body.get("labels").is_some_and(|v| !v.is_null());
+    if !labels && body.is_object() {
+        body["labels"] = serde_json::json!([])
+    }
+    let invalid = |_| bad("invalid request body");
+    let f = if V2 {
+        serde_json::from_value::<v2::UpdateTaskBody>(body).map_err(invalid)?
+    } else {
+        let r = serde_json::from_value::<v1::UpdateTaskBody>(body).map_err(invalid)?;
+        let date = |v: String| (!v.is_empty() && v != "-").then_some(v);
+        v2::UpdateTaskBody {
+            title: r.title,
+            description: (!r.description.is_empty()).then_some(r.description),
+            status: r.status,
+            priority: r.priority,
+            assignee_id: r.assignee_id,
+            due_date: date(r.due_date),
+            start_date: date(r.start_date),
+            labels: r.labels,
+            archived: r.archived,
+            ..Default::default()
+        }
+    };
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    if let Some(n) = f.story_points {
+        let mut fields = ContractChecks::default();
+        fields.required_nonnegative("story_points", Some(n.into()));
+        checks.nested("body", fields);
+    }
+    checks.finish()?;
+    let c = projects::caller(&s, &u, "flow:tasks:edit").await?;
+    if !s.store.task_writer(c, id, false).await.unwrap_or(false) {
+        return Err(denied());
+    }
+    if missing {
+        return Err(bad("Missing update body"));
+    }
+    if f.assignee_id.is_some_and(|v| v != c.user)
+        && !u.has_app_permission(APP_FLOW, "flow:tasks:assign")
+    {
+        return Err(denied());
+    }
+    task_date(f.due_date.as_deref().unwrap_or_default()).map_err(|_| bad("Invalid due_date"))?;
+    task_date(f.start_date.as_deref().unwrap_or_default())
+        .map_err(|_| bad("Invalid start_date"))?;
+    if V2 && !f.status.is_empty() && !crate::domain::hierarchy::valid_status(&f.status) {
+        return Err(bad("Invalid status"));
+    }
+    if f.effort_minutes.is_some_and(|n| n < 0) {
+        return Err(bad("Invalid effort_minutes"));
+    }
+    let fail = "Failed to update task";
+    let (p, _) = s
+        .store
+        .parent_scope(c.business, id)
+        .await
+        .map_err(|_| failure(fail))?;
+    points(&s, c, p, f.story_points).await?;
+    if let Some(section) = f.section_id.filter(|v| *v != 0) {
+        if s.store.status_project(c.business, section).await.ok() != Some(p) {
+            return Err(bad("Column must belong to the task project"));
+        }
+    }
+    links(&s, c, p, f.milestone_id, f.cycle_id, true).await?;
+    if f.parent_task_id.is_some() {
+        s.store
+            .move_under(c.business, id, f.parent_task_id)
+            .await
+            .map_err(|e| match e {
+                crate::domain::statuses::Error::Missing => {
+                    onekit_error_response(StatusCode::NOT_FOUND, "parent task not found")
+                }
+                _ => statuses::error(e, fail),
+            })?;
+        s.invalidate(c.business).await;
+    }
+    s.update_task(c, id, p, &f, labels)
+        .await
+        .map_err(|e| error(e, fail))?;
+    if V2 {
+        s.task_event(c, p, id, "task.updated").await
+    } else {
+        s.task_topics(c, p, id, "task.updated").await
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &v2::UpdateTaskResponse {
+            message: "Task updated successfully".into(),
+        },
+    ))
 }
 fn error(e: Error, msg: &str) -> Response {
     match e {

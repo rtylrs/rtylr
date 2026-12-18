@@ -24,6 +24,7 @@ mod task_events;
 mod task_page;
 mod task_query;
 mod task_templates;
+mod task_update;
 mod views;
 mod work_types;
 pub struct Store(pub sqlx::MySqlPool);

@@ -139,23 +139,7 @@ impl Workspaces {
                 sent.extend([c.user, t.assignee]);
                 self.keywords(c, &t, &t.title, &mut sent).await;
             }
-            if t.assignee > 0 {
-                self.backplane
-                    .publish_as(&format!("user:{}", t.assignee), "task.updated", id, c.user)
-                    .await;
-                self.store.auto_follow(b, id, t.assignee, "assignee").await;
-                if t.assignee != c.user {
-                    self.notify_task(
-                        c,
-                        &t,
-                        t.assignee,
-                        "flow.task.assigned",
-                        "Assigned to you".into(),
-                        "",
-                    )
-                    .await;
-                }
-            }
+            self.assignment(c, &t, 0).await;
         }
         Ok(tasks.remove(0))
     }

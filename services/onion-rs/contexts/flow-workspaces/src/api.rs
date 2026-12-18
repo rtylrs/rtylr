@@ -78,11 +78,15 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         )
         .route(
             "/flow/task/v1/tasks/{task_id}",
-            get(hierarchy::detail::<false>).delete(hierarchy::delete::<false>),
+            get(hierarchy::detail::<false>)
+                .put(task_create::update::<false>)
+                .delete(hierarchy::delete::<false>),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}",
-            get(hierarchy::detail::<true>).delete(hierarchy::delete::<true>),
+            get(hierarchy::detail::<true>)
+                .put(task_create::update::<true>)
+                .delete(hierarchy::delete::<true>),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}/parent",

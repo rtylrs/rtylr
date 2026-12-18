@@ -6,6 +6,7 @@ mod comments;
 mod fields;
 mod task_create;
 mod task_events;
+mod task_update;
 pub struct Workspaces {
     pub files: onion_cdn::file_links::FileLinks,
     pub inbox: onion_notifications::application::Inbox,
@@ -30,14 +31,7 @@ impl Caller {
 }
 impl Workspaces {
     pub async fn task_event(&self, c: Caller, p: i64, id: i64, kind: &str) {
-        self.backplane
-            .publish_as(&format!("task:{id}"), kind, id, c.user)
-            .await;
-        if p != 0 {
-            self.backplane
-                .publish_as(&format!("project:{p}"), kind, id, c.user)
-                .await;
-        }
+        self.task_topics(c, p, id, kind).await;
         if kind == "task.updated" {
             self.backplane
                 .publish_as(
@@ -46,6 +40,16 @@ impl Workspaces {
                     id,
                     c.user,
                 )
+                .await;
+        }
+    }
+    pub async fn task_topics(&self, c: Caller, p: i64, id: i64, kind: &str) {
+        self.backplane
+            .publish_as(&format!("task:{id}"), kind, id, c.user)
+            .await;
+        if p != 0 {
+            self.backplane
+                .publish_as(&format!("project:{p}"), kind, id, c.user)
                 .await;
         }
     }

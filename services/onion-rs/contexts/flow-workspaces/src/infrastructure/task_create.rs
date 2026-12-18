@@ -7,6 +7,21 @@ use crate::domain::{
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::{CreateTaskRequest, TaskFieldValueInput};
 impl Store {
+    pub(super) async fn grant_assignment(
+        tx: &mut sqlx::MySqlConnection,
+        c: Caller,
+        p: i64,
+        assignee: Option<i64>,
+    ) -> sqlx::Result<()> {
+        if let Some(user) = assignee.filter(|v| *v > 0 && *v != c.user) {
+            sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role)
+                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND ? NOT IN (p.owner_id,p.created_by)
+                AND NOT EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=?)
+                ON DUPLICATE KEY UPDATE role=flow_project_members.role")
+                .bind(user).bind(p).bind(c.business).bind(user).bind(user).execute(tx).await?;
+        }
+        Ok(())
+    }
     pub async fn status_project(&self, b: i64, id: i64) -> sqlx::Result<i64> {
         sqlx::query_scalar("SELECT project_id FROM flow_statuses WHERE business_id=? AND id=?")
             .bind(b)
@@ -25,6 +40,17 @@ impl Store {
         cycle: i64,
     ) -> sqlx::Result<(String, i64)> {
         let mut tx = self.0.begin().await?;
+        let result = Self::place_in_cycle(&mut tx, b, p, task, cycle).await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+    pub(super) async fn place_in_cycle(
+        tx: &mut sqlx::MySqlConnection,
+        b: i64,
+        p: i64,
+        task: i64,
+        cycle: i64,
+    ) -> sqlx::Result<(String, i64)> {
         let name=sqlx::query_scalar("SELECT name FROM flow_cycles WHERE business_id=? AND project_id=? AND id=? AND COALESCE(status,'upcoming')<>'completed' FOR UPDATE")
             .bind(b).bind(p).bind(cycle).fetch_one(&mut *tx).await?;
         let rank=sqlx::query_scalar::<_,i64>("SELECT CAST(COALESCE(MAX(sort_rank),0)+1024 AS SIGNED) FROM flow_cycle_tasks WHERE cycle_id=?")
@@ -35,7 +61,6 @@ impl Store {
             .bind(rank)
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
         Ok((name, rank))
     }
     pub async fn attach_new_task(
@@ -123,12 +148,7 @@ impl Store {
         } else {
             (None, None)
         };
-        if let Some(user) = f.assignee_id.filter(|v| *v > 0 && *v != c.user) {
-            if user != board.try_get::<i64, _>(0)? && user != board.try_get::<i64, _>(1)? {
-                sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role) SELECT ?,?,'member' WHERE NOT EXISTS(SELECT 1 FROM flow_workspace_members m JOIN flow_projects p ON p.workspace_id=m.workspace_id WHERE p.id=? AND m.user_id=?) ON DUPLICATE KEY UPDATE user_id=user_id")
-                    .bind(p).bind(user).bind(p).bind(user).execute(&mut *tx).await?;
-            }
-        }
+        Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;
         let status=sqlx::query_as::<_,(i64,String)>("SELECT id,legacy_status FROM flow_statuses WHERE project_id=? AND business_id=? AND
             IF(? IS NOT NULL,id=?,legacy_status=? OR bucket=CASE ? WHEN 'todo' THEN 'backlog' WHEN 'in_progress' THEN 'active' WHEN 'in_review' THEN 'active' ELSE ? END)
             ORDER BY (legacy_status=?) DESC,sort_order,id LIMIT 1")

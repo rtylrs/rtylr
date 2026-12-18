@@ -60,6 +60,46 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         (placed.plan_rank, placed.story_points),
         (Some(1024), Some(8))
     );
+    use voxie_contracts::contracts::flow::task::v2::types::UpdateTaskBody;
+    let edit = UpdateTaskBody {
+        description: Some("Test".into()),
+        due_date: Some("2026-11-27".into()),
+        focus_pin: Some(true),
+        assignee_id: Some(31),
+        ..Default::default()
+    };
+    s.edit_task(c, child, id, &edit, false).await.unwrap();
+    let edited = s.task_page(127, 21, &[child]).await?.remove(0);
+    assert_eq!(edited.due_date.as_deref(), Some("2026-11-27"));
+    assert!(edited.focus_pin);
+    assert!(
+        s.legacy_project_member(Caller { user: 31, ..c }, id)
+            .await?
+    );
+    let copy = crate::domain::hierarchy::copy_input(&edited, false, None);
+    assert_eq!(copy.assignee_id, None);
+    assert_eq!(copy.parent_task_id, Some(epic));
+    let clear = UpdateTaskBody {
+        due_date: Some("-".into()),
+        assignee_id: Some(0),
+        story_points: Some(0),
+        cycle_id: Some(0),
+        ..Default::default()
+    };
+    s.edit_task(c, child, id, &clear, false).await.unwrap();
+    s.edit_memberships(127, child, id, &clear).await?;
+    let cleared = s.task_page(127, 31, &[child]).await?.remove(0);
+    assert_eq!(cleared.description, "Test");
+    assert!(!cleared.focus_pin);
+    assert_eq!(
+        (
+            cleared.assignee_id,
+            cleared.due_date,
+            cleared.cycle_id,
+            cleared.story_points
+        ),
+        (None, None, None, None)
+    );
     sqlx::query("INSERT INTO flow_time_logs(owner_id,business_id,task_id,user_id,duration_minutes) VALUES(21,127,?,21,7),(21,127,?,21,14)").bind(child).bind(sub).execute(&s.0).await?;
     let rollups = s.epic_rollups(127, id).await?;
     let page = Page::new(1, 1);
