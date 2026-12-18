@@ -228,6 +228,15 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn email_exists(&self, b: i64, email: &str) -> sqlx::Result<bool> {
+        sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM crm_customers WHERE business_id=? AND email=?)",
+        )
+        .bind(b)
+        .bind(email)
+        .fetch_one(&self.0)
+        .await
+    }
     async fn merge(&self, b: i64, actor: i64, primary: i64, secondary: i64) -> sqlx::Result<()> {
         if primary == secondary {
             return Err(sqlx::Error::Protocol("customer ids must differ".into()));

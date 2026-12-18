@@ -34,6 +34,7 @@ pub fn router(s: Arc<Customers>) -> Router {
                 .put(legacy_update),
         )
         .route("/crm/customers/detail", get(legacy_detail))
+        .route("/crm/customers/import", axum::routing::post(import))
         .route("/crm/customers/merge", axum::routing::post(merge))
         .route("/crm/customers/detail/full", get(history::<false>))
         .route("/crm/customers/export", get(history::<true>))
@@ -249,7 +250,11 @@ fn check_date(raw: &str) -> Result<(), Response> {
 async fn fields<T: serde::de::DeserializeOwned>(
     request: Request,
 ) -> Result<(Option<T>, bool, bool), Response> {
-    let mut raw: serde_json::Value = contract_body(request).await?;
+    decode_fields(contract_body(request).await?)
+}
+fn decode_fields<T: serde::de::DeserializeOwned>(
+    mut raw: serde_json::Value,
+) -> Result<(Option<T>, bool, bool), Response> {
     let tags = raw["tags"].is_array();
     let consent = raw["consent"].is_object();
     if let Some(obj) = raw.as_object_mut() {
@@ -259,6 +264,56 @@ async fn fields<T: serde::de::DeserializeOwned>(
         serde_json::from_value(raw).map_err(|_| bad("invalid request body"))?,
         tags,
         consent,
+    ))
+}
+async fn import(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Batch {
+        customers: Option<Vec<serde_json::Value>>,
+        dedupe: bool,
+    }
+    #[derive(serde::Serialize)]
+    struct ResultCounts {
+        total_processed: usize,
+        imported: usize,
+        failed: usize,
+        message: &'static str,
+    }
+    let batch: Batch = contract_body(request).await?;
+    let rows = batch.customers.unwrap_or_default();
+    let total_processed = rows.len();
+    if rows.is_empty() {
+        return Err(bad("At least one customer is required"));
+    }
+    if rows.len() > 1000 {
+        return Err(bad("Too many customers per import batch"));
+    }
+    let mut items = Vec::new();
+    for mut raw in rows {
+        if let Some(obj) = raw.as_object_mut() {
+            obj.remove("consent");
+        }
+        let (item, tags, _) = decode_fields::<CreateCustomerRequest>(raw)?;
+        if let Some(f) = item.filter(|f| !f.first_name.is_empty() && valid_date(&f.date_of_birth)) {
+            items.push((f, tags));
+        }
+    }
+    let b = caller(&s, &u, "crm:customers:create", false).await?;
+    let invalid = total_processed - items.len();
+    let (imported, failed) = s.import(b, u.user_id, items, batch.dedupe).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &ResultCounts {
+            total_processed,
+            imported,
+            failed: failed + invalid,
+            message: "Import completed",
+        },
     ))
 }
 async fn create<const LEGACY: bool>(

@@ -3,6 +3,7 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn email_exists(&self, b: i64, email: &str) -> sqlx::Result<bool>;
     async fn merge(&self, b: i64, actor: i64, primary: i64, secondary: i64) -> sqlx::Result<()>;
     async fn transactions(
         &self,
@@ -33,6 +34,36 @@ pub trait Repository: Send + Sync {
     async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse>;
 }
 impl Customers {
+    pub async fn import(
+        &self,
+        b: i64,
+        actor: i64,
+        items: Vec<(CreateCustomerRequest, bool)>,
+        dedupe: bool,
+    ) -> (usize, usize) {
+        if items.is_empty() {
+            return (0, 0);
+        }
+        let (mut imported, mut failed) = (0, 0);
+        for (item, tags) in items {
+            if dedupe && !item.email.is_empty() {
+                match self.repo.email_exists(b, &item.email).await {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(_) => {
+                        failed += 1;
+                        continue;
+                    }
+                }
+            }
+            match self.repo.create(b, actor, item, tags, false).await {
+                Ok(_) => imported += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        self.invalidate(b).await;
+        (imported, failed)
+    }
     pub async fn history(
         &self,
         b: i64,
