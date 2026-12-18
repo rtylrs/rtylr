@@ -538,6 +538,55 @@ struct Movement<'a> {
 pub mod pos;
 use pos::native_location;
 pub mod adjustment;
+
+pub async fn settings_default_location_id(
+    conn: &mut MySqlConnection,
+    business_id: i64,
+) -> Result<i64, String> {
+    let warehouse_id = sqlx::query_scalar::<_, i64>(
+        "SELECT w.id FROM erp_business_settings s \
+         JOIN erp_warehouses w ON w.id = s.default_warehouse_id AND w.business_id = s.business_id \
+         WHERE s.business_id = ? AND COALESCE(w.is_active, 1) = 1 LIMIT 1",
+    )
+    .bind(business_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|error| format!("stock_core: read settings default warehouse: {error}"))?;
+    if let Some(warehouse_id) = warehouse_id {
+        return warehouse_location_id(conn, business_id, warehouse_id).await;
+    }
+    native_location(conn, business_id, 0)
+        .await
+        .map_err(|error| format!("stock_core: create default location: {error}"))
+}
+
+pub async fn apply_store_order_stock_movement(
+    conn: &mut MySqlConnection,
+    business_id: i64,
+    location_id: i64,
+    product_id: i64,
+    entry_type: &str,
+    change: f64,
+    order_id: i64,
+    note: &str,
+) -> Result<(), String> {
+    let movement = Movement {
+        created_by: None,
+        employee: None,
+        business_id,
+        location_id,
+        product_id,
+        entry_type,
+        change,
+        reference_id: Some(order_id),
+        reference_type: "store_order",
+        transfer_group: None,
+        channel: "erp",
+        note,
+        allow_negative: false,
+    };
+    single_movement(conn, &movement).await.map(|_| ())
+}
 async fn single_movement(
     conn: &mut MySqlConnection,
     m: &Movement<'_>,

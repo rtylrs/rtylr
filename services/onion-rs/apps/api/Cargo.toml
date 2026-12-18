@@ -78,6 +78,10 @@ onion-integrations = { path = "../../contexts/integrations" }
 onion-organization-addons = { path = "../../contexts/organization-addons" }
 onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
+onion-organization-subscriptions = { path = "../../contexts/organization-subscriptions" }
+onion-store-categories = { path = "../../contexts/store-categories" }
+onion-store-products = { path = "../../contexts/store-products" }
+onion-store-orders = { path = "../../contexts/store-orders" }
 onion-pos-access = { path = "../../contexts/pos-access" }
 onion-pos-users = { path = "../../contexts/pos-users" }
 onion-pos-register = { path = "../../contexts/pos-register" }

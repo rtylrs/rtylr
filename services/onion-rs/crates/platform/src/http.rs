@@ -34,6 +34,15 @@ pub fn raw_json_response(status: StatusCode, body: &'static str) -> Response {
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
+/// Reproduces Go's net/http.Error: plain-text body with a trailing newline.
+pub fn text_error_response(status: StatusCode, message: &str) -> Response {
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(Body::from(format!("{message}\n")))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
 /// OneKit error response writer.
 pub fn onekit_error_response(status: StatusCode, message: &str) -> Response {
     json_response(status, &serde_json::json!({ "message": message }))

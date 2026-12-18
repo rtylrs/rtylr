@@ -9,6 +9,7 @@ pub use checkout::menu_addons;
 mod create;
 pub mod delivery;
 mod history;
+mod paddle;
 mod payment;
 pub use payment::load_quotes;
 mod reads;
@@ -23,6 +24,38 @@ impl Repository for SqlOrders {
         delivery::deliver(&self.0, business, id)
             .await
             .map_err(|e| e.to_string())
+    }
+    async fn paddle_order(
+        &self,
+        business: i64,
+        order_id: i64,
+    ) -> Result<Option<crate::domain::paddle::PaddleOrder>, String> {
+        paddle::paddle_order(&self.0, business, order_id).await
+    }
+    async fn set_paddle_transaction_id(
+        &self,
+        business: i64,
+        order_id: i64,
+        tx_id: &str,
+    ) -> Result<(), String> {
+        paddle::set_paddle_transaction_id(&self.0, business, order_id, tx_id).await
+    }
+    async fn is_paddle_event_processed(&self, tx_id: &str) -> Result<bool, String> {
+        paddle::is_paddle_event_processed(&self.0, tx_id).await
+    }
+    async fn record_paddle_event_processed(
+        &self,
+        tx_id: &str,
+        event_type: &str,
+        owner_id: i64,
+    ) -> Result<(), String> {
+        paddle::record_paddle_event_processed(&self.0, tx_id, event_type, owner_id).await
+    }
+    async fn get_order_id_by_paddle_tx(&self, tx_id: &str) -> Result<Option<(i64, i64)>, String> {
+        paddle::get_order_id_by_paddle_tx(&self.0, tx_id).await
+    }
+    async fn mark_order_paid_by_paddle_tx(&self, tx_id: &str) -> Result<i64, String> {
+        paddle::mark_order_paid_by_paddle_tx(&self.0, tx_id).await
     }
     async fn pay(
         &self,
