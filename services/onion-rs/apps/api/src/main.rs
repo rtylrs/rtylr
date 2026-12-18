@@ -136,6 +136,20 @@ struct AppState {
 
 struct IdentityAdapter(Arc<IdentityService>);
 
+struct ReceiptMailer(onion_platform::email::Mailer);
+
+#[async_trait::async_trait]
+impl onion_pos_receipts::application::ReceiptEmailSender for ReceiptMailer {
+    async fn send_receipt_email(
+        &self,
+        email: onion_pos_receipts::application::ReceiptEmail,
+    ) -> Result<(), String> {
+        self.0
+            .send(&email.to, &email.subject, &email.html, &email.text)
+            .await
+    }
+}
+
 #[async_trait::async_trait]
 impl onion_platform::tenant::TenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
@@ -643,6 +657,9 @@ async fn run_server() -> Result<(), String> {
                 ),
             ),
             identity_adapter.clone(),
+            Arc::new(ReceiptMailer(onion_platform::email::Mailer::new(
+                state.config.resend_key.clone(),
+            ))),
         ),
     ));
     let pos_sessions_router = onion_pos_sessions::api::router(Arc::new(

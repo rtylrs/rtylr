@@ -35,21 +35,20 @@ pub trait ReceiptEmailSender: Send + Sync {
 pub struct ReceiptsService {
     repository: Arc<dyn ReceiptRepository>,
     tenant: Arc<dyn TenantResolver>,
-    email_sender: Option<Arc<dyn ReceiptEmailSender>>,
+    email_sender: Arc<dyn ReceiptEmailSender>,
 }
 
 impl ReceiptsService {
-    pub fn new(repository: Arc<dyn ReceiptRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
+    pub fn new(
+        repository: Arc<dyn ReceiptRepository>,
+        tenant: Arc<dyn TenantResolver>,
+        email_sender: Arc<dyn ReceiptEmailSender>,
+    ) -> Self {
         Self {
             repository,
             tenant,
-            email_sender: None,
+            email_sender,
         }
-    }
-
-    pub fn with_email_sender(mut self, email_sender: Arc<dyn ReceiptEmailSender>) -> Self {
-        self.email_sender = Some(email_sender);
-        self
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
@@ -100,8 +99,6 @@ impl ReceiptsService {
             receipt.order_number, receipt.total, paid_at, receipt.payment_method
         );
         self.email_sender
-            .as_ref()
-            .ok_or_else(|| ReceiptError::Other("receipt email sender is not configured".into()))?
             .send_receipt_email(ReceiptEmail {
                 to: to_email.to_string(),
                 subject,
