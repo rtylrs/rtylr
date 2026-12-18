@@ -33,11 +33,32 @@ mod logs;
 mod milestones;
 mod project_members;
 mod projects;
+mod releases;
 mod statuses;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/project/v2/projects/{id}/releases",
+            get(releases::list),
+        )
+        .route(
+            "/flow/project/v2/projects/releases",
+            axum::routing::post(releases::create),
+        )
+        .route(
+            "/flow/project/v2/projects/releases/{id}",
+            axum::routing::delete(releases::undo),
+        )
+        .route(
+            "/flow/project/v2/projects/releases/{id}/changelog",
+            get(releases::read).put(releases::save),
+        )
+        .route(
+            "/flow/project/v2/projects/releases/{id}/internal",
+            put(releases::internal),
+        )
         .route(
             "/flow/project/v1/projects/move",
             put(project_members::move_project),

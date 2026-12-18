@@ -2771,6 +2771,7 @@ dependencies = [
  "onion-platform",
  "quick-xml",
  "rand 0.8.8",
+ "regex",
  "serde_json",
  "sqlx",
  "tokio",

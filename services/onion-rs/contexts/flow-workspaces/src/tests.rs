@@ -359,6 +359,43 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         INSERT INTO hr_staff VALUES(1,81,8,NULL,2,'active'),(2,81,12,NULL,NULL,'active')").execute(&s.0).await.unwrap();
     let manager = Caller { user: 12, ..caller };
     let page = Page::new(1, 10);
+    let rel = s
+        .manual_release(caller, project, "v2.1", &[dependent, dependent, i64::MAX])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(rel.tasks.len(), 1);
+    assert!(rel.named_after_version);
+    assert!(s
+        .manual_release(caller, project, "v2.2", &[dependent])
+        .await
+        .unwrap()
+        .is_none());
+    s.save_changelog(81, rel.id, "Team", "Clients", "en")
+        .await
+        .unwrap();
+    assert_eq!(
+        s.changelog(81, rel.id, false)
+            .await
+            .unwrap()
+            .changelog_internal,
+        ""
+    );
+    assert_eq!(
+        s.changelog(81, rel.id, true)
+            .await
+            .unwrap()
+            .changelog_internal,
+        "Team"
+    );
+    s.release_internal(81, rel.id, dependent, true)
+        .await
+        .unwrap();
+    assert!(s.undo_release(82, rel.id).await.is_err());
+    let (releases, total) = s.releases(81, project, &page).await.unwrap();
+    assert_eq!(total, 1);
+    assert!(releases[0].tasks[0].internal_only);
+    assert_eq!(s.undo_release(81, rel.id).await.unwrap(), vec![dependent]);
     let (reports, total) = s
         .projects(manager, Some(Default::default()), &page)
         .await

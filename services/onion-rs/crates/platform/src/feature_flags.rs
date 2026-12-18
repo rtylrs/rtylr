@@ -41,7 +41,14 @@ pub async fn register_enabled(
     business: i64,
     user: i64,
 ) -> sqlx::Result<bool> {
-    let key = "app.pos.register";
+    enabled(conn, "app.pos.register", business, user).await
+}
+pub async fn enabled(
+    conn: &mut MySqlConnection,
+    key: &str,
+    business: i64,
+    user: i64,
+) -> sqlx::Result<bool> {
     let business = business.to_string();
     let user = (user > 0).then(|| user.to_string());
     if let Some(id) = &user {
