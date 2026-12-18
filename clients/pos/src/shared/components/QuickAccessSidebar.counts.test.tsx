@@ -10,7 +10,8 @@ import { useUserStore } from '../stores/userStore';
 
 const orderClient = vi.hoisted(() => ({ listOrders: vi.fn() }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => orderClient,
   createApiClient: vi.fn(() => ({ defaults: {} })),
   safeFetch: vi.fn(() => ({})),

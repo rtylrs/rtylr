@@ -1,11 +1,14 @@
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
-import { runExclusiveDrain, runNextDrain } from './drainGuard';
+import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
+import { hasTurn, inTurn } from './tabTurn';
 import { countUnanswered, countWaiting } from './sessionQueue';
 
 /**
@@ -27,6 +30,17 @@ interface PassResult extends SendResult {
   photosWaiting: boolean;
 }
 
+/** Runs `send` alone: no other send of this tab, and none of another one. */
+const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+
+/** Whether this tab is sending, or waits for its turn to. */
+export const isSending = (): boolean => isDraining(ALL_QUEUES);
+
+/** Resolves once this tab sends nothing, or after a minute: another tab may never give its turn back. */
+export async function whenSent(): Promise<void> {
+  await step(() => withinLimit(runNextDrain(ALL_QUEUES, async () => undefined)));
+}
+
 /** One step of a pass. Whatever goes wrong in it, the next step still runs. */
 async function step<T>(send: () => Promise<T>): Promise<T | null> {
   try {
@@ -36,17 +50,22 @@ async function step<T>(send: () => Promise<T>): Promise<T | null> {
   }
 }
 
-async function sendMoney(includeFailedOrders: boolean): Promise<SendResult> {
-  const orders = await step(() => syncPendingOfflineOrders(undefined, includeFailedOrders));
+interface WhichSales {
+  includeFailed?: boolean;
+  byHand?: boolean;
+}
+
+async function sendMoney(sales: WhichSales): Promise<SendResult> {
+  const orders = await step(() => syncPendingOfflineOrders(undefined, sales));
   if (orders?.stopped) return total(orders);
   const entries = await step(() => syncPendingCashMovements());
   return total(orders, entries);
 }
 
-async function sendInOrder(includeFailedOrders: boolean): Promise<PassResult> {
+async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
-  const money = await sendMoney(includeFailedOrders);
-  const photos = await step(() => withinLimit(syncPendingReceiptPhotos()));
+  const money = await sendMoney(sales);
+  const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
   const closes = await step(() => syncPendingSessionCloses());
   return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
 }
@@ -64,7 +83,7 @@ function total(...results: (SendResult | null)[]): SendResult {
 
 /** Sends what is waiting. Calls that arrive together share one pass. */
 export function sendWaiting(): Promise<PassResult> {
-  return runExclusiveDrain('automatic', () => runNextDrain(ALL_QUEUES, () => sendInOrder(false)));
+  return runExclusiveDrain('automatic', () => alone(() => sendInOrder({})));
 }
 
 /**
@@ -73,7 +92,7 @@ export function sendWaiting(): Promise<PassResult> {
  * the entry again, and the register may have kept selling.
  */
 export function sendAll(): Promise<SendResult> {
-  return runNextDrain(ALL_QUEUES, () => sendInOrder(true));
+  return alone(() => sendInOrder({ includeFailed: true, byHand: true }));
 }
 
 /**
@@ -81,15 +100,20 @@ export function sendAll(): Promise<SendResult> {
  * waiting after `limitMs`, so a stuck request never keeps the register open.
  */
 export async function sendBeforeClose(limitMs = 20_000): Promise<void> {
-  await step(() => withinLimit(runNextDrain(ALL_QUEUES, () => sendMoney(false)), limitMs));
+  await step(() => withinLimit(alone(() => sendMoney({ byHand: true })), limitMs));
+}
+
+/** Another send, perhaps in another tab, finished the entry while its button waited for its turn. */
+function isGone(store: { getState: () => { latest: () => { id: string }[] } }, id: string): boolean {
+  return !store.getState().latest().some((entry) => entry.id === id);
 }
 
 export function sendOneOrder(id: string): Promise<boolean> {
-  return runNextDrain(ALL_QUEUES, () => retryOfflineOrder(id));
+  return alone(async () => isGone(useOfflineQueueStore, id) || retryOfflineOrder(id));
 }
 
 export function sendOneEntry(id: string): Promise<boolean> {
-  return runNextDrain(ALL_QUEUES, () => retryCashMovement(id));
+  return alone(async () => isGone(useCashMovementQueueStore, id) || retryCashMovement(id));
 }
 
 export type CloseRetry = { sent: true } | { sent: false; left: number };
@@ -101,11 +125,12 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  * `anyway` sends it without them, so nothing can hold a register open for good.
  */
 export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
-  return runNextDrain(ALL_QUEUES, async () => {
+  return alone(async () => {
+    if (isGone(useSessionCloseQueueStore, id)) return { sent: true };
     const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);
-      await sendMoney(false);
+      await sendMoney({ byHand: true });
       const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }

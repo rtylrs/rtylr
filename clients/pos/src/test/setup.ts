@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach } from 'vitest';
 import i18n, { initTestI18n } from './i18n';
+import { installFakeLocks } from './fakeLocks';
 
 await initTestI18n();
 
@@ -66,6 +67,7 @@ ensureStorage('sessionStorage');
 beforeEach(() => {
   ensureStorage('localStorage');
   ensureStorage('sessionStorage');
+  installFakeLocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
   clearCookies();

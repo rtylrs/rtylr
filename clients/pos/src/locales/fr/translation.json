@@ -111,7 +111,8 @@
     "figuresChanged": "Les espèces attendues ont changé. Vérifiez-les, puis clôturez à nouveau.",
     "closeAnyway": "Clôturer quand même",
     "otherCountTitle": "Cette caisse était déjà clôturée avec un autre comptage",
-    "otherCount": "Le serveur a enregistré {{recorded}}. Votre comptage était de {{sent}} et n’a pas été enregistré. Prévenez un responsable.",
+    "otherCount": "Le serveur a enregistré {{recorded}}. Comptage envoyé depuis cette caisse : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
+    "otherCountBy": "Le serveur a enregistré {{recorded}}. Comptage de {{name}}, {{when}} : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
     "notCounted": "{{currency}} non compté",
     "otherCountSeen": "OK",
     "zeroTitle": "Clôturer avec {{amount}} d’espèces comptées ?",
@@ -388,6 +389,12 @@
     "businessMismatch": {
       "title": "L’entreprise active a changé",
       "message": "Votre compte est passé à une autre entreprise dans un autre onglet ou une autre session. Rechargez la caisse avant de continuer pour que les ventes et les opérations de tiroir soient attribuées à la bonne entreprise.",
+      "personTitle": "Une autre personne s’est connectée",
+      "personMessage": "Un autre compte s’est connecté dans ce navigateur. Rechargez la caisse et saisissez votre code PIN pour que les ventes et les opérations de tiroir soient attribuées à la bonne personne.",
+      "stored": "Ce qui attend sur cette caisse reste enregistré.",
+      "notStored": "Une partie de ce qui attend sur cette caisse n’est pas enregistrée sur cet appareil, et un rechargement la perd. Notez-la d’abord.",
+      "reloadAndLose": "Recharger et la perdre",
+      "sending": "Fin de l’envoi en cours…",
       "reload": "Recharger la caisse"
     },
     "help": {
@@ -904,6 +911,11 @@
     }
   },
   "offlineQueue": {
+    "notStoredTitle": "Non enregistré sur cet appareil",
+    "notStored": "Le navigateur n’a pas enregistré tout ce qui attend sur cette caisse. Ouvrez la file hors ligne et appuyez sur Tout synchroniser. Si vous devez recharger, notez d’abord la vente : ce qui n’est pas enregistré est perdu.",
+    "otherTabTitle": "Un autre onglet de caisse envoie depuis longtemps",
+    "otherTab": "Cet onglet attend son tour. Si rien ne change, fermez l’autre onglet de caisse sur cet appareil.",
+    "warningSeen": "OK",
     "title": "File hors ligne",
     "online": "En ligne",
     "syncAll": "Tout synchroniser",
