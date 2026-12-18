@@ -465,41 +465,7 @@ fn validate_get_session_cash_request(req: &GetSessionCashRequest) -> Vec<String>
     }
 }
 
-fn has_scoped_app_permission(
-    auth_user: &AuthUser,
-    app_id: &str,
-    permission: &str,
-    scope_type: &str,
-    scope_id: &str,
-) -> bool {
-    if !auth_user.has_app_permission(app_id, permission) {
-        return false;
-    }
-    let Some(access) = &auth_user.effective_access else {
-        return false;
-    };
-    if access.is_owner || access.is_admin {
-        return true;
-    }
-    for app in &access.apps {
-        if app.app_id != app_id || !app.licensed || !app.has_access {
-            continue;
-        }
-        let Some(scopes) = app.permission_scopes.get(permission) else {
-            continue;
-        };
-        if scopes.is_empty() {
-            return true;
-        }
-        if scopes
-            .iter()
-            .any(|scope| scope.scope_type == scope_type && scope.id == scope_id)
-        {
-            return true;
-        }
-    }
-    false
-}
+use onion_platform::auth::has_scoped_app_permission;
 
 async fn require_session_permission(
     service: &SessionsService,

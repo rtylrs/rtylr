@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 #[async_trait::async_trait]
 pub trait EmployeeAccess: Send + Sync {
-    async fn load_employee(&self, business: i64, user: i64) -> bool;
+    async fn load_employee(&self, business: i64, user: i64) -> Option<AuthUser>;
 }
 pub struct Gate {
     key: Option<DecodingKey>,
@@ -33,7 +33,7 @@ mod tests {
     struct Unused;
     #[async_trait::async_trait]
     impl EmployeeAccess for Unused {
-        async fn load_employee(&self, _: i64, _: i64) -> bool {
+        async fn load_employee(&self, _: i64, _: i64) -> Option<AuthUser> {
             panic!("unexpected employee lookup")
         }
     }
@@ -132,11 +132,23 @@ pub struct Change<'a, T = Edit> {
 }
 impl<T> Change<'_, T> {
     pub async fn identify(&self, repo: &dyn Repository, location: i64) -> Result<Actor, Refusal> {
+        self.identify_at(repo, location)
+            .await
+            .map(|(actor, _)| actor)
+    }
+    pub async fn identify_at(
+        &self,
+        repo: &dyn Repository,
+        location: i64,
+    ) -> Result<(Actor, AuthUser), Refusal> {
         if self.token.is_empty() || location <= 0 {
-            return Ok(Actor {
-                employee: self.user.user_id,
-                roster: None,
-            });
+            return Ok((
+                Actor {
+                    employee: self.user.user_id,
+                    roster: None,
+                },
+                self.user.clone(),
+            ));
         }
         let c = self
             .gate
@@ -159,15 +171,22 @@ impl<T> Change<'_, T> {
         {
             return Err(Refusal::Device);
         }
-        if !repo.on_roster(self.business, location, c.uid, c.puid).await
-            || !self.gate.access.load_employee(self.business, c.uid).await
-        {
+        if !repo.on_roster(self.business, location, c.uid, c.puid).await {
             return Err(Refusal::Denied);
         }
-        Ok(Actor {
-            employee: c.uid,
-            roster: Some(c.puid),
-        })
+        let employee = self
+            .gate
+            .access
+            .load_employee(self.business, c.uid)
+            .await
+            .ok_or(Refusal::Denied)?;
+        Ok((
+            Actor {
+                employee: c.uid,
+                roster: Some(c.puid),
+            },
+            employee,
+        ))
     }
 }
 impl Orders {

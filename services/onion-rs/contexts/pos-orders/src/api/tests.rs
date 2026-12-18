@@ -33,7 +33,7 @@ impl TenantResolver for NoAccess {
 }
 #[async_trait::async_trait]
 impl crate::application::resume::EmployeeAccess for NoAccess {
-    async fn load_employee(&self, _: i64, _: i64) -> bool {
+    async fn load_employee(&self, _: i64, _: i64) -> Option<AuthUser> {
         panic!("unauthorized employee lookup")
     }
 }

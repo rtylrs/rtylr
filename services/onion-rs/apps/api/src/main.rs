@@ -138,9 +138,18 @@ struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]
 impl onion_pos_orders::application::resume::EmployeeAccess for IdentityAdapter {
-    async fn load_employee(&self, business: i64, user: i64) -> bool {
-        self.0.effective_access(business, user).await.is_ok()
-            && self.0.provisioning_status(business, user).await.is_ok()
+    async fn load_employee(
+        &self,
+        business: i64,
+        user: i64,
+    ) -> Option<onion_platform::auth::AuthUser> {
+        Some(onion_platform::auth::AuthUser {
+            business_id: business,
+            user_id: user,
+            effective_access: Some(self.0.effective_access(business, user).await.ok()?),
+            provisioning_status: self.0.provisioning_status(business, user).await.ok()?,
+            ..Default::default()
+        })
     }
 }
 
@@ -703,6 +712,11 @@ async fn run_server() -> Result<(), String> {
         )),
     ));
     let pos_access_router = onion_pos_access::api::router(member_location_service.clone());
+    let roster = onion_pos_users::application::Roster {
+        access: member_location_service.clone(),
+        repository: onion_pos_users::infrastructure::Users(state.database.pool().clone()),
+        backplane: backplane.clone(),
+    };
     let location_repo = Arc::new(SqlxLocationRepository::new(state.database.pool().clone()));
     let location_service = Arc::new(
         LocationsService::new(location_repo, identity_adapter.clone()).with_on_location_created(
@@ -826,8 +840,10 @@ async fn run_server() -> Result<(), String> {
         &config.jwt_secret,
         identity_adapter.clone(),
     );
+    let gate = Arc::new(gate);
+    let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
     let order_router =
-        onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, Arc::new(gate));
+        onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, gate);
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
@@ -935,6 +951,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_receipts_router)
         .merge(pos_sessions_router)
         .merge(pos_access_router)
+        .merge(pos_users_router)
         .merge(pos_locations_router)
         .merge(pos_terminals_router)
         .merge(floors_router)

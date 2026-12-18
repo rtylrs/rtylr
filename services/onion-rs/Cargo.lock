@@ -2119,6 +2119,7 @@ dependencies = [
  "onion-pos-settings",
  "onion-pos-tables",
  "onion-pos-terminals",
+ "onion-pos-users",
  "onion-store-checkout",
  "onion-store-payments",
  "onion-store-shipping",
@@ -3186,6 +3187,20 @@ dependencies = [
  "onion-platform",
  "serde",
  "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-users"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-platform",
+ "onion-pos-access",
+ "onion-pos-manager",
+ "onion-pos-orders",
  "sqlx",
  "tokio",
  "voxie-contracts",

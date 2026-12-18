@@ -113,6 +113,12 @@ impl MemberLocationsService {
             .await
     }
 
+    pub async fn user_belongs_to_business(&self, business: i64, user: i64) -> Result<bool, String> {
+        self.repository
+            .user_belongs_to_business(business, user)
+            .await
+    }
+
     pub async fn location_belongs_to_business(
         &self,
         business_id: i64,

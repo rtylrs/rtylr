@@ -30,6 +30,33 @@ pub struct AuthUser {
     pub provisioning_status: Option<ProvisioningStatus>,
 }
 
+pub fn has_scoped_app_permission(
+    auth_user: &AuthUser,
+    app_id: &str,
+    permission: &str,
+    scope_type: &str,
+    scope_id: &str,
+) -> bool {
+    if !auth_user.has_app_permission(app_id, permission) {
+        return false;
+    }
+    let Some(access) = &auth_user.effective_access else {
+        return false;
+    };
+    access.is_owner
+        || access.is_admin
+        || access.apps.iter().any(|app| {
+            app.app_id == app_id
+                && app.licensed
+                && app.has_access
+                && app.permission_scopes.get(permission).is_some_and(|scopes| {
+                    scopes.is_empty()
+                        || scopes
+                            .iter()
+                            .any(|scope| scope.scope_type == scope_type && scope.id == scope_id)
+                })
+        })
+}
 impl AuthUser {
     pub fn is_console_admin(&self) -> bool {
         self.is_console_admin
