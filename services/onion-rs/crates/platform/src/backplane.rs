@@ -119,10 +119,15 @@ impl Backplane {
     }
 
     pub async fn notification_updated(&self, user: i64) {
+        self.publish(&format!("user:{user}"), "notification.updated", user)
+            .await
+    }
+
+    pub async fn publish(&self, topic: &str, kind: &str, entity: i64) {
         let Some(node) = self.nodes.first() else {
             return;
         };
-        let event = serde_json::json!({"topic":format!("user:{user}"),"type":"notification.updated","entity_id":user});
+        let event = serde_json::json!({"topic":topic,"type":kind,"entity_id":entity});
         let result = timeout(Duration::from_secs(3), async {
             let mut conn = node.connection().await?;
             redis::cmd("PUBLISH")
@@ -133,7 +138,7 @@ impl Backplane {
         })
         .await;
         if !matches!(result, Ok(Ok(_))) {
-            eprintln!("Redis notification publication failed");
+            eprintln!("Redis event publication failed");
         }
     }
 }

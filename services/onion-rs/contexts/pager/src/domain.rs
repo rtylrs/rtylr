@@ -7,6 +7,11 @@ pub struct Venue {
 }
 
 pub enum PagerError {
+    NotOrder,
+    CounterOff,
+    InvalidOrderStatus,
+    OrderMissing,
+    OrderRefused,
     InvalidTransition,
     InvalidPush,
     TooManyPushes,
@@ -69,16 +74,19 @@ impl Scan {
         Self::new(code)
     }
     fn new(code: String) -> Result<Self, PagerError> {
+        Ok(Self {
+            code,
+            token: Self::token()?,
+        })
+    }
+    pub fn token() -> Result<String, PagerError> {
         use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
         use rand::{rngs::OsRng, RngCore};
         let mut raw = [0u8; 24];
         OsRng
             .try_fill_bytes(&mut raw)
             .map_err(|_| PagerError::Internal)?;
-        Ok(Self {
-            code,
-            token: URL_SAFE_NO_PAD.encode(raw),
-        })
+        Ok(URL_SAFE_NO_PAD.encode(raw))
     }
 }
 
@@ -237,6 +245,7 @@ pub fn menu_order_types(raw: &str) -> Option<Vec<String>> {
     }
     Some(modes)
 }
+pub mod orders;
 pub mod stats;
 pub mod ticket;
 

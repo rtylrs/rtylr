@@ -4,6 +4,7 @@ use crate::domain::{PagerError, Scan, Settings, Venue};
 use chrono::NaiveDateTime;
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
+mod orders;
 mod push;
 
 pub struct View {
@@ -23,6 +24,18 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn transition(
+        &self,
+        t: &Ticket,
+        action: crate::domain::ticket::Action,
+        now: NaiveDateTime,
+    ) -> Result<(), PagerError>;
+    async fn order_ticket(&self, business: i64, id: i64) -> Result<Option<Ticket>, PagerError>;
+    async fn create_order(&self, t: &Ticket, fulfillment: &str) -> Result<Option<i64>, PagerError>;
+    async fn save_step(&self, t: &Ticket) -> Result<(), PagerError>;
+    async fn forget(&self, t: &Ticket) -> Result<(), PagerError>;
+    async fn prep(&self, business: i64, location: i64, items: &[i64]) -> Result<i64, PagerError>;
+    async fn load(&self, business: i64, now: NaiveDateTime, slot: i64) -> Result<i64, PagerError>;
     async fn remind(&self, t: &Ticket, now: NaiveDateTime) -> Result<(), PagerError>;
     async fn browsers(
         &self,
@@ -87,6 +100,7 @@ pub trait Venues: Send + Sync {
 
 #[derive(Clone)]
 pub struct Pager {
+    orders: onion_pos_orders::application::Orders,
     sender: Option<Arc<onion_platform::webpush::Sender>>,
     rounds: push::Rounds,
     venues: Arc<dyn Venues>,
@@ -95,6 +109,38 @@ pub struct Pager {
 }
 
 impl Pager {
+    pub async fn transition(
+        &self,
+        user: &AuthUser,
+        id: i64,
+        action: crate::domain::ticket::Action,
+    ) -> Result<Ticket, PagerError> {
+        use crate::domain::ticket::Action;
+        let business = self.business(user).await?;
+        let now = chrono::Utc::now().naive_utc();
+        let t = self.staff_ticket(business, id, now).await?;
+        if t.order.is_some() {
+            return self.order_status(user, id, action.order_status(), "").await;
+        }
+        if !action.allows(&t) {
+            return Err(PagerError::InvalidTransition);
+        }
+        self.venues.transition(&t, action, now).await?;
+        let updated = self.staff_ticket(business, id, now).await?;
+        if updated.status != action.target() {
+            return Err(PagerError::InvalidTransition);
+        }
+        match action {
+            Action::Ready => self.notify(&updated, "ready", true),
+            Action::Collect => {
+                if self.venues.forget(&updated).await.is_err() {
+                    eprintln!("Pager subscription cleanup failed")
+                }
+            }
+            Action::Undo => {}
+        }
+        Ok(updated)
+    }
     pub async fn remind(&self, user: &AuthUser, id: i64) -> Result<Ticket, PagerError> {
         let business = self.business(user).await?;
         let now = chrono::Utc::now().naive_utc();
@@ -311,8 +357,14 @@ impl Pager {
         self.venues.save_settings(business, &settings).await?;
         Ok(settings)
     }
-    pub fn new(venues: Arc<dyn Venues>, tenant: Arc<dyn TenantResolver>, push_key: String) -> Self {
+    pub fn new(
+        orders: onion_pos_orders::application::Orders,
+        venues: Arc<dyn Venues>,
+        tenant: Arc<dyn TenantResolver>,
+        push_key: String,
+    ) -> Self {
         Self {
+            orders,
             venues,
             tenant,
             push_key,

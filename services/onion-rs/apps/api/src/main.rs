@@ -380,7 +380,7 @@ async fn run_server() -> Result<(), String> {
             state.database.pool().clone(),
         )),
         identity_adapter.clone(),
-        backplane,
+        backplane.clone(),
     );
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
     let flow_notifications = onion_flow_notifications::api::router(Arc::new(
@@ -793,6 +793,12 @@ async fn run_server() -> Result<(), String> {
             push_key.clone(),
         ));
     let pager = onion_pager::application::Pager::new(
+        onion_pos_orders::application::Orders {
+            repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(
+                state.database.pool().clone(),
+            )),
+            backplane,
+        },
         Arc::new(onion_pager::infrastructure::SqlxVenues(
             state.database.pool().clone(),
         )),

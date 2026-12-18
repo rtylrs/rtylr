@@ -13,6 +13,7 @@ axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 onion-platform = { path = "../../crates/platform" }
+onion-pos-orders = { path = "../pos-orders" }
 serde.workspace = true
 sha2.workspace = true
 sqlx.workspace = true

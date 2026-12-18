@@ -22,6 +22,20 @@ pub fn staff_router(service: Pager) -> Router {
         .route("/pager/v1/settings", get(settings).put(update))
         .route("/pager/v1/stats", get(stats))
         .route("/pager/v1/tickets", get(board))
+        .route("/pager/v1/tickets/{id}/ready", axum::routing::post(ready))
+        .route("/pager/v1/tickets/{id}/undo", axum::routing::post(undo))
+        .route(
+            "/pager/v1/tickets/{id}/collect",
+            axum::routing::post(collect),
+        )
+        .route(
+            "/pager/v1/tickets/{id}/order-status",
+            axum::routing::post(order_status),
+        )
+        .route(
+            "/pager/v1/orders/{order_id}/ticket",
+            axum::routing::post(counter),
+        )
         .route("/pager/v1/tickets/{id}/remind", axum::routing::post(remind))
         .route("/pager/v1/tickets/{id}/label", axum::routing::post(label))
         .route("/pager/v1/tickets/{id}/eta", axum::routing::post(eta))
@@ -33,6 +47,100 @@ fn timestamp(value: Option<chrono::NaiveDateTime>) -> String {
     value
         .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .unwrap_or_default()
+}
+
+macro_rules! transition {
+    ($handler:ident,$action:ident,$input:ident,$output:ident) => {
+        async fn $handler(
+            State(service): State<Pager>,
+            axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+            Path(id): Path<String>,
+            request: axum::extract::Request,
+        ) -> Result<Response, Response> {
+            use voxie_contracts::contracts::pager::v1::types::{$input, $output};
+            let mut body: $input = onion_platform::http::contract_body(request).await?;
+            let mut checks = ContractChecks::default();
+            body.id = checks.positive_path_id("id", &id)?;
+            checks.finish()?;
+            let ticket = service
+                .transition(&user, body.id, crate::domain::ticket::Action::$action)
+                .await
+                .map_err(pager_error)?;
+            Ok(json_response(
+                StatusCode::OK,
+                &$output {
+                    ticket: Some(Box::new(wire_ticket(ticket))),
+                },
+            ))
+        }
+    };
+}
+transition!(ready, Ready, MarkReadyRequest, MarkReadyResponse);
+transition!(undo, Undo, UndoReadyRequest, UndoReadyResponse);
+transition!(
+    collect,
+    Collect,
+    CollectTicketRequest,
+    CollectTicketResponse
+);
+
+async fn counter(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    Path(id): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{
+        OpenOrderTicketRequest, OpenOrderTicketResponse,
+    };
+    let mut body: OpenOrderTicketRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    body.order_id = checks.positive_path_id("order_id", &id)?;
+    checks.finish()?;
+    let ticket = service
+        .counter(&user, body.order_id)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &OpenOrderTicketResponse {
+            public_token: ticket.token.clone(),
+            ticket: Some(Box::new(wire_ticket(ticket))),
+        },
+    ))
+}
+
+async fn order_status(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    Path(id): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{
+        SetOrderStatusRequest, SetOrderStatusResponse,
+    };
+    let mut body: SetOrderStatusRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    body.id = checks.positive_path_id("id", &id)?;
+    checks.required("status", &body.status);
+    checks.length("status", Some(&body.status), 1, 16);
+    checks.length("reason", body.reason.as_deref(), 0, 120);
+    checks.finish()?;
+    let ticket = service
+        .order_status(
+            &user,
+            body.id,
+            &body.status,
+            body.reason.as_deref().unwrap_or_default(),
+        )
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetOrderStatusResponse {
+            ticket: Some(Box::new(wire_ticket(ticket))),
+        },
+    ))
 }
 
 async fn remind(
@@ -466,6 +574,38 @@ fn pager_error(error: PagerError) -> Response {
     let invalid =
         |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::NotOrder => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "not_an_order",
+                message: "This ticket does not follow a POS order",
+            },
+        ),
+        PagerError::CounterOff => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "counter_orders_off",
+                message: "This venue does not page counter orders",
+            },
+        ),
+        PagerError::InvalidOrderStatus => invalid(
+            "invalid_order_status",
+            "Choose confirmed, preparing, ready, served or cancelled",
+        ),
+        PagerError::OrderMissing => json_response(
+            StatusCode::NOT_FOUND,
+            &ErrorBody {
+                code: "order_not_found",
+                message: "Order not found",
+            },
+        ),
+        PagerError::OrderRefused => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "order_status_refused",
+                message: "The POS did not accept this change for the order",
+            },
+        ),
         PagerError::InvalidTransition => json_response(
             StatusCode::CONFLICT,
             &ErrorBody {

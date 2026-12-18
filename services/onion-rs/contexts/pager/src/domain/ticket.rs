@@ -2,6 +2,7 @@ use chrono::{Duration, NaiveDateTime};
 
 #[derive(Default, Clone)]
 pub struct Ticket {
+    pub accepted: Option<NaiveDateTime>,
     pub token: String,
     pub id: i64,
     pub business: i64,
@@ -81,5 +82,35 @@ impl Ticket {
             && self
                 .seen
                 .is_none_or(|seen| now - seen >= Duration::seconds(20))
+    }
+}
+#[derive(Clone, Copy)]
+pub enum Action {
+    Ready,
+    Undo,
+    Collect,
+}
+
+impl Action {
+    pub fn target(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Undo => "waiting",
+            Self::Collect => "collected",
+        }
+    }
+    pub fn order_status(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Undo => "preparing",
+            Self::Collect => "served",
+        }
+    }
+    pub fn allows(self, t: &Ticket) -> bool {
+        match self {
+            Self::Ready => t.status == "waiting" && !t.kind.is_empty(),
+            Self::Undo => t.status == "ready",
+            Self::Collect => matches!(t.status.as_str(), "waiting" | "ready"),
+        }
     }
 }

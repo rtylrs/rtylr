@@ -2112,6 +2112,7 @@ dependencies = [
  "onion-pos-loyalty",
  "onion-pos-manager",
  "onion-pos-modifiers",
+ "onion-pos-orders",
  "onion-pos-reasons",
  "onion-pos-receipts",
  "onion-pos-sessions",
@@ -2853,6 +2854,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "onion-platform",
+ "onion-pos-orders",
  "rand 0.8.8",
  "serde",
  "sha2 0.10.9",
@@ -3070,6 +3072,15 @@ dependencies = [
  "sqlx",
  "tokio",
  "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-orders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "onion-platform",
+ "sqlx",
 ]
 
 [[package]]

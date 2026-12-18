@@ -1,0 +1,54 @@
+use crate::{
+    application::Repository,
+    domain::{OrderError, Snapshot},
+};
+use sqlx::MySqlPool;
+
+pub struct SqlOrders(pub MySqlPool);
+
+#[async_trait::async_trait]
+impl Repository for SqlOrders {
+    async fn snapshot(&self, business: i64, id: i64) -> Result<Snapshot, OrderError> {
+        let (location,number,status,payment_status)=sqlx::query_as::<_,(Option<i64>,String,Option<String>,Option<String>)>(
+            "SELECT location_id,order_number,status,payment_status FROM pos_orders WHERE business_id=? AND id=?")
+            .bind(business).bind(id).fetch_optional(&self.0).await.map_err(|_|OrderError::Internal)?.ok_or(OrderError::Missing)?;
+        let items = sqlx::query_as::<_, (Option<i64>, Option<String>)>(
+            "SELECT i.menu_item_id,i.status FROM pos_order_items i
+            JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id=? AND o.id=?",
+        )
+        .bind(business)
+        .bind(id)
+        .fetch_all(&self.0)
+        .await
+        .map_err(|_| OrderError::Internal)?;
+        Ok(Snapshot {
+            id,
+            location: location.unwrap_or_default(),
+            number,
+            status: status.unwrap_or_default(),
+            payment_status: payment_status.unwrap_or_default(),
+            menu_items: items
+                .iter()
+                .filter_map(|(item, _)| item.filter(|i| *i > 0))
+                .collect(),
+            item_statuses: items
+                .into_iter()
+                .map(|(_, status)| status.unwrap_or_default())
+                .collect(),
+        })
+    }
+    async fn set_status(&self, business: i64, id: i64, status: &str) -> Result<(), OrderError> {
+        let result = sqlx::query("UPDATE pos_orders SET status=? WHERE business_id=? AND id=?")
+            .bind(status)
+            .bind(business)
+            .bind(id)
+            .execute(&self.0)
+            .await
+            .map_err(|_| OrderError::Internal)?;
+        // SQLx uses CLIENT_FOUND_ROWS, so resending the same status still matches.
+        if result.rows_affected() == 0 {
+            return Err(OrderError::Missing);
+        }
+        Ok(())
+    }
+}

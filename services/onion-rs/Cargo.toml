@@ -46,6 +46,7 @@ members = [
     "contexts/pos-day-summary",
     "contexts/pos-floors",
     "contexts/pos-kds",
+    "contexts/pos-orders",
     "contexts/pos-locations",
     "contexts/pos-loyalty",
     "contexts/pos-modifiers",
