@@ -84,6 +84,11 @@ fn changes(before: &Order, after: &Order, currency: &str) -> Option<(Value, Valu
     Some((state(before, &old, currency), result))
 }
 
+pub(super) enum Event<'a> {
+    Changed,
+    Discount(&'a crate::domain::adjustments::Discount),
+    Split(&'a [i64]),
+}
 pub(super) async fn record(
     pool: &MySqlPool,
     before: &Order,
@@ -92,6 +97,7 @@ pub(super) async fn record(
     terminal: Option<i64>,
     actor: Actor,
     recorder: i64,
+    event: Event<'_>,
 ) -> Result<(), ()> {
     let after = super::reads::detail(pool, business, before.id)
         .await
@@ -99,16 +105,50 @@ pub(super) async fn record(
     let currency=sqlx::query_scalar::<_,String>("SELECT COALESCE(NULLIF(UPPER(TRIM(l.currency)),''),NULLIF(UPPER(TRIM(b.currency)),''),'USD')
         FROM businesses b LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=? WHERE b.id=?")
         .bind(before.location_id).bind(business).fetch_one(pool).await.unwrap_or_default();
-    let Some((old, new)) = changes(before, &after, &currency) else {
-        return Ok(());
+    let mut reason = "";
+    let mut note = "";
+    let (action, detail, old, new) = match event {
+        Event::Changed => {
+            let Some((old, new)) = changes(before, &after, &currency) else {
+                return Ok(());
+            };
+            ("order.changed", uuid::Uuid::new_v4().to_string(), old, new)
+        }
+        Event::Discount(d) => {
+            reason = &d.reason;
+            note = &d.note;
+            let mut new = state(&after, &Counts::default(), &currency);
+            new["discount_type"] = json!(d.kind);
+            new["discount_value"] = json!(d.value);
+            (
+                "order.discounted",
+                uuid::Uuid::new_v4().to_string(),
+                state(before, &Counts::default(), &currency),
+                new,
+            )
+        }
+        Event::Split(ids) => {
+            let mut new = state(&after, &Counts::default(), &currency);
+            new["into_order_ids"] = json!(ids);
+            let detail = format!(
+                "[{}]",
+                ids.iter().map(i64::to_string).collect::<Vec<_>>().join(" ")
+            );
+            (
+                "order.split",
+                detail,
+                state(before, &Counts::default(), &currency),
+                new,
+            )
+        }
     };
-    let key = format!("order.changed:{}:{}", before.id, uuid::Uuid::new_v4());
+    let key = format!("{action}:{}:{detail}", before.id);
     sqlx::query("INSERT INTO pos_audit_log
         (business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,
         details,reason,note,before_state,after_state,history_key)
-        VALUES (?,?,?,?,?,?,?,'order.changed','order',?,'{}','','',?,?,?)")
+        VALUES (?,?,?,?,?,?,?,?,'order',?,'{}',?,?,?,?,?)")
         .bind(business).bind(branch).bind(terminal).bind((before.session_id>0).then_some(before.session_id))
-        .bind(actor.employee).bind(actor.roster).bind(recorder).bind(before.id).bind(old.to_string()).bind(new.to_string()).bind(key)
+        .bind(actor.employee).bind(actor.roster).bind(recorder).bind(action).bind(before.id).bind(reason).bind(note).bind(old.to_string()).bind(new.to_string()).bind(key)
         .execute(pool).await.map_err(|_|())?;
     Ok(())
 }

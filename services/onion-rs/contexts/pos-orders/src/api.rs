@@ -16,6 +16,7 @@ use onion_platform::{
     tenant::TenantResolver,
 };
 use std::sync::Arc;
+mod adjustments;
 mod legacy;
 #[cfg(test)]
 mod tests;
@@ -144,6 +145,14 @@ pub fn router(
 ) -> Router {
     Router::new()
         .route("/pos/orders/{id}/resume", put(legacy::resume))
+        .route(
+            "/pos/orders/discounts/v1/orders/{order_id}/discount",
+            axum::routing::post(adjustments::discount),
+        )
+        .route(
+            "/pos/orders/splits/v1/orders/{order_id}/split",
+            axum::routing::post(adjustments::split),
+        )
         .route("/pos/orders/holds/v1/orders/held", get(held))
         .route(
             "/pos/orders/holds/v1/orders/{order_id}/hold",

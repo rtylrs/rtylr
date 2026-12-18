@@ -3,6 +3,7 @@ use crate::{
     domain::{OrderError, Snapshot},
 };
 use sqlx::MySqlPool;
+mod adjustments;
 mod checkout;
 mod create;
 mod history;
@@ -13,6 +14,12 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn adjust(
+        &self,
+        change: crate::application::resume::Change<'_, crate::domain::adjustments::Adjustment>,
+    ) -> Result<Vec<i64>, crate::domain::resume::Failure> {
+        adjustments::apply(self, change).await
+    }
     async fn register_sale(
         &self,
         business: i64,

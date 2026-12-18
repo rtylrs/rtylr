@@ -233,6 +233,20 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
 pub struct ContractChecks(Vec<String>);
 
 impl ContractChecks {
+    pub fn required_nonnegative(&mut self, key: &str, value: Option<f64>) {
+        match value {
+            None => self.0.push(format!("{key} is required")),
+            Some(n) if n < 0.0 => self
+                .0
+                .push(format!("{key} must be greater than or equal to 0")),
+            _ => {}
+        }
+    }
+    pub fn nonempty_list(&mut self, key: &str, empty: bool) {
+        if empty {
+            self.0.push(format!("{key} must have at least 1 items"))
+        }
+    }
     pub fn required_positive(&mut self, key: &str, value: Option<i64>) {
         match value {
             None => self.0.push(format!("{key} is required")),

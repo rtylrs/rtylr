@@ -122,15 +122,15 @@ impl Gate {
         Ok(c)
     }
 }
-pub struct Change<'a> {
+pub struct Change<'a, T = Edit> {
     pub business: i64,
     pub user: &'a AuthUser,
     pub id: i64,
-    pub edit: Edit,
+    pub edit: T,
     pub token: &'a str,
     pub gate: &'a Gate,
 }
-impl Change<'_> {
+impl<T> Change<'_, T> {
     pub async fn identify(&self, repo: &dyn Repository, location: i64) -> Result<Actor, Refusal> {
         if self.token.is_empty() || location <= 0 {
             return Ok(Actor {
@@ -171,6 +171,27 @@ impl Change<'_> {
     }
 }
 impl Orders {
+    pub async fn adjust(
+        &self,
+        change: Change<'_, crate::domain::adjustments::Adjustment>,
+        observer: &dyn OrderObserver,
+    ) -> Result<Vec<i64>, Failure> {
+        let (business, id) = (change.business, change.id);
+        let children = self.repository.adjust(change).await?;
+        self.invalidate_change(business).await;
+        if !children.is_empty() {
+            observer.changed(business, id).await;
+        }
+        Ok(children)
+    }
+    async fn invalidate_change(&self, business: i64) {
+        self.backplane
+            .invalidate(&[
+                format!("cache:order:{business}:*"),
+                format!("cache:pos_audit:{business}:*"),
+            ])
+            .await;
+    }
     pub async fn resume(
         &self,
         change: Change<'_>,
@@ -178,12 +199,7 @@ impl Orders {
     ) -> Result<(), Failure> {
         let (business, id) = (change.business, change.id);
         self.repository.resume(change).await?;
-        self.backplane
-            .invalidate(&[
-                format!("cache:order:{business}:*"),
-                format!("cache:pos_audit:{business}:*"),
-            ])
-            .await;
+        self.invalidate_change(business).await;
         self.backplane
             .publish(&format!("business:{business}"), "pos:order:resumed", id)
             .await;

@@ -70,6 +70,21 @@ async fn modifiers(
     Ok(cents as f64 / 100.0)
 }
 
+pub(super) async fn capability(
+    conn: &mut MySqlConnection,
+    business: i64,
+    staff: i64,
+    location: i64,
+) -> Result<(bool, f64), Failure> {
+    let (can,limit)=sqlx::query_as::<_,(i64,String)>("SELECT CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
+        FROM pos_users WHERE business_id=? AND user_id=? AND is_active=TRUE AND (location_id=? OR ?=0)
+        ORDER BY CASE WHEN location_id=? THEN 0 ELSE 1 END,id LIMIT 1")
+        .bind(business).bind(staff).bind(location).bind(location).bind(location).fetch_optional(conn).await?.ok_or(Failure::Discount)?;
+    Ok((
+        can != 0,
+        limit.parse::<f64>().unwrap_or_default().min(100.0),
+    ))
+}
 pub(super) async fn reprice(
     conn: &mut MySqlConnection,
     business: i64,
@@ -84,12 +99,7 @@ pub(super) async fn reprice(
         .iter()
         .any(|l| l.discount_pct > 0.0 || l.discount_amount > 0.0)
     {
-        let (can,limit)=sqlx::query_as::<_,(i64,String)>("SELECT CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
-            FROM pos_users WHERE business_id=? AND user_id=? AND is_active=TRUE AND (location_id=? OR ?=0)
-            ORDER BY CASE WHEN location_id=? THEN 0 ELSE 1 END,id LIMIT 1")
-            .bind(business).bind(staff).bind(location).bind(location).bind(location).fetch_optional(&mut *conn).await?.ok_or(Failure::Discount)?;
-        allowed = can != 0;
-        max = limit.parse::<f64>().unwrap_or_default().min(100.0);
+        (allowed, max) = capability(conn, business, staff, location).await?;
     }
     let mut bad = MissingPrices::default();
     for item in &mut edit.items {
@@ -172,9 +182,11 @@ pub(super) async fn insert_lines(
     Ok(())
 }
 
-pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(), Failure> {
-    let business = change.business;
-    let id = change.id;
+pub(super) async fn original(
+    repo: &SqlOrders,
+    business: i64,
+    id: i64,
+) -> Result<(crate::domain::Order, i64), Failure> {
     let pool = &repo.0;
     let before = reads::detail(pool, business, id)
         .await
@@ -184,6 +196,13 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
         })?;
     let location=sqlx::query_scalar::<_,i64>("SELECT COALESCE(NULLIF(location_id,0),branch_id,0) FROM pos_orders WHERE business_id=? AND id=?")
         .bind(business).bind(id).fetch_optional(pool).await?.ok_or(Failure::Missing("Order not found"))?;
+    Ok((before, location))
+}
+pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(), Failure> {
+    let business = change.business;
+    let id = change.id;
+    let pool = &repo.0;
+    let (before, location) = original(repo, business, id).await?;
     let actor = change
         .identify(repo, location)
         .await
@@ -250,6 +269,7 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
             terminal,
             actor,
             change.user.user_id,
+            history::Event::Changed,
         )
         .await
         .is_err()

@@ -21,6 +21,10 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn adjust(
+        &self,
+        change: resume::Change<'_, crate::domain::adjustments::Adjustment>,
+    ) -> Result<Vec<i64>, crate::domain::resume::Failure>;
     async fn register_sale(
         &self,
         business: i64,

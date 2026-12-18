@@ -69,7 +69,7 @@ pub(super) async fn register(
     Ok(id)
 }
 
-async fn allocate(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<String> {
+pub(super) async fn allocate(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<String> {
     let prefix = chrono::Utc::now().format("ORD-%Y%m%d-").to_string();
     sqlx::query(
         "INSERT INTO pos_order_sequences (business_id,prefix,last_sequence) VALUES (?,?,0)

@@ -13,19 +13,89 @@ impl OrderObserver for NoTickets {
     }
 }
 
-#[tokio::test]
-async fn public_checkout_rejects_invalid_items_before_catalog_access() {
+async fn offline_orders() -> Orders {
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .connect_lazy("mysql://localhost:1/unused")
         .unwrap();
     pool.close().await;
-    let router = public_router(
-        Orders {
-            repository: Arc::new(crate::infrastructure::SqlOrders(pool)),
-            backplane: Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
-        },
+    Orders {
+        repository: Arc::new(crate::infrastructure::SqlOrders(pool)),
+        backplane: Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    }
+}
+
+struct NoAccess;
+#[async_trait::async_trait]
+impl TenantResolver for NoAccess {
+    async fn resolve_business_id(&self, _: i64, _: i64) -> Result<i64, String> {
+        panic!("unauthorized tenant lookup")
+    }
+}
+#[async_trait::async_trait]
+impl crate::application::resume::EmployeeAccess for NoAccess {
+    async fn load_employee(&self, _: i64, _: i64) -> bool {
+        panic!("unauthorized employee lookup")
+    }
+}
+#[tokio::test]
+async fn adjustments_validate_before_permission_checks_and_refuse_unscoped_users() {
+    let gate = crate::application::resume::Gate::new("test", Arc::new(NoAccess));
+    let app = router(
+        offline_orders().await,
+        Arc::new(NoAccess),
         Arc::new(NoTickets),
-    );
+        Arc::new(gate),
+    )
+    .layer(Extension(AuthUser::default()));
+    for (path, body, violations) in [
+        (
+            "/pos/orders/discounts/v1/orders/0/discount",
+            r#"{"discount_value":-1}"#,
+            vec![
+                "order_id must be greater than 0",
+                "discount_type is required",
+                "discount_value must be greater than or equal to 0",
+                "reason is required",
+            ],
+        ),
+        (
+            "/pos/orders/splits/v1/orders/0/split",
+            "{}",
+            vec![
+                "order_id must be greater than 0",
+                "splits must have at least 1 items",
+            ],
+        ),
+        (
+            "/pos/orders/discounts/v1/orders/4/discount",
+            r#"{"discount_type":"fixed","discount_value":1,"reason":"sale"}"#,
+            vec![],
+        ),
+        (
+            "/pos/orders/splits/v1/orders/4/split",
+            r#"{"splits":[{"item_ids":["1"]},{"item_ids":["2"]}]}"#,
+            vec![],
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::post(path).body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        if violations.is_empty() {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            continue;
+        }
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["violations"], serde_json::json!(violations));
+    }
+}
+
+#[tokio::test]
+async fn public_checkout_rejects_invalid_items_before_catalog_access() {
+    let router = public_router(offline_orders().await, Arc::new(NoTickets));
     let response = router
         .oneshot(
             Request::post("/pos/orders/v1/orders/public")

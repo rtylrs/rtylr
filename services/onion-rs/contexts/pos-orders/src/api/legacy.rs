@@ -137,6 +137,13 @@ pub(super) async fn list(
         },
     ))
 }
+pub(super) fn operator(request: &super::Request) -> String {
+    request
+        .headers()
+        .get("x-pos-operator-token")
+        .map(|value| value.to_str().unwrap_or("invalid").trim().to_owned())
+        .unwrap_or_default()
+}
 pub(super) async fn resume(
     State(api): State<Api>,
     Extension(user): Extension<AuthUser>,
@@ -144,11 +151,7 @@ pub(super) async fn resume(
     request: super::Request,
 ) -> Result<Response, Response> {
     use crate::domain::resume::Edit;
-    let token = request
-        .headers()
-        .get("x-pos-operator-token")
-        .map(|value| value.to_str().unwrap_or("invalid").trim().to_owned())
-        .unwrap_or_default();
+    let token = operator(&request);
     let edit: Edit = super::contract_body(request).await?;
     edit.validate()
         .map_err(|msg| ApiError::bad_request(msg).into_response())?;
@@ -187,6 +190,8 @@ pub(super) async fn resume(
 pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Response {
     use crate::domain::resume::{Failure, Refusal};
     match err {
+        Failure::Invalid(msg) => ApiError::bad_request(msg),
+        Failure::Conflict(msg) => ApiError::new(StatusCode::CONFLICT, msg),
         Failure::SessionCheck => ApiError::bad_request("Could not verify the register session"),
         Failure::ClosedSession => {
             ApiError::bad_request("The register session is not open for this cashier")
