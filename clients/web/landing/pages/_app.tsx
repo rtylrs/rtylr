@@ -155,6 +155,7 @@ function MyApp({ Component, pageProps }: AppProps) {
                 in rather than looked up inside the shared package - see
                 the note on CookieBannerProps in @voxire/consent. */}
             <CookieBanner
+              className="landing-cookie-banner"
               privacyUrl={navPath('/legal/privacy-policy/', locale.code)}
               message={
                 <Trans

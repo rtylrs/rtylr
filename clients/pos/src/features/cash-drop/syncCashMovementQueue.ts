@@ -7,6 +7,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
 import type { KeepWaiting, ServerGate } from '../offline-queue/retryRule';
 import { withinLimit } from '../offline-queue/sendLimit';
+import { hasTurn } from '../offline-queue/tabTurn';
 
 interface SyncQueuedCashMovementsParams {
   entries: QueuedCashMovement[];
@@ -49,7 +50,7 @@ export async function syncQueuedCashMovements({
     const current = readEntry ? readEntry(entry.id) : entry;
     if (!current || current.status === 'syncing') continue;
 
-    if (gate && !(await gate.isOpen())) break;
+    if ((gate && !(await gate.isOpen())) || !hasTurn()) break;
 
     result.attempted += 1;
     retry(current.id);

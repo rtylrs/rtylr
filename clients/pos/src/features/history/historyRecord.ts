@@ -21,6 +21,7 @@ export const RECORD_FIELDS = [
   'gap_percent',
   'rate_flag',
   'flag',
+  'category',
   'reference_number',
   'receipt_name',
   'description',
@@ -53,7 +54,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
     'customer_deposit',
   ],
   payment_method: ['cash', 'card', 'online', 'split'],
-  review_status: ['none', 'pending'],
+  review_status: ['none', 'pending', 'approved'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [
@@ -348,6 +349,17 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
 };
 
 /**
+ * Who made the change. The server names the location's own people. A manager
+ * who reviewed from Finance may not be one of them, so their line carries the
+ * name. Null when neither knows it.
+ */
+export function personName(
+  line: Pick<HistoryLine, 'employeeName'> & Partial<Pick<HistoryLine, 'after'>>
+): string | null {
+  return line.employeeName ?? word(line.after ?? {}, 'reviewed_by');
+}
+
+/**
  * A line's reason in words: a flagged rate's line gives its flag code as the
  * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
  * free text and is shown as written.
@@ -364,14 +376,15 @@ export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): st
  */
 export function withPeopleFrom(
   known: StaffMember[],
-  lines: Pick<HistoryLine, 'employeeId' | 'employeeName'>[]
+  lines: (Pick<HistoryLine, 'employeeId' | 'employeeName'> & Partial<Pick<HistoryLine, 'after'>>)[]
 ): StaffMember[] {
   const ids = new Set(known.map((member) => member.userId));
   const added: StaffMember[] = [];
   for (const line of lines) {
-    if (!line.employeeName || ids.has(line.employeeId)) continue;
+    const name = personName(line);
+    if (!name || ids.has(line.employeeId)) continue;
     ids.add(line.employeeId);
-    added.push({ userId: line.employeeId, name: line.employeeName });
+    added.push({ userId: line.employeeId, name });
   }
   return added.length === 0 ? known : [...known, ...added];
 }

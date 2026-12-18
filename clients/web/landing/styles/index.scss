@@ -338,3 +338,14 @@ html {
     scroll-behavior: auto;
   }
 }
+
+// Keep both choices and the privacy link visible on short screens.
+// The shared banner sets its spacing inline.
+@media (max-width: 480px) {
+  .landing-cookie-banner {
+    bottom: 8px !important;
+    padding: 8px 12px !important;
+    gap: 6px !important;
+    line-height: 1.35 !important;
+  }
+}

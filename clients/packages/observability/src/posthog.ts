@@ -1,4 +1,5 @@
-import posthog from 'posthog-js';
+import posthog, { type PostHogConfig } from "posthog-js";
+import { cleanReport } from "./addresses";
 
 /**
  * PostHog initialisation for every rtylr frontend app. US region.
@@ -15,22 +16,19 @@ let initialised = false;
 
 // See sentry.ts - local accessor avoids needing vite/client types
 // downstream.
-const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+const viteEnv =
+  (import.meta as unknown as { env?: Record<string, string | undefined> })
+    .env ?? {};
 
-export function initPostHog(opts: InitPostHogOptions): void {
-  if (initialised) {
-    posthog.opt_in_capturing({ captureEventName: false });
-    return;
-  }
-  const key = (viteEnv.VITE_POSTHOG_KEY as string | undefined) ?? '';
-  if (!key) return;
-
-  posthog.init(key, {
+export function createPostHogOptions(
+  opts: InitPostHogOptions,
+): Partial<PostHogConfig> {
+  return {
     // US region - confirmed region for this project. Changing
     // this means re-migrating every existing event, so it's nailed
     // here rather than read from env.
-    api_host: 'https://us.i.posthog.com',
-    ui_host: 'https://us.posthog.com',
+    api_host: "https://us.i.posthog.com",
+    ui_host: "https://us.posthog.com",
     // Withdrawal clears persistence as well as stopping capture.
     opt_out_persistence_by_default: true,
     // HR, payroll, and recruitment screens can contain sensitive data.
@@ -47,7 +45,28 @@ export function initPostHog(opts: InitPostHogOptions): void {
     // expensive and PII-dense surface. Turn it on per cohort via
     // PostHog cloud if we need it.
     disable_session_recording: true,
-  });
+    // No address leaves with a key or an email in it: page, referrer, first
+    // page of the visit, and whatever else an event carries.
+    before_send: (event) => event && cleanReport(event),
+    // PostHog's feature flags are switched off. The apps use the server's
+    // flags (`appGuards.tsx` in `@voxire/config`).
+    advanced_disable_feature_flags: true,
+    // PostHog's website can switch these two on, and neither goes through
+    // `before_send`.
+    disable_conversations: true,
+    logs: { beforeSend: () => null },
+  };
+}
+
+export function initPostHog(opts: InitPostHogOptions): void {
+  if (initialised) {
+    posthog.opt_in_capturing({ captureEventName: false });
+    return;
+  }
+  const key = (viteEnv.VITE_POSTHOG_KEY as string | undefined) ?? "";
+  if (!key) return;
+
+  posthog.init(key, createPostHogOptions(opts));
   initialised = true;
   posthog.opt_in_capturing({ captureEventName: false });
 }
@@ -57,12 +76,18 @@ export function disablePostHog(): void {
   posthog.opt_out_capturing();
 }
 
-export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
+export function identifyUser(
+  userId: string,
+  traits?: Record<string, unknown>,
+): void {
   if (!initialised) return;
   posthog.identify(userId, traits);
 }
 
-export function captureEvent(event: string, props?: Record<string, unknown>): void {
+export function captureEvent(
+  event: string,
+  props?: Record<string, unknown>,
+): void {
   if (!initialised) return;
   posthog.capture(event, props);
 }

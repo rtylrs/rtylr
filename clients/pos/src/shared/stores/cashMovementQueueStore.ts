@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
+import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
@@ -131,14 +132,19 @@ interface CashMovementQueueActions {
    * 'failed' when sending one twice would record it twice.
    */
   requeueStalled: () => void;
+  /** The queue as it is stored now, also when another tab has just changed it. */
+  latest: () => QueuedCashMovement[];
   clear: () => void;
 }
+
+const STORED_AS = 'pos-cash-movement-queue';
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useCashMovementQueueStore);
 
 export const useCashMovementQueueStore = create<
   CashMovementQueueState & CashMovementQueueActions
 >()(
   persist(
-    (set) => ({
+    tabs.onLatest((set, get) => ({
       queue: [],
       enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
         const resolvedLocationId =
@@ -205,11 +211,15 @@ export const useCashMovementQueueStore = create<
               : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
           ),
         })),
+      latest: () => {
+        tabs.readLatest();
+        return get().queue;
+      },
       clear: () => set({ queue: [] }),
-    }),
+    })),
     {
-      name: 'pos-cash-movement-queue',
-      storage: posBusinessStorage,
+      name: STORED_AS,
+      storage: tabs.storage,
       skipHydration: true,
     }
   )

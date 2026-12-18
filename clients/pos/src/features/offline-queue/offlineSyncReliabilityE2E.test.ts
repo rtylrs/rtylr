@@ -157,7 +157,7 @@ describe('offline queue sync under network failures', () => {
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
 
-  it('continues syncing remaining orders after one fails (partial network failure)', async () => {
+  it('stops at an order that gets no answer, and sends the rest in the next pass', async () => {
     const store = useOfflineQueueStore.getState();
     store.enqueue(makePayload('order-1'));
     store.enqueue(makePayload('order-2'));
@@ -171,9 +171,8 @@ describe('offline queue sync under network failures', () => {
 
     const result = await syncPendingOfflineOrders(syncFn);
 
-    expect(result.attempted).toBe(3);
-    expect(result.synced).toBe(2);
-    expect(result.failed).toBe(1);
+    expect(result).toEqual({ attempted: 2, synced: 1, failed: 1 });
+    expect(await syncPendingOfflineOrders(syncFn)).toEqual({ attempted: 1, synced: 1, failed: 0 });
 
     const queue = useOfflineQueueStore.getState().queue;
     const failedEntry = queue.find((e) => e.order.notes === 'order-2');
@@ -381,7 +380,7 @@ describe('offline queue sync under network failures', () => {
     api.createOrder.mockClear();
     api.processPayment.mockRejectedValueOnce(apiError(409, 'Order is already paid'));
     useOfflineQueueStore.setState({
-      queue: [{ ...queued, serverOrderId: '501', retries: 1, status: 'syncing' }],
+      queue: [{ ...queued, id: 'oq_stored_before_the_crash', serverOrderId: '501', retries: 1, status: 'syncing' }],
     });
 
     const result = await syncPendingOfflineOrders();

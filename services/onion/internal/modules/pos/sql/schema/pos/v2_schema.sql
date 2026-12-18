@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `approved_by` bigint DEFAULT NULL,
   `occurred_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `review_version` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
   UNIQUE KEY `uq_pos_cash_movements_swap_leg` (`business_id`,`swap_key`,`type`),

@@ -46,10 +46,7 @@ type repository interface {
 	RecordPayment(ctx context.Context, businessID int64, input domain.PaymentInput) (*domain.Payment, error)
 	GetPaymentsByInvoice(ctx context.Context, invoiceID int64) ([]domain.Payment, error)
 	ListExpenses(ctx context.Context, businessID, categoryID int64, search, dateFrom, dateTo string, limit, offset int) ([]domain.Expense, error)
-	GetExpenseByID(ctx context.Context, businessID, expenseID int64) (*domain.Expense, error)
 	CreateExpense(ctx context.Context, businessID int64, e domain.Expense) (int64, error)
-	UpdateExpense(ctx context.Context, businessID int64, e domain.Expense) error
-	DeleteExpense(ctx context.Context, businessID, expenseID int64) error
 	ListExpenseCategories(ctx context.Context, businessID int64) ([]domain.ExpenseCategory, error)
 	CreateExpenseCategory(ctx context.Context, businessID int64, c domain.ExpenseCategory) (int64, error)
 	ListTaxConfigs(ctx context.Context, businessID int64) ([]domain.TaxConfig, error)

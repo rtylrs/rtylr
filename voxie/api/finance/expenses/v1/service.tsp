@@ -34,6 +34,13 @@ interface ExpensesService {
     ...UpdateExpenseStatusRequest,
   ): UpdateExpenseStatusResponse;
 
+  /** Confirms or corrects an expense a cashier paid at the till. Sending the same review again succeeds and changes nothing. */
+  @patch
+  @route("/expenses/{id}/review")
+  reviewRegisterExpense(
+    ...ReviewRegisterExpenseRequest,
+  ): ReviewRegisterExpenseResponse;
+
   @get
   @route("/categories")
   listExpenseCategories(

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -8,19 +9,33 @@ import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { ExpensesServiceClient } from '@voxire/voxie/finance/expenses/v1/client';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
-import { CheckCircle, ExternalLink, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle, ExternalLink, Pencil, Trash2, XCircle } from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import ReceiptUpload from '../../shared/components/ReceiptUpload';
 import { useSignedAssetUrl } from '../../../../shared/hooks/useSignedAssetUrl';
-import { useExpenseById } from './useExpenseById';
+import {
+  useExpenseById,
+  type ExpenseDetail as ExpenseData,
+  type RegisterDetails,
+} from './useExpenseById';
 import { useDeleteExpense, useExpenseCategories } from './useExpenses';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import { formatMoney, type Currency } from '../../shared/lib/money';
 import { formatDate } from '../../shared/lib/date';
 import { useSettings } from '../../shared/lib/settings';
-import { expenseStatusStyle } from './expenseDisplay';
-import { useApproveExpense, useRejectExpense } from '../../shared/hooks/queries/useExpenses';
+import CorrectExpenseModal from './CorrectExpenseModal';
+import {
+  expenseStatusStyle,
+  formatExact,
+  isFromRegister,
+  needsRegisterReview,
+} from './expenseDisplay';
+import {
+  useApproveExpense,
+  useRejectExpense,
+  useReviewRegisterExpense,
+} from '../../shared/hooks/queries/useExpenses';
 import { cardStyle, ghostBtn, primaryBtn } from '../../shared/lib/tokens';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 
@@ -34,6 +49,8 @@ const ExpenseDetail: React.FC = () => {
   const queryClient = useQueryClient();
   const approveMut = useApproveExpense();
   const rejectMut = useRejectExpense();
+  const reviewMut = useReviewRegisterExpense();
+  const [correcting, setCorrecting] = React.useState(false);
   const [receipt, setReceipt] = React.useState<string | null>(null);
   const [savingReceipt, setSavingReceipt] = React.useState(false);
   const canApproveExpense = canFinancePermission('finance:expenses:approve');
@@ -42,7 +59,7 @@ const ExpenseDetail: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const homeCurrency = useSettings((st) => st.currency);
   const signedApprovedReceipt = useSignedAssetUrl(
-    expense?.status === 'approved' ? receipt : null,
+    expense && (expense.status === 'approved' || isFromRegister(expense)) ? receipt : null,
     'original'
   );
 
@@ -138,6 +155,12 @@ const ExpenseDetail: React.FC = () => {
   const currency = (expense.currency || homeCurrency) as Currency;
   const isPending = expense.status === 'pending';
   const isApproved = expense.status === 'approved';
+  // The till recorded it, so only a manager's review changes it: the server
+  // refuses the general edit, approval, rejection and delete.
+  const fromRegister = isFromRegister(expense);
+  const amount = (fromRegister ? formatExact : formatMoney)(expense.amount, currency);
+  const toReview = needsRegisterReview(expense);
+  const register = expense.register;
   const title = expense.description || t('financeExpenses.detailTitle');
 
   return (
@@ -157,14 +180,15 @@ const ExpenseDetail: React.FC = () => {
                 fontWeight: 600,
                 padding: '3px 10px',
                 borderRadius: 20,
-                ...(expenseStatusStyle[expense.status] ?? expenseStatusStyle.pending),
+                ...((!toReview && expenseStatusStyle[expense.status]) ||
+                  expenseStatusStyle.pending),
               }}
             >
-              {t(`financeExpenses.status.${expense.status}`, { defaultValue: expense.status })}
+              {toReview
+                ? t('financeExpenses.register.toReview')
+                : t(`financeExpenses.status.${expense.status}`, { defaultValue: expense.status })}
             </span>
-            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {formatMoney(expense.amount, currency)}
-            </span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</span>
             <span>{formatDate(expense.expenseDate)}</span>
           </span>
         }
@@ -174,7 +198,31 @@ const ExpenseDetail: React.FC = () => {
         ]}
         actions={
           <>
-            {!isApproved && (
+            {register && canApproveExpense && (
+              <>
+                <button
+                  type="button"
+                  style={ghostBtn}
+                  disabled={reviewMut.isPending}
+                  onClick={() => setCorrecting(true)}
+                >
+                  <Pencil size={13} /> {t('financeExpenses.register.correct')}
+                </button>
+                {toReview && !register.needsRate && (
+                  <button
+                    type="button"
+                    style={primaryBtn}
+                    disabled={reviewMut.isPending}
+                    onClick={() =>
+                      reviewMut.mutate({ id: expense.id, version: expense.reviewVersion ?? 0 })
+                    }
+                  >
+                    <CheckCircle size={13} /> {t('financeExpenses.register.confirm')}
+                  </button>
+                )}
+              </>
+            )}
+            {!isApproved && !fromRegister && (
               <button
                 type="button"
                 style={{ ...ghostBtn, color: 'var(--finance-danger)' }}
@@ -184,7 +232,7 @@ const ExpenseDetail: React.FC = () => {
                 <Trash2 size={13} /> {t('financeCommon.delete')}
               </button>
             )}
-            {isPending && canApproveExpense && (
+            {isPending && !fromRegister && canApproveExpense && (
               <>
                 <button
                   type="button"
@@ -212,7 +260,7 @@ const ExpenseDetail: React.FC = () => {
         }
       />
 
-      {isPending && (
+      {(isPending || fromRegister) && (
         <p
           style={{
             margin: 0,
@@ -220,10 +268,12 @@ const ExpenseDetail: React.FC = () => {
             borderRadius: 10,
             fontSize: 13,
             color: 'var(--hub-text-muted)',
-            background: 'var(--finance-warning-soft)',
+            background: isPending || toReview ? 'var(--finance-warning-soft)' : 'var(--hub-hover)',
           }}
         >
-          {t('financeExpenses.pendingExplainer')}
+          {fromRegister
+            ? registerExplainer(t, toReview, register)
+            : t('financeExpenses.pendingExplainer')}
         </p>
       )}
 
@@ -252,7 +302,7 @@ const ExpenseDetail: React.FC = () => {
             </Field>
             <Field
               label={t('financeCommon.amount')}
-              value={formatMoney(expense.amount, currency)}
+              value={register?.needsRate ? t('financeExpenses.register.noValue') : amount}
             />
             {expense.vendor && <Field label={t('financeCommon.vendor')} value={expense.vendor} />}
             {expense.paymentMethod && (
@@ -292,8 +342,8 @@ const ExpenseDetail: React.FC = () => {
           >
             {t('financeCommon.receipt')}
           </div>
-          {isApproved ? (
-            // Approved expenses are locked, so the receipt can be viewed but not changed.
+          {isApproved || fromRegister ? (
+            // Locked, so the receipt can be viewed but not changed.
             receipt ? (
               <a
                 href={signedApprovedReceipt.url ?? receipt}
@@ -333,7 +383,17 @@ const ExpenseDetail: React.FC = () => {
             </div>
           )}
         </div>
+        {register && <RegisterCard expense={expense} register={register} />}
       </div>
+
+      {correcting && register && (
+        <CorrectExpenseModal
+          expense={expense}
+          register={register}
+          categories={categories}
+          onClose={() => setCorrecting(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmDelete}
@@ -355,6 +415,70 @@ const ExpenseDetail: React.FC = () => {
   );
 };
 
+/** Where a till expense stands, and why it has no other buttons. */
+function registerExplainer(
+  t: TFunction<'financeCommon'>,
+  toReview: boolean,
+  register: RegisterDetails | undefined
+): string {
+  const state = !toReview ? 'reviewed' : register?.needsRate ? 'needsRate' : 'toReview';
+  return `${t(`financeExpenses.register.explain.${state}`)} ${t('financeExpenses.register.explain.locked')}`;
+}
+
+/** What happened at the till, as the cashier recorded it, and who reviewed it. */
+const RegisterCard: React.FC<{ expense: ExpenseData; register: RegisterDetails }> = ({
+  expense,
+  register,
+}) => {
+  const { t } = useTranslation('financeCommon');
+  const paidCurrency = expense.originalCurrency || register.baseCurrency;
+  return (
+    <section
+      aria-label={t('financeExpenses.register.title')}
+      style={{ ...cardStyle, padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--hub-text)' }}>
+        {t('financeExpenses.register.title')}
+      </h3>
+      <Field
+        label={t('financeExpenses.register.cashier')}
+        value={register.cashierName || t('financeExpenses.register.unknown')}
+      />
+      <Field
+        label={t('financeExpenses.register.location')}
+        value={register.locationName || t('financeExpenses.register.unknown')}
+      />
+      <Field
+        label={t('financeExpenses.register.paid')}
+        value={formatExact(expense.originalAmount ?? expense.amount, paidCurrency)}
+      />
+      {expense.originalCurrency && (
+        <Field
+          label={t('financeExpenses.register.rateLabel', {
+            base: register.baseCurrency,
+            currency: expense.originalCurrency,
+          })}
+          value={expense.exchangeRate || t('financeExpenses.register.noRate')}
+        />
+      )}
+      {expense.reference && (
+        <Field label={t('financeExpenses.register.receiptNumber')} value={expense.reference} />
+      )}
+      {register.reviewedAt && (
+        <Field
+          label={t('financeExpenses.register.reviewedBy')}
+          value={[register.reviewedByName, formatDate(register.reviewedAt)]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      )}
+      {register.reviewReason && (
+        <Field label={t('financeExpenses.register.reason')} value={register.reviewReason} />
+      )}
+    </section>
+  );
+};
+
 const Field: React.FC<{ label: string; value?: string; children?: React.ReactNode }> = ({
   label,
   value,
@@ -364,12 +488,21 @@ const Field: React.FC<{ label: string; value?: string; children?: React.ReactNod
     style={{
       display: 'flex',
       justifyContent: 'space-between',
+      gap: 12,
       padding: '6px 0',
       borderBottom: '1px solid var(--hub-border)',
     }}
   >
     <span style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>{label}</span>
-    <span style={{ fontSize: 13, color: 'var(--hub-text)', fontWeight: 600 }}>
+    <span
+      style={{
+        fontSize: 13,
+        color: 'var(--hub-text)',
+        fontWeight: 600,
+        textAlign: 'end',
+        overflowWrap: 'anywhere',
+      }}
+    >
       {value ?? children}
     </span>
   </div>

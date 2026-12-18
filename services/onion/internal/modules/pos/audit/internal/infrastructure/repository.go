@@ -164,6 +164,19 @@ func (r *Repository) HistoryAfter(ctx context.Context, businessID int64, key str
 	return after, true, nil
 }
 
+// HistoryLineID returns the id of the business's line with this key, and
+// whether the line exists.
+func (r *Repository) HistoryLineID(ctx context.Context, businessID int64, key string) (int64, bool, error) {
+	id, err := r.queries.GetHistoryLineID(ctx, sqlc.GetHistoryLineIDParams{
+		BusinessID: businessID,
+		HistoryKey: sql.NullString{String: key, Valid: true},
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, err == nil, err
+}
+
 func nullStringPtr(v *string) sql.NullString {
 	if v == nil {
 		return sql.NullString{}

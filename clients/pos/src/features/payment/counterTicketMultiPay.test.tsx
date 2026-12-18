@@ -89,6 +89,13 @@ describe('Rennili after a multi-pay or split ticket payment', () => {
     });
   });
 
+  it('keeps a paid receipt although the order was loaded before it was paid', async () => {
+    getOrderDetail.mockResolvedValue({ order: order({ paymentStatus: 'unpaid', amountPaid: 0 }) });
+    await payInFull();
+
+    expect(addReceipt.mock.calls[0][0]).toMatchObject({ paymentStatus: 'paid' });
+  });
+
   it('treats a dine-in order without a table as self-service', async () => {
     getOrderDetail.mockResolvedValue({ order: order({ type: 'dine_in' }) });
     await payInFull();

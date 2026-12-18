@@ -109,7 +109,8 @@
     "figuresChanged": "The expected cash changed. Check it, then close again.",
     "closeAnyway": "Close anyway",
     "otherCountTitle": "This register was already closed with another count",
-    "otherCount": "The server has {{recorded}}. Your count was {{sent}}, and it was not saved. Tell a manager.",
+    "otherCount": "The server has {{recorded}}. Count sent from this till: {{sent}}. It was not saved. A manager should check it.",
+    "otherCountBy": "The server has {{recorded}}. Count by {{name}}, {{when}}: {{sent}}. It was not saved. A manager should check it.",
     "notCounted": "{{currency}} not counted",
     "otherCountSeen": "OK",
     "zeroTitle": "Close with {{amount}} counted cash?",
@@ -378,6 +379,12 @@
     "businessMismatch": {
       "title": "Active business changed",
       "message": "Your account switched to a different business in another tab or session. Reload POS before continuing so sales and drawer actions go to the right business.",
+      "personTitle": "Someone else signed in",
+      "personMessage": "Another account signed in on this browser. Reload POS and enter your PIN, so that sales and drawer actions go under the right person.",
+      "stored": "What waits on this till stays saved.",
+      "notStored": "Something that waits on this till is not saved on this device, and a reload loses it. Write it down first.",
+      "reloadAndLose": "Reload and lose it",
+      "sending": "Finishing what is being sent…",
       "reload": "Reload POS"
     },
     "help": {
@@ -562,7 +569,10 @@
       "label": "Receipt for order #{{number}}",
       "title": "Receipt · #{{number}}",
       "close": "Close receipt",
-      "loading": "Loading order items…"
+      "loading": "Loading order items…",
+      "unpaid": "This order is not paid yet.",
+      "partlyPaid": "This order is partly paid. Left to pay: {{amount}}",
+      "refunded": "This order was refunded."
     },
     "held": {
       "title": "Held Orders",
@@ -888,6 +898,11 @@
     }
   },
   "offlineQueue": {
+    "notStoredTitle": "Not saved on this device",
+    "notStored": "The browser did not store everything that waits on this till. Open Offline Queue and press Sync All. If you must reload, write the sale down first: what is not saved is lost.",
+    "otherTabTitle": "Another till tab has been sending for a long time",
+    "otherTab": "This tab waits for it. If nothing changes, close the other till tab on this device.",
+    "warningSeen": "OK",
     "title": "Offline Queue",
     "online": "Online",
     "syncAll": "Sync All",
@@ -1400,6 +1415,7 @@
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",
+      "category": "Category",
       "server_exchange_rate": "Server rate",
       "gap_percent": "Gap from the server rate",
       "flag": "Rate check",
@@ -1446,7 +1462,8 @@
       },
       "review_status": {
         "none": "Not needed",
-        "pending": "Waiting for review"
+        "pending": "Waiting for review",
+        "approved": "Reviewed"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1477,6 +1494,7 @@
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_entry_reviewed": "Expense reviewed by a manager",
       "register_currency_swapped": "Currency swapped",
       "session_close_counted": "Drawer counted at close",
       "order_voided": "Order voided",

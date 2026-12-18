@@ -62,6 +62,18 @@ func (m *Module) SetRegisterExpenses(expenses poscontract.RegisterExpenses) {
 	m.service.SetRegisterExpenses(expenses)
 }
 
+// ReviewedEntry reads the Register entry behind a till expense for Finance, and
+// reports whether the business has it.
+func (m *Module) ReviewedEntry(ctx context.Context, businessID, entryID int64) (poscontract.ReviewedRegisterEntry, bool, error) {
+	return m.service.ReviewedEntry(ctx, businessID, entryID)
+}
+
+// ApplyExpenseReview takes a manager's review of a till expense: a line in the
+// POS History, once per version, then the entry itself.
+func (m *Module) ApplyExpenseReview(ctx context.Context, businessID int64, review poscontract.RegisterExpenseReview) error {
+	return api.ApplyExpenseReview(ctx, m.service, m.history, businessID, review)
+}
+
 // WithOperator lets a Register entry name the PIN employee: the gate checks
 // the token verify-pin issued, that employee's permissions and their POS
 // roster row.

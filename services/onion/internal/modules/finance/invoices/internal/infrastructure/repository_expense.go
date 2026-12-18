@@ -12,25 +12,6 @@ import (
 	"github.com/voxire/onion/internal/platform/logger"
 )
 
-func (r *Repository) GetExpenseByID(ctx context.Context, businessID, expenseID int64) (*domain.Expense, error) {
-	row, err := r.queries.GetExpenseByID(ctx, sqlc.GetExpenseByIDParams{
-		ID:         expenseID,
-		BusinessID: businessID,
-	})
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, domain.ErrExpenseNotFound
-		}
-		logger.Ctx(ctx).Error("Failed to get expense by ID", logger.Error(err))
-
-		return nil, err
-	}
-
-	e := expenseFromSqlc(row)
-
-	return &e, nil
-}
-
 func (r *Repository) CreateExpense(ctx context.Context, businessID int64, e domain.Expense) (int64, error) {
 	result, err := r.queries.CreateExpense(ctx, sqlc.CreateExpenseParams{
 		OwnerID:         businessID,
@@ -61,41 +42,6 @@ func (r *Repository) CreateExpense(ctx context.Context, businessID int64, e doma
 	}
 
 	return id, nil
-}
-
-func (r *Repository) UpdateExpense(ctx context.Context, businessID int64, e domain.Expense) error {
-	err := r.queries.UpdateExpense(ctx, sqlc.UpdateExpenseParams{
-		CategoryID:      sqlNullInt64(e.CategoryID),
-		Description:     e.Description,
-		Amount:          fmtFloat(e.Amount),
-		Currency:        sqlNullString(e.Currency),
-		ExpenseDate:     e.ExpenseDate,
-		Vendor:          sqlNullString(e.Vendor),
-		PaymentMethod:   sqlc.NullFinanceExpensesPaymentMethod{FinanceExpensesPaymentMethod: sqlc.FinanceExpensesPaymentMethod(e.PaymentMethod), Valid: e.PaymentMethod != ""},
-		ReceiptUrl:      sqlNullString(e.ReceiptURL),
-		IsTaxDeductible: sql.NullBool{Bool: e.IsTaxDeductible, Valid: true},
-		TaxAmount:       sqlNullString(fmtFloat(e.TaxAmount)),
-		Notes:           sqlNullString(e.Notes),
-		ID:              e.ID,
-		BusinessID:      businessID,
-	})
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to update expense", logger.Error(err))
-	}
-
-	return err
-}
-
-func (r *Repository) DeleteExpense(ctx context.Context, businessID, expenseID int64) error {
-	err := r.queries.DeleteExpense(ctx, sqlc.DeleteExpenseParams{
-		ID:         expenseID,
-		BusinessID: businessID,
-	})
-	if err != nil {
-		logger.Ctx(ctx).Error("Failed to delete expense", logger.Error(err))
-	}
-
-	return err
 }
 
 // ---------------------------------------------------------------------------

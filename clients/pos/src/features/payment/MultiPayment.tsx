@@ -283,6 +283,8 @@ const MultiPaymentScreen: React.FC = () => {
           total,
           printedAt,
           payments,
+          // `order` was read before this payment.
+          paymentStatus: 'paid',
           counterTicketOrderId: String(order.id),
         });
         navigate('/receipt');

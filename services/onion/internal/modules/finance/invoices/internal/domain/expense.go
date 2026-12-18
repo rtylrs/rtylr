@@ -1,11 +1,6 @@
 package domain
 
-import (
-	"errors"
-	"time"
-)
-
-var ErrExpenseNotFound = errors.New("expense not found")
+import "time"
 
 type Expense struct {
 	ID              int64

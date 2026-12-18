@@ -73,31 +73,20 @@ func wantRefusal(t *testing.T, err error, code string) {
 	}
 }
 
-// Every Finance total adds expenses up as one currency, so 1,000,000 LBP with
-// no rate would count as 1,000,000 of the business's own. Editing the expense
-// values it, and then it can be approved.
-func TestAnExpenseWithoutARateIsValuedBeforeItIsApproved(t *testing.T) {
+// Approving goes through the manager's own review, which also values the
+// expense and tells the Register. The general actions would do neither.
+func TestAnExpenseFromTheTillIsNotApprovedOrEditedHere(t *testing.T) {
 	api, ctx := reviewAPI(t, testutil.OpenDB(t))
-	expense := tillExpense(ctx, t, api, 51, "")
-	if expense.GetStatus() != "pending" || expense.GetCurrency() != "LBP" {
-		t.Fatalf("expense %+v, want pending in LBP", expense)
-	}
-	wantRefusal(t, review(ctx, api, expense.GetId(), "approved"), "expense_not_valued")
-	if got := storedExpense(ctx, t, api, 51).GetStatus(); got != "pending" {
-		t.Fatalf("status after the refusal = %q, want pending", got)
-	}
-
-	if _, err := api.UpdateExpense(ctx, &financeexpensesv1.UpdateExpenseRequest{Id: expense.GetId(), Body: &financeexpensesv1.UpdateExpenseBody{
-		Amount: 11.17, Currency: "USD", Description: "Taxi", PaymentMethod: "cash", ExpenseDate: "2026-12-15",
-	}}); err != nil {
-		t.Fatalf("value the expense: %v", err)
-	}
-	if err := review(ctx, api, expense.GetId(), "approved"); err != nil {
-		t.Fatalf("approve once valued: %v", err)
-	}
-	got := storedExpense(ctx, t, api, 51)
-	if got.GetStatus() != "approved" || got.GetAmount() != 11.17 || got.GetCurrency() != "USD" || got.GetOriginalAmount() != 1000000 {
-		t.Fatalf("expense %+v", got)
+	for entryID, till := range map[int64]struct{ base, status string }{51: {"", "pending"}, 52: {"11.17", "approved"}} {
+		expense := tillExpense(ctx, t, api, entryID, till.base)
+		wantRefusal(t, review(ctx, api, expense.GetId(), "approved"), "register_expense_needs_review")
+		_, err := api.UpdateExpense(ctx, &financeexpensesv1.UpdateExpenseRequest{Id: expense.GetId(), Body: &financeexpensesv1.UpdateExpenseBody{
+			Amount: 11.17, Currency: "USD", Description: "Taxi", PaymentMethod: "cash", ExpenseDate: "2026-12-15",
+		}})
+		wantRefusal(t, err, "register_expense_needs_review")
+		if got := storedExpense(ctx, t, api, entryID); got.GetStatus() != till.status || got.GetAmount() != expense.GetAmount() || got.GetCurrency() != expense.GetCurrency() {
+			t.Fatalf("expense after the refusals %+v", got)
+		}
 	}
 }
 

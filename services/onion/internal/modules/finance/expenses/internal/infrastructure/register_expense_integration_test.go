@@ -59,9 +59,9 @@ func TestRegisterExpenseIsOnePerBusinessAndEntry(t *testing.T) {
 	}
 }
 
-// Finance values a till expense that had no rate by editing it: a dinar
-// business keeps its fils, and what was paid stays beside the value.
-func TestEditingARegisterExpenseKeepsWhatWasPaid(t *testing.T) {
+// The general edit would leave the Register entry behind, so the repository
+// itself refuses it for an expense from the till.
+func TestARegisterExpenseIsNotEditedAsOneEnteredInFinance(t *testing.T) {
 	db := testutil.OpenDB(t)
 	ctx := context.Background()
 	repo := infrastructure.NewRepository(db)
@@ -73,11 +73,10 @@ func TestEditingARegisterExpenseKeepsWhatWasPaid(t *testing.T) {
 	before := only(t, repo, business)
 	if err := repo.Update(ctx, domain.ExpenseUpdateInput{
 		ID: before.ID, BusinessID: business, Amount: 6.735, Currency: "KWD", Description: "Ice", PaymentMethod: "cash", ExpenseDate: before.ExpenseDate,
-	}); err != nil {
-		t.Fatal(err)
+	}); !errors.Is(err, domain.ErrRegisterExpenseNeedsReview) {
+		t.Fatalf("edit: %v, want ErrRegisterExpenseNeedsReview", err)
 	}
-	after := only(t, repo, business)
-	if after.Amount != 6.735 || after.Currency != "KWD" || after.OriginalAmount == nil || *after.OriginalAmount != 20 || after.OriginalCurrency != "EUR" {
+	if after := only(t, repo, business); after.Amount != before.Amount || after.Currency != before.Currency {
 		t.Fatalf("expense %+v", after)
 	}
 }
@@ -91,8 +90,29 @@ func only(t *testing.T, repo *infrastructure.Repository, business int64) domain.
 	return list[0]
 }
 
-// The migration runs on the table as production has it and leaves what is
-// there as it was. Running it again changes nothing.
+// migration splits a migration file into its statements.
+func migration(t *testing.T, name string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "sql", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines, statements []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			lines = append(lines, line)
+		}
+	}
+	for _, stmt := range strings.Split(strings.Join(lines, "\n"), ";") {
+		if strings.TrimSpace(stmt) != "" {
+			statements = append(statements, stmt)
+		}
+	}
+	return statements
+}
+
+// The migrations run on the table as production has had it and leave what is
+// there as it was. Running them again changes nothing.
 func TestRegisterExpensesMigrationKeepsExistingExpenses(t *testing.T) {
 	db := testutil.OpenDB(t)
 	conn, err := db.Conn(context.Background())
@@ -113,28 +133,16 @@ func TestRegisterExpensesMigrationKeepsExistingExpenses(t *testing.T) {
 	t.Cleanup(func() { _, _ = db.Exec("DROP TABLE IF EXISTS " + table) })
 	exec("INSERT INTO " + table + " (business_id, amount, expense_date, tax_amount, status) VALUES (1, 12.50, '2026-12-01', 1.25, 'approved'), (1, 99999999.99, '2026-12-01', 0, 'pending')")
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "sql", "migration_20261215_register_expenses.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sqlText []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
-			sqlText = append(sqlText, line)
-		}
-	}
 	for range 2 {
-		for _, stmt := range strings.Split(strings.ReplaceAll(strings.Join(sqlText, "\n"), "finance_expenses", table), ";") {
-			if strings.TrimSpace(stmt) != "" {
-				exec(stmt)
-			}
+		for _, stmt := range append(migration(t, "migration_20261215_register_expenses.sql"), migration(t, "migration_20261217_register_expense_review.sql")...) {
+			exec(strings.ReplaceAll(stmt, "finance_expenses", table))
 		}
 	}
 	var got sql.NullString
-	if err := conn.QueryRowContext(ctx, "SELECT GROUP_CONCAT(CONCAT_WS('|', amount, tax_amount, status, review_status, COALESCE(source_type, 'none')) ORDER BY id SEPARATOR ' ') FROM "+table).Scan(&got); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT GROUP_CONCAT(CONCAT_WS('|', amount, tax_amount, status, review_status, COALESCE(source_type, 'none'), review_version, COALESCE(reviewed_by, 'none'), COALESCE(reviewed_at, 'none'), COALESCE(review_reason, 'none')) ORDER BY id SEPARATOR ' ') FROM "+table).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
-	if want := "12.500|1.250|approved|none|none 99999999.990|0.000|pending|none|none"; got.String != want {
+	if want := "12.500|1.250|approved|none|none|0|none|none|none 99999999.990|0.000|pending|none|none|0|none|none|none"; got.String != want {
 		t.Fatalf("after the migration\n got %s\nwant %s", got.String, want)
 	}
 	exec("INSERT INTO " + table + " (business_id, amount, expense_date) VALUES (1, 8950000000.125, '2026-12-01')")

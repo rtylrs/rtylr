@@ -10,6 +10,7 @@ import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
+import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
 import { countUnanswered, countWaiting } from './sessionQueue';
 import { useQueuedCashText } from './useQueuedCashText';
@@ -156,6 +157,7 @@ const OfflineQueueScreen: React.FC = () => {
                       status: statusLabel(q.status),
                     })}
                   </div>
+                  <NotStoredMark id={q.id} />
                   {q.lastError && (
                     <div className="text-xs text-destructive mt-1">{q.lastError}</div>
                   )}
@@ -191,6 +193,7 @@ const OfflineQueueScreen: React.FC = () => {
                         status: statusLabel(q.status),
                       })}
                     </div>
+                    <NotStoredMark id={q.id} />
                     {q.lastError && (
                       <div className="text-xs text-destructive mt-1">{q.lastError}</div>
                     )}
@@ -248,6 +251,7 @@ const OfflineQueueScreen: React.FC = () => {
                       <bdi>{q.payload.note}</bdi>
                     </div>
                   )}
+                  <NotStoredMark id={q.id} />
                   {q.lastError && (
                     <div className="text-xs text-destructive mt-1">{q.lastError}</div>
                   )}

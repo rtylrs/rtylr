@@ -12,6 +12,7 @@ import {
 } from '../../test/fakeTillServer';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
+import { useEmployeeSessionStore, type Employee } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useOfflineQueue } from './useOfflineQueue';
@@ -689,6 +690,18 @@ describe('a close whose answer was lost', () => {
     expect(closes.getState().queue).toEqual([]);
   });
 
+  it('keeps who counted with it, and when', async () => {
+    useEmployeeSessionStore.setState({ employee: { id: '7', name: 'Sara' } as Employee, isActive: true });
+    server.open = false;
+    server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 90 });
+    const close = queueClose();
+    useEmployeeSessionStore.getState().endSession();
+    await startAutoSync();
+    expect(closes.getState().countNotices).toMatchObject([
+      { userId: '7', cashierName: 'Sara', countedAt: close.queuedAt },
+    ]);
+  });
+
   it('keeps both counts for the cashier when the session was closed with another count', async () => {
     queueEntry('lira', { currency: 'LBP', amount: 895000 });
     await startAutoSync();
@@ -862,5 +875,93 @@ describe('how long an entry is tried', () => {
     await startAutoSync();
     await pass(20 * MINUTE);
     expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
+  });
+});
+
+describe('creating orders fails while everything else works', () => {
+  beforeEach(() => {
+    server.before = (call) => {
+      if (call === 'order') throw apiError(500, 'Failed to create order');
+    };
+  });
+
+  const waiting = (): number => orders.getState().queue.filter((sale) => sale.status === 'pending').length;
+
+  it.each([
+    ['automatic sync', startAutoSync],
+    ['Sync all', syncAll],
+  ])('stops at the first sale and leaves the rest waiting: %s', async (_name, send) => {
+    for (const notes of ['1', '2', '3', '4']) queueOrder(notes);
+    queueEntry('entry-1');
+    await send();
+    expect(sent('order')).toHaveLength(1);
+    expect(orders.getState().queue).toMatchObject([
+      { status: 'failed', unanswered: true },
+      { status: 'pending' },
+      { status: 'pending' },
+      { status: 'pending' },
+    ]);
+    expect(server.entries).toHaveLength(1);
+  });
+
+  it('gives up few sales in an hour, and sends the rest by itself afterwards', async () => {
+    for (let i = 0; i < 20; i += 1) queueOrder(String(i));
+    await startAutoSync();
+    await pass(60 * MINUTE);
+    expect(waiting()).toBeGreaterThanOrEqual(14);
+
+    const left = waiting();
+    server.before = () => undefined;
+    await pass(16 * MINUTE);
+    expect(waiting()).toBe(0);
+    expect(server.paid).toHaveLength(left);
+  });
+
+  it('goes on past one sale that alone gets a 500', async () => {
+    server.before = (call, name) => {
+      if (call === 'order' && name === 'bad') throw apiError(500, 'Failed to create order');
+    };
+    queueOrder('bad');
+    queueOrder('good 1');
+    queueOrder('good 2');
+    await startAutoSync();
+    await pass(MINUTE);
+    expect(server.orders).toEqual(['good 1', 'good 2']);
+    expect(orders.getState().queue).toMatchObject([{ status: 'failed' }]);
+  });
+});
+
+describe('the session list fails while everything else works', () => {
+  beforeEach(() => {
+    server.before = (call) => {
+      if (call === 'sessions') throw apiError(500, 'Failed to list sessions');
+    };
+  });
+
+  it('sends a sale, a cash entry and a close by their own buttons', async () => {
+    const sale = queueOrder('1');
+    const entry = queueEntry('entry-1');
+    const close = queueClose();
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      expect(await result.current.retry(sale.id)).toBe(true);
+      expect(await result.current.retryCashMovement(entry.id)).toBe(true);
+      expect(await result.current.retrySessionClose(close.id)).toEqual({ sent: true });
+    });
+    expect(server.paid).toEqual(['501']);
+    expect(server.entries).toHaveLength(1);
+    expect(server.closes).toHaveLength(1);
+  });
+
+  it('still does not count a failed try of an entry while the list does not answer', async () => {
+    const entry = queueEntry('entry-1');
+    server.before = () => {
+      throw apiError(500, 'Internal error');
+    };
+    const { result } = renderHook(() => useOfflineQueue());
+    await act(async () => {
+      await result.current.retryCashMovement(entry.id);
+    });
+    expect(cash.getState().queue).toMatchObject([{ status: 'pending', failedAttempts: 0 }]);
   });
 });

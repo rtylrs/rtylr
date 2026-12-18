@@ -49,3 +49,8 @@ ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id);
 SELECT after_state
 FROM pos_audit_log
 WHERE business_id = sqlc.arg(business_id) AND history_key = sqlc.arg(history_key);
+
+-- name: GetHistoryLineID :one
+SELECT id
+FROM pos_audit_log
+WHERE business_id = sqlc.arg(business_id) AND history_key = sqlc.arg(history_key);

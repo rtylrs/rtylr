@@ -64,14 +64,15 @@ WHERE id = ? AND business_id = ?
 FOR UPDATE;
 
 -- cross-schema read from expenses — verify the reconciliation target belongs to the business.
+-- An expense paid from the till never went through the bank, so it is no target.
 -- name: GetExpenseForBusiness :one
 SELECT id FROM finance_expenses
-WHERE id = ? AND business_id = ?;
+WHERE id = ? AND business_id = ? AND source_type IS NULL;
 
 -- cross-schema row lock from expenses — serialize target-side reconciliation matches.
 -- name: LockExpenseForBusiness :one
 SELECT id FROM finance_expenses
-WHERE id = ? AND business_id = ?
+WHERE id = ? AND business_id = ? AND source_type IS NULL
 FOR UPDATE;
 
 -- name: GetMatchForTarget :one
@@ -101,6 +102,7 @@ SELECT e.id, e.description, COALESCE(e.vendor, '') AS vendor, e.amount, e.curren
 FROM finance_expenses e
 WHERE e.business_id = ?
   AND e.status <> 'rejected'
+  AND e.source_type IS NULL
   AND NOT EXISTS (
       SELECT 1 FROM finance_reconciliation_matches m FORCE INDEX (idx_finance_reconciliation_business_target)
       WHERE m.business_id = e.business_id

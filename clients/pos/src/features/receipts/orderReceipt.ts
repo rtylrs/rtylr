@@ -1,5 +1,5 @@
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
-import type { PaymentMethod, Receipt } from '../../shared/types/pos';
+import type { PaymentMethod, Receipt, ReceiptPaymentStatus } from '../../shared/types/pos';
 import { parseOrderNotes } from '../../shared/utils/orderNotes';
 
 function normalizePaymentMethod(method: string | undefined): PaymentMethod {
@@ -12,6 +12,27 @@ function normalizePaymentMethod(method: string | undefined): PaymentMethod {
     default:
       return 'other';
   }
+}
+
+function paymentStatusOf(order: Order): ReceiptPaymentStatus {
+  switch (order.paymentStatus) {
+    case 'paid':
+    case 'refunded':
+    case 'unpaid':
+      return order.paymentStatus;
+    case 'partial':
+      return (order.amountPaid ?? 0) > 0 ? 'partial' : 'unpaid';
+    default:
+      return order.paidAt ? 'paid' : 'unpaid';
+  }
+}
+
+/** What the order left in the till. Cash is recorded with the change still in it. */
+function amountTaken(order: Order): number {
+  const taken = (order.amountPaid ?? 0) - (order.changeDue ?? 0);
+  if (taken > 0) return taken;
+  // Orders paid online or put on account are settled with no amount recorded.
+  return order.total ?? 0;
 }
 
 export function buildReceiptFromOrder(order: Order): Receipt {
@@ -35,8 +56,7 @@ export function buildReceiptFromOrder(order: Order): Receipt {
   });
 
   const { note, deliveryAddress } = parseOrderNotes(order.notes);
-  const amount =
-    order.paymentStatus === 'paid' && (order.amountPaid ?? 0) > 0 ? order.amountPaid! : total;
+  const paymentStatus = paymentStatusOf(order);
 
   return {
     id,
@@ -48,13 +68,17 @@ export function buildReceiptFromOrder(order: Order): Receipt {
     deliveryAddress: deliveryAddress || undefined,
     printedAt: timestamp,
     items,
-    payments: [
-      {
-        id: `payment-${id}`,
-        method: normalizePaymentMethod(order.paymentMethod),
-        amount,
-        createdAt: timestamp,
-      },
-    ],
+    payments:
+      paymentStatus === 'unpaid'
+        ? []
+        : [
+            {
+              id: `payment-${id}`,
+              method: normalizePaymentMethod(order.paymentMethod),
+              amount: amountTaken(order),
+              createdAt: timestamp,
+            },
+          ],
+    paymentStatus,
   };
 }

@@ -28,6 +28,7 @@ import {
 import { noteOtherCount } from './closeCounts';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
@@ -130,7 +131,12 @@ const CloseSessionScreen: React.FC = () => {
         }),
         closeSession: async (payload) => {
           const response = await sessionClient.closeSession(payload);
-          noteOtherCount(payload, response?.counts);
+          const { employee } = useEmployeeSessionStore.getState();
+          noteOtherCount(payload, response?.counts, {
+            userId: employee?.id,
+            cashierName: employee?.name,
+            countedAt: new Date().toISOString(),
+          });
         },
         enqueue: enqueueSessionClose,
       });
