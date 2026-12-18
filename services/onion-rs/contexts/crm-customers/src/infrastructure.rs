@@ -180,6 +180,25 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     repo.save_tier(1, 10, Some(tid), tier).await.unwrap();
     assert_eq!(repo.tiers(1, None).await?.0[0].name, "Gold");
     repo.remove_tier(1, tid).await.unwrap();
+    let members = repo.members(1, 50, 0).await?;
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].initials, "A");
+    sqlx::query("CREATE TABLE crm_loyalty_rewards(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,name TEXT,description TEXT,category TEXT,points_cost INT,stock INT,icon TEXT,active BOOLEAN)").execute(&repo.0).await?;
+    let reward = |id| domain::Reward {
+        id,
+        name: "Coffee".into(),
+        points_cost: 20,
+        ..Default::default()
+    };
+    let rid = repo.save_reward(1, 10, reward(0)).await?.unwrap();
+    assert_eq!(repo.rewards(1, true).await?[0].stock, None);
+    assert_eq!(repo.save_reward(2, 10, reward(rid)).await?, None);
+    let mut changed = reward(rid);
+    changed.active = Some(false);
+    changed.stock = Some(0);
+    assert_eq!(repo.save_reward(1, 10, changed).await?, Some(rid));
+    assert!(repo.rewards(1, true).await?.is_empty());
+    assert_eq!(repo.rewards(1, false).await?[0].stock, Some(0));
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -302,6 +321,60 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn members(&self, b: i64, limit: i32, offset: i32) -> sqlx::Result<Vec<domain::Member>> {
+        let rows=sqlx::query("SELECT id,CONCAT_WS(' ',first_name,COALESCE(last_name,'')) name,COALESCE(loyalty_points,0) points,COALESCE(loyalty_tier,'bronze') tier,COALESCE(visit_count,0) visits,
+            COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') joined_at,
+            COALESCE(DATE_FORMAT(COALESCE(last_visit_at,created_at),'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') last_active
+            FROM crm_customers WHERE business_id=? AND is_active=TRUE AND (loyalty_points>0 OR visit_count>0) ORDER BY loyalty_points DESC,visit_count DESC LIMIT ? OFFSET ?").bind(b).bind(limit).bind(offset).fetch_all(&self.0).await?;
+        rows.into_iter()
+            .map(|r| {
+                let name: String = r.try_get("name")?;
+                // Go converts the first UTF-8 byte of each word to a rune.
+                let initials = name
+                    .split_whitespace()
+                    .take(2)
+                    .map(|word| char::from(word.as_bytes()[0]))
+                    .flat_map(char::to_uppercase)
+                    .collect();
+                Ok(domain::Member {
+                    id: r.try_get("id")?,
+                    name,
+                    initials,
+                    points: r.try_get("points")?,
+                    tier: r.try_get("tier")?,
+                    visits: r.try_get("visits")?,
+                    joined_at: r.try_get("joined_at")?,
+                    last_active: r.try_get("last_active")?,
+                })
+            })
+            .collect()
+    }
+    async fn rewards(&self, b: i64, active: bool) -> sqlx::Result<Vec<domain::Reward>> {
+        sqlx::query("SELECT id,name,COALESCE(description,'') description,COALESCE(category,'general') category,points_cost,stock,COALESCE(icon,'') icon,active FROM crm_loyalty_rewards WHERE business_id=? AND (?=FALSE OR active=TRUE) ORDER BY points_cost,id LIMIT 200")
+            .bind(b).bind(active).fetch_all(&self.0).await?.into_iter().map(|r|Ok(domain::Reward{id:r.try_get("id")?,name:r.try_get("name")?,description:r.try_get("description")?,category:r.try_get("category")?,points_cost:r.try_get("points_cost")?,stock:r.try_get("stock")?,icon:r.try_get("icon")?,active:r.try_get::<Option<bool>,_>("active")?.or(Some(true))})).collect()
+    }
+    async fn save_reward(
+        &self,
+        b: i64,
+        actor: i64,
+        f: domain::Reward,
+    ) -> sqlx::Result<Option<i64>> {
+        let stock = f.stock.map(|v| v as i32);
+        let cost = f.points_cost as i32;
+        let active = f.active.unwrap_or(true);
+        if f.id == 0 {
+            let r=sqlx::query("INSERT INTO crm_loyalty_rewards(owner_id,business_id,name,description,category,points_cost,stock,icon,active) VALUES(?,?,?,?,?,?,?,?,?)").bind(actor).bind(b).bind(f.name).bind(f.description).bind(f.category).bind(cost).bind(stock).bind(f.icon).bind(active).execute(&self.0).await?;
+            return Ok(Some(
+                r.last_insert_id()
+                    .try_into()
+                    .map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+            ));
+        }
+        let r=sqlx::query("UPDATE crm_loyalty_rewards SET name=?,description=?,category=?,points_cost=?,stock=?,icon=?,active=? WHERE business_id=? AND id=? AND NOT(BINARY name<=>? AND BINARY description<=>? AND BINARY category<=>? AND points_cost<=>? AND stock<=>? AND BINARY icon<=>? AND active<=>?)")
+            .bind(&f.name).bind(&f.description).bind(&f.category).bind(cost).bind(stock).bind(&f.icon).bind(active).bind(b).bind(f.id)
+            .bind(&f.name).bind(&f.description).bind(&f.category).bind(cost).bind(stock).bind(&f.icon).bind(active).execute(&self.0).await?;
+        Ok((r.rows_affected() > 0).then_some(f.id))
+    }
     async fn tiers(
         &self,
         b: i64,

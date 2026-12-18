@@ -2,6 +2,29 @@ use crate::customer::ListCustomersRequest;
 use crate::loyalty::LoyaltyConfig;
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
+#[derive(serde::Serialize)]
+pub struct Member {
+    pub id: i64,
+    pub name: String,
+    pub initials: String,
+    pub points: i64,
+    pub tier: String,
+    pub visits: i64,
+    pub joined_at: String,
+    pub last_active: String,
+}
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Reward {
+    pub id: i64,
+    pub name: String,
+    pub description: String,
+    pub category: String,
+    pub points_cost: i64,
+    pub stock: Option<i64>,
+    pub icon: String,
+    pub active: Option<bool>,
+}
 #[derive(Debug)]
 pub enum TierError {
     Missing,

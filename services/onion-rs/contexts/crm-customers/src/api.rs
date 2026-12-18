@@ -17,6 +17,12 @@ use onion_platform::{
 use std::sync::Arc;
 pub fn router(s: Arc<Customers>) -> Router {
     Router::new()
+        .route("/crm/loyalty/members", get(rewards::members))
+        .route("/crm/loyalty/rewards", get(rewards::list))
+        .route(
+            "/crm/loyalty/rewards/upsert",
+            axum::routing::post(rewards::save),
+        )
         .route(
             "/crm/loyalty/v1/tiers",
             get(tiers::list::<false>).post(tiers::create),
@@ -87,6 +93,7 @@ pub fn router(s: Arc<Customers>) -> Router {
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
 }
+mod rewards;
 mod tiers;
 async fn update_config<const LEGACY: bool>(
     State(s): State<Arc<Customers>>,
