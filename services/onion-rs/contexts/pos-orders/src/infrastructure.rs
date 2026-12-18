@@ -3,6 +3,7 @@ use crate::{
     domain::{OrderError, Snapshot},
 };
 use sqlx::MySqlPool;
+mod checkout;
 mod create;
 mod reads;
 
@@ -10,6 +11,28 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn checkout_allowed(
+        &self,
+        business: i64,
+        location: i64,
+        table: i64,
+    ) -> sqlx::Result<bool> {
+        checkout::allowed(&self.0, business, location, table).await
+    }
+    async fn product(
+        &self,
+        business: i64,
+        location: i64,
+        id: i64,
+    ) -> sqlx::Result<Option<crate::application::checkout::Product>> {
+        checkout::product(&self.0, business, location, id).await
+    }
+    async fn payment_redirect(&self, business: i64, location: i64) -> Option<String> {
+        checkout::redirect(&self.0, business, location).await
+    }
+    async fn after_checkout(&self, sale: &crate::domain::PublicSale<'_>, id: i64) {
+        checkout::callbacks(&self.0, sale, id).await
+    }
     async fn insert_public(
         &self,
         sale: &crate::domain::PublicSale<'_>,

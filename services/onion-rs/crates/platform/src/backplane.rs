@@ -78,11 +78,10 @@ impl Backplane {
             }
             false
         };
-        if !self.nodes.is_empty()
-            && !timeout(Duration::from_secs(3), write)
-                .await
-                .unwrap_or(false)
-        {
+        let written = timeout(Duration::from_secs(3), write)
+            .await
+            .unwrap_or(false);
+        if !self.nodes.is_empty() && !written {
             eprintln!("Redis string write failed; using process-local cache");
         }
         let mut local = self.local_strings.lock().await;

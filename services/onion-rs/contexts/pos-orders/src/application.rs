@@ -15,11 +15,26 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait OrderObserver: Send + Sync {
+    async fn menu_ticket(&self, business: i64, id: i64, mode: &str) -> Option<String>;
     async fn changed(&self, business: i64, id: i64);
 }
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn checkout_allowed(
+        &self,
+        business: i64,
+        location: i64,
+        table: i64,
+    ) -> Result<bool, sqlx::Error>;
+    async fn product(
+        &self,
+        business: i64,
+        location: i64,
+        id: i64,
+    ) -> Result<Option<checkout::Product>, sqlx::Error>;
+    async fn payment_redirect(&self, business: i64, location: i64) -> Option<String>;
+    async fn after_checkout(&self, sale: &crate::domain::PublicSale<'_>, id: i64);
     async fn insert_public(
         &self,
         sale: &crate::domain::PublicSale<'_>,
@@ -55,7 +70,7 @@ fn public_token_key(business: i64, id: i64) -> String {
 }
 
 impl Orders {
-    pub async fn commit_public_sale(
+    async fn commit_public_sale(
         &self,
         sale: &crate::domain::PublicSale<'_>,
     ) -> Result<(i64, String, String), OrderError> {
@@ -142,6 +157,7 @@ impl Orders {
             .await;
     }
 }
+pub mod checkout;
 pub fn can_view(user: &AuthUser) -> bool {
     can_view_pos(user) || user.has_app_permission(APP_MENU, "menu:orders:view")
 }

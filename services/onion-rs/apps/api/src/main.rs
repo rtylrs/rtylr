@@ -805,8 +805,8 @@ async fn run_server() -> Result<(), String> {
         push_key,
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
-    let public_orders = onion_pos_orders::api::public_router(orders.clone());
     let observer = Arc::new(pager.clone());
+    let public_orders = onion_pos_orders::api::public_router(orders.clone(), observer.clone());
     let kds_service = Arc::new(KdsService::new(
         kds_repo,
         identity_adapter.clone(),

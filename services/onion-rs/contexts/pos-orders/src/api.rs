@@ -17,6 +17,8 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod legacy;
+#[cfg(test)]
+mod tests;
 use voxie_contracts::contracts::pos::orders::{
     items::v1::types::{UpdateOrderItemStatusRequest, UpdateOrderItemStatusResponse},
     v1::types::{UpdateOrderStatusRequest, UpdateOrderStatusResponse},
@@ -28,13 +30,66 @@ struct Api {
     tenant: Arc<dyn TenantResolver>,
     observer: Arc<dyn OrderObserver>,
 }
-pub fn public_router(orders: Orders) -> Router {
+pub fn public_router(orders: Orders, observer: Arc<dyn OrderObserver>) -> Router {
     Router::new()
+        .route(
+            "/pos/orders/v1/orders/public",
+            axum::routing::post(checkout).layer(Extension(observer)),
+        )
         .route(
             "/pos/orders/v1/orders/{order_id}/public-status",
             get(public_status),
         )
         .with_state(orders)
+}
+async fn checkout(
+    State(orders): State<Orders>,
+    Extension(observer): Extension<Arc<dyn OrderObserver>>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::application::checkout::Failure;
+    use voxie_contracts::contracts::pos::orders::v1::types::CreatePublicOrderRequest;
+    let req: CreatePublicOrderRequest = contract_body(request).await?;
+    let mut errors = Vec::new();
+    if req.owner_id <= 0 {
+        errors.push("owner_id must be greater than 0".into())
+    }
+    if req.items.is_empty() {
+        errors.push("items must have at least 1 items".into())
+    }
+    for item in &req.items {
+        let mut fields = Vec::new();
+        if item.menu_item_id <= 0 {
+            fields.push("menu_item_id must be greater than 0")
+        }
+        if item.quantity <= 0.0 {
+            fields.push("quantity must be greater than 0")
+        }
+        if !fields.is_empty() {
+            errors.push(format!("items: {}", fields.join("; ")))
+        }
+    }
+    if !errors.is_empty() {
+        return Err(onion_platform::http::validation_error_response(errors));
+    }
+    let result = orders
+        .checkout(&req, observer.as_ref())
+        .await
+        .map_err(|err| {
+            match err {
+                Failure::Unavailable => ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "One or more items are no longer available",
+                ),
+                Failure::Stock(name) => ApiError::new(
+                    StatusCode::CONFLICT,
+                    format!("item is out of stock: {name}"),
+                ),
+                Failure::Internal => ApiError::internal("Failed to create order"),
+            }
+            .into_response()
+        })?;
+    Ok(json_response(StatusCode::OK, &result))
 }
 async fn public_status(
     State(orders): State<Orders>,

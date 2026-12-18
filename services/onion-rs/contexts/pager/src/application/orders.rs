@@ -216,6 +216,14 @@ impl Pager {
 }
 #[async_trait::async_trait]
 impl onion_pos_orders::application::OrderObserver for Pager {
+    async fn menu_ticket(&self, business: i64, id: i64, mode: &str) -> Option<String> {
+        self.menu_order(business, id, mode)
+            .await
+            .unwrap_or_else(|_| {
+                eprintln!("menu order ticket not opened");
+                None
+            })
+    }
     async fn changed(&self, business: i64, id: i64) {
         if self.sync_order(business, id).await.is_err() {
             eprintln!("Pager order sync failed")

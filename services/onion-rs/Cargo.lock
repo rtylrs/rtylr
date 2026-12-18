@@ -3085,8 +3085,11 @@ dependencies = [
  "chrono",
  "onion-platform",
  "serde",
+ "serde_json",
  "sqlx",
  "subtle",
+ "tokio",
+ "tower",
  "uuid",
  "voxie-contracts",
 ]
