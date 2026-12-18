@@ -298,6 +298,60 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     let activity = s.task_history(81, blocker).await.unwrap();
     assert_eq!(activity[0].new_value, todo.name);
     assert_eq!(activity[1].new_value, saved.name);
+    use crate::domain::ProjectSetting::*;
+    let board = s.project(81, project).await.unwrap();
+    assert_eq!((board.task_count, board.completed_count), (2, 0));
+    assert!(s.project_visible(caller, &board).await.unwrap());
+    sqlx::raw_sql("CREATE TABLE hr_staff(id BIGINT,business_id BIGINT,user_id BIGINT,department_id BIGINT,manager_staff_id BIGINT,status VARCHAR(20));
+        CREATE TABLE hr_departments(id BIGINT,business_id BIGINT,manager_staff_id BIGINT);
+        INSERT INTO hr_staff VALUES(1,81,8,NULL,2,'active'),(2,81,12,NULL,NULL,'active')").execute(&s.0).await.unwrap();
+    let manager = Caller { user: 12, ..caller };
+    let page = Page::new(1, 10);
+    let (reports, total) = s
+        .projects(manager, Some(Default::default()), &page)
+        .await
+        .unwrap();
+    assert_eq!(total, 1);
+    assert!(reports[0].visible_via_report);
+    let admin = Caller {
+        user: 13,
+        admin: true,
+        team: true,
+        ..caller
+    };
+    assert!(s
+        .projects(admin, Some(Default::default()), &page)
+        .await
+        .unwrap()
+        .0
+        .is_empty());
+    assert!(s.project_visible(admin, &board).await.unwrap());
+    assert_eq!(s.project_assignees(81, project).await.unwrap(), vec![9]);
+    s.archive_project(82, project, false).await.unwrap();
+    assert!(s.project(81, project).await.unwrap().archived_at.is_none());
+    s.archive_project(81, project, false).await.unwrap();
+    let (bin, total) = s.projects(admin, None, &page).await.unwrap();
+    assert_eq!(total, 1);
+    assert!(bin[0].archived_at.is_some() && bin[0].purge_at.is_some());
+    assert_eq!(s.projects(manager, None, &page).await.unwrap().1, 0);
+    s.archive_project(81, project, true).await.unwrap();
+    assert!(s.project(81, project).await.unwrap().purge_at.is_none());
+    assert!(matches!(
+        s.project(82, project).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
+    let board = s
+        .apply_setting(caller, &board, Developer(true), "")
+        .await
+        .unwrap();
+    assert!(board.developer_mode);
+    let board = s
+        .apply_setting(caller, &board, Points("linear".into()), "")
+        .await
+        .unwrap();
+    assert_eq!(board.points_scale, "linear");
+    let count=sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM flow_outbox WHERE business_id=81 AND subject_id=? AND JSON_UNQUOTE(payload->'$.app')='flow'").bind(project).fetch_one(&s.0).await.unwrap();
+    assert_eq!(count, 2);
     assert!(s.task_history(82, blocker).await.unwrap().is_empty());
     let last = rows
         .iter()

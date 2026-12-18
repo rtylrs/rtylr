@@ -2763,6 +2763,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-cdn",
+ "onion-flow-insights",
  "onion-hr-leave",
  "onion-identity",
  "onion-notifications",

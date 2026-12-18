@@ -14,6 +14,13 @@ fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {
     }
 }
 impl Reader<'_> {
+    pub async fn managed_users(&self, b: i64, user: i64) -> sqlx::Result<Vec<i64>> {
+        sqlx::query_scalar(&format!("{MANAGED} SELECT DISTINCT user_id FROM managed"))
+            .bind(b)
+            .bind(user)
+            .fetch_all(self.0)
+            .await
+    }
     pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
         // Flow's sidebar and Insights' public list each have their own 500-project cap.
         let sql=format!("{MANAGED}, available AS (

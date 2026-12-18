@@ -10,6 +10,7 @@ axum.workspace = true
 chrono.workspace = true
 onion-identity = { path = "../identity" }
 onion-cdn = { path = "../cdn" }
+onion-flow-insights = { path = "../flow-insights" }
 onion-notifications = { path = "../notifications" }
 onion-hr-leave = { path = "../hr-leave" }
 onion-platform = { path = "../../crates/platform" }

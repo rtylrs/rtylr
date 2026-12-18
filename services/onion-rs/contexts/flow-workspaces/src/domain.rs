@@ -2,6 +2,11 @@ use voxie_contracts::contracts::common::pagination::v1::types::PaginationRespons
 pub mod comments;
 pub mod fields;
 pub mod links;
+pub enum ProjectSetting {
+    Visibility(String),
+    Developer(bool),
+    Points(String),
+}
 pub mod planning;
 pub mod statuses;
 pub fn clocked(start: &str, end: &str, pause: i32) -> i32 {

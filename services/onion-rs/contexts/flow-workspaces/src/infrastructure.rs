@@ -13,6 +13,7 @@ mod links;
 mod logs;
 mod milestones;
 mod people;
+mod projects;
 mod statuses;
 mod task_events;
 mod views;

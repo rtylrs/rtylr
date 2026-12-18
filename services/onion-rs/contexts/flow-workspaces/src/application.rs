@@ -63,4 +63,24 @@ impl Workspaces {
             .invalidate(&[format!("cache:workspaces:{b}:*")])
             .await;
     }
+    pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> sqlx::Result<()> {
+        let result = self.store.archive_project(b, id, restore).await;
+        if result.is_ok() || !restore {
+            self.invalidate(b).await
+        }
+        result?;
+        match self.store.project_assignees(b, id).await {
+            Ok(ids) => {
+                let keys = ids
+                    .into_iter()
+                    .map(|id| format!("cache:user:{id}:*"))
+                    .collect::<Vec<_>>();
+                if !keys.is_empty() {
+                    self.backplane.invalidate(&keys).await
+                }
+            }
+            Err(e) => eprintln!("Flow project assignee lookup failed: {e}"),
+        }
+        Ok(())
+    }
 }

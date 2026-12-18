@@ -30,11 +30,41 @@ mod labels;
 mod links;
 mod logs;
 mod milestones;
+mod projects;
 mod statuses;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/project/v2/projects", get(projects::list::<false>))
+        .route(
+            "/flow/project/v2/projects/archived",
+            get(projects::list::<true>),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}",
+            get(projects::detail).delete(projects::archive::<true>),
+        )
+        .route(
+            "/flow/project/v1/projects/{id}",
+            axum::routing::delete(projects::archive::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/archived/restore",
+            put(projects::restore),
+        )
+        .route(
+            "/flow/project/v2/projects/visibility",
+            put(projects::visibility),
+        )
+        .route(
+            "/flow/project/v2/projects/developer-mode",
+            put(projects::developer),
+        )
+        .route(
+            "/flow/project/v2/projects/points-scale",
+            put(projects::points),
+        )
         .route(
             "/flow/task/v1/tasks/{task_id}/comments",
             axum::routing::post(comments::add),
