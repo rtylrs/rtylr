@@ -20,6 +20,12 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn detail(&self, business: i64, id: i64) -> Result<crate::domain::Order, OrderError>;
+    async fn list(
+        &self,
+        business: i64,
+        query: &crate::domain::ListOrdersRequest,
+    ) -> Result<crate::domain::ListOrdersResponse, OrderError>;
     async fn set_item(
         &self,
         business: i64,
@@ -72,4 +78,8 @@ impl Orders {
             .await;
         Ok(())
     }
+}
+pub fn can_view(user: &AuthUser) -> bool {
+    user.has_app_permission(APP_POS, "pos:orders:view") && user.has_any_app_scope(APP_POS)
+        || user.has_app_permission(APP_MENU, "menu:orders:view")
 }

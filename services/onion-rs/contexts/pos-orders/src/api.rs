@@ -6,7 +6,7 @@ use axum::{
     extract::{Path, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::put,
+    routing::{get, put},
     Extension, Router,
 };
 use onion_platform::{
@@ -33,6 +33,8 @@ pub fn router(
     observer: Arc<dyn OrderObserver>,
 ) -> Router {
     Router::new()
+        .route("/pos/orders/v1/orders", get(list))
+        .route("/pos/orders/v1/orders/{order_id}", get(detail))
         .route("/pos/orders/v1/orders/{order_id}/status", put(update))
         .route(
             "/pos/orders/items/v1/orders/{order_id}/items/{item_id}/status",
@@ -55,6 +57,88 @@ impl Api {
             .await
             .map_err(|_| denied())
     }
+}
+
+async fn detail(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pos::orders::v1::types::{
+        GetOrderDetailRequest, GetOrderDetailResponse,
+    };
+    let mut checks = ContractChecks::default();
+    let req = GetOrderDetailRequest {
+        order_id: checks.positive_path_id("order_id", &id)?,
+    };
+    checks.finish()?;
+    let business = api
+        .business(&user, crate::application::can_view(&user))
+        .await?;
+    let order = api
+        .orders
+        .repository
+        .detail(business, req.order_id)
+        .await
+        .map_err(|e| {
+            match e {
+                OrderError::Missing => ApiError::not_found("Order not found"),
+                _ => ApiError::internal("Failed to get order"),
+            }
+            .into_response()
+        })?;
+    Ok(json_response(
+        StatusCode::OK,
+        &GetOrderDetailResponse {
+            order: Some(Box::new(order)),
+        },
+    ))
+}
+
+async fn list(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    use onion_platform::http::{first_query_value, parse_query_i64, validation_error_response};
+    let query = raw.as_deref();
+    let value = |key| first_query_value(query, key).unwrap_or_default();
+    let req = crate::domain::ListOrdersRequest {
+        session_id: first_query_value(query, "session_id")
+            .map(|_| parse_query_i64(query, "session_id"))
+            .transpose()?,
+        status: value("status"),
+        date_from: value("date_from"),
+        date_to: value("date_to"),
+        search: value("search"),
+        page: parse_query_i64(query, "page")?,
+        page_size: parse_query_i64(query, "page_size")?,
+    };
+    if req.session_id.is_some_and(|v| v < 0) {
+        return Err(validation_error_response(vec![
+            "session_id must be greater than or equal to 0".into(),
+        ]));
+    }
+    for (key, date) in [("date_from", &req.date_from), ("date_to", &req.date_to)] {
+        if !date.is_empty()
+            && (date.len() != 10 || chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err())
+        {
+            return Err(
+                ApiError::bad_request(format!("{key} must be in YYYY-MM-DD format"))
+                    .into_response(),
+            );
+        }
+    }
+    let business = api
+        .business(&user, crate::application::can_view(&user))
+        .await?;
+    let response = api
+        .orders
+        .repository
+        .list(business, &req)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list orders").into_response())?;
+    Ok(json_response(StatusCode::OK, &response))
 }
 
 async fn update(

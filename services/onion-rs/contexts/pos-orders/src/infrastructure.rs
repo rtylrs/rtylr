@@ -3,11 +3,24 @@ use crate::{
     domain::{OrderError, Snapshot},
 };
 use sqlx::MySqlPool;
+mod reads;
 
 pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn detail(&self, business: i64, id: i64) -> Result<crate::domain::Order, OrderError> {
+        reads::detail(&self.0, business, id).await
+    }
+    async fn list(
+        &self,
+        business: i64,
+        query: &crate::domain::ListOrdersRequest,
+    ) -> Result<crate::domain::ListOrdersResponse, OrderError> {
+        reads::list(&self.0, business, query)
+            .await
+            .map_err(|_| OrderError::Internal)
+    }
     async fn set_item(
         &self,
         business: i64,
