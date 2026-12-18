@@ -82,6 +82,14 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     let second = repo.timeline(1, 1, Some(next), 1).await?;
     assert_eq!(second.entries[0].r#type, "visit");
     assert!(second.next_cursor.is_none());
+    sqlx::raw_sql("ALTER TABLE crm_loyalty_transactions ADD id BIGINT AUTO_INCREMENT PRIMARY KEY,ADD owner_id BIGINT DEFAULT 10,ADD type ENUM('earn','redeem') DEFAULT 'earn',ADD points INT DEFAULT 1,ADD balance_before INT DEFAULT 0,ADD balance_after INT DEFAULT 1,ADD description TEXT,ADD reference_id BIGINT,ADD reference_type TEXT,ADD created_at TIMESTAMP NULL;
+        INSERT INTO crm_loyalty_transactions(business_id,customer_id,created_at) VALUES(1,2,'2026-01-01 00:00:00')").execute(&repo.0).await?;
+    let all = repo.transactions(1, 0, 1, 1).await?;
+    assert_eq!(all.total, 2);
+    assert_eq!(all.transactions[0].customer_id, 2);
+    let filtered = repo.transactions(1, 1, 1, 10).await?;
+    assert_eq!(filtered.total, 1);
+    assert_eq!(filtered.transactions[0].reference_id, None);
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -204,6 +212,41 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn transactions(
+        &self,
+        b: i64,
+        id: i64,
+        page: i64,
+        page_size: i64,
+    ) -> sqlx::Result<crate::loyalty::ListLoyaltyTransactionsResponse> {
+        use crate::loyalty::{ListLoyaltyTransactionsResponse, LoyaltyTransaction};
+        let total=sqlx::query_scalar("SELECT COUNT(*) FROM crm_loyalty_transactions WHERE business_id=? AND (?=0 OR customer_id=?)").bind(b).bind(id).bind(id).fetch_one(&self.0).await?;
+        let rows=sqlx::query("SELECT id,owner_id,customer_id,type,points,balance_before,balance_after,COALESCE(description,'') description,reference_id,COALESCE(reference_type,'') reference_type,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') stamp FROM crm_loyalty_transactions WHERE business_id=? AND (?=0 OR customer_id=?) ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(b).bind(id).bind(id).bind(page_size).bind((page-1)*page_size).fetch_all(&self.0).await?;
+        let transactions = rows
+            .into_iter()
+            .map(|r| {
+                Ok(LoyaltyTransaction {
+                    id: r.try_get("id")?,
+                    owner_id: r.try_get("owner_id")?,
+                    customer_id: r.try_get("customer_id")?,
+                    r#type: r.try_get("type")?,
+                    points: r.try_get("points")?,
+                    balance_before: r.try_get("balance_before")?,
+                    balance_after: r.try_get("balance_after")?,
+                    description: r.try_get("description")?,
+                    reference_id: r.try_get("reference_id")?,
+                    reference_type: r.try_get("reference_type")?,
+                    created_at: r.try_get("stamp")?,
+                })
+            })
+            .collect::<sqlx::Result<_>>()?;
+        Ok(ListLoyaltyTransactionsResponse {
+            transactions,
+            total,
+            page,
+            page_size,
+        })
+    }
     async fn timeline(
         &self,
         b: i64,

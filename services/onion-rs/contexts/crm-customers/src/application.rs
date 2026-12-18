@@ -3,6 +3,13 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn transactions(
+        &self,
+        b: i64,
+        id: i64,
+        page: i64,
+        page_size: i64,
+    ) -> sqlx::Result<crate::loyalty::ListLoyaltyTransactionsResponse>;
     async fn timeline(
         &self,
         b: i64,
@@ -25,6 +32,48 @@ pub trait Repository: Send + Sync {
     async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse>;
 }
 impl Customers {
+    pub async fn history(
+        &self,
+        b: i64,
+        id: i64,
+        export: bool,
+    ) -> sqlx::Result<(
+        Vec<crate::loyalty::LoyaltyTransaction>,
+        Vec<crate::domain::Entry>,
+    )> {
+        let mut transactions = Vec::new();
+        for page in 1.. {
+            match self
+                .repo
+                .transactions(b, id, page, if export { 100 } else { 10 })
+                .await
+            {
+                Ok(batch) => {
+                    if batch.transactions.is_empty() {
+                        break;
+                    }
+                    transactions.extend(batch.transactions);
+                    if !export || transactions.len() as i64 >= batch.total {
+                        break;
+                    }
+                }
+                Err(e) if export => return Err(e),
+                Err(_) => {
+                    eprintln!("crm: failed to load loyalty history for customer detail");
+                    break;
+                }
+            }
+        }
+        let visits = match self.repo.timeline(b, id, None, 100).await {
+            Ok(page) => page.entries,
+            Err(e) if export => return Err(e),
+            Err(_) => {
+                eprintln!("crm: failed to load visits for customer detail");
+                Vec::new()
+            }
+        };
+        Ok((transactions, visits))
+    }
     pub async fn invalidate(&self, b: i64) {
         self.backplane
             .invalidate(&[

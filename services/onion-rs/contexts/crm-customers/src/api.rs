@@ -34,9 +34,130 @@ pub fn router(s: Arc<Customers>) -> Router {
                 .put(legacy_update),
         )
         .route("/crm/customers/detail", get(legacy_detail))
+        .route("/crm/customers/detail/full", get(history::<false>))
+        .route("/crm/customers/export", get(history::<true>))
+        .route("/crm/loyalty/v1/transactions", get(transactions::<false>))
+        .route("/crm/loyalty/transactions", get(transactions::<true>))
         .route("/crm/customers/timeline", get(timeline))
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
+}
+use crate::{domain::Entry, loyalty::LoyaltyTransaction};
+async fn history<const EXPORT: bool>(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let q = raw.as_deref();
+    let mut id = parse_query_i32(q, "id")?;
+    if EXPORT {
+        id = parse_query_i32(q, "customer_id")?;
+    }
+    if id == 0 {
+        return Err(bad("Customer ID is required"));
+    }
+    let id = i64::from(id);
+    let b = caller(
+        &s,
+        &u,
+        if EXPORT {
+            "crm:customers:export"
+        } else {
+            "crm:customers:view"
+        },
+        false,
+    )
+    .await?;
+    let failure = |_| {
+        failed(if EXPORT {
+            "Failed to export customer data"
+        } else {
+            "Failed to get customer detail"
+        })
+    };
+    let customer = s
+        .repo
+        .get(b, id)
+        .await
+        .map_err(failure)?
+        .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Customer not found"))?;
+    let (transactions, timeline) = s.history(b, id, EXPORT).await.map_err(failure)?;
+    if EXPORT {
+        #[derive(serde::Serialize)]
+        struct Export {
+            customer: Customer,
+            transactions: Vec<LoyaltyTransaction>,
+            timeline: Vec<Entry>,
+        }
+        return Ok(json_response(
+            StatusCode::OK,
+            &Export {
+                customer,
+                transactions,
+                timeline,
+            },
+        ));
+    }
+    #[derive(serde::Serialize)]
+    struct Detail {
+        customer: Customer,
+        loyalty_transactions: Vec<LoyaltyTransaction>,
+        recent_visits: Vec<Entry>,
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &Detail {
+            customer,
+            loyalty_transactions: transactions,
+            recent_visits: timeline,
+        },
+    ))
+}
+async fn transactions<const LEGACY: bool>(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let q = raw.as_deref();
+    let id = if LEGACY {
+        let id = parse_query_i32(q, "customer_id")?;
+        parse_query_i32(q, "limit")?;
+        parse_query_i32(q, "offset")?;
+        i64::from(id)
+    } else {
+        parse_query_i64(q, "customer_id")?
+    };
+    let page = parse_query_i64(q, "page")?.max(1);
+    let size = parse_query_i64(q, "page_size")?;
+    let page_size = if size < 1 { 20 } else { size.min(100) };
+    let b = caller(&s, &u, "crm:loyalty:manage", false).await?;
+    if page - 1 > i64::from(i32::MAX) / page_size {
+        return Err(bad("page offset is too large"));
+    }
+    let result = s
+        .repo
+        .transactions(b, id, page, page_size)
+        .await
+        .map_err(|_| failed("Failed to list loyalty transactions"))?;
+    if LEGACY {
+        #[derive(serde::Serialize)]
+        struct Page {
+            transactions: Vec<LoyaltyTransaction>,
+            total: i64,
+            page: i64,
+            page_size: i64,
+        }
+        return Ok(json_response(
+            StatusCode::OK,
+            &Page {
+                transactions: result.transactions,
+                total: result.total,
+                page,
+                page_size,
+            },
+        ));
+    }
+    Ok(json_response(StatusCode::OK, &result))
 }
 async fn timeline(
     State(s): State<Arc<Customers>>,
@@ -314,7 +435,7 @@ async fn list<const LEGACY: bool>(
         number("limit")?;
         number("offset")?;
     }
-    let b = caller(&s, &u, "crm:customers:view", true).await?;
+    let b = caller(&s, &u, "crm:customers:view", !LEGACY).await?;
     let page = s
         .repo
         .list(b, f)
