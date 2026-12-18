@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use chrono::{Duration, NaiveDate, NaiveDateTime};
-use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
+use sqlx::mysql::{MySqlPool, MySqlRow};
 use sqlx::{Executor, Row};
 
 use crate::application::OnboardingRepository;
 use crate::domain::{
     ChecklistItemRecord, ChecklistTemplateRecord, CreateTemplateItemParams, CreateTemplateParams,
-    EmployeeChecklistItemRecord, EmployeeChecklistRecord, ListEmployeeChecklistsParams,
-    ListTemplatesParams, OnboardingError, UpdateTemplateParams, CHECKLIST_STATUS_COMPLETED,
+    EmployeeChecklistItemRecord, EmployeeChecklistRecord, ListTemplatesParams, OnboardingError,
+    UpdateTemplateParams, CHECKLIST_STATUS_COMPLETED,
 };
 
 const TEMPLATE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \

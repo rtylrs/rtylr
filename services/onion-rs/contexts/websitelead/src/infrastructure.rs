@@ -2,7 +2,9 @@ use async_trait::async_trait;
 use sqlx::MySqlPool;
 
 use crate::application::LeadRepository;
+use crate::application::{Audience, SubscriberStore};
 use crate::domain::{LeadInput, SubscriberInput};
+use onion_platform::email::{ContactError, Mailer};
 
 #[derive(Clone)]
 pub struct SqlxLeadRepository {
@@ -12,6 +14,32 @@ pub struct SqlxLeadRepository {
 impl SqlxLeadRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
+    }
+}
+
+#[async_trait]
+impl Audience for Mailer {
+    async fn subscribe(&self, audience: &str, email: &str) -> Result<String, ContactError> {
+        self.add_contact(audience, email).await
+    }
+}
+
+#[async_trait]
+impl SubscriberStore for SqlxLeadRepository {
+    async fn pending(&self, attempts: i32, limit: i32) -> Result<Vec<(i64, String)>, String> {
+        sqlx::query_as("SELECT id,email FROM voxire_newsletter_subscribers WHERE resend_synced_at IS NULL AND resend_sync_attempts < ? ORDER BY id LIMIT ?")
+            .bind(attempts).bind(limit).fetch_all(&self.pool).await.map_err(|e| e.to_string())
+    }
+    async fn synced(&self, id: i64, contact: &str) -> Result<(), String> {
+        sqlx::query("UPDATE voxire_newsletter_subscribers SET resend_contact_id = ?, resend_synced_at = CURRENT_TIMESTAMP, resend_sync_error = NULL WHERE id = ?")
+            .bind(optional(contact)).bind(id).execute(&self.pool).await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    async fn failed(&self, id: i64, reason: &str) -> Result<(), String> {
+        let reason: String = reason.chars().take(255).collect();
+        sqlx::query("UPDATE voxire_newsletter_subscribers SET resend_sync_attempts = resend_sync_attempts + 1, resend_sync_error = ? WHERE id = ?")
+            .bind(optional(&reason)).bind(id).execute(&self.pool).await.map_err(|e| e.to_string())?;
+        Ok(())
     }
 }
 

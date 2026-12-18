@@ -141,9 +141,6 @@ pub struct OnboardingService {
     tenant: Arc<dyn TenantResolver>,
 }
 
-pub type HrOnboardingService = OnboardingService;
-pub type HrTenantResolver = TenantResolver;
-
 impl OnboardingService {
     pub fn new(repository: Arc<dyn OnboardingRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }

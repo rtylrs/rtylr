@@ -14,8 +14,8 @@ use serde::Serialize;
 use serde_json::Value;
 use voxie_contracts::contracts::finance::quote::v1::types::{
     ConvertQuoteRequest, ConvertQuoteResponse, CreateQuoteRequest, CreateQuoteResponse,
-    GetQuoteResponse, ListQuotesRequest, ListQuotesResponse, Quote as ContractQuote,
-    QuoteLine as ContractQuoteLine, UpdateQuoteStatusRequest, UpdateQuoteStatusResponse,
+    GetQuoteResponse, ListQuotesResponse, Quote as ContractQuote, QuoteLine as ContractQuoteLine,
+    UpdateQuoteStatusRequest, UpdateQuoteStatusResponse,
 };
 
 use crate::application::QuotesService;

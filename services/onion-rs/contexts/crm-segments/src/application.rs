@@ -29,7 +29,6 @@ pub struct SegmentsService {
 }
 
 pub type SegmentService = SegmentsService;
-pub type SegmentTenantResolver = TenantResolver;
 
 impl SegmentsService {
     pub fn new(repository: Arc<dyn SegmentRepository>, tenant: Arc<dyn TenantResolver>) -> Self {

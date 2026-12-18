@@ -81,6 +81,7 @@ members = [
     "contexts/pos-receipts",
     "contexts/pos-sessions",
     "apps/api",
+    "apps/worker",
 ]
 
 [workspace.package]

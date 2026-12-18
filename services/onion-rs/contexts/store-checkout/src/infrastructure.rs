@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use chrono::{NaiveDateTime, Utc};
+use chrono::Utc;
 use onion_platform::booking_outbox::{contact_dedupe_key, go_json_string};
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::{MySqlPool, MySqlTransaction};

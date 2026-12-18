@@ -44,7 +44,6 @@ pub struct CampaignsService {
 }
 
 pub type CampaignService = CampaignsService;
-pub type CampaignTenantResolver = TenantResolver;
 
 impl CampaignsService {
     pub fn new(repository: Arc<dyn CampaignRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
