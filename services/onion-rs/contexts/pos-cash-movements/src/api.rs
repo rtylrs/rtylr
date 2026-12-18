@@ -221,6 +221,7 @@ async fn list_cash_movements(
                     reason: movement.reason,
                     approved_by: movement.approved_by,
                     created_at: format_time(movement.created_at),
+                    ..Default::default()
                 })
                 .collect(),
         },
