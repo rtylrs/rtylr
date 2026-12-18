@@ -99,6 +99,30 @@ impl AuthUser {
             .any(|app| app.app_id == app_id && app.licensed && app.has_access)
     }
 
+    /// Mirrors Go auth.HasAnyAppScope: whether the user has any resource
+    /// access within an app. Scoped apps require at least one scope.
+    pub fn has_any_app_scope(&self, app_id: &str) -> bool {
+        if !self.has_active_provisioning() {
+            return false;
+        }
+        let Some(access) = &self.effective_access else {
+            return false;
+        };
+        for app in &access.apps {
+            if app.app_id != app_id || !app.licensed || !app.has_access {
+                continue;
+            }
+            if access.is_owner || access.is_admin {
+                return true;
+            }
+            if app_id != "pos" && app_id != "flow" {
+                return true;
+            }
+            return !app.permission_scopes.is_empty();
+        }
+        false
+    }
+
     pub fn has_app_permission(&self, app_id: &str, permission: &str) -> bool {
         if !self.has_active_provisioning() {
             return false;
