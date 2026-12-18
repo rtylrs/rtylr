@@ -1,12 +1,11 @@
 use super::*;
 use crate::application::Inbox;
+use crate::domain::delivery::localized;
 use axum::{
     extract::RawQuery,
     response::{Html, IntoResponse},
 };
 use onion_platform::{config::HUB_APP_URL, http::first_query_value};
-use serde_json::Value;
-use std::sync::LazyLock;
 
 pub fn public_router(inbox: Inbox) -> Router {
     Router::new()
@@ -58,17 +57,7 @@ fn escape(s: &str) -> String {
         .replace('+', "&#43;")
 }
 fn render(status: StatusCode, lang: &str, event: &str, token: &str) -> Response {
-    static EN: LazyLock<Value> =
-        LazyLock::new(|| serde_json::from_str(include_str!("../en.json")).unwrap());
-    static AR: LazyLock<Value> =
-        LazyLock::new(|| serde_json::from_str(include_str!("../ar.json")).unwrap());
-    static FR: LazyLock<Value> =
-        LazyLock::new(|| serde_json::from_str(include_str!("../fr.json")).unwrap());
-    let (lang, dir, copy) = match lang {
-        "ar" => ("ar", "rtl", &*AR),
-        "fr" => ("fr", "ltr", &*FR),
-        _ => ("en", "ltr", &*EN),
-    };
+    let (lang, dir, copy) = localized(lang);
     let text = |key: &str| copy["unsubscribe"][key].as_str().unwrap_or_default();
     let label = copy["events"][event].as_str().unwrap_or(event);
     let (heading, message) = if !status.is_success() {

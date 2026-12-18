@@ -10,6 +10,10 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 pub struct SqlxInbox(pub MySqlPool);
 mod page;
+const NOTICE_SELECT:&str="SELECT n.*,CAST(n.created_at AS DATETIME(6)) creation_time,CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,
+        (SELECT COALESCE(NULLIF(u.full_name,''),u.email) FROM users u JOIN businesses b ON b.id=n.business_id
+         WHERE u.id=n.actor_id AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) display_name";
+mod push;
 use crate::domain::preferences::{defaults, Choices};
 use voxie_contracts::contracts::hub::notification::v1::types::{
     DeliverySettings, PreferenceChoice,
@@ -18,6 +22,13 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 mod tests;
 
 impl SqlxInbox {
+    async fn delivery_settings(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
+        let delivery=sqlx::query_as::<_,(String,String,String,bool,String,String,i64,Option<String>)>("SELECT email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,CAST(quiet_days AS SIGNED),
+            IF(paused_until>UTC_TIMESTAMP(),DATE_FORMAT(paused_until,'%Y-%m-%dT%H:%i:%sZ'),NULL) FROM hub_notification_settings WHERE business_id=? AND user_id=?")
+            .bind(r.business).bind(r.user).fetch_optional(&self.0).await?.map(|(email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,days,paused_until)|
+                DeliverySettings{email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days:days as i32,paused_until}).unwrap_or_else(defaults);
+        Ok(delivery)
+    }
     async fn bulk(
         &self,
         recipient: Recipient,
@@ -92,11 +103,7 @@ impl InboxStore for SqlxInbox {
         .bind(r.business)
         .fetch_all(&self.0)
         .await?;
-        let delivery=sqlx::query_as::<_,(String,String,String,bool,String,String,i64,Option<String>)>("SELECT email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,CAST(quiet_days AS SIGNED),
-            IF(paused_until>UTC_TIMESTAMP(),DATE_FORMAT(paused_until,'%Y-%m-%dT%H:%i:%sZ'),NULL) FROM hub_notification_settings WHERE business_id=? AND user_id=?")
-            .bind(r.business).bind(r.user).fetch_optional(&self.0).await?.map(|(email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,days,paused_until)|
-                DeliverySettings{email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days:days as i32,paused_until}).unwrap_or_else(defaults);
-        Ok((own, workspace, delivery))
+        Ok((own, workspace, self.delivery_settings(r).await?))
     }
     async fn save_settings(
         &self,

@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    NotificationPush,
     PosSettlement,
     PagerSweep,
     Newsletter,
@@ -25,7 +26,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
+        Self::NotificationPush,
         Self::PosSettlement,
         Self::PagerSweep,
         Self::Newsletter,
@@ -36,6 +38,7 @@ impl Job {
 
     fn name(self) -> &'static str {
         match self {
+            Self::NotificationPush => "notifications.send_due_pushes",
             Self::PosSettlement => "pos.deliver_settlements",
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
@@ -47,6 +50,7 @@ impl Job {
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
+            Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
             Self::PosSettlement => ("POS_SETTLEMENT_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
@@ -101,6 +105,13 @@ impl Worker {
         }
         let result = timeout(self.timeout, async {
             match job {
+                Job::NotificationPush => {
+                    onion_notifications::application::push::send_due(
+                        &onion_notifications::infrastructure::SqlxInbox(pool.clone()),
+                        Utc::now(),
+                    )
+                    .await
+                }
                 Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
                 Job::PagerSweep => {
                     onion_pager::application::sweep(

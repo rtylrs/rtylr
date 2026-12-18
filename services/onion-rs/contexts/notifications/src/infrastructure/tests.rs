@@ -95,6 +95,27 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     assert_eq!(page.needs_you_count, 2);
     assert_eq!(page.notifications[0].actor_name, "Actor");
     assert!(page.next_cursor.is_empty());
+    use crate::application::push::{PushStore, Update};
+    sqlx::raw_sql("ALTER TABLE hub_notifications ADD push_due_at TIMESTAMP NULL, ADD pushed_at TIMESTAMP NULL, ADD breakthrough BOOLEAN DEFAULT FALSE;
+        UPDATE hub_notifications SET push_due_at=CURRENT_TIMESTAMP WHERE id IN (8,9,10);").execute(&pool).await?;
+    let at = Utc::now() + chrono::TimeDelta::seconds(1);
+    let due = inbox.due(at).await?;
+    assert_eq!(due.len(), 3);
+    let rows = due.iter().collect::<Vec<_>>();
+    assert_eq!(inbox.update(account, &rows, Update::Claim(at)).await?, 2);
+    assert_eq!(inbox.update(account, &rows, Update::Claim(at)).await?, 0);
+    assert_eq!(inbox.due(at).await?[0].business, 2);
+    inbox.update(account, &rows, Update::Release).await?;
+    inbox.update(account, &rows[..1], Update::Drop).await?;
+    inbox
+        .update(
+            account,
+            &rows[1..],
+            Update::Defer(at + chrono::TimeDelta::hours(1)),
+        )
+        .await?;
+    assert_eq!(inbox.due(at).await?.len(), 1);
+    assert_eq!(inbox.due(at + chrono::TimeDelta::hours(2)).await?.len(), 2);
     let r = Recipient {
         business: 1,
         user: 5,

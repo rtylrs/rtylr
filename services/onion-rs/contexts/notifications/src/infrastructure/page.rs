@@ -36,9 +36,7 @@ pub async fn list(
     f: Filter,
     cursor: Option<(NaiveDateTime, i64)>,
 ) -> sqlx::Result<ListNotificationsResponse> {
-    let mut q=QueryBuilder::<MySql>::new("SELECT n.*,CAST(n.created_at AS DATETIME(6)) creation_time,CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,
-        (SELECT COALESCE(NULLIF(u.full_name,''),u.email) FROM users u JOIN businesses b ON b.id=n.business_id
-         WHERE u.id=n.actor_id AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) display_name");
+    let mut q = QueryBuilder::<MySql>::new(super::NOTICE_SELECT);
     conditions(&mut q, r, &f);
     if let Some((at, id)) = cursor {
         q.push(" AND (n.created_at,n.id)<(")
