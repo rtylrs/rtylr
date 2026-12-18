@@ -1,0 +1,17 @@
+[package]
+name = "onion-finance-accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-pos-sessions = { path = "../pos-sessions" }
+sha2.workspace = true
+sqlx.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true
