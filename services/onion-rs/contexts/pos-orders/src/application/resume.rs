@@ -171,6 +171,22 @@ impl<T> Change<'_, T> {
     }
 }
 impl Orders {
+    pub async fn reverse(
+        &self,
+        change: Change<'_, crate::domain::settlement::Reversal>,
+        observer: &dyn OrderObserver,
+    ) -> Result<Option<i64>, Failure> {
+        let (business, id) = (change.business, change.id);
+        let refund = self.repository.reverse(change).await?;
+        if refund.is_none() {
+            self.backplane
+                .publish(&format!("business:{business}"), "pos:order:voided", id)
+                .await;
+        }
+        self.invalidate_change(business).await;
+        observer.changed(business, id).await;
+        Ok(refund)
+    }
     pub async fn adjust(
         &self,
         change: Change<'_, crate::domain::adjustments::Adjustment>,

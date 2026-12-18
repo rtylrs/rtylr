@@ -9,11 +9,18 @@ mod create;
 mod history;
 mod reads;
 mod resume;
+mod settlement;
 
 pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn reverse(
+        &self,
+        change: crate::application::resume::Change<'_, crate::domain::settlement::Reversal>,
+    ) -> Result<Option<i64>, crate::domain::resume::Failure> {
+        settlement::reverse(self, change).await
+    }
     async fn adjust(
         &self,
         change: crate::application::resume::Change<'_, crate::domain::adjustments::Adjustment>,

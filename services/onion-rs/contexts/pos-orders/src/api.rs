@@ -18,6 +18,7 @@ use onion_platform::{
 use std::sync::Arc;
 mod adjustments;
 mod legacy;
+mod settlement;
 #[cfg(test)]
 mod tests;
 use voxie_contracts::contracts::pos::orders::{
@@ -145,6 +146,7 @@ pub fn router(
 ) -> Router {
     Router::new()
         .route("/pos/orders/{id}/resume", put(legacy::resume))
+        .merge(settlement::routes())
         .route(
             "/pos/orders/discounts/v1/orders/{order_id}/discount",
             axum::routing::post(adjustments::discount),

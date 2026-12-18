@@ -85,6 +85,7 @@ fn changes(before: &Order, after: &Order, currency: &str) -> Option<(Value, Valu
 }
 
 pub(super) enum Event<'a> {
+    Reversal(&'a crate::domain::settlement::Reversal, Option<i64>),
     Changed,
     Discount(&'a crate::domain::adjustments::Discount),
     Split(&'a [i64]),
@@ -108,6 +109,22 @@ pub(super) async fn record(
     let mut reason = "";
     let mut note = "";
     let (action, detail, old, new) = match event {
+        Event::Reversal(input, id) => {
+            reason = &input.reason;
+            note = &input.note;
+            let old = state(before, &Counts::default(), &currency);
+            let mut new = state(&after, &Counts::default(), &currency);
+            if let (Some(refund), Some(id)) = (&input.refund, id) {
+                new["refund_id"] = json!(id);
+                new["amount"] = json!(refund.amount);
+                if !refund.approval.is_empty() {
+                    new["approval"] = json!(refund.approval)
+                }
+                ("order.refunded", id.to_string(), old, new)
+            } else {
+                ("order.voided", "once".into(), old, new)
+            }
+        }
         Event::Changed => {
             let Some((old, new)) = changes(before, &after, &currency) else {
                 return Ok(());
@@ -146,7 +163,7 @@ pub(super) async fn record(
     sqlx::query("INSERT INTO pos_audit_log
         (business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,
         details,reason,note,before_state,after_state,history_key)
-        VALUES (?,?,?,?,?,?,?,?,'order',?,'{}',?,?,?,?,?)")
+        VALUES (?,?,?,?,?,?,?,?,'order',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
         .bind(business).bind(branch).bind(terminal).bind((before.session_id>0).then_some(before.session_id))
         .bind(actor.employee).bind(actor.roster).bind(recorder).bind(action).bind(before.id).bind(reason).bind(note).bind(old.to_string()).bind(new.to_string()).bind(key)
         .execute(pool).await.map_err(|_|())?;

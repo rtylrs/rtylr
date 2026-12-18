@@ -21,6 +21,10 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn reverse(
+        &self,
+        change: resume::Change<'_, crate::domain::settlement::Reversal>,
+    ) -> Result<Option<i64>, crate::domain::resume::Failure>;
     async fn adjust(
         &self,
         change: resume::Change<'_, crate::domain::adjustments::Adjustment>,

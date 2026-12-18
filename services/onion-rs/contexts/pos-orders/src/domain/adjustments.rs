@@ -23,23 +23,12 @@ impl Discount {
             "percentage" | "percent" | "pct" => "percentage",
             _ => return Err(Failure::Internal),
         };
-        let (reason, note) = (reason.trim(), note.trim());
-        if reason.chars().count() > 255 {
-            return Err(Failure::Invalid("A reason is at most 255 characters"));
-        }
-        if note.chars().count() > 1000 {
-            return Err(Failure::Invalid("A note is at most 1000 characters"));
-        }
-        if reason == "other" && note.is_empty() {
-            return Err(Failure::Invalid(
-                "A note is required when the reason is Other",
-            ));
-        }
+        let (reason, note) = clean_reason(reason, note)?;
         Ok(Self {
             kind,
             value,
-            reason: reason.into(),
-            note: note.into(),
+            reason,
+            note,
         })
     }
     pub fn apply(
@@ -63,6 +52,22 @@ impl Discount {
         let discount = existing + amount;
         Ok((discount, (subtotal + tax - discount).max(0.0)))
     }
+}
+
+pub fn clean_reason(reason: &str, note: &str) -> Result<(String, String), Failure> {
+    let (reason, note) = (reason.trim(), note.trim());
+    if reason.chars().count() > 255 {
+        return Err(Failure::Invalid("A reason is at most 255 characters"));
+    }
+    if note.chars().count() > 1000 {
+        return Err(Failure::Invalid("A note is at most 1000 characters"));
+    }
+    if reason == "other" && note.is_empty() {
+        return Err(Failure::Invalid(
+            "A note is required when the reason is Other",
+        ));
+    }
+    Ok((reason.into(), note.into()))
 }
 
 pub fn partition(
