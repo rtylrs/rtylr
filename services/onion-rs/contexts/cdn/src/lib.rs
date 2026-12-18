@@ -1,6 +1,7 @@
 pub mod api;
 pub mod application;
 mod domain;
+pub mod file_links;
 pub mod infrastructure;
 pub mod moderation;
 mod proxy;

@@ -9,7 +9,9 @@ mod deposits;
 #[cfg(test)]
 mod tests;
 impl From<sqlx::Error> for Error {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(_error: sqlx::Error) -> Self {
+        #[cfg(test)]
+        eprintln!("statement query: {_error:?}");
         Self::Storage
     }
 }

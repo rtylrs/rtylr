@@ -9,6 +9,7 @@ mod create;
 pub mod delivery;
 mod history;
 mod payment;
+pub use payment::load_quotes;
 mod reads;
 mod resume;
 mod settlement;

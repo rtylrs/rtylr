@@ -13,6 +13,15 @@ async fn quotes(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<Qu
         LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=o.location_id
         LEFT JOIN business_currency_settings s ON s.business_id=b.id WHERE b.id=? AND o.id=?")
         .bind(business).bind(id).fetch_one(&mut *conn).await?;
+    Ok(load_quotes(conn, business, base, location, threshold).await?)
+}
+pub async fn load_quotes(
+    conn: &mut MySqlConnection,
+    business: i64,
+    base: String,
+    location: String,
+    threshold: String,
+) -> sqlx::Result<Quotes> {
     let accepted=sqlx::query_as::<_,(String,Option<String>)>("SELECT c.code,CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
         FROM business_currencies c LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
         WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200")

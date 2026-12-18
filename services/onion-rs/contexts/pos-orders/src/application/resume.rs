@@ -63,6 +63,26 @@ mod tests {
         }),&key).unwrap()
         };
         let token = sign(now + 3600);
+        let offline = sign(now - 10);
+        assert!(gate.verify(&offline, 7, 11, 9).is_err());
+        assert!(gate
+            .verify_at(
+                &offline,
+                7,
+                11,
+                9,
+                chrono::DateTime::from_timestamp(now - 30, 0)
+            )
+            .is_ok());
+        assert!(gate
+            .verify_at(
+                &offline,
+                7,
+                11,
+                9,
+                chrono::DateTime::from_timestamp(now - 5, 0)
+            )
+            .is_err());
         assert_eq!(gate.verify(&token, 7, 11, 9).unwrap().uid, 8);
         assert!(matches!(
             gate.verify(&token, 6, 11, 9),
@@ -146,12 +166,23 @@ impl Gate {
                 .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         ))
     }
+    #[cfg(test)]
     fn verify(
         &self,
         token: &str,
         business: i64,
         device: i64,
         location: i64,
+    ) -> Result<Claims, Refusal> {
+        self.verify_at(token, business, device, location, None)
+    }
+    fn verify_at(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+        location: i64,
+        occurred: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<Claims, Refusal> {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&["rtylr-pos-operator"]);
@@ -170,8 +201,14 @@ impl Gate {
         {
             return Err(Refusal::Invalid);
         }
-        let now = chrono::Utc::now().timestamp();
-        if now >= c.exp || now < c.iat.saturating_sub(600) {
+        let now = chrono::Utc::now();
+        let when = occurred.unwrap_or(now);
+        let expiry = chrono::DateTime::from_timestamp(c.exp, 0).ok_or(Refusal::Invalid)?;
+        if now.signed_duration_since(expiry) > chrono::Duration::days(7)
+            || when > expiry
+            || when.timestamp() < c.iat.saturating_sub(600)
+            || when > now + chrono::Duration::minutes(10)
+        {
             return Err(Refusal::Expired);
         }
         if c.bid != business || c.did != device {
@@ -202,6 +239,14 @@ impl<T> Change<'_, T> {
         repo: &dyn Repository,
         location: i64,
     ) -> Result<(Actor, AuthUser), Refusal> {
+        self.identify_when(repo, location, None).await
+    }
+    pub async fn identify_when(
+        &self,
+        repo: &dyn Repository,
+        location: i64,
+        occurred: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Result<(Actor, AuthUser), Refusal> {
         if self.token.is_empty() || location <= 0 {
             return Ok((
                 Actor {
@@ -211,9 +256,13 @@ impl<T> Change<'_, T> {
                 self.user.clone(),
             ));
         }
-        let c = self
-            .gate
-            .verify(self.token, self.business, self.user.user_id, location)?;
+        let c = self.gate.verify_at(
+            self.token,
+            self.business,
+            self.user.user_id,
+            location,
+            occurred,
+        )?;
         if !device_at(self.user, location) {
             return Err(Refusal::Device);
         }

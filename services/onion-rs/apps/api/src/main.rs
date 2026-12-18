@@ -848,6 +848,30 @@ async fn run_server() -> Result<(), String> {
         logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
     });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
+    let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
+    let cdn_secret = if api_key.is_empty() {
+        config.jwt_secret.clone()
+    } else {
+        api_key.clone()
+    };
+    let cdn_base = ["UPLOAD_URL", "CDN_BASE_URL"]
+        .into_iter()
+        .map(config::env_trimmed)
+        .find(|v| !v.is_empty())
+        .unwrap_or_else(|| "https://api.voxire.com".into())
+        .trim_end_matches('/')
+        .to_owned();
+    let register_router =
+        onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
+            files: onion_cdn::file_links::FileLinks {
+                base: cdn_base.clone(),
+                secret: cdn_secret.clone(),
+            },
+            tenant: identity_adapter.clone(),
+            orders: orders.clone(),
+            gate: gate.clone(),
+            ledger: onion_pos_store_credit::infrastructure::Ledger(state.database.pool().clone()),
+        });
     let statements =
         onion_pos_store_credit::api::router(onion_pos_store_credit::application::Statements {
             tenant: identity_adapter.clone(),
@@ -858,7 +882,6 @@ async fn run_server() -> Result<(), String> {
     let order_router =
         onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, gate);
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
-    let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
         transforms: Default::default(),
         moderator: onion_cdn::moderation::Moderator::from_env(),
@@ -881,19 +904,9 @@ async fn run_server() -> Result<(), String> {
             "onion-platform",
             config.jwt_duration,
         ),
-        secret: if api_key.is_empty() {
-            config.jwt_secret.clone()
-        } else {
-            api_key.clone()
-        },
+        secret: cdn_secret,
         api_key,
-        base_url: ["UPLOAD_URL", "CDN_BASE_URL"]
-            .into_iter()
-            .map(config::env_trimmed)
-            .find(|v| !v.is_empty())
-            .unwrap_or_else(|| "https://api.voxire.com".into())
-            .trim_end_matches('/')
-            .to_owned(),
+        base_url: cdn_base,
         development: matches!(
             config.app_env.trim().to_ascii_lowercase().as_str(),
             "dev" | "development" | "local" | "test"
@@ -965,6 +978,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_sessions_router)
         .merge(pos_access_router)
         .merge(pos_users_router)
+        .merge(register_router)
         .merge(audit_router)
         .merge(statements)
         .merge(pos_locations_router)

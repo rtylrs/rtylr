@@ -47,11 +47,11 @@ WITH invoices AS (
             order_number,0,payment_method,IF(type='deposit' AND movement='customer_payment',client_ref,''),amount
      FROM credits WHERE happened>=? AND happened<? ORDER BY happened,id LIMIT 501)
 )
-SELECT CAST(0 AS SIGNED) AS src,code,CAST(opening AS CHAR) AS opening,CAST(recorded AS CHAR) AS recorded,
-       CAST(kept AS CHAR) AS kept,CAST(credit AS SIGNED) AS credit,
+SELECT CAST(0 AS SIGNED) AS src,code,CAST(CAST(opening AS DECIMAL(19,3)) AS CHAR) AS opening,CAST(CAST(recorded AS DECIMAL(19,3)) AS CHAR) AS recorded,
+       CAST(CAST(kept AS DECIMAL(19,3)) AS CHAR) AS kept,CAST(credit AS SIGNED) AS credit,
        NULL AS day_of,NULL AS recorded_at,NULL AS kind,NULL AS num,NULL AS cancelled,
        NULL AS method,NULL AS ref,NULL AS delta,NULL AS entry_id
 FROM totals
 UNION ALL
-SELECT CAST(src AS SIGNED),code,NULL,NULL,NULL,NULL,day_of,recorded_at,kind,num,CAST(cancelled AS SIGNED),method,ref,CAST(delta AS CHAR),id
+SELECT CAST(src AS SIGNED),code,NULL,NULL,NULL,NULL,CAST(day_of AS DATE),CAST(recorded_at AS DATETIME),kind,num,CAST(cancelled AS SIGNED),method,ref,CAST(CAST(delta AS DECIMAL(19,3)) AS CHAR),id
 FROM entries ORDER BY src,day_of,entry_id

@@ -66,6 +66,8 @@ jobs:
         run: cargo test --locked -p onion-pos-audit --lib
       - name: POS statement reconciliation
         run: cargo test --locked -p onion-pos-store-credit --lib
+      - name: Register entry validation and attribution
+        run: cargo test --locked -p onion-pos-cash-movements --lib
       - name: POS recipe inventory
         run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
       - name: POS settlement delivery and replay
@@ -78,6 +80,8 @@ jobs:
           done
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
           cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE tills'
+          cargo test --locked -p onion-pos-cash-movements --lib register::tests -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

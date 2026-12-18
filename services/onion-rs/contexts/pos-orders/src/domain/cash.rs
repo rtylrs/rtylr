@@ -31,6 +31,16 @@ pub struct Cash {
     pub lines: Vec<Line>,
 }
 const SCALE: i64 = 10_000_000_000;
+pub fn gap_percent(a: &str, b: &str) -> Option<String> {
+    let n = decimal(a)?;
+    let s = decimal(b).filter(|s| *s > BigInt::from(0))?;
+    let diff = if n > s { n - &s } else { &s - n };
+    Some(format_gap(diff, &s))
+}
+fn format_gap(diff: BigInt, s: &BigInt) -> String {
+    let hundredths = (diff * 10000_i64 + s / 2_i64) / s;
+    format!("{}.{:02}", &hundredths / 100_i64, &hundredths % 100_i64)
+}
 fn decimal(raw: &str) -> Option<BigInt> {
     let raw = raw.trim();
     let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
@@ -57,6 +67,34 @@ fn supplied(raw: Option<&str>, label: &str) -> Result<Option<BigInt>, Failure> {
         .ok_or_else(|| Failure::Cash(format!("{label} exchange rate")))
 }
 impl Quotes {
+    pub fn valid_till_rate(raw: Option<&str>) -> bool {
+        supplied(raw, "register").is_ok()
+    }
+    pub fn entry_rate(
+        &self,
+        code: &str,
+        amount: CurrencyAmount,
+        till: Option<&str>,
+    ) -> Result<Option<(Rate, CurrencyAmount)>, Failure> {
+        let input = supplied(till, code)?;
+        if code != self.base
+            && input.is_none()
+            && self.accepted.get(code).and_then(Option::as_ref).is_none()
+        {
+            return Ok(None);
+        }
+        let rate = self.rate(code, input)?;
+        let base = self.convert(amount, &rate)?;
+        Ok(Some((rate, base)))
+    }
+    fn convert(&self, amount: CurrencyAmount, rate: &Rate) -> Result<CurrencyAmount, Failure> {
+        let step = 10_i64.pow((3 - minor_units(&self.base)) as u32);
+        let divisor = &rate.units * step;
+        let rounded = (BigInt::from(amount.0) * SCALE + &divisor / 2_i64) / divisor * step;
+        Ok(CurrencyAmount(
+            i64::try_from(rounded).map_err(|_| Failure::Internal)?,
+        ))
+    }
     fn rate(&self, code: &str, till: Option<BigInt>) -> Result<Rate, Failure> {
         let server = self.accepted.get(code).cloned().flatten();
         let mut flag = None;
@@ -70,12 +108,7 @@ impl Quotes {
                     .ok_or(Failure::Internal)?;
                 let diff = if n > s { &n - &s } else { &s - &n };
                 if &diff * 100 * SCALE > &s * decimal(&self.threshold).ok_or(Failure::Internal)? {
-                    let hundredths = (diff * 10000_i64 + &s / 2_i64) / &s;
-                    gap = Some(format!(
-                        "{}.{:02}",
-                        &hundredths / 100_i64,
-                        &hundredths % 100_i64
-                    ));
+                    gap = Some(format_gap(diff, &s));
                     flag = Some("gap")
                 }
             } else {
@@ -137,10 +170,7 @@ impl Quotes {
                 if code.is_empty() {
                     code = self.base.clone()
                 }
-                let step = 10_i64.pow((3 - minor_units(&self.base)) as u32);
-                let divisor = &rate.units * step;
-                let rounded = (BigInt::from(amount.0) * SCALE + &divisor / 2_i64) / divisor * step;
-                let base = CurrencyAmount(i64::try_from(rounded).map_err(|_| Failure::Internal)?);
+                let base = self.convert(amount, &rate)?;
                 lines.push(Line {
                     direction,
                     code: c,

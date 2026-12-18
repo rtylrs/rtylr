@@ -1,0 +1,145 @@
+use super::{CashMovement, CurrencyAmount, Input};
+use chrono::{DateTime, Utc};
+use onion_pos_orders::{application::resume::Actor, domain::cash::Quotes};
+#[derive(Debug)]
+pub enum Failure {
+    Missing(&'static str),
+    Invalid,
+    Currency,
+    Precision,
+    Expense,
+    Storage,
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn customer_methods_keep_the_recorder_separate_from_the_employee() {
+        let create = |kind: &str, method: &str, customer_id: Option<i64>, amount| {
+            draft(
+                Input {
+                    client_entry_id: Some("offline-1".into()),
+                    branch_id: Some(5),
+                    session_id: Some(9),
+                    r#type: Some(kind.into()),
+                    customer_id,
+                    payment_method: Some(method.into()),
+                    ..Default::default()
+                },
+                1,
+                2,
+                Actor {
+                    employee: 3,
+                    roster: Some(7),
+                },
+                CurrencyAmount(amount),
+                None,
+            )
+        };
+        let card = create("customer_payment", "card", Some(4), 1000).unwrap();
+        assert_eq!(
+            (card.employee_id, card.recorded_by_user_id, card.pos_user_id),
+            (3, Some(2), Some(7))
+        );
+        assert_eq!(card.to_place.as_deref(), Some("outside"));
+        let cash = create("customer_deposit", "cash", Some(4), 1001).unwrap();
+        assert_eq!(
+            (cash.to_place.as_deref(), cash.to_place_id),
+            (Some("drawer"), Some(9))
+        );
+        assert!(create("customer_payment", "cash", Some(4), 1001).is_err());
+        assert!(create("customer_payment", "cash", None, 1000).is_err());
+        assert!(create("drop", "card", None, 1000).is_err());
+        assert!(create("expense", "cash", Some(4), 1000).is_err());
+    }
+}
+pub fn text(v: &Option<String>) -> &str {
+    v.as_deref().unwrap_or_default().trim()
+}
+pub fn customer(kind: &str) -> bool {
+    matches!(kind, "customer_payment" | "customer_deposit")
+}
+pub fn occurred(raw: &str) -> Result<Option<DateTime<Utc>>, &'static str> {
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let at = DateTime::parse_from_rfc3339(raw)
+        .map_err(|_| "occurred_at must be an RFC 3339 time")?
+        .with_timezone(&Utc);
+    if at.timestamp() <= -62135596800 && at.timestamp_millis() <= -62135596800000 {
+        return Err("occurred_at must be when the entry was made");
+    }
+    Ok(Some(at))
+}
+pub fn draft(
+    r: Input,
+    business_id: i64,
+    device: i64,
+    actor: Actor,
+    amount: CurrencyAmount,
+    occurred: Option<DateTime<Utc>>,
+) -> Result<CashMovement, Failure> {
+    let kind = text(&r.r#type);
+    let client = text(&r.client_entry_id);
+    let method = match text(&r.payment_method) {
+        "" => "cash",
+        v => v,
+    };
+    let currency = text(&r.currency).to_ascii_uppercase();
+    let category_id = r.category_id.filter(|id| *id != 0);
+    if !(8..=64).contains(&client.len())
+        || amount.0 <= 0
+        || actor.employee <= 0
+        || business_id <= 0
+        || customer(kind) != r.customer_id.is_some()
+        || category_id.is_some() && kind != "expense"
+        || method != "cash" && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
+        || kind == "customer_payment" && !amount.fits(2)
+        || occurred.is_some_and(|v| v > Utc::now() + chrono::Duration::minutes(10))
+        || !currency.is_empty()
+            && (currency.len() != 3 || !currency.bytes().all(|v| v.is_ascii_uppercase()))
+        || !Quotes::valid_till_rate(r.exchange_rate.as_deref())
+    {
+        return Err(Failure::Invalid);
+    }
+    let drawer = ("drawer", r.session_id);
+    let safe = ("safe", r.branch_id);
+    let outside = ("outside", None);
+    let (from, to) = match (kind, text(&r.source)) {
+        ("drop", "") => (drawer, safe),
+        ("cash_out" | "expense", "") => (drawer, outside),
+        ("cash_in", "" | "outside") => (outside, drawer),
+        ("cash_in", "safe") => (safe, drawer),
+        (_, "") if customer(kind) => (outside, if method == "cash" { drawer } else { outside }),
+        _ => return Err(Failure::Invalid),
+    };
+    let optional = |s: Option<String>| s.filter(|v| !v.is_empty());
+    Ok(CashMovement {
+        business_id,
+        branch_id: r.branch_id.unwrap_or_default(),
+        terminal_id: r.terminal_id.filter(|v| *v != 0),
+        session_id: r.session_id.unwrap_or_default(),
+        employee_id: actor.employee,
+        pos_user_id: actor.roster,
+        recorded_by_user_id: Some(device),
+        client_entry_id: Some(client.into()),
+        r#type: kind.into(),
+        customer_id: r.customer_id,
+        amount: amount.float64(),
+        currency,
+        exchange_rate: r.exchange_rate,
+        payment_method: method.into(),
+        category_id,
+        from_place: Some(from.0.into()),
+        from_place_id: from.1,
+        to_place: Some(to.0.into()),
+        to_place_id: to.1,
+        reference_number: optional(r.reference_number),
+        receipt_name: optional(r.receipt_name),
+        description: optional(r.description),
+        reason: optional(r.reason),
+        note: optional(Some(text(&r.note).into())),
+        review_status: "pending".into(),
+        ..Default::default()
+    })
+}

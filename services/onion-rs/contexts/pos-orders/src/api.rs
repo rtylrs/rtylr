@@ -18,6 +18,27 @@ use onion_platform::{
 use std::sync::Arc;
 mod adjustments;
 mod legacy;
+pub async fn register_actor(
+    orders: &Orders,
+    change: crate::application::resume::Change<'_, ()>,
+    location: i64,
+    occurred: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<crate::application::resume::Actor, Response> {
+    let (actor, user) = change
+        .identify_when(orders.repository.as_ref(), location, occurred)
+        .await
+        .map_err(|reason| legacy::failure(crate::domain::resume::Failure::Actor(reason), ""))?;
+    if !onion_platform::auth::has_scoped_app_permission(
+        &user,
+        onion_platform::authorization::APP_POS,
+        "pos:register:use",
+        "pos_location",
+        &location.to_string(),
+    ) {
+        return Err(ApiError::permission_denied().into_response());
+    }
+    Ok(actor)
+}
 pub async fn register_access(
     orders: &Orders,
     gate: &crate::application::resume::Gate,
