@@ -739,16 +739,15 @@ impl LeaveService {
             .await)
     }
 
-    pub async fn run_monthly_accrual(&self) -> Result<(), LeaveError> {
+    pub async fn run_monthly_accrual(repository: &dyn LeaveRepository) -> Result<(), LeaveError> {
         let now = Utc::now();
         let current_month = now.month() as i32;
         let current_year = now.year();
-        let owner_ids = self.repository.list_distinct_owner_ids().await?;
+        let owner_ids = repository.list_distinct_owner_ids().await?;
         let mut errors = Vec::new();
         for owner_id in owner_ids {
-            if let Err(error) = self
-                .accrue_for_owner(owner_id, current_year, current_month)
-                .await
+            if let Err(error) =
+                Self::accrue_for_owner(repository, owner_id, current_year, current_month).await
             {
                 errors.push(format!(
                     "leave accrual failed for owner {owner_id}: {error}"
@@ -1116,8 +1115,13 @@ impl LeaveService {
         if seeded == 0 {
             return Ok(());
         }
-        self.accrue_for_owner(business_id, year, now.month() as i32)
-            .await
+        Self::accrue_for_owner(
+            self.repository.as_ref(),
+            business_id,
+            year,
+            now.month() as i32,
+        )
+        .await
     }
 
     async fn refresh_leave_entitlements(&self, business_id: i64) -> Result<(), LeaveError> {
@@ -1127,27 +1131,30 @@ impl LeaveService {
             .repository
             .seed_missing_leave_balances(business_id, 0, year)
             .await?;
-        self.accrue_for_owner(business_id, year, now.month() as i32)
-            .await
+        Self::accrue_for_owner(
+            self.repository.as_ref(),
+            business_id,
+            year,
+            now.month() as i32,
+        )
+        .await
     }
 
     async fn accrue_for_owner(
-        &self,
+        repository: &dyn LeaveRepository,
         owner_id: i64,
         year: i32,
         month: i32,
     ) -> Result<(), LeaveError> {
         if month == 1 {
-            self.repository
+            repository
                 .apply_year_end_carryover(owner_id, year - 1, year)
                 .await?;
         }
-        let leave_types = self
-            .repository
+        let leave_types = repository
             .list_all_active_leave_types_for_owner(owner_id)
             .await?;
-        let balances = self
-            .repository
+        let balances = repository
             .list_balances_for_accrual(owner_id, year, month)
             .await?;
         let mut balances_by_type: HashMap<i64, Vec<LeaveBalanceRecord>> = HashMap::new();
@@ -1181,8 +1188,7 @@ impl LeaveService {
                             continue;
                         }
                         let amount = months_owed as f64 * leave_type.accrual_amount;
-                        if let Err(error) = self
-                            .repository
+                        if let Err(error) = repository
                             .add_to_entitled_days(
                                 owner_id,
                                 balance.employee_id,
@@ -1208,8 +1214,7 @@ impl LeaveService {
                         if balance.last_accrual_month > 0 {
                             continue;
                         }
-                        if let Err(error) = self
-                            .repository
+                        if let Err(error) = repository
                             .add_to_entitled_days(
                                 owner_id,
                                 balance.employee_id,

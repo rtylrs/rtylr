@@ -298,12 +298,12 @@ impl OvertimeService {
             .await
     }
 
-    pub async fn detect_and_flag_overtime(
-        &self,
+    async fn detect_and_flag_overtime(
+        repository: &dyn OvertimeRepository,
         business_id: i64,
         date: &str,
     ) -> Result<(), OvertimeError> {
-        let cfg = match self.repository.get_overtime_config(business_id).await {
+        let cfg = match repository.get_overtime_config(business_id).await {
             Ok(cfg) => cfg,
             Err(OvertimeError::ConfigNotFound) => return Ok(()),
             Err(error) => return Err(error),
@@ -312,24 +312,20 @@ impl OvertimeService {
             return Ok(());
         }
 
-        let existing = self
-            .repository
-            .list_flagged_for_date(business_id, date)
-            .await?;
+        let existing = repository.list_flagged_for_date(business_id, date).await?;
         let existing_employees: HashSet<i64> = existing
             .into_iter()
             .map(|request| request.employee_id)
             .collect();
 
-        let candidates = self
-            .repository
+        let candidates = repository
             .list_overtime_candidates(business_id, date, cfg.daily_threshold_minutes)
             .await?;
         for candidate in &candidates {
             if existing_employees.contains(&candidate.employee_id) {
                 continue;
             }
-            self.repository
+            repository
                 .create_flagged_overtime_request(
                     business_id,
                     candidate.employee_id,
@@ -341,14 +337,15 @@ impl OvertimeService {
         Ok(())
     }
 
-    pub async fn run_daily_detection(&self) -> Result<(), OvertimeError> {
+    pub async fn run_daily_detection(
+        repository: &dyn OvertimeRepository,
+    ) -> Result<(), OvertimeError> {
         const PAGE_SIZE: i32 = 100;
         const MAX_PAGES: i32 = 100;
 
         let mut business_ids = Vec::new();
         for page in 0..MAX_PAGES {
-            let ids = self
-                .repository
+            let ids = repository
                 .list_all_configured_owner_ids(PAGE_SIZE, page * PAGE_SIZE)
                 .await?;
             let count = ids.len();
@@ -362,7 +359,11 @@ impl OvertimeService {
             .format("%Y-%m-%d")
             .to_string();
         for business_id in business_ids {
-            let _ = self.detect_and_flag_overtime(business_id, &yesterday).await;
+            if let Err(error) =
+                Self::detect_and_flag_overtime(repository, business_id, &yesterday).await
+            {
+                eprintln!("overtime detection failed for business {business_id}: {error:?}");
+            }
         }
         Ok(())
     }

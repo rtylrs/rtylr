@@ -1,5 +1,7 @@
 use chrono::{Local, Utc};
 use croner::Cron;
+use onion_hr_leave::{application::LeaveService, infrastructure::SqlxLeaveRepository};
+use onion_hr_overtime::{application::OvertimeService, infrastructure::SqlxOvertimeRepository};
 use onion_notifications::{
     application::clean_unsubscribe_links, infrastructure::SqlxUnsubscribeLinks,
 };
@@ -16,21 +18,32 @@ use tokio::time::{sleep, timeout};
 enum Job {
     Newsletter,
     CleanUnsubscribeLinks,
+    LeaveAccrual,
+    OvertimeDetection,
 }
 
 impl Job {
-    const ALL: [Self; 2] = [Self::Newsletter, Self::CleanUnsubscribeLinks];
+    const ALL: [Self; 4] = [
+        Self::Newsletter,
+        Self::CleanUnsubscribeLinks,
+        Self::LeaveAccrual,
+        Self::OvertimeDetection,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::Newsletter => "websitelead.sync_newsletter_audience",
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
+            Self::LeaveAccrual => "hr_leave.monthly_accrual",
+            Self::OvertimeDetection => "hr_overtime.daily_detection",
         }
     }
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
+            Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
+            Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
             Self::CleanUnsubscribeLinks => {
                 ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
             }
@@ -90,6 +103,16 @@ impl Worker {
                 }
                 Job::CleanUnsubscribeLinks => {
                     clean_unsubscribe_links(&SqlxUnsubscribeLinks(pool.clone()), Utc::now()).await
+                }
+                Job::LeaveAccrual => {
+                    LeaveService::run_monthly_accrual(&SqlxLeaveRepository::new(pool.clone()))
+                        .await
+                        .map_err(|err| err.to_string())
+                }
+                Job::OvertimeDetection => {
+                    OvertimeService::run_daily_detection(&SqlxOvertimeRepository::new(pool.clone()))
+                        .await
+                        .map_err(|err| format!("{err:?}"))
                 }
             }
         })

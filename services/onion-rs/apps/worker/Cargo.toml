@@ -10,6 +10,8 @@ chrono.workspace = true
 croner = "3"
 onion-platform = { path = "../../crates/platform" }
 onion-notifications = { path = "../../contexts/notifications" }
+onion-hr-leave = { path = "../../contexts/hr-leave" }
+onion-hr-overtime = { path = "../../contexts/hr-overtime" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 sqlx.workspace = true
 tokio.workspace = true
