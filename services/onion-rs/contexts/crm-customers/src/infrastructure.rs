@@ -161,6 +161,25 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
         ),
         (0, 1, 14.65)
     );
+    sqlx::query("CREATE TABLE crm_loyalty_tiers(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT,business_id BIGINT,name VARCHAR(100),min_points INT,discount_pct DECIMAL(5,2),perks JSON,sort_order INT,created_at TIMESTAMP NULL,updated_at TIMESTAMP NULL)").execute(&repo.0).await?;
+    let mut tier = crate::loyalty::CreateLoyaltyTierRequest {
+        name: " Bronze ".into(),
+        perks: "[]".into(),
+        ..Default::default()
+    };
+    let tid = repo.save_tier(1, 10, None, tier.clone()).await.unwrap();
+    assert!(matches!(
+        repo.remove_tier(1, tid).await,
+        Err(domain::TierError::InUse)
+    ));
+    assert!(matches!(
+        repo.remove_tier(2, tid).await,
+        Err(domain::TierError::Missing)
+    ));
+    tier.name = "Gold".into();
+    repo.save_tier(1, 10, Some(tid), tier).await.unwrap();
+    assert_eq!(repo.tiers(1, None).await?.0[0].name, "Gold");
+    repo.remove_tier(1, tid).await.unwrap();
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -283,6 +302,25 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn tiers(
+        &self,
+        b: i64,
+        page: Option<(i64, i64)>,
+    ) -> sqlx::Result<(Vec<crate::loyalty::LoyaltyTier>, i64)> {
+        loyalty::tiers(&self.0, b, page).await
+    }
+    async fn save_tier(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        f: crate::loyalty::CreateLoyaltyTierRequest,
+    ) -> Result<i64, domain::TierError> {
+        loyalty::save_tier(&self.0, b, actor, id, f).await
+    }
+    async fn remove_tier(&self, b: i64, id: i64) -> Result<(), domain::TierError> {
+        loyalty::remove_tier(&self.0, b, id).await
+    }
     async fn set_config(
         &self,
         b: i64,

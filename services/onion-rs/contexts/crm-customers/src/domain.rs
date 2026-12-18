@@ -3,6 +3,17 @@ use crate::loyalty::LoyaltyConfig;
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 #[derive(Debug)]
+pub enum TierError {
+    Missing,
+    InUse,
+    Storage,
+}
+impl From<sqlx::Error> for TierError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+#[derive(Debug)]
 pub enum PointsError {
     Missing,
     Insufficient,

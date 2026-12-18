@@ -3,6 +3,19 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn tiers(
+        &self,
+        b: i64,
+        page: Option<(i64, i64)>,
+    ) -> sqlx::Result<(Vec<crate::loyalty::LoyaltyTier>, i64)>;
+    async fn save_tier(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        f: crate::loyalty::CreateLoyaltyTierRequest,
+    ) -> Result<i64, crate::domain::TierError>;
+    async fn remove_tier(&self, b: i64, id: i64) -> Result<(), crate::domain::TierError>;
     async fn set_config(
         &self,
         b: i64,
