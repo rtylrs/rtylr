@@ -59,6 +59,8 @@ use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
 use onion_integrations::infrastructure::SqlxIntegrationRepository;
+use onion_organization_billing::application::BillingService;
+use onion_organization_billing::infrastructure::SqlxBillingRepository;
 use onion_platform::config::{self, AppConfig};
 use onion_platform::database::Database;
 use onion_platform::http::{
@@ -457,6 +459,9 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_training_router = onion_hr_training::api::router(training_service);
+    let billing_repo = Arc::new(SqlxBillingRepository::new(state.database.pool().clone()));
+    let billing_service = Arc::new(BillingService::new(billing_repo));
+    let billing_router = onion_organization_billing::api::router(billing_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -536,6 +541,7 @@ async fn run_server() -> Result<(), String> {
         .merge(integration_router)
         .merge(hr_timesheet_router)
         .merge(hr_training_router)
+        .merge(billing_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)
