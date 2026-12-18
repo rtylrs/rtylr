@@ -729,8 +729,6 @@ async fn run_server() -> Result<(), String> {
     let loyalty_service = Arc::new(LoyaltyService::new(loyalty_repo, identity_adapter.clone()));
     let loyalty_router = onion_pos_loyalty::api::router(loyalty_service);
     let kds_repo = Arc::new(SqlxKdsRepository::new(state.database.pool().clone()));
-    let kds_service = Arc::new(KdsService::new(kds_repo, identity_adapter.clone()));
-    let kds_router = onion_pos_kds::api::router(kds_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -792,13 +790,14 @@ async fn run_server() -> Result<(), String> {
             )),
             push_key.clone(),
         ));
+    let orders = onion_pos_orders::application::Orders {
+        repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(
+            state.database.pool().clone(),
+        )),
+        backplane,
+    };
     let pager = onion_pager::application::Pager::new(
-        onion_pos_orders::application::Orders {
-            repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(
-                state.database.pool().clone(),
-            )),
-            backplane,
-        },
+        orders.clone(),
         Arc::new(onion_pager::infrastructure::SqlxVenues(
             state.database.pool().clone(),
         )),
@@ -806,6 +805,15 @@ async fn run_server() -> Result<(), String> {
         push_key,
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
+    let observer = Arc::new(pager.clone());
+    let kds_service = Arc::new(KdsService::new(
+        kds_repo,
+        identity_adapter.clone(),
+        observer.clone(),
+        orders.backplane.clone(),
+    ));
+    let kds_router = onion_pos_kds::api::router(kds_service);
+    let order_router = onion_pos_orders::api::router(orders, identity_adapter.clone(), observer);
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
@@ -932,6 +940,7 @@ async fn run_server() -> Result<(), String> {
         .merge(store_shipping_router)
         .merge(checkout_router)
         .merge(onion_pager::api::staff_router(pager))
+        .merge(order_router)
         .merge(notifications)
         .merge(notification_inbox)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))

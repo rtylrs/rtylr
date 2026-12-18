@@ -3004,6 +3004,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "onion-pos-orders",
  "serde",
  "serde_json",
  "sqlx",
@@ -3079,8 +3080,10 @@ name = "onion-pos-orders"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "onion-platform",
  "sqlx",
+ "voxie-contracts",
 ]
 
 [[package]]

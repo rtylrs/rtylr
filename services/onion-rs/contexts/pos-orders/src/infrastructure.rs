@@ -8,6 +8,20 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn set_item(
+        &self,
+        business: i64,
+        id: i64,
+        item: i64,
+        status: &str,
+    ) -> Result<(), OrderError> {
+        let result=sqlx::query("UPDATE pos_order_items i JOIN pos_orders o ON i.order_id=o.id SET i.status=? WHERE o.business_id=? AND o.id=? AND i.id=?")
+            .bind(status).bind(business).bind(id).bind(item).execute(&self.0).await.map_err(|_|OrderError::Internal)?;
+        if result.rows_affected() == 0 {
+            return Err(OrderError::Missing);
+        }
+        Ok(())
+    }
     async fn snapshot(&self, business: i64, id: i64) -> Result<Snapshot, OrderError> {
         let (location,number,status,payment_status)=sqlx::query_as::<_,(Option<i64>,String,Option<String>,Option<String>)>(
             "SELECT location_id,order_number,status,payment_status FROM pos_orders WHERE business_id=? AND id=?")

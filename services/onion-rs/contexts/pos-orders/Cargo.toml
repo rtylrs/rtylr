@@ -7,5 +7,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+axum.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }
 onion-platform = { path = "../../crates/platform" }
 sqlx.workspace = true

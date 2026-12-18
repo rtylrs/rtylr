@@ -16,11 +16,7 @@ pub struct View {
     pub now: NaiveDateTime,
 }
 
-pub fn can_manage_orders(user: &AuthUser) -> bool {
-    use onion_platform::authorization::{APP_MENU, APP_POS};
-    user.has_app_permission(APP_POS, "pos:orders:create") && user.has_any_app_scope(APP_POS)
-        || user.has_app_permission(APP_MENU, "menu:menus:edit")
-}
+pub use onion_pos_orders::application::can_manage_orders;
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {

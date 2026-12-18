@@ -214,3 +214,11 @@ impl Pager {
         Ok(())
     }
 }
+#[async_trait::async_trait]
+impl onion_pos_orders::application::OrderObserver for Pager {
+    async fn changed(&self, business: i64, id: i64) {
+        if self.sync_order(business, id).await.is_err() {
+            eprintln!("Pager order sync failed")
+        }
+    }
+}
