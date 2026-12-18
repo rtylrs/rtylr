@@ -138,6 +138,14 @@ fn patch_serde_omissions(content: &str) -> String {
         output.push_str(&content[last..whole.start()]);
         last = whole.end();
 
+        if !attr.contains("skip_serializing_if") && type_name.starts_with("Option<") {
+            output.push_str(&format!(
+                "    #[serde({attr}, skip_serializing_if = \"Option::is_none\")]\n    pub {}: {},\n",
+                captures.get(2).expect("pub field").as_str(),
+                captures.get(3).expect("type").as_str()
+            ));
+            continue;
+        }
         let should_skip = !attr.contains("skip_serializing_if")
             && !attr.contains("with = \"serde_i64_string\"")
             && !attr.contains("with = \"serde_u64_string\"")

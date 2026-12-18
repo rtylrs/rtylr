@@ -89,6 +89,8 @@ use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantReso
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
 use onion_pos_floors::application::{FloorsService, FloorsTenantResolver};
 use onion_pos_floors::infrastructure::SqlxFloorRepository;
+use onion_pos_loyalty::application::{LoyaltyService, LoyaltyTenantResolver};
+use onion_pos_loyalty::infrastructure::SqlxLoyaltyRepository;
 use onion_pos_modifiers::application::{ModifiersService, ModifiersTenantResolver};
 use onion_pos_modifiers::infrastructure::SqlxModifierRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
@@ -316,6 +318,13 @@ impl FloorsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl ModifiersTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl LoyaltyTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -627,6 +636,9 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let modifiers_router = onion_pos_modifiers::api::router(modifier_service);
+    let loyalty_repo = Arc::new(SqlxLoyaltyRepository::new(state.database.pool().clone()));
+    let loyalty_service = Arc::new(LoyaltyService::new(loyalty_repo, identity_adapter.clone()));
+    let loyalty_router = onion_pos_loyalty::api::router(loyalty_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -719,6 +731,7 @@ async fn run_server() -> Result<(), String> {
         .merge(cash_movements_router)
         .merge(floors_router)
         .merge(modifiers_router)
+        .merge(loyalty_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

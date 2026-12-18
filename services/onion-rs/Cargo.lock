@@ -1058,6 +1058,7 @@ dependencies = [
  "onion-pos-combos",
  "onion-pos-day-summary",
  "onion-pos-floors",
+ "onion-pos-loyalty",
  "onion-pos-modifiers",
  "onion-store-checkout",
  "onion-store-payments",
@@ -1524,6 +1525,22 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-pos-loyalty"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "url",
  "voxie-contracts",
 ]
 

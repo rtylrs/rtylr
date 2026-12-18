@@ -35,6 +35,7 @@ members = [
     "contexts/pos-combos",
     "contexts/pos-day-summary",
     "contexts/pos-floors",
+    "contexts/pos-loyalty",
     "contexts/pos-modifiers",
     "contexts/support-canned",
     "contexts/support-customers",
