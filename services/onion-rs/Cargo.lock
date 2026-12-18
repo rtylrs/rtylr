@@ -2765,6 +2765,7 @@ dependencies = [
  "onion-cdn",
  "onion-flow-insights",
  "onion-hr-leave",
+ "onion-hr-timesheets",
  "onion-identity",
  "onion-notifications",
  "onion-platform",

@@ -36,6 +36,14 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/project/v1/projects/{id}/labour-cost",
+            get(projects::labour),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/labour-cost",
+            get(projects::labour),
+        )
         .route("/flow/project/v2/projects", get(projects::list::<false>))
         .route(
             "/flow/project/v2/projects/archived",

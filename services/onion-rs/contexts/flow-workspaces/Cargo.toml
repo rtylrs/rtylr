@@ -11,6 +11,7 @@ chrono.workspace = true
 onion-identity = { path = "../identity" }
 onion-cdn = { path = "../cdn" }
 onion-flow-insights = { path = "../flow-insights" }
+onion-hr-timesheets = { path = "../hr-timesheets" }
 onion-notifications = { path = "../notifications" }
 onion-hr-leave = { path = "../hr-leave" }
 onion-platform = { path = "../../crates/platform" }

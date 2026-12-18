@@ -1,4 +1,37 @@
 use super::*;
+pub async fn labour(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::project::v2::types::{
+        GetProjectLabourCostResponse, ProjectLabourCost,
+    };
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.finish()?;
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    if !s.store.project_writer(c, id, true).await.unwrap_or(false) {
+        return Err(denied());
+    }
+    let cost = onion_hr_timesheets::infrastructure::SqlxTimesheetRepository::new(s.store.0.clone())
+        .project_cost(c.business, id)
+        .await
+        .map_err(|_| failure("Failed to load project labour cost"))?;
+    let cost = ProjectLabourCost {
+        project_id: id,
+        cost_minor_units: cost.cents,
+        costed_minutes: cost.costed_minutes,
+        uncosted_minutes: cost.uncosted_minutes,
+        uncosted_employee_count: cost.uncosted_employees.min(i32::MAX.into()) as i32,
+    };
+    Ok(json_response(
+        StatusCode::OK,
+        &GetProjectLabourCostResponse {
+            cost: Some(Box::new(cost)),
+        },
+    ))
+}
 use voxie_contracts::contracts::flow::project::{
     v1::types::DeleteProjectResponse, v2::types::RestoreProjectRequest,
 };

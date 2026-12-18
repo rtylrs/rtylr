@@ -481,7 +481,26 @@ async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()>
     let projects = s.public_projects(41, 7).await?;
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].name, "Public");
-    work_days(&s).await
+    work_days(&s).await?;
+    sqlx::raw_sql("ALTER TABLE hr_employees ADD hourly_rate DECIMAL(14,2);
+        UPDATE hr_employees SET hourly_rate=10.00 WHERE id=1;
+        INSERT INTO hr_time_entries(owner_id,business_id,employee_id,project_id,date,duration_minutes,is_billable) VALUES
+        (7,41,1,981,'2025-01-01',1,1),(7,41,1,981,'2025-01-02',1,1),
+        (7,41,2,981,'2025-01-01',20,1),(7,41,2,981,'2025-01-02',10,1),
+        (7,41,1,981,'2025-01-03',60,0),(7,41,3,981,'2025-01-01',60,1)").execute(&s.0).await?;
+    let hr = onion_hr_timesheets::infrastructure::SqlxTimesheetRepository::new(s.0.clone());
+    let cost = hr.project_cost(41, 981).await?;
+    assert_eq!(
+        (
+            cost.cents,
+            cost.costed_minutes,
+            cost.uncosted_minutes,
+            cost.uncosted_employees
+        ),
+        (34, 2, 30, 1)
+    );
+    assert_eq!(hr.project_cost(42, 981).await?.cents, 0);
+    Ok(())
 }
 
 async fn work_days(s: &Store) -> sqlx::Result<()> {
