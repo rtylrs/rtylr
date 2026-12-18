@@ -77,6 +77,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
+use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
 use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
 use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
 use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
@@ -253,6 +255,13 @@ impl DepartmentsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl AppsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl DaySummaryTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -524,6 +533,12 @@ async fn run_server() -> Result<(), String> {
     let apps_repo = Arc::new(SqlxAppRepository::new(state.database.pool().clone()));
     let apps_service = Arc::new(AppsService::new(apps_repo, identity_adapter.clone()));
     let apps_router = onion_organization_apps::api::router(apps_service);
+    let day_summary_repo = Arc::new(SqlxDaySummaryRepository::new(state.database.pool().clone()));
+    let day_summary_service = Arc::new(DaySummaryService::new(
+        day_summary_repo,
+        identity_adapter.clone(),
+    ));
+    let day_summary_router = onion_pos_day_summary::api::router(day_summary_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -609,6 +624,7 @@ async fn run_server() -> Result<(), String> {
         .merge(billing_router)
         .merge(addons_router)
         .merge(apps_router)
+        .merge(day_summary_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)
