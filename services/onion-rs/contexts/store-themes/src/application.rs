@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -16,21 +17,13 @@ pub trait ThemeRepository: Send + Sync {
     async fn update(&self, business_id: i64, id: i64, input: &ThemeInput) -> Result<(), String>;
 }
 
-#[async_trait]
-pub trait StoreThemesTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct StoreThemesService {
     repository: Arc<dyn ThemeRepository>,
-    tenant: Arc<dyn StoreThemesTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl StoreThemesService {
-    pub fn new(
-        repository: Arc<dyn ThemeRepository>,
-        tenant: Arc<dyn StoreThemesTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn ThemeRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

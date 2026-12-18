@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -10,21 +11,13 @@ pub trait TrainingRepository: Send + Sync {
     async fn create(&self, business_id: i64, input: &TrainingCourseInput) -> Result<i64, String>;
 }
 
-#[async_trait]
-pub trait TrainingTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct TrainingService {
     repository: Arc<dyn TrainingRepository>,
-    tenant: Arc<dyn TrainingTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl TrainingService {
-    pub fn new(
-        repository: Arc<dyn TrainingRepository>,
-        tenant: Arc<dyn TrainingTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn TrainingRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

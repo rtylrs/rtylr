@@ -11,3 +11,4 @@ pub mod http;
 pub mod json;
 pub mod money;
 pub mod origins;
+pub mod tenant;

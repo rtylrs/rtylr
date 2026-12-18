@@ -1,0 +1,701 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::NaiveDateTime;
+use sqlx::mysql::{MySqlPool, MySqlTransaction};
+use sqlx::{Connection, Row};
+
+use crate::application::{
+    SessionBaseCurrencyReader, SessionHistoryEvent, SessionHistoryRecorder, SessionRepository,
+};
+use crate::domain::{
+    CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash, OpenSessionInput, Session,
+    SessionCash, SessionError,
+};
+
+const SESSION_SELECT: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
+    CAST(business_id AS SIGNED), location_id, CAST(staff_id AS SIGNED), status, \
+    CAST(opening_cash AS CHAR), CAST(closing_cash AS CHAR), CAST(total_sales AS CHAR), \
+    opened_at, closed_at";
+
+#[derive(Clone)]
+pub struct SqlxSessionRepository {
+    pool: MySqlPool,
+    base_currency: Option<Arc<dyn SessionBaseCurrencyReader>>,
+}
+
+impl SqlxSessionRepository {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self {
+            pool,
+            base_currency: None,
+        }
+    }
+
+    pub fn with_base_currency(mut self, base_currency: Arc<dyn SessionBaseCurrencyReader>) -> Self {
+        self.base_currency = Some(base_currency);
+        self
+    }
+
+    pub fn new_with_base_currency(
+        pool: MySqlPool,
+        base_currency: Arc<dyn SessionBaseCurrencyReader>,
+    ) -> Self {
+        Self {
+            pool,
+            base_currency: Some(base_currency),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct SqlxSessionHistoryRecorder {
+    pool: MySqlPool,
+}
+
+impl SqlxSessionHistoryRecorder {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> Result<(), String> {
+    event.validate()?;
+    let after = event.after.to_json();
+    let recorded_by = if event.recorded_by_user_id > 0 {
+        Some(event.recorded_by_user_id)
+    } else {
+        None
+    };
+    sqlx::query(
+        "INSERT INTO pos_audit_log \
+           (business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, \
+            recorded_by_user_id, action, entity_type, entity_id, details, reason, note, \
+            before_state, after_state, corrects_id, history_key, ip_address) \
+         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL) \
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+    )
+    .bind(event.business_id)
+    .bind(event.branch_id)
+    .bind(event.session_id)
+    .bind(event.employee_id)
+    .bind(recorded_by)
+    .bind(&event.action)
+    .bind(&event.entity_type)
+    .bind(event.entity_id)
+    .bind(after)
+    .bind(&event.key)
+    .execute(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[async_trait]
+impl SessionHistoryRecorder for SqlxSessionHistoryRecorder {
+    async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String> {
+        insert_history_event(&self.pool, event).await
+    }
+}
+
+fn parse_money_cents(raw: Option<String>) -> Result<i64, SessionError> {
+    let Some(raw) = raw else {
+        return Ok(0);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(SessionError::Other("invalid monetary amount".to_string()));
+    }
+    onion_platform::money::from_string(trimmed)
+        .ok_or_else(|| SessionError::Other("invalid monetary amount".to_string()))
+}
+
+fn decimal_to_float(raw: Option<String>) -> f64 {
+    let Some(raw) = raw else {
+        return 0.0;
+    };
+    if raw.is_empty() {
+        return 0.0;
+    }
+    raw.parse::<f64>().unwrap_or(0.0)
+}
+
+fn parse_currency_amount(raw: Option<String>) -> Result<CurrencyAmount, SessionError> {
+    let Some(raw) = raw else {
+        return Ok(CurrencyAmount(0));
+    };
+    CurrencyAmount::parse(&raw).map_err(|error| SessionError::Other(error.to_string()))
+}
+
+fn session_from_row(row: &sqlx::mysql::MySqlRow) -> Result<Session, SessionError> {
+    let opened_at = row
+        .try_get::<Option<NaiveDateTime>, _>(9)
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+    Ok(Session {
+        id: row
+            .try_get::<i64, _>(0)
+            .map_err(|error| SessionError::Other(error.to_string()))?,
+        owner_id: row
+            .try_get::<i64, _>(1)
+            .map_err(|error| SessionError::Other(error.to_string()))?,
+        business_id: row
+            .try_get::<i64, _>(2)
+            .map_err(|error| SessionError::Other(error.to_string()))?,
+        location_id: row
+            .try_get::<Option<i64>, _>(3)
+            .map_err(|error| SessionError::Other(error.to_string()))?,
+        staff_id: row
+            .try_get::<Option<i64>, _>(4)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+            .filter(|value| *value != 0),
+        opening_float: decimal_to_float(
+            row.try_get::<Option<String>, _>(6)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        ),
+        closing_float: decimal_to_float(
+            row.try_get::<Option<String>, _>(7)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        ),
+        total_sales: decimal_to_float(
+            row.try_get::<Option<String>, _>(8)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        ),
+        status: row
+            .try_get::<Option<String>, _>(5)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+            .unwrap_or_default(),
+        opened_at,
+        closed_at: row
+            .try_get::<Option<NaiveDateTime>, _>(10)
+            .map_err(|error| SessionError::Other(error.to_string()))?,
+        created_at: opened_at,
+    })
+}
+
+async fn release_named_lock(
+    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    name: &str,
+) -> Result<(), SessionError> {
+    let row = sqlx::query("SELECT RELEASE_LOCK(?)")
+        .bind(name)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+    let released = row
+        .try_get::<Option<i64>, _>(0)
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+    if released != Some(1) {
+        return Err(SessionError::Other(format!(
+            "mysql lock {:?} was not held by this connection",
+            name
+        )));
+    }
+    Ok(())
+}
+
+async fn open_locked(
+    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    input: &OpenSessionInput,
+    staff_id: i64,
+) -> Result<i64, SessionError> {
+    let exists_row = sqlx::query(
+        "SELECT EXISTS(SELECT 1 FROM pos_sessions \
+         WHERE business_id = ? AND staff_id = ? AND status = 'open')",
+    )
+    .bind(input.business_id)
+    .bind(staff_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|error| SessionError::Other(error.to_string()))?;
+    let exists = exists_row
+        .try_get::<i64, _>(0)
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+    if exists == 1 {
+        return Err(SessionError::SessionAlreadyOpen);
+    }
+    let opening = format!("{:.2}", input.opening_float);
+    let result = sqlx::query(
+        "INSERT INTO pos_sessions \
+           (owner_id, business_id, location_id, staff_id, opening_cash, status, opened_at) \
+         VALUES (?, ?, ?, ?, ?, 'open', NOW())",
+    )
+    .bind(input.owner_id)
+    .bind(input.business_id)
+    .bind(input.location_id)
+    .bind(staff_id)
+    .bind(opening)
+    .execute(&mut **tx)
+    .await
+    .map_err(|error| SessionError::Other(error.to_string()))?;
+    Ok(result.last_insert_id() as i64)
+}
+
+#[async_trait]
+impl SessionRepository for SqlxSessionRepository {
+    async fn list(&self, business_id: i64) -> Result<Vec<Session>, SessionError> {
+        let query = format!(
+            "SELECT {SESSION_SELECT} FROM pos_sessions \
+             WHERE business_id = ? ORDER BY opened_at DESC LIMIT 100"
+        );
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let mut sessions = Vec::with_capacity(rows.len());
+        for row in &rows {
+            sessions.push(session_from_row(row)?);
+        }
+        Ok(sessions)
+    }
+
+    async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {
+        let query =
+            format!("SELECT {SESSION_SELECT} FROM pos_sessions WHERE id = ? AND business_id = ?");
+        let row = sqlx::query(&query)
+            .bind(id)
+            .bind(business_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let Some(row) = row else {
+            return Err(SessionError::SessionNotFound);
+        };
+        session_from_row(&row)
+    }
+
+    async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError> {
+        if let Some(location_id) = input.location_id {
+            if location_id > 0 {
+                let exists = if input.business_id <= 0 || location_id <= 0 {
+                    false
+                } else {
+                    let present = sqlx::query_scalar::<_, i64>(
+                        "SELECT EXISTS(SELECT 1 FROM pos_locations WHERE business_id = ? AND id = ?)",
+                    )
+                    .bind(input.business_id)
+                    .bind(location_id)
+                    .fetch_one(&self.pool)
+                    .await
+                    .map_err(|error| SessionError::Other(error.to_string()))?;
+                    present != 0
+                };
+                if !exists {
+                    return Err(SessionError::LocationNotFound);
+                }
+            }
+        }
+        let staff_id = input.staff_id.unwrap_or(0);
+        let mut conn = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *conn)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let mut tx = conn
+            .begin()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let lock_name = format!("pos_session:{}:{}", input.business_id, staff_id);
+        let lock_row = sqlx::query("SELECT GET_LOCK(?, 5)")
+            .bind(&lock_name)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let acquired = lock_row
+            .try_get::<Option<i64>, _>(0)
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        if acquired != Some(1) {
+            return Err(SessionError::Other(
+                "session is already being opened".to_string(),
+            ));
+        }
+        let result = open_locked(&mut tx, input, staff_id).await;
+        match result {
+            Ok(id) => {
+                release_named_lock(&mut tx, &lock_name).await?;
+                tx.commit()
+                    .await
+                    .map_err(|error| SessionError::Other(error.to_string()))?;
+                Ok(id)
+            }
+            Err(error) => {
+                let _ = release_named_lock(&mut tx, &lock_name).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError> {
+        let business_id = if input.business_id == 0 {
+            input.owner_id
+        } else {
+            input.business_id
+        };
+        let counted = CurrencyAmount::from_float64(input.closing_float)
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let closing = counted.to_cents();
+        let difference = closing - input.expected_cash;
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let result = if input.staff_id != 0 {
+            sqlx::query(
+                "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, \
+                    cash_difference = ?, status = 'closed', closed_at = NOW() \
+                 WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'",
+            )
+            .bind(onion_platform::money::format_cents(closing))
+            .bind(onion_platform::money::format_cents(input.expected_cash))
+            .bind(onion_platform::money::format_cents(difference))
+            .bind(input.id)
+            .bind(business_id)
+            .bind(input.staff_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?
+        } else {
+            sqlx::query(
+                "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, \
+                    cash_difference = ?, status = 'closed', closed_at = NOW() \
+                 WHERE id = ? AND business_id = ? AND status = 'open'",
+            )
+            .bind(onion_platform::money::format_cents(closing))
+            .bind(onion_platform::money::format_cents(input.expected_cash))
+            .bind(onion_platform::money::format_cents(difference))
+            .bind(input.id)
+            .bind(business_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?
+        };
+        if result.rows_affected() == 0 {
+            return Err(SessionError::SessionNotFound);
+        }
+        for count in &input.close_counts {
+            let counted_value = count.counted.map(CurrencyAmount::string);
+            let difference_value = count.difference.map(CurrencyAmount::string);
+            sqlx::query(
+                "INSERT INTO pos_session_close_counts \
+                   (business_id, session_id, currency, expected, counted, difference) \
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(business_id)
+            .bind(input.id)
+            .bind(&count.currency)
+            .bind(count.expected.string())
+            .bind(counted_value)
+            .bind(difference_value)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        }
+        tx.commit()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        Ok(())
+    }
+
+    async fn close_counts(
+        &self,
+        business_id: i64,
+        session_id: i64,
+        staff_id: i64,
+    ) -> Result<Vec<CloseCount>, SessionError> {
+        let rows = sqlx::query(
+            "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
+                    CAST(c.difference AS CHAR) \
+             FROM pos_session_close_counts c \
+             JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id \
+             WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed' \
+               AND (? = 0 OR s.staff_id = ?) \
+             ORDER BY c.id LIMIT 50",
+        )
+        .bind(business_id)
+        .bind(session_id)
+        .bind(staff_id)
+        .bind(staff_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        let mut counts = Vec::with_capacity(rows.len());
+        for row in rows {
+            let code = row
+                .try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?
+                .unwrap_or_default();
+            let expected_raw = row
+                .try_get::<Option<String>, _>(1)
+                .map_err(|error| SessionError::Other(error.to_string()))?;
+            let expected = match expected_raw {
+                Some(raw) => CurrencyAmount::parse(&raw)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+                None => CurrencyAmount(0),
+            };
+            let counted = match row
+                .try_get::<Option<String>, _>(2)
+                .map_err(|error| SessionError::Other(error.to_string()))?
+            {
+                Some(raw) => Some(
+                    CurrencyAmount::parse(&raw)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                ),
+                None => None,
+            };
+            let difference = match row
+                .try_get::<Option<String>, _>(3)
+                .map_err(|error| SessionError::Other(error.to_string()))?
+            {
+                Some(raw) => Some(
+                    CurrencyAmount::parse(&raw)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                ),
+                None => None,
+            };
+            counts.push(CloseCount {
+                minor_units: crate::domain::minor_units(&code),
+                currency: code,
+                expected,
+                counted,
+                difference,
+            });
+        }
+        Ok(counts)
+    }
+
+    async fn session_cash(
+        &self,
+        business_id: i64,
+        session_id: i64,
+    ) -> Result<SessionCash, SessionError> {
+        let row = sqlx::query(
+            "SELECT CAST(COALESCE(s.opening_cash, 0) AS CHAR), \
+                    UPPER(TRIM(COALESCE(l.currency, ''))) \
+             FROM pos_sessions s \
+             LEFT JOIN pos_locations l ON l.id = s.location_id AND l.business_id = s.business_id \
+             WHERE s.id = ? AND s.business_id = ?",
+        )
+        .bind(session_id)
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        let Some(row) = row else {
+            return Err(SessionError::SessionNotFound);
+        };
+        let opening_float = parse_money_cents(
+            row.try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        )?;
+        let location_currency = row
+            .try_get::<Option<String>, _>(1)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+            .unwrap_or_default();
+        let currency = self
+            .session_currency(business_id, &location_currency)
+            .await?;
+        let mut cash = SessionCash {
+            currency,
+            opening_float,
+            ..Default::default()
+        };
+
+        let row = sqlx::query(
+            "SELECT CAST(COALESCE(SUM(COALESCE(o.cash_amount, \
+                    CASE WHEN o.payment_method = 'cash' THEN o.total ELSE 0 END)), 0) AS CHAR) \
+             FROM pos_orders o \
+             WHERE o.business_id = ? AND o.session_id = ? \
+               AND o.payment_status IN ('paid', 'refunded') \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM pos_order_cash_lines c \
+                 WHERE c.business_id = o.business_id AND c.order_id = o.id \
+               )",
+        )
+        .bind(business_id)
+        .bind(session_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        cash.cash_sales = parse_money_cents(
+            row.try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        )?;
+
+        let row = sqlx::query(
+            "SELECT CAST(COALESCE(SUM(r.amount), 0) AS CHAR) \
+             FROM pos_refunds r \
+             JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id \
+             WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ? \
+               AND o.payment_method = 'cash'",
+        )
+        .bind(business_id)
+        .bind(session_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        cash.cash_refunds = parse_money_cents(
+            row.try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+        )?;
+
+        self.add_drawer_movements(business_id, session_id, &mut cash)
+            .await?;
+        self.add_sale_cash_lines(business_id, session_id, &mut cash)
+            .await?;
+        Ok(cash)
+    }
+
+    async fn record_history(&self, event: &SessionHistoryEvent) -> Result<(), String> {
+        insert_history_event(&self.pool, event).await
+    }
+}
+
+impl SqlxSessionRepository {
+    async fn session_currency(
+        &self,
+        business_id: i64,
+        location_currency: &str,
+    ) -> Result<String, SessionError> {
+        if !location_currency.is_empty() {
+            return Ok(location_currency.to_string());
+        }
+        let Some(reader) = &self.base_currency else {
+            return Err(SessionError::Other(
+                "pos sessions: base currency reader is not configured".to_string(),
+            ));
+        };
+        reader.base_currency(business_id).await.map_err(|error| {
+            if error == "sql: no rows in result set" {
+                SessionError::SessionNotFound
+            } else {
+                SessionError::Other(error)
+            }
+        })
+    }
+
+    async fn add_drawer_movements(
+        &self,
+        business_id: i64,
+        session_id: i64,
+        cash: &mut SessionCash,
+    ) -> Result<(), SessionError> {
+        let rows = sqlx::query(
+            "SELECT UPPER(TRIM(currency)), \
+                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                        AND to_place = 'safe' THEN amount ELSE 0 END), 0) AS CHAR), \
+                    CAST(COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? \
+                        AND from_place <> 'exchange' THEN amount ELSE 0 END), 0) AS CHAR), \
+                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                        AND to_place NOT IN ('safe', 'exchange') THEN amount ELSE 0 END), 0) AS CHAR), \
+                    CAST(COALESCE(SUM(CASE WHEN from_place = 'exchange' AND to_place = 'drawer' \
+                        AND to_place_id = ? THEN amount ELSE 0 END), 0) AS CHAR), \
+                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                        AND to_place = 'exchange' THEN amount ELSE 0 END), 0) AS CHAR) \
+             FROM pos_cash_movements \
+             WHERE business_id = ? AND session_id = ? \
+             GROUP BY UPPER(TRIM(currency)) \
+             ORDER BY UPPER(TRIM(currency)) \
+             LIMIT 50",
+        )
+        .bind(session_id)
+        .bind(session_id)
+        .bind(session_id)
+        .bind(session_id)
+        .bind(session_id)
+        .bind(business_id)
+        .bind(session_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        for row in rows {
+            let code = row
+                .try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?
+                .unwrap_or_default();
+            let drops = parse_currency_amount(
+                row.try_get::<Option<String>, _>(1)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            let ins = parse_currency_amount(
+                row.try_get::<Option<String>, _>(2)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            let outs = parse_currency_amount(
+                row.try_get::<Option<String>, _>(3)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            let swaps_in = parse_currency_amount(
+                row.try_get::<Option<String>, _>(4)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            let swaps_out = parse_currency_amount(
+                row.try_get::<Option<String>, _>(5)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            if code == cash.currency {
+                cash.drops = drops.to_cents();
+                cash.paid_ins = ins.to_cents();
+                cash.paid_outs = outs.to_cents();
+                cash.swaps_in = swaps_in.to_cents();
+                cash.swaps_out = swaps_out.to_cents();
+                continue;
+            }
+            cash.other_currencies.push(CurrencyCash {
+                currency: code,
+                cash_in: CurrencyAmount(ins.0 + swaps_in.0),
+                cash_out: CurrencyAmount(drops.0 + outs.0 + swaps_out.0),
+            });
+        }
+        Ok(())
+    }
+
+    async fn add_sale_cash_lines(
+        &self,
+        business_id: i64,
+        session_id: i64,
+        cash: &mut SessionCash,
+    ) -> Result<(), SessionError> {
+        let rows = sqlx::query(
+            "SELECT UPPER(TRIM(c.currency)), \
+                    CAST(COALESCE(SUM(CASE WHEN c.direction = 'tendered' THEN c.amount ELSE 0 END), 0) AS CHAR), \
+                    CAST(COALESCE(SUM(CASE WHEN c.direction = 'change' THEN c.amount ELSE 0 END), 0) AS CHAR) \
+             FROM pos_order_cash_lines c \
+             JOIN pos_orders o ON o.id = c.order_id AND o.business_id = c.business_id \
+             WHERE c.business_id = ? AND o.session_id = ? \
+               AND o.payment_status IN ('paid', 'refunded') \
+             GROUP BY UPPER(TRIM(c.currency)) \
+             ORDER BY UPPER(TRIM(c.currency)) \
+             LIMIT 50",
+        )
+        .bind(business_id)
+        .bind(session_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        for row in rows {
+            let code = row
+                .try_get::<Option<String>, _>(0)
+                .map_err(|error| SessionError::Other(error.to_string()))?
+                .unwrap_or_default();
+            let cash_in = parse_currency_amount(
+                row.try_get::<Option<String>, _>(1)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            let cash_out = parse_currency_amount(
+                row.try_get::<Option<String>, _>(2)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            )?;
+            if code == cash.currency {
+                cash.cash_sales += CurrencyAmount(cash_in.0 - cash_out.0).to_cents();
+                continue;
+            }
+            cash.add_other(&code, cash_in, cash_out);
+        }
+        Ok(())
+    }
+}

@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -16,21 +17,13 @@ pub trait DocumentRepository: Send + Sync {
     async fn delete(&self, business_id: i64, id: i64) -> Result<(), DocumentError>;
 }
 
-#[async_trait]
-pub trait DocumentsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct DocumentsService {
     repository: Arc<dyn DocumentRepository>,
-    tenant: Arc<dyn DocumentsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl DocumentsService {
-    pub fn new(
-        repository: Arc<dyn DocumentRepository>,
-        tenant: Arc<dyn DocumentsTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn DocumentRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

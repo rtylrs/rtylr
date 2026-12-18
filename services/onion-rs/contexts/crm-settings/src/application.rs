@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -10,21 +11,13 @@ pub trait SettingsRepository: Send + Sync {
     async fn upsert(&self, input: &SettingsInput) -> Result<(), String>;
 }
 
-#[async_trait]
-pub trait CrmSettingsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct CrmSettingsService {
     repository: Arc<dyn SettingsRepository>,
-    tenant: Arc<dyn CrmSettingsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl CrmSettingsService {
-    pub fn new(
-        repository: Arc<dyn SettingsRepository>,
-        tenant: Arc<dyn CrmSettingsTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn SettingsRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

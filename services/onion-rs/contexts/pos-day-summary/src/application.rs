@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,21 +10,13 @@ pub trait DaySummaryRepository: Send + Sync {
     async fn get_day_summary(&self, business_id: i64, date: &str) -> Result<DaySummary, String>;
 }
 
-#[async_trait]
-pub trait DaySummaryTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct DaySummaryService {
     repository: Arc<dyn DaySummaryRepository>,
-    tenant: Arc<dyn DaySummaryTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl DaySummaryService {
-    pub fn new(
-        repository: Arc<dyn DaySummaryRepository>,
-        tenant: Arc<dyn DaySummaryTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn DaySummaryRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

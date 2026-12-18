@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -33,20 +34,15 @@ pub trait IntegrationRepository: Send + Sync {
     ) -> Result<(), IntegrationError>;
 }
 
-#[async_trait]
-pub trait IntegrationsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct IntegrationsService {
     repository: Arc<dyn IntegrationRepository>,
-    tenant: Arc<dyn IntegrationsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl IntegrationsService {
     pub fn new(
         repository: Arc<dyn IntegrationRepository>,
-        tenant: Arc<dyn IntegrationsTenantResolver>,
+        tenant: Arc<dyn TenantResolver>,
     ) -> Self {
         Self { repository, tenant }
     }

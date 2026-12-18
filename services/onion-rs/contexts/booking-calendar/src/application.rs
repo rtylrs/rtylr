@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -14,21 +15,13 @@ pub trait CalendarRepository: Send + Sync {
     ) -> Result<Vec<CalendarAppointment>, String>;
 }
 
-#[async_trait]
-pub trait BookingCalendarTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct BookingCalendarService {
     repository: Arc<dyn CalendarRepository>,
-    tenant: Arc<dyn BookingCalendarTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl BookingCalendarService {
-    pub fn new(
-        repository: Arc<dyn CalendarRepository>,
-        tenant: Arc<dyn BookingCalendarTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn CalendarRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

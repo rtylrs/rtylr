@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -11,18 +12,13 @@ pub trait AppRepository: Send + Sync {
     async fn get_enabled_addons(&self, business_id: i64) -> Result<HashMap<String, bool>, String>;
 }
 
-#[async_trait]
-pub trait AppsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct AppsService {
     repository: Arc<dyn AppRepository>,
-    tenant: Arc<dyn AppsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl AppsService {
-    pub fn new(repository: Arc<dyn AppRepository>, tenant: Arc<dyn AppsTenantResolver>) -> Self {
+    pub fn new(repository: Arc<dyn AppRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

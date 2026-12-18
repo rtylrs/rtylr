@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -34,21 +35,13 @@ pub trait LoyaltyRepository: Send + Sync {
     async fn upsert_config(&self, input: &UpdateLoyaltyConfigInput) -> Result<(), LoyaltyError>;
 }
 
-#[async_trait]
-pub trait LoyaltyTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct LoyaltyService {
     repository: Arc<dyn LoyaltyRepository>,
-    tenant: Arc<dyn LoyaltyTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl LoyaltyService {
-    pub fn new(
-        repository: Arc<dyn LoyaltyRepository>,
-        tenant: Arc<dyn LoyaltyTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn LoyaltyRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

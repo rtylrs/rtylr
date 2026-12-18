@@ -10,76 +10,63 @@ use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use onion_activity::application::{ActivityService, TenantResolver as ActivityTenantResolver};
+use onion_activity::application::ActivityService;
 use onion_activity::infrastructure::{ActorNameReader, SqlxActivityRepository};
 use onion_aiquota::application::QuotaService;
 use onion_aiquota::infrastructure::SqlxQuotaRepository;
-use onion_booking_appointments::application::{
-    BookingAppointmentsService, BookingAppointmentsTenantResolver,
-};
+use onion_booking_appointments::application::BookingAppointmentsService;
 use onion_booking_appointments::infrastructure::SqlxAppointmentRepository;
-use onion_booking_calendar::application::{BookingCalendarService, BookingCalendarTenantResolver};
+use onion_booking_calendar::application::BookingCalendarService;
 use onion_booking_calendar::infrastructure::SqlxCalendarRepository;
-use onion_booking_dashboard::application::{
-    BookingDashboardService, BookingDashboardTenantResolver,
-};
+use onion_booking_dashboard::application::BookingDashboardService;
 use onion_booking_dashboard::infrastructure::SqlxBookingDashboardRepository;
-use onion_booking_reminders::application::{
-    BookingRemindersService, BookingRemindersTenantResolver,
-};
+use onion_booking_reminders::application::BookingRemindersService;
 use onion_booking_reminders::infrastructure::SqlxReminderRepository;
-use onion_booking_resources::application::{
-    BookingResourcesService, BookingResourcesTenantResolver,
-};
+use onion_booking_resources::application::BookingResourcesService;
 use onion_booking_resources::infrastructure::SqlxResourceRepository;
-use onion_booking_services::application::{
-    BookingServicesDomainService, BookingServicesTenantResolver,
-};
+use onion_booking_services::application::BookingServicesDomainService;
 use onion_booking_services::infrastructure::SqlxBookingServiceRepository;
-use onion_booking_waitlist::application::{BookingWaitlistService, BookingWaitlistTenantResolver};
+use onion_booking_waitlist::application::BookingWaitlistService;
 use onion_booking_waitlist::infrastructure::SqlxWaitlistRepository;
 use onion_crm_feedback::application::FeedbackService;
-use onion_crm_feedback::application::FeedbackTenantResolver;
 use onion_crm_feedback::infrastructure::SqlxFeedbackRepository;
 use onion_crm_settings::application::CrmSettingsService;
-use onion_crm_settings::application::CrmSettingsTenantResolver;
 use onion_crm_settings::infrastructure::SqlxCrmSettingsRepository;
-use onion_crm_templates::application::{TemplatesService, TemplatesTenantResolver};
+use onion_crm_templates::application::TemplatesService;
 use onion_crm_templates::infrastructure::SqlxTemplateRepository;
-use onion_erp_price_lists::application::{PriceListService, PriceListTenantResolver};
+use onion_erp_price_lists::application::PriceListService;
 use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
-use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
-use onion_flow_settings::application::{FlowSettingsService, FlowSettingsTenantResolver};
+use onion_flow_settings::application::FlowSettingsService;
 use onion_flow_settings::infrastructure::SqlxSettingsRepository as SqlxFlowSettingsRepository;
-use onion_hr_benefits::application::{BenefitsService, BenefitsTenantResolver};
+use onion_hr_benefits::application::BenefitsService;
 use onion_hr_benefits::infrastructure::SqlxBenefitRepository;
-use onion_hr_dashboard::application::{HrDashboardService, HrDashboardTenantResolver};
+use onion_hr_dashboard::application::HrDashboardService;
 use onion_hr_dashboard::infrastructure::SqlxHrDashboardRepository;
-use onion_hr_departments::application::{DepartmentsService, DepartmentsTenantResolver};
+use onion_hr_departments::application::DepartmentsService;
 use onion_hr_departments::infrastructure::SqlxDepartmentRepository;
-use onion_hr_documents::application::{DocumentsService, DocumentsTenantResolver};
+use onion_hr_documents::application::DocumentsService;
 use onion_hr_documents::infrastructure::SqlxDocumentRepository;
-use onion_hr_one_on_ones::application::{OneOnOnesService, OneOnOnesTenantResolver};
+use onion_hr_one_on_ones::application::OneOnOnesService;
 use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
-use onion_hr_reviews::application::{ReviewsService, ReviewsTenantResolver};
+use onion_hr_reviews::application::ReviewsService;
 use onion_hr_reviews::infrastructure::SqlxReviewRepository;
-use onion_hr_setup::application::{SetupService, SetupTenantResolver};
+use onion_hr_setup::application::SetupService;
 use onion_hr_setup::infrastructure::SqlxSetupRepository;
-use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolver};
+use onion_hr_timesheets::application::TimesheetsService;
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
-use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
+use onion_hr_training::application::TrainingService;
 use onion_hr_training::infrastructure::SqlxTrainingRepository;
 use onion_hub_onboarding::application::OnboardingService;
 use onion_hub_onboarding::infrastructure::SqlxOnboardingRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
-use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
+use onion_integrations::application::IntegrationsService;
 use onion_integrations::infrastructure::SqlxIntegrationRepository;
 use onion_organization_addons::application::AddonsService;
 use onion_organization_addons::infrastructure::SqlxAddonRepository;
-use onion_organization_apps::application::{AppsService, AppsTenantResolver};
+use onion_organization_apps::application::AppsService;
 use onion_organization_apps::infrastructure::SqlxAppRepository;
 use onion_organization_billing::application::BillingService;
 use onion_organization_billing::infrastructure::SqlxBillingRepository;
@@ -89,35 +76,41 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
-use onion_pos_cash_movements::application::{CashMovementsService, CashMovementsTenantResolver};
+use onion_pos_access::application::MemberLocationsService;
+use onion_pos_access::infrastructure::SqlxMemberLocationRepository;
+use onion_pos_cash_movements::application::CashMovementsService;
 use onion_pos_cash_movements::infrastructure::SqlxCashMovementRepository;
-use onion_pos_combos::application::{CombosService, CombosTenantResolver};
+use onion_pos_combos::application::CombosService;
 use onion_pos_combos::infrastructure::SqlxComboRepository;
-use onion_pos_dashboard::application::{DashboardService, DashboardTenantResolver};
+use onion_pos_dashboard::application::DashboardService;
 use onion_pos_dashboard::infrastructure::SqlxDashboardRepository;
-use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
+use onion_pos_day_summary::application::DaySummaryService;
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
-use onion_pos_floors::application::{FloorsService, FloorsTenantResolver};
+use onion_pos_floors::application::FloorsService;
 use onion_pos_floors::infrastructure::SqlxFloorRepository;
-use onion_pos_kds::application::{KdsService, KdsTenantResolver};
+use onion_pos_kds::application::KdsService;
 use onion_pos_kds::infrastructure::SqlxKdsRepository;
-use onion_pos_loyalty::application::{LoyaltyService, LoyaltyTenantResolver};
+use onion_pos_locations::application::{LocationCreatedHook, LocationsService};
+use onion_pos_locations::infrastructure::SqlxLocationRepository;
+use onion_pos_loyalty::application::LoyaltyService;
 use onion_pos_loyalty::infrastructure::SqlxLoyaltyRepository;
-use onion_pos_modifiers::application::{ModifiersService, ModifiersTenantResolver};
+use onion_pos_modifiers::application::ModifiersService;
 use onion_pos_modifiers::infrastructure::SqlxModifierRepository;
 use onion_pos_settings::application::PosSettingsService;
 use onion_pos_settings::infrastructure::SqlxSettingsRepository;
-use onion_pos_tables::application::{TablesService, TablesTenantResolver};
+use onion_pos_tables::application::TablesService;
 use onion_pos_tables::infrastructure::SqlxTableRepository;
-use onion_store_checkout::application::{StoreCheckoutService, StoreCheckoutTenantResolver};
+use onion_pos_terminals::application::TerminalsService;
+use onion_pos_terminals::infrastructure::SqlxTerminalRepository;
+use onion_store_checkout::application::StoreCheckoutService;
 use onion_store_checkout::infrastructure::SqlxCheckoutRepository;
-use onion_store_payments::application::{StorePaymentsService, StorePaymentsTenantResolver};
+use onion_store_payments::application::StorePaymentsService;
 use onion_store_payments::infrastructure::SqlxPaymentMethodRepository;
-use onion_store_shipping::application::{StoreShippingService, StoreShippingTenantResolver};
+use onion_store_shipping::application::StoreShippingService;
 use onion_store_shipping::infrastructure::SqlxShippingMethodRepository;
-use onion_store_storefronts::application::{StorefrontsService, StorefrontsTenantResolver};
+use onion_store_storefronts::application::StorefrontsService;
 use onion_store_storefronts::infrastructure::SqlxStorefrontRepository;
-use onion_store_themes::application::{StoreThemesService, StoreThemesTenantResolver};
+use onion_store_themes::application::StoreThemesService;
 use onion_store_themes::infrastructure::SqlxThemeRepository;
 use onion_support_canned::application::SupportCannedService;
 use onion_support_canned::infrastructure::SqlxCannedResponseRepository;
@@ -127,7 +120,7 @@ use onion_support_inbox::application::SupportInboxService;
 use onion_support_inbox::infrastructure::SqlxInboxRepository;
 use onion_support_knowledge::application::SupportKnowledgeService;
 use onion_support_knowledge::infrastructure::SqlxArticleRepository;
-use onion_support_settings::application::{SettingsTenantResolver, SupportSettingsService};
+use onion_support_settings::application::SupportSettingsService;
 use onion_support_settings::infrastructure::SqlxSupportSettingsRepository;
 use onion_support_tickets::application::SupportTicketsService;
 use onion_support_tickets::infrastructure::SqlxTicketRepository;
@@ -144,282 +137,33 @@ struct AppState {
 struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]
+impl onion_platform::tenant::TenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
 impl ActorNameReader for IdentityAdapter {
     async fn business_user_name(&self, business_id: i64, user_id: i64) -> Result<String, String> {
         self.0.business_user_name(business_id, user_id).await
     }
 }
 
-#[async_trait::async_trait]
-impl ActivityTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
+struct LocationCreatorHook {
+    member_locations: Arc<MemberLocationsService>,
 }
 
 #[async_trait::async_trait]
-impl FeedbackTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl SettingsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl CrmSettingsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl TemplatesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl ErpSettingsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingDashboardTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingCalendarTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingAppointmentsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl PriceListTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingRemindersTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingResourcesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingServicesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BookingWaitlistTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl IntegrationsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl FlowSettingsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl TimesheetsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl OneOnOnesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl ReviewsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl SetupTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl DocumentsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl DepartmentsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl HrDashboardTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl BenefitsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl AppsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl DaySummaryTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl CombosTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl CashMovementsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl FloorsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl ModifiersTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl LoyaltyTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl KdsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl TablesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl TrainingTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl StoreThemesTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl StorefrontsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl StorePaymentsTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl StoreCheckoutTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
-    }
-}
-
-#[async_trait::async_trait]
-impl StoreShippingTenantResolver for IdentityAdapter {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
-        self.0.resolve_business_id(business_id, user_id).await
+impl LocationCreatedHook for LocationCreatorHook {
+    async fn on_location_created(&self, business_id: i64, creator_user_id: i64, location_id: i64) {
+        if business_id <= 0 || creator_user_id <= 0 || location_id <= 0 {
+            return;
+        }
+        let _ = self
+            .member_locations
+            .assign(business_id, creator_user_id, location_id, true, true, true)
+            .await;
     }
 }
 
@@ -702,6 +446,236 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let cash_movements_router = onion_pos_cash_movements::api::router(cash_movement_service);
+    let member_location_repo = Arc::new(SqlxMemberLocationRepository::new(
+        state.database.pool().clone(),
+    ));
+    let member_location_service = Arc::new(MemberLocationsService::new(
+        member_location_repo,
+        identity_adapter.clone(),
+    ));
+    let crm_campaigns_router = onion_crm_campaigns::api::router(Arc::new(
+        onion_crm_campaigns::application::CampaignsService::new(
+            Arc::new(
+                onion_crm_campaigns::infrastructure::SqlxCampaignRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let crm_segments_router = onion_crm_segments::api::router(Arc::new(
+        onion_crm_segments::application::SegmentsService::new(
+            Arc::new(
+                onion_crm_segments::infrastructure::SqlxSegmentRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_brands_router =
+        onion_erp_brands::api::router(Arc::new(onion_erp_brands::application::BrandService::new(
+            Arc::new(onion_erp_brands::infrastructure::SqlxBrandRepository::new(
+                state.database.pool().clone(),
+            )),
+            identity_adapter.clone(),
+        )));
+    let erp_categories_router = onion_erp_categories::api::router(Arc::new(
+        onion_erp_categories::application::CategoryService::new(
+            Arc::new(
+                onion_erp_categories::infrastructure::SqlxCategoryRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_stock_takes_router = onion_erp_stock_takes::api::router(Arc::new(
+        onion_erp_stock_takes::application::StockTakeService::new(
+            Arc::new(
+                onion_erp_stock_takes::infrastructure::SqlxStockTakeRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_stock_transfers_router = onion_erp_stock_transfers::api::router(Arc::new(
+        onion_erp_stock_transfers::application::StockTransferService::new(
+            Arc::new(
+                onion_erp_stock_transfers::infrastructure::SqlxStockTransferRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_suppliers_router = onion_erp_suppliers::api::router(Arc::new(
+        onion_erp_suppliers::application::SupplierService::new(
+            Arc::new(
+                onion_erp_suppliers::infrastructure::SqlxSupplierRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_variants_router = onion_erp_variants::api::router(Arc::new(
+        onion_erp_variants::application::VariantService::new(
+            Arc::new(
+                onion_erp_variants::infrastructure::SqlxVariantRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let erp_warehouses_router = onion_erp_warehouses::api::router(Arc::new(
+        onion_erp_warehouses::application::WarehouseService::new(
+            Arc::new(
+                onion_erp_warehouses::infrastructure::SqlxWarehouseRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let finance_bills_router = onion_finance_bills::api::router(Arc::new(
+        onion_finance_bills::application::BillsService::new(
+            Arc::new(
+                onion_finance_bills::infrastructure::SqlxBillRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let finance_quotes_router = onion_finance_quotes::api::router(Arc::new(
+        onion_finance_quotes::application::QuotesService::new(
+            Arc::new(
+                onion_finance_quotes::infrastructure::SqlxQuoteRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let hr_equipment_router = onion_hr_equipment::api::router(Arc::new(
+        onion_hr_equipment::application::EquipmentService::new(
+            Arc::new(
+                onion_hr_equipment::infrastructure::SqlxEquipmentRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let hr_leave_router =
+        onion_hr_leave::api::router(Arc::new(onion_hr_leave::application::LeaveService::new(
+            Arc::new(onion_hr_leave::infrastructure::SqlxLeaveRepository::new(
+                state.database.pool().clone(),
+            )),
+            identity_adapter.clone(),
+        )));
+    let hr_onboarding_router = onion_hr_onboarding::api::router(Arc::new(
+        onion_hr_onboarding::application::OnboardingService::new(
+            Arc::new(
+                onion_hr_onboarding::infrastructure::SqlxOnboardingRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let hr_overtime_router = onion_hr_overtime::api::router(Arc::new(
+        onion_hr_overtime::application::OvertimeService::new(
+            Arc::new(
+                onion_hr_overtime::infrastructure::SqlxOvertimeRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let pos_gift_cards_router = onion_pos_gift_cards::api::router(Arc::new(
+        onion_pos_gift_cards::application::GiftCardsService::new(
+            Arc::new(
+                onion_pos_gift_cards::infrastructure::SqlxGiftCardRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let pos_manager_router = onion_pos_manager::api::router(Arc::new(
+        onion_pos_manager::application::ManagerService::new(
+            Arc::new(
+                onion_pos_manager::infrastructure::SqlxManagerRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            Arc::new(onion_pos_manager::infrastructure::SqlxPinAttemptStore::new(
+                state.database.pool().clone(),
+            )),
+            Arc::new(
+                onion_pos_manager::infrastructure::SqlxOwnerCredentialVerifier::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let pos_reasons_router = onion_pos_reasons::api::router(Arc::new(
+        onion_pos_reasons::application::ReasonsService::new(
+            Arc::new(
+                onion_pos_reasons::infrastructure::SqlxReasonRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let pos_receipts_router = onion_pos_receipts::api::router(Arc::new(
+        onion_pos_receipts::application::ReceiptsService::new(
+            Arc::new(
+                onion_pos_receipts::infrastructure::SqlxReceiptRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        ),
+    ));
+    let pos_sessions_router = onion_pos_sessions::api::router(Arc::new(
+        onion_pos_sessions::application::SessionsService::new(
+            Arc::new(
+                onion_pos_sessions::infrastructure::SqlxSessionRepository::new(
+                    state.database.pool().clone(),
+                ),
+            ),
+            identity_adapter.clone(),
+        )
+        .with_history(Arc::new(
+            onion_pos_sessions::infrastructure::SqlxSessionHistoryRecorder::new(
+                state.database.pool().clone(),
+            ),
+        )),
+    ));
+    let pos_access_router = onion_pos_access::api::router(member_location_service.clone());
+    let location_repo = Arc::new(SqlxLocationRepository::new(state.database.pool().clone()));
+    let location_service = Arc::new(
+        LocationsService::new(location_repo, identity_adapter.clone()).with_on_location_created(
+            Arc::new(LocationCreatorHook {
+                member_locations: member_location_service,
+            }),
+        ),
+    );
+    let pos_locations_router = onion_pos_locations::api::router(location_service);
+    let terminal_repo = Arc::new(SqlxTerminalRepository::new(state.database.pool().clone()));
+    let terminal_service = Arc::new(TerminalsService::new(
+        terminal_repo,
+        identity_adapter.clone(),
+    ));
+    let pos_terminals_router = onion_pos_terminals::api::router(terminal_service);
     let floor_repo = Arc::new(SqlxFloorRepository::new(state.database.pool().clone()));
     let floor_service = Arc::new(FloorsService::new(floor_repo, identity_adapter.clone()));
     let floors_router = onion_pos_floors::api::router(floor_service);
@@ -818,6 +792,29 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_dashboard_router)
         .merge(combos_router)
         .merge(cash_movements_router)
+        .merge(crm_campaigns_router)
+        .merge(crm_segments_router)
+        .merge(erp_brands_router)
+        .merge(erp_categories_router)
+        .merge(erp_stock_takes_router)
+        .merge(erp_stock_transfers_router)
+        .merge(erp_suppliers_router)
+        .merge(erp_variants_router)
+        .merge(erp_warehouses_router)
+        .merge(finance_bills_router)
+        .merge(finance_quotes_router)
+        .merge(hr_equipment_router)
+        .merge(hr_leave_router)
+        .merge(hr_onboarding_router)
+        .merge(hr_overtime_router)
+        .merge(pos_gift_cards_router)
+        .merge(pos_manager_router)
+        .merge(pos_reasons_router)
+        .merge(pos_receipts_router)
+        .merge(pos_sessions_router)
+        .merge(pos_access_router)
+        .merge(pos_locations_router)
+        .merge(pos_terminals_router)
         .merge(floors_router)
         .merge(modifiers_router)
         .merge(loyalty_router)

@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -18,21 +19,13 @@ pub trait ComboRepository: Send + Sync {
     async fn delete(&self, business_id: i64, id: i64) -> Result<(), ComboError>;
 }
 
-#[async_trait]
-pub trait CombosTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct CombosService {
     repository: Arc<dyn ComboRepository>,
-    tenant: Arc<dyn CombosTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl CombosService {
-    pub fn new(
-        repository: Arc<dyn ComboRepository>,
-        tenant: Arc<dyn CombosTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn ComboRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

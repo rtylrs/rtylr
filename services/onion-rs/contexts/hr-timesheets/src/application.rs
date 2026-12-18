@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -13,21 +14,13 @@ pub trait TimesheetRepository: Send + Sync {
     ) -> Result<Vec<TimesheetEntry>, String>;
 }
 
-#[async_trait]
-pub trait TimesheetsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct TimesheetsService {
     repository: Arc<dyn TimesheetRepository>,
-    tenant: Arc<dyn TimesheetsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl TimesheetsService {
-    pub fn new(
-        repository: Arc<dyn TimesheetRepository>,
-        tenant: Arc<dyn TimesheetsTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn TimesheetRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

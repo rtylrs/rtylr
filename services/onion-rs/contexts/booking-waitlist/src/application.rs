@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -21,21 +22,13 @@ pub trait WaitlistRepository: Send + Sync {
     ) -> Result<(), WaitlistError>;
 }
 
-#[async_trait]
-pub trait BookingWaitlistTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct BookingWaitlistService {
     repository: Arc<dyn WaitlistRepository>,
-    tenant: Arc<dyn BookingWaitlistTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl BookingWaitlistService {
-    pub fn new(
-        repository: Arc<dyn WaitlistRepository>,
-        tenant: Arc<dyn BookingWaitlistTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn WaitlistRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

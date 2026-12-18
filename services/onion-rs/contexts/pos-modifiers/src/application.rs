@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -22,21 +23,13 @@ pub trait ModifierRepository: Send + Sync {
     async fn delete(&self, business_id: i64, id: i64) -> Result<(), ModifierError>;
 }
 
-#[async_trait]
-pub trait ModifiersTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct ModifiersService {
     repository: Arc<dyn ModifierRepository>,
-    tenant: Arc<dyn ModifiersTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl ModifiersService {
-    pub fn new(
-        repository: Arc<dyn ModifierRepository>,
-        tenant: Arc<dyn ModifiersTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn ModifierRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

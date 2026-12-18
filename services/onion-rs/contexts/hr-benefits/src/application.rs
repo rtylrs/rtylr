@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -29,21 +30,13 @@ pub trait BenefitRepository: Send + Sync {
     ) -> Result<i64, BenefitError>;
 }
 
-#[async_trait]
-pub trait BenefitsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct BenefitsService {
     repository: Arc<dyn BenefitRepository>,
-    tenant: Arc<dyn BenefitsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl BenefitsService {
-    pub fn new(
-        repository: Arc<dyn BenefitRepository>,
-        tenant: Arc<dyn BenefitsTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn BenefitRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

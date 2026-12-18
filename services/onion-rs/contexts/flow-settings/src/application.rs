@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -10,21 +11,13 @@ pub trait SettingsRepository: Send + Sync {
     async fn upsert_user_settings(&self, settings: &UserSettings) -> Result<(), String>;
 }
 
-#[async_trait]
-pub trait FlowSettingsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct FlowSettingsService {
     repository: Arc<dyn SettingsRepository>,
-    tenant: Arc<dyn FlowSettingsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl FlowSettingsService {
-    pub fn new(
-        repository: Arc<dyn SettingsRepository>,
-        tenant: Arc<dyn FlowSettingsTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn SettingsRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

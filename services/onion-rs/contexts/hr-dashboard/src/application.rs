@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,21 +16,13 @@ pub trait DashboardRepository: Send + Sync {
     ) -> Result<(), String>;
 }
 
-#[async_trait]
-pub trait HrDashboardTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct HrDashboardService {
     repository: Arc<dyn DashboardRepository>,
-    tenant: Arc<dyn HrDashboardTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl HrDashboardService {
-    pub fn new(
-        repository: Arc<dyn DashboardRepository>,
-        tenant: Arc<dyn HrDashboardTenantResolver>,
-    ) -> Self {
+    pub fn new(repository: Arc<dyn DashboardRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 

@@ -6,6 +6,26 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+onion-pos-sessions = { path = "../../contexts/pos-sessions" }
+onion-pos-receipts = { path = "../../contexts/pos-receipts" }
+onion-pos-reasons = { path = "../../contexts/pos-reasons" }
+onion-pos-manager = { path = "../../contexts/pos-manager" }
+onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
+onion-hr-overtime = { path = "../../contexts/hr-overtime" }
+onion-hr-onboarding = { path = "../../contexts/hr-onboarding" }
+onion-hr-leave = { path = "../../contexts/hr-leave" }
+onion-hr-equipment = { path = "../../contexts/hr-equipment" }
+onion-finance-quotes = { path = "../../contexts/finance-quotes" }
+onion-finance-bills = { path = "../../contexts/finance-bills" }
+onion-erp-warehouses = { path = "../../contexts/erp-warehouses" }
+onion-erp-variants = { path = "../../contexts/erp-variants" }
+onion-erp-suppliers = { path = "../../contexts/erp-suppliers" }
+onion-erp-stock-transfers = { path = "../../contexts/erp-stock-transfers" }
+onion-erp-stock-takes = { path = "../../contexts/erp-stock-takes" }
+onion-erp-categories = { path = "../../contexts/erp-categories" }
+onion-erp-brands = { path = "../../contexts/erp-brands" }
+onion-crm-segments = { path = "../../contexts/crm-segments" }
+onion-crm-campaigns = { path = "../../contexts/crm-campaigns" }
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
@@ -40,16 +60,19 @@ onion-integrations = { path = "../../contexts/integrations" }
 onion-organization-addons = { path = "../../contexts/organization-addons" }
 onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
+onion-pos-access = { path = "../../contexts/pos-access" }
 onion-pos-cash-movements = { path = "../../contexts/pos-cash-movements" }
 onion-pos-combos = { path = "../../contexts/pos-combos" }
 onion-pos-dashboard = { path = "../../contexts/pos-dashboard" }
 onion-pos-day-summary = { path = "../../contexts/pos-day-summary" }
 onion-pos-floors = { path = "../../contexts/pos-floors" }
 onion-pos-kds = { path = "../../contexts/pos-kds" }
+onion-pos-locations = { path = "../../contexts/pos-locations" }
 onion-pos-loyalty = { path = "../../contexts/pos-loyalty" }
 onion-pos-modifiers = { path = "../../contexts/pos-modifiers" }
 onion-pos-settings = { path = "../../contexts/pos-settings" }
 onion-pos-tables = { path = "../../contexts/pos-tables" }
+onion-pos-terminals = { path = "../../contexts/pos-terminals" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }
 onion-support-customers = { path = "../../contexts/support-customers" }

@@ -1,3 +1,4 @@
+use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
 use crate::domain::{KdsError, KdsOrder, UpdateItemStatusInput};
@@ -9,18 +10,13 @@ pub trait KdsRepository: Send + Sync {
     async fn update_item_status(&self, input: &UpdateItemStatusInput) -> Result<i64, KdsError>;
 }
 
-#[async_trait]
-pub trait KdsTenantResolver: Send + Sync {
-    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String>;
-}
-
 pub struct KdsService {
     repository: Arc<dyn KdsRepository>,
-    tenant: Arc<dyn KdsTenantResolver>,
+    tenant: Arc<dyn TenantResolver>,
 }
 
 impl KdsService {
-    pub fn new(repository: Arc<dyn KdsRepository>, tenant: Arc<dyn KdsTenantResolver>) -> Self {
+    pub fn new(repository: Arc<dyn KdsRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
         Self { repository, tenant }
     }
 
