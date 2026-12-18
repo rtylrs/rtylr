@@ -31,6 +31,8 @@ onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }
 onion-integrations = { path = "../../contexts/integrations" }
+onion-organization-addons = { path = "../../contexts/organization-addons" }
+onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
 onion-platform = { path = "../../crates/platform" }
 onion-support-canned = { path = "../../contexts/support-canned" }

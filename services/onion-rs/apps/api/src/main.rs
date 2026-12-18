@@ -65,6 +65,10 @@ use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
 use onion_integrations::infrastructure::SqlxIntegrationRepository;
+use onion_organization_addons::application::AddonsService;
+use onion_organization_addons::infrastructure::SqlxAddonRepository;
+use onion_organization_apps::application::{AppsService, AppsTenantResolver};
+use onion_organization_apps::infrastructure::SqlxAppRepository;
 use onion_organization_billing::application::BillingService;
 use onion_organization_billing::infrastructure::SqlxBillingRepository;
 use onion_platform::config::{self, AppConfig};
@@ -242,6 +246,13 @@ impl DocumentsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl DepartmentsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl AppsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -507,6 +518,12 @@ async fn run_server() -> Result<(), String> {
     let billing_repo = Arc::new(SqlxBillingRepository::new(state.database.pool().clone()));
     let billing_service = Arc::new(BillingService::new(billing_repo));
     let billing_router = onion_organization_billing::api::router(billing_service);
+    let addons_repo = Arc::new(SqlxAddonRepository::new(state.database.pool().clone()));
+    let addons_service = Arc::new(AddonsService::new(addons_repo));
+    let addons_router = onion_organization_addons::api::router(addons_service);
+    let apps_repo = Arc::new(SqlxAppRepository::new(state.database.pool().clone()));
+    let apps_service = Arc::new(AppsService::new(apps_repo, identity_adapter.clone()));
+    let apps_router = onion_organization_apps::api::router(apps_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -590,6 +607,8 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_department_router)
         .merge(hr_training_router)
         .merge(billing_router)
+        .merge(addons_router)
+        .merge(apps_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

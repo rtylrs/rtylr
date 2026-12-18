@@ -8,4 +8,5 @@ pub mod database;
 pub mod errors;
 pub mod http;
 pub mod json;
+pub mod money;
 pub mod origins;

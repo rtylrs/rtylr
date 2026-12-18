@@ -26,6 +26,8 @@ members = [
     "contexts/hr-timesheets",
     "contexts/hr-training",
     "contexts/integrations",
+    "contexts/organization-addons",
+    "contexts/organization-apps",
     "contexts/organization-billing",
     "contexts/support-canned",
     "contexts/support-customers",
