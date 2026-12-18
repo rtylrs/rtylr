@@ -2380,9 +2380,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "onion-platform",
+ "rand 0.8.8",
  "serde",
  "sqlx",
  "url",

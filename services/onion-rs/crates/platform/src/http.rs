@@ -229,3 +229,41 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
         }),
     }
 }
+#[derive(Default)]
+pub struct ContractChecks(Vec<String>);
+
+impl ContractChecks {
+    pub fn length(&mut self, field: &str, value: Option<&str>, min: usize, max: usize) {
+        if let Some(value) = value {
+            if !(min..=max).contains(&value.chars().count()) {
+                self.0.push(format!(
+                    "{field} must be between {min} and {max} characters"
+                ));
+            }
+        }
+    }
+    pub fn required(&mut self, field: &str, value: &str) {
+        if value.is_empty() {
+            self.0.push(format!("{field} is required"))
+        }
+    }
+    pub fn range(&mut self, field: &str, value: Option<i32>, min: i32, max: i32) {
+        if let Some(value) = value {
+            if value < min {
+                self.0
+                    .push(format!("{field} must be greater than or equal to {min}"))
+            }
+            if value > max {
+                self.0
+                    .push(format!("{field} must be less than or equal to {max}"))
+            }
+        }
+    }
+    pub fn finish(self) -> Result<(), Response> {
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            Err(validation_error_response(self.0))
+        }
+    }
+}

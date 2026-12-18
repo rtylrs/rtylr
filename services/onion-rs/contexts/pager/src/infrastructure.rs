@@ -8,6 +8,65 @@ pub struct SqlxVenues(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn join(
+        &self,
+        business: i64,
+        ticket: &crate::domain::Scan,
+        now: chrono::NaiveDateTime,
+        prep: i16,
+    ) -> Result<(), PagerError> {
+        let since = now - chrono::Duration::hours(1);
+        let count=sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND created_at>=? AND (label_kind IS NOT NULL OR created_at>=?)")
+            .bind(business).bind(since).bind(now-chrono::Duration::minutes(15)).fetch_one(&self.0).await.map_err(|_|PagerError::Internal)?;
+        if count >= 300 {
+            return Err(PagerError::TooManyOpen);
+        }
+        sqlx::query("UPDATE pager_tickets SET status='expired' WHERE business_id=? AND open_number=? AND created_at<?")
+            .bind(business).bind(&ticket.code).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        let expected = (prep > 0).then(|| now + chrono::Duration::minutes(prep.into()));
+        match sqlx::query("INSERT INTO pager_tickets (business_id,number,label,label_kind,status,source,public_token,phone_linked,created_at,expected_ready_at)
+            VALUES (?,?,?,'number','waiting','customer',?,TRUE,?,?)")
+            .bind(business).bind(&ticket.code).bind(&ticket.code).bind(&ticket.token).bind(now).bind(expected).execute(&self.0).await{
+            Ok(_)=>Ok(()),
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation()=>Err(PagerError::LabelTaken),
+            Err(_)=>Err(PagerError::Internal)
+        }
+    }
+    async fn expire_unlabelled(
+        &self,
+        business: i64,
+        since: chrono::NaiveDateTime,
+    ) -> Result<(), PagerError> {
+        // Read IDs first so concurrent scans don't lock the entire venue range.
+        let ids=sqlx::query_scalar::<_,i64>("SELECT id FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at<?")
+            .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)?;
+        for id in ids {
+            sqlx::query("UPDATE pager_tickets SET status='expired' WHERE id=? AND business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at<?")
+                .bind(id).bind(business).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        }
+        Ok(())
+    }
+    async fn open_codes(
+        &self,
+        business: i64,
+        since: chrono::NaiveDateTime,
+    ) -> Result<Vec<String>, PagerError> {
+        sqlx::query_scalar("SELECT COALESCE(match_number,match_word,match_code,'') FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at>=?")
+            .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
+    }
+    async fn insert_scan(
+        &self,
+        business: i64,
+        scan: &crate::domain::Scan,
+        now: chrono::NaiveDateTime,
+    ) -> Result<bool, PagerError> {
+        match sqlx::query("INSERT INTO pager_tickets (business_id,match_number,status,source,public_token,phone_linked,created_at) VALUES (?,?,'waiting','customer',?,TRUE,?)")
+            .bind(business).bind(&scan.code).bind(&scan.token).bind(now).execute(&self.0).await{
+            Ok(_)=>Ok(true),
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation()=>Ok(false),
+            Err(_)=>Err(PagerError::Internal)
+        }
+    }
     async fn save_settings(&self, business: i64, s: &Settings) -> Result<(), PagerError> {
         sqlx::query("INSERT INTO pager_settings (business_id,enabled,label_mode,review_url,prep_minutes,customer_numbers,ringtone,
             menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,busy_until)
@@ -50,8 +109,8 @@ impl Venues for SqlxVenues {
             })).fetch_optional(&self.0).await.map(Option::unwrap_or_default).map_err(|_|PagerError::Internal)
     }
     async fn active_by_slug(&self, slug: &str) -> Result<Option<Venue>, PagerError> {
-        let row = sqlx::query_as::<_, (String, String, Option<bool>, Option<bool>)>(
-            "SELECT b.name, COALESCE(b.logo_url,''), p.enabled, p.customer_numbers
+        let row = sqlx::query_as::<_, (i64, String, String, Option<bool>, Option<bool>)>(
+            "SELECT b.id,b.name, COALESCE(b.logo_url,''), p.enabled, p.customer_numbers
              FROM businesses b LEFT JOIN pager_settings p ON p.business_id=b.id
              WHERE b.slug=? AND b.is_active=TRUE LIMIT 1",
         )
@@ -59,13 +118,14 @@ impl Venues for SqlxVenues {
         .fetch_optional(&self.0)
         .await
         .map_err(|_| PagerError::Internal)?;
-        Ok(
-            row.map(|(name, logo_url, enabled, customer_numbers)| Venue {
+        Ok(row.map(
+            |(business, name, logo_url, enabled, customer_numbers)| Venue {
+                business,
                 name,
                 logo_url,
                 enabled: enabled.unwrap_or(false),
                 customer_numbers: customer_numbers.unwrap_or(false),
-            }),
-        )
+            },
+        ))
     }
 }

@@ -8,7 +8,7 @@ use axum::{
     Router,
 };
 use onion_platform::{
-    http::json_response,
+    http::{json_response, ContractChecks},
     rate_limit::{enforce, RouteLimit},
 };
 use std::{sync::Arc, time::Duration};
@@ -37,7 +37,17 @@ async fn update(
     request: axum::extract::Request,
 ) -> Result<Response, Response> {
     use voxie_contracts::contracts::pager::v1::types::UpdateSettingsResponse;
-    let body = onion_platform::http::contract_body(request).await?;
+    let body: voxie_contracts::contracts::pager::v1::types::UpdateSettingsRequest =
+        onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    checks.length("review_url", body.review_url.as_deref(), 0, 500);
+    checks.range("prep_minutes", body.prep_minutes, 0, 120);
+    checks.length("ringtone", body.ringtone.as_deref(), 0, 16);
+    checks.length("menu_order_types", body.menu_order_types.as_deref(), 0, 64);
+    checks.range("orders_per_15min", body.orders_per_15min, 0, 50);
+    checks.range("busy_extra_minutes", body.busy_extra_minutes, 0, 20);
+    checks.range("busy_for_minutes", body.busy_for_minutes, 0, 60);
+    checks.finish()?;
     let s = service.update(&user, body).await.map_err(pager_error)?;
     Ok(json_response(
         StatusCode::OK,
@@ -65,6 +75,9 @@ async fn busy(
 ) -> Result<Response, Response> {
     use voxie_contracts::contracts::pager::v1::types::{SetBusyModeRequest, SetBusyModeResponse};
     let body: SetBusyModeRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    checks.range("extra_minutes", Some(body.extra_minutes), 0, 20);
+    checks.finish()?;
     let settings = service
         .busy(&user, body.extra_minutes, body.for_minutes)
         .await
@@ -156,6 +169,18 @@ async fn push_key(State(service): State<Pager>) -> Response {
 
 pub fn public_router(service: Pager) -> Router {
     Router::new()
+        .route(
+            "/pager/v1/public/venues/{slug}/join",
+            axum::routing::post(join),
+        )
+        .route(
+            "/pager/v1/public/venues/{slug}/scan",
+            axum::routing::post(scan),
+        )
+        .route_layer(from_fn_with_state(
+            Arc::new(RouteLimit::new(20, Duration::from_secs(900))),
+            enforce,
+        ))
         .route("/pager/v1/public/venues/{slug}", get(venue))
         .route("/pager/v1/public/push-key", get(push_key))
         .route_layer(from_fn_with_state(
@@ -169,6 +194,51 @@ pub fn public_router(service: Pager) -> Router {
 struct ErrorBody {
     message: &'static str,
     code: &'static str,
+}
+
+async fn join(
+    State(service): State<Pager>,
+    Path(slug): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{JoinTicketRequest, JoinTicketResponse};
+    let mut body: JoinTicketRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("number", &body.number);
+    checks.length("number", Some(&body.number), 1, 32);
+    checks.finish()?;
+    body.slug = slug;
+    let ticket = service
+        .join(&body.slug, &body.number)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &JoinTicketResponse {
+            public_token: ticket.token,
+            label: ticket.code,
+            status: "waiting".into(),
+        },
+    ))
+}
+
+async fn scan(
+    State(service): State<Pager>,
+    Path(slug): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{ScanTicketRequest, ScanTicketResponse};
+    let mut body: ScanTicketRequest = onion_platform::http::contract_body(request).await?;
+    body.slug = slug;
+    let ticket = service.scan(&body.slug).await.map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ScanTicketResponse {
+            public_token: ticket.token,
+            code: ticket.code,
+            status: "waiting".into(),
+        },
+    ))
 }
 
 async fn venue(State(service): State<Pager>, Path(slug): Path<String>) -> Response {
@@ -190,6 +260,38 @@ fn pager_error(error: PagerError) -> Response {
     let invalid =
         |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::JoinOff => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "join_by_number_off",
+                message: "This venue gives you a code to show at the counter instead",
+            },
+        ),
+        PagerError::LabelTaken => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "label_taken",
+                message: "Another open order already has this number",
+            },
+        ),
+        PagerError::InvalidLabel => invalid(
+            "invalid_label",
+            "Enter an order number of 1 to 12 letters and digits, or a name of up to 40 characters",
+        ),
+        PagerError::TypeNumber => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "type_your_number",
+                message: "Type the order number on your receipt",
+            },
+        ),
+        PagerError::TooManyOpen => json_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            &ErrorBody {
+                code: "too_many_open_tickets",
+                message: "This venue has too many open tickets right now",
+            },
+        ),
         PagerError::InvalidLabelMode => invalid(
             "invalid_label_mode",
             "The label mode must be number, name or either",

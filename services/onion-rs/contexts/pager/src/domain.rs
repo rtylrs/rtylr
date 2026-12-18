@@ -1,4 +1,5 @@
 pub struct Venue {
+    pub business: i64,
     pub name: String,
     pub logo_url: String,
     pub enabled: bool,
@@ -6,6 +7,11 @@ pub struct Venue {
 }
 
 pub enum PagerError {
+    JoinOff,
+    InvalidLabel,
+    LabelTaken,
+    TypeNumber,
+    TooManyOpen,
     VenueNotFound,
     Forbidden,
     InvalidBusyMode,
@@ -16,6 +22,57 @@ pub enum PagerError {
     InvalidCapacity,
     InvalidReview,
     Internal,
+}
+
+pub struct Scan {
+    pub code: String,
+    pub token: String,
+}
+
+impl Scan {
+    pub fn numbered(raw: &str) -> Result<Self, PagerError> {
+        let mut number = String::new();
+        for c in raw.trim().chars() {
+            if number.len() == 12 {
+                return Err(PagerError::InvalidLabel);
+            }
+            number.push(match c {
+                '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+                '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+                _ if c.is_ascii_alphanumeric() => c.to_ascii_uppercase(),
+                _ => return Err(PagerError::InvalidLabel),
+            });
+        }
+        if !number.bytes().any(|b| b.is_ascii_digit()) {
+            return Err(PagerError::InvalidLabel);
+        }
+        Self::new(number)
+    }
+    pub fn draw(used: Vec<String>) -> Result<Self, PagerError> {
+        use rand::{rngs::OsRng, seq::IteratorRandom};
+        if used.len() >= 200 {
+            return Err(PagerError::TooManyOpen);
+        }
+        let used: std::collections::HashSet<_> = used.into_iter().collect();
+        let code = (100..=999)
+            .map(|n| n.to_string())
+            .filter(|s| !used.contains(s))
+            .choose(&mut OsRng)
+            .ok_or(PagerError::TooManyOpen)?;
+        Self::new(code)
+    }
+    fn new(code: String) -> Result<Self, PagerError> {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        use rand::{rngs::OsRng, RngCore};
+        let mut raw = [0u8; 24];
+        OsRng
+            .try_fill_bytes(&mut raw)
+            .map_err(|_| PagerError::Internal)?;
+        Ok(Self {
+            code,
+            token: URL_SAFE_NO_PAD.encode(raw),
+        })
+    }
 }
 
 pub struct Settings {
@@ -159,6 +216,16 @@ pub mod stats;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn receipt_numbers_normalize_both_digit_sets() {
+        assert_eq!(
+            Scan::numbered(" a٤۲ ").ok().map(|s| s.code),
+            Some("A42".into())
+        );
+        for raw in ["", "ABC", "1234567890123", "A-1", "α1"] {
+            assert!(Scan::numbered(raw).is_err())
+        }
+    }
     use super::*;
     use voxie_contracts::contracts::pager::v1::types::UpdateSettingsRequest;
 

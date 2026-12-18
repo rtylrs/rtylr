@@ -97,6 +97,7 @@ publish = false
 async-trait = "0.1"
 axum = "0.8"
 base64 = "0.22"
+rand = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
 jsonwebtoken = "9"

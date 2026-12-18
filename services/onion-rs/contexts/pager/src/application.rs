@@ -1,10 +1,33 @@
 use crate::domain::stats::{Period, Stats, TicketTimes};
-use crate::domain::{PagerError, Settings, Venue};
+use crate::domain::{PagerError, Scan, Settings, Venue};
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn join(
+        &self,
+        business: i64,
+        ticket: &Scan,
+        now: chrono::NaiveDateTime,
+        prep: i16,
+    ) -> Result<(), PagerError>;
+    async fn expire_unlabelled(
+        &self,
+        business: i64,
+        since: chrono::NaiveDateTime,
+    ) -> Result<(), PagerError>;
+    async fn open_codes(
+        &self,
+        business: i64,
+        since: chrono::NaiveDateTime,
+    ) -> Result<Vec<String>, PagerError>;
+    async fn insert_scan(
+        &self,
+        business: i64,
+        scan: &Scan,
+        now: chrono::NaiveDateTime,
+    ) -> Result<bool, PagerError>;
     async fn save_settings(&self, business: i64, settings: &Settings) -> Result<(), PagerError>;
     async fn timezone(&self, business: i64) -> Result<String, PagerError>;
     async fn tickets_since(
@@ -24,6 +47,39 @@ pub struct Pager {
 }
 
 impl Pager {
+    pub async fn join(&self, slug: &str, number: &str) -> Result<Scan, PagerError> {
+        let venue = self.public_venue(slug).await?;
+        if !venue.customer_numbers {
+            return Err(PagerError::JoinOff);
+        }
+        let ticket = Scan::numbered(number)?;
+        let prep = self.venues.settings(venue.business).await?.prep_minutes;
+        self.venues
+            .join(
+                venue.business,
+                &ticket,
+                chrono::Utc::now().naive_utc(),
+                prep,
+            )
+            .await?;
+        Ok(ticket)
+    }
+    pub async fn scan(&self, slug: &str) -> Result<Scan, PagerError> {
+        let venue = self.public_venue(slug).await?;
+        if venue.customer_numbers {
+            return Err(PagerError::TypeNumber);
+        }
+        let now = chrono::Utc::now().naive_utc();
+        let since = now - chrono::Duration::minutes(15);
+        self.venues.expire_unlabelled(venue.business, since).await?;
+        for _ in 0..10 {
+            let scan = Scan::draw(self.venues.open_codes(venue.business, since).await?)?;
+            if self.venues.insert_scan(venue.business, &scan, now).await? {
+                return Ok(scan);
+            }
+        }
+        Err(PagerError::TooManyOpen)
+    }
     pub async fn update(
         &self,
         user: &AuthUser,
