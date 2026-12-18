@@ -1,0 +1,250 @@
+use super::*;
+use onion_erp_stock_transfers::infrastructure::adjustment;
+use onion_platform::{auth::AuthUser, erp_outbox::Mutation};
+use serde_json::Value;
+use sqlx::MySqlConnection;
+#[derive(Debug)]
+pub enum Error {
+    Missing,
+    Reference,
+    Warehouse,
+    Duplicate,
+    Storage,
+}
+impl From<sqlx::Error> for Error {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+impl From<adjustment::Error> for Error {
+    fn from(e: adjustment::Error) -> Self {
+        match e {
+            adjustment::Error::Warehouse => Self::Warehouse,
+            _ => Self::Storage,
+        }
+    }
+}
+async fn write(
+    conn: &mut MySqlConnection,
+    b: i64,
+    id: Option<i64>,
+    p: &CreateProductRequest,
+) -> Result<i64, Error> {
+    for (table, key) in [
+        ("erp_categories", p.category_id),
+        ("erp_suppliers", p.supplier_id),
+        ("erp_brands", Some(p.brand_id)),
+    ] {
+        if let Some(key) = key.filter(|v| *v > 0) {
+            sqlx::query(&format!(
+                "SELECT id FROM {table} WHERE business_id=? AND id=?"
+            ))
+            .bind(b)
+            .bind(key)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Error::Reference)?;
+        }
+    }
+    let mut q = if id.is_some() {
+        QueryBuilder::<MySql>::new("UPDATE erp_products SET ")
+    } else {
+        let mut q = QueryBuilder::new("INSERT INTO erp_products SET owner_id=");
+        q.push_bind(b).push(",business_id=").push_bind(b).push(",");
+        q
+    };
+    q.push("category_id=NULLIF(")
+        .push_bind(p.category_id)
+        .push(",0),supplier_id=NULLIF(")
+        .push_bind(p.supplier_id)
+        .push(",0),brand_id=NULLIF(")
+        .push_bind(p.brand_id)
+        .push(",0),name=")
+        .push_bind(&p.name);
+    for (field, text) in [
+        ("sku", &p.sku),
+        ("barcode", &p.barcode),
+        ("description", &p.description),
+        ("unit", &p.unit),
+        ("country_of_origin", &p.country_of_origin),
+        ("hs_code", &p.hs_code),
+    ] {
+        q.push(",")
+            .push(field)
+            .push("=")
+            .push_bind((!text.is_empty()).then_some(text));
+    }
+    for (field, value) in [
+        ("cost_price", p.cost_price),
+        ("sale_price", p.sale_price),
+        ("compare_at_price", p.compare_at_price),
+        ("tax_rate", p.tax_rate),
+        ("low_stock_threshold", p.low_stock_threshold),
+        ("reorder_quantity", p.reorder_quantity),
+        ("weight", p.weight),
+        ("length", p.length),
+        ("width", p.width),
+        ("height", p.height),
+    ] {
+        q.push(",")
+            .push(field)
+            .push("=")
+            .push_bind(value.to_string());
+    }
+    for (field, value, default) in [
+        ("currency", &p.currency, "USD"),
+        ("weight_unit", &p.weight_unit, "kg"),
+        ("dimension_unit", &p.dimension_unit, "cm"),
+    ] {
+        q.push(",")
+            .push(field)
+            .push("=")
+            .push_bind(if value.is_empty() {
+                default
+            } else {
+                value.as_str()
+            });
+    }
+    q.push(",allow_backorder=")
+        .push_bind(p.allow_backorder)
+        .push(",lead_time_days=")
+        .push_bind(p.lead_time_days)
+        .push(",is_supply=")
+        .push_bind(p.is_supply.unwrap_or_default())
+        .push(",is_active=")
+        .push_bind(p.is_active)
+        .push(",track_inventory=")
+        .push_bind(p.track_inventory);
+    if let Some(id) = id {
+        q.push(" WHERE business_id=")
+            .push_bind(b)
+            .push(" AND id=")
+            .push_bind(id);
+    }
+    let result = q.build().execute(conn).await.map_err(|e| {
+        if id.is_none()
+            && e.as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+        {
+            Error::Duplicate
+        } else {
+            Error::Storage
+        }
+    })?;
+    match id {
+        Some(id) => Ok(id),
+        None => result
+            .last_insert_id()
+            .try_into()
+            .map_err(|_| Error::Storage),
+    }
+}
+async fn image(
+    conn: &mut MySqlConnection,
+    b: i64,
+    id: i64,
+    p: &CreateProductRequest,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "DELETE FROM erp_product_images WHERE business_id=? AND product_id=? AND is_primary=TRUE",
+    )
+    .bind(b)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    let url = p.image_url.trim();
+    if !url.is_empty() {
+        sqlx::query("INSERT INTO erp_product_images(owner_id,business_id,product_id,url,alt,position,is_primary) VALUES(?,?,?,?,NULLIF(?,''),0,TRUE)").bind(b).bind(b).bind(id).bind(url).bind(&p.name).execute(conn).await?;
+    }
+    Ok(())
+}
+impl Store {
+    pub async fn create(
+        &self,
+        b: i64,
+        u: &AuthUser,
+        p: CreateProductRequest,
+    ) -> Result<i64, Error> {
+        let mut tx = self.0.begin().await?;
+        let id = write(&mut tx, b, None, &p).await?;
+        adjustment::product_stock(
+            &mut tx,
+            b,
+            id,
+            Some(p.opening_warehouse_id.unwrap_or_default()),
+            p.stock_quantity,
+        )
+        .await?;
+        image(&mut tx, b, id, &p).await?;
+        Mutation {
+            business_id: b,
+            entity: "product",
+            entity_id: id,
+            actor_id: u.user_id,
+            ip: &u.ip,
+            action: "created",
+            old: Value::Null,
+            new: domain::input_snapshot(&p),
+        }
+        .append(&mut tx)
+        .await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+    pub async fn modify(
+        &self,
+        b: i64,
+        u: &AuthUser,
+        id: i64,
+        edit: Option<domain::Edit>,
+    ) -> Result<(), Error> {
+        let mut tx = self.0.begin().await?;
+        let stock = edit
+            .as_ref()
+            .is_some_and(|e| e.present.get("stock_quantity").is_some());
+        if stock {
+            sqlx::query("SELECT location_id FROM stock_levels WHERE owner_id=? AND business_id=? AND product_id=? ORDER BY location_id FOR UPDATE").bind(b).bind(b).bind(id).fetch_all(&mut *tx).await?;
+        }
+        let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Missing)?;
+        let current = product(row, false)?;
+        let old = domain::snapshot(&current);
+        let (action, new) = if let Some(edit) = edit {
+            let replace = edit.present.get("image_url").is_some();
+            let p = edit.merge(current);
+            if stock {
+                adjustment::product_stock(&mut tx, b, id, None, p.stock_quantity).await?;
+            }
+            write(&mut tx, b, Some(id), &p).await?;
+            if replace {
+                image(&mut tx, b, id, &p).await?;
+            }
+            ("updated", domain::input_snapshot(&p))
+        } else {
+            sqlx::query("DELETE FROM erp_products WHERE business_id=? AND id=?")
+                .bind(b)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            ("deleted", Value::Null)
+        };
+        Mutation {
+            business_id: b,
+            entity: "product",
+            entity_id: id,
+            actor_id: u.user_id,
+            ip: &u.ip,
+            action,
+            old,
+            new,
+        }
+        .append(&mut tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

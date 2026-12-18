@@ -233,6 +233,15 @@ pub async fn set_menu_total(
     product: i64,
     target: f64,
 ) -> sqlx::Result<()> {
+    set_total(conn, b, product, target, true).await
+}
+pub(super) async fn set_total(
+    conn: &mut MySqlConnection,
+    b: i64,
+    product: i64,
+    target: f64,
+    menu: bool,
+) -> sqlx::Result<()> {
     let loc = location(conn, b, 0).await?;
     super::ensure_stock_level_row(conn, b, loc, product)
         .await
@@ -256,10 +265,14 @@ pub async fn set_menu_total(
                 entry_type: "adjustment",
                 change,
                 reference_id: None,
-                reference_type: "pos_menu",
+                reference_type: if menu { "pos_menu" } else { "product" },
                 transfer_group: None,
-                channel: "pos",
-                note: "POS menu stock edit",
+                channel: if menu { "pos" } else { "erp" },
+                note: if menu {
+                    "POS menu stock edit"
+                } else {
+                    "product stock edit"
+                },
                 employee: None,
                 allow_negative: false,
             },

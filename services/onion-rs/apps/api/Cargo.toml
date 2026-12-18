@@ -24,6 +24,7 @@ onion-erp-variants = { path = "../../contexts/erp-variants" }
 onion-erp-recipes = { path = "../../contexts/erp-recipes" }
 onion-erp-inventory = { path = "../../contexts/erp-inventory" }
 onion-erp-purchases = { path = "../../contexts/erp-purchases" }
+onion-erp-products = { path = "../../contexts/erp-products" }
 onion-erp-suppliers = { path = "../../contexts/erp-suppliers" }
 onion-erp-stock-transfers = { path = "../../contexts/erp-stock-transfers" }
 onion-erp-stock-takes = { path = "../../contexts/erp-stock-takes" }

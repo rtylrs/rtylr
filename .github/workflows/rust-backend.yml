@@ -106,6 +106,13 @@ jobs:
           cargo test --locked -p onion-erp-inventory --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE purchasing'
           cargo test --locked -p onion-erp-purchases --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE products'
+          erp=../onion/internal/modules/erp
+          for schema in schema product_extras warehouses stock_core inventory_cost_layers; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture products < "$erp/sql/schema/erp/$schema.sql"
+          done
+          docker exec -i settlement-mysql mysql -uroot -pfixture products < "$erp/internal/outbox/sql/migration_20261004_outbox.sql"
+          cargo test --locked -p onion-erp-products --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

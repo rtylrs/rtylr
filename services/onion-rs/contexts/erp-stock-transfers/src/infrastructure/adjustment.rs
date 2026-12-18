@@ -159,3 +159,37 @@ pub async fn receive(
     }
     Ok(())
 }
+pub async fn product_stock(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    product: i64,
+    opening: Option<i64>,
+    quantity: f64,
+) -> Result<(), Error> {
+    let Some(warehouse) = opening else {
+        return Ok(super::pos::set_total(conn, b, product, quantity, false).await?);
+    };
+    if quantity == 0. {
+        return Ok(());
+    }
+    let location_id = receiving_location(conn, b, warehouse).await?;
+    let m = Movement {
+        created_by: None,
+        employee: None,
+        business_id: b,
+        location_id,
+        product_id: product,
+        entry_type: "opening",
+        change: quantity,
+        reference_id: Some(product),
+        reference_type: "product",
+        transfer_group: None,
+        channel: "erp",
+        note: "product opening stock",
+        allow_negative: false,
+    };
+    single_movement(conn, &m)
+        .await
+        .map_err(|_| Error::Storage)?;
+    Ok(())
+}
