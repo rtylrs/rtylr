@@ -2094,6 +2094,7 @@ dependencies = [
  "onion-finance-bills",
  "onion-finance-expenses",
  "onion-finance-quotes",
+ "onion-finance-reports",
  "onion-flow-notifications",
  "onion-flow-settings",
  "onion-hr-benefits",
@@ -2670,6 +2671,19 @@ dependencies = [
  "onion-platform",
  "serde",
  "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-finance-reports"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "onion-finance-expenses",
+ "onion-platform",
  "sqlx",
  "tokio",
  "voxie-contracts",

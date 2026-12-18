@@ -641,6 +641,12 @@ async fn run_server() -> Result<(), String> {
             store: onion_finance_accounts::infrastructure::Store(state.database.pool().clone()),
         },
     ));
+    let finance_reports =
+        onion_finance_reports::api::router(Arc::new(onion_finance_reports::application::Reports {
+            tenant: identity_adapter.clone(),
+            backplane: backplane.clone(),
+            store: onion_finance_reports::infrastructure::Store(state.database.pool().clone()),
+        }));
     let finance_bills_router = onion_finance_bills::api::router(Arc::new(
         onion_finance_bills::application::BillsService::new(
             Arc::new(
@@ -1058,6 +1064,7 @@ async fn run_server() -> Result<(), String> {
         .merge(erp_warehouses_router)
         .merge(finance_bills_router)
         .merge(accounts)
+        .merge(finance_reports)
         .merge(expense_router)
         .merge(finance_quotes_router)
         .merge(hr_equipment_router)

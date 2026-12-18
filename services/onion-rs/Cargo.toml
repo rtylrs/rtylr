@@ -86,6 +86,7 @@ members = [
     "contexts/erp-warehouses",
     "contexts/finance-bills",
     "contexts/finance-accounts",
+    "contexts/finance-reports",
     "contexts/finance-expenses",
     "contexts/finance-quotes",
     "contexts/hr-equipment",

@@ -48,7 +48,17 @@ impl Store {
         name: &str,
         color: &str,
     ) -> Result<i64, CategoryError> {
-        sqlx::query("INSERT INTO finance_expense_categories(owner_id,business_id,name,color,icon) VALUES(?,?,?,NULLIF(?,''),'tag')").bind(actor).bind(b).bind(name).bind(color).execute(&self.0).await?.last_insert_id().try_into().map_err(|_|CategoryError::Storage)
+        self.insert_with_icon(b, actor, name, color, "tag").await
+    }
+    pub async fn insert_with_icon(
+        &self,
+        b: i64,
+        actor: i64,
+        name: &str,
+        color: &str,
+        icon: &str,
+    ) -> Result<i64, CategoryError> {
+        sqlx::query("INSERT INTO finance_expense_categories(owner_id,business_id,name,color,icon) VALUES(?,?,?,NULLIF(?,''),?)").bind(actor).bind(b).bind(name).bind(color).bind(icon).execute(&self.0).await?.last_insert_id().try_into().map_err(|_|CategoryError::Storage)
     }
     pub async fn rename(
         &self,
