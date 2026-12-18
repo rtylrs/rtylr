@@ -3,6 +3,13 @@ use crate::domain::Caller;
 use sqlx::Row;
 use voxie_contracts::contracts::flow::task::v2::types::TaskComment;
 impl Store {
+    pub async fn task_comments(&self, b: i64, id: i64) -> sqlx::Result<Vec<TaskComment>> {
+        sqlx::query("SELECT a.id,a.user_id,a.content,a.is_edited,
+          COALESCE(DATE_FORMAT(a.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),
+          COALESCE(DATE_FORMAT(a.updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z')
+          FROM flow_task_comments a JOIN flow_tasks t ON t.id=a.task_id WHERE a.task_id=? AND t.business_id=? ORDER BY a.created_at,a.id LIMIT 500")
+          .bind(id).bind(b).try_map(|r:sqlx::mysql::MySqlRow|Ok(TaskComment{id:r.try_get(0)?,task_id:id,user_id:r.try_get(1)?,content:r.try_get(2)?,is_edited:r.try_get::<Option<bool>,_>(3)?.unwrap_or(false),created_at:r.try_get(4)?,updated_at:r.try_get(5)?,..Default::default()})).fetch_all(&self.0).await
+    }
     pub async fn add_comment(&self, c: Caller, task: i64, text: &str) -> sqlx::Result<i64> {
         let id =
             sqlx::query("INSERT INTO flow_task_comments(task_id,user_id,content) VALUES(?,?,?)")

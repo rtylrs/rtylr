@@ -1,4 +1,141 @@
 use super::*;
+pub async fn detail<const V2: bool>(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    use crate::domain::task_initials;
+    use voxie_contracts::contracts::flow::task::v2::types::GetTaskDetailResponse;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    checks.finish()?;
+    let c = projects::caller(&s, &u, "flow:tasks:view").await?;
+    let visible = if V2 {
+        s.store.task_visible(c, id).await
+    } else {
+        s.store.task_member(c, id).await.unwrap_or(false)
+    };
+    if !visible {
+        return Err(denied());
+    }
+    let fail = || failure("Failed to get task detail");
+    let mut tasks = s
+        .store
+        .detail_tasks(c.business, c.user, id)
+        .await
+        .map_err(|_| fail())?;
+    let mut comments = s
+        .store
+        .task_comments(c.business, id)
+        .await
+        .map_err(|_| fail())?;
+    let mut activity = s
+        .store
+        .task_history(c.business, id)
+        .await
+        .map_err(|_| fail())?;
+    activity.truncate(50);
+    let users = tasks
+        .iter()
+        .filter_map(|t| t.assignee_id)
+        .chain(comments.iter().map(|v| v.user_id))
+        .chain(activity.iter().map(|v| v.user_id))
+        .filter(|u| *u > 0)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut names = std::collections::HashMap::new();
+    for user in users {
+        let contact = s
+            .identity
+            .member_contact(c.business, user)
+            .await
+            .map_err(|_| fail())?
+            .unwrap_or_default();
+        names.insert(user, contact);
+    }
+    for task in &mut tasks {
+        if let Some((name, _)) = task.assignee_id.and_then(|id| names.get(&id)) {
+            task.assignee_name.clone_from(name);
+            task.assignee_initials = task_initials(name);
+        }
+    }
+    let display = |id: &i64| {
+        names
+            .get(id)
+            .map(|(name, email)| if name.is_empty() { email } else { name })
+            .cloned()
+            .unwrap_or_default()
+    };
+    for comment in &mut comments {
+        comment.actor_name = display(&comment.user_id);
+        comment.actor_initials = task_initials(&comment.actor_name);
+    }
+    for event in &mut activity {
+        event.actor_name = display(&event.user_id);
+        event.actor_initials = task_initials(&event.actor_name);
+    }
+    if !V2 {
+        use voxie_contracts::contracts::flow::task::v1::types as v1;
+        let ids = tasks.iter().map(|t| t.id).collect::<Vec<_>>();
+        let workspaces = s
+            .store
+            .task_workspaces(c.business, &ids)
+            .await
+            .map_err(|_| fail())?;
+        let mut tasks = tasks.into_iter().map(|t| {
+            let workspace = workspaces.get(&t.id).copied().unwrap_or_default();
+            task_search::legacy(t, workspace)
+        });
+        let task = tasks.next().map(Box::new);
+        let comments = comments
+            .into_iter()
+            .map(|a| v1::TaskComment {
+                id: a.id,
+                task_id: a.task_id,
+                user_id: a.user_id,
+                actor_name: a.actor_name,
+                actor_initials: a.actor_initials,
+                content: a.content,
+                is_edited: a.is_edited,
+                created_at: a.created_at,
+                updated_at: a.updated_at,
+            })
+            .collect();
+        let activity = activity
+            .into_iter()
+            .map(|a| v1::TaskActivity {
+                id: a.id,
+                task_id: a.task_id,
+                user_id: a.user_id,
+                actor_name: a.actor_name,
+                actor_initials: a.actor_initials,
+                action: a.action,
+                old_value: a.old_value,
+                new_value: a.new_value,
+                created_at: a.created_at,
+            })
+            .collect();
+        return Ok(json_response(
+            StatusCode::OK,
+            &v1::GetTaskDetailResponse {
+                task,
+                subtasks: tasks.collect(),
+                comments,
+                activity,
+            },
+        ));
+    }
+    let mut tasks = tasks.into_iter();
+    let task = tasks.next().map(Box::new);
+    Ok(json_response(
+        StatusCode::OK,
+        &GetTaskDetailResponse {
+            task,
+            subtasks: tasks.collect(),
+            comments,
+            activity,
+        },
+    ))
+}
 pub async fn parent(
     State(s): State<Arc<Workspaces>>,
     Extension(u): Extension<AuthUser>,
@@ -47,15 +184,7 @@ pub async fn parent(
     // The move returns the base task with the caller's pin, without page memberships.
     task.blocked = false;
     task.blocker_count = 0;
-    task.cycle_id = None;
-    task.cycle_name.clear();
-    task.plan_rank = None;
-    task.story_points = None;
-    task.milestone_id = None;
-    task.pr_checks_state = None;
-    task.released_version = None;
-    task.released_as_version = None;
-    task.released_at = None;
+    crate::infrastructure::Store::without_memberships(&mut task);
     s.task_event(c, task.project_id, id, "task.updated").await;
     Ok(json_response(
         StatusCode::OK,

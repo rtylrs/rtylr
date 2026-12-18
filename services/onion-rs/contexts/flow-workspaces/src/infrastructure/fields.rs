@@ -65,25 +65,38 @@ impl Store {
                ON DUPLICATE KEY UPDATE value_text=VALUES(value_text),value_number=VALUES(value_number),value_date=VALUES(value_date),value_json=VALUES(value_json)")
                 .bind(b).bind(id).bind(f.id).bind(text).bind(number).bind(date).bind(json).execute(&mut *tx).await?;
         }
+        let mut values = Self::read_values(&mut tx, b, &[id]).await?;
+        tx.commit().await?;
+        Ok(values.remove(&id).unwrap_or_default())
+    }
+    pub(super) async fn read_values(
+        db: &mut MySqlConnection,
+        b: i64,
+        ids: &[i64],
+    ) -> sqlx::Result<HashMap<i64, HashMap<String, TaskFieldValue>>> {
         let rows=sqlx::query("SELECT v.field_id,COALESCE(CASE f.type WHEN 'checkbox' THEN IF(v.value_number=1,'true','false')
             WHEN 'number' THEN TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM CAST(v.value_number AS CHAR)))
-            WHEN 'date' THEN DATE_FORMAT(v.value_date,'%Y-%m-%d') ELSE v.value_text END,''),v.value_json
+            WHEN 'date' THEN DATE_FORMAT(v.value_date,'%Y-%m-%d') ELSE v.value_text END,''),v.value_json,v.task_id
             FROM flow_task_field_values v JOIN flow_custom_fields f ON f.id=v.field_id AND f.business_id=v.business_id
-            WHERE v.business_id=? AND v.task_id=? AND f.project_id=?").bind(b).bind(id).bind(p).fetch_all(&mut *tx).await?;
+            JOIN flow_tasks t ON t.id=v.task_id AND t.business_id=v.business_id AND t.project_id=f.project_id
+            JOIN JSON_TABLE(?,'$[*]' COLUMNS(tid BIGINT PATH '$')) j ON j.tid=v.task_id
+            WHERE v.business_id=?").bind(Json(ids)).bind(b).fetch_all(db).await?;
         let mut values = HashMap::new();
         for row in rows {
-            values.insert(
-                row.try_get::<i64, _>(0)?.to_string(),
-                TaskFieldValue {
-                    value: row.try_get(1)?,
-                    values: row
-                        .try_get::<Option<Json<Vec<String>>>, _>(2)?
-                        .map(|v| v.0)
-                        .unwrap_or_default(),
-                },
-            );
+            values
+                .entry(row.try_get::<i64, _>(3)?)
+                .or_insert_with(HashMap::new)
+                .insert(
+                    row.try_get::<i64, _>(0)?.to_string(),
+                    TaskFieldValue {
+                        value: row.try_get(1)?,
+                        values: row
+                            .try_get::<Option<Json<Vec<String>>>, _>(2)?
+                            .map(|v| v.0)
+                            .unwrap_or_default(),
+                    },
+                );
         }
-        tx.commit().await?;
         Ok(values)
     }
     pub async fn sees_project(&self, c: Caller, p: i64) -> bool {

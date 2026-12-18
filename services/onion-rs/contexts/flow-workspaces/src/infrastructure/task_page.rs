@@ -3,6 +3,47 @@ use crate::domain::releases::version_name;
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
 impl Store {
+    pub async fn task_workspaces(
+        &self,
+        b: i64,
+        ids: &[i64],
+    ) -> sqlx::Result<std::collections::HashMap<i64, i64>> {
+        let rows=sqlx::query_as::<_,(i64,i64)>("SELECT t.id,t.workspace_id FROM flow_tasks t JOIN JSON_TABLE(?,'$[*]' COLUMNS(tid BIGINT PATH '$')) j ON t.id=j.tid WHERE t.business_id=?")
+            .bind(Json(ids)).bind(b).fetch_all(&self.0).await?;
+        Ok(rows.into_iter().collect())
+    }
+    pub async fn detail_tasks(&self, b: i64, user: i64, id: i64) -> sqlx::Result<Vec<FlowTask>> {
+        let mut ids = vec![id];
+        let children=sqlx::query_scalar::<_,i64>("SELECT id FROM flow_tasks WHERE business_id=? AND (parent_task_id=? OR epic_id=?) ORDER BY sort_order,created_at LIMIT 500")
+            .bind(b).bind(id).bind(id).fetch_all(&self.0).await?;
+        ids.extend(children);
+        let mut tasks = self.task_page(b, user, &ids).await?;
+        let Some(task) = tasks.first_mut().filter(|t| t.id == id) else {
+            return Err(sqlx::Error::RowNotFound);
+        };
+        task.dependencies=sqlx::query_scalar("SELECT depends_on_task_id FROM flow_task_dependencies WHERE task_id=? AND business_id=? AND link_type='blocks' ORDER BY id")
+            .bind(id).bind(b).fetch_all(&self.0).await?;
+        let mut db = self.0.acquire().await?;
+        let mut values = Self::read_values(&mut db, b, &ids).await?;
+        for task in &mut tasks {
+            task.field_values = values.remove(&task.id).unwrap_or_default();
+            if task.id != id {
+                Self::without_memberships(task)
+            }
+        }
+        Ok(tasks)
+    }
+    pub fn without_memberships(task: &mut FlowTask) {
+        task.cycle_id = None;
+        task.cycle_name.clear();
+        task.plan_rank = None;
+        task.story_points = None;
+        task.milestone_id = None;
+        task.pr_checks_state = None;
+        task.released_version = None;
+        task.released_as_version = None;
+        task.released_at = None;
+    }
     pub async fn search_tasks(
         &self,
         c: crate::domain::Caller,

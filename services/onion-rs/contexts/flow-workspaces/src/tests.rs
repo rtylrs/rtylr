@@ -524,6 +524,12 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     assert_eq!(tasks[0].story_points, Some(5));
     assert_eq!(tasks[0].released_version.as_deref(), Some("v2.1"));
     assert!(tasks[0].blocked);
+    let detail = s.detail_tasks(81, 9, dependent).await.unwrap();
+    assert_eq!(detail[0].dependencies, vec![blocker]);
+    assert!(matches!(
+        s.detail_tasks(82, 9, dependent).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
     let (hits, total) = s.search_tasks(caller, None, "Depend", &page).await.unwrap();
     assert_eq!(total, 1);
     assert_eq!(hits[0].id, dependent);
@@ -860,6 +866,11 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
     assert!(s.task_writer(caller, 9002, false).await?);
     assert!(s.task_member(caller, 9002).await?);
     let comment = s.add_comment(caller, 9002, "Original").await?;
+    assert!(s
+        .task_comments(caller.business, 9002)
+        .await?
+        .iter()
+        .any(|item| item.id == comment && item.content == "Original"));
     assert_eq!(s.task_history(41, 9002).await?[0].new_value, "Original");
     assert!(
         !s.change_comment(Caller { user: 8, ..caller }, comment, None)

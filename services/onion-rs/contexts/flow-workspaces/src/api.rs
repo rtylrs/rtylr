@@ -45,11 +45,11 @@ pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
             "/flow/task/v1/tasks/{task_id}",
-            axum::routing::delete(hierarchy::delete::<false>),
+            get(hierarchy::detail::<false>).delete(hierarchy::delete::<false>),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}",
-            axum::routing::delete(hierarchy::delete::<true>),
+            get(hierarchy::detail::<true>).delete(hierarchy::delete::<true>),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}/parent",
