@@ -20,6 +20,9 @@ impl onion_platform::tenant::TenantResolver for IdentityService {
     }
 }
 impl IdentityService {
+    pub async fn account_by_email(&self, email: &str) -> sqlx::Result<Option<i64>> {
+        self.repository.account_by_email(email).await
+    }
     pub fn new(
         repository: IdentityRepository,
         jwt_secret: impl Into<String>,

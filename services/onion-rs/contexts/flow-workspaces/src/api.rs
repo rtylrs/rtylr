@@ -31,12 +31,49 @@ mod labels;
 mod links;
 mod logs;
 mod milestones;
+mod project_members;
 mod projects;
 mod statuses;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/project/v1/projects/members/invite",
+            axum::routing::post(project_members::invite),
+        )
+        .route(
+            "/flow/project/v2/projects/members/invite",
+            axum::routing::post(project_members::invite),
+        )
+        .route(
+            "/flow/project/v1/projects/members",
+            get(project_members::list::<false>)
+                .post(project_members::add)
+                .delete(project_members::remove),
+        )
+        .route(
+            "/flow/project/v2/projects/members",
+            get(project_members::list::<true>)
+                .post(project_members::add)
+                .delete(project_members::remove),
+        )
+        .route(
+            "/flow/project/v1/projects/members/role",
+            put(project_members::update),
+        )
+        .route(
+            "/flow/project/v2/projects/members/role",
+            put(project_members::update),
+        )
+        .route(
+            "/flow/project/v1/projects/transfer",
+            put(project_members::transfer),
+        )
+        .route(
+            "/flow/project/v2/projects/transfer",
+            put(project_members::transfer),
+        )
         .route(
             "/flow/project/v1/projects/columns/move",
             put(columns::move_task::<false>),

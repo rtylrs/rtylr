@@ -31,6 +31,12 @@ pub struct IdentityRepository {
 }
 
 impl IdentityRepository {
+    pub async fn account_by_email(&self, email: &str) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar("SELECT id FROM users WHERE email=? LIMIT 1")
+            .bind(email)
+            .fetch_optional(&self.pool)
+            .await
+    }
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }

@@ -404,6 +404,38 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     assert_eq!(board.points_scale, "linear");
     let count=sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM flow_outbox WHERE business_id=81 AND subject_id=? AND JSON_UNQUOTE(payload->'$.app')='flow'").bind(project).fetch_one(&s.0).await.unwrap();
     assert_eq!(count, 2);
+    let foreign = Caller {
+        business: 82,
+        ..caller
+    };
+    assert!(!s
+        .change_project_member(foreign, project, 9, Some("admin"), true)
+        .await
+        .unwrap());
+    assert!(s
+        .change_project_member(caller, project, 9, Some("member"), true)
+        .await
+        .unwrap());
+    assert!(s
+        .change_project_member(caller, project, 9, Some("viewer"), false)
+        .await
+        .unwrap());
+    let (roster, total) = s
+        .project_roster(caller, project, &page, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(total, 1);
+    assert_eq!(roster[0].role, "viewer");
+    assert!(!s.transfer_project(foreign, project, 9).await.unwrap());
+    assert!(s
+        .change_project_member(caller, project, 9, None, false)
+        .await
+        .unwrap());
+    assert!(!s
+        .change_project_member(caller, project, 9, None, false)
+        .await
+        .unwrap());
     assert!(s.task_history(82, blocker).await.unwrap().is_empty());
     let last = rows
         .iter()
