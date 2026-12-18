@@ -20,6 +20,10 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn insert_public(
+        &self,
+        sale: &crate::domain::PublicSale<'_>,
+    ) -> Result<(i64, String), OrderError>;
     async fn public_status(&self, business: i64, id: i64) -> Result<(String, String), OrderError>;
     async fn held(&self, business: i64) -> Result<Vec<crate::domain::Order>, OrderError>;
     async fn hold(&self, business: i64, id: i64, reason: &str) -> Result<(), OrderError>;
@@ -46,7 +50,37 @@ pub struct Orders {
     pub backplane: Arc<Backplane>,
 }
 
+fn public_token_key(business: i64, id: i64) -> String {
+    format!("pos:public-order-token:{business}:{id}")
+}
+
 impl Orders {
+    pub async fn commit_public_sale(
+        &self,
+        sale: &crate::domain::PublicSale<'_>,
+    ) -> Result<(i64, String, String), OrderError> {
+        let business = sale.request.owner_id;
+        let (id, number) = self.repository.insert_public(sale).await?;
+        self.backplane
+            .invalidate(&[format!("cache:order:{business}:*")])
+            .await;
+        self.backplane
+            .publish(&format!("business:{business}"), "pos:order:created", id)
+            .await;
+        let token = self.issue_public_token(business, id).await;
+        Ok((id, number, token))
+    }
+    async fn issue_public_token(&self, business: i64, id: i64) -> String {
+        let token = uuid::Uuid::new_v4().to_string();
+        self.backplane
+            .cache_string(
+                &public_token_key(business, id),
+                &token,
+                std::time::Duration::from_secs(30 * 24 * 60 * 60),
+            )
+            .await;
+        token
+    }
     pub async fn public_status(
         &self,
         business: i64,
@@ -54,7 +88,7 @@ impl Orders {
         token: &str,
     ) -> Result<(String, String), OrderError> {
         use subtle::ConstantTimeEq;
-        let key = format!("pos:public-order-token:{business}:{id}");
+        let key = public_token_key(business, id);
         let expected = self
             .backplane
             .cached_string(&key)

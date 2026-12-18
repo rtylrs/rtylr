@@ -51,11 +51,57 @@ impl Node {
 
 pub struct Backplane {
     nodes: Vec<Node>,
+    local_strings:
+        tokio::sync::Mutex<hashlink::LinkedHashMap<String, (tokio::time::Instant, String)>>,
 }
 
 impl Backplane {
+    pub async fn cache_string(&self, key: &str, value: &str, ttl: Duration) {
+        let key = format!("string-{key}");
+        let expires = tokio::time::Instant::now() + ttl;
+        let write = async {
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    continue;
+                };
+                if redis::cmd("SET")
+                    .arg(&key)
+                    .arg(value)
+                    .arg("PX")
+                    .arg(ttl.as_millis() as u64)
+                    .query_async::<()>(&mut conn)
+                    .await
+                    .is_ok()
+                {
+                    return true;
+                }
+            }
+            false
+        };
+        if !self.nodes.is_empty()
+            && !timeout(Duration::from_secs(3), write)
+                .await
+                .unwrap_or(false)
+        {
+            eprintln!("Redis string write failed; using process-local cache");
+        }
+        let mut local = self.local_strings.lock().await;
+        local.insert(key, (expires, value.to_owned()));
+        if local.len() > 100_000 {
+            local.pop_front();
+        }
+    }
     pub async fn cached_string(&self, key: &str) -> Option<String> {
         let key = format!("string-{key}");
+        {
+            let mut local = self.local_strings.lock().await;
+            if let Some((expires, value)) = local.get(&key) {
+                if *expires > tokio::time::Instant::now() {
+                    return Some(value.clone());
+                }
+                local.remove(&key);
+            }
+        }
         let lookup = async {
             for node in &self.nodes {
                 let Ok(mut conn) = node.connection().await else {
@@ -80,7 +126,7 @@ impl Backplane {
     }
     pub fn from_env() -> Result<Self, String> {
         if !env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true") {
-            return Ok(Self { nodes: Vec::new() });
+            return Ok(Self::new(Vec::new()));
         }
         let url = env_trimmed("REDIS_URL");
         if !url.is_empty() {
@@ -112,6 +158,7 @@ impl Backplane {
 
     fn new(clients: Vec<Client>) -> Self {
         Self {
+            local_strings: Default::default(),
             nodes: clients
                 .into_iter()
                 .map(|client| Node {
@@ -184,7 +231,26 @@ mod tests {
         let mut conn = client.get_multiplexed_async_connection().await.unwrap();
         let mut receiver = client.get_async_pubsub().await.unwrap();
         receiver.subscribe("wsbus-events").await.unwrap();
+        let reader = Backplane::new(vec![client.clone()]);
         let backplane = Backplane::new(vec![client]);
+        let key = "pos:public-order-token:17:19";
+        backplane
+            .cache_string(key, "issued", Duration::from_secs(3600))
+            .await;
+        assert_eq!(reader.cached_string(key).await.as_deref(), Some("issued"));
+        let ttl: i64 = redis::cmd("TTL")
+            .arg(format!("string-{key}"))
+            .query_async(&mut conn)
+            .await
+            .unwrap();
+        assert!((3590..=3600).contains(&ttl));
+        let offline = Backplane::new(vec![]);
+        offline
+            .cache_string(key, "local", Duration::from_secs(60))
+            .await;
+        assert_eq!(offline.cached_string(key).await.as_deref(), Some("local"));
+        offline.cache_string(key, "expired", Duration::ZERO).await;
+        assert_eq!(offline.cached_string(key).await, None);
         for encoded in ["synthetic", r#""synthetic""#] {
             redis::cmd("SET")
                 .arg("string-pos:public-order-token:7:9")

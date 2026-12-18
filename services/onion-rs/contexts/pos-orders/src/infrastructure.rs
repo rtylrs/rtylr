@@ -3,12 +3,26 @@ use crate::{
     domain::{OrderError, Snapshot},
 };
 use sqlx::MySqlPool;
+mod create;
 mod reads;
 
 pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn insert_public(
+        &self,
+        sale: &crate::domain::PublicSale<'_>,
+    ) -> Result<(i64, String), OrderError> {
+        for attempt in 1..=5 {
+            match create::insert_public(&self.0, sale).await {
+                Ok(result) => return Ok(result),
+                Err(sqlx::Error::Database(e)) if e.is_unique_violation() && attempt < 5 => continue,
+                Err(_) => return Err(OrderError::Internal),
+            }
+        }
+        Err(OrderError::Internal)
+    }
     async fn public_status(&self, business: i64, id: i64) -> Result<(String, String), OrderError> {
         let (number, status) = sqlx::query_as::<_, (String, Option<String>)>(
             "SELECT order_number,status FROM pos_orders WHERE business_id=? AND id=? LIMIT 1",

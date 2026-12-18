@@ -13,4 +13,5 @@ voxie-contracts = { path = "../../crates/voxie" }
 onion-platform = { path = "../../crates/platform" }
 sqlx.workspace = true
 subtle.workspace = true
+uuid = { version = "1", features = ["v4"] }
 serde.workspace = true

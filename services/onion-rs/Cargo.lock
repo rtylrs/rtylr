@@ -2873,6 +2873,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "futures-util",
+ "hashlink",
  "ipnet",
  "jsonwebtoken",
  "object_store",
@@ -3086,6 +3087,7 @@ dependencies = [
  "serde",
  "sqlx",
  "subtle",
+ "uuid",
  "voxie-contracts",
 ]
 

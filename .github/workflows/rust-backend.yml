@@ -58,6 +58,8 @@ jobs:
 
       - name: Pager domain
         run: cargo test --locked -p onion-pager --lib
+      - name: POS order totals and fulfillment
+        run: cargo test --locked -p onion-pos-orders --lib
 
       - name: Web Push encryption
         run: cargo test --locked -p onion-platform --lib webpush::tests
