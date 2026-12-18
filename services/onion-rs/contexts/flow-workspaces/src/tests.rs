@@ -527,6 +527,21 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
     );
     assert!(s.remove_attachment(caller, attachment).await?);
     assert!(s.attachments(9002).await?.is_empty());
+    let (mut link, _) =
+        crate::domain::links::classify("https://github.com/example/repo/issues/8").unwrap();
+    link.task_id = 9002;
+    let stored = s.add_link(caller, link).await?.unwrap();
+    assert_eq!(stored.r#ref, "example/repo#8");
+    assert!(s.links(42, Some(9002), None, None).await?.is_empty());
+    assert_eq!(
+        s.links(41, Some(9002), None, Some(&stored.url)).await?[0].id,
+        stored.id
+    );
+    s.delete_link(caller, &stored).await?;
+    assert!(s.links(41, Some(9002), None, None).await?.is_empty());
+    let events = s.task_history(41, 9002).await?;
+    assert_eq!(events[0].old_value, stored.r#ref);
+    assert_eq!(events[1].new_value, stored.r#ref);
     let log = s.add_log(caller, 9002, 30, "Investigation").await?;
     let logs = s.time_logs(9002).await?;
     assert_eq!(logs[0].id, log);

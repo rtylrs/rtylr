@@ -25,6 +25,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod labels;
+mod links;
 mod logs;
 mod milestones;
 mod statuses;
@@ -32,6 +33,15 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/task/v2/tasks/{task_id}/links", get(links::list))
+        .route(
+            "/flow/task/v2/tasks/links",
+            axum::routing::post(links::create),
+        )
+        .route(
+            "/flow/task/v2/tasks/links/{id}",
+            axum::routing::delete(links::delete),
+        )
         .route(
             "/flow/task/v1/tasks/{task_id}/activity",
             get(activity::list::<false>),

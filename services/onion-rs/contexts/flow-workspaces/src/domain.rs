@@ -1,5 +1,6 @@
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
 pub mod fields;
+pub mod links;
 pub mod planning;
 pub mod statuses;
 pub fn clocked(start: &str, end: &str, pause: i32) -> i32 {

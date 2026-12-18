@@ -5,6 +5,7 @@ pub mod file_links;
 pub mod infrastructure;
 pub mod moderation;
 mod proxy;
+pub use proxy::preview;
 mod purge;
 mod responsive;
 mod signing;

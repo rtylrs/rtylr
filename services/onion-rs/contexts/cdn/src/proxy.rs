@@ -41,6 +41,35 @@ pub async fn fetch(
     conditional: Option<&header::HeaderMap>,
     max: usize,
 ) -> Result<Remote, Failure> {
+    retrieve(raw, head, conditional, max, None).await
+}
+pub async fn preview(raw: &str, github: bool) -> Option<Vec<u8>> {
+    let remote = tokio::time::timeout(
+        Duration::from_secs(5),
+        retrieve(raw, false, None, 256 << 10, Some(github)),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if !github
+        && !remote
+            .headers
+            .get(header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?
+            .contains("html")
+    {
+        return None;
+    }
+    Some(remote.data)
+}
+async fn retrieve(
+    raw: &str,
+    head: bool,
+    conditional: Option<&header::HeaderMap>,
+    max: usize,
+    preview: Option<bool>,
+) -> Result<Remote, Failure> {
     use Failure::*;
     let mut url = Url::parse(raw).map_err(|_| Unavailable)?;
     for _ in 0..3 {
@@ -52,6 +81,9 @@ pub async fn fetch(
         }
         let host = url.host_str().ok_or(Unavailable)?.trim_matches(['[', ']']);
         let port = url.port_or_known_default().ok_or(Unavailable)?;
+        if preview.is_some() && !matches!(port, 80 | 443) {
+            return Err(Unavailable);
+        }
         let address = tokio::net::lookup_host((host, port))
             .await
             .map_err(|_| Unavailable)?
@@ -65,9 +97,19 @@ pub async fn fetch(
             .connect_timeout(Duration::from_secs(5))
             .build()
             .map_err(|_| Unavailable)?;
-        let mut request = client
-            .request(if head { Method::HEAD } else { Method::GET }, url.clone())
-            .header(header::ACCEPT, "image/avif,image/webp,image/*,*/*;q=0.8");
+        let request = client.request(if head { Method::HEAD } else { Method::GET }, url.clone());
+        let mut request = match preview {
+            Some(true) => request
+                .header(header::ACCEPT, "application/vnd.github+json")
+                .header(header::USER_AGENT, "rtylr-flow-links"),
+            Some(false) => request
+                .header(header::ACCEPT, "text/html,application/xhtml+xml")
+                .header(
+                    header::USER_AGENT,
+                    "Mozilla/5.0 (compatible; rtylr-flow-links)",
+                ),
+            None => request.header(header::ACCEPT, "image/avif,image/webp,image/*,*/*;q=0.8"),
+        };
         if let Some(headers) = conditional {
             for name in [header::IF_NONE_MATCH, header::IF_MODIFIED_SINCE] {
                 if let Some(value) = headers.get(&name) {
@@ -95,17 +137,26 @@ pub async fn fetch(
             data: Vec::new(),
             unchanged: resp.status() == StatusCode::NOT_MODIFIED,
         };
+        if preview.is_some() && resp.status() != StatusCode::OK {
+            return Err(Unavailable);
+        }
         if remote.unchanged {
             return Ok(remote);
         }
         if !resp.status().is_success() {
             return Err(Unavailable);
         }
-        if remote.size > max as i64 {
+        if preview.is_none() && remote.size > max as i64 {
             return Err(TooLarge);
         }
         if !head {
             while let Some(chunk) = resp.chunk().await.map_err(|_| Unavailable)? {
+                if preview.is_some() && chunk.len() >= max - remote.data.len() {
+                    remote
+                        .data
+                        .extend_from_slice(&chunk[..max - remote.data.len()]);
+                    break;
+                }
                 if chunk.len() > max - remote.data.len() {
                     return Err(TooLarge);
                 }

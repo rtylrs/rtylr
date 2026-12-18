@@ -2767,6 +2767,7 @@ dependencies = [
  "onion-identity",
  "onion-notifications",
  "onion-platform",
+ "quick-xml",
  "rand 0.8.8",
  "serde_json",
  "sqlx",
