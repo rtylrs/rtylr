@@ -20,6 +20,8 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn held(&self, business: i64) -> Result<Vec<crate::domain::Order>, OrderError>;
+    async fn hold(&self, business: i64, id: i64, reason: &str) -> Result<(), OrderError>;
     async fn detail(&self, business: i64, id: i64) -> Result<crate::domain::Order, OrderError>;
     async fn list(
         &self,
@@ -70,16 +72,26 @@ impl Orders {
     pub async fn set_status(&self, business: i64, id: i64, status: &str) -> Result<(), OrderError> {
         direct_status(status)?;
         self.repository.set_status(business, id, status).await?;
+        self.updated(business, id).await;
+        Ok(())
+    }
+    pub async fn hold(&self, business: i64, id: i64, reason: &str) -> Result<(), OrderError> {
+        self.repository.hold(business, id, reason).await?;
+        self.updated(business, id).await;
+        Ok(())
+    }
+    async fn updated(&self, business: i64, id: i64) {
         self.backplane
             .invalidate(&[format!("cache:order:{business}:*")])
             .await;
         self.backplane
             .publish(&format!("business:{business}"), "pos:order:updated", id)
             .await;
-        Ok(())
     }
 }
 pub fn can_view(user: &AuthUser) -> bool {
+    can_view_pos(user) || user.has_app_permission(APP_MENU, "menu:orders:view")
+}
+pub fn can_view_pos(user: &AuthUser) -> bool {
     user.has_app_permission(APP_POS, "pos:orders:view") && user.has_any_app_scope(APP_POS)
-        || user.has_app_permission(APP_MENU, "menu:orders:view")
 }

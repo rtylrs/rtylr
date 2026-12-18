@@ -9,6 +9,19 @@ pub struct SqlOrders(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Repository for SqlOrders {
+    async fn held(&self, business: i64) -> Result<Vec<crate::domain::Order>, OrderError> {
+        reads::held(&self.0, business)
+            .await
+            .map_err(|_| OrderError::Internal)
+    }
+    async fn hold(&self, business: i64, id: i64, reason: &str) -> Result<(), OrderError> {
+        let result=sqlx::query("UPDATE pos_orders SET status='held',notes=CONCAT(COALESCE(notes,''),?) WHERE id=? AND business_id=?")
+            .bind(format!(" [Held: {reason}]")).bind(id).bind(business).execute(&self.0).await.map_err(|_|OrderError::Internal)?;
+        if result.rows_affected() == 0 {
+            return Err(OrderError::Missing);
+        }
+        Ok(())
+    }
     async fn detail(&self, business: i64, id: i64) -> Result<crate::domain::Order, OrderError> {
         reads::detail(&self.0, business, id).await
     }

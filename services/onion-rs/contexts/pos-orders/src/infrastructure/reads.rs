@@ -215,3 +215,12 @@ pub(super) async fn list(
         page_size,
     })
 }
+pub(super) async fn held(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<Order>> {
+    sqlx::query(&format!(
+        "{SELECT}? AND status='held' ORDER BY created_at DESC LIMIT 200"
+    ))
+    .bind(business)
+    .try_map(order)
+    .fetch_all(pool)
+    .await
+}

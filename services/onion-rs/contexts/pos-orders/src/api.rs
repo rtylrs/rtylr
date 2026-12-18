@@ -33,6 +33,11 @@ pub fn router(
     observer: Arc<dyn OrderObserver>,
 ) -> Router {
     Router::new()
+        .route("/pos/orders/holds/v1/orders/held", get(held))
+        .route(
+            "/pos/orders/holds/v1/orders/{order_id}/hold",
+            axum::routing::post(hold),
+        )
         .route("/pos/orders/v1/orders", get(list))
         .route("/pos/orders/v1/orders/{order_id}", get(detail))
         .route("/pos/orders/v1/orders/{order_id}/status", put(update))
@@ -57,6 +62,59 @@ impl Api {
             .await
             .map_err(|_| denied())
     }
+}
+
+async fn held(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pos::orders::holds::v1::types::ListHeldOrdersResponse;
+    let business = api
+        .business(&user, crate::application::can_view_pos(&user))
+        .await?;
+    let orders = api
+        .orders
+        .repository
+        .held(business)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list held orders").into_response())?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ListHeldOrdersResponse { orders },
+    ))
+}
+async fn hold(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+    request: Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pos::orders::holds::v1::types::{
+        HoldOrderRequest, HoldOrderResponse,
+    };
+    let mut req: HoldOrderRequest = contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    req.order_id = checks.positive_path_id("order_id", &id)?;
+    checks.required("reason", &req.reason);
+    checks.finish()?;
+    let business = api.business(&user, can_edit_items(&user)).await?;
+    api.orders
+        .hold(business, req.order_id, &req.reason)
+        .await
+        .map_err(|e| {
+            match e {
+                OrderError::Missing => ApiError::not_found("Order not found"),
+                _ => ApiError::internal("Failed to hold order"),
+            }
+            .into_response()
+        })?;
+    api.observer.changed(business, req.order_id).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &HoldOrderResponse {
+            message: "Order held successfully".into(),
+        },
+    ))
 }
 
 async fn detail(
