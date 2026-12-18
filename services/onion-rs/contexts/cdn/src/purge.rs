@@ -25,24 +25,32 @@ pub struct Removed {
 }
 
 #[derive(Debug, PartialEq)]
-enum Target {
+pub(crate) enum Target {
     File(String),
     Storage(String),
     Remote(String),
 }
 
-fn target(raw: &str, base: &str, host: &str) -> Result<Target, Failure> {
-    if raw.is_empty()
-        || raw.len() > 4096
-        || raw.starts_with("//")
-        || raw.contains(['\r', '\n', '\0', '\\'])
-    {
-        return Err(Failure::Invalid);
+pub(crate) fn target(raw: &str, base: &str, host: &str) -> Result<Target, &'static str> {
+    if raw.is_empty() {
+        return Err("missing url");
     }
-    let base = Url::parse(base).map_err(|_| Failure::Invalid)?;
+    if raw.len() > 4096 {
+        return Err("url is too long");
+    }
+    if raw.starts_with("//") {
+        return Err("protocol-relative urls are not supported");
+    }
+    if raw.contains(['\r', '\n', '\0']) {
+        return Err("invalid url");
+    }
+    let base = Url::parse(base).map_err(|_| "invalid url")?;
     let absolute = Url::parse(raw).is_ok();
-    let url = base.join(raw).map_err(|_| Failure::Invalid)?;
-    let name = url.host_str().ok_or(Failure::Invalid)?;
+    let url = base.join(raw).map_err(|_| "invalid url")?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return Err("only http and https urls are supported");
+    }
+    let name = url.host_str().ok_or("missing url host")?;
     let local = Some(name) == base.host_str()
         || matches!(
             name,
@@ -53,11 +61,8 @@ fn target(raw: &str, base: &str, host: &str) -> Result<Target, Failure> {
             .next()
             .is_some_and(|h| name.eq_ignore_ascii_case(h));
     if !local {
-        if !matches!(url.scheme(), "https" | "http")
-            || !url.username().is_empty()
-            || url.password().is_some()
-        {
-            return Err(Failure::Invalid);
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err("url credentials are not supported");
         }
         match url.host() {
             Some(url::Host::Ipv4(ip))
@@ -68,7 +73,7 @@ fn target(raw: &str, base: &str, host: &str) -> Result<Target, Failure> {
                     || ip.is_multicast()
                     || ip.is_broadcast() =>
             {
-                return Err(Failure::Invalid)
+                return Err("url host is not public")
             }
             Some(url::Host::Ipv6(ip))
                 if ip.is_loopback()
@@ -78,7 +83,7 @@ fn target(raw: &str, base: &str, host: &str) -> Result<Target, Failure> {
                     || ip.is_multicast()
                     || ip.to_ipv4_mapped().is_some() =>
             {
-                return Err(Failure::Invalid)
+                return Err("url host is not public")
             }
             _ => {}
         }
@@ -91,20 +96,25 @@ fn target(raw: &str, base: &str, host: &str) -> Result<Target, Failure> {
     };
     let path = percent_encoding::percent_decode_str(path)
         .decode_utf8()
-        .map_err(|_| Failure::Invalid)?;
+        .map_err(|_| "invalid url")?;
     let key = path.strip_prefix('/').unwrap_or(&path).trim();
+    if path.starts_with("/upload") {
+        return Err("nested upload urls are not supported");
+    }
+    if key.is_empty() {
+        return Err("missing storage key");
+    }
     if key.contains(['\\', '\0', '\r', '\n'])
         || key.split('/').any(|part| matches!(part, "" | "." | ".."))
-        || path.starts_with("/upload")
     {
-        return Err(Failure::Invalid);
+        return Err("invalid storage key");
     }
     if let Some(id) = key
         .strip_prefix("files/")
         .or_else(|| key.strip_prefix("images/"))
     {
         if id.contains('/') {
-            return Err(Failure::Invalid);
+            return Err("invalid storage key");
         }
         return Ok(Target::File(id.into()));
     }
@@ -167,7 +177,7 @@ impl Delivery {
         raw: &str,
         host: &str,
     ) -> Result<Removed, Failure> {
-        let seed = match target(raw, &self.base_url, host)? {
+        let seed = match target(raw, &self.base_url, host).map_err(|_| Failure::Invalid)? {
             Target::File(id) => {
                 let result = self.purge_file(caller, &id).await?;
                 return Ok(Removed {
@@ -228,7 +238,7 @@ mod tests {
             "http://127.0.0.1/a",
             "/upload?url=other",
         ] {
-            assert_eq!(parse(bad), Err(Failure::Invalid));
+            assert!(parse(bad).is_err());
         }
     }
 }

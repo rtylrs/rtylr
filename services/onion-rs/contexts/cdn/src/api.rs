@@ -34,6 +34,8 @@ pub fn router(service: Delivery) -> Router {
         .route("/purge", axum::routing::post(purge_control))
         .route("/sign", axum::routing::post(sign))
         .route("/images/{id}/info", get(analyze))
+        .route("/images/{id}/responsive", get(image_responsive))
+        .route("/upload/responsive", get(upload_responsive))
         .route("/images/{id}/analyze", get(analyze))
         .with_state(Arc::new(service))
 }
@@ -45,6 +47,65 @@ fn error(status: StatusCode, message: &str) -> Response {
         format!("{message}\n"),
     )
         .into_response()
+}
+
+const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+const UPLOAD_CACHE: &str = "public, max-age=86400, stale-while-revalidate=604800";
+
+async fn image_responsive(
+    State(service): State<Arc<Delivery>>,
+    Path(id): Path<String>,
+    OriginalUri(uri): OriginalUri,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    let query = uri.query().unwrap_or_default();
+    let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8_lossy();
+    let access = service
+        .access(bearer(&headers), &path, query)
+        .await
+        .map_err(|msg| error(StatusCode::FORBIDDEN, msg))?;
+    service
+        .catalog
+        .file(access, &id)
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| error(StatusCode::NOT_FOUND, "file not found"))?;
+    Ok(cached(
+        &crate::responsive::build(&service.base_url, &id, "", query),
+        IMMUTABLE,
+    ))
+}
+
+async fn upload_responsive(
+    State(service): State<Arc<Delivery>>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    let source = first_query_value(query.as_deref(), "url").unwrap_or_default();
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    crate::purge::target(source.trim(), &service.base_url, host)
+        .map_err(|msg| error(StatusCode::BAD_REQUEST, msg))?;
+    Ok(cached(
+        &crate::responsive::build(
+            &service.base_url,
+            "",
+            source.trim(),
+            query.as_deref().unwrap_or_default(),
+        ),
+        UPLOAD_CACHE,
+    ))
+}
+
+fn cached(value: &impl Serialize, cache: &'static str) -> Response {
+    let mut response = json_response(StatusCode::OK, value);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    response
 }
 
 fn multipart_error(err: axum::extract::multipart::MultipartError) -> Response {
@@ -146,11 +207,7 @@ async fn writer(
 }
 
 fn no_store(value: &impl Serialize) -> Response {
-    let mut response = json_response(StatusCode::OK, value);
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    cached(value, "no-store")
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -300,7 +357,7 @@ async fn file(
                 "private, no-store".into()
             }
         }
-        _ => "public, max-age=31536000, immutable".into(),
+        _ => IMMUTABLE.into(),
     };
     let meta = match service.catalog.file(access, &id).await {
         Ok(Some(meta)) => meta,
@@ -447,10 +504,7 @@ async fn analyze(
         )
     };
     let headers = response.headers_mut();
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
-    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(IMMUTABLE));
     if let Ok(tag) = HeaderValue::from_str(&analysis_tag(&id, &metric)) {
         headers.insert(header::ETAG, tag);
     }
@@ -603,7 +657,7 @@ async fn capabilities() -> Response {
     );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400, stale-while-revalidate=604800"),
+        HeaderValue::from_static(UPLOAD_CACHE),
     );
     response
 }

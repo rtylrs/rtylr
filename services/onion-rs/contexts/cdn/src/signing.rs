@@ -25,6 +25,12 @@ pub(crate) struct Grant {
 
 const TRANSFORMS:&str="auto ar aspect aspect-ratio b background background-color bg-color blur border border-color brightness bw caption canvas class colorize contrast crop disable dpr duotone effect emboss enable e edge f fit fl flip flop format frame gamma grayscale gravity greyscale g height hue improve invert metadata median negate normalize optimize opacity o oil orient pad padding padding-color pixelate posterize precrop preset q quality radius resize-filter rotate round saturation scale sharpen sepia t tc text text-opacity tf tg threshold tint tm to trim trim-color tw txt vignette watermark wm wm-color wm-font wm-gravity wm-margin wm-opacity wm-text wm-width w width x y";
 
+pub(crate) fn transform_key(key: &str) -> bool {
+    TRANSFORMS
+        .split_ascii_whitespace()
+        .any(|k| key.eq_ignore_ascii_case(k))
+}
+
 impl Request {
     fn expiry(&self, now: i64) -> i64 {
         const MAX: i64 = 30 * 86400;
@@ -47,11 +53,7 @@ impl Request {
             if id.contains(['/', '\\', '?', '#', '%']) || matches!(id, "." | "..") {
                 return Err("file not found");
             }
-            params.retain(|key, _| {
-                TRANSFORMS
-                    .split_ascii_whitespace()
-                    .any(|k| key.eq_ignore_ascii_case(k))
-            });
+            params.retain(|key, _| transform_key(key));
             if params.is_empty() {
                 params.insert("t".into(), "f_webp".into());
             } else if !["format", "f", "t", "auto"]
