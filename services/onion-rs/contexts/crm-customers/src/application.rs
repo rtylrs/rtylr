@@ -3,6 +3,22 @@ use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn set_config(
+        &self,
+        b: i64,
+        actor: i64,
+        f: crate::loyalty::UpdateLoyaltyConfigRequest,
+    ) -> sqlx::Result<()>;
+    async fn config(&self, b: i64) -> sqlx::Result<crate::loyalty::LoyaltyConfig>;
+    async fn points(
+        &self,
+        b: i64,
+        actor: i64,
+        input: &crate::domain::Points,
+        redeem: bool,
+        cfg: &crate::loyalty::LoyaltyConfig,
+    ) -> Result<(), crate::domain::PointsError>;
+    async fn visit(&self, b: i64, actor: i64, id: i64, amount: f64) -> sqlx::Result<()>;
     async fn email_exists(&self, b: i64, email: &str) -> sqlx::Result<bool>;
     async fn merge(&self, b: i64, actor: i64, primary: i64, secondary: i64) -> sqlx::Result<()>;
     async fn transactions(
@@ -34,6 +50,58 @@ pub trait Repository: Send + Sync {
     async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse>;
 }
 impl Customers {
+    pub async fn points(
+        &self,
+        b: i64,
+        actor: i64,
+        input: &crate::domain::Points,
+        redeem: bool,
+    ) -> Result<(), crate::domain::PointsError> {
+        let cfg = self.repo.config(b).await.unwrap_or_else(|_| {
+            eprintln!("crm: loyalty configuration unavailable, using default tier thresholds");
+            crate::domain::defaults()
+        });
+        self.repo.points(b, actor, input, redeem, &cfg).await?;
+        self.invalidate(b).await;
+        Ok(())
+    }
+    pub async fn visit(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        amount: f64,
+        award: bool,
+    ) -> sqlx::Result<()> {
+        self.repo.visit(b, actor, id, amount).await?;
+        self.backplane
+            .invalidate(&[format!("crm:dashboard:{b}|domain=v2")])
+            .await;
+        if award && amount > 0. {
+            let cfg = match self.repo.config(b).await {
+                Ok(cfg) if cfg.is_enabled && cfg.points_per_currency_unit > 0. => cfg,
+                Ok(_) => return Ok(()),
+                Err(_) => {
+                    eprintln!("crm: failed to load visit award configuration");
+                    return Ok(());
+                }
+            };
+            let points =
+                ((amount * 100.).round() * cfg.points_per_currency_unit / 100.).round() as i64;
+            if points > 0 {
+                let input = crate::domain::Points {
+                    customer_id: id,
+                    points,
+                    description: format!("Points earned for visit (spend: {amount:.2})"),
+                    ..Default::default()
+                };
+                if self.points(b, actor, &input, false).await.is_err() {
+                    eprintln!("crm: failed to award visit points")
+                }
+            }
+        }
+        Ok(())
+    }
     pub async fn import(
         &self,
         b: i64,

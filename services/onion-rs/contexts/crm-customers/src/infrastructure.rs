@@ -3,6 +3,7 @@ use onion_platform::search::prefix;
 use sqlx::{mysql::MySqlRow, MySql, MySqlPool, QueryBuilder, Row};
 
 pub struct SqlCustomers(pub MySqlPool);
+mod loyalty;
 #[cfg(test)]
 #[tokio::test]
 #[ignore = "requires isolated MySQL fixture"]
@@ -106,6 +107,60 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     assert_eq!(merged.loyalty_points, i64::from(i32::MAX));
     assert_eq!(merged.total_spent, 13.40);
     assert_eq!(repo.transactions(1, 1, 1, 10).await?.total, 2);
+    sqlx::query("CREATE TABLE crm_loyalty_config(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT UNIQUE,is_enabled BOOLEAN,points_per_currency_unit DECIMAL(5,2),currency_per_point DECIMAL(8,4),bronze_min INT,silver_min INT,gold_min INT,platinum_min INT,bronze_discount_pct DECIMAL(5,2),silver_discount_pct DECIMAL(5,2),gold_discount_pct DECIMAL(5,2),platinum_discount_pct DECIMAL(5,2),points_expiry_days INT,updated_at TIMESTAMP NULL)").execute(&repo.0).await?;
+    assert!(!repo.config(1).await?.is_enabled);
+    let mut input = crate::loyalty::UpdateLoyaltyConfigRequest {
+        is_enabled: true,
+        silver_min: Some(20),
+        currency_per_point: Some(0.0123),
+        ..Default::default()
+    };
+    repo.set_config(1, 10, input.clone()).await?;
+    input.silver_min = Some(10);
+    repo.set_config(1, 11, input).await?;
+    let cfg = repo.config(1).await?;
+    assert_eq!(
+        (cfg.owner_id, cfg.silver_min, cfg.currency_per_point),
+        (10, 10, 0.0123)
+    );
+    let award = domain::Points {
+        customer_id: 1,
+        points: 10,
+        ..Default::default()
+    };
+    assert!(matches!(
+        repo.points(1, 10, &award, false, &cfg).await,
+        Err(domain::PointsError::Capacity)
+    ));
+    assert!(matches!(
+        repo.points(2, 10, &award, false, &cfg).await,
+        Err(domain::PointsError::Missing)
+    ));
+    sqlx::query("UPDATE crm_customers SET loyalty_points=0,visit_count=0 WHERE id=1")
+        .execute(&repo.0)
+        .await?;
+    repo.points(1, 10, &award, false, &cfg).await.unwrap();
+    assert_eq!(repo.get(1, 1).await?.unwrap().loyalty_tier, "silver");
+    let (a, b) = tokio::join!(
+        repo.points(1, 10, &award, true, &cfg),
+        repo.points(1, 11, &award, true, &cfg)
+    );
+    assert!(matches!(
+        (a, b),
+        (Ok(()), Err(domain::PointsError::Insufficient))
+            | (Err(domain::PointsError::Insufficient), Ok(()))
+    ));
+    assert_eq!(repo.transactions(1, 1, 1, 10).await?.total, 4);
+    repo.visit(1, 10, 1, 1.25).await?;
+    let visited = repo.get(1, 1).await?.unwrap();
+    assert_eq!(
+        (
+            visited.loyalty_points,
+            visited.visit_count,
+            visited.total_spent
+        ),
+        (0, 1, 14.65)
+    );
     assert!(repo.delete(1, 1).await?);
     assert!(repo.get(1, 1).await?.is_none());
     assert_eq!(
@@ -228,6 +283,30 @@ const DETACH: &[&str] = &[
 ];
 #[async_trait::async_trait]
 impl Repository for SqlCustomers {
+    async fn set_config(
+        &self,
+        b: i64,
+        actor: i64,
+        f: crate::loyalty::UpdateLoyaltyConfigRequest,
+    ) -> sqlx::Result<()> {
+        loyalty::set_config(&self.0, b, actor, f).await
+    }
+    async fn config(&self, b: i64) -> sqlx::Result<crate::loyalty::LoyaltyConfig> {
+        loyalty::config(&self.0, b).await
+    }
+    async fn points(
+        &self,
+        b: i64,
+        actor: i64,
+        input: &domain::Points,
+        redeem: bool,
+        cfg: &crate::loyalty::LoyaltyConfig,
+    ) -> Result<(), domain::PointsError> {
+        loyalty::apply(&self.0, b, actor, input, redeem, cfg).await
+    }
+    async fn visit(&self, b: i64, actor: i64, id: i64, amount: f64) -> sqlx::Result<()> {
+        loyalty::visit(&self.0, b, actor, id, amount).await
+    }
     async fn email_exists(&self, b: i64, email: &str) -> sqlx::Result<bool> {
         sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM crm_customers WHERE business_id=? AND email=?)",
@@ -269,9 +348,16 @@ impl Repository for SqlCustomers {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        if sqlx::query("INSERT INTO crm_customer_timeline(owner_id,business_id,customer_id,type,description,metadata) VALUES(?,?,?,'note',?,JSON_OBJECT('merged_customer_id',?))").bind(actor).bind(b).bind(primary).bind(format!("Merged customer #{secondary} into this profile")).bind(secondary).execute(&self.0).await.is_err(){
-            eprintln!("crm: failed to record customer merge in timeline");
-        }
+        loyalty::note(
+            &self.0,
+            b,
+            actor,
+            primary,
+            "note",
+            &format!("Merged customer #{secondary} into this profile"),
+            serde_json::json!({"merged_customer_id":secondary}),
+        )
+        .await;
         Ok(())
     }
     async fn transactions(

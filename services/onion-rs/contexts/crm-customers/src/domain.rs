@@ -1,6 +1,56 @@
 use crate::customer::ListCustomersRequest;
+use crate::loyalty::LoyaltyConfig;
 use chrono::{DateTime, Datelike, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
+#[derive(Debug)]
+pub enum PointsError {
+    Missing,
+    Insufficient,
+    Capacity,
+    Storage,
+}
+impl From<sqlx::Error> for PointsError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Points {
+    pub customer_id: i64,
+    pub points: i64,
+    pub description: String,
+    pub reference_id: Option<i64>,
+    pub reference_type: String,
+}
+pub fn defaults() -> LoyaltyConfig {
+    LoyaltyConfig {
+        points_per_currency_unit: 1.,
+        currency_per_point: 0.01,
+        silver_min: 500,
+        gold_min: 1500,
+        platinum_min: 5000,
+        silver_discount_pct: 5.,
+        gold_discount_pct: 10.,
+        platinum_discount_pct: 15.,
+        points_expiry_days: 365,
+        updated_at: "0001-01-01T00:00:00Z".into(),
+        ..Default::default()
+    }
+}
+pub fn tier(cfg: &LoyaltyConfig, balance: i64) -> &'static str {
+    let default = defaults();
+    for (name, threshold, fallback) in [
+        ("platinum", cfg.platinum_min, default.platinum_min),
+        ("gold", cfg.gold_min, default.gold_min),
+        ("silver", cfg.silver_min, default.silver_min),
+    ] {
+        if balance >= if threshold == 0 { fallback } else { threshold } {
+            return name;
+        }
+    }
+    "bronze"
+}
 pub type Cursor = (NaiveDateTime, i64);
 pub fn cursor(raw: &str) -> Option<Cursor> {
     let (nanos, id) = raw.split_once(':')?;

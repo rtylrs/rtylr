@@ -34,6 +34,31 @@ pub fn router(s: Arc<Customers>) -> Router {
                 .put(legacy_update),
         )
         .route("/crm/customers/detail", get(legacy_detail))
+        .route("/crm/customers/record-visit", axum::routing::post(visit))
+        .route(
+            "/crm/loyalty/v1/config",
+            get(config).patch(update_config::<false>),
+        )
+        .route(
+            "/crm/loyalty/config",
+            get(config).put(update_config::<true>),
+        )
+        .route(
+            "/crm/loyalty/v1/award",
+            axum::routing::post(points::<false, false>),
+        )
+        .route(
+            "/crm/loyalty/v1/redeem",
+            axum::routing::post(points::<false, true>),
+        )
+        .route(
+            "/crm/loyalty/award",
+            axum::routing::post(points::<true, false>),
+        )
+        .route(
+            "/crm/loyalty/redeem",
+            axum::routing::post(points::<true, true>),
+        )
         .route("/crm/customers/import", axum::routing::post(import))
         .route("/crm/customers/merge", axum::routing::post(merge))
         .route("/crm/customers/detail/full", get(history::<false>))
@@ -43,6 +68,231 @@ pub fn router(s: Arc<Customers>) -> Router {
         .route("/crm/customers/timeline", get(timeline))
         .route("/crm/dashboard", get(dashboard::<true>))
         .with_state(s)
+}
+async fn update_config<const LEGACY: bool>(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::loyalty::{UpdateLoyaltyConfigRequest, UpdateLoyaltyConfigResponse};
+    let f: UpdateLoyaltyConfigRequest = if LEGACY {
+        let mut raw: serde_json::Value = contract_body(request).await?;
+        if let Some(obj) = raw.as_object_mut() {
+            for key in [
+                "bronze_min",
+                "silver_min",
+                "gold_min",
+                "platinum_min",
+                "points_expiry_days",
+            ] {
+                if let Some(v) = obj.get_mut(key).filter(|v| !v.is_null()) {
+                    *v = serde_json::Value::String(
+                        v.as_i64()
+                            .ok_or_else(|| bad("invalid request body"))?
+                            .to_string(),
+                    );
+                }
+            }
+        }
+        serde_json::from_value(raw).map_err(|_| bad("invalid request body"))?
+    } else {
+        contract_body(request).await?
+    };
+    let thresholds = [
+        ("bronze_min", f.bronze_min),
+        ("silver_min", f.silver_min),
+        ("gold_min", f.gold_min),
+        ("platinum_min", f.platinum_min),
+    ];
+    let discounts = [
+        ("bronze_discount_pct", f.bronze_discount_pct),
+        ("silver_discount_pct", f.silver_discount_pct),
+        ("gold_discount_pct", f.gold_discount_pct),
+        ("platinum_discount_pct", f.platinum_discount_pct),
+    ];
+    if LEGACY {
+        if f.points_per_currency_unit.unwrap_or_default() < 0. {
+            return Err(bad("Points per currency unit must not be negative"));
+        }
+        if f.currency_per_point.unwrap_or_default() < 0. {
+            return Err(bad("Currency per point must not be negative"));
+        }
+        if discounts.iter().any(|(_, v)| v.unwrap_or_default() < 0.) {
+            return Err(bad("Discount percentages must not be negative"));
+        }
+    } else {
+        let mut checks = ContractChecks::default();
+        checks.required_positive_amount("points_per_currency_unit", f.points_per_currency_unit);
+        checks.required_positive_amount("currency_per_point", f.currency_per_point);
+        for (k, v) in thresholds {
+            checks.required_positive(k, v)
+        }
+        for (k, v) in discounts {
+            checks.required_positive_amount(k, v)
+        }
+        checks.required_positive("points_expiry_days", f.points_expiry_days);
+        checks.finish()?;
+    }
+    for (k, v) in thresholds
+        .into_iter()
+        .chain([("points_expiry_days", f.points_expiry_days)])
+    {
+        if !(0..=i64::from(i32::MAX)).contains(&v.unwrap_or_default()) {
+            return Err(bad(&format!("{k} must be between 0 and 2147483647")));
+        }
+    }
+    if !thresholds.map(|(_, v)| v.unwrap_or_default()).is_sorted() {
+        return Err(bad("loyalty tier thresholds must be in ascending order"));
+    }
+    let b = caller(&s, &u, "crm:loyalty:manage", false).await?;
+    s.repo
+        .set_config(b, u.user_id, f)
+        .await
+        .map_err(|_| failed("Failed to update loyalty config"))?;
+    s.backplane
+        .invalidate(&[format!("crm:loyalty_config:{b}|domain=v2")])
+        .await;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateLoyaltyConfigResponse {
+            message: "Loyalty config updated successfully".into(),
+        },
+    ))
+}
+async fn config(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = caller(&s, &u, "crm:loyalty:manage", false).await?;
+    let config = s
+        .repo
+        .config(b)
+        .await
+        .map_err(|_| failed("Failed to get loyalty config"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &crate::loyalty::GetLoyaltyConfigResponse {
+            config: Some(Box::new(config)),
+        },
+    ))
+}
+async fn visit(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Visit {
+        customer_id: i64,
+        amount: f64,
+        award_points: bool,
+    }
+    let f: Visit = contract_body(request).await?;
+    if f.customer_id == 0 {
+        return Err(bad("Customer ID is required"));
+    }
+    if f.amount < 0. {
+        return Err(bad("Amount must not be negative"));
+    }
+    let b = caller(
+        &s,
+        &u,
+        if f.award_points {
+            "crm:customers:edit"
+        } else {
+            "crm:customers:create"
+        },
+        false,
+    )
+    .await?;
+    let failure = |_| failed("Failed to record visit");
+    if s.repo
+        .get(b, f.customer_id)
+        .await
+        .map_err(failure)?
+        .is_none()
+    {
+        return Err(onekit_error_response(
+            StatusCode::NOT_FOUND,
+            "Customer not found",
+        ));
+    }
+    s.visit(b, u.user_id, f.customer_id, f.amount, f.award_points)
+        .await
+        .map_err(failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &serde_json::json!({"message":"Visit recorded successfully"}),
+    ))
+}
+async fn points<const LEGACY: bool, const REDEEM: bool>(
+    State(s): State<Arc<Customers>>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::{
+        domain::{Points, PointsError},
+        loyalty::*,
+    };
+    let input: Points = if LEGACY {
+        contract_body(request).await?
+    } else {
+        let f: AwardPointsRequest = contract_body(request).await?;
+        let mut checks = ContractChecks::default();
+        checks.required_positive("customer_id", f.customer_id);
+        checks.required_positive("points", f.points);
+        checks.required("description", &f.description);
+        checks.required("reference_type", &f.reference_type);
+        checks.finish()?;
+        Points {
+            customer_id: f.customer_id.unwrap_or_default(),
+            points: f.points.unwrap_or_default(),
+            description: f.description,
+            reference_id: f.reference_id,
+            reference_type: f.reference_type,
+        }
+    };
+    if input.customer_id == 0 {
+        return Err(bad("Customer ID is required"));
+    }
+    if input.points <= 0 {
+        return Err(bad("Points must be greater than zero"));
+    }
+    if input.points > i64::from(i32::MAX) {
+        return Err(bad("Points exceed the maximum allowed value"));
+    }
+    let b = caller(&s, &u, "crm:loyalty:manage", false).await?;
+    s.points(b, u.user_id, &input, REDEEM)
+        .await
+        .map_err(|e| match e {
+            PointsError::Missing => {
+                onekit_error_response(StatusCode::NOT_FOUND, "Customer not found")
+            }
+            PointsError::Capacity => {
+                onekit_error_response(StatusCode::CONFLICT, "Loyalty balance capacity exceeded")
+            }
+            PointsError::Insufficient => bad("Insufficient loyalty points"),
+            PointsError::Storage => failed(if REDEEM {
+                "Failed to redeem points"
+            } else {
+                "Failed to award points"
+            }),
+        })?;
+    if REDEEM {
+        return Ok(json_response(
+            StatusCode::OK,
+            &RedeemPointsResponse {
+                message: "Points redeemed successfully".into(),
+            },
+        ));
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &AwardPointsResponse {
+            message: "Points awarded successfully".into(),
+        },
+    ))
 }
 async fn merge(
     State(s): State<Arc<Customers>>,
