@@ -32,6 +32,7 @@ onion-hr-documents = { path = "../../contexts/hr-documents" }
 onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
 onion-hr-reviews = { path = "../../contexts/hr-reviews" }
 onion-hr-setup = { path = "../../contexts/hr-setup" }
+onion-hub-onboarding = { path = "../../contexts/hub-onboarding" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }
@@ -41,6 +42,7 @@ onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
 onion-pos-cash-movements = { path = "../../contexts/pos-cash-movements" }
 onion-pos-combos = { path = "../../contexts/pos-combos" }
+onion-pos-dashboard = { path = "../../contexts/pos-dashboard" }
 onion-pos-day-summary = { path = "../../contexts/pos-day-summary" }
 onion-pos-floors = { path = "../../contexts/pos-floors" }
 onion-pos-kds = { path = "../../contexts/pos-kds" }

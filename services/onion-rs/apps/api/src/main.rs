@@ -71,6 +71,8 @@ use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolv
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
 use onion_hr_training::infrastructure::SqlxTrainingRepository;
+use onion_hub_onboarding::application::OnboardingService;
+use onion_hub_onboarding::infrastructure::SqlxOnboardingRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
@@ -91,6 +93,8 @@ use onion_pos_cash_movements::application::{CashMovementsService, CashMovementsT
 use onion_pos_cash_movements::infrastructure::SqlxCashMovementRepository;
 use onion_pos_combos::application::{CombosService, CombosTenantResolver};
 use onion_pos_combos::infrastructure::SqlxComboRepository;
+use onion_pos_dashboard::application::{DashboardService, DashboardTenantResolver};
+use onion_pos_dashboard::infrastructure::SqlxDashboardRepository;
 use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
 use onion_pos_day_summary::infrastructure::SqlxDaySummaryRepository;
 use onion_pos_floors::application::{FloorsService, FloorsTenantResolver};
@@ -630,6 +634,10 @@ async fn run_server() -> Result<(), String> {
     let hr_setup_repo = Arc::new(SqlxSetupRepository::new(state.database.pool().clone()));
     let hr_setup_service = Arc::new(SetupService::new(hr_setup_repo, identity_adapter.clone()));
     let hr_setup_router = onion_hr_setup::api::router(hr_setup_service);
+    let hub_onboarding_repo =
+        Arc::new(SqlxOnboardingRepository::new(state.database.pool().clone()));
+    let hub_onboarding_service = Arc::new(OnboardingService::new(hub_onboarding_repo));
+    let hub_onboarding_router = onion_hub_onboarding::api::router(hub_onboarding_service);
     let hr_document_repo = Arc::new(SqlxDocumentRepository::new(state.database.pool().clone()));
     let hr_document_service = Arc::new(DocumentsService::new(
         hr_document_repo,
@@ -677,6 +685,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let day_summary_router = onion_pos_day_summary::api::router(day_summary_service);
+    let pos_dashboard_repo = Arc::new(SqlxDashboardRepository::new(state.database.pool().clone()));
+    let pos_dashboard_service = Arc::new(DashboardService::new(
+        pos_dashboard_repo,
+        identity_adapter.clone(),
+    ));
+    let pos_dashboard_router = onion_pos_dashboard::api::router(pos_dashboard_service);
     let combo_repo = Arc::new(SqlxComboRepository::new(state.database.pool().clone()));
     let combo_service = Arc::new(CombosService::new(combo_repo, identity_adapter.clone()));
     let combos_router = onion_pos_combos::api::router(combo_service);
@@ -791,6 +805,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_one_on_one_router)
         .merge(hr_reviews_router)
         .merge(hr_setup_router)
+        .merge(hub_onboarding_router)
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)
@@ -800,6 +815,7 @@ async fn run_server() -> Result<(), String> {
         .merge(addons_router)
         .merge(apps_router)
         .merge(day_summary_router)
+        .merge(pos_dashboard_router)
         .merge(combos_router)
         .merge(cash_movements_router)
         .merge(floors_router)
