@@ -800,11 +800,15 @@ async fn run_server() -> Result<(), String> {
         push_key,
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
+    let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
         catalog: Arc::new(onion_cdn::infrastructure::SqlCatalog(
             state.database.pool().clone(),
         )),
-        analyzer: Arc::new(onion_cdn::infrastructure::Sidecar::from_env()),
+        analyzer: Arc::new(onion_cdn::infrastructure::Sidecar::from_env(
+            storage.clone(),
+        )),
+        storage,
         tenant: identity_adapter.clone(),
         jwt: onion_platform::auth::JwtHelper::new(
             config.jwt_secret.clone(),

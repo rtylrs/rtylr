@@ -23,6 +23,7 @@ pub fn router(service: Delivery) -> Router {
     Router::new()
         .route("/capabilities", get(capabilities))
         .route("/videos/info", get(video_info))
+        .route("/files/{id}", get(file))
         .route("/images/{id}/info", get(analyze))
         .route("/images/{id}/analyze", get(analyze))
         .with_state(Arc::new(service))
@@ -37,6 +38,122 @@ fn error(status: StatusCode, message: &str) -> Response {
         .into_response()
 }
 
+fn bearer(headers: &HeaderMap) -> &str {
+    let auth = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    auth.strip_prefix("Bearer ").unwrap_or(auth)
+}
+
+async fn file(
+    State(service): State<Arc<Delivery>>,
+    Path(id): Path<String>,
+    OriginalUri(uri): OriginalUri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+) -> Response {
+    let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8_lossy();
+    let access = match service
+        .access(bearer(&headers), &path, uri.query().unwrap_or_default())
+        .await
+    {
+        Ok(access) => access,
+        Err(message) => return error(StatusCode::FORBIDDEN, message),
+    };
+    let cache = match access {
+        crate::domain::Access::Signed => {
+            let remaining = first_query_value(uri.query(), "expires")
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .unwrap_or_default()
+                - chrono::Utc::now().timestamp();
+            if remaining > 0 {
+                format!("private, max-age={remaining}")
+            } else {
+                "private, no-store".into()
+            }
+        }
+        _ => "public, max-age=31536000, immutable".into(),
+    };
+    let meta = match service.catalog.file(access, &id).await {
+        Ok(Some(meta)) => meta,
+        Ok(None) => return error(StatusCode::NOT_FOUND, "file not found"),
+        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+    };
+    let tag = format!("\"{}\"", meta.uuid);
+    let mut response = Response::builder()
+        .header(header::ETAG, &tag)
+        .header(header::CACHE_CONTROL, cache)
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("inline; filename=\"{}\"", filename(&meta.name)),
+        );
+    if let Some(created) = meta.created {
+        response = response.header(
+            header::LAST_MODIFIED,
+            created.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+        );
+    }
+    let conditional = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default()
+        .trim();
+    let mut size = meta.size;
+    let body = if conditional == "*"
+        || conditional
+            .split(',')
+            .map(str::trim)
+            .any(|s| s.strip_prefix("W/").unwrap_or(s) == tag)
+    {
+        response = response.status(StatusCode::NOT_MODIFIED);
+        size = 0;
+        axum::body::Body::empty()
+    } else {
+        response = response.header(header::CONTENT_TYPE, meta.mime);
+        if method == axum::http::Method::HEAD {
+            axum::body::Body::empty()
+        } else {
+            let Some(storage) = &service.storage else {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, "failed to retrieve file");
+            };
+            let Ok(object) = storage.get(&meta.key).await else {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, "failed to retrieve file");
+            };
+            if object.meta.size > 0 {
+                size = object.meta.size.min(i64::MAX as u64) as i64;
+            }
+            axum::body::Body::from_stream(object.into_stream())
+        }
+    };
+    if size > 0 {
+        response = response.header(header::CONTENT_LENGTH, size);
+    }
+    response
+        .body(body)
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"))
+}
+
+fn filename(name: &str) -> String {
+    let mut result = String::new();
+    for ch in name.chars() {
+        if result.len() >= 200 {
+            break;
+        }
+        match ch {
+            '\0'..='\x1f' | '\x7f' => continue,
+            '"' | '/' | '\\' => result.push('_'),
+            _ => result.push(ch),
+        }
+    }
+    let name = result.trim_matches([' ', '.']);
+    if name.is_empty() {
+        "download".into()
+    } else {
+        name.into()
+    }
+}
+
 async fn analyze(
     State(service): State<Arc<Delivery>>,
     Path(id): Path<String>,
@@ -44,11 +161,7 @@ async fn analyze(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    let auth = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    let token = auth.strip_prefix("Bearer ").unwrap_or(auth);
+    let token = bearer(&headers);
     let get = |name: &str| first_query_value(query.as_deref(), name).unwrap_or_default();
     let info = uri.path().ends_with("/info");
     let mut metric = get("metric").trim().to_lowercase();

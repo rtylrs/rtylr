@@ -50,18 +50,17 @@ impl Storage {
         }
     }
 
+    pub async fn get(&self, key: &str) -> io::Result<object_store::GetResult> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        self.0.get(&path).await.map_err(io::Error::other)
+    }
+
     pub async fn download(
         &self,
         key: &str,
         writer: &mut (impl AsyncWrite + Unpin),
     ) -> io::Result<()> {
-        let path = Path::parse(key).map_err(io::Error::other)?;
-        let mut stream = self
-            .0
-            .get(&path)
-            .await
-            .map_err(io::Error::other)?
-            .into_stream();
+        let mut stream = self.get(key).await?.into_stream();
         while let Some(chunk) = stream.try_next().await.map_err(io::Error::other)? {
             writer.write_all(&chunk).await?;
         }

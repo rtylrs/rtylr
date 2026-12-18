@@ -4,6 +4,10 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 pub struct File {
+    pub uuid: String,
+    pub name: String,
+    pub size: i64,
+    pub created: Option<chrono::DateTime<chrono::Utc>>,
     pub key: String,
     pub mime: String,
 }
@@ -11,7 +15,7 @@ pub struct File {
 #[async_trait::async_trait]
 pub trait Catalog: Send + Sync {
     async fn upload_key(&self, hash: &str) -> Option<(i64, i64)>;
-    async fn file(&self, access: Access, id: &str) -> Option<File>;
+    async fn file(&self, access: Access, id: &str) -> Result<Option<File>, String>;
 }
 
 #[async_trait::async_trait]
@@ -22,6 +26,7 @@ pub trait Analyzer: Send + Sync {
 pub struct Delivery {
     pub catalog: Arc<dyn Catalog>,
     pub analyzer: Arc<dyn Analyzer>,
+    pub storage: Option<Arc<onion_platform::storage::Storage>>,
     pub tenant: Arc<dyn TenantResolver>,
     pub jwt: JwtHelper,
     pub secret: String,
@@ -76,6 +81,7 @@ impl Delivery {
             .catalog
             .file(access, id)
             .await
+            .map_err(|_| AnalysisError::Missing)?
             .ok_or(AnalysisError::Missing)?;
         let mime = file.mime.trim().to_ascii_lowercase();
         if !mime

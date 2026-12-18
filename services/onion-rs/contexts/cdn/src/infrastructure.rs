@@ -17,13 +17,13 @@ impl Catalog for SqlCatalog {
             AND JSON_CONTAINS(scopes,JSON_QUOTE('upload')) LIMIT 1")
             .bind(hash).fetch_optional(&self.0).await.ok().flatten()
     }
-    async fn file(&self, access: Access, id: &str) -> Option<File> {
+    async fn file(&self, access: Access, id: &str) -> Result<Option<File>, String> {
         let (signed, business) = match access {
             Access::Signed => (true, None),
             Access::PublicOrTenant(id) => (false, id),
         };
-        let (key, mime) = sqlx::query_as(
-            "SELECT storage_key,mime_type FROM cdn_files
+        let row = sqlx::query_as(
+            "SELECT storage_key,mime_type,file_uuid,original_filename,size,created_at FROM cdn_files
             WHERE file_uuid=? AND (? OR is_public=TRUE OR business_id=?)",
         )
         .bind(id)
@@ -31,25 +31,32 @@ impl Catalog for SqlCatalog {
         .bind(business)
         .fetch_optional(&self.0)
         .await
-        .ok()??;
-        Some(File { key, mime })
+        .map_err(|e|e.to_string())?;
+        Ok(row.map(|(key, mime, uuid, name, size, created)| File {
+            key,
+            mime,
+            uuid,
+            name,
+            size,
+            created,
+        }))
     }
 }
 
 pub struct Sidecar {
     socket: PathBuf,
-    storage: Option<Storage>,
+    storage: Option<std::sync::Arc<Storage>>,
     slots: Semaphore,
 }
 
 impl Sidecar {
-    pub fn from_env() -> Self {
+    pub fn from_env(storage: Option<std::sync::Arc<Storage>>) -> Self {
         let slots = std::thread::available_parallelism()
             .map_or(1, usize::from)
             .min(8);
         Self {
             socket: env_or_default("MEDIA_ENGINE_PATH", "/run/media-engine/engine.sock").into(),
-            storage: Storage::from_env(),
+            storage,
             slots: Semaphore::new(slots),
         }
     }
