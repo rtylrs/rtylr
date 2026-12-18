@@ -1,9 +1,10 @@
 use serde::Serialize;
 
 /// Encodes JSON the way Go's encoding/json does for API responses: compact JSON,
-/// HTML-sensitive characters escaped, and one trailing newline.
+/// HTML-sensitive characters escaped, Go float formatting, and one trailing newline.
 pub fn encode_go_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
     let raw = serde_json::to_vec(value)?;
+    let raw = normalize_json_numbers(&raw);
     let mut out = Vec::with_capacity(raw.len() + 1);
     let mut index = 0;
     while index < raw.len() {
@@ -38,6 +39,76 @@ pub fn encode_go_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Er
     }
     out.push(b'\n');
     Ok(out)
+}
+
+fn format_go_float(value: f64) -> String {
+    if value == 0.0 {
+        return if value.is_sign_negative() {
+            "-0".to_string()
+        } else {
+            "0".to_string()
+        };
+    }
+    let abs = value.abs();
+    if !(1e-6..1e21).contains(&abs) {
+        let formatted = format!("{value:e}");
+        let (mantissa, exponent) = formatted
+            .split_once('e')
+            .unwrap_or((formatted.as_str(), "0"));
+        let exponent_value: i32 = exponent.parse().unwrap_or(0);
+        return format!("{mantissa}e{exponent_value:+}");
+    }
+    format!("{value}")
+}
+
+fn normalize_json_numbers(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut index = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while index < raw.len() {
+        let byte = raw[index];
+        if in_string {
+            out.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            out.push(byte);
+            index += 1;
+            continue;
+        }
+        if byte == b'-' || byte.is_ascii_digit() {
+            let start = index;
+            index += 1;
+            while index < raw.len()
+                && matches!(raw[index], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+            {
+                index += 1;
+            }
+            let token = std::str::from_utf8(&raw[start..index]).unwrap_or("");
+            let is_float = token.contains('.') || token.contains('e') || token.contains('E');
+            if is_float {
+                if let Ok(value) = token.parse::<f64>() {
+                    out.extend_from_slice(format_go_float(value).as_bytes());
+                    continue;
+                }
+            }
+            out.extend_from_slice(&raw[start..index]);
+            continue;
+        }
+        out.push(byte);
+        index += 1;
+    }
+    out
 }
 
 /// Serializes a float the way Go's encoding/json does for whole values.

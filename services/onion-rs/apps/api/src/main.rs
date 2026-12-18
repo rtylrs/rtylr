@@ -51,6 +51,10 @@ use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
+use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolver};
+use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
+use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
+use onion_hr_training::infrastructure::SqlxTrainingRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_integrations::application::{IntegrationsService, IntegrationsTenantResolver};
@@ -202,6 +206,20 @@ impl BookingWaitlistTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl IntegrationsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TimesheetsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TrainingTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -427,6 +445,18 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let integration_router = onion_integrations::api::router(integration_service);
+    let timesheet_repo = Arc::new(SqlxTimesheetRepository::new(state.database.pool().clone()));
+    let timesheet_service = Arc::new(TimesheetsService::new(
+        timesheet_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_timesheet_router = onion_hr_timesheets::api::router(timesheet_service);
+    let training_repo = Arc::new(SqlxTrainingRepository::new(state.database.pool().clone()));
+    let training_service = Arc::new(TrainingService::new(
+        training_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_training_router = onion_hr_training::api::router(training_service);
     let canned_repo = Arc::new(SqlxCannedResponseRepository::new(
         state.database.pool().clone(),
     ));
@@ -504,6 +534,8 @@ async fn run_server() -> Result<(), String> {
         .merge(booking_service_router)
         .merge(waitlist_router)
         .merge(integration_router)
+        .merge(hr_timesheet_router)
+        .merge(hr_training_router)
         .merge(canned_router)
         .merge(support_customer_router)
         .merge(support_article_router)

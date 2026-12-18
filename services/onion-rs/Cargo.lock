@@ -1041,6 +1041,8 @@ dependencies = [
  "onion-crm-templates",
  "onion-erp-price-lists",
  "onion-erp-settings",
+ "onion-hr-timesheets",
+ "onion-hr-training",
  "onion-identity",
  "onion-integrations",
  "onion-platform",
@@ -1244,6 +1246,36 @@ dependencies = [
 
 [[package]]
 name = "onion-erp-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hr-timesheets"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hr-training"
 version = "0.1.0"
 dependencies = [
  "async-trait",

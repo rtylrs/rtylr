@@ -145,6 +145,12 @@ fn feature_permission_for_request(
     if lower.starts_with("/hub/dashboard") {
         return Some((APP_HUB, "hub:dashboard:view"));
     }
+    if lower.contains("/hr/training/") {
+        if *method == Method::GET {
+            return Some((APP_HR, "hr:employees:view"));
+        }
+        return Some((APP_HR, "hr:employees:manage"));
+    }
     if lower.contains("/crm/template") {
         return Some((APP_CRM, "crm:templates:manage"));
     }
