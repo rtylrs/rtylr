@@ -45,7 +45,7 @@ pub fn feature_permission_for_request(
     if let Some(permission) = flow_feature_permission(&method_name, &path) {
         return Some((APP_FLOW, permission));
     }
-    if let Some(permission) = menu_feature_permission(&method_name, is_get, &path) {
+    if let Some(permission) = menu_feature_permission(is_get, &path) {
         return Some((APP_MENU, permission));
     }
     if let Some(permission) = recruit_feature_permission(&method_name, &path) {
@@ -618,7 +618,7 @@ fn flow_feature_permission(method: &str, path: &str) -> Option<&'static str> {
     None
 }
 
-fn menu_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'static str> {
+fn menu_feature_permission(is_get: bool, path: &str) -> Option<&'static str> {
     if path == "/pos/menu-item/v1/menu-items/public" || path.starts_with("/hub/menu/v1/public/") {
         return None;
     }
