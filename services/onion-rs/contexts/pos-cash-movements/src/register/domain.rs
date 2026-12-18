@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use onion_pos_orders::{application::resume::Actor, domain::cash::Quotes};
 #[derive(Debug)]
 pub enum Failure {
+    Duplicate,
     Missing(&'static str),
     Invalid,
     Currency,
@@ -87,7 +88,8 @@ pub fn draft(
     };
     let currency = text(&r.currency).to_ascii_uppercase();
     let category_id = r.category_id.filter(|id| *id != 0);
-    if !(8..=64).contains(&client.len())
+    if (r.client_entry_id.is_some() && !(8..=64).contains(&client.len()))
+        || (customer(kind) && r.client_entry_id.is_none())
         || amount.0 <= 0
         || actor.employee <= 0
         || business_id <= 0
@@ -106,6 +108,8 @@ pub fn draft(
     let safe = ("safe", r.branch_id);
     let outside = ("outside", None);
     let (from, to) = match (kind, text(&r.source)) {
+        ("swap_out", "") => (drawer, ("exchange", None)),
+        ("swap_in", "") => (("exchange", None), drawer),
         ("drop", "") => (drawer, safe),
         ("cash_out" | "expense", "") => (drawer, outside),
         ("cash_in", "" | "outside") => (outside, drawer),
@@ -122,7 +126,7 @@ pub fn draft(
         employee_id: actor.employee,
         pos_user_id: actor.roster,
         recorded_by_user_id: Some(device),
-        client_entry_id: Some(client.into()),
+        client_entry_id: r.client_entry_id.as_ref().map(|_| client.into()),
         r#type: kind.into(),
         customer_id: r.customer_id,
         amount: amount.float64(),

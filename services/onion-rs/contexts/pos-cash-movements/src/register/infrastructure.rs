@@ -12,18 +12,60 @@ impl From<sqlx::Error> for Failure {
 fn timestamp(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
+const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt FROM pos_cash_movements m WHERE business_id=?";
+pub(super) async fn list(
+    pool: &MySqlPool,
+    b: i64,
+    session: i64,
+) -> Result<Vec<CashMovement>, Failure> {
+    sqlx::query(&format!(
+        "{SELECT} AND session_id=? ORDER BY created_at DESC LIMIT 200"
+    ))
+    .bind(b)
+    .bind(session)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(movement)
+    .collect()
+}
+pub(super) async fn balances(
+    pool: &MySqlPool,
+    b: i64,
+    loc: i64,
+) -> Result<Vec<(String, CurrencyAmount)>, Failure> {
+    let rows=sqlx::query_as::<_,(String,String)>("SELECT currency,CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))-SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
+        FROM pos_cash_movements WHERE business_id=? AND ((to_place='safe' AND to_place_id=?) OR (from_place='safe' AND from_place_id=?)) GROUP BY currency ORDER BY currency LIMIT 50")
+        .bind(loc).bind(loc).bind(b).bind(loc).bind(loc).fetch_all(pool).await?;
+    rows.into_iter()
+        .map(|(code, raw)| {
+            Ok((
+                code,
+                CurrencyAmount::parse(&raw).map_err(|_| Failure::Storage)?,
+            ))
+        })
+        .collect()
+}
 pub(super) async fn existing(
     conn: &mut MySqlConnection,
     b: i64,
     location: i64,
     key: &str,
 ) -> Result<Option<CashMovement>, Failure> {
-    let Some(r)=sqlx::query("SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt
-        FROM pos_cash_movements m WHERE business_id=? AND client_entry_id=? LIMIT 1")
-        .bind(b).bind(key).fetch_optional(conn).await? else{return Ok(None)};
+    let Some(r) = sqlx::query(&format!("{SELECT} AND client_entry_id=? LIMIT 1"))
+        .bind(b)
+        .bind(key)
+        .fetch_optional(conn)
+        .await?
+    else {
+        return Ok(None);
+    };
     if r.try_get::<i64, _>("branch_id")? != location {
         return Err(Failure::Missing("Register entry not found"));
     }
+    movement(r).map(Some)
+}
+fn movement(r: sqlx::mysql::MySqlRow) -> Result<CashMovement, Failure> {
     let code: String = r.try_get("currency")?;
     let base: String = r.try_get("base_currency")?;
     let amount = |key: &str| {
@@ -39,10 +81,10 @@ pub(super) async fn existing(
         r.try_get::<Option<String>, _>(key)
             .map(|v| v.map(|s| s.trim_end_matches('0').trim_end_matches('.').to_owned()))
     };
-    Ok(Some(CashMovement {
+    Ok(CashMovement {
         id: r.try_get("id")?,
-        business_id: b,
-        branch_id: location,
+        business_id: r.try_get("business_id")?,
+        branch_id: r.try_get("branch_id")?,
         terminal_id: r.try_get("terminal_id")?,
         session_id: r.try_get("session_id")?,
         employee_id: r.try_get("employee_id")?,
@@ -63,9 +105,13 @@ pub(super) async fn existing(
         base_currency: base,
         payment_method: r.try_get("payment_method")?,
         category_id: r.try_get("category_id")?,
-        from_place: r.try_get("from_place")?,
+        from_place: r
+            .try_get::<Option<String>, _>("from_place")?
+            .filter(|v| !v.is_empty()),
         from_place_id: r.try_get("from_place_id")?,
-        to_place: r.try_get("to_place")?,
+        to_place: r
+            .try_get::<Option<String>, _>("to_place")?
+            .filter(|v| !v.is_empty()),
         to_place_id: r.try_get("to_place_id")?,
         reference_number: r.try_get("reference_number")?,
         receipt_name: r.try_get("receipt_name")?,
@@ -78,21 +124,34 @@ pub(super) async fn existing(
         occurred_at: r
             .try_get::<Option<NaiveDateTime>, _>("occurred_at")?
             .map(timestamp),
-        created_at: timestamp(r.try_get("created_at")?),
-    }))
+        created_at: r
+            .try_get::<Option<NaiveDateTime>, _>("created_at")?
+            .map(timestamp)
+            .unwrap_or_else(|| "0001-01-01T00:00:00Z".into()),
+    })
 }
 pub async fn record(
     pool: &MySqlPool,
+    m: CashMovement,
+    amount: CurrencyAmount,
+    occurred: Option<DateTime<Utc>>,
+) -> Result<(CashMovement, bool), Failure> {
+    let mut conn = pool.acquire().await?;
+    insert(&mut conn, m, amount, occurred).await
+}
+async fn insert(
+    mut conn: &mut MySqlConnection,
     mut m: CashMovement,
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
 ) -> Result<(CashMovement, bool), Failure> {
     let b = m.business_id;
     let loc = m.branch_id;
-    let key = m.client_entry_id.clone().ok_or(Failure::Invalid)?;
-    let mut conn = pool.acquire().await?;
-    if let Some(found) = existing(&mut conn, b, loc, &key).await? {
-        return Ok((found, true));
+    let key = m.client_entry_id.clone();
+    if let Some(key) = &key {
+        if let Some(found) = existing(&mut conn, b, loc, key).await? {
+            return Ok((found, true));
+        }
     }
     if let Some(c) = m.customer_id {
         if sqlx::query("SELECT id FROM crm_customers WHERE business_id=? AND id=?")
@@ -162,40 +221,119 @@ pub async fn record(
             return Err(Failure::Missing("Terminal not found"));
         }
     }
-    use sqlx::Acquire;
-    let mut tx = conn.begin().await?;
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     if sqlx::query("SELECT id FROM pos_sessions WHERE id=? AND business_id=? AND staff_id=? AND status='open' AND (location_id IS NULL OR location_id=?) FOR SHARE")
         .bind(m.session_id).bind(b).bind(m.recorded_by_user_id).bind(loc).fetch_optional(&mut *tx).await?.is_none(){return Err(Failure::Missing("Session not found"))}
     let inserted=sqlx::query("INSERT INTO pos_cash_movements
-        (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,type,amount,currency,
+        (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,swap_key,type,amount,currency,
         exchange_rate,server_exchange_rate,rate_flag,base_amount,base_currency,payment_method,category_id,from_place,from_place_id,to_place,to_place_id,
-        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,occurred_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?)")
-        .bind(b).bind(loc).bind(m.terminal_id).bind(m.session_id).bind(m.employee_id).bind(m.recorded_by_user_id).bind(m.pos_user_id).bind(&key)
+        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,approved_by,occurred_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?,?)")
+        .bind(b).bind(loc).bind(m.terminal_id).bind(m.session_id).bind(m.employee_id).bind(m.recorded_by_user_id).bind(m.pos_user_id).bind(&key).bind(&m.swap_key)
         .bind(m.r#type).bind(amount.string()).bind(m.currency).bind(rate).bind(server).bind(flag).bind(converted).bind(quotes.base).bind(m.payment_method).bind(m.category_id)
         .bind(m.from_place).bind(m.from_place_id).bind(m.to_place).bind(m.to_place_id).bind(m.customer_id).bind(m.reference_number).bind(m.receipt_name)
-        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(occurred.map(|at|at.naive_utc())).execute(&mut *tx).await;
-    if let Err(e) = inserted {
-        if !e
-            .as_database_error()
-            .is_some_and(|e| e.is_unique_violation())
-        {
-            return Err(Failure::Storage);
+        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(m.approved_by).bind(occurred.map(|at|at.naive_utc())).execute(&mut *tx).await;
+    let id = match inserted {
+        Ok(result) => result.last_insert_id(),
+        Err(e) => {
+            if !e
+                .as_database_error()
+                .is_some_and(|e| e.is_unique_violation())
+            {
+                return Err(Failure::Storage);
+            }
+            tx.rollback().await?;
+            if m.swap_key.is_some() {
+                return Err(Failure::Duplicate);
+            }
+            return Ok((
+                existing(&mut conn, b, loc, key.as_deref().ok_or(Failure::Storage)?)
+                    .await?
+                    .ok_or(Failure::Storage)?,
+                true,
+            ));
         }
-        tx.rollback().await?;
-        return Ok((
-            existing(&mut conn, b, loc, &key)
-                .await?
-                .ok_or(Failure::Storage)?,
-            true,
-        ));
-    }
-    let stored = existing(&mut tx, b, loc, &key)
-        .await?
-        .ok_or(Failure::Storage)?;
+    };
+    let stored = movement(
+        sqlx::query(&format!("{SELECT} AND id=?"))
+            .bind(b)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?,
+    )?;
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?
     }
     tx.commit().await?;
     Ok((stored, false))
+}
+
+async fn stored_swap(
+    conn: &mut MySqlConnection,
+    b: i64,
+    loc: i64,
+    session: i64,
+    key: &str,
+) -> Result<Option<[CashMovement; 2]>, Failure> {
+    let rows = sqlx::query(&format!("{SELECT} AND swap_key=? ORDER BY id LIMIT 2"))
+        .bind(b)
+        .bind(key)
+        .fetch_all(conn)
+        .await?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let missing = || Failure::Missing("Register entry not found");
+    let mut out = None;
+    let mut incoming = None;
+    for row in rows {
+        let e = movement(row)?;
+        if e.branch_id != loc || e.session_id != session {
+            return Err(missing());
+        }
+        match e.r#type.as_str() {
+            "swap_out" => out = Some(e),
+            "swap_in" => incoming = Some(e),
+            _ => return Err(missing()),
+        }
+    }
+    Ok(Some([
+        out.ok_or_else(missing)?,
+        incoming.ok_or_else(missing)?,
+    ]))
+}
+pub async fn swap(
+    pool: &MySqlPool,
+    legs: [(CashMovement, CurrencyAmount); 2],
+    at: Option<DateTime<Utc>>,
+) -> Result<([CashMovement; 2], bool), Failure> {
+    let first = &legs[0].0;
+    let (b, loc, session) = (first.business_id, first.branch_id, first.session_id);
+    let key = first.swap_key.clone().ok_or(Failure::Invalid)?;
+    let mut conn = pool.acquire().await?;
+    if let Some(saved) = stored_swap(&mut conn, b, loc, session, &key).await? {
+        return Ok((saved, true));
+    }
+    use sqlx::Acquire;
+    let mut tx = conn.begin().await?;
+    for (leg, amount) in legs {
+        match insert(&mut tx, leg, amount, at).await {
+            Ok(_) => (),
+            Err(Failure::Duplicate) => {
+                tx.rollback().await?;
+                return Ok((
+                    stored_swap(&mut conn, b, loc, session, &key)
+                        .await?
+                        .ok_or(Failure::Missing("Register entry not found"))?,
+                    true,
+                ));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let saved = stored_swap(&mut tx, b, loc, session, &key)
+        .await?
+        .ok_or(Failure::Storage)?;
+    tx.commit().await?;
+    Ok((saved, false))
 }

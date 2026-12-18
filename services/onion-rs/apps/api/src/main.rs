@@ -78,8 +78,6 @@ use onion_platform::http::{
 };
 use onion_pos_access::application::MemberLocationsService;
 use onion_pos_access::infrastructure::SqlxMemberLocationRepository;
-use onion_pos_cash_movements::application::CashMovementsService;
-use onion_pos_cash_movements::infrastructure::SqlxCashMovementRepository;
 use onion_pos_combos::application::CombosService;
 use onion_pos_combos::infrastructure::SqlxComboRepository;
 use onion_pos_dashboard::application::DashboardService;
@@ -486,14 +484,6 @@ async fn run_server() -> Result<(), String> {
     let combo_repo = Arc::new(SqlxComboRepository::new(state.database.pool().clone()));
     let combo_service = Arc::new(CombosService::new(combo_repo, identity_adapter.clone()));
     let combos_router = onion_pos_combos::api::router(combo_service);
-    let cash_movement_repo = Arc::new(SqlxCashMovementRepository::new(
-        state.database.pool().clone(),
-    ));
-    let cash_movement_service = Arc::new(CashMovementsService::new(
-        cash_movement_repo,
-        identity_adapter.clone(),
-    ));
-    let cash_movements_router = onion_pos_cash_movements::api::router(cash_movement_service);
     let member_location_repo = Arc::new(SqlxMemberLocationRepository::new(
         state.database.pool().clone(),
     ));
@@ -955,7 +945,6 @@ async fn run_server() -> Result<(), String> {
         .merge(day_summary_router)
         .merge(pos_dashboard_router)
         .merge(combos_router)
-        .merge(cash_movements_router)
         .merge(crm_campaigns_router)
         .merge(crm_segments_router)
         .merge(erp_brands_router)

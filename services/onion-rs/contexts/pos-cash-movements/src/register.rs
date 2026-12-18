@@ -1,7 +1,10 @@
+mod api;
+mod application;
 mod domain;
 mod history;
 mod infrastructure;
 mod posting;
+mod swap;
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -36,6 +39,12 @@ pub struct Register {
 }
 pub fn router(service: Register) -> Router {
     Router::new()
+        .route("/pos/cash/v1/swaps", post(swap::create))
+        .route("/pos/cash/v1/safe-balances", axum::routing::get(api::safe))
+        .route("/pos/cash/v1/movements", axum::routing::get(api::movements))
+        .route("/pos/cash/v1/drop", post(api::drop_cash))
+        .route("/pos/cash/v1/pickup", post(api::pickup))
+        .route("/pos/cash/v1/adjust", post(api::adjust))
         .route("/pos/cash/v1/entries", post(create))
         .route("/pos/cash/v1/entries/receipt", post(receipt::attach))
         .with_state(Arc::new(service))
@@ -84,7 +93,9 @@ fn failure(e: Failure) -> Response {
             StatusCode::CONFLICT,
             "Expenses are not available at this till",
         ),
-        Failure::Storage => ApiError::internal("Failed to record register entry"),
+        Failure::Storage | Failure::Duplicate => {
+            ApiError::internal("Failed to record register entry")
+        }
     }
     .into_response()
 }

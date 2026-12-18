@@ -34,11 +34,19 @@ pub async fn receipt(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
     )
     .await
 }
-pub async fn record(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
+fn reason(e: &CashMovement) -> String {
     let mut reason = e.reason.clone().unwrap_or_default();
     if reason.chars().count() > 255 {
         reason = reason.chars().take(254).chain(['…']).collect()
     }
+    reason
+}
+pub async fn record(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
+    recorded(pool, e).await?;
+    flagged(pool, e).await
+}
+async fn recorded(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
+    let reason = reason(e);
     let state = snapshot(e)?;
     write(
         pool,
@@ -48,7 +56,33 @@ pub async fn record(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
         e.note.as_deref().unwrap_or_default(),
         state,
     )
+    .await
+}
+pub async fn swapped(
+    pool: &MySqlPool,
+    out: &CashMovement,
+    incoming: &CashMovement,
+) -> sqlx::Result<()> {
+    recorded(pool, out).await?;
+    recorded(pool, incoming).await?;
+    let leg = |entry: &CashMovement| -> sqlx::Result<Value> {
+        Ok(compact(
+            json!({"amount":formatted(entry.amount,entry.minor_units)?,"currency":entry.currency,"exchange_rate":entry.exchange_rate,"rate_flag":entry.rate_flag,"entry_id":entry.id}),
+        ))
+    };
+    write(
+        pool,
+        out,
+        "register.currency.swapped",
+        &reason(out),
+        "",
+        json!({"swap_key":out.swap_key,"out":leg(out)?,"in":leg(incoming)?}),
+    )
     .await?;
+    flagged(pool, out).await?;
+    flagged(pool, incoming).await
+}
+async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
     if let Some(flag) = &e.rate_flag {
         let gap = e
             .exchange_rate
