@@ -14,3 +14,4 @@ pub mod money;
 pub mod origins;
 pub mod rate_limit;
 pub mod tenant;
+pub mod webpush;

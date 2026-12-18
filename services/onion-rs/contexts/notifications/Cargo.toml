@@ -6,6 +6,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
+onion-platform = { path = "../../crates/platform" }
+serde_json.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }
 async-trait.workspace = true
 chrono.workspace = true
 sqlx.workspace = true

@@ -1282,6 +1282,7 @@ dependencies = [
  "onion-hub-onboarding",
  "onion-identity",
  "onion-integrations",
+ "onion-notifications",
  "onion-organization-addons",
  "onion-organization-apps",
  "onion-organization-billing",
@@ -1954,8 +1955,12 @@ name = "onion-notifications"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "chrono",
+ "onion-platform",
+ "serde_json",
  "sqlx",
+ "voxie-contracts",
 ]
 
 [[package]]
@@ -2008,7 +2013,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64 0.22.1",
  "chrono",
  "onion-platform",
  "serde",
@@ -2022,6 +2026,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "ipnet",
  "jsonwebtoken",
