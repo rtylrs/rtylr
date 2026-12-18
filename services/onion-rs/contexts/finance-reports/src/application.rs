@@ -3,6 +3,7 @@ use onion_finance_expenses::{domain::CategoryError, infrastructure::Store as Cat
 use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
 pub struct Reports {
+    pub ledger: Arc<onion_finance_accounts::application::Accounts>,
     pub tenant: Arc<dyn TenantResolver>,
     pub backplane: Arc<Backplane>,
     pub store: Store,

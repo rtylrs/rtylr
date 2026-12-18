@@ -12,6 +12,24 @@ async fn reports_use_paid_dates_and_skip_unvalued_till_amounts() -> sqlx::Result
     (2,1,'Outside',8,'USD','2024-03-01','approved',NULL,NULL,FALSE,1),
     (2,2,'Other',10,'USD','2024-02-12','approved',NULL,NULL,TRUE,2)").execute(&pool).await?;
     let feb = || Range::new("month".into(), "2024-02-14");
+    sqlx::raw_sql("CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(3),is_active BOOLEAN);
+        INSERT INTO businesses VALUES(1,'KWD',TRUE);
+        INSERT INTO finance_accounts(id,owner_id,business_id,name,type,currency,balance) VALUES(1,1,1,'Till','asset','KWD',10),(2,1,1,'Sales','revenue','KWD',0),(3,1,1,'Foreign','asset','USD',30);
+        INSERT INTO finance_journal_entries(id,owner_id,business_id,date,status) VALUES(1,1,1,'2024-02-29','posted');
+        INSERT INTO finance_journal_lines(entry_id,account_id,debit,credit) VALUES(1,1,3.125,0),(1,2,0,3.125)").execute(&pool).await?;
+    let before = s.sheet(1, feb().start).await?;
+    let after = s.sheet(1, feb().end).await?;
+    assert_eq!(
+        (before.total_assets, after.total_assets, after.net_income),
+        (10., 13.125, 3.125)
+    );
+    assert_eq!(after.lines.len(), 1);
+    let daily = s.daily(1, feb()).await?;
+    assert_eq!(daily.days.len(), 29);
+    assert_eq!(daily.days[28].inflow, 100.);
+    assert_eq!(daily.days[0].outflow, 1.13);
+    let flow = s.flow(1, feb()).await?;
+    assert_eq!((flow.operating_inflow, flow.operating_outflow), (0., 1.125));
     let pl = s.pl(1, feb()).await?;
     assert_eq!(pl.net_profit, 98.875);
     assert_eq!((pl.pending_expenses, pl.pending_expense_count), (20., 2));

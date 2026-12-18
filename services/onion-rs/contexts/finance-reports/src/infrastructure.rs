@@ -6,6 +6,7 @@ use crate::{
 use onion_platform::money::{format_cents, from_string};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
+mod statements;
 impl Store {
     pub async fn categories(&self, b: i64) -> sqlx::Result<Vec<ExpenseCategoryDetail>> {
         sqlx::query_as::<_,(i64,i64,String,String,String,Option<String>)>("SELECT id,owner_id,name,COALESCE(color,''),COALESCE(icon,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM finance_expense_categories WHERE business_id=? ORDER BY name LIMIT 200").bind(b).fetch_all(&self.0).await.map(|rows|rows.into_iter().map(|(id,owner_id,name,color,icon,created)|ExpenseCategoryDetail{id,owner_id,name,color,icon,created_at:created.unwrap_or_else(||ZERO.into())}).collect())

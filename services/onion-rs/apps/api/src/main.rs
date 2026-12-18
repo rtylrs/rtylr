@@ -634,15 +634,15 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let accounts = onion_finance_accounts::api::router(Arc::new(
-        onion_finance_accounts::application::Accounts {
-            tenant: identity_adapter.clone(),
-            backplane: backplane.clone(),
-            store: onion_finance_accounts::infrastructure::Store(state.database.pool().clone()),
-        },
-    ));
+    let ledger = Arc::new(onion_finance_accounts::application::Accounts {
+        tenant: identity_adapter.clone(),
+        backplane: backplane.clone(),
+        store: onion_finance_accounts::infrastructure::Store(state.database.pool().clone()),
+    });
+    let accounts = onion_finance_accounts::api::router(ledger.clone());
     let finance_reports =
         onion_finance_reports::api::router(Arc::new(onion_finance_reports::application::Reports {
+            ledger,
             tenant: identity_adapter.clone(),
             backplane: backplane.clone(),
             store: onion_finance_reports::infrastructure::Store(state.database.pool().clone()),

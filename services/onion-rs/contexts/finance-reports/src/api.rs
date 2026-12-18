@@ -17,6 +17,9 @@ use std::sync::Arc;
 const TAX: &str = "finance:tax:configure";
 pub fn router(s: Arc<Reports>) -> Router {
     Router::new()
+        .route("/finance/statement/v1/balance-sheet", get(sheet))
+        .route("/finance/statement/v1/cash-flow", get(flow::<false>))
+        .route("/finance/statement/v1/cash-flow/daily", get(flow::<true>))
         .route("/finance/report/v1/pl", get(period::<false>))
         .route("/finance/report/v1/tax", get(period::<true>))
         .route(
@@ -48,6 +51,64 @@ async fn business(s: &Reports, u: &AuthUser, p: &str) -> Result<i64, Response> {
 }
 fn failed(msg: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, msg)
+}
+async fn sheet(
+    State(s): State<Arc<Reports>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "finance:reports:view").await?;
+    let raw = first_query_value(q.as_deref(), "as_of").unwrap_or_default();
+    let date = if raw.is_empty() {
+        chrono::Utc::now().date_naive()
+    } else {
+        chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
+            .ok()
+            .filter(|d| raw.len() == 10 && d.to_string() == raw)
+            .ok_or_else(|| {
+                onekit_error_response(
+                    StatusCode::BAD_REQUEST,
+                    "as_of must be a date in YYYY-MM-DD format",
+                )
+            })?
+    };
+    s.ledger.sync(b).await;
+    let sheet = s
+        .store
+        .sheet(b, date)
+        .await
+        .map_err(|_| failed("Failed to generate balance sheet"))?;
+    Ok(json_response(StatusCode::OK, &sheet))
+}
+async fn flow<const DAILY: bool>(
+    State(s): State<Arc<Reports>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let b = business(&s, &u, "finance:reports:view").await?;
+    let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
+    let range = Range::new(raw.trim().into(), "");
+    if DAILY {
+        if !matches!(range.period.as_str(), "month" | "quarter" | "year") {
+            return Err(onekit_error_response(
+                StatusCode::BAD_REQUEST,
+                "period must be month, quarter or year",
+            ));
+        }
+        let daily = s
+            .store
+            .daily(b, range)
+            .await
+            .map_err(|_| failed("Failed to load the cash flow"))?;
+        Ok(json_response(StatusCode::OK, &daily))
+    } else {
+        let flow = s
+            .store
+            .flow(b, range)
+            .await
+            .map_err(|_| failed("Failed to generate cash flow report"))?;
+        Ok(json_response(StatusCode::OK, &flow))
+    }
 }
 async fn period<const IS_TAX: bool>(
     State(s): State<Arc<Reports>>,
