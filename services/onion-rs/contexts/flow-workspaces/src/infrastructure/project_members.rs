@@ -6,6 +6,18 @@ const SCOPE:&str=" FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.wo
  IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),
  w.business_id=? OR (COALESCE(w.business_id,0)=0 AND ? IN (p.owner_id,p.created_by)),p.business_id=?)";
 impl Store {
+    pub async fn move_project(&self, c: Caller, p: i64, workspace: i64) -> sqlx::Result<()> {
+        sqlx::query(
+            "UPDATE flow_projects SET workspace_id=? WHERE id=? AND owner_id=? AND business_id=?",
+        )
+        .bind(workspace)
+        .bind(p)
+        .bind(c.user)
+        .bind(c.business)
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
     pub async fn scoped_owner(&self, c: Caller, p: i64) -> sqlx::Result<Option<i64>> {
         sqlx::query_scalar(&format!("SELECT p.owner_id{SCOPE}"))
             .bind(p)

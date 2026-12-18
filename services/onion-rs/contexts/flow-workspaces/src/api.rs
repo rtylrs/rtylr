@@ -39,6 +39,10 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/project/v1/projects/move",
+            put(project_members::move_project),
+        )
+        .route(
             "/flow/project/v1/projects/members/invite",
             axum::routing::post(project_members::invite),
         )

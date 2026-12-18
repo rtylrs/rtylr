@@ -1,4 +1,34 @@
 use super::*;
+pub async fn move_project(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::project::v1::types::{
+        MoveProjectRequest, MoveProjectResponse,
+    };
+    let f: MoveProjectRequest = contract_body(req).await?;
+    let (p, workspace) = ids(f.project_id, f.workspace_id, "workspace_id", None)?;
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    if s.store
+        .workspace_role(c.business, c.user, workspace)
+        .await
+        .unwrap_or_default()
+        .is_none()
+    {
+        return Err(denied());
+    }
+    s.store
+        .move_project(c, p, workspace)
+        .await
+        .map_err(|_| failure("Failed to move project"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &MoveProjectResponse {
+            message: "Project moved".into(),
+        },
+    ))
+}
 pub async fn invite(
     State(s): State<Arc<Workspaces>>,
     Extension(u): Extension<AuthUser>,
