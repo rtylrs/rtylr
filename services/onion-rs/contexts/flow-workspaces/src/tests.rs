@@ -1722,7 +1722,13 @@ async fn github_installations_repositories_links_and_pull_requests() -> sqlx::Re
         vec![(11, "acme/alpha", true), (10, "acme/zeta", false)]
     );
     assert!(repositories[0].created_at.ends_with('Z'));
-    s.replace_project_repositories(148, pid, 5001, 41, &[(10, "acme/zeta".into(), false)])
+    let other = sqlx::query(
+        "INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,148,41,41,'Other GitHub Board')",
+    )
+    .execute(&s.0)
+    .await?
+    .last_insert_id() as i64;
+    s.replace_project_repositories(148, other, 5001, 41, &[(10, "acme/zeta".into(), false)])
         .await
         .unwrap();
     assert!(s
@@ -1731,7 +1737,7 @@ async fn github_installations_repositories_links_and_pull_requests() -> sqlx::Re
         .unwrap()
         .is_empty());
     assert_eq!(
-        s.list_project_repositories(148, pid).await.unwrap().len(),
+        s.list_project_repositories(148, other).await.unwrap().len(),
         1
     );
 

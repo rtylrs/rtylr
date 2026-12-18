@@ -174,7 +174,7 @@ async fn ranked_list(
        JOIN flow_cycles cy ON cy.id = ct.cycle_id
       WHERE ct.task_id = t.id AND (COALESCE(cy.status,'upcoming') <> 'completed'
         OR EXISTS (SELECT 1 FROM flow_statuses fsb WHERE fsb.id = t.status_id AND fsb.project_id = t.project_id AND fsb.bucket IN ('done','cancelled'))
-        OR (NOT EXISTS (SELECT 1 FROM flow_statuses fsb WHERE fsb.id = t.status_id AND fsb.project_id = t.project_id) AND t.status IN ('done','cancelled')))))
+        OR (NOT EXISTS (SELECT 1 FROM flow_statuses fsb WHERE fsb.id = t.status_id AND fsb.project_id = t.project_id) AND t.status IN ('done','cancelled'))))
  ORDER BY (t.backlog_rank IS NULL) ASC, t.backlog_rank ASC, t.created_at ASC, t.id ASC",
         )
         .bind(project)
