@@ -51,6 +51,8 @@ use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
+use onion_hr_one_on_ones::application::{OneOnOnesService, OneOnOnesTenantResolver};
+use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
 use onion_hr_timesheets::application::{TimesheetsService, TimesheetsTenantResolver};
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::{TrainingService, TrainingTenantResolver};
@@ -215,6 +217,13 @@ impl IntegrationsTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl TimesheetsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl OneOnOnesTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -453,6 +462,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_timesheet_router = onion_hr_timesheets::api::router(timesheet_service);
+    let one_on_one_repo = Arc::new(SqlxOneOnOneRepository::new(state.database.pool().clone()));
+    let one_on_one_service = Arc::new(OneOnOnesService::new(
+        one_on_one_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_one_on_one_router = onion_hr_one_on_ones::api::router(one_on_one_service);
     let training_repo = Arc::new(SqlxTrainingRepository::new(state.database.pool().clone()));
     let training_service = Arc::new(TrainingService::new(
         training_repo,
@@ -540,6 +555,7 @@ async fn run_server() -> Result<(), String> {
         .merge(waitlist_router)
         .merge(integration_router)
         .merge(hr_timesheet_router)
+        .merge(hr_one_on_one_router)
         .merge(hr_training_router)
         .merge(billing_router)
         .merge(canned_router)
