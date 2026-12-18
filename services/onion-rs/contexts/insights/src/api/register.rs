@@ -34,11 +34,16 @@ pub async fn locations(
         .map_err(|_| failure("Failed to load register locations"))?;
     Ok(json_response(StatusCode::OK, &result))
 }
+enum Kind {
+    Cash,
+    Drawer,
+    Waste,
+}
 async fn report(
     s: &Insights,
     u: &AuthUser,
     q: Option<&str>,
-    cash: bool,
+    kind: Kind,
     message: &str,
 ) -> Result<(i64, Window, Ranking, String), Response> {
     let location = first_query_value(q, "location_id")
@@ -55,9 +60,20 @@ async fn report(
     let get = |key| first_query_value(q, key).unwrap_or_default();
     let mut group = get("group_by").trim().to_lowercase();
     if group.is_empty() {
-        group = "type".into()
+        group = if matches!(kind, Kind::Waste) {
+            "product"
+        } else {
+            "type"
+        }
+        .into()
     }
-    if cash
+    if matches!(kind, Kind::Waste) && !matches!(group.as_str(), "product" | "location") {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Invalid group_by; expected product or location",
+        ));
+    }
+    if matches!(kind, Kind::Cash)
         && !matches!(
             group.as_str(),
             "type" | "location" | "category" | "supplier"
@@ -91,7 +107,7 @@ pub async fn cash_out(
     RawQuery(q): RawQuery,
 ) -> Result<Response, Response> {
     let message = "Failed to load register cash out report";
-    let (b, w, p, group) = report(&s, &u, q.as_deref(), true, message).await?;
+    let (b, w, p, group) = report(&s, &u, q.as_deref(), Kind::Cash, message).await?;
     let rows = s
         .store
         .cash_buckets(b, &w, &group)
@@ -105,11 +121,22 @@ pub async fn drawers(
     RawQuery(q): RawQuery,
 ) -> Result<Response, Response> {
     let message = "Failed to load drawer differences report";
-    let (b, w, p, _) = report(&s, &u, q.as_deref(), false, message).await?;
+    let (b, w, p, _) = report(&s, &u, q.as_deref(), Kind::Drawer, message).await?;
     let result = s
         .store
         .drawers(b, w, p)
         .await
         .map_err(|_| failure(message))?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+pub async fn waste(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, Response> {
+    let message = "Failed to load waste cost report";
+    let (b, w, p, group) = report(&s, &u, q.as_deref(), Kind::Waste, message).await?;
+    let rows = s.store.waste(b, &w).await.map_err(|_| failure(message))?;
+    let result = crate::domain::register::waste::summarize(w, p, group, rows);
     Ok(json_response(StatusCode::OK, &result))
 }

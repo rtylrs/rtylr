@@ -22,6 +22,7 @@ pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
         .route("/insights/register/v1/locations", get(register::locations))
         .route("/insights/register/v1/cash-out", get(register::cash_out))
+        .route("/insights/register/v1/waste-cost", get(register::waste))
         .route(
             "/insights/register/v1/drawer-differences",
             get(register::drawers),

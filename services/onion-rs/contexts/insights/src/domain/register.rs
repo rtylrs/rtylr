@@ -3,6 +3,7 @@ use crate::register::*;
 use chrono::{DateTime, Days, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use onion_pos_sessions::domain::{minor_units, CurrencyAmount as Money};
+pub mod waste;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 

@@ -2977,6 +2977,7 @@ dependencies = [
  "axum",
  "chrono",
  "chrono-tz",
+ "onion-erp-stock-transfers",
  "onion-finance-reports",
  "onion-platform",
  "onion-pos-sessions",

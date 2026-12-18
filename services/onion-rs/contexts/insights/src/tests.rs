@@ -275,6 +275,47 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     assert_eq!(drawers.cashiers[0].session_count, 2);
     assert_eq!(drawers.totals[0].exact_count, 1);
     assert_eq!(drawers.totals[1].net_amount, "-1.00");
+    let s = Store(
+        sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect("mysql://root:fixture@127.0.0.1:33306/reports")
+            .await?,
+    );
+    sqlx::raw_sql("ALTER TABLE pos_locations ADD warehouse_id BIGINT DEFAULT 4;
+        CREATE TEMPORARY TABLE erp_warehouses(id BIGINT,business_id BIGINT);
+        INSERT INTO erp_warehouses VALUES(4,1);
+        CREATE TEMPORARY TABLE stock_locations(id BIGINT,owner_id BIGINT,business_id BIGINT,source_table VARCHAR(32),source_id BIGINT,name TEXT);
+        INSERT INTO stock_locations VALUES(6,1,1,'erp_warehouses',4,'Warehouse');
+        CREATE TEMPORARY TABLE pos_stock_movements(id BIGINT,branch_id BIGINT,business_id BIGINT,type VARCHAR(12),product_id BIGINT,quantity DECIMAL(10,3),created_at DATETIME);
+        INSERT INTO pos_stock_movements VALUES(1,1,1,'waste',7,1.25,'2024-03-10 12:00:00'),(2,1,1,'waste',8,2,'2024-03-10 13:00:00');
+        CREATE TEMPORARY TABLE stock_ledger(business_id BIGINT,reference_type VARCHAR(32),reference_id BIGINT,location_id BIGINT,product_id BIGINT,quantity_change DECIMAL(10,3),entry_type VARCHAR(12),created_at DATETIME);
+        INSERT INTO stock_ledger VALUES(1,NULL,NULL,6,7,-1.25,'waste','2024-03-10 12:00:00'),(1,NULL,NULL,6,9,-1,'waste','2024-03-10 12:00:00');
+        CREATE TEMPORARY TABLE erp_products(id BIGINT,business_id BIGINT,name TEXT,unit TEXT,currency VARCHAR(3),cost_price DECIMAL(10,3));
+        INSERT INTO erp_products VALUES(7,1,'A','kg','KWD',1),(8,1,'B','kg','KWD',1);
+        CREATE TEMPORARY TABLE inventory_cost_layers(id BIGINT,business_id BIGINT,product_id BIGINT,location_id BIGINT,received_at DATETIME,unit_cost DECIMAL(12,6));
+        INSERT INTO inventory_cost_layers VALUES(1,1,7,6,'2024-03-09',2.002),(2,1,7,5,'2024-03-10',3),(3,1,7,6,'2024-03-10 13:00:00',4)").execute(&s.0).await?;
+    let w = Window::new(
+        chrono::Utc::now(),
+        &tz,
+        "KWD".into(),
+        Some(1),
+        "2024-03-10",
+        "2024-03-10",
+    )
+    .unwrap();
+    let rows = s.waste(1, &w).await?;
+    let waste = crate::domain::register::waste::summarize(w, page(), "product".into(), rows);
+    assert_eq!(
+        (
+            waste.entry_count,
+            waste.cost_layer_entry_count,
+            waste.fallback_product_cost_entry_count,
+            waste.missing_cost_entry_count
+        ),
+        (3, 1, 1, 1)
+    );
+    assert_eq!(waste.groups[0].quantity.as_deref(), Some("1.25"));
+    assert_eq!(waste.totals[0].amount, "4.503");
     Ok(())
 }
 #[tokio::test]

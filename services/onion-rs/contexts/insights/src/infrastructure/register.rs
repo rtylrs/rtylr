@@ -1,3 +1,4 @@
+mod waste;
 use super::Store;
 use crate::{
     domain::{
