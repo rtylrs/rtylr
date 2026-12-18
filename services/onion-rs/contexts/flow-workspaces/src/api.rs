@@ -36,6 +36,14 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/task/v1/tasks/{task_id}/comments",
+            axum::routing::post(comments::add),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/comments",
+            axum::routing::post(comments::add),
+        )
+        .route(
             "/flow/task/v1/tasks/comments/{id}",
             axum::routing::delete(comments::delete),
         )

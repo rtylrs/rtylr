@@ -147,7 +147,7 @@ impl InboxStore for SqlxInbox {
         let inserted=sqlx::query("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at,push_wanted,push_due_at,breakthrough)
             VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
             .bind(owner).bind(e.business).bind(user).bind(&e.app).bind(&e.event).bind(&e.title).bind(&e.body)
-            .bind(match e.event.as_str(){"flow.task.status_changed"|"flow.task.unblocked"=>"status_change",_=>"info"})
+            .bind(match e.event.as_str(){"flow.task.status_changed"|"flow.task.unblocked"=>"status_change","flow.task.mentioned"=>"mention","flow.task.commented"=>"comment","flow.task.keyword"=>"keyword",_=>"info"})
             .bind((e.actor>0).then_some(e.actor)).bind(&e.subject_type).bind((e.subject_id>0).then_some(e.subject_id)).bind(&e.subject_title).bind(&e.context).bind(&e.color).bind(&e.dedupe).bind(&e.link).bind(e.needs_action).bind(visible).bind(email).bind((email&&settings.email_mode!="digest").then(||due(5))).bind(push).bind(push.then(||due(1))).bind(through).execute(&self.0).await?;
         Ok(visible && inserted.last_insert_id() > 0)
     }

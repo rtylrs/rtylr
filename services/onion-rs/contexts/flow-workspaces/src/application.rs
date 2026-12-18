@@ -2,6 +2,7 @@ use crate::infrastructure::Store;
 use onion_identity::application::IdentityService;
 use onion_platform::{auth::AuthUser, backplane::Backplane};
 use std::sync::Arc;
+mod comments;
 mod fields;
 mod task_events;
 pub struct Workspaces {

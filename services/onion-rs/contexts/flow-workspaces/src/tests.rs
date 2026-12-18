@@ -316,6 +316,7 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     }
     sqlx::query("INSERT INTO hub_notification_levels VALUES(81,'flow','project',?,10,'mute'),(81,'flow','project',?,11,'all')").bind(project).bind(project).execute(&s.0).await.unwrap();
     let notice = s.task_notice(81, dependent).await.unwrap();
+    s.auto_follow(81, dependent, 9, "mentioned").await;
     assert_eq!(
         s.task_followers(81, &notice, true).await.unwrap(),
         vec![8, 11]
@@ -497,12 +498,8 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
     );
     assert!(s.task_writer(caller, 9002, false).await?);
     assert!(s.task_member(caller, 9002).await?);
-    let comment = sqlx::query(
-        "INSERT INTO flow_task_comments(task_id,user_id,content) VALUES(9002,7,'Original')",
-    )
-    .execute(&s.0)
-    .await?
-    .last_insert_id() as i64;
+    let comment = s.add_comment(caller, 9002, "Original").await?;
+    assert_eq!(s.task_history(41, 9002).await?[0].new_value, "Original");
     assert!(
         !s.change_comment(Caller { user: 8, ..caller }, comment, None)
             .await?

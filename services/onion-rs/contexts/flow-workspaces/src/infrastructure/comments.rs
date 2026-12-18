@@ -3,6 +3,34 @@ use crate::domain::Caller;
 use sqlx::Row;
 use voxie_contracts::contracts::flow::task::v2::types::TaskComment;
 impl Store {
+    pub async fn add_comment(&self, c: Caller, task: i64, text: &str) -> sqlx::Result<i64> {
+        let id =
+            sqlx::query("INSERT INTO flow_task_comments(task_id,user_id,content) VALUES(?,?,?)")
+                .bind(task)
+                .bind(c.user)
+                .bind(text)
+                .execute(&self.0)
+                .await?
+                .last_insert_id();
+        if let Err(e)=sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,new_value) VALUES(?,?,'comment_added',?)").bind(task).bind(c.user).bind(text).execute(&self.0).await{eprintln!("Flow comment history failed: {e}")}
+        Ok(id as i64)
+    }
+    pub async fn mentioned_user(&self, b: i64, name: &str) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar("SELECT u.id FROM users u JOIN businesses b ON b.id=? AND b.is_active WHERE u.username=? AND (b.owner_id=u.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id AND m.status='active')) LIMIT 1").bind(b).bind(name).fetch_optional(&self.0).await
+    }
+    pub async fn project_names(&self, b: i64, p: i64) -> sqlx::Result<Vec<(i64, String)>> {
+        sqlx::query_as("SELECT m.user_id,COALESCE(u.full_name,'') FROM flow_project_members m JOIN flow_projects p ON p.id=m.project_id LEFT JOIN users u ON u.id=m.user_id WHERE p.id=? AND p.business_id=? ORDER BY m.joined_at LIMIT 500").bind(p).bind(b).fetch_all(&self.0).await
+    }
+    pub async fn keyword_watchers(&self, b: i64) -> sqlx::Result<Vec<(i64, String)>> {
+        sqlx::query_as("SELECT user_id,keyword FROM hub_notification_keywords WHERE business_id=? ORDER BY user_id,keyword LIMIT 20000").bind(b).fetch_all(&self.0).await
+    }
+    pub async fn muted_members(&self, b: i64, p: i64) -> sqlx::Result<Vec<i64>> {
+        sqlx::query_scalar("SELECT user_id FROM hub_notification_levels WHERE business_id=? AND app='flow' AND scope_type='project' AND scope_id=? AND level='mute' ORDER BY user_id LIMIT 5000").bind(b).bind(p).fetch_all(&self.0).await
+    }
+    pub async fn auto_follow(&self, b: i64, task: i64, user: i64, reason: &str) {
+        if let Err(e)=sqlx::query("INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) VALUES(?,'flow','task',?,?,TRUE,?) ON DUPLICATE KEY UPDATE user_id=user_id")
+            .bind(b).bind(task).bind(user).bind(reason).execute(&self.0).await{eprintln!("Flow follow failed: {e}")}
+    }
     pub async fn change_comment(
         &self,
         c: Caller,

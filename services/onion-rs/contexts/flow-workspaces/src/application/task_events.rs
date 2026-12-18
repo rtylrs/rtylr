@@ -14,7 +14,20 @@ impl Workspaces {
                 format!("T-{} is no longer blocked", t.id),
             )
         };
+        self.notify_task(c, t, user, event, title, status.unwrap_or_default())
+            .await;
+    }
+    pub(super) async fn notify_task(
+        &self,
+        c: Caller,
+        t: &TaskNotice,
+        user: i64,
+        event: &str,
+        title: String,
+        body: &str,
+    ) -> bool {
         let event = Event {
+            needs_action: event == "flow.task.mentioned",
             business: c.business,
             actor: c.user,
             app: "flow".into(),
@@ -23,14 +36,18 @@ impl Workspaces {
             subject_id: t.id,
             subject_title: t.title.clone(),
             title,
-            body: status.unwrap_or_default().into(),
+            body: body.into(),
             link: format!("/flow/task/{}", t.id),
             context: t.context.clone(),
             color: t.color.clone(),
             ..Default::default()
         };
-        if let Err(e) = self.inbox.notify(&event, vec![user]).await {
-            eprintln!("Flow task notification failed: {e}")
+        match self.inbox.notify(&event, vec![user]).await {
+            Ok(count) => count > 0,
+            Err(e) => {
+                eprintln!("Flow task notification failed: {e}");
+                false
+            }
         }
     }
     pub async fn unblocked(&self, c: Caller, blockers: Vec<i64>) {
