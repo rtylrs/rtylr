@@ -8,6 +8,7 @@ mod comments;
 mod dashboard;
 mod days;
 mod fields;
+mod hierarchy;
 mod labels;
 mod links;
 mod logs;

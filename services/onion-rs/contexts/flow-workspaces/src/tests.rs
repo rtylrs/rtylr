@@ -29,6 +29,20 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         )
         .await?;
     assert_eq!(s.project(127, id).await?.member_count, 1);
+    let epic=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,task_type) VALUES(?,0,21,127,'Roadmap',21,'epic')").bind(id).execute(&s.0).await?.last_insert_id();
+    let child=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,epic_id,status,effort_minutes) VALUES(?,0,21,127,'Ship',21,?,'done',45)").bind(id).bind(epic).execute(&s.0).await?.last_insert_id();
+    let sub=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,parent_task_id) VALUES(?,0,21,127,'Verify',21,?)").bind(id).bind(child).execute(&s.0).await?.last_insert_id();
+    sqlx::query("INSERT INTO flow_time_logs(owner_id,business_id,task_id,user_id,duration_minutes) VALUES(21,127,?,21,7),(21,127,?,21,14)").bind(child).bind(sub).execute(&s.0).await?;
+    let rollups = s.epic_rollups(127, id).await?;
+    assert_eq!(
+        (
+            rollups[0].total_tasks,
+            rollups[0].done_estimate_minutes,
+            rollups[0].logged_minutes
+        ),
+        (1, 45, 21)
+    );
+    assert!(s.epic_rollups(128, id).await?.is_empty());
     let template = s
         .save_task_template(c, id, "bug", " Steps ")
         .await?

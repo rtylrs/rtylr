@@ -27,6 +27,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod follows;
+mod hierarchy;
 mod labels;
 mod links;
 mod logs;
@@ -41,6 +42,7 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/task/v2/tasks/epic-rollups", get(hierarchy::rollups))
         .route(
             "/flow/task/v1/tasks/{task_id}/dependencies",
             axum::routing::post(relations::add::<true>),
