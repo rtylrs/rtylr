@@ -120,6 +120,7 @@ impl Lead {
 }
 #[derive(Debug)]
 pub enum SalesError {
+    MissingContract,
     MissingPipeline,
     MissingStage,
     PipelineInUse,
@@ -133,6 +134,7 @@ pub enum SalesError {
     Invalid(String),
     Storage,
 }
+pub mod contracts;
 pub mod pipelines;
 pub mod search;
 pub mod timeline;

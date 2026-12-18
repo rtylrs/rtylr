@@ -25,6 +25,14 @@ pub fn router(sales: Arc<Sales>) -> Router {
         )
         .route("/crm/sales/v1/reps", get(reps))
         .route(
+            "/crm/sales/v1/contracts",
+            get(contracts::list).post(contracts::create),
+        )
+        .route(
+            "/crm/sales/v1/contracts/{id}",
+            get(contracts::get).put(contracts::edit),
+        )
+        .route(
             "/crm/sales/v1/pipelines",
             get(pipelines::list).post(pipelines::create),
         )
@@ -223,6 +231,9 @@ async fn delete_activity(
 }
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::MissingContract => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Contract not found")
+        }
         SalesError::MissingPipeline => {
             onekit_error_response(StatusCode::NOT_FOUND, "Pipeline not found")
         }
@@ -254,6 +265,7 @@ fn fail(e: SalesError, op: &str) -> Response {
         ),
     }
 }
+mod contracts;
 mod pipelines;
 mod work;
 async fn search<const STATS: bool>(

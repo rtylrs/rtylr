@@ -46,6 +46,7 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+mod contracts;
 mod pipelines;
 mod search;
 mod work;
@@ -185,11 +186,50 @@ mod tests {
         let (a, b) = tokio::try_join!(repo.capture(2), repo.capture(2))?;
         assert_ne!(a.is_some(), b.is_some());
         let (_, id, _) = a.or(b).unwrap();
-        sqlx::query("INSERT INTO crm_deals(id,business_id,lead_id) VALUES(8,1,?)")
+        sqlx::query("INSERT INTO crm_deals(id,business_id,lead_id,customer_id) VALUES(8,1,?,18)")
             .bind(id)
             .execute(&pool)
             .await?;
         sqlx::query("INSERT INTO crm_touchpoints(id,business_id,lead_id,deal_id,type,outcome,notes,created_by) VALUES (1,1,?,NULL,'call','',NULL,10),(2,1,NULL,8,'stage_change','','legacy',10),(3,2,NULL,8,'note','','private',20)").bind(id).execute(&pool).await?;
+        sqlx::query("CREATE TABLE crm_contracts(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,plan TEXT,mrr DECIMAL(10,2),seats INT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),start_date DATE,end_date DATE,customer_id BIGINT,signed_at DATE,signed_by_name TEXT,closed_by BIGINT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").execute(&pool).await?;
+        use crate::domain::contracts::Terms;
+        use voxie_contracts::contracts::crm::sales::v1::types::CreateContractRequest;
+        let mut terms = CreateContractRequest {
+            deal_id: Some(8),
+            plan: "Annual".into(),
+            billing: Some("yearly".into()),
+            value: "100".into(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            repo.save_contract(2, 20, None, Terms::parse(terms.clone()).unwrap())
+                .await,
+            Err(SalesError::MissingDeal)
+        ));
+        let draft = repo
+            .save_contract(1, 10, None, Terms::parse(terms.clone()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(draft.mrr, "8.33");
+        assert_eq!(draft.customer_id, Some(18));
+        assert_eq!(repo.contracts(1, Some(true), 20, 0).await.unwrap().total, 0);
+        terms.signed_at = Some("2027-01-01".into());
+        let signed = repo
+            .save_contract(1, 10, Some(draft.id), Terms::parse(terms).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(signed.lead_id, Some(id));
+        assert_eq!(
+            repo.contracts(1, Some(true), 20, 0)
+                .await
+                .unwrap()
+                .contracts,
+            [signed]
+        );
+        assert!(matches!(
+            repo.contract(2, draft.id).await,
+            Err(SalesError::MissingContract)
+        ));
         let first = repo.timeline(1, true, 8, String::new(), 1).await.unwrap();
         assert_eq!(first.activities[0].lost_reason.as_deref(), Some("legacy"));
         let next = repo
@@ -431,6 +471,32 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn contracts(
+        &self,
+        b: i64,
+        signed: Option<bool>,
+        limit: i32,
+        offset: i32,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListContractsResponse, SalesError>
+    {
+        contracts::list(&self.0, b, signed, limit, offset).await
+    }
+    async fn contract(
+        &self,
+        b: i64,
+        id: i64,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Contract, SalesError> {
+        contracts::read(&mut *self.0.acquire().await?, b, id).await
+    }
+    async fn save_contract(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        terms: crate::domain::contracts::Terms,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Contract, SalesError> {
+        contracts::save(&self.0, b, actor, id, terms).await
+    }
     async fn pipelines(&self, b: i64) -> Result<Vec<Pipeline>, SalesError> {
         pipelines::list(&self.0, b).await
     }

@@ -5,6 +5,25 @@ use std::sync::Arc;
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn contracts(
+        &self,
+        b: i64,
+        signed: Option<bool>,
+        limit: i32,
+        offset: i32,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListContractsResponse, SalesError>;
+    async fn contract(
+        &self,
+        b: i64,
+        id: i64,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Contract, SalesError>;
+    async fn save_contract(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        terms: crate::domain::contracts::Terms,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Contract, SalesError>;
     async fn pipelines(&self, b: i64) -> Result<Vec<Pipeline>, SalesError>;
     async fn save_pipeline(
         &self,
@@ -111,11 +130,25 @@ pub trait Notices: Send + Sync {
     ) -> Result<(), String>;
 }
 pub struct Sales {
+    pub backplane: Arc<onion_platform::backplane::Backplane>,
     pub repo: Arc<dyn Repository>,
     pub tenant: Arc<dyn TenantResolver>,
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn save_contract(
+        &self,
+        b: i64,
+        actor: i64,
+        id: Option<i64>,
+        terms: crate::domain::contracts::Terms,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::Contract, SalesError> {
+        let contract = self.repo.save_contract(b, actor, id, terms).await?;
+        self.backplane
+            .invalidate(&[format!("cache:crm_sales:{b}:*")])
+            .await;
+        Ok(contract)
+    }
     pub async fn save_pipeline(
         &self,
         b: i64,

@@ -406,6 +406,7 @@ async fn run_server() -> Result<(), String> {
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
     let unsubscribe = onion_notifications::api::public_router(inbox.clone());
     let sales = Arc::new(onion_crm_sales::application::Sales {
+        backplane: backplane.clone(),
         repo: Arc::new(onion_crm_sales::infrastructure::SqlSales(
             state.database.pool().clone(),
         )),
