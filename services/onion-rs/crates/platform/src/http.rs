@@ -233,6 +233,18 @@ pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
 pub struct ContractChecks(Vec<String>);
 
 impl ContractChecks {
+    pub fn positive_path_id(&mut self, key: &str, raw: &str) -> Result<i64, Response> {
+        let id = raw.parse::<i64>().map_err(|_| {
+            onekit_error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("invalid path parameter {key}: must be an integer"),
+            )
+        })?;
+        if id <= 0 {
+            self.0.push(format!("{key} must be greater than 0"))
+        }
+        Ok(id)
+    }
     pub fn length(&mut self, field: &str, value: Option<&str>, min: usize, max: usize) {
         if let Some(value) = value {
             if !(min..=max).contains(&value.chars().count()) {

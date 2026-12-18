@@ -22,6 +22,16 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn staff_ticket(&self, business: i64, id: i64) -> Result<Ticket, PagerError>;
+    async fn label(
+        &self,
+        t: &Ticket,
+        label: &str,
+        kind: &str,
+        minutes: i32,
+        now: NaiveDateTime,
+    ) -> Result<(), PagerError>;
+    async fn eta(&self, t: &Ticket, minutes: i32, now: NaiveDateTime) -> Result<(), PagerError>;
     async fn subscribe(
         &self,
         ticket: &Ticket,
@@ -76,6 +86,60 @@ pub struct Pager {
 }
 
 impl Pager {
+    async fn staff_ticket(
+        &self,
+        business: i64,
+        id: i64,
+        now: NaiveDateTime,
+    ) -> Result<Ticket, PagerError> {
+        let mut ticket = self.venues.staff_ticket(business, id).await?;
+        ticket.expire(now);
+        Ok(ticket)
+    }
+    pub async fn label(
+        &self,
+        user: &AuthUser,
+        id: i64,
+        raw: &str,
+        prep: Option<i32>,
+    ) -> Result<Ticket, PagerError> {
+        let business = self.business(user).await?;
+        let settings = self.venues.settings(business).await?;
+        let (label, kind) = crate::domain::label(raw, &settings.label_mode)?;
+        let minutes = prep.unwrap_or(settings.prep_minutes.into());
+        if !(0..=120).contains(&minutes) {
+            return Err(PagerError::InvalidPrep);
+        }
+        let now = chrono::Utc::now().naive_utc();
+        let ticket = self.staff_ticket(business, id, now).await?;
+        if ticket.status != "waiting" {
+            return Err(PagerError::InvalidTransition);
+        }
+        if ticket.label == label && ticket.kind == kind && prep.is_none() {
+            return Ok(ticket);
+        }
+        self.venues
+            .label(&ticket, &label, kind, minutes, now)
+            .await?;
+        let updated = self.staff_ticket(business, id, now).await?;
+        if updated.status != "waiting" || updated.label != label || updated.kind != kind {
+            return Err(PagerError::InvalidTransition);
+        }
+        Ok(updated)
+    }
+    pub async fn eta(&self, user: &AuthUser, id: i64, minutes: i32) -> Result<Ticket, PagerError> {
+        let business = self.business(user).await?;
+        let now = chrono::Utc::now().naive_utc();
+        let t = self.staff_ticket(business, id, now).await?;
+        if t.order.is_some() && !can_manage_orders(user) {
+            return Err(PagerError::Forbidden);
+        }
+        if t.status != "waiting" || t.kind.is_empty() {
+            return Err(PagerError::InvalidTransition);
+        }
+        self.venues.eta(&t, minutes, now).await?;
+        self.staff_ticket(business, id, now).await
+    }
     pub async fn subscribe(
         &self,
         token: &str,

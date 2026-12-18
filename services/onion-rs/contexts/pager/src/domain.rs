@@ -7,6 +7,7 @@ pub struct Venue {
 }
 
 pub enum PagerError {
+    InvalidTransition,
     InvalidPush,
     TooManyPushes,
     TicketNotFound,
@@ -34,6 +35,9 @@ pub struct Scan {
 
 impl Scan {
     pub fn numbered(raw: &str) -> Result<Self, PagerError> {
+        Self::new(Self::number(raw)?)
+    }
+    fn number(raw: &str) -> Result<String, PagerError> {
         let mut number = String::new();
         for c in raw.trim().chars() {
             if number.len() == 12 {
@@ -49,7 +53,7 @@ impl Scan {
         if !number.bytes().any(|b| b.is_ascii_digit()) {
             return Err(PagerError::InvalidLabel);
         }
-        Self::new(number)
+        Ok(number)
     }
     pub fn draw(used: Vec<String>) -> Result<Self, PagerError> {
         use rand::{rngs::OsRng, seq::IteratorRandom};
@@ -76,6 +80,24 @@ impl Scan {
             token: URL_SAFE_NO_PAD.encode(raw),
         })
     }
+}
+
+pub fn label(raw: &str, mode: &str) -> Result<(String, &'static str), PagerError> {
+    if mode != "name" {
+        match Scan::number(raw) {
+            Ok(number) => return Ok((number, "number")),
+            Err(e) if mode == "number" => return Err(e),
+            _ => {}
+        }
+    }
+    if raw.chars().any(|c| c.is_control() && !c.is_whitespace()) {
+        return Err(PagerError::InvalidLabel);
+    }
+    let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(PagerError::InvalidLabel);
+    }
+    Ok((name, "name"))
 }
 
 pub struct Settings {

@@ -22,6 +22,8 @@ pub fn staff_router(service: Pager) -> Router {
         .route("/pager/v1/settings", get(settings).put(update))
         .route("/pager/v1/stats", get(stats))
         .route("/pager/v1/tickets", get(board))
+        .route("/pager/v1/tickets/{id}/label", axum::routing::post(label))
+        .route("/pager/v1/tickets/{id}/eta", axum::routing::post(eta))
         .route("/pager/v1/busy", axum::routing::post(busy))
         .with_state(service)
 }
@@ -30,6 +32,56 @@ fn timestamp(value: Option<chrono::NaiveDateTime>) -> String {
     value
         .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .unwrap_or_default()
+}
+
+async fn label(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    Path(id): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{LabelTicketRequest, LabelTicketResponse};
+    let mut body: LabelTicketRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    body.id = checks.positive_path_id("id", &id)?;
+    checks.required("label", &body.label);
+    checks.length("label", Some(&body.label), 1, 64);
+    checks.range("prep_minutes", body.prep_minutes, 0, 120);
+    checks.finish()?;
+    let t = service
+        .label(&user, body.id, &body.label, body.prep_minutes)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &LabelTicketResponse {
+            ticket: Some(Box::new(wire_ticket(t))),
+        },
+    ))
+}
+
+async fn eta(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    Path(id): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{SetTicketEtaRequest, SetTicketEtaResponse};
+    let mut body: SetTicketEtaRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    body.id = checks.positive_path_id("id", &id)?;
+    checks.range("minutes", Some(body.minutes), 1, 120);
+    checks.finish()?;
+    let t = service
+        .eta(&user, body.id, body.minutes)
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetTicketEtaResponse {
+            ticket: Some(Box::new(wire_ticket(t))),
+        },
+    ))
 }
 
 fn wire_ticket(
@@ -393,6 +445,13 @@ fn pager_error(error: PagerError) -> Response {
     let invalid =
         |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::InvalidTransition => json_response(
+            StatusCode::CONFLICT,
+            &ErrorBody {
+                code: "invalid_transition",
+                message: "The ticket is no longer in a state that allows this",
+            },
+        ),
         PagerError::InvalidPush => invalid(
             "invalid_push_subscription",
             "This browser's push subscription is not accepted",

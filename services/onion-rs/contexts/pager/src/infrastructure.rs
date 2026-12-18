@@ -41,8 +41,59 @@ fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
 
 pub struct SqlxVenues(pub MySqlPool);
 
+impl SqlxVenues {
+    async fn release_number(
+        &self,
+        business: i64,
+        number: &str,
+        since: NaiveDateTime,
+    ) -> Result<(), PagerError> {
+        sqlx::query("UPDATE pager_tickets SET status='expired' WHERE business_id=? AND open_number=? AND created_at<?")
+            .bind(business).bind(number).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
+}
+
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn staff_ticket(&self, business: i64, id: i64) -> Result<Ticket, PagerError> {
+        sqlx::query(&format!("{TICKETS} WHERE business_id=? AND id=?"))
+            .bind(business)
+            .bind(id)
+            .try_map(ticket)
+            .fetch_optional(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)?
+            .ok_or(PagerError::TicketNotFound)
+    }
+    async fn label(
+        &self,
+        t: &Ticket,
+        label: &str,
+        kind: &str,
+        minutes: i32,
+        now: NaiveDateTime,
+    ) -> Result<(), PagerError> {
+        let since = now - Duration::hours(1);
+        let number = (kind == "number").then_some(label);
+        if let Some(n) = number {
+            self.release_number(t.business, n, since).await?;
+        }
+        let expected = (minutes > 0).then(|| now + Duration::minutes(minutes.into()));
+        match sqlx::query("UPDATE pager_tickets SET label=?,label_kind=?,number=?,expected_ready_at=?
+            WHERE id=? AND business_id=? AND status='waiting' AND created_at>=? AND (label_kind IS NOT NULL OR created_at>=?)")
+            .bind(label).bind(kind).bind(number).bind(expected).bind(t.id).bind(t.business).bind(since)
+            .bind(now-Duration::minutes(15)).execute(&self.0).await{
+            Ok(_)=>Ok(()),
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation()=>Err(PagerError::LabelTaken),
+            Err(_)=>Err(PagerError::Internal)
+        }
+    }
+    async fn eta(&self, t: &Ticket, minutes: i32, now: NaiveDateTime) -> Result<(), PagerError> {
+        sqlx::query("UPDATE pager_tickets SET expected_ready_at=?,alert_at=?,acknowledged_at=NULL WHERE id=? AND business_id=? AND status='waiting'")
+            .bind(now+Duration::minutes(minutes.into())).bind(now).bind(t.id).bind(t.business).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
     async fn subscribe(
         &self,
         t: &Ticket,
@@ -146,8 +197,7 @@ impl Venues for SqlxVenues {
         if count >= 300 {
             return Err(PagerError::TooManyOpen);
         }
-        sqlx::query("UPDATE pager_tickets SET status='expired' WHERE business_id=? AND open_number=? AND created_at<?")
-            .bind(business).bind(&ticket.code).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        self.release_number(business, &ticket.code, since).await?;
         let expected = (prep > 0).then(|| now + chrono::Duration::minutes(prep.into()));
         match sqlx::query("INSERT INTO pager_tickets (business_id,number,label,label_kind,status,source,public_token,phone_linked,created_at,expected_ready_at)
             VALUES (?,?,?,'number','waiting','customer',?,TRUE,?,?)")
