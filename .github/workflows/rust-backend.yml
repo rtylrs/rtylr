@@ -75,6 +75,7 @@ jobs:
             sleep 1
           done
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
+          cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
 
       - name: Web Push encryption
         run: cargo test --locked -p onion-platform --lib webpush::tests

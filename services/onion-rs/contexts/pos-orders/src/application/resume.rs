@@ -9,7 +9,7 @@ pub trait EmployeeAccess: Send + Sync {
     async fn load_employee(&self, business: i64, user: i64) -> Option<AuthUser>;
 }
 pub struct Gate {
-    key: Option<DecodingKey>,
+    key: Option<[u8; 32]>,
     access: Arc<dyn EmployeeAccess>,
 }
 #[derive(serde::Deserialize)]
@@ -40,6 +40,19 @@ mod tests {
     #[test]
     fn operator_is_bound_to_business_device_location_and_shift() {
         let gate = Gate::new("test-only", Arc::new(Unused));
+        let (issued, expires) = gate.issue(7, 9, 8, 10, 11).unwrap();
+        let claims = gate.verify(&issued, 7, 11, 9).unwrap();
+        assert_eq!(
+            (claims.uid, claims.puid, claims.exp - claims.iat),
+            (8, 10, 43200)
+        );
+        assert_eq!(
+            chrono::DateTime::parse_from_rfc3339(&expires)
+                .unwrap()
+                .timestamp(),
+            claims.exp
+        );
+        assert!(gate.issue(7, 9, 8, 0, 11).is_none());
         let now = chrono::Utc::now().timestamp();
         let mut mac = Hmac::<sha2::Sha256>::new_from_slice(b"test-only").unwrap();
         mac.update(b"rtylr/pos-operator/v1");
@@ -81,9 +94,57 @@ impl Gate {
             let mut mac = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes())
                 .expect("HMAC accepts any key size");
             mac.update(b"rtylr/pos-operator/v1");
-            Some(DecodingKey::from_secret(&mac.finalize().into_bytes()))
+            Some(mac.finalize().into_bytes().into())
         };
         Self { key, access }
+    }
+    pub fn issue(
+        &self,
+        bid: i64,
+        lid: i64,
+        uid: i64,
+        puid: i64,
+        did: i64,
+    ) -> Option<(String, String)> {
+        if [bid, lid, uid, puid, did].iter().any(|n| *n <= 0) {
+            return None;
+        }
+        #[derive(serde::Serialize)]
+        struct Signed {
+            bid: i64,
+            lid: i64,
+            uid: i64,
+            puid: i64,
+            did: i64,
+            iss: &'static str,
+            aud: [&'static str; 1],
+            exp: i64,
+            iat: i64,
+        }
+        let iat = chrono::Utc::now().timestamp();
+        let exp = iat + 43200;
+        let claims = Signed {
+            bid,
+            lid,
+            uid,
+            puid,
+            did,
+            iss: "rtylr-pos-operator",
+            aud: ["pos-operator"],
+            exp,
+            iat,
+        };
+        let token = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(self.key.as_ref()?),
+        )
+        .ok()?;
+        Some((
+            token,
+            chrono::DateTime::from_timestamp(exp, 0)?
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        ))
     }
     fn verify(
         &self,
@@ -99,7 +160,7 @@ impl Gate {
         validation.validate_exp = false;
         let c = decode::<Claims>(
             token,
-            self.key.as_ref().ok_or(Refusal::Unavailable)?,
+            &DecodingKey::from_secret(self.key.as_ref().ok_or(Refusal::Unavailable)?),
             &validation,
         )
         .map_err(|_| Refusal::Invalid)?
@@ -153,22 +214,7 @@ impl<T> Change<'_, T> {
         let c = self
             .gate
             .verify(self.token, self.business, self.user.user_id, location)?;
-        let access = self.user.effective_access.as_ref().ok_or(Refusal::Device)?;
-        let scope_id = location.to_string();
-        if !access.is_owner
-            && !access.is_admin
-            && !access.apps.iter().any(|app| {
-                app.app_id == APP_POS
-                    && app.licensed
-                    && app.has_access
-                    && app.permission_scopes.values().any(|scopes| {
-                        scopes.is_empty()
-                            || scopes
-                                .iter()
-                                .any(|s| s.scope_type == "pos_location" && s.id == scope_id)
-                    })
-            })
-        {
+        if !device_at(self.user, location) {
             return Err(Refusal::Device);
         }
         if !repo.on_roster(self.business, location, c.uid, c.puid).await {
@@ -188,6 +234,28 @@ impl<T> Change<'_, T> {
             employee,
         ))
     }
+}
+pub fn device_at(user: &AuthUser, location: i64) -> bool {
+    if !user.has_app_access(APP_POS) {
+        return false;
+    }
+    let Some(access) = &user.effective_access else {
+        return false;
+    };
+    let scope_id = location.to_string();
+    access.is_owner
+        || access.is_admin
+        || access.apps.iter().any(|app| {
+            app.app_id == APP_POS
+                && app.licensed
+                && app.has_access
+                && app.permission_scopes.values().any(|scopes| {
+                    scopes.is_empty()
+                        || scopes
+                            .iter()
+                            .any(|s| s.scope_type == "pos_location" && s.id == scope_id)
+                })
+        })
 }
 impl Orders {
     pub async fn reverse(

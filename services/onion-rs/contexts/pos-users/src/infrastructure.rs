@@ -3,6 +3,7 @@ use sqlx::{MySqlPool, Row};
 use voxie_contracts::contracts::pos::user::v1::types::POSUser;
 
 pub struct Users(pub MySqlPool);
+mod pin;
 impl Users {
     pub async fn staff(
         &self,
@@ -57,9 +58,21 @@ impl Users {
             .collect()
     }
     pub async fn create(&self, b: i64, actor: i64, c: Cashier, pin: String) -> sqlx::Result<i64> {
+        let mut conn = self.0.acquire().await?;
+        Self::insert(&mut conn, b, actor, c, pin, false).await
+    }
+    async fn insert(
+        conn: &mut sqlx::MySqlConnection,
+        b: i64,
+        actor: i64,
+        c: Cashier,
+        pin: String,
+        manager: bool,
+    ) -> sqlx::Result<i64> {
         let result=sqlx::query("INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,pin_hash,role,hourly_rate,max_discount_pct,
-            can_void,can_refund,can_open_drawer,can_apply_discount,created_by) VALUES(?,?,?,?,?,?,'cashier',?,15,FALSE,FALSE,TRUE,TRUE,?)")
-            .bind(b).bind(b).bind(c.user).bind(c.location).bind(c.name).bind(pin).bind(format!("{:.2}",c.hourly_rate)).bind(actor).execute(&self.0).await?;
+            can_void,can_refund,can_open_drawer,can_apply_discount,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,TRUE,TRUE,?)")
+            .bind(b).bind(b).bind(c.user).bind(c.location).bind(c.name).bind(pin).bind(if manager{"manager"}else{"cashier"})
+            .bind(format!("{:.2}",c.hourly_rate)).bind(if manager{100}else{15}).bind(manager).bind(manager).bind(actor).execute(conn).await?;
         i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))
     }
     pub async fn update(

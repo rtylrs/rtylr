@@ -3213,6 +3213,7 @@ name = "onion-pos-users"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "onion-platform",
  "onion-pos-access",
  "onion-pos-manager",

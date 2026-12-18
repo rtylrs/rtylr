@@ -1,11 +1,27 @@
 use onion_pos_manager::domain::validate_pin;
 
 pub enum Failure {
+    NotAssigned,
+    Forbidden,
+    AlreadySet,
+    Credentials,
     Invalid,
     WeakPin,
     User,
     Location,
     Storage,
+}
+#[derive(Clone, Copy)]
+pub struct Operator {
+    pub business: i64,
+    pub location: i64,
+    pub user: i64,
+}
+impl Operator {
+    pub fn locked(failures: i32, last: i64, now: i64) -> bool {
+        let delay = onion_pos_manager::domain::pin_backoff(failures).num_seconds();
+        delay > 0 && now < last.saturating_add(delay)
+    }
 }
 pub fn check_pin(pin: &str) -> Result<(), Failure> {
     validate_pin(pin).map_err(|_| Failure::WeakPin)?;
@@ -31,6 +47,14 @@ pub fn staff_page(page: i32, size: i32) -> (i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lockout_accepts_the_first_instant_after_backoff() {
+        for (failures, seconds) in [(2, 2), (3, 4), (4, 8), (5, 900), (9, 900)] {
+            assert!(Operator::locked(failures, 100, 99 + seconds));
+            assert!(!Operator::locked(failures, 100, 100 + seconds));
+        }
+        assert!(!Operator::locked(1, 100, 100));
+    }
     #[test]
     fn staff_pages_use_safe_offsets_and_default_invalid_sizes() {
         assert_eq!(staff_page(-1, 0), (200, 0));

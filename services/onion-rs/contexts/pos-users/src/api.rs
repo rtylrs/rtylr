@@ -18,6 +18,15 @@ use voxie_contracts::contracts::pos::user::v1::types::*;
 use onion_pos_orders::application::{resume::Gate, Orders};
 pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
     Router::new()
+        .route("/pos/user/v1/users/set-pin", axum::routing::post(pin::set))
+        .route(
+            "/pos/user/v1/users/reset-pin",
+            axum::routing::post(pin::reset),
+        )
+        .route(
+            "/pos/user/v1/users/verify-pin",
+            axum::routing::post(pin::verify).layer(Extension(gate.clone())),
+        )
         .route(
             "/pos/user/v1/register-staff",
             get(staff).layer(Extension((orders, gate))),
@@ -27,6 +36,7 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
         .route("/pos/user/v1/users/deactivate", patch(deactivate))
         .with_state(Arc::new(roster))
 }
+mod pin;
 async fn staff(
     State(s): State<Arc<Roster>>,
     Extension(u): Extension<AuthUser>,
@@ -82,6 +92,13 @@ fn dash() -> Option<Box<RoleManagementManagedInDash>> {
 }
 fn failure(e: Failure, message: &str) -> Response {
     match e {
+        Failure::NotAssigned => ApiError::bad_request("Not assigned to this location"),
+        Failure::Forbidden => ApiError::permission_denied(),
+        Failure::AlreadySet => ApiError::new(
+            StatusCode::CONFLICT,
+            "A PIN is already set. Ask a manager to reset it.",
+        ),
+        Failure::Credentials => ApiError::unauthorized("Invalid credentials"),
         Failure::WeakPin => ApiError::bad_request("PIN must be 6 to 12 digits"),
         Failure::Invalid => ApiError::bad_request("Invalid input"),
         Failure::User => ApiError::not_found("User not found"),

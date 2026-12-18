@@ -1,12 +1,12 @@
 use crate::{
-    domain::{check_pin, Cashier, Failure},
+    domain::{check_pin, Cashier, Failure, Operator},
     infrastructure::Users,
 };
 use onion_platform::{auth::AuthUser, authorization::APP_POS, backplane::Backplane};
 use onion_pos_access::application::MemberLocationsService;
 use std::sync::Arc;
 use voxie_contracts::contracts::pos::user::v1::types::{
-    CreatePOSUserRequest, UpdatePOSUserRequest,
+    CreatePOSUserRequest, UpdatePOSUserRequest, VerifyPOSUserPINResponse,
 };
 
 pub struct Roster {
@@ -21,6 +21,74 @@ async fn hash(pin: String) -> Result<String, Failure> {
         .map_err(|_| Failure::Storage)
 }
 impl Roster {
+    async fn require_manager(&self, actor: &AuthUser, key: Operator) -> Result<(), Failure> {
+        if actor.effective_access.as_ref().is_some_and(|a| {
+            a.is_owner
+                || a.is_admin
+                || a.apps.iter().any(|app| {
+                    app.app_id == APP_POS
+                        && app.has_access
+                        && app.permissions.iter().any(|p| p == "pos:employees:manage")
+                })
+        }) {
+            return Ok(());
+        }
+        if self
+            .repository
+            .assignment(Operator {
+                user: actor.user_id,
+                ..key
+            })
+            .await?
+            == Some(true)
+        {
+            Ok(())
+        } else {
+            Err(Failure::Forbidden)
+        }
+    }
+    pub async fn set_pin(
+        &self,
+        actor: &AuthUser,
+        key: Operator,
+        name: String,
+        pin: String,
+    ) -> Result<(), Failure> {
+        if name.trim().is_empty() || pin.trim().is_empty() {
+            return Err(Failure::NotAssigned);
+        }
+        check_pin(&pin)?;
+        self.repository
+            .assignment(key)
+            .await?
+            .ok_or(Failure::NotAssigned)?;
+        if actor.user_id != key.user {
+            self.require_manager(actor, key).await?
+        }
+        self.repository
+            .write_pin(key, Some((name, hash(pin).await?)))
+            .await?;
+        self.changed(key.business).await;
+        Ok(())
+    }
+    pub async fn reset_pin(&self, actor: &AuthUser, key: Operator) -> Result<(), Failure> {
+        self.require_manager(actor, key).await?;
+        self.repository.write_pin(key, None).await?;
+        self.changed(key.business).await;
+        Ok(())
+    }
+    pub async fn verify_pin(
+        &self,
+        key: Operator,
+        pin: String,
+    ) -> Result<VerifyPOSUserPINResponse, Failure> {
+        let pin = pin.trim().to_owned();
+        if pin.is_empty() {
+            compare(pin, None).await?;
+            return Err(Failure::Credentials);
+        }
+        self.repository.verify(key, pin).await
+    }
     pub async fn management(&self, user: &AuthUser) -> Option<i64> {
         if !user.has_app_permission(APP_POS, "pos:employees:manage")
             || !user.has_any_app_scope(APP_POS)
@@ -113,4 +181,18 @@ impl Roster {
         self.changed(b).await;
         Ok(())
     }
+}
+pub(crate) async fn compare(pin: String, hash: Option<String>) -> Result<bool, Failure> {
+    tokio::task::spawn_blocking(move || {
+        use onion_pos_manager::domain::{check_dummy_hash, check_pin_hash};
+        match hash.filter(|s| !s.is_empty()) {
+            Some(value) => check_pin_hash(&pin, &value) && pin.len() <= 72,
+            None => {
+                check_dummy_hash(&pin);
+                false
+            }
+        }
+    })
+    .await
+    .map_err(|_| Failure::Storage)
 }
