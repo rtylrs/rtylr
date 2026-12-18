@@ -7,6 +7,7 @@ mod dashboard;
 mod days;
 mod fields;
 mod labels;
+mod logs;
 mod milestones;
 mod people;
 mod statuses;

@@ -23,12 +23,29 @@ mod dashboard;
 mod days;
 mod fields;
 mod labels;
+mod logs;
 mod milestones;
 mod statuses;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/task/v1/tasks/{task_id}/time-logs",
+            get(logs::list::<false>).post(logs::create),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/time-logs",
+            get(logs::list::<true>).post(logs::create),
+        )
+        .route(
+            "/flow/task/v1/tasks/time-logs/{id}",
+            axum::routing::delete(logs::delete),
+        )
+        .route(
+            "/flow/task/v2/tasks/time-logs/{id}",
+            axum::routing::delete(logs::delete),
+        )
         .route("/flow/task/v1/tasks/my", get(dashboard::assigned))
         .route(
             "/flow/dashboard/v1/dashboard",

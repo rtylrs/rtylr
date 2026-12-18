@@ -480,6 +480,47 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
             .await?,
         "1.50"
     );
+    assert!(s.task_writer(caller, 9002, false).await?);
+    assert!(s.task_member(caller, 9002).await?);
+    let log = s.add_log(caller, 9002, 30, "Investigation").await?;
+    let logs = s.time_logs(9002).await?;
+    assert_eq!(logs[0].id, log);
+    assert_eq!(logs[0].duration_minutes, 30);
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(hours)
+            .fetch_one(&s.0)
+            .await?,
+        "2.00"
+    );
+    assert!(
+        !s.remove_log(
+            Caller {
+                user: 8,
+                admin: true,
+                ..caller
+            },
+            log
+        )
+        .await?
+    );
+    assert!(
+        !s.remove_log(
+            Caller {
+                business: 42,
+                ..caller
+            },
+            log
+        )
+        .await?
+    );
+    assert!(s.remove_log(caller, log).await?);
+    assert!(s.time_logs(9002).await?.is_empty());
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(hours)
+            .fetch_one(&s.0)
+            .await?,
+        "1.50"
+    );
     let (day, lines) = s.work_day(41, 7, date).await?;
     assert_eq!(lines.len(), 1);
     assert_eq!(day.unwrap().gap_minutes, 330);
