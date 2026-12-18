@@ -10,13 +10,12 @@ use onion_platform::authorization::APP_HR;
 use crate::domain::{
     apply_leave_type_patch, format_leave_days, leave_day_allocations, parse_leave_date,
     remaining_balance, total_allocated_days, validate_date_range, validate_leave_type,
-    yearly_allowance, ApprovalChainInfo, EmployeeRef, FutureYearSeed, LeaveBalanceRecord,
-    LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
-    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL,
-    ACCRUAL_RULE_MONTHLY, ACCRUAL_RULE_NONE, DASH_PERMISSION_APPROVE_TIME_OFF,
+    yearly_allowance, ApprovalChainInfo, EmployeeRef, FutureYearSeed, LeaveBalanceError,
+    LeaveBalanceRecord, LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord,
+    LeaveTypePatch, LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    ACCRUAL_RULE_ANNUAL, ACCRUAL_RULE_MONTHLY, ACCRUAL_RULE_NONE, DASH_PERMISSION_APPROVE_TIME_OFF,
     LEAVE_NOTICE_APPROVED, LEAVE_NOTICE_REJECTED, LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED,
-    LEAVE_STATUS_CANCELED, LEAVE_STATUS_PENDING, LEAVE_STATUS_REJECTED,
-    PERMISSION_APPROVE_TIME_OFF,
+    LEAVE_STATUS_CANCELED, LEAVE_STATUS_PENDING, PERMISSION_APPROVE_TIME_OFF,
 };
 
 const MAX_LEAVE_APPROVER_SCAN: usize = 500;

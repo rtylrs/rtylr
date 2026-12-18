@@ -172,10 +172,7 @@ fn session_from_row(row: &sqlx::mysql::MySqlRow) -> Result<Session, SessionError
     })
 }
 
-async fn release_named_lock(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
-    name: &str,
-) -> Result<(), SessionError> {
+async fn release_named_lock(tx: &mut MySqlTransaction<'_>, name: &str) -> Result<(), SessionError> {
     let row = sqlx::query("SELECT RELEASE_LOCK(?)")
         .bind(name)
         .fetch_one(&mut **tx)
@@ -194,7 +191,7 @@ async fn release_named_lock(
 }
 
 async fn open_locked(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    tx: &mut MySqlTransaction<'_>,
     input: &OpenSessionInput,
     staff_id: i64,
 ) -> Result<i64, SessionError> {

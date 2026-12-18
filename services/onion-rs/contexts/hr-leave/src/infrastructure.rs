@@ -8,8 +8,8 @@ use sqlx::Row;
 use crate::application::LeaveRepository;
 use crate::domain::{
     ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, FutureYearSeed, LeaveBalanceError,
-    LeaveBalanceRecord, LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord,
-    LeaveTypePatch, LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    LeaveBalanceRecord, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
+    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
 };
 
 const LEAVE_TYPE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \

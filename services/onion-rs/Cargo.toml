@@ -20,6 +20,7 @@ members = [
     "contexts/crm-templates",
     "contexts/erp-price-lists",
     "contexts/erp-settings",
+    "contexts/flow-notifications",
     "contexts/flow-settings",
     "contexts/hr-benefits",
     "contexts/hr-dashboard",

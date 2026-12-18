@@ -1179,6 +1179,7 @@ dependencies = [
  "onion-erp-warehouses",
  "onion-finance-bills",
  "onion-finance-quotes",
+ "onion-flow-notifications",
  "onion-flow-settings",
  "onion-hr-benefits",
  "onion-hr-dashboard",
@@ -1594,6 +1595,20 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-flow-notifications"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
  "voxie-contracts",
 ]
 

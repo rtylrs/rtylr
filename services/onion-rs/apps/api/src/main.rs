@@ -374,6 +374,14 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let flow_settings_router = onion_flow_settings::api::router(flow_settings_service);
+    let flow_notifications = onion_flow_notifications::api::router(Arc::new(
+        onion_flow_notifications::application::Inbox::new(
+            Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
+                state.database.pool().clone(),
+            )),
+            identity_adapter.clone(),
+        ),
+    ));
     let timesheet_repo = Arc::new(SqlxTimesheetRepository::new(state.database.pool().clone()));
     let timesheet_service = Arc::new(TimesheetsService::new(
         timesheet_repo,
@@ -792,6 +800,7 @@ async fn run_server() -> Result<(), String> {
         .merge(waitlist_router)
         .merge(integration_router)
         .merge(flow_settings_router)
+        .merge(flow_notifications)
         .merge(hr_timesheet_router)
         .merge(hr_one_on_one_router)
         .merge(hr_reviews_router)

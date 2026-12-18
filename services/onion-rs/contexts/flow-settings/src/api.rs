@@ -8,8 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
 use voxie_contracts::contracts::flow::setting::v1::types::{
-    GetUserSettingsRequest, GetUserSettingsResponse, UpdateUserSettingsRequest,
-    UpdateUserSettingsResponse,
+    GetUserSettingsResponse, UpdateUserSettingsRequest, UpdateUserSettingsResponse,
 };
 
 use crate::application::FlowSettingsService;
@@ -51,7 +50,6 @@ async fn get_user_settings(
     State(service): State<Arc<FlowSettingsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let _ = GetUserSettingsRequest::default();
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }

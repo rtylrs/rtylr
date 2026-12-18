@@ -136,7 +136,7 @@ fn gift_card_from_row(row: &sqlx::mysql::MySqlRow) -> Result<GiftCard, GiftCardE
 }
 
 async fn lock_paid_order(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     order_id: i64,
     amount_cents: i64,
@@ -187,7 +187,7 @@ async fn lock_paid_order(
 }
 
 async fn lock_gift_card_order(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     order_id: i64,
     amount_cents: i64,
@@ -241,7 +241,7 @@ async fn lock_gift_card_order(
 }
 
 async fn publish_contact_outbox(
-    tx: &mut MySqlTransaction<'_, sqlx::MySql>,
+    tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     gift_card_id: i64,
     input: &GiftCardInput,
