@@ -12,9 +12,13 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod customer;
+mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route("/insights/revenue/v1/overview", get(revenue::overview))
+        .route("/insights/revenue/v1/by-app", get(revenue::apps))
+        .route("/insights/revenue/v1/comparison", get(revenue::compare))
         .route(
             "/insights/setting/v1/settings",
             get(settings).put(update_settings),

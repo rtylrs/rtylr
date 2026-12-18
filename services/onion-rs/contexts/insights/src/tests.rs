@@ -30,6 +30,18 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         .await?;
     assert_eq!(top.customers[0].name, "Recorded");
     let ltv = s.ltv(7).await?;
+    sqlx::raw_sql(
+        "ALTER TABLE pos_orders ADD paid_at DATETIME;
+        UPDATE pos_orders SET paid_at=created_at;
+        CREATE TABLE pos_refunds(order_id BIGINT,business_id BIGINT,amount DECIMAL(12,2));
+        INSERT INTO pos_refunds VALUES(1,7,25),(1,8,20),(3,7,600)",
+    )
+    .execute(&s.0)
+    .await?;
+    let apps = s
+        .apps(7, feb().end.and_hms_opt(23, 59, 59).unwrap())
+        .await?;
+    assert_eq!(apps.apps[0].amount, 75.);
     assert_eq!(ltv.segments[0].customer_count, 2);
     assert_eq!(ltv.segments[1].customer_count, 1);
     Ok(())
@@ -81,6 +93,21 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     assert_eq!(flow.trend.len(), 29);
     assert_eq!(flow.trend[28].inflow, 15.);
     assert_eq!(flow.outflows, 1.13);
+    let revenue = s
+        .overview(5, period("month", today, true).unwrap())
+        .await?
+        .overview
+        .unwrap();
+    assert_eq!(revenue.total, 15.);
+    let comparison = s
+        .compare(
+            5,
+            period("2024-02-29,2024-02-29", today, false).unwrap(),
+            true,
+            "leap".into(),
+        )
+        .await?;
+    assert_eq!(comparison.comparisons[0].current, 15.);
     let expenses = s
         .expenses(5, period("2024-02-01,2024-02-29", today, false).unwrap())
         .await?
