@@ -17,7 +17,90 @@ pub fn metric(value: i64, prior: i64) -> Option<Box<InsightsMetricCard>> {
         },
     }))
 }
+fn project(p: onion_flow_insights::domain::DashboardProject) -> DashboardProject {
+    DashboardProject {
+        project_id: p.id,
+        project_name: p.name,
+        status: p.status,
+        visibility: p.visibility,
+    }
+}
 impl Store {
+    pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<ListProjectsResponse> {
+        let projects = Reader(&self.0)
+            .projects(b, user)
+            .await?
+            .into_iter()
+            .map(project)
+            .collect();
+        Ok(ListProjectsResponse { projects })
+    }
+    pub async fn project_dashboard(
+        &self,
+        b: i64,
+        user: i64,
+        id: i64,
+        bypass: bool,
+        finance: bool,
+        now: NaiveDateTime,
+    ) -> sqlx::Result<Option<GetProjectDashboardResponse>> {
+        let flow = Reader(&self.0);
+        let Some(found) = flow.project(b, user, id, bypass).await? else {
+            return Ok(None);
+        };
+        let stats = flow.progress(b, id).await?;
+        let (all_time_minutes, current, prior_minutes) =
+            flow.project_time(b, id, windows(now)).await?;
+        let hours = ProjectHoursLogged {
+            all_time_minutes,
+            prior_minutes,
+            this_month: metric(current, prior_minutes),
+        };
+        let progress = ProjectProgress {
+            total_tasks: stats.total,
+            completed_tasks: stats.done,
+            percent: if stats.total > 0 {
+                (stats.done as f64 / stats.total as f64 * 100.).min(100.)
+            } else {
+                0.
+            },
+        };
+        let overdue_tasks = stats
+            .tasks
+            .into_iter()
+            .map(|t| OverdueTask {
+                task_id: t.id,
+                title: t.title,
+                due_date: t.due,
+                assignee_id: t.assignee,
+                assignee_name: t.assignee.and(t.name),
+            })
+            .collect();
+        let invoices = if finance {
+            let (invoice_count, invoiced, paid, outstanding, overdue, overdue_count) =
+                onion_finance_reports::infrastructure::Store(self.0.clone())
+                    .project_invoices(b, id)
+                    .await?;
+            Some(Box::new(ProjectInvoices {
+                invoice_count,
+                invoiced,
+                paid,
+                outstanding,
+                overdue,
+                overdue_count,
+            }))
+        } else {
+            None
+        };
+        Ok(Some(GetProjectDashboardResponse {
+            project: Some(Box::new(project(found))),
+            progress: Some(Box::new(progress)),
+            hours: Some(Box::new(hours)),
+            overdue_task_count: stats.overdue,
+            overdue_tasks,
+            invoices,
+        }))
+    }
     pub async fn summary(
         &self,
         b: i64,

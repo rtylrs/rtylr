@@ -9,6 +9,19 @@ pub struct Store(pub MySqlPool);
 mod dashboard;
 mod statements;
 impl Store {
+    pub async fn project_invoices(
+        &self,
+        b: i64,
+        id: i64,
+    ) -> sqlx::Result<(i64, i64, i64, i64, i64, i64)> {
+        sqlx::query_as("SELECT COUNT(*),CAST(COALESCE(SUM(total),0)*100 AS SIGNED),CAST(COALESCE(SUM(amount_paid),0)*100 AS SIGNED),
+            CAST(COALESCE(SUM(IF(outstanding,amount_due,0)),0)*100 AS SIGNED),
+            CAST(COALESCE(SUM(IF(outstanding AND late,amount_due,0)),0)*100 AS SIGNED),
+            COUNT(IF(outstanding AND late,1,NULL)) FROM (
+                SELECT total,amount_paid,amount_due,status IN ('sent','viewed','partial','overdue') AND amount_due>0 outstanding,
+                status='overdue' OR due_date<CURDATE() late FROM finance_invoices
+                WHERE business_id=? AND project_id=? AND status NOT IN ('draft','cancelled','void')) invoices").bind(b).bind(id).fetch_one(&self.0).await
+    }
     pub async fn categories(&self, b: i64) -> sqlx::Result<Vec<ExpenseCategoryDetail>> {
         sqlx::query_as::<_,(i64,i64,String,String,String,Option<String>)>("SELECT id,owner_id,name,COALESCE(color,''),COALESCE(icon,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM finance_expense_categories WHERE business_id=? ORDER BY name LIMIT 200").bind(b).fetch_all(&self.0).await.map(|rows|rows.into_iter().map(|(id,owner_id,name,color,icon,created)|ExpenseCategoryDetail{id,owner_id,name,color,icon,created_at:created.unwrap_or_else(||ZERO.into())}).collect())
     }

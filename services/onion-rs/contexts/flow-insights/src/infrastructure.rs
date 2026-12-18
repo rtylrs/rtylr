@@ -1,3 +1,4 @@
+mod projects;
 use crate::domain::*;
 use chrono::NaiveDateTime;
 pub struct Reader<'a>(pub &'a sqlx::MySqlPool);

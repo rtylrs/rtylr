@@ -1,3 +1,22 @@
+pub struct DashboardProject {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+    pub visibility: String,
+}
+pub struct LateTask {
+    pub id: i64,
+    pub title: String,
+    pub due: String,
+    pub assignee: Option<i64>,
+    pub name: Option<String>,
+}
+pub struct Progress {
+    pub total: i64,
+    pub done: i64,
+    pub overdue: i64,
+    pub tasks: Vec<LateTask>,
+}
 pub struct Delivery {
     pub total: i64,
     pub completed: i64,

@@ -1,0 +1,115 @@
+use super::*;
+const MANAGED:&str="WITH managed AS (
+    SELECT s.user_id FROM hr_staff s LEFT JOIN hr_departments d ON d.business_id=s.business_id AND d.id=s.department_id
+    JOIN hr_staff m ON m.business_id=s.business_id AND (m.id=d.manager_staff_id OR (m.id=s.manager_staff_id AND m.id<>s.id))
+    WHERE s.business_id=? AND m.user_id=? AND s.user_id<>m.user_id AND s.status<>'terminated'
+)";
+type ProjectRow = (i64, String, String, String);
+fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {
+    DashboardProject {
+        id,
+        name,
+        status,
+        visibility,
+    }
+}
+impl Reader<'_> {
+    pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
+        // Flow's sidebar and Insights' public list each have their own 500-project cap.
+        let sql=format!("{MANAGED}, available AS (
+            SELECT p.id,p.name,COALESCE(p.status,'active') status,p.visibility,p.created_at,p.owner_id,p.created_by,
+            EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?) member_of
+            FROM flow_projects p WHERE p.business_id=? AND p.is_personal=FALSE AND p.archived_at IS NULL
+        ), direct AS (SELECT id FROM available WHERE status<>'archived' AND
+            (visibility='public' OR owner_id=? OR created_by=? OR member_of) ORDER BY name,id LIMIT 500),
+        sidebar AS (SELECT p.id FROM available p WHERE p.created_by=? OR member_of OR
+            EXISTS(SELECT 1 FROM managed m WHERE m.user_id IN (p.created_by,p.owner_id) OR EXISTS(
+                SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=m.user_id))
+            ORDER BY p.created_at DESC,p.id DESC LIMIT 500)
+        SELECT id,name,status,visibility FROM available WHERE status<>'archived' AND
+            (id IN (SELECT id FROM direct) OR id IN (SELECT id FROM sidebar)) ORDER BY name,id");
+        let rows = sqlx::query_as::<_, ProjectRow>(&sql)
+            .bind(b)
+            .bind(user)
+            .bind(user)
+            .bind(b)
+            .bind(user)
+            .bind(user)
+            .bind(user)
+            .fetch_all(self.0)
+            .await?;
+        Ok(rows.into_iter().map(project).collect())
+    }
+    pub async fn project(
+        &self,
+        b: i64,
+        user: i64,
+        id: i64,
+        bypass: bool,
+    ) -> sqlx::Result<Option<DashboardProject>> {
+        if user <= 0 || id <= 0 {
+            return Ok(None);
+        }
+        let sql=format!("{MANAGED} SELECT p.id,p.name,COALESCE(p.status,'active'),p.visibility FROM flow_projects p
+            WHERE p.business_id=? AND p.id=? AND p.is_personal=FALSE AND
+            (? OR p.visibility='public' OR p.owner_id=? OR p.created_by=?
+            OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?)
+            OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=?)
+            OR EXISTS(SELECT 1 FROM managed m WHERE m.user_id IN (p.created_by,p.owner_id)
+                OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=m.user_id)
+                OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=m.user_id)))");
+        sqlx::query_as::<_, ProjectRow>(&sql)
+            .bind(b)
+            .bind(user)
+            .bind(b)
+            .bind(id)
+            .bind(bypass)
+            .bind(user)
+            .bind(user)
+            .bind(user)
+            .bind(user)
+            .fetch_optional(self.0)
+            .await
+            .map(|r| r.map(project))
+    }
+    pub async fn progress(&self, b: i64, id: i64) -> sqlx::Result<Progress> {
+        let (total,done,overdue)=sqlx::query_as("SELECT COUNT(IF(t.parent_task_id IS NULL AND COALESCE(s.bucket,t.status,'todo')<>'cancelled',1,NULL)),
+            COUNT(IF(t.parent_task_id IS NULL AND COALESCE(s.bucket,t.status)='done',1,NULL)),
+            COUNT(IF(t.status NOT IN ('done','cancelled') AND t.due_date<CURDATE(),1,NULL))
+            FROM flow_tasks t LEFT JOIN flow_statuses s ON s.project_id=t.project_id AND s.id=t.status_id
+            WHERE t.business_id=? AND t.project_id=? AND COALESCE(t.archived,0)=0").bind(b).bind(id).fetch_one(self.0).await?;
+        let rows=sqlx::query_as::<_,(i64,String,String,Option<i64>,Option<String>)>("SELECT t.id,t.title,DATE_FORMAT(t.due_date,'%Y-%m-%d'),t.assignee_id,NULLIF(u.full_name,'')
+            FROM flow_tasks t LEFT JOIN users u ON u.id=t.assignee_id AND EXISTS(SELECT 1 FROM businesses b WHERE b.id=t.business_id
+            AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id)))
+            WHERE t.business_id=? AND t.project_id=? AND COALESCE(t.archived,0)=0 AND t.status NOT IN ('done','cancelled') AND t.due_date<CURDATE()
+            ORDER BY t.due_date,t.id LIMIT 5").bind(b).bind(id).fetch_all(self.0).await?;
+        let tasks = rows
+            .into_iter()
+            .map(|(id, title, due, assignee, name)| LateTask {
+                id,
+                title,
+                due,
+                assignee: assignee.filter(|v| *v > 0),
+                name,
+            })
+            .collect();
+        Ok(Progress {
+            total,
+            done,
+            overdue,
+            tasks,
+        })
+    }
+    pub async fn project_time(
+        &self,
+        b: i64,
+        id: i64,
+        [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
+    ) -> sqlx::Result<(i64, i64, i64)> {
+        sqlx::query_as("SELECT CAST(COALESCE(SUM(l.duration_minutes),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
+            FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL")
+            .bind(start).bind(end).bind(a).bind(z).bind(b).bind(id).fetch_one(self.0).await
+    }
+}

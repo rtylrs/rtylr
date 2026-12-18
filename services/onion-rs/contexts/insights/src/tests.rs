@@ -220,7 +220,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
 #[tokio::test]
 #[ignore = "isolated Insights schema"]
 async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx::Result<()> {
-    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
+    let s =
+        Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowreports").await?);
     sqlx::raw_sql("CREATE TABLE flow_tasks(id BIGINT PRIMARY KEY,business_id BIGINT,project_id BIGINT,status VARCHAR(32),status_id BIGINT,assignee_id BIGINT,created_at DATETIME,completed_at DATETIME,due_date DATE,archived BOOLEAN,parent_task_id BIGINT);
         CREATE TABLE flow_projects(id BIGINT PRIMARY KEY,business_id BIGINT,name VARCHAR(50),visibility VARCHAR(12),status VARCHAR(12),start_date DATE,due_date DATE,created_at DATETIME);
         CREATE TABLE flow_statuses(id BIGINT,project_id BIGINT,bucket VARCHAR(16));
@@ -257,6 +258,51 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
     assert_eq!(hours.projects[0].minutes, 30);
     let card = hours.logged.unwrap();
     assert_eq!((card.value, card.delta_pct), (90, 100.));
+    sqlx::raw_sql("ALTER TABLE flow_projects ADD owner_id BIGINT DEFAULT 7, ADD created_by BIGINT DEFAULT 7, ADD workspace_id BIGINT, ADD is_personal BOOLEAN DEFAULT FALSE, ADD archived_at DATETIME;
+        ALTER TABLE flow_tasks ADD title VARCHAR(32) DEFAULT 'Late';
+        CREATE TABLE flow_project_members(project_id BIGINT,user_id BIGINT);
+        CREATE TABLE flow_workspace_members(workspace_id BIGINT,user_id BIGINT);
+        CREATE TABLE hr_staff(id BIGINT,business_id BIGINT,user_id BIGINT,department_id BIGINT,manager_staff_id BIGINT,status VARCHAR(16));
+        CREATE TABLE hr_departments(id BIGINT,business_id BIGINT,manager_staff_id BIGINT);
+        INSERT INTO hr_staff VALUES(1,1,7,NULL,2,'active'),(2,1,8,NULL,NULL,'active');
+        CREATE TABLE businesses(id BIGINT,owner_id BIGINT);
+        INSERT INTO businesses VALUES(1,7);
+        CREATE TABLE users(id BIGINT,business_id BIGINT,full_name VARCHAR(32));
+        INSERT INTO users VALUES(7,1,'Assignee');
+        CREATE TABLE authorization_business_members(business_id BIGINT,user_id BIGINT);
+        CREATE TABLE finance_invoices(business_id BIGINT,project_id BIGINT,status VARCHAR(12),total DECIMAL(12,2),amount_paid DECIMAL(12,2),amount_due DECIMAL(12,2),due_date DATE);
+        INSERT INTO finance_invoices VALUES (1,2,'partial',10,1.25,8.75,'2023-01-01'),(1,2,'draft',12,0,12,NULL),(2,2,'paid',30,30,0,NULL)").execute(&s.0).await?;
+    let now = "2024-02-15T10:00:00".parse().unwrap();
+    assert_eq!(s.projects(1, 9).await?.projects.len(), 1);
+    assert_eq!(s.projects(1, 8).await?.projects.len(), 2);
+    assert!(s
+        .project_dashboard(1, 9, 2, false, true, now)
+        .await?
+        .is_none());
+    assert!(s
+        .project_dashboard(2, 9, 2, true, true, now)
+        .await?
+        .is_none());
+    let report = s
+        .project_dashboard(1, 8, 2, false, false, now)
+        .await?
+        .unwrap();
+    assert!(report.invoices.is_none());
+    assert_eq!(
+        report.overdue_tasks[0].assignee_name.as_deref(),
+        Some("Assignee")
+    );
+    assert_eq!(report.hours.unwrap().all_time_minutes, 60);
+    let invoices = s
+        .project_dashboard(1, 9, 2, true, true, now)
+        .await?
+        .unwrap()
+        .invoices
+        .unwrap();
+    assert_eq!(
+        (invoices.invoice_count, invoices.paid, invoices.overdue),
+        (1, 125, 875)
+    );
     Ok(())
 }
 
