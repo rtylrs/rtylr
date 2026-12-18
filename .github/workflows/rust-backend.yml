@@ -95,6 +95,7 @@ jobs:
           VOXIRE_CRM_BUSINESS_ID='' VOXIRE_CRM_BUSINESS_SLUG=voxire cargo test --locked -p onion-crm-sales --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE customers'
           cargo test --locked -p onion-crm-customers --lib -- --ignored
+          cargo test --locked -p onion-crm-segments --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

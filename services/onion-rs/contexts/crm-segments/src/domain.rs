@@ -47,6 +47,7 @@ pub struct SegmentUpdateInput {
 
 #[derive(Debug, Clone, Default)]
 pub struct SegmentCustomer {
+    pub consent: std::collections::HashMap<String, bool>,
     pub id: i64,
     pub owner_id: i64,
     pub first_name: String,

@@ -10,7 +10,7 @@ use crate::domain::{Segment, SegmentCustomer, SegmentError, SegmentInput, Segmen
 
 const SEGMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, description, CAST(rules AS CHAR), \
-    CAST(customer_count AS SIGNED), last_calculated_at, created_at, updated_at";
+    CAST(customer_count AS SIGNED), CAST(last_calculated_at AS DATETIME), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxSegmentRepository {
@@ -303,6 +303,9 @@ struct RulesDoc {
     rules: Vec<String>,
 }
 
+pub(crate) fn supports_rule(raw: &str) -> bool {
+    parse_rule(raw).is_some_and(|rule| !rule.sql().0.is_empty())
+}
 fn segment_rule_filter(filters: &[u8]) -> Option<(String, Vec<RuleArg>)> {
     if filters.is_empty() {
         return None;
@@ -345,6 +348,11 @@ fn customer_from_row(row: &sqlx::mysql::MySqlRow) -> Result<SegmentCustomer, Seg
         .map_err(|e| SegmentError::Other(e.to_string()))?
         .filter(|value| !value.is_empty());
     Ok(SegmentCustomer {
+        consent: row
+            .try_get::<Option<serde_json::Value>, _>(21)
+            .map_err(|e| SegmentError::Other(e.to_string()))?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default(),
         id: row
             .try_get::<i64, _>(0)
             .map_err(|e| SegmentError::Other(e.to_string()))?,
@@ -549,8 +557,8 @@ impl SegmentRepository for SqlxSegmentRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), first_name, last_name, email, phone, \
                     CAST(date_of_birth AS CHAR), gender, address, city, country, \
                     CAST(loyalty_points AS SIGNED), CAST(total_spent AS CHAR), \
-                    CAST(visit_count AS SIGNED), last_visit_at, loyalty_tier, \
-                    CAST(tags AS CHAR), notes, CAST(is_active AS SIGNED), created_at, updated_at \
+                    CAST(visit_count AS SIGNED), CAST(last_visit_at AS DATETIME), loyalty_tier, \
+                    CAST(tags AS CHAR), notes, CAST(is_active AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME), consent \
              FROM crm_customers WHERE {where_clause} \
              ORDER BY created_at DESC LIMIT ? OFFSET ?"
         );

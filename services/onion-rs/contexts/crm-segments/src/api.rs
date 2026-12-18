@@ -23,9 +23,19 @@ use crate::domain::{SegmentCustomer, SegmentError, SegmentInput, SegmentUpdateIn
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+mod legacy;
 
 pub fn router(service: Arc<SegmentsService>) -> Router {
     Router::new()
+        .route(
+            "/crm/segments",
+            get(legacy::list)
+                .post(legacy::save::<false>)
+                .put(legacy::save::<true>)
+                .delete(legacy::remove),
+        )
+        .route("/crm/segments/detail", get(legacy::detail))
+        .route("/crm/segments/customers", get(legacy::customers))
         .route(
             "/crm/segment/v1/segments",
             get(list_segments).post(create_segment),
