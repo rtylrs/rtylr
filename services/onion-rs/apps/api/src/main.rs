@@ -266,6 +266,21 @@ async fn run_server() -> Result<(), String> {
     ));
     let cache_router =
         onion_cache::api::default_router(cache_service, config.internal_token.clone());
+    let portal_router = onion_portal::api::router(Arc::new(
+        onion_portal::application::PortalService::new(Arc::new(
+            onion_portal::infrastructure::SqlxPortalRepository::new(state.database.pool().clone()),
+        )),
+    ));
+    let emailtest_router = onion_emailtest::api::router(Arc::new(
+        onion_emailtest::application::EmailTestService::new(Arc::new(
+            onion_emailtest::infrastructure::SqlxEmailQueue::new(state.database.pool().clone()),
+        )),
+    ));
+    let caret_router = onion_caret::api::router(Arc::new(
+        onion_caret::application::CaretService::new(Arc::new(
+            onion_caret::infrastructure::SqlxCaretRepository::new(state.database.pool().clone()),
+        )),
+    ));
     let websitelead_repo = Arc::new(onion_websitelead::infrastructure::SqlxLeadRepository::new(
         state.database.pool().clone(),
     ));
@@ -1069,6 +1084,9 @@ async fn run_server() -> Result<(), String> {
         .route("/version", get(version))
         .with_state(state)
         .merge(cache_router)
+        .merge(portal_router)
+        .merge(emailtest_router)
+        .merge(caret_router)
         .merge(cdn)
         .merge(websitelead_router)
         .merge(activity_router)

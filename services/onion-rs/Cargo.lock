@@ -2069,6 +2069,7 @@ dependencies = [
  "onion-booking-services",
  "onion-booking-waitlist",
  "onion-cache",
+ "onion-caret",
  "onion-cdn",
  "onion-crm-campaigns",
  "onion-crm-customers",
@@ -2077,6 +2078,7 @@ dependencies = [
  "onion-crm-segments",
  "onion-crm-settings",
  "onion-crm-templates",
+ "onion-emailtest",
  "onion-erp-brands",
  "onion-erp-categories",
  "onion-erp-inventory",
@@ -2123,6 +2125,7 @@ dependencies = [
  "onion-organization-billing",
  "onion-pager",
  "onion-platform",
+ "onion-portal",
  "onion-pos-access",
  "onion-pos-audit",
  "onion-pos-cash-movements",
@@ -2300,6 +2303,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-caret"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-cdn"
 version = "0.1.0"
 dependencies = [
@@ -2432,6 +2450,20 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-emailtest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqlx",
  "voxie-contracts",
 ]
 
@@ -3157,6 +3189,19 @@ dependencies = [
  "url",
  "uuid",
  "web-push-native",
+]
+
+[[package]]
+name = "onion-portal"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "voxie-contracts",
 ]
 
 [[package]]

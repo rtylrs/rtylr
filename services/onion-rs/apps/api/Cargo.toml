@@ -111,6 +111,9 @@ onion-store-shipping = { path = "../../contexts/store-shipping" }
 onion-store-storefronts = { path = "../../contexts/store-storefronts" }
 onion-store-themes = { path = "../../contexts/store-themes" }
 onion-support-settings = { path = "../../contexts/support-settings" }
+onion-portal = { path = "../../contexts/portal" }
+onion-emailtest = { path = "../../contexts/emailtest" }
+onion-caret = { path = "../../contexts/caret" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 serde.workspace = true
 serde_json.workspace = true

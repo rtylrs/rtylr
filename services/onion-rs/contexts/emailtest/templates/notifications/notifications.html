@@ -1,0 +1,19 @@
+{{define "body"}}
+<h1>{{.Heading}}</h1>
+{{if .Intro}}<p>{{.Intro}}</p>{{end}}
+{{range .Items}}
+<table role="presentation" class="item-rule" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #ececec;">
+  <tr>
+    <td style="padding:14px 0;">
+      {{if .Sentence}}<p style="margin:0 0 4px;font-size:15px;line-height:1.55;color:#131313;">{{.Sentence}}</p>{{end}}
+      {{if .Quote}}<p style="margin:0 0 6px;font-size:14px;line-height:1.55;color:#5c5c5c;">“{{.Quote}}”</p>{{end}}
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#8a8a8a;">{{.Meta}}{{if .URL}} · <a href="{{.URL}}" class="item-link" style="color:#131313;font-weight:600;">{{.OpenLabel}}</a>{{end}}</p>
+    </td>
+  </tr>
+</table>
+{{end}}
+<div style="height:10px;line-height:10px;">&nbsp;</div>
+{{template "button" (action .OpenURL .OpenLabel)}}
+{{if .Why}}<p class="muted">{{.Why}} {{if .SettingsURL}}<a href="{{.SettingsURL}}" style="color:#6b6b6b;">{{.SettingsLabel}}</a>{{end}}</p>{{end}}
+{{range .Unsubscribe}}<p class="fallback"><a href="{{.URL}}">{{.Label}}</a></p>{{end}}
+{{end}}

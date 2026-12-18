@@ -1,0 +1,5 @@
+{{define "body"}}
+<h1>{{.RequesterName}} wants access to {{.App}}</h1>
+<p><strong>{{.RequesterName}}</strong> ({{.RequesterEmail}}) asked for access to <strong>{{.App}}</strong>. You can grant it from Team.</p>
+{{if .TeamLink}}{{template "button" (action .TeamLink "Review in Team")}}{{end}}
+{{end}}
