@@ -1,4 +1,59 @@
 use super::*;
+pub async fn move_task<const V2: bool>(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let (task, target, order) = if V2 {
+        let f: v2::MoveTaskToColumnRequest = contract_body(req).await?;
+        (f.task_id, f.column_id, f.ordered_task_ids)
+    } else {
+        let f: v1::MoveTaskToColumnRequest = contract_body(req).await?;
+        (f.task_id, f.column_id, vec![])
+    };
+    let mut checks = ContractChecks::default();
+    checks.required_positive("task_id", task);
+    checks.finish()?;
+    let id = task.unwrap_or_default();
+    let c = Caller::for_user(business(&s, &u).await?, &u);
+    let (status, changed, closed) = s
+        .store
+        .move_card(c, id, target, &order)
+        .await
+        .map_err(|e| error(false, e, "Failed to move task"))?;
+    if closed {
+        s.unblocked(c, vec![id]).await
+    }
+    if changed {
+        s.status_changed(c, id, &status).await
+    }
+    s.backplane
+        .publish_as(&format!("task:{id}"), "task.updated", id, c.user)
+        .await;
+    if let Ok(t) = s.store.task_notice(c.business, id).await {
+        if t.assignee > 0 {
+            s.backplane
+                .invalidate(&[format!("cache:user:{}:*", t.assignee)])
+                .await
+        }
+        if target != 0 {
+            s.backplane
+                .publish_as(
+                    &format!("project:{}", t.project),
+                    "task.updated",
+                    id,
+                    c.user,
+                )
+                .await;
+        }
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &v2::MoveTaskToColumnResponse {
+            message: "Task moved".into(),
+        },
+    ))
+}
 use crate::domain::{statuses::Error, Caller};
 use voxie_contracts::contracts::flow::project::{v1::types as v1, v2::types as v2};
 fn modern(v: v1::ProjectColumn) -> v2::ProjectColumn {

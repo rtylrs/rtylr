@@ -96,12 +96,43 @@ impl Store {
         id: i64,
         target: i64,
     ) -> Result<(String, bool, bool), Error> {
+        self.transition(c, id, target, None).await
+    }
+    pub async fn move_card(
+        &self,
+        c: Caller,
+        id: i64,
+        target: i64,
+        order: &[i64],
+    ) -> Result<(String, bool, bool), Error> {
+        if !self.task_writer(c, id, false).await? {
+            return Err(Error::Denied);
+        }
+        crate::domain::statuses::validate_task_order(id, order)?;
+        self.transition(c, id, target, Some(order)).await
+    }
+    async fn transition(
+        &self,
+        c: Caller,
+        id: i64,
+        target: i64,
+        order: Option<&[i64]>,
+    ) -> Result<(String, bool, bool), Error> {
         let b = c.business;
         let mut tx = self.0.begin().await?;
-        let task = Self::lock_editable_task(&mut tx, b, c.user, id, c.admin)
-            .await?
-            .ok_or(Error::Denied)?;
-        let project: i64 = task.try_get(0)?;
+        let project: i64 = if order.is_some() {
+            sqlx::query_scalar("SELECT t.project_id FROM flow_tasks t WHERE t.business_id=? AND t.id=? AND (
+                EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=t.project_id AND user_id=?)
+                OR EXISTS(SELECT 1 FROM flow_projects WHERE id=t.project_id AND ? IN (owner_id,created_by))
+                OR EXISTS(SELECT 1 FROM flow_workspaces WHERE id=t.workspace_id AND owner_id=?)
+                OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=t.workspace_id AND user_id=?)) FOR UPDATE")
+                .bind(b).bind(id).bind(c.user).bind(c.user).bind(c.user).bind(c.user).fetch_optional(&mut *tx).await?.ok_or(Error::Denied)?
+        } else {
+            Self::lock_editable_task(&mut tx, b, c.user, id, c.admin)
+                .await?
+                .ok_or(Error::Denied)?
+                .try_get(0)?
+        };
         let (old,old_id,old_name,bucket)=sqlx::query_as::<_,(String,Option<i64>,String,String)>("SELECT COALESCE(t.status,''),t.status_id,COALESCE(s.name,''),COALESCE(s.bucket,t.status,'todo') FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id WHERE t.id=? AND t.business_id=? FOR UPDATE")
             .bind(id).bind(b).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
         let rows = list(&mut tx, b, project).await?;
@@ -112,10 +143,14 @@ impl Store {
                 other => other,
             };
             rows.iter()
-                .find(|s| s.legacy_status == old)
+                .find(|s| order.is_some() && Some(s.id) == old_id && s.legacy_status == old)
+                .or_else(|| rows.iter().find(|s| s.legacy_status == old))
                 .or_else(|| rows.iter().find(|s| s.bucket == fallback))
         } else {
             let Some(status) = rows.iter().find(|s| s.id == target) else {
+                if order.is_some() {
+                    return Err(Error::Denied);
+                }
                 return Err(
                     if sqlx::query("SELECT id FROM flow_statuses WHERE business_id=? AND id=?")
                         .bind(b)
@@ -133,6 +168,22 @@ impl Store {
             Some(status)
         };
         let next = dest.map(|v| v.id);
+        if let Some(ids) = order {
+            if !ids.is_empty() {
+                let matched=sqlx::query("UPDATE flow_tasks t JOIN JSON_TABLE(?,'$[*]' COLUMNS(pos FOR ORDINALITY,task BIGINT PATH '$')) j ON j.task=t.id SET t.sort_order=j.pos,t.updated_at=t.updated_at WHERE t.project_id=? AND t.business_id=?")
+                    .bind(sqlx::types::Json(ids)).bind(project).bind(b).execute(&mut *tx).await?;
+                if matched.rows_affected() != ids.len() as u64 {
+                    return Err(Error::Invalid(
+                        "ordered_task_ids must belong to the task's project",
+                    ));
+                }
+            }
+            sqlx::query("UPDATE flow_tasks SET updated_at=NOW() WHERE id=? AND business_id=?")
+                .bind(id)
+                .bind(b)
+                .execute(&mut *tx)
+                .await?;
+        }
         let status = if target == 0 {
             old.clone()
         } else {

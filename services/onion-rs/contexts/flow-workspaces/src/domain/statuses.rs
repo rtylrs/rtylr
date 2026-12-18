@@ -1,4 +1,15 @@
 use crate::status::StatusTemplateItem as Item;
+pub fn validate_task_order(task: i64, ids: &[i64]) -> Result<(), Error> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut seen = std::collections::HashSet::new();
+    if ids.len() > 500 || ids.iter().any(|&id| id <= 0 || !seen.insert(id)) || !seen.contains(&task)
+    {
+        return Err(Error::Invalid("Invalid ordered_task_ids"));
+    }
+    Ok(())
+}
 #[derive(Debug)]
 pub enum Error {
     Conflict(&'static str),

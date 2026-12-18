@@ -326,6 +326,27 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     .await
     .unwrap();
     assert_eq!(history, 2);
+    assert!(matches!(
+        s.move_card(caller, blocker, todo.id, &[blocker, blocker])
+            .await,
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        s.move_card(caller, blocker, todo.id, &[blocker, i64::MAX])
+            .await,
+        Err(Error::Invalid(_))
+    ));
+    s.move_card(caller, blocker, todo.id, &[dependent, blocker])
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT sort_order FROM flow_tasks WHERE id=?")
+            .bind(blocker)
+            .fetch_one(&s.0)
+            .await
+            .unwrap(),
+        2
+    );
     let activity = s.task_history(81, blocker).await.unwrap();
     assert_eq!(activity[0].new_value, todo.name);
     assert_eq!(activity[1].new_value, saved.name);

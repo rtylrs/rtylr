@@ -38,6 +38,14 @@ mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
         .route(
+            "/flow/project/v1/projects/columns/move",
+            put(columns::move_task::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/columns/move",
+            put(columns::move_task::<true>),
+        )
+        .route(
             "/flow/project/v1/projects/columns",
             get(columns::list::<false>).post(columns::create::<false>),
         )
