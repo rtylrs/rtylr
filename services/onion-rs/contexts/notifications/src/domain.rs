@@ -1,4 +1,66 @@
 use chrono::{DateTime, TimeDelta, Utc};
+pub struct Filter {
+    pub app: String,
+    pub kind: String,
+    pub unread: bool,
+    pub done: bool,
+    pub needs_you: bool,
+    pub limit: i32,
+}
+impl Filter {
+    pub fn valid(&self) -> bool {
+        self.app.len() <= 32
+            && !(self.done && self.needs_you)
+            && matches!(
+                self.kind.as_str(),
+                "" | "assigned" | "mentioned" | "commented" | "status_changed" | "due_soon"
+            )
+    }
+}
+pub fn keywords(raw: Vec<String>) -> Result<Vec<String>, &'static str> {
+    let mut seen = std::collections::HashSet::new();
+    let mut clean = Vec::new();
+    for value in raw {
+        let word = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !(2..=60).contains(&word.chars().count()) {
+            return Err("each keyword must be 2 to 60 characters");
+        }
+        if seen.insert(word.to_lowercase()) {
+            clean.push(word)
+        }
+    }
+    if clean.len() > 20 {
+        return Err("at most 20 keywords");
+    }
+    clean.sort();
+    Ok(clean)
+}
+pub fn important(user: i64, mut ids: Vec<i64>) -> Result<Vec<i64>, &'static str> {
+    if ids.iter().any(|id| *id <= 0 || *id == user) {
+        return Err("choose other people in this workspace");
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.len() > 20 {
+        return Err("at most 20 important people");
+    }
+    Ok(ids)
+}
+#[cfg(test)]
+mod targeting_tests {
+    use super::*;
+    #[test]
+    fn normalization_precedes_limits_and_preserves_first_spelling() {
+        assert_eq!(
+            keywords(vec![" École \n A ".into(), "école a".into(), "سلام".into()]).unwrap(),
+            ["École A", "سلام"]
+        );
+        assert!(keywords(vec![" ش ".into()]).is_err());
+        assert_eq!(important(9, vec![3, 2, 3]).unwrap(), [2, 3]);
+        assert!(important(9, vec![9]).is_err());
+        assert!(important(30, (1..=21).collect()).is_err());
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct Recipient {

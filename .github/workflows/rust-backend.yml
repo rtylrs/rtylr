@@ -88,6 +88,8 @@ jobs:
           cargo test --locked -p onion-pos-cash-movements --lib register::tests -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
           cargo test --locked -p onion-pos-register --lib -- --ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications'
+          cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
 

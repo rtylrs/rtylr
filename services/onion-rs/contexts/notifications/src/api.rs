@@ -21,11 +21,78 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 pub fn router(service: Profiles) -> Router {
     Router::new()
         .route(
+            "/hub/notification/v1/push/subscriptions",
+            axum::routing::post(subscribe),
+        )
+        .route(
+            "/hub/notification/v1/push/subscriptions/remove",
+            axum::routing::post(unsubscribe),
+        )
+        .route(
             "/hub/notification/v1/profile",
             get(profile).put(save_profile),
         )
         .route("/hub/notification/v1/push/config", get(push_config))
         .with_state(service)
+}
+use onion_platform::http::{contract_body, ContractChecks};
+use voxie_contracts::contracts::hub::notification::v1::types::{
+    RegisterPushSubscriptionRequest, RegisterPushSubscriptionResponse,
+    RemovePushSubscriptionRequest, RemovePushSubscriptionResponse,
+};
+async fn subscribe(
+    State(s): State<Profiles>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    use crate::application::PushError;
+    let body: RegisterPushSubscriptionRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("endpoint", &body.endpoint);
+    checks.required("p256dh", &body.p256dh);
+    checks.required("auth", &body.auth);
+    checks.finish()?;
+    let sub = onion_platform::webpush::Subscription {
+        endpoint: body.endpoint,
+        p256dh: body.p256dh,
+        auth: body.auth,
+    };
+    s.subscribe(u.user_id, sub).await.map_err(|e| match e {
+        PushError::Disabled => {
+            onekit_error_response(StatusCode::CONFLICT, "Push is not set up on this server")
+        }
+        PushError::Invalid => {
+            onekit_error_response(StatusCode::BAD_REQUEST, "Not a valid push subscription")
+        }
+        PushError::Storage => {
+            onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to turn on push")
+        }
+    })?;
+    Ok(json_response(
+        StatusCode::OK,
+        &RegisterPushSubscriptionResponse {
+            message: "Push is on for this browser".into(),
+        },
+    ))
+}
+async fn unsubscribe(
+    State(s): State<Profiles>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: RemovePushSubscriptionRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("endpoint", &body.endpoint);
+    checks.finish()?;
+    s.unsubscribe(u.user_id, &body.endpoint)
+        .await
+        .map_err(|e| inbox::preference_error(e, "turn off push"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &RemovePushSubscriptionResponse {
+            message: "Push is off for this browser".into(),
+        },
+    ))
 }
 
 async fn profile(

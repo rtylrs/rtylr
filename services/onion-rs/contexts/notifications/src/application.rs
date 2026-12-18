@@ -4,20 +4,113 @@ use chrono::{DateTime, Utc};
 use onion_platform::backplane::Backplane;
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
+use voxie_contracts::contracts::hub::notification::v1::types::{
+    ListMutesResponse, NotificationLevel, RemoveMuteRequest,
+};
 
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
+    async fn list(
+        &self,
+        r: Recipient,
+        filter: crate::domain::Filter,
+        cursor: Option<(chrono::NaiveDateTime, i64)>,
+    ) -> sqlx::Result<
+        voxie_contracts::contracts::hub::notification::v1::types::ListNotificationsResponse,
+    >;
+    async fn levels(&self, r: Recipient) -> sqlx::Result<Vec<NotificationLevel>>;
+    async fn save_level(&self, r: Recipient, level: &NotificationLevel) -> sqlx::Result<bool>;
+    async fn mutes(&self, r: Recipient) -> sqlx::Result<ListMutesResponse>;
+    async fn mute(&self, r: Recipient, id: i64) -> sqlx::Result<bool>;
+    async fn unmute(&self, r: Recipient, record: RemoveMuteRequest) -> sqlx::Result<()>;
+    async fn keywords(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<String>>,
+    ) -> sqlx::Result<Vec<String>>;
+    async fn people(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<i64>>,
+    ) -> sqlx::Result<Option<Vec<i64>>>;
+    async fn directory(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>>;
     async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError>;
 }
 
 #[derive(Clone)]
 pub struct Inbox {
-    store: Arc<dyn InboxStore>,
+    pub(crate) store: Arc<dyn InboxStore>,
     tenant: Arc<dyn TenantResolver>,
     backplane: Arc<Backplane>,
 }
 
 impl Inbox {
+    pub async fn set_level(
+        &self,
+        r: Recipient,
+        l: &NotificationLevel,
+    ) -> Result<(), PreferenceError> {
+        if r.business <= 0
+            || r.user <= 0
+            || l.app.is_empty()
+            || l.app.len() > 32
+            || l.scope_type.is_empty()
+            || l.scope_type.len() > 32
+            || l.scope_id <= 0
+        {
+            return Err(PreferenceError::Invalid("app and container are required"));
+        }
+        if !matches!(l.level.as_str(), "all" | "default" | "mentions" | "mute") {
+            return Err(PreferenceError::Invalid(
+                "level must be all, default, mentions or mute",
+            ));
+        }
+        if !self
+            .store
+            .save_level(r, l)
+            .await
+            .map_err(|_| PreferenceError::Storage)?
+        {
+            return Err(PreferenceError::Invalid("at most 500 levels"));
+        }
+        Ok(())
+    }
+    pub async fn keywords(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<String>>,
+    ) -> Result<Vec<String>, PreferenceError> {
+        let values = replace
+            .map(crate::domain::keywords)
+            .transpose()
+            .map_err(PreferenceError::Invalid)?;
+        self.store
+            .keywords(r, values)
+            .await
+            .map_err(|_| PreferenceError::Storage)
+    }
+    pub async fn people(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<i64>>,
+    ) -> Result<Vec<i64>, PreferenceError> {
+        let values = replace
+            .map(|ids| crate::domain::important(r.user, ids))
+            .transpose()
+            .map_err(PreferenceError::Invalid)?;
+        self.store
+            .people(r, values)
+            .await
+            .map_err(|_| PreferenceError::Storage)?
+            .ok_or(PreferenceError::Invalid("choose people in this workspace"))
+    }
+    pub async fn choices(&self, r: Recipient) -> sqlx::Result<Vec<(i64, String)>> {
+        let mut choices = self.store.directory(r.business).await?;
+        choices.retain(|(id, name)| *id > 0 && *id != r.user && !name.trim().is_empty());
+        choices.sort_by_cached_key(|(_, name)| name.to_lowercase());
+        choices.truncate(500);
+        Ok(choices)
+    }
     pub fn new(
         store: Arc<dyn InboxStore>,
         tenant: Arc<dyn TenantResolver>,
@@ -59,9 +152,19 @@ impl Inbox {
         Ok(changed)
     }
 }
+pub enum PreferenceError {
+    Invalid(&'static str),
+    Storage,
+}
 
 #[async_trait::async_trait]
 pub trait ProfileStore: Send + Sync {
+    async fn subscribe(
+        &self,
+        user: i64,
+        sub: onion_platform::webpush::Subscription,
+    ) -> sqlx::Result<()>;
+    async fn unsubscribe(&self, user: i64, endpoint: &str) -> sqlx::Result<()>;
     async fn language(&self, user: i64) -> Result<Option<String>, ProfileError>;
     async fn save(&self, user: i64, language: &str) -> Result<(), ProfileError>;
 }
@@ -73,6 +176,31 @@ pub struct Profiles {
 }
 
 impl Profiles {
+    pub async fn subscribe(
+        &self,
+        user: i64,
+        sub: onion_platform::webpush::Subscription,
+    ) -> Result<(), PushError> {
+        if self.push_key.is_empty() {
+            return Err(PushError::Disabled);
+        }
+        if !sub.valid() {
+            return Err(PushError::Invalid);
+        }
+        self.store
+            .subscribe(user, sub)
+            .await
+            .map_err(|_| PushError::Storage)
+    }
+    pub async fn unsubscribe(&self, user: i64, endpoint: &str) -> Result<(), PreferenceError> {
+        if endpoint.is_empty() || endpoint.len() > 1024 {
+            return Err(PreferenceError::Invalid("endpoint"));
+        }
+        self.store
+            .unsubscribe(user, endpoint)
+            .await
+            .map_err(|_| PreferenceError::Storage)
+    }
     pub fn new(store: Arc<dyn ProfileStore>, push_key: String) -> Self {
         Self { store, push_key }
     }
@@ -90,6 +218,11 @@ impl Profiles {
         }
         self.store.save(user, language).await
     }
+}
+pub enum PushError {
+    Disabled,
+    Invalid,
+    Storage,
 }
 
 #[async_trait::async_trait]

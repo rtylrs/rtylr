@@ -5,6 +5,7 @@ pub mod authorization;
 pub mod backplane;
 pub mod booking_outbox;
 pub mod config;
+pub mod cursor;
 pub mod database;
 pub mod email;
 pub mod errors;

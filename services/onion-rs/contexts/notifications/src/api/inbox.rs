@@ -19,6 +19,25 @@ use voxie_contracts::contracts::hub::notification::v1::types::*;
 pub fn inbox_router(inbox: Inbox) -> Router {
     Router::new()
         .route(
+            "/hub/notification/v1/notifications",
+            axum::routing::get(list),
+        )
+        .route(
+            "/hub/notification/v1/levels",
+            axum::routing::get(levels).put(set_level),
+        )
+        .route("/hub/notification/v1/mutes", axum::routing::get(mutes))
+        .route("/hub/notification/v1/mutes/remove", post(unmute))
+        .route("/hub/notification/v1/notifications/{id}/mute", post(mute))
+        .route(
+            "/hub/notification/v1/keywords",
+            axum::routing::get(keywords).put(set_keywords),
+        )
+        .route(
+            "/hub/notification/v1/important-people",
+            axum::routing::get(people).put(set_people),
+        )
+        .route(
             "/hub/notification/v1/notifications/read-all",
             patch(read_all),
         )
@@ -31,6 +50,236 @@ pub fn inbox_router(inbox: Inbox) -> Router {
         .route("/hub/notification/v1/notifications/bulk", post(bulk))
         .route("/hub/notification/v1/pause", put(pause))
         .with_state(inbox)
+}
+use crate::application::PreferenceError;
+async fn list(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    use onion_platform::http::{first_query_value, parse_query_i32};
+    let raw = raw.as_deref();
+    let boolean = |key: &str| match first_query_value(raw, key).as_deref() {
+        None | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        _ => Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            &format!("invalid query parameter {key}: must be true or false"),
+        )),
+    };
+    let limit = parse_query_i32(raw, "limit")?;
+    let filter = crate::domain::Filter {
+        limit: if limit <= 0 { 100 } else { limit.min(100) },
+        app: first_query_value(raw, "app").unwrap_or_default(),
+        kind: first_query_value(raw, "kind").unwrap_or_default(),
+        unread: boolean("unread")?,
+        done: boolean("done")?,
+        needs_you: boolean("needs_you")?,
+    };
+    let r = caller(&s, &u).await?;
+    if !filter.valid() {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Unknown filter",
+        ));
+    }
+    let cursor =
+        onion_platform::cursor::decode(&first_query_value(raw, "cursor").unwrap_or_default())
+            .map_err(|e| onekit_error_response(StatusCode::BAD_REQUEST, e))?;
+    let page = s
+        .store
+        .list(r, filter, cursor)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "list notifications"))?;
+    Ok(json_response(StatusCode::OK, &page))
+}
+async fn levels(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let levels = s
+        .store
+        .levels(caller(&s, &u).await?)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "load notification levels"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ListNotificationLevelsResponse { levels },
+    ))
+}
+async fn set_level(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: SetNotificationLevelRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("app", &body.app);
+    checks.required("scope_type", &body.scope_type);
+    checks.required("level", &body.level);
+    checks.finish()?;
+    let level = NotificationLevel {
+        app: body.app,
+        scope_type: body.scope_type,
+        scope_id: body.scope_id,
+        level: body.level,
+    };
+    s.set_level(caller(&s, &u).await?, &level)
+        .await
+        .map_err(|e| preference_error(e, "save the notification level"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetNotificationLevelResponse {
+            level: Some(Box::new(level)),
+        },
+    ))
+}
+async fn mutes(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let response = s
+        .store
+        .mutes(caller(&s, &u).await?)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "load muted notifications"))?;
+    Ok(json_response(StatusCode::OK, &response))
+}
+async fn mute(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let notification = id(&raw)?;
+    if !s
+        .store
+        .mute(caller(&s, &u).await?, notification)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "mute notifications"))?
+    {
+        return Err(onekit_error_response(
+            StatusCode::NOT_FOUND,
+            "Notification not found",
+        ));
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &MuteNotificationResponse {
+            message: "Muted".into(),
+        },
+    ))
+}
+async fn unmute(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: RemoveMuteRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("app", &body.app);
+    checks.required("subject_type", &body.subject_type);
+    checks.required_positive("subject_id", Some(body.subject_id));
+    checks.finish()?;
+    s.store
+        .unmute(caller(&s, &u).await?, body)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "unmute notifications"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &RemoveMuteResponse {
+            message: "Unmuted".into(),
+        },
+    ))
+}
+use onion_platform::http::ContractChecks;
+pub(super) fn preference_error(e: PreferenceError, action: &str) -> Response {
+    match e {
+        PreferenceError::Invalid(reason) => onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            &format!("notifications: invalid preference: {reason}"),
+        ),
+        PreferenceError::Storage => onekit_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("Failed to {action}"),
+        ),
+    }
+}
+async fn keywords(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let r = caller(&s, &u).await?;
+    let keywords = s
+        .keywords(r, None)
+        .await
+        .map_err(|e| preference_error(e, "load keywords"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &NotificationKeywordsResponse { keywords },
+    ))
+}
+async fn set_keywords(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let body: SetNotificationKeywordsRequest = contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    checks.max_items("keywords", body.keywords.len(), 40);
+    checks.finish()?;
+    let r = caller(&s, &u).await?;
+    let keywords = s
+        .keywords(r, Some(body.keywords))
+        .await
+        .map_err(|e| preference_error(e, "save keywords"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &NotificationKeywordsResponse { keywords },
+    ))
+}
+async fn people(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    important(&s, &u, None).await
+}
+async fn set_people(
+    State(s): State<Inbox>,
+    Extension(u): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let body: SetImportantPeopleRequest = contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    checks.max_items("user_ids", body.user_ids.len(), 40);
+    checks.finish()?;
+    important(&s, &u, Some(body.user_ids)).await
+}
+async fn important(
+    s: &Inbox,
+    u: &AuthUser,
+    replace: Option<Vec<i64>>,
+) -> Result<Response, Response> {
+    let r = caller(s, u).await?;
+    let action = if replace.is_some() {
+        "save important people"
+    } else {
+        "load important people"
+    };
+    let user_ids = s
+        .people(r, replace)
+        .await
+        .map_err(|e| preference_error(e, action))?;
+    let people = s
+        .choices(r)
+        .await
+        .map_err(|_| preference_error(PreferenceError::Storage, "load people"))?
+        .into_iter()
+        .map(|(user_id, name)| ImportantPerson { user_id, name })
+        .collect();
+    Ok(json_response(
+        StatusCode::OK,
+        &ImportantPeopleResponse { user_ids, people },
+    ))
 }
 
 fn id(raw: &str) -> Result<i64, Response> {

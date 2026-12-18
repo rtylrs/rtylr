@@ -4,8 +4,14 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use sqlx::MySqlPool;
+use voxie_contracts::contracts::hub::notification::v1::types::{
+    ListMutesResponse, Mute, NotificationLevel, RemoveMuteRequest, SnoozedNotification,
+};
 
 pub struct SqlxInbox(pub MySqlPool);
+mod page;
+#[cfg(test)]
+mod tests;
 
 impl SqlxInbox {
     async fn bulk(
@@ -65,6 +71,111 @@ impl From<sqlx::Error> for InboxError {
 
 #[async_trait::async_trait]
 impl InboxStore for SqlxInbox {
+    async fn list(
+        &self,
+        r: Recipient,
+        filter: crate::domain::Filter,
+        cursor: Option<(chrono::NaiveDateTime, i64)>,
+    ) -> sqlx::Result<
+        voxie_contracts::contracts::hub::notification::v1::types::ListNotificationsResponse,
+    > {
+        page::list(&self.0, r, filter, cursor).await
+    }
+    async fn levels(&self, r: Recipient) -> sqlx::Result<Vec<NotificationLevel>> {
+        Ok(sqlx::query_as::<_,(String,String,i64,String)>("SELECT app,scope_type,scope_id,level FROM hub_notification_levels WHERE business_id=? AND user_id=? ORDER BY app,scope_type,scope_id LIMIT 1000")
+            .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(app,scope_type,scope_id,level)|NotificationLevel{app,scope_type,scope_id,level}).collect())
+    }
+    async fn save_level(&self, r: Recipient, l: &NotificationLevel) -> sqlx::Result<bool> {
+        if l.level == "default" {
+            sqlx::query("DELETE FROM hub_notification_levels WHERE business_id=? AND user_id=? AND app=? AND scope_type=? AND scope_id=?")
+                .bind(r.business).bind(r.user).bind(&l.app).bind(&l.scope_type).bind(l.scope_id).execute(&self.0).await?;
+            return Ok(true);
+        }
+        let mut tx = self.0.begin().await?;
+        let existing=sqlx::query_scalar::<_,i64>("SELECT CAST(app=? AND scope_type=? AND scope_id=? AS SIGNED) FROM hub_notification_levels WHERE business_id=? AND user_id=? FOR UPDATE")
+            .bind(&l.app).bind(&l.scope_type).bind(l.scope_id).bind(r.business).bind(r.user).fetch_all(&mut *tx).await?;
+        if existing.len() >= 500 && !existing.contains(&1) {
+            return Ok(false);
+        }
+        sqlx::query("INSERT INTO hub_notification_levels(business_id,user_id,app,scope_type,scope_id,level) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE level=VALUES(level)")
+            .bind(r.business).bind(r.user).bind(&l.app).bind(&l.scope_type).bind(l.scope_id).bind(&l.level).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+    async fn mutes(&self, r: Recipient) -> sqlx::Result<ListMutesResponse> {
+        let mutes=sqlx::query_as::<_,(String,String,i64,String,String,String)>("SELECT app,subject_type,subject_id,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notification_mutes WHERE business_id=? AND user_id=? ORDER BY created_at DESC LIMIT 200")
+            .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(app,subject_type,subject_id,subject_title,context_label,created_at)|Mute{app,subject_type,subject_id,subject_title,context_label,created_at}).collect();
+        let snoozed=sqlx::query_as::<_,(i64,String,String,String,String,String)>("SELECT id,app,title,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(snoozed_until,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notifications WHERE business_id=? AND user_id=? AND snoozed_until>CURRENT_TIMESTAMP ORDER BY snoozed_until LIMIT 200")
+            .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(id,app,title,subject_title,context_label,until)|SnoozedNotification{id,app,title,subject_title,context_label,until}).collect();
+        Ok(ListMutesResponse { mutes, snoozed })
+    }
+    async fn mute(&self, r: Recipient, id: i64) -> sqlx::Result<bool> {
+        sqlx::query("INSERT IGNORE INTO hub_notification_mutes(business_id,user_id,app,subject_type,subject_id,subject_title,context_label)
+            SELECT business_id,user_id,app,subject_type,subject_id,subject_title,context_label FROM hub_notifications
+            WHERE id=? AND business_id=? AND user_id=? AND subject_type<>'' AND subject_id IS NOT NULL").bind(id).bind(r.business).bind(r.user).execute(&self.0).await?;
+        Ok(sqlx::query("SELECT id FROM hub_notifications WHERE id=? AND business_id=? AND user_id=? AND subject_type<>'' AND subject_id IS NOT NULL")
+            .bind(id).bind(r.business).bind(r.user).fetch_optional(&self.0).await?.is_some())
+    }
+    async fn unmute(&self, r: Recipient, record: RemoveMuteRequest) -> sqlx::Result<()> {
+        sqlx::query("DELETE FROM hub_notification_mutes WHERE business_id=? AND user_id=? AND app=? AND subject_type=? AND subject_id=?")
+            .bind(r.business).bind(r.user).bind(record.app).bind(record.subject_type).bind(record.subject_id).execute(&self.0).await?;
+        Ok(())
+    }
+    async fn keywords(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<String>>,
+    ) -> sqlx::Result<Vec<String>> {
+        let Some(values) = replace else {
+            return sqlx::query_scalar("SELECT keyword FROM hub_notification_keywords WHERE business_id=? AND user_id=? ORDER BY keyword")
+                .bind(r.business).bind(r.user).fetch_all(&self.0).await;
+        };
+        let mut tx = self.0.begin().await?;
+        sqlx::query("DELETE FROM hub_notification_keywords WHERE business_id=? AND user_id=?")
+            .bind(r.business)
+            .bind(r.user)
+            .execute(&mut *tx)
+            .await?;
+        for word in &values {
+            sqlx::query("INSERT IGNORE INTO hub_notification_keywords(business_id,user_id,keyword) VALUES(?,?,?)")
+                .bind(r.business).bind(r.user).bind(word).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(values)
+    }
+    async fn people(
+        &self,
+        r: Recipient,
+        replace: Option<Vec<i64>>,
+    ) -> sqlx::Result<Option<Vec<i64>>> {
+        let Some(ids) = replace else {
+            return sqlx::query_scalar("SELECT person_id FROM hub_notification_important_people WHERE business_id=? AND user_id=? ORDER BY person_id")
+                .bind(r.business).bind(r.user).fetch_all(&self.0).await.map(Some);
+        };
+        let mut tx = self.0.begin().await?;
+        for id in &ids {
+            if sqlx::query("SELECT id FROM businesses b WHERE b.id=? AND COALESCE(b.is_active,TRUE)=TRUE AND (b.owner_id=? OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.user_id=? AND m.business_id=b.id AND m.status='active'))")
+                .bind(r.business).bind(id).bind(id).fetch_optional(&mut *tx).await?.is_none(){return Ok(None)}
+        }
+        sqlx::query(
+            "DELETE FROM hub_notification_important_people WHERE business_id=? AND user_id=?",
+        )
+        .bind(r.business)
+        .bind(r.user)
+        .execute(&mut *tx)
+        .await?;
+        for id in &ids {
+            sqlx::query("INSERT IGNORE INTO hub_notification_important_people(business_id,user_id,person_id) VALUES(?,?,?)")
+                .bind(r.business).bind(r.user).bind(id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(Some(ids))
+    }
+    async fn directory(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>> {
+        sqlx::query_as("SELECT u.id,IF(COALESCE(u.full_name,'')='',u.email,u.full_name) FROM users u JOIN businesses b ON b.id=? AND COALESCE(b.is_active,TRUE)=TRUE
+            WHERE b.owner_id=u.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id AND m.status='active')
+            ORDER BY COALESCE(u.full_name,''),u.id").bind(business).fetch_all(&self.0).await
+    }
     async fn apply(&self, recipient: Recipient, change: Change) -> Result<u64, InboxError> {
         let Recipient { business, user } = recipient;
         let statement = match change {
@@ -133,9 +244,51 @@ impl InboxStore for SqlxInbox {
 }
 
 pub struct SqlxProfiles(pub MySqlPool);
+fn endpoint_hash(endpoint: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(endpoint.trim().as_bytes()))
+}
 
 #[async_trait::async_trait]
 impl ProfileStore for SqlxProfiles {
+    async fn subscribe(
+        &self,
+        user: i64,
+        sub: onion_platform::webpush::Subscription,
+    ) -> sqlx::Result<()> {
+        let hash = endpoint_hash(&sub.endpoint);
+        let mut tx = self.0.begin().await?;
+        sqlx::query(
+            "DELETE FROM hub_notification_push_subscriptions WHERE endpoint_hash=? AND user_id<>?",
+        )
+        .bind(&hash)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO hub_notification_push_subscriptions(user_id,endpoint,endpoint_hash,p256dh,auth) VALUES(?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE endpoint=VALUES(endpoint),p256dh=VALUES(p256dh),auth=VALUES(auth),updated_at=CURRENT_TIMESTAMP")
+            .bind(user).bind(sub.endpoint).bind(hash).bind(sub.p256dh).bind(sub.auth).execute(&mut *tx).await?;
+        let ids=sqlx::query_scalar::<_,i64>("SELECT id FROM hub_notification_push_subscriptions WHERE user_id=? ORDER BY updated_at DESC,id DESC FOR UPDATE")
+            .bind(user).fetch_all(&mut *tx).await?;
+        for id in ids.into_iter().skip(10) {
+            sqlx::query("DELETE FROM hub_notification_push_subscriptions WHERE user_id=? AND id=?")
+                .bind(user)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await
+    }
+    async fn unsubscribe(&self, user: i64, endpoint: &str) -> sqlx::Result<()> {
+        sqlx::query(
+            "DELETE FROM hub_notification_push_subscriptions WHERE user_id=? AND endpoint_hash=?",
+        )
+        .bind(user)
+        .bind(endpoint_hash(endpoint))
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
     async fn language(&self, user: i64) -> Result<Option<String>, ProfileError> {
         sqlx::query_scalar("SELECT language FROM hub_notification_profiles WHERE user_id = ?")
             .bind(user)

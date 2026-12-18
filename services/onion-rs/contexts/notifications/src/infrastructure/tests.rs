@@ -1,0 +1,75 @@
+use super::*;
+use onion_platform::webpush::Subscription;
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/notifications").await?;
+    sqlx::raw_sql("CREATE TABLE businesses(id BIGINT,owner_id BIGINT,is_active BOOLEAN);
+        INSERT INTO businesses VALUES(1,3,TRUE),(2,4,TRUE);
+        CREATE TABLE authorization_business_members(business_id BIGINT,user_id BIGINT,status TEXT);
+        INSERT INTO authorization_business_members VALUES(1,5,'active'),(1,6,'revoked');
+        CREATE TABLE hub_notification_important_people(business_id BIGINT,user_id BIGINT,person_id BIGINT);
+        CREATE TABLE hub_notifications(id BIGINT,business_id BIGINT,user_id BIGINT,app TEXT,subject_type TEXT,subject_id BIGINT,subject_title TEXT,context_label TEXT,title TEXT,snoozed_until TIMESTAMP NULL);
+        INSERT INTO hub_notifications VALUES(7,1,5,'flow','task',9,NULL,NULL,'Test',NULL);
+        CREATE TABLE hub_notification_mutes(business_id BIGINT,user_id BIGINT,app TEXT,subject_type TEXT,subject_id BIGINT,subject_title TEXT,context_label TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(business_id,user_id,subject_id));
+        CREATE TABLE hub_notification_push_subscriptions(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,endpoint TEXT,endpoint_hash CHAR(64),p256dh TEXT,auth TEXT,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,endpoint_hash));").execute(&pool).await?;
+    let inbox = SqlxInbox(pool.clone());
+    sqlx::raw_sql("CREATE TABLE users(id BIGINT,business_id BIGINT,full_name TEXT,email TEXT);
+        INSERT INTO users VALUES(3,1,'Actor','actor@example.invalid'),(4,2,'Foreign','other@example.invalid');
+        ALTER TABLE hub_notifications ADD created_at TIMESTAMP(6) NULL,ADD body TEXT,ADD type TEXT,ADD actor_id BIGINT,ADD link TEXT,ADD event_type TEXT,
+        ADD is_read BOOLEAN DEFAULT FALSE,ADD needs_action BOOLEAN DEFAULT TRUE,ADD show_in_app BOOLEAN DEFAULT TRUE,ADD context_color TEXT,ADD resolved_at DATETIME;
+        INSERT INTO hub_notifications(id,business_id,user_id,app,subject_title,event_type,actor_id,created_at) VALUES
+        (8,1,5,'flow','A','task.mentioned',3,'2026-01-01 00:00:00.123400'),(9,1,5,'flow','B','task.keyword',4,'2026-01-01 00:00:00.123400'),
+        (10,2,5,'flow','Hidden','task.mentioned',4,'2026-01-02 00:00:00');").execute(&pool).await?;
+    let filter = || crate::domain::Filter {
+        app: "flow".into(),
+        kind: "mentioned".into(),
+        unread: true,
+        done: false,
+        needs_you: true,
+        limit: 1,
+    };
+    let account = Recipient {
+        business: 1,
+        user: 5,
+    };
+    let page = inbox.list(account, filter(), None).await?;
+    assert_eq!(page.needs_you_count, 2);
+    assert_eq!(page.notifications[0].body, "B");
+    assert!(page.notifications[0].actor_name.is_empty());
+    let next = onion_platform::cursor::decode(&page.next_cursor).unwrap();
+    let page = inbox.list(account, filter(), next).await?;
+    assert_eq!(page.needs_you_count, 2);
+    assert_eq!(page.notifications[0].actor_name, "Actor");
+    assert!(page.next_cursor.is_empty());
+    let r = Recipient {
+        business: 1,
+        user: 5,
+    };
+    assert_eq!(inbox.people(r, Some(vec![3])).await?, Some(vec![3]));
+    for other in [4, 6] {
+        assert_eq!(inbox.people(r, Some(vec![other])).await?, None);
+    }
+    assert_eq!(inbox.people(r, None).await?, Some(vec![3]));
+    assert!(!inbox.mute(Recipient { business: 2, ..r }, 7).await?);
+    assert!(!inbox.mute(Recipient { user: 3, ..r }, 7).await?);
+    for _ in 0..2 {
+        assert!(inbox.mute(r, 7).await?)
+    }
+    assert_eq!(inbox.mutes(r).await?.mutes.len(), 1);
+    let devices = SqlxProfiles(pool.clone());
+    let sub = |id| Subscription {
+        endpoint: format!("https://example.invalid/{id}"),
+        p256dh: "test".into(),
+        auth: "test".into(),
+    };
+    for i in 0..11 {
+        devices.subscribe(5, sub(i)).await?
+    }
+    devices.subscribe(3, sub(10)).await?;
+    devices.unsubscribe(5, &sub(10).endpoint).await?;
+    let owners:Vec<(i64,i64)>=sqlx::query_as("SELECT user_id,COUNT(*) FROM hub_notification_push_subscriptions GROUP BY user_id ORDER BY user_id").fetch_all(&pool).await?;
+    assert_eq!(owners, [(3, 1), (5, 9)]);
+    Ok(())
+}

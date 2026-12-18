@@ -1,27 +1,7 @@
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{DateTime, Duration, NaiveDateTime};
+pub use onion_platform::cursor::encode;
 use voxie_contracts::contracts::pos::audit::v1::types::ListAuditRequest;
 
-#[derive(serde::Deserialize, serde::Serialize)]
-struct Cursor {
-    created_at: String,
-    id: i64,
-}
-pub fn encode(at: NaiveDateTime, id: i64) -> String {
-    let created_at = at.format("%Y-%m-%dT%H:%M:%S").to_string();
-    let nanos = at.and_utc().timestamp_subsec_nanos();
-    let created_at = if nanos == 0 {
-        format!("{created_at}Z")
-    } else {
-        format!(
-            "{created_at}.{}Z",
-            format!("{nanos:09}").trim_end_matches('0')
-        )
-    };
-    URL_SAFE_NO_PAD.encode(
-        serde_json::to_vec(&Cursor { created_at, id }).expect("cursor fields are serializable"),
-    )
-}
 pub struct Filter {
     pub from: NaiveDateTime,
     pub to: NaiveDateTime,
@@ -52,23 +32,7 @@ impl Filter {
         ) {
             return Err("Unknown History group");
         }
-        let cursor = if req.cursor.trim().is_empty() {
-            None
-        } else {
-            let bytes = URL_SAFE_NO_PAD
-                .decode(req.cursor.trim())
-                .map_err(|_| "Invalid cursor")?;
-            let c: Cursor = serde_json::from_slice(&bytes).map_err(|_| "Invalid cursor")?;
-            if c.id <= 0 {
-                return Err("Invalid cursor");
-            }
-            Some((
-                DateTime::parse_from_rfc3339(&c.created_at)
-                    .map_err(|_| "Invalid cursor")?
-                    .naive_utc(),
-                c.id,
-            ))
-        };
+        let cursor = onion_platform::cursor::decode(req.cursor.trim())?;
         req.limit = if req.limit <= 0 {
             50
         } else {
