@@ -7,6 +7,8 @@ pub struct Venue {
 }
 
 pub enum PagerError {
+    InvalidPush,
+    TooManyPushes,
     TicketNotFound,
     JoinOff,
     InvalidLabel,

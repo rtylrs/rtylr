@@ -2386,6 +2386,7 @@ dependencies = [
  "onion-platform",
  "rand 0.8.8",
  "serde",
+ "sha2",
  "sqlx",
  "url",
  "voxie-contracts",

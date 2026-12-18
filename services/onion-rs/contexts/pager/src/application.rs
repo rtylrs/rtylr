@@ -22,6 +22,12 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn subscribe(
+        &self,
+        ticket: &Ticket,
+        sub: &onion_platform::webpush::Subscription,
+        now: NaiveDateTime,
+    ) -> Result<(), PagerError>;
     async fn board(&self, business: i64, now: NaiveDateTime) -> Result<Vec<Ticket>, PagerError>;
     async fn by_token(&self, token: &str) -> Result<Ticket, PagerError>;
     async fn profile(&self, business: i64) -> Result<(String, String), PagerError>;
@@ -70,6 +76,24 @@ pub struct Pager {
 }
 
 impl Pager {
+    pub async fn subscribe(
+        &self,
+        token: &str,
+        sub: onion_platform::webpush::Subscription,
+    ) -> Result<(), PagerError> {
+        let now = chrono::Utc::now().naive_utc();
+        let (ticket, _) = self.ticket(token, now).await?;
+        if !matches!(ticket.status.as_str(), "waiting" | "ready") {
+            return Err(PagerError::TicketNotFound);
+        }
+        if !sub.valid() {
+            return Err(PagerError::InvalidPush);
+        }
+        if self.push_key.is_empty() {
+            return Ok(());
+        }
+        self.venues.subscribe(&ticket, &sub, now).await
+    }
     pub async fn board(
         &self,
         user: &AuthUser,

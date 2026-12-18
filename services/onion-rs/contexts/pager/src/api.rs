@@ -225,6 +225,10 @@ pub fn public_router(service: Pager) -> Router {
             enforce,
         ))
         .route("/pager/v1/public/venues/{slug}", get(venue))
+        .route(
+            "/pager/v1/public/tickets/{public_token}/push",
+            axum::routing::post(subscribe),
+        )
         .route("/pager/v1/public/tickets/{public_token}", get(view))
         .route(
             "/pager/v1/public/tickets/{public_token}/acknowledge",
@@ -275,6 +279,39 @@ async fn view(
         },
     ))
 }
+async fn subscribe(
+    State(service): State<Pager>,
+    Path(token): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{
+        SubscribePushRequest, SubscribePushResponse,
+    };
+    let body: SubscribePushRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    for (key, value, max) in [
+        ("endpoint", &body.endpoint, 1024),
+        ("p256dh", &body.p256dh, 128),
+        ("auth", &body.auth, 64),
+    ] {
+        checks.required(key, value);
+        checks.length(key, Some(value), 1, max);
+    }
+    checks.finish()?;
+    service
+        .subscribe(
+            &token,
+            onion_platform::webpush::Subscription {
+                endpoint: body.endpoint,
+                p256dh: body.p256dh,
+                auth: body.auth,
+            },
+        )
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(StatusCode::OK, &SubscribePushResponse {}))
+}
+
 async fn acknowledge(
     State(service): State<Pager>,
     Path(token): Path<String>,
@@ -356,6 +393,17 @@ fn pager_error(error: PagerError) -> Response {
     let invalid =
         |code, message| json_response(StatusCode::BAD_REQUEST, &ErrorBody { code, message });
     match error {
+        PagerError::InvalidPush => invalid(
+            "invalid_push_subscription",
+            "This browser's push subscription is not accepted",
+        ),
+        PagerError::TooManyPushes => json_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            &ErrorBody {
+                code: "too_many_push_subscriptions",
+                message: "Too many browsers are following this ticket",
+            },
+        ),
         PagerError::TicketNotFound => json_response(
             StatusCode::NOT_FOUND,
             &ErrorBody {

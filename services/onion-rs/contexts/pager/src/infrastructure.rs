@@ -43,6 +43,34 @@ pub struct SqlxVenues(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn subscribe(
+        &self,
+        t: &Ticket,
+        sub: &onion_platform::webpush::Subscription,
+        now: NaiveDateTime,
+    ) -> Result<(), PagerError> {
+        use sha2::{Digest, Sha256};
+        let since = now - Duration::hours(6);
+        sqlx::query("DELETE FROM pager_push_subscriptions WHERE created_at<? AND (created_at<? OR ticket_id NOT IN (
+            SELECT t.id FROM pager_tickets t WHERE t.pos_order_id IS NOT NULL AND t.created_at>=?)) LIMIT 500")
+            .bind(now-Duration::hours(1)).bind(since).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        let count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pager_push_subscriptions WHERE business_id=? AND ticket_id=?",
+        )
+        .bind(t.business)
+        .bind(t.id)
+        .fetch_one(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)?;
+        if count >= 20 {
+            return Err(PagerError::TooManyPushes);
+        }
+        sqlx::query("INSERT INTO pager_push_subscriptions (business_id,ticket_id,endpoint,endpoint_hash,p256dh,auth,created_at)
+            VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE p256dh=VALUES(p256dh),auth=VALUES(auth)")
+            .bind(t.business).bind(t.id).bind(&sub.endpoint).bind(Sha256::digest(sub.endpoint.as_bytes()).to_vec())
+            .bind(&sub.p256dh).bind(&sub.auth).bind(now).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
     async fn board(&self, business: i64, now: NaiveDateTime) -> Result<Vec<Ticket>, PagerError> {
         let since = now - Duration::hours(6);
         let sql=format!("{TICKETS} WHERE business_id=? AND status IN ('waiting','ready')
