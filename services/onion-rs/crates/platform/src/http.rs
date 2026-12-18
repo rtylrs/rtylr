@@ -87,7 +87,7 @@ pub async fn security_headers_middleware(request: Request, next: Next) -> Respon
     response
 }
 
-const CORS_ALLOWED_HEADERS: &str = "Authorization, Content-Type, Idempotency-Key, Accept, Origin, User-Agent, Referer, X-Requested-With, Access-Control-Allow-Origin, Access-Control-Allow-Credentials, Access-Control-Allow-Headers, Access-Control-Allow-Methods, Access-Control-Expose-Headers, x-request-id, profile_token, client_platform, X-Product-Platform, Product-Platform, client_version, language, client_ip";
+const CORS_ALLOWED_HEADERS: &str = "Authorization, Content-Type, Idempotency-Key, X-POS-Operator-Token, X-Business-Id, Accept, Origin, User-Agent, Referer, X-Requested-With, Access-Control-Allow-Origin, Access-Control-Allow-Credentials, Access-Control-Allow-Headers, Access-Control-Allow-Methods, Access-Control-Expose-Headers, x-request-id, profile_token, client_platform, X-Product-Platform, Product-Platform, client_version, language, client_ip";
 
 pub async fn cors_middleware(request: Request, next: Next) -> Response {
     let origin = request
@@ -130,7 +130,7 @@ pub async fn cors_middleware(request: Request, next: Next) -> Response {
     );
     headers.insert(
         header::ACCESS_CONTROL_MAX_AGE,
-        HeaderValue::from_static("600"),
+        HeaderValue::from_static("86400"),
     );
     response
 }
