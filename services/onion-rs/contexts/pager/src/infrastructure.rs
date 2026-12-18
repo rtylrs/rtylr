@@ -1,6 +1,6 @@
 use crate::domain::ticket::Ticket;
 use crate::{
-    application::Venues,
+    application::{Lifetime, Venues},
     domain::{menu_order_types, PagerError, Settings, Venue},
 };
 use chrono::{Duration, NaiveDateTime};
@@ -206,6 +206,19 @@ impl Venues for SqlxVenues {
             .bind(now+Duration::minutes(minutes.into())).bind(now).bind(t.id).bind(t.business).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
         Ok(())
     }
+    async fn businesses(&self) -> Result<Vec<i64>, PagerError> {
+        sqlx::query_scalar("SELECT business_id FROM pager_settings")
+            .fetch_all(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)
+    }
+    async fn cleanup_subscriptions(&self, now: NaiveDateTime) -> Result<(), PagerError> {
+        let since = now - Duration::hours(6);
+        sqlx::query("DELETE FROM pager_push_subscriptions WHERE created_at<? AND (created_at<? OR ticket_id NOT IN (
+            SELECT t.id FROM pager_tickets t WHERE t.pos_order_id IS NOT NULL AND t.created_at>=?)) LIMIT 500")
+            .bind(now-Duration::hours(1)).bind(since).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
     async fn subscribe(
         &self,
         t: &Ticket,
@@ -213,10 +226,7 @@ impl Venues for SqlxVenues {
         now: NaiveDateTime,
     ) -> Result<(), PagerError> {
         use sha2::{Digest, Sha256};
-        let since = now - Duration::hours(6);
-        sqlx::query("DELETE FROM pager_push_subscriptions WHERE created_at<? AND (created_at<? OR ticket_id NOT IN (
-            SELECT t.id FROM pager_tickets t WHERE t.pos_order_id IS NOT NULL AND t.created_at>=?)) LIMIT 500")
-            .bind(now-Duration::hours(1)).bind(since).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        self.cleanup_subscriptions(now).await?;
         let count = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM pager_push_subscriptions WHERE business_id=? AND ticket_id=?",
         )
@@ -319,17 +329,39 @@ impl Venues for SqlxVenues {
             Err(_)=>Err(PagerError::Internal)
         }
     }
-    async fn expire_unlabelled(
+    async fn expire_stale(
         &self,
         business: i64,
+        kind: Lifetime,
         since: chrono::NaiveDateTime,
     ) -> Result<(), PagerError> {
+        let filter = match kind {
+            Lifetime::Unlabelled => "label_kind IS NULL",
+            Lifetime::Labelled => "label_kind IS NOT NULL AND pos_order_id IS NULL",
+            Lifetime::Order => "pos_order_id IS NOT NULL",
+        };
+        let condition = format!(
+            "business_id=? AND status IN ('waiting','ready') AND {filter} AND created_at<?"
+        );
         // Read IDs first so concurrent scans don't lock the entire venue range.
-        let ids=sqlx::query_scalar::<_,i64>("SELECT id FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at<?")
-            .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)?;
+        let ids = sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT id FROM pager_tickets WHERE {condition}"
+        ))
+        .bind(business)
+        .bind(since)
+        .fetch_all(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)?;
+        let update =
+            format!("UPDATE pager_tickets SET status='expired' WHERE id=? AND {condition}");
         for id in ids {
-            sqlx::query("UPDATE pager_tickets SET status='expired' WHERE id=? AND business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at<?")
-                .bind(id).bind(business).bind(since).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+            sqlx::query(&update)
+                .bind(id)
+                .bind(business)
+                .bind(since)
+                .execute(&self.0)
+                .await
+                .map_err(|_| PagerError::Internal)?;
         }
         Ok(())
     }

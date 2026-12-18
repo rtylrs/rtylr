@@ -24,6 +24,8 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn businesses(&self) -> Result<Vec<i64>, PagerError>;
+    async fn cleanup_subscriptions(&self, now: NaiveDateTime) -> Result<(), PagerError>;
     async fn transition(
         &self,
         t: &Ticket,
@@ -71,9 +73,10 @@ pub trait Venues: Send + Sync {
         now: chrono::NaiveDateTime,
         prep: i16,
     ) -> Result<(), PagerError>;
-    async fn expire_unlabelled(
+    async fn expire_stale(
         &self,
         business: i64,
+        kind: Lifetime,
         since: chrono::NaiveDateTime,
     ) -> Result<(), PagerError>;
     async fn open_codes(
@@ -317,7 +320,9 @@ impl Pager {
         }
         let now = chrono::Utc::now().naive_utc();
         let since = now - chrono::Duration::minutes(15);
-        self.venues.expire_unlabelled(venue.business, since).await?;
+        self.venues
+            .expire_stale(venue.business, Lifetime::Unlabelled, since)
+            .await?;
         for _ in 0..10 {
             let scan = Scan::draw(self.venues.open_codes(venue.business, since).await?)?;
             if self.venues.insert_scan(venue.business, &scan, now).await? {
@@ -404,5 +409,44 @@ impl Pager {
             .await?
             .filter(|v| v.enabled)
             .ok_or(PagerError::VenueNotFound)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Lifetime {
+    Unlabelled,
+    Labelled,
+    Order,
+}
+
+pub async fn sweep(venues: &dyn Venues, now: NaiveDateTime) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for business in venues
+        .businesses()
+        .await
+        .map_err(|_| "listing Pager businesses failed")?
+    {
+        for (kind, minutes) in [
+            (Lifetime::Unlabelled, 15),
+            (Lifetime::Labelled, 60),
+            (Lifetime::Order, 360),
+        ] {
+            if venues
+                .expire_stale(business, kind, now - chrono::Duration::minutes(minutes))
+                .await
+                .is_err()
+            {
+                errors.push(format!("business {business}: ticket expiration failed"));
+                break;
+            }
+        }
+    }
+    if venues.cleanup_subscriptions(now).await.is_err() {
+        errors.push("Pager subscription cleanup failed".into())
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
     }
 }

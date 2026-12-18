@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    PagerSweep,
     Newsletter,
     CleanUnsubscribeLinks,
     LeaveAccrual,
@@ -23,7 +24,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
+        Self::PagerSweep,
         Self::Newsletter,
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
@@ -32,6 +34,7 @@ impl Job {
 
     fn name(self) -> &'static str {
         match self {
+            Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
@@ -41,6 +44,7 @@ impl Job {
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
+            Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
             Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
@@ -93,6 +97,13 @@ impl Worker {
         }
         let result = timeout(self.timeout, async {
             match job {
+                Job::PagerSweep => {
+                    onion_pager::application::sweep(
+                        &onion_pager::infrastructure::SqlxVenues(pool.clone()),
+                        Utc::now().naive_utc(),
+                    )
+                    .await
+                }
                 Job::Newsletter => {
                     sync_audience(
                         &SqlxLeadRepository::new(pool.clone()),

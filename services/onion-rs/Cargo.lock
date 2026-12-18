@@ -3356,6 +3356,7 @@ dependencies = [
  "onion-hr-leave",
  "onion-hr-overtime",
  "onion-notifications",
+ "onion-pager",
  "onion-platform",
  "onion-websitelead",
  "sqlx",
