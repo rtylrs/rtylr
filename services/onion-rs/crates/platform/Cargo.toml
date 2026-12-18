@@ -10,6 +10,9 @@ async-trait.workspace = true
 axum = { workspace = true, features = ["ws"] }
 getrandom = "0.3"
 base64.workspace = true
+hex = "0.4"
+ring = "0.17"
+uuid = { version = "1", features = ["v4"] }
 chrono.workspace = true
 jsonwebtoken.workspace = true
 ipnet = "2"

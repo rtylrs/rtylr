@@ -1,4 +1,6 @@
 use std::time::Duration;
+mod crypto;
+pub mod queue;
 use tokio::sync::Mutex;
 use tokio::time::{sleep_until, Instant};
 
@@ -24,25 +26,56 @@ impl Mailer {
         html: &str,
         text: &str,
     ) -> Result<(), String> {
+        self.deliver(&queue::Message {
+            to: to.into(),
+            subject: subject.into(),
+            html: html.into(),
+            text: text.into(),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| e.message)
+    }
+
+    async fn deliver(&self, message: &queue::Message) -> Result<(), SendError> {
         if self.key.is_empty() {
-            return Err("email sending disabled".into());
+            return Err(SendError::new("email sending disabled"));
         }
         self.wait_for_slot().await;
+        let mut body = serde_json::json!({
+            "from": if message.from.is_empty(){"rtylr <noreply@voxire.com>"}else{&message.from},
+            "to":[message.to],"subject":message.subject,"html":message.html,"text":message.text
+        });
+        if !message.reply_to.is_empty() {
+            body["reply_to"] = message.reply_to.clone().into();
+        }
         let response = self
             .client
             .post("https://api.resend.com/emails")
             .bearer_auth(&self.key)
-            .json(&serde_json::json!({
-                "from": "rtylr <noreply@voxire.com>",
-                "to": [to], "subject": subject, "html": html, "text": text
-            }))
+            .json(&body)
             .send()
             .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|err| format!("failed to send email: {err}"))?;
+            .map_err(|err| SendError::new(format!("failed to send email: {err}")))?;
+        if response.status().as_u16() == 429 {
+            let delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| *n > 0)
+                .unwrap_or(60);
+            return Err(SendError {
+                message: "email provider rate limited the request".into(),
+                retry: Some(delay),
+            });
+        }
+        let response = response
+            .error_for_status()
+            .map_err(|err| SendError::new(format!("failed to send email: {err}")))?;
         match response.json::<ProviderResponse>().await {
             Ok(sent) if !sent.id.is_empty() => Ok(()),
-            _ => Err("failed to send email: missing delivery id".into()),
+            _ => Err(SendError::new("failed to send email: missing delivery id")),
         }
     }
 
@@ -103,6 +136,18 @@ impl Mailer {
         } else {
             result.message
         }))
+    }
+}
+struct SendError {
+    message: String,
+    retry: Option<i64>,
+}
+impl SendError {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            retry: None,
+        }
     }
 }
 

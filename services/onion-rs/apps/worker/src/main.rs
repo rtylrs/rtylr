@@ -83,6 +83,7 @@ fn enabled(key: &str, default: bool) -> bool {
 struct Worker {
     database: Database,
     mailer: Mailer,
+    delivery: std::sync::Arc<Mailer>,
     audience: String,
     timeout: Duration,
 }
@@ -156,12 +157,15 @@ impl Worker {
     }
 
     async fn schedule(self: &std::sync::Arc<Self>) -> Result<(), String> {
-        if enabled("SCHEDULER_DISABLED", false) || !enabled("SCHEDULER_ENABLED", true) {
-            return shutdown().await;
-        }
+        let scheduled = !enabled("SCHEDULER_DISABLED", false) && enabled("SCHEDULER_ENABLED", true);
         let mut tasks = tokio::task::JoinSet::new();
         let (stop, receiver) = tokio::sync::watch::channel(false);
-        for job in Job::ALL {
+        tasks.spawn(onion_platform::email::queue::run(
+            self.database.pool().clone(),
+            self.delivery.clone(),
+            receiver.clone(),
+        ));
+        for job in Job::ALL.into_iter().filter(|_| scheduled) {
             let cron = job.schedule()?;
             let worker = self.clone();
             let watch = receiver.clone();
@@ -233,6 +237,7 @@ async fn main() -> Result<(), String> {
     let duration = env_trimmed("JOB_TIMEOUT");
     let worker = std::sync::Arc::new(Worker {
         database: Database::connect(&cfg).await?,
+        delivery: std::sync::Arc::new(Mailer::new(cfg.resend_key.clone())),
         mailer: Mailer::new(if key.is_empty() { cfg.resend_key } else { key }),
         audience: env_trimmed("RESEND_AUDIENCE_ID"),
         timeout: config::parse_duration(&duration)
