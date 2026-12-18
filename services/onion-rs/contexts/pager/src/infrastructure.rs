@@ -8,6 +8,18 @@ pub struct SqlxVenues(pub MySqlPool);
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn timezone(&self, business: i64) -> Result<String, PagerError> {
+        sqlx::query_scalar("SELECT COALESCE(NULLIF(TRIM(timezone),''),'UTC') FROM businesses WHERE id=? AND is_active=TRUE")
+            .bind(business).fetch_one(&self.0).await.map_err(|_|PagerError::Internal)
+    }
+    async fn tickets_since(
+        &self,
+        business: i64,
+        since: chrono::NaiveDateTime,
+    ) -> Result<Vec<crate::domain::stats::TicketTimes>, PagerError> {
+        sqlx::query_as("SELECT created_at,ready_at FROM pager_tickets WHERE business_id=? AND label_kind IS NOT NULL AND created_at>=? ORDER BY id LIMIT 50000")
+            .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
+    }
     async fn settings(&self, business: i64) -> Result<Settings, PagerError> {
         sqlx::query("SELECT enabled,label_mode,review_url,prep_minutes,customer_numbers,ringtone,
             menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,busy_until

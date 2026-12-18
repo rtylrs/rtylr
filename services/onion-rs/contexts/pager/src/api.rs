@@ -13,13 +13,55 @@ use onion_platform::{
 };
 use std::{sync::Arc, time::Duration};
 use voxie_contracts::contracts::pager::v1::types::{
-    GetPublicVenueResponse, GetPushKeyResponse, GetSettingsResponse,
+    DayCount, GetPublicVenueResponse, GetPushKeyResponse, GetSettingsResponse, GetStatsRequest,
+    GetStatsResponse,
 };
 
 pub fn staff_router(service: Pager) -> Router {
     Router::new()
         .route("/pager/v1/settings", get(settings))
+        .route("/pager/v1/stats", get(stats))
         .with_state(service)
+}
+
+async fn stats(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    let request = GetStatsRequest {
+        days: raw
+            .as_deref()
+            .map(|q| onion_platform::http::parse_query_i32(Some(q), "days"))
+            .transpose()?,
+    };
+    let s = service
+        .stats(&user, request.days.unwrap_or_default())
+        .await
+        .map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &GetStatsResponse {
+            days: s.period.days,
+            timezone: s.period.zone.to_string(),
+            orders: s.daily.iter().sum(),
+            ready_orders: s.ready,
+            avg_wait_seconds: s.average,
+            median_wait_seconds: s.median,
+            longest_wait_seconds: s.longest,
+            by_hour: s.hourly.to_vec(),
+            by_day: s
+                .period
+                .start
+                .iter_days()
+                .zip(s.daily)
+                .map(|(date, orders)| DayCount {
+                    date: date.to_string(),
+                    orders,
+                })
+                .collect(),
+        },
+    ))
 }
 
 async fn settings(

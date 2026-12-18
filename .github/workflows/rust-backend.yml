@@ -56,6 +56,9 @@ jobs:
       - name: Notification actions
         run: cargo test --locked -p onion-notifications --lib
 
+      - name: Pager domain
+        run: cargo test --locked -p onion-pager --lib
+
       - name: CDN delivery authorization
         run: cargo test --locked -p onion-cdn --lib
 

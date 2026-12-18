@@ -66,3 +66,4 @@ pub fn menu_order_types(raw: &str) -> Option<Vec<String>> {
     }
     Some(modes)
 }
+pub mod stats;
