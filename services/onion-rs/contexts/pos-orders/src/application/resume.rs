@@ -1,0 +1,193 @@
+use super::{AuthUser, OrderObserver, Orders, Repository, APP_POS};
+use crate::domain::resume::{Edit, Failure, Refusal};
+use hmac::{Hmac, Mac};
+use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
+use std::sync::Arc;
+
+#[async_trait::async_trait]
+pub trait EmployeeAccess: Send + Sync {
+    async fn load_employee(&self, business: i64, user: i64) -> bool;
+}
+pub struct Gate {
+    key: Option<DecodingKey>,
+    access: Arc<dyn EmployeeAccess>,
+}
+#[derive(serde::Deserialize)]
+struct Claims {
+    bid: i64,
+    lid: i64,
+    uid: i64,
+    puid: i64,
+    did: i64,
+    iat: i64,
+    exp: i64,
+}
+pub struct Actor {
+    pub employee: i64,
+    pub roster: Option<i64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Unused;
+    #[async_trait::async_trait]
+    impl EmployeeAccess for Unused {
+        async fn load_employee(&self, _: i64, _: i64) -> bool {
+            panic!("unexpected employee lookup")
+        }
+    }
+    #[test]
+    fn operator_is_bound_to_business_device_location_and_shift() {
+        let gate = Gate::new("test-only", Arc::new(Unused));
+        let now = chrono::Utc::now().timestamp();
+        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(b"test-only").unwrap();
+        mac.update(b"rtylr/pos-operator/v1");
+        let key = jsonwebtoken::EncodingKey::from_secret(&mac.finalize().into_bytes());
+        let sign = |exp| {
+            jsonwebtoken::encode(&jsonwebtoken::Header::default(),&serde_json::json!({
+            "iss":"rtylr-pos-operator","aud":["pos-operator"],"bid":7,"lid":9,"uid":8,"puid":10,"did":11,"iat":now-60,"exp":exp
+        }),&key).unwrap()
+        };
+        let token = sign(now + 3600);
+        assert_eq!(gate.verify(&token, 7, 11, 9).unwrap().uid, 8);
+        assert!(matches!(
+            gate.verify(&token, 6, 11, 9),
+            Err(Refusal::Invalid)
+        ));
+        assert!(matches!(
+            gate.verify(&token, 7, 12, 9),
+            Err(Refusal::Invalid)
+        ));
+        assert!(matches!(
+            gate.verify(&token, 7, 11, 1),
+            Err(Refusal::Location)
+        ));
+        assert!(matches!(
+            gate.verify(&sign(now - 1), 7, 11, 9),
+            Err(Refusal::Expired)
+        ));
+        assert!(matches!(
+            gate.verify(&sign(now + 43200), 7, 11, 9),
+            Err(Refusal::Invalid)
+        ));
+    }
+}
+impl Gate {
+    pub fn new(secret: &str, access: Arc<dyn EmployeeAccess>) -> Self {
+        let key = if secret.is_empty() {
+            None
+        } else {
+            let mut mac = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes())
+                .expect("HMAC accepts any key size");
+            mac.update(b"rtylr/pos-operator/v1");
+            Some(DecodingKey::from_secret(&mac.finalize().into_bytes()))
+        };
+        Self { key, access }
+    }
+    fn verify(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+        location: i64,
+    ) -> Result<Claims, Refusal> {
+        let mut validation = Validation::new(Algorithm::HS256);
+        validation.set_issuer(&["rtylr-pos-operator"]);
+        validation.set_audience(&["pos-operator"]);
+        validation.set_required_spec_claims(&["iss", "aud", "exp"]);
+        validation.validate_exp = false;
+        let c = decode::<Claims>(
+            token,
+            self.key.as_ref().ok_or(Refusal::Unavailable)?,
+            &validation,
+        )
+        .map_err(|_| Refusal::Invalid)?
+        .claims;
+        if [c.bid, c.lid, c.uid, c.puid, c.did].iter().any(|v| *v <= 0)
+            || !(1..=43200).contains(&c.exp.saturating_sub(c.iat))
+        {
+            return Err(Refusal::Invalid);
+        }
+        let now = chrono::Utc::now().timestamp();
+        if now >= c.exp || now < c.iat.saturating_sub(600) {
+            return Err(Refusal::Expired);
+        }
+        if c.bid != business || c.did != device {
+            return Err(Refusal::Invalid);
+        }
+        if c.lid != location {
+            return Err(Refusal::Location);
+        }
+        Ok(c)
+    }
+}
+pub struct Change<'a> {
+    pub business: i64,
+    pub user: &'a AuthUser,
+    pub id: i64,
+    pub edit: Edit,
+    pub token: &'a str,
+    pub gate: &'a Gate,
+}
+impl Change<'_> {
+    pub async fn identify(&self, repo: &dyn Repository, location: i64) -> Result<Actor, Refusal> {
+        if self.token.is_empty() || location <= 0 {
+            return Ok(Actor {
+                employee: self.user.user_id,
+                roster: None,
+            });
+        }
+        let c = self
+            .gate
+            .verify(self.token, self.business, self.user.user_id, location)?;
+        let access = self.user.effective_access.as_ref().ok_or(Refusal::Device)?;
+        let scope_id = location.to_string();
+        if !access.is_owner
+            && !access.is_admin
+            && !access.apps.iter().any(|app| {
+                app.app_id == APP_POS
+                    && app.licensed
+                    && app.has_access
+                    && app.permission_scopes.values().any(|scopes| {
+                        scopes.is_empty()
+                            || scopes
+                                .iter()
+                                .any(|s| s.scope_type == "pos_location" && s.id == scope_id)
+                    })
+            })
+        {
+            return Err(Refusal::Device);
+        }
+        if !repo.on_roster(self.business, location, c.uid, c.puid).await
+            || !self.gate.access.load_employee(self.business, c.uid).await
+        {
+            return Err(Refusal::Denied);
+        }
+        Ok(Actor {
+            employee: c.uid,
+            roster: Some(c.puid),
+        })
+    }
+}
+impl Orders {
+    pub async fn resume(
+        &self,
+        change: Change<'_>,
+        observer: &dyn OrderObserver,
+    ) -> Result<(), Failure> {
+        let (business, id) = (change.business, change.id);
+        self.repository.resume(change).await?;
+        self.backplane
+            .invalidate(&[
+                format!("cache:order:{business}:*"),
+                format!("cache:pos_audit:{business}:*"),
+            ])
+            .await;
+        self.backplane
+            .publish(&format!("business:{business}"), "pos:order:resumed", id)
+            .await;
+        observer.changed(business, id).await;
+        Ok(())
+    }
+}

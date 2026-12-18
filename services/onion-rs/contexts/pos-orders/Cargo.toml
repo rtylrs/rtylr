@@ -9,6 +9,9 @@ publish.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
+jsonwebtoken.workspace = true
+hmac = "0.12"
+sha2.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 onion-platform = { path = "../../crates/platform" }
 sqlx.workspace = true

@@ -137,3 +137,76 @@ pub(super) async fn list(
         },
     ))
 }
+pub(super) async fn resume(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    super::Path(path): super::Path<String>,
+    request: super::Request,
+) -> Result<Response, Response> {
+    use crate::domain::resume::{Edit, Failure, Refusal};
+    let token = request
+        .headers()
+        .get("x-pos-operator-token")
+        .map(|value| value.to_str().unwrap_or("invalid").trim().to_owned())
+        .unwrap_or_default();
+    let edit: Edit = super::contract_body(request).await?;
+    edit.validate()
+        .map_err(|msg| ApiError::bad_request(msg).into_response())?;
+    let business = api.business(&user, super::can_edit_items(&user)).await?;
+    let id = path
+        .parse::<i64>()
+        .ok()
+        .filter(|v| *v > 0)
+        .ok_or_else(|| ApiError::bad_request("Invalid order id").into_response())?;
+    let change = crate::application::resume::Change {
+        business,
+        user: &user,
+        id,
+        edit,
+        token: &token,
+        gate: &api.gate,
+    };
+    if let Err(err) = api.orders.resume(change, api.observer.as_ref()).await {
+        return Err(match err {
+            Failure::Missing(msg) => ApiError::not_found(msg),
+            Failure::Locked => ApiError::new(
+                StatusCode::CONFLICT,
+                "Order cannot be edited in its current status",
+            ),
+            Failure::Discount => ApiError::forbidden("You cannot apply discounts"),
+            Failure::Limit => ApiError::bad_request("Discount exceeds your allowed limit"),
+            Failure::Actor(reason) => match reason {
+                Refusal::Expired => {
+                    ApiError::unauthorized("PIN sign-in has expired: enter your PIN again")
+                }
+                Refusal::Invalid => ApiError::unauthorized("Invalid PIN sign-in"),
+                Refusal::Unavailable => ApiError::unauthorized("PIN sign-in is not accepted here"),
+                Refusal::Device => {
+                    ApiError::forbidden("This device's account has no access to this location")
+                }
+                Refusal::Location => ApiError::forbidden("PIN sign-in is for another location"),
+                Refusal::Denied => ApiError::permission_denied(),
+            },
+            Failure::Prices(missing) => {
+                let mut details = serde_json::json!(missing);
+                details["code"] = "unresolved_item_price".into();
+                details["message"] = "Item price could not be resolved".into();
+                return Err(json_response(StatusCode::BAD_REQUEST, &details));
+            }
+            Failure::Internal => ApiError::internal("Failed to update order"),
+        }
+        .into_response());
+    }
+    #[derive(serde::Serialize)]
+    struct Resumed {
+        success: bool,
+        order_id: i64,
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &Resumed {
+            success: true,
+            order_id: id,
+        },
+    ))
+}

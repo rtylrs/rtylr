@@ -26,6 +26,7 @@ use voxie_contracts::contracts::pos::orders::{
 
 #[derive(Clone)]
 struct Api {
+    gate: Arc<crate::application::resume::Gate>,
     orders: Orders,
     tenant: Arc<dyn TenantResolver>,
     observer: Arc<dyn OrderObserver>,
@@ -139,8 +140,10 @@ pub fn router(
     orders: Orders,
     tenant: Arc<dyn TenantResolver>,
     observer: Arc<dyn OrderObserver>,
+    gate: Arc<crate::application::resume::Gate>,
 ) -> Router {
     Router::new()
+        .route("/pos/orders/{id}/resume", put(legacy::resume))
         .route("/pos/orders/holds/v1/orders/held", get(held))
         .route(
             "/pos/orders/holds/v1/orders/{order_id}/hold",
@@ -155,6 +158,7 @@ pub fn router(
             put(update_item),
         )
         .with_state(Api {
+            gate,
             orders,
             tenant,
             observer,

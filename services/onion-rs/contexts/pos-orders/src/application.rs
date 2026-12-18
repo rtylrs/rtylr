@@ -21,6 +21,11 @@ pub trait OrderObserver: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn resume(
+        &self,
+        change: resume::Change<'_>,
+    ) -> Result<(), crate::domain::resume::Failure>;
+    async fn on_roster(&self, business: i64, location: i64, user: i64, roster: i64) -> bool;
     async fn checkout_allowed(
         &self,
         business: i64,
@@ -158,6 +163,7 @@ impl Orders {
     }
 }
 pub mod checkout;
+pub mod resume;
 pub fn can_view(user: &AuthUser) -> bool {
     can_view_pos(user) || user.has_app_permission(APP_MENU, "menu:orders:view")
 }

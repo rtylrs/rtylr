@@ -136,6 +136,14 @@ struct AppState {
 
 struct IdentityAdapter(Arc<IdentityService>);
 
+#[async_trait::async_trait]
+impl onion_pos_orders::application::resume::EmployeeAccess for IdentityAdapter {
+    async fn load_employee(&self, business: i64, user: i64) -> bool {
+        self.0.effective_access(business, user).await.is_ok()
+            && self.0.provisioning_status(business, user).await.is_ok()
+    }
+}
+
 struct ReceiptMailer(onion_platform::email::Mailer);
 
 #[async_trait::async_trait]
@@ -814,7 +822,12 @@ async fn run_server() -> Result<(), String> {
         orders.backplane.clone(),
     ));
     let kds_router = onion_pos_kds::api::router(kds_service);
-    let order_router = onion_pos_orders::api::router(orders, identity_adapter.clone(), observer);
+    let gate = onion_pos_orders::application::resume::Gate::new(
+        &config.jwt_secret,
+        identity_adapter.clone(),
+    );
+    let order_router =
+        onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, Arc::new(gate));
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let api_key = std::env::var("CDN_API_KEY").unwrap_or_default();
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
