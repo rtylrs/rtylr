@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Clone, Copy)]
 enum Job {
+    Automations,
     InstantMail,
     DailySummary,
     NotificationPush,
@@ -28,7 +29,8 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
+        Self::Automations,
         Self::InstantMail,
         Self::DailySummary,
         Self::NotificationPush,
@@ -42,6 +44,7 @@ impl Job {
 
     fn name(self) -> &'static str {
         match self {
+            Self::Automations => "automations.process_due_runs",
             Self::InstantMail => "notifications.send_due_emails",
             Self::DailySummary => "notifications.send_daily_summaries",
             Self::NotificationPush => "notifications.send_due_pushes",
@@ -56,6 +59,7 @@ impl Job {
 
     fn schedule(self) -> Result<Cron, String> {
         let (key, default) = match self {
+            Self::Automations => ("AUTOMATIONS_PROCESS_DUE_RUNS_SCHEDULE", "* * * * *"),
             Self::InstantMail => ("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
             Self::DailySummary => ("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
@@ -136,6 +140,9 @@ impl Worker {
                     .await
                 }
                 Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
+                Job::Automations => onion_automations::infrastructure::runs::process(pool)
+                    .await
+                    .map_err(|e| e.to_string()),
                 Job::PagerSweep => {
                     onion_pager::application::sweep(
                         &onion_pager::infrastructure::SqlxVenues(pool.clone()),

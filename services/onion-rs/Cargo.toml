@@ -72,6 +72,7 @@ members = [
     "contexts/crm-segments",
     "contexts/crm-sales",
     "contexts/crm-customers",
+    "contexts/automations",
     "contexts/erp-brands",
     "contexts/erp-categories",
     "contexts/erp-stock-takes",

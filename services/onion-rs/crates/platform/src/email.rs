@@ -1,6 +1,13 @@
 use std::time::Duration;
 mod crypto;
 pub mod queue;
+pub fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&#34;")
+        .replace('\'', "&#39;")
+}
 use tokio::sync::Mutex;
 use tokio::time::{sleep_until, Instant};
 

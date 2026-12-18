@@ -170,13 +170,7 @@ impl Notice {
         }
     }
 }
-pub fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&#34;")
-        .replace('\'', "&#39;")
-}
+pub use onion_platform::email::escape;
 pub fn html(s: &str) -> String {
     escape(s).replace('+', "&#43;")
 }
