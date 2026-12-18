@@ -1,4 +1,69 @@
 use super::*;
+pub async fn business_list(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    use crate::domain::task_query::{Query, INVALID};
+    let q = raw.as_deref();
+    let page = page(q)?;
+    let text = |key| first_query_value(q, key).unwrap_or_default();
+    let bad = |message: &str| onekit_error_response(StatusCode::BAD_REQUEST, message);
+    let flag = |key| match first_query_value(q, key).as_deref() {
+        None => Ok(None),
+        Some("true") => Ok(Some(true)),
+        Some("false") => Ok(Some(false)),
+        _ => Err(bad(&format!(
+            "invalid query parameter {key}: must be true or false"
+        ))),
+    };
+    let filter = v2::ListTasksRequest {
+        project_id: optional(q, "project_id")?,
+        assignee_id: optional(q, "assignee_id")?.filter(|v| *v != 0),
+        status: text("status"),
+        priority: text("priority"),
+        blocked: flag("blocked")?,
+        epic_id: optional(q, "epic_id")?.filter(|v| *v != 0),
+        no_epic: flag("no_epic")?.unwrap_or(false),
+        sort_dir: text("sort_dir"),
+        ..Default::default()
+    };
+    let c = projects::caller(&s, &u, "flow:tasks:view").await?;
+    let mut query =
+        Query::parse(&text("task_type"), &text("field_filter"), &text("sort_by")).map_err(bad)?;
+    let project = filter.project_id.unwrap_or_default();
+    let all = if project == 0 {
+        false
+    } else if let Ok(board) = s.store.project(c.business, project).await {
+        s.store.project_visible(c, &board).await.unwrap_or(false)
+    } else {
+        false
+    };
+    let fail = || failure("Failed to list tasks");
+    if query.sort.is_some() || !query.clauses.is_empty() {
+        if project == 0 {
+            return Err(bad(INVALID));
+        }
+        if !all && !c.admin {
+            return Err(denied());
+        }
+        let fields = s.store.fields(c, project).await.map_err(|_| fail())?;
+        query.resolve(&fields).map_err(bad)?;
+    }
+    let (mut tasks, total) = s
+        .store
+        .business_tasks(c, all, &filter, &query, &page)
+        .await
+        .map_err(|_| fail())?;
+    identify(&s, c.business, &mut tasks, [])
+        .await
+        .map_err(|_| fail())?;
+    let pagination = Some(Box::new(page.response(total, tasks.len())));
+    Ok(json_response(
+        StatusCode::OK,
+        &v2::ListTasksResponse { tasks, pagination },
+    ))
+}
 pub async fn list(
     State(s): State<Arc<Workspaces>>,
     Extension(u): Extension<AuthUser>,

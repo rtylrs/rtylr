@@ -222,6 +222,34 @@ async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
         ));
     }
     assert_eq!(s.fields(c, p).await.unwrap()[0].value_count, 2);
+    let clauses =
+        serde_json::json!([{"field_id":saved.id.to_string(),"op":"any","values":[b.clone()]}]);
+    let mut query =
+        crate::domain::task_query::Query::parse("task", &clauses.to_string(), "").unwrap();
+    query.resolve(std::slice::from_ref(&saved)).unwrap();
+    let filter = voxie_contracts::contracts::flow::task::v2::types::ListTasksRequest {
+        project_id: Some(p),
+        ..Default::default()
+    };
+    let (tasks, count) = s
+        .business_tasks(c, false, &filter, &query, &Page::new(1, 10))
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(tasks[0].field_values[&saved.id.to_string()].values.len(), 2);
+    assert_eq!(
+        s.business_tasks(
+            Caller { user: 23, ..c },
+            false,
+            &filter,
+            &query,
+            &Page::new(1, 10)
+        )
+        .await
+        .unwrap()
+        .1,
+        0
+    );
     let previous = saved.options.clone();
     saved.options.remove(0);
     saved.options[0].label = "Renamed".into();
