@@ -403,6 +403,7 @@ async fn run_server() -> Result<(), String> {
         backplane.clone(),
     );
     let notification_inbox = onion_notifications::api::inbox_router(inbox.clone());
+    let unsubscribe = onion_notifications::api::public_router(inbox.clone());
     let flow_notifications = onion_flow_notifications::api::router(Arc::new(
         onion_flow_notifications::application::Inbox::new(
             Arc::new(onion_flow_notifications::infrastructure::SqlxInbox(
@@ -1022,6 +1023,7 @@ async fn run_server() -> Result<(), String> {
         .merge(public_pager)
         .merge(public_orders)
         .merge(public_menu)
+        .merge(unsubscribe)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

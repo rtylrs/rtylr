@@ -1,5 +1,7 @@
 mod inbox;
+mod unsubscribe;
 pub use inbox::inbox_router;
+pub use unsubscribe::public_router;
 
 use crate::{application::Profiles, domain::ProfileError};
 use axum::{

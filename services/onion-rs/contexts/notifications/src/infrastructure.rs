@@ -10,6 +10,10 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 pub struct SqlxInbox(pub MySqlPool);
 mod page;
+use crate::domain::preferences::{defaults, Choices};
+use voxie_contracts::contracts::hub::notification::v1::types::{
+    DeliverySettings, PreferenceChoice,
+};
 #[cfg(test)]
 mod tests;
 
@@ -71,6 +75,65 @@ impl From<sqlx::Error> for InboxError {
 
 #[async_trait::async_trait]
 impl InboxStore for SqlxInbox {
+    async fn link(
+        &self,
+        token: &str,
+        after: chrono::NaiveDateTime,
+    ) -> sqlx::Result<Option<(Recipient, String, String)>> {
+        Ok(sqlx::query_as::<_,(i64,i64,String,String)>("SELECT t.business_id,t.user_id,t.event_type,COALESCE(p.language,'en')
+            FROM hub_notification_unsubscribe_tokens t LEFT JOIN hub_notification_profiles p ON p.user_id=t.user_id WHERE t.token_hash=? AND t.created_at>? LIMIT 1")
+            .bind(secret_hash(token)).bind(after).fetch_optional(&self.0).await?.map(|(business,user,event,lang)|(Recipient{business,user},event,lang)))
+    }
+    async fn settings(&self, r: Recipient) -> sqlx::Result<(Choices, Choices, DeliverySettings)> {
+        let own=sqlx::query_as("SELECT event_type,channel,enabled FROM hub_notification_preferences WHERE business_id=? AND user_id=?").bind(r.business).bind(r.user).fetch_all(&self.0).await?;
+        let workspace = sqlx::query_as(
+            "SELECT event_type,channel,enabled FROM hub_notification_defaults WHERE business_id=?",
+        )
+        .bind(r.business)
+        .fetch_all(&self.0)
+        .await?;
+        let delivery=sqlx::query_as::<_,(String,String,String,bool,String,String,i64,Option<String>)>("SELECT email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,CAST(quiet_days AS SIGNED),
+            IF(paused_until>UTC_TIMESTAMP(),DATE_FORMAT(paused_until,'%Y-%m-%dT%H:%i:%sZ'),NULL) FROM hub_notification_settings WHERE business_id=? AND user_id=?")
+            .bind(r.business).bind(r.user).fetch_optional(&self.0).await?.map(|(email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,days,paused_until)|
+                DeliverySettings{email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days:days as i32,paused_until}).unwrap_or_else(defaults);
+        Ok((own, workspace, delivery))
+    }
+    async fn save_settings(
+        &self,
+        r: Recipient,
+        workspace: bool,
+        choices: Vec<PreferenceChoice>,
+        delivery: Option<DeliverySettings>,
+    ) -> sqlx::Result<()> {
+        if !choices.is_empty() {
+            let mut tx = self.0.begin().await?;
+            for c in choices {
+                if workspace {
+                    sqlx::query("INSERT INTO hub_notification_defaults(business_id,event_type,channel,enabled,updated_by) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),updated_by=VALUES(updated_by)")
+                        .bind(r.business).bind(c.event_type).bind(c.channel).bind(c.enabled).bind(r.user).execute(&mut *tx).await?;
+                } else {
+                    sqlx::query("INSERT INTO hub_notification_preferences(business_id,user_id,event_type,channel,enabled) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)")
+                        .bind(r.business).bind(r.user).bind(c.event_type).bind(c.channel).bind(c.enabled).execute(&mut *tx).await?;
+                }
+            }
+            tx.commit().await?;
+        }
+        if let Some(d) = delivery {
+            sqlx::query("INSERT INTO hub_notification_settings(business_id,user_id,email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days)
+                VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE email_mode=VALUES(email_mode),digest_time=VALUES(digest_time),timezone=VALUES(timezone),
+                quiet_enabled=VALUES(quiet_enabled),quiet_start=VALUES(quiet_start),quiet_end=VALUES(quiet_end),quiet_days=VALUES(quiet_days)")
+                .bind(r.business).bind(r.user).bind(d.email_mode).bind(d.digest_time).bind(d.timezone).bind(d.quiet_enabled).bind(d.quiet_start).bind(d.quiet_end).bind(d.quiet_days).execute(&self.0).await?;
+        }
+        Ok(())
+    }
+    async fn reset(&self, r: Recipient) -> sqlx::Result<()> {
+        sqlx::query("DELETE FROM hub_notification_preferences WHERE business_id=? AND user_id=?")
+            .bind(r.business)
+            .bind(r.user)
+            .execute(&self.0)
+            .await?;
+        Ok(())
+    }
     async fn list(
         &self,
         r: Recipient,
@@ -244,7 +307,7 @@ impl InboxStore for SqlxInbox {
 }
 
 pub struct SqlxProfiles(pub MySqlPool);
-fn endpoint_hash(endpoint: &str) -> String {
+fn secret_hash(endpoint: &str) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(endpoint.trim().as_bytes()))
 }
@@ -256,7 +319,7 @@ impl ProfileStore for SqlxProfiles {
         user: i64,
         sub: onion_platform::webpush::Subscription,
     ) -> sqlx::Result<()> {
-        let hash = endpoint_hash(&sub.endpoint);
+        let hash = secret_hash(&sub.endpoint);
         let mut tx = self.0.begin().await?;
         sqlx::query(
             "DELETE FROM hub_notification_push_subscriptions WHERE endpoint_hash=? AND user_id<>?",
@@ -284,7 +347,7 @@ impl ProfileStore for SqlxProfiles {
             "DELETE FROM hub_notification_push_subscriptions WHERE user_id=? AND endpoint_hash=?",
         )
         .bind(user)
-        .bind(endpoint_hash(endpoint))
+        .bind(secret_hash(endpoint))
         .execute(&self.0)
         .await?;
         Ok(())

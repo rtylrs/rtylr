@@ -19,6 +19,18 @@ use voxie_contracts::contracts::hub::notification::v1::types::*;
 pub fn inbox_router(inbox: Inbox) -> Router {
     Router::new()
         .route(
+            "/hub/notification/v1/preferences",
+            axum::routing::get(settings::read).put(settings::save),
+        )
+        .route(
+            "/hub/notification/v1/preferences/workspace",
+            put(settings::workspace),
+        )
+        .route(
+            "/hub/notification/v1/preferences/reset",
+            post(settings::reset),
+        )
+        .route(
             "/hub/notification/v1/notifications",
             axum::routing::get(list),
         )
@@ -496,3 +508,4 @@ async fn pause(
         },
     ))
 }
+mod settings;

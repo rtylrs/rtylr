@@ -1,4 +1,5 @@
 use chrono::{DateTime, TimeDelta, Utc};
+pub mod preferences;
 pub struct Filter {
     pub app: String,
     pub kind: String,

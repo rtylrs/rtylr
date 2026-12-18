@@ -10,6 +10,20 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
+    async fn link(
+        &self,
+        token: &str,
+        after: chrono::NaiveDateTime,
+    ) -> sqlx::Result<Option<(Recipient, String, String)>>;
+    async fn settings(&self, r: Recipient) -> sqlx::Result<(Choices, Choices, DeliverySettings)>;
+    async fn save_settings(
+        &self,
+        r: Recipient,
+        workspace: bool,
+        choices: Vec<PreferenceChoice>,
+        delivery: Option<DeliverySettings>,
+    ) -> sqlx::Result<()>;
+    async fn reset(&self, r: Recipient) -> sqlx::Result<()>;
     async fn list(
         &self,
         r: Recipient,
@@ -45,6 +59,37 @@ pub struct Inbox {
 }
 
 impl Inbox {
+    pub async fn unsubscribe_link(
+        &self,
+        token: &str,
+        confirm: bool,
+    ) -> Result<Option<(String, String)>, String> {
+        if token.is_empty() || token.len() > 128 {
+            return Ok(None);
+        }
+        let cutoff = (Utc::now() - UNSUBSCRIBE_LINK_LIFETIME).naive_utc();
+        let Some((recipient, event, language)) = self
+            .store
+            .link(token, cutoff)
+            .await
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(None);
+        };
+        if confirm {
+            let choice = PreferenceChoice {
+                event_type: event.clone(),
+                channel: "email".into(),
+                enabled: false,
+            };
+            crate::domain::preferences::validate(std::slice::from_ref(&choice), None)?;
+            self.store
+                .save_settings(recipient, false, vec![choice], None)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(Some((language, event)))
+    }
     pub async fn set_level(
         &self,
         r: Recipient,
@@ -156,6 +201,10 @@ pub enum PreferenceError {
     Invalid(&'static str),
     Storage,
 }
+use crate::domain::preferences::Choices;
+use voxie_contracts::contracts::hub::notification::v1::types::{
+    DeliverySettings, PreferenceChoice,
+};
 
 #[async_trait::async_trait]
 pub trait ProfileStore: Send + Sync {

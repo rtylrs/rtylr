@@ -13,6 +13,7 @@ serde.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 async-trait.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 sqlx.workspace = true
 sha2.workspace = true
 
