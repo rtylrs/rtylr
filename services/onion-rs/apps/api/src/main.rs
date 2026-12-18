@@ -862,7 +862,7 @@ async fn run_server() -> Result<(), String> {
         repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(
             state.database.pool().clone(),
         )),
-        backplane,
+        backplane: backplane.clone(),
     };
     let pager = onion_pager::application::Pager::new(
         orders.clone(),
@@ -929,6 +929,7 @@ async fn run_server() -> Result<(), String> {
         .to_owned();
     let expense_router = onion_finance_expenses::api::router(Arc::new(
         onion_finance_expenses::application::Expenses {
+            names: identity_adapter.clone(),
             tenant: identity_adapter.clone(),
             backplane: backplane.clone(),
             files: onion_cdn::file_links::FileLinks {

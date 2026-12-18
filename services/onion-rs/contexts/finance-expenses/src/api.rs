@@ -17,6 +17,7 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod records;
+mod review;
 const CREATE: &str = "finance:expenses:create";
 const VIEW: &str = "finance:expenses:view";
 pub fn router(s: Arc<Expenses>) -> Router {
@@ -27,7 +28,13 @@ pub fn router(s: Arc<Expenses>) -> Router {
         )
         .route(
             "/finance/expenses/v1/expenses/{id}",
-            put(records::update).delete(records::delete),
+            get(review::detail)
+                .put(records::update)
+                .delete(records::delete),
+        )
+        .route(
+            "/finance/expenses/v1/expenses/{id}/review",
+            axum::routing::patch(review::submit),
         )
         .route(
             "/finance/expenses/v1/expenses/{id}/status",

@@ -115,6 +115,7 @@ jobs:
           cargo test --locked -p onion-erp-products --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE expenses'
           docker exec -i settlement-mysql mysql -uroot -pfixture expenses < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture expenses < ../onion/internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
           cargo test --locked -p onion-finance-expenses --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored

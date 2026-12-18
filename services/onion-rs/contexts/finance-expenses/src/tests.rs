@@ -68,5 +68,58 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
         store.change(1, id, Change::Update(&f)).await,
         Err(Error::NeedsReview)
     ));
+    use crate::{
+        domain::review::{normalize, Failure},
+        infrastructure::records::expense,
+        wire::ReviewRegisterExpenseBody,
+    };
+    sqlx::raw_sql("CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(3));
+        INSERT INTO businesses VALUES(1,'USD');
+        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,type TEXT,amount DECIMAL(19,3),currency VARCHAR(3),review_version INT,base_amount DECIMAL(19,3),base_currency VARCHAR(3),exchange_rate DECIMAL(24,10),category_id BIGINT,review_status TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMP NULL);
+        CREATE TABLE pos_audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,employee_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT NOT NULL,before_state JSON,after_state JSON,history_key VARCHAR(191),corrects_id BIGINT,UNIQUE(business_id,history_key));
+        UPDATE finance_expenses SET review_status='pending',original_currency='KWD',original_amount=amount WHERE source_id=4").execute(&pool).await?;
+    let confirm = ReviewRegisterExpenseBody {
+        review_version: Some(0),
+        action: "confirm".into(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        store.review(1, id, 7, "Sam", confirm.clone()).await,
+        Err(Failure::Unvalued)
+    ));
+    let correction = normalize(ReviewRegisterExpenseBody {
+        action: "correct".into(),
+        review_version: Some(0),
+        description: Some(" Fare ".into()),
+        reason: Some("Receipt".into()),
+        exchange_rate: Some("0.375".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let (a, b) = tokio::join!(
+        store.review(1, id, 7, "Sam", correction.clone()),
+        store.review(1, id, 7, "Sam", correction)
+    );
+    a.unwrap();
+    b.unwrap();
+    assert!(matches!(
+        store.review(1, id, 7, "Sam", confirm).await,
+        Err(Failure::Stale)
+    ));
+    let e = expense(&store.detail(1, id).await.unwrap())?;
+    assert_eq!(e.review_version, Some(1));
+    assert_eq!(e.amount, 11.);
+    assert_eq!(e.original_amount, Some(4.125));
+    store.sync(1, &e).await?;
+    sqlx::query("INSERT INTO pos_cash_movements(id,business_id,branch_id,type,amount,currency,review_version) VALUES(4,1,8,'expense',4.125,'KWD',0)").execute(&pool).await?;
+    store.sync(1, &e).await?;
+    store.sync(1, &e).await?;
+    assert_eq!(sqlx::query_as::<_,(i32,String,String)>("SELECT review_version,CAST(base_amount AS CHAR),CAST(amount AS CHAR) FROM pos_cash_movements WHERE id=4").fetch_one(&pool).await?,(1,"11.000".into(),"4.125".into()));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_audit_log")
+            .fetch_one(&pool)
+            .await?,
+        1
+    );
     Ok(())
 }

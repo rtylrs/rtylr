@@ -5,6 +5,7 @@ use crate::{
 };
 use sqlx::{mysql::MySqlRow, MySqlConnection, Row};
 pub const SELECT:&str="SELECT id,owner_id,category_id,CAST(amount AS DOUBLE) amount,COALESCE(currency,'') currency,description,COALESCE(vendor,'') vendor,COALESCE(receipt_url,'') receipt_url,COALESCE(payment_method,'cash') payment_method,is_tax_deductible,CAST(COALESCE(tax_amount,0) AS DOUBLE) tax_amount,COALESCE(notes,'') notes,DATE_FORMAT(expense_date,'%Y-%m-%d') expense_date,COALESCE(status,'') status,NULLIF(reference,'') reference,NULLIF(source_type,'') source_type,source_id,review_status,review_version,CAST(original_amount AS DOUBLE) original_amount,NULLIF(original_currency,'') original_currency,CAST(exchange_rate AS CHAR) exchange_rate,
+ CAST(finance_expenses.amount AS CHAR) exact_amount,CAST(finance_expenses.original_amount AS CHAR) exact_paid,
  COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') created,COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') updated,reviewed_by,DATE_FORMAT(reviewed_at,'%Y-%m-%dT%H:%i:%sZ') reviewed_at,NULLIF(review_reason,'') review_reason FROM finance_expenses WHERE business_id=?";
 pub fn expense(r: &MySqlRow) -> sqlx::Result<Expense> {
     let exchange_rate = r.try_get::<Option<String>, _>("exchange_rate")?.map(|v| {

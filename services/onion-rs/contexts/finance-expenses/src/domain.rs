@@ -27,6 +27,7 @@ pub fn category_name(name: &str) -> Result<&str, &'static str> {
     Ok(name)
 }
 pub const REGISTER: &str = "pos_register_entry";
+pub mod review;
 pub enum Change<'a> {
     Update(&'a crate::wire::CreateExpenseRequest),
     Delete,
