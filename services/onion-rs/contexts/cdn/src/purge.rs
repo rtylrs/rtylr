@@ -65,24 +65,10 @@ pub(crate) fn target(raw: &str, base: &str, host: &str) -> Result<Target, &'stat
             return Err("url credentials are not supported");
         }
         match url.host() {
-            Some(url::Host::Ipv4(ip))
-                if ip.is_loopback()
-                    || ip.is_unspecified()
-                    || ip.is_link_local()
-                    || ip.is_private()
-                    || ip.is_multicast()
-                    || ip.is_broadcast() =>
-            {
+            Some(url::Host::Ipv4(ip)) if !crate::proxy::public(ip.into()) => {
                 return Err("url host is not public")
             }
-            Some(url::Host::Ipv6(ip))
-                if ip.is_loopback()
-                    || ip.is_unspecified()
-                    || ip.is_unicast_link_local()
-                    || ip.is_unique_local()
-                    || ip.is_multicast()
-                    || ip.to_ipv4_mapped().is_some() =>
-            {
+            Some(url::Host::Ipv6(ip)) if !crate::proxy::public(ip.into()) => {
                 return Err("url host is not public")
             }
             _ => {}

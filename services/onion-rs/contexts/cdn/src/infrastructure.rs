@@ -145,13 +145,7 @@ impl Sidecar {
             Err(io::Error::other("media sidecar requires Unix"))
         }
     }
-}
-
-#[async_trait::async_trait]
-impl Analyzer for Sidecar {
-    async fn transform(&self, source: &str, target: &str, params: &Transform) -> io::Result<()> {
-        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
-        let input = self.stage(source).await?;
+    async fn render(&self, input: &std::path::Path, params: &Transform) -> io::Result<Vec<u8>> {
         let output = tempfile::NamedTempFile::new_in(
             input
                 .parent()
@@ -173,7 +167,26 @@ impl Analyzer for Sidecar {
             &params.quality.to_string(),
         ])
         .await?;
-        let data = tokio::fs::read(&output).await?;
+        tokio::fs::read(&output).await
+    }
+}
+
+#[async_trait::async_trait]
+impl Analyzer for Sidecar {
+    async fn convert(&self, data: &[u8], params: &Transform) -> io::Result<Vec<u8>> {
+        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
+        let dir = self
+            .socket
+            .parent()
+            .ok_or_else(|| io::Error::other("missing media directory"))?;
+        let input = tempfile::NamedTempFile::new_in(dir)?.into_temp_path();
+        tokio::fs::write(&input, data).await?;
+        self.render(&input, params).await
+    }
+    async fn transform(&self, source: &str, target: &str, params: &Transform) -> io::Result<()> {
+        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
+        let input = self.stage(source).await?;
+        let data = self.render(&input, params).await?;
         self.storage
             .as_ref()
             .ok_or_else(|| io::Error::other("storage unavailable"))?

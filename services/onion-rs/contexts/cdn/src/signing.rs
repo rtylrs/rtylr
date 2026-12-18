@@ -116,7 +116,7 @@ impl Delivery {
         request: Request,
     ) -> Result<Grant, &'static str> {
         let expires_at = request.expiry(chrono::Utc::now().timestamp());
-        let mut target = request.target(&self.base_url)?;
+        let target = request.target(&self.base_url)?;
         // Authorize the effective target after merging query overrides.
         let mut ids = BTreeSet::new();
         collect_ids(&target, &mut ids)?;
@@ -125,7 +125,28 @@ impl Delivery {
                 "id" if !value.trim().is_empty() => {
                     ids.insert(value.trim().to_owned());
                 }
-                "url" => collect_ids(&target.join(&value).map_err(|_| "invalid url")?, &mut ids)?,
+                "url" => {
+                    if matches!(caller, Writer::Tenant(_)) && target.path() == "/upload" {
+                        match crate::purge::target(value.trim(), &self.base_url, "")
+                            .map_err(|_| "invalid url")?
+                        {
+                            crate::purge::Target::Storage(key) => {
+                                let parts = key.split('/').collect::<Vec<_>>();
+                                let (["originals", name] | ["transformed", name, _]) =
+                                    parts.as_slice()
+                                else {
+                                    return Err("file not found");
+                                };
+                                ids.insert(name.split('.').next().unwrap_or_default().to_owned());
+                            }
+                            crate::purge::Target::File(id) => {
+                                ids.insert(id);
+                            }
+                            crate::purge::Target::Remote(_) => {}
+                        }
+                    }
+                    collect_ids(&target.join(&value).map_err(|_| "invalid url")?, &mut ids)?;
+                }
                 _ => {}
             }
         }

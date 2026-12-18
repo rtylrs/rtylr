@@ -78,23 +78,29 @@ impl Source<'_> {
     }
 
     fn read_url(&self, query: &Query) -> String {
-        let mut params = query.filtered();
-        if params.0.is_empty() {
-            params.set("t", "f_webp")
-        } else if ["format", "f", "t", "auto"]
-            .iter()
-            .all(|key| params.get(key).is_empty())
-        {
-            params.set("format", "webp")
-        }
-        if self.id.is_empty() {
-            params.set("url", self.raw);
-            format!("{}/upload?{}", self.base, params.encoded())
-        } else {
-            format!("{}/images/{}?{}", self.base, self.id, params.encoded())
-        }
+        read_url(self.base, self.id, self.raw, query)
     }
+}
 
+pub(super) fn read_url(base: &str, id: &str, source: &str, query: &Query) -> String {
+    let mut params = query.filtered();
+    if params.0.is_empty() {
+        params.set("t", "f_webp")
+    } else if ["format", "f", "t", "auto"]
+        .iter()
+        .all(|key| params.get(key).is_empty())
+    {
+        params.set("format", "webp")
+    }
+    if id.is_empty() {
+        params.set("url", source);
+        format!("{base}/upload?{}", params.encoded())
+    } else {
+        format!("{base}/images/{id}?{}", params.encoded())
+    }
+}
+
+impl Source<'_> {
     fn plan(&self, query: &Query, accept: &str) -> Result<Plan, String> {
         let stored = !self.id.is_empty();
         let mut response = Plan {

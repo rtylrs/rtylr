@@ -28,6 +28,7 @@ pub fn router(service: Delivery) -> Router {
         .route(
             "/upload",
             axum::routing::post(upload)
+                .get(delivery::read)
                 .fallback(purge_upload)
                 .layer(axum::extract::DefaultBodyLimit::max(service.max_upload)),
         )
@@ -44,6 +45,7 @@ pub fn router(service: Delivery) -> Router {
         .with_state(Arc::new(service))
 }
 
+mod delivery;
 mod plans;
 
 fn error(status: StatusCode, message: &str) -> Response {

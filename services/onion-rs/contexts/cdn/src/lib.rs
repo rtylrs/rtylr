@@ -3,6 +3,7 @@ pub mod application;
 mod domain;
 pub mod infrastructure;
 pub mod moderation;
+mod proxy;
 mod purge;
 mod responsive;
 mod signing;

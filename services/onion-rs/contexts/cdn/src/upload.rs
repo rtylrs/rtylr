@@ -95,7 +95,7 @@ pub(crate) fn extension(mime: &str) -> Option<&str> {
     })
 }
 
-fn detect<'a>(declared: &'a str, b: &[u8]) -> Option<&'a str> {
+pub(crate) fn detect<'a>(declared: &'a str, b: &[u8]) -> Option<&'a str> {
     let text = b.trim_ascii_start();
     for tag in [
         "<!DOCTYPE HTML",

@@ -33,6 +33,7 @@ pub trait Catalog: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait Analyzer: Send + Sync {
+    async fn convert(&self, input: &[u8], params: &Transform) -> std::io::Result<Vec<u8>>;
     async fn transform(
         &self,
         source: &str,
