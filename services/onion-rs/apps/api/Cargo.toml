@@ -41,6 +41,7 @@ onion-booking-resources = { path = "../../contexts/booking-resources" }
 onion-booking-services = { path = "../../contexts/booking-services" }
 onion-booking-waitlist = { path = "../../contexts/booking-waitlist" }
 onion-cache = { path = "../../contexts/cache" }
+onion-cdn = { path = "../../contexts/cdn" }
 onion-crm-feedback = { path = "../../contexts/crm-feedback" }
 onion-crm-settings = { path = "../../contexts/crm-settings" }
 onion-crm-templates = { path = "../../contexts/crm-templates" }

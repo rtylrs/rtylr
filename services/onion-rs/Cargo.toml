@@ -4,6 +4,7 @@ members = [
     "crates/voxie",
     "crates/platform",
     "contexts/cache",
+    "contexts/cdn",
     "contexts/websitelead",
     "contexts/identity",
     "contexts/activity",

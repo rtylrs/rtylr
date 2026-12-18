@@ -1308,6 +1308,7 @@ dependencies = [
  "onion-booking-services",
  "onion-booking-waitlist",
  "onion-cache",
+ "onion-cdn",
  "onion-crm-campaigns",
  "onion-crm-feedback",
  "onion-crm-segments",
@@ -1500,6 +1501,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "onion-cdn"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-platform",
+ "serde",
 ]
 
 [[package]]

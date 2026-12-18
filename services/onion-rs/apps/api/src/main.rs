@@ -807,6 +807,7 @@ async fn run_server() -> Result<(), String> {
         .route("/version", get(version))
         .with_state(state)
         .merge(cache_router)
+        .merge(onion_cdn::api::router())
         .merge(websitelead_router)
         .merge(activity_router)
         .merge(quota_router)
