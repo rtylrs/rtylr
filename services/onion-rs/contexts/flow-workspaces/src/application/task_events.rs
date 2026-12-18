@@ -27,7 +27,7 @@ impl Workspaces {
         body: &str,
     ) -> bool {
         let event = Event {
-            needs_action: event == "flow.task.mentioned",
+            needs_action: matches!(event, "flow.task.mentioned" | "flow.task.assigned"),
             business: c.business,
             actor: c.user,
             app: "flow".into(),

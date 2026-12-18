@@ -89,7 +89,27 @@ impl Workspaces {
             .map_err(|_| Error::Denied)?
             .project;
         let fields = self.store.fields(c, p).await?;
+        let writes = self.field_writes(c, &fields, inputs, false).await?;
+        let result = self.store.write_values(c.business, p, id, writes).await;
+        self.invalidate(c.business).await;
+        let field_values = result?;
+        self.task_event(c, p, id, "task.updated").await;
+        Ok(SetTaskFieldValuesResponse { field_values })
+    }
+    pub(super) async fn field_writes<'a>(
+        &self,
+        c: Caller,
+        fields: &'a [Field],
+        inputs: Vec<TaskFieldValueInput>,
+        creating: bool,
+    ) -> Result<Vec<(&'a Field, TaskFieldValueInput)>, Error> {
+        if inputs.len() > 50 {
+            return Err(Error::Invalid(
+                "At most 50 field values can be written at once".into(),
+            ));
+        }
         let mut writes = Vec::new();
+        let mut sent = std::collections::HashMap::new();
         for mut input in inputs {
             let key = input.field_id.unwrap_or_default();
             let f = fields.iter().find(|f| f.id == key).ok_or_else(|| {
@@ -102,16 +122,35 @@ impl Workspaces {
                 &mut input.value,
                 &mut input.values,
             )?;
-            if f.required && input.value.is_empty() && input.values.is_empty() {
+            if !creating && f.required && input.value.is_empty() && input.values.is_empty() {
                 return Err(Error::Invalid(format!("{} is required", f.name)));
             }
             self.check_people(c, f, &input.values).await?;
-            writes.push((f, input));
+            if creating {
+                sent.insert(key, input);
+            } else {
+                writes.push((f, input));
+            }
         }
-        let result = self.store.write_values(c.business, p, id, writes).await;
-        self.invalidate(c.business).await;
-        let field_values = result?;
-        self.task_event(c, p, id, "task.updated").await;
-        Ok(SetTaskFieldValuesResponse { field_values })
+        if creating {
+            for f in fields {
+                let input = sent
+                    .remove(&f.id)
+                    .filter(|v| !v.value.is_empty() || !v.values.is_empty())
+                    .unwrap_or_else(|| TaskFieldValueInput {
+                        field_id: Some(f.id),
+                        value: f.default_value.clone(),
+                        values: f.default_values.clone(),
+                    });
+                if input.value.is_empty() && input.values.is_empty() {
+                    if f.required {
+                        return Err(Error::Invalid(format!("{} is required", f.name)));
+                    }
+                    continue;
+                }
+                writes.push((f, input));
+            }
+        }
+        Ok(writes)
     }
 }

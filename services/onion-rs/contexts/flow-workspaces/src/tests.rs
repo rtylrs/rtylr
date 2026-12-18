@@ -29,20 +29,42 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         )
         .await?;
     assert_eq!(s.project(127, id).await?.member_count, 1);
-    let epic=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,task_type) VALUES(?,0,21,127,'Roadmap',21,'epic')").bind(id).execute(&s.0).await?.last_insert_id();
-    let child=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,epic_id,status,effort_minutes) VALUES(?,0,21,127,'Ship',21,?,'done',45)").bind(id).bind(epic).execute(&s.0).await?.last_insert_id();
-    let sub=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,parent_task_id) VALUES(?,0,21,127,'Verify',21,?)").bind(id).bind(child).execute(&s.0).await?.last_insert_id();
+    use voxie_contracts::contracts::flow::task::v2::types::CreateTaskRequest;
+    let mut request = CreateTaskRequest {
+        project_id: id,
+        title: "Roadmap".into(),
+        task_type: "epic".into(),
+        ..Default::default()
+    };
+    crate::domain::hierarchy::prepare(&mut request).unwrap();
+    let epic = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    request.task_type = "task".into();
+    request.title = "Ship".into();
+    request.status = "done".into();
+    request.effort_minutes = Some(45);
+    request.parent_task_id = Some(epic);
+    let child = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    request.parent_task_id = Some(child);
+    request.title = "Verify".into();
+    request.status = "todo".into();
+    request.effort_minutes = None;
+    let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let cycle=sqlx::query("INSERT INTO flow_cycles(business_id,workspace_id,project_id,name) VALUES(127,0,?,'Launch')").bind(id).execute(&s.0).await?.last_insert_id() as i64;
+    let mut created = s.detail_tasks(127, 21, child).await?.remove(0);
+    assert_eq!(created.epic_id, Some(epic));
+    assert!(created.completed_at.is_some());
+    s.attach_new_task(127, &mut created, None, Some(cycle), Some(8))
+        .await;
+    let placed = s.task_page(127, 21, &[child]).await?.remove(0);
+    assert_eq!(
+        (placed.plan_rank, placed.story_points),
+        (Some(1024), Some(8))
+    );
     sqlx::query("INSERT INTO flow_time_logs(owner_id,business_id,task_id,user_id,duration_minutes) VALUES(21,127,?,21,7),(21,127,?,21,14)").bind(child).bind(sub).execute(&s.0).await?;
     let rollups = s.epic_rollups(127, id).await?;
     let page = Page::new(1, 1);
-    assert_eq!(
-        s.subtasks(127, epic as i64, &page).await?.0[0].title,
-        "Ship"
-    );
-    assert_eq!(
-        s.subtasks(127, child as i64, &page).await?.0[0].title,
-        "Verify"
-    );
+    assert_eq!(s.subtasks(127, epic, &page).await?.0[0].title, "Ship");
+    assert_eq!(s.subtasks(127, child, &page).await?.0[0].title, "Verify");
     assert_eq!(
         (
             rollups[0].total_tasks,
@@ -52,7 +74,6 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         (1, 45, 21)
     );
     assert!(s.epic_rollups(128, id).await?.is_empty());
-    let (child, epic, sub) = (child as i64, epic as i64, sub as i64);
     assert!(matches!(
         s.move_under(127, child, Some(sub)).await,
         Err(crate::domain::statuses::Error::Invalid(_))

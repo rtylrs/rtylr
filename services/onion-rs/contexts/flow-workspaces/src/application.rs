@@ -4,6 +4,7 @@ use onion_platform::{auth::AuthUser, backplane::Backplane};
 use std::sync::Arc;
 mod comments;
 mod fields;
+mod task_create;
 mod task_events;
 pub struct Workspaces {
     pub files: onion_cdn::file_links::FileLinks,

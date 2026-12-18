@@ -47,6 +47,18 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Error::Denied)?;
+        Self::persist_values(&mut tx, b, p, id, writes).await?;
+        let mut values = Self::read_values(&mut tx, b, &[id]).await?;
+        tx.commit().await?;
+        Ok(values.remove(&id).unwrap_or_default())
+    }
+    pub(super) async fn persist_values(
+        tx: &mut MySqlConnection,
+        b: i64,
+        p: i64,
+        id: i64,
+        writes: Vec<(&Field, TaskFieldValueInput)>,
+    ) -> Result<(), Error> {
         for (f, input) in writes {
             sqlx::query("SELECT id FROM flow_custom_fields WHERE business_id=? AND project_id=? AND id=? FOR SHARE").bind(b).bind(p).bind(f.id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
             if input.value.is_empty() && input.values.is_empty() {
@@ -65,9 +77,7 @@ impl Store {
                ON DUPLICATE KEY UPDATE value_text=VALUES(value_text),value_number=VALUES(value_number),value_date=VALUES(value_date),value_json=VALUES(value_json)")
                 .bind(b).bind(id).bind(f.id).bind(text).bind(number).bind(date).bind(json).execute(&mut *tx).await?;
         }
-        let mut values = Self::read_values(&mut tx, b, &[id]).await?;
-        tx.commit().await?;
-        Ok(values.remove(&id).unwrap_or_default())
+        Ok(())
     }
     pub(super) async fn read_values(
         db: &mut MySqlConnection,

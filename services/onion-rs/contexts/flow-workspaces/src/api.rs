@@ -37,14 +37,29 @@ mod projects;
 mod relations;
 mod releases;
 mod statuses;
+mod task_create;
 mod task_search;
 mod task_templates;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
-        .route("/flow/task/v2/tasks", get(task_search::business_list))
-        .route("/flow/task/v1/tasks", get(task_search::list))
+        .route(
+            "/flow/task/v2/tasks",
+            get(task_search::business_list).post(task_create::create),
+        )
+        .route(
+            "/flow/task/v1/tasks",
+            get(task_search::list).post(task_create::legacy),
+        )
+        .route(
+            "/flow/task/v1/tasks/subtasks",
+            axum::routing::post(task_create::subtask::<false>),
+        )
+        .route(
+            "/flow/task/v2/tasks/subtasks",
+            axum::routing::post(task_create::subtask::<true>),
+        )
         .route(
             "/flow/task/v1/tasks/{task_id}/status",
             axum::routing::patch(statuses::legacy::<false>),

@@ -6,6 +6,33 @@ use crate::domain::{
 use onion_notifications::domain::Resolution;
 use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
+    pub(super) async fn keywords(
+        &self,
+        c: Caller,
+        t: &TaskNotice,
+        text: &str,
+        sent: &mut HashSet<i64>,
+    ) {
+        let lower = text.to_lowercase();
+        let mut tried = HashSet::new();
+        for (user, word) in self
+            .store
+            .keyword_watchers(c.business)
+            .await
+            .unwrap_or_default()
+        {
+            if !sent.contains(&user)
+                && contains(&lower, &word, false)
+                && tried.insert(user)
+                && self.reader(c, user, t.id).await
+                && self
+                    .notify_task(c, t, user, "flow.task.keyword", word, text)
+                    .await
+            {
+                sent.insert(user);
+            }
+        }
+    }
     pub async fn announce_comment(&self, c: Caller, t: &TaskNotice, text: &str) {
         let b = c.business;
         if let Err(e) = self
@@ -82,19 +109,7 @@ impl Workspaces {
                 sent.insert(user);
             }
         }
-        let mut tried = HashSet::new();
-        for (user, word) in self.store.keyword_watchers(b).await.unwrap_or_default() {
-            if !sent.contains(&user)
-                && contains(&lower, &word, false)
-                && tried.insert(user)
-                && self.reader(c, user, t.id).await
-                && self
-                    .notify_task(c, t, user, "flow.task.keyword", word, text)
-                    .await
-            {
-                sent.insert(user);
-            }
-        }
+        self.keywords(c, t, text, &mut sent).await;
         for user in followers {
             if !sent.contains(&user) && (user == t.assignee || self.reader(c, user, t.id).await) {
                 self.notify_task(

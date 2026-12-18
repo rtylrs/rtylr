@@ -1,4 +1,52 @@
 use super::statuses::Error;
+pub fn valid_status(status: &str) -> bool {
+    matches!(
+        status,
+        "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
+    )
+}
+pub fn story_points(scale: &str, points: i32) -> bool {
+    match scale {
+        "linear" => (1..=10).contains(&points),
+        "tshirt" => matches!(points, 1 | 2 | 3 | 5 | 8),
+        _ => matches!(points, 1 | 2 | 3 | 5 | 8 | 13),
+    }
+}
+pub fn task_date(raw: &str) -> Result<Option<chrono::NaiveDate>, ()> {
+    if matches!(raw, "" | "-") {
+        return Ok(None);
+    }
+    onion_platform::dates::parse_date_strict(raw)
+        .or_else(|| {
+            chrono::NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%SZ")
+                .ok()
+                .map(|v| v.date())
+        })
+        .map(Some)
+        .ok_or(())
+}
+pub fn prepare(
+    f: &mut voxie_contracts::contracts::flow::task::v2::types::CreateTaskRequest,
+) -> Result<(), &'static str> {
+    if f.task_type.is_empty() {
+        f.task_type = "task".into()
+    }
+    super::task_type(&f.task_type)?;
+    f.epic_color = f.epic_color.trim().into();
+    if f.epic_color.len() > 20 {
+        return Err("epic_color must be at most 20 characters");
+    }
+    if !f.epic_color.is_empty() && f.task_type != "epic" {
+        return Err("epic_color can only be set on an epic");
+    }
+    if f.status.is_empty() {
+        f.status = "todo".into()
+    }
+    if f.priority.is_empty() {
+        f.priority = "none".into()
+    }
+    Ok(())
+}
 pub struct Node {
     pub id: i64,
     pub project: i64,

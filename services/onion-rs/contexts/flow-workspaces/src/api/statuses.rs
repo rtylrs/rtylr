@@ -22,10 +22,7 @@ pub async fn legacy<const V2: bool>(
         return Err(denied());
     }
     let status = body.unwrap_or_default().status;
-    if !matches!(
-        status.as_str(),
-        "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
-    ) {
+    if !crate::domain::hierarchy::valid_status(&status) {
         return Err(onekit_error_response(
             StatusCode::BAD_REQUEST,
             "Invalid task status",

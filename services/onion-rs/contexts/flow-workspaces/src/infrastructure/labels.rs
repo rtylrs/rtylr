@@ -1,6 +1,26 @@
 use super::{Page, Store};
 use voxie_contracts::contracts::flow::label::v1::types::Label;
 impl Store {
+    pub(super) async fn valid_labels(
+        db: &mut sqlx::MySqlConnection,
+        b: i64,
+        added: &std::collections::BTreeSet<i64>,
+    ) -> sqlx::Result<bool> {
+        if added.is_empty() {
+            return Ok(true);
+        }
+        let mut q=sqlx::QueryBuilder::new("SELECT COUNT(*) FROM flow_labels l LEFT JOIN flow_workspaces w ON w.id=l.workspace_id WHERE l.id IN (");
+        let mut list = q.separated(",");
+        for v in added {
+            list.push_bind(*v);
+        }
+        q.push(") AND (l.business_id=")
+            .push_bind(b)
+            .push(" OR (l.business_id=0 AND w.business_id=")
+            .push_bind(b)
+            .push("))");
+        Ok(q.build_query_scalar::<i64>().fetch_one(db).await? == added.len() as i64)
+    }
     pub async fn set_labels(
         &self,
         b: i64,
@@ -31,20 +51,8 @@ impl Store {
             .filter(|v| !current.contains(v))
             .copied()
             .collect::<std::collections::BTreeSet<_>>();
-        if !added.is_empty() {
-            let mut q=sqlx::QueryBuilder::new("SELECT COUNT(*) FROM flow_labels l LEFT JOIN flow_workspaces w ON w.id=l.workspace_id WHERE l.id IN (");
-            let mut list = q.separated(",");
-            for v in &added {
-                list.push_bind(*v);
-            }
-            q.push(") AND (l.business_id=")
-                .push_bind(b)
-                .push(" OR (l.business_id=0 AND w.business_id=")
-                .push_bind(b)
-                .push("))");
-            if q.build_query_scalar::<i64>().fetch_one(&mut *tx).await? != added.len() as i64 {
-                return Ok(Unknown);
-            }
+        if !Self::valid_labels(&mut tx, b, &added).await? {
+            return Ok(Unknown);
         }
         if !owns
             && member.is_none()
