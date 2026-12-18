@@ -19,6 +19,7 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+mod dashboard;
 mod days;
 mod fields;
 mod labels;
@@ -28,6 +29,15 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/task/v1/tasks/my", get(dashboard::assigned))
+        .route(
+            "/flow/dashboard/v1/dashboard",
+            get(dashboard::get_dashboard::<false>),
+        )
+        .route(
+            "/flow/dashboard/v2/dashboard",
+            get(dashboard::get_dashboard::<true>),
+        )
         .route(
             "/flow/field/v2/fields",
             get(fields::list).post(fields::create),

@@ -5,6 +5,45 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn dashboard_keeps_counts_separate_from_assigned_work() -> sqlx::Result<()> {
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    sqlx::query("INSERT INTO flow_tasks(business_id,workspace_id,project_id,owner_id,reporter_id,assignee_id,title,status,due_date,completed_at) VALUES
+    (97,701,0,4,4,4,'Assigned','todo','2020-01-02',NULL),
+    (97,701,0,4,4,5,'Other','todo',NULL,NULL),
+    (97,701,0,4,4,4,'Recent','done',NULL,UTC_TIMESTAMP()),
+    (97,701,0,4,4,4,'Old','done',NULL,'2020-01-02'),
+    (97,702,0,4,4,4,'Elsewhere','in_progress',NULL,NULL),
+    (98,701,0,4,4,4,'Foreign','todo',NULL,NULL)").execute(&s.0).await?;
+    let stats = s.dashboard(97, 4, Some(701)).await?;
+    assert_eq!(
+        (
+            stats.open_tasks,
+            stats.in_progress_tasks,
+            stats.overdue_tasks
+        ),
+        (2, 0, 1)
+    );
+    assert_eq!(
+        stats
+            .my_tasks
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect::<Vec<_>>(),
+        ["Assigned", "Recent"]
+    );
+    assert_eq!(
+        stats.my_tasks[0].due_date.as_deref(),
+        Some("2020-01-02T00:00:00Z")
+    );
+    let business = s.dashboard(97, 4, None).await?;
+    assert_eq!(
+        (business.in_progress_tasks, business.my_tasks.len()),
+        (1, 3)
+    );
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
     use crate::domain::{
         fields::{normalize, Error, Field, FieldOption},
