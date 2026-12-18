@@ -1,4 +1,5 @@
 use crate::domain::{overdue, pattern, Page};
+mod menu;
 mod stock;
 use onion_platform::money::{format_cents, from_string};
 use sqlx::{MySqlPool, Row};

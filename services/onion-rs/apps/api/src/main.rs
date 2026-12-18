@@ -830,14 +830,15 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     );
     let gate = Arc::new(gate);
-    let picker_router =
-        onion_pos_register::api::router(onion_pos_register::application::Register {
-            tenant: identity_adapter.clone(),
-            orders: orders.clone(),
-            gate: gate.clone(),
-            suppliers,
-            catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
-        });
+    let register_catalog = Arc::new(onion_pos_register::application::Register {
+        tenant: identity_adapter.clone(),
+        orders: orders.clone(),
+        gate: gate.clone(),
+        suppliers,
+        catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
+    });
+    let public_menu = onion_pos_register::api::public_router(register_catalog.clone());
+    let picker_router = onion_pos_register::api::router(register_catalog);
     let audit_router = onion_pos_audit::api::router(onion_pos_audit::application::History {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),
@@ -1003,6 +1004,7 @@ async fn run_server() -> Result<(), String> {
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .merge(public_pager)
         .merge(public_orders)
+        .merge(public_menu)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

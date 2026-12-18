@@ -1,5 +1,11 @@
 use crate::{application::Register, domain::Page};
+mod menu;
 mod stock;
+pub fn public_router(service: Arc<Register>) -> Router {
+    Router::new()
+        .route("/pos/menu-item/v1/menu-items/public", get(menu::public))
+        .with_state(service)
+}
 use axum::{
     extract::{RawQuery, Request, State},
     http::StatusCode,
@@ -25,8 +31,17 @@ use voxie_contracts::contracts::pos::supplier::v1::types::{
     CreateRegisterSupplierRequest, CreateRegisterSupplierResponse,
 };
 
-pub fn router(service: Register) -> Router {
+pub fn router(service: Arc<Register>) -> Router {
     Router::new()
+        .route("/pos/menu-item/v1/catalog", get(menu::catalog))
+        .route(
+            "/pos/menu-item/v1/menu-items",
+            get(menu::list).post(menu::create),
+        )
+        .route(
+            "/pos/menu-item/v1/menu-items/{id}",
+            axum::routing::put(menu::update),
+        )
         .route("/pos/stock/v1/adjust", axum::routing::post(stock::adjust))
         .route("/pos/stock/v1/receive", axum::routing::post(stock::receive))
         .route("/pos/stock/v1/waste", axum::routing::post(stock::waste))
@@ -50,7 +65,7 @@ pub fn router(service: Register) -> Router {
             get(suppliers).post(create_supplier),
         )
         .route("/pos/purchase-order/v1/open-orders", get(purchases))
-        .with_state(Arc::new(service))
+        .with_state(service)
 }
 async fn products(
     State(s): State<Arc<Register>>,

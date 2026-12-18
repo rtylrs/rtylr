@@ -19,6 +19,10 @@ async fn profile(pool: &MySqlPool, business: i64, location: i64) -> Option<Value
     })
 }
 
+pub async fn menu_addons(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar("SELECT addon_id FROM business_addons WHERE business_id=? AND is_enabled=TRUE AND addon_id IN ('online_ordering','menu')")
+        .bind(business).fetch_all(pool).await
+}
 pub(super) async fn allowed(
     pool: &MySqlPool,
     business: i64,
@@ -52,8 +56,7 @@ pub(super) async fn allowed(
     }
     if sqlx::query("SELECT 1 FROM feature_flags WHERE feature_key='app.menu.ordering' AND (enabled=FALSE OR rollout_percentage<=0)")
         .fetch_optional(pool).await?.is_some(){return Ok(false)}
-    let addons=sqlx::query_scalar::<_,String>("SELECT addon_id FROM business_addons WHERE business_id=? AND is_enabled=TRUE AND addon_id IN ('online_ordering','menu')")
-        .bind(business).fetch_all(pool).await?;
+    let addons = menu_addons(pool, business).await?;
     if addons.iter().any(|s| s == "online_ordering") {
         return Ok(true);
     }

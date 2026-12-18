@@ -231,6 +231,47 @@ async fn tracked(conn: &mut MySqlConnection, b: i64, id: i64) -> sqlx::Result<bo
     Ok(tracked == Some(1))
 }
 mod manual;
+pub async fn set_menu_total(
+    conn: &mut MySqlConnection,
+    b: i64,
+    product: i64,
+    target: f64,
+) -> sqlx::Result<()> {
+    let loc = location(conn, b, 0).await?;
+    super::ensure_stock_level_row(conn, b, loc, product)
+        .await
+        .map_err(sqlx::Error::Protocol)?;
+    let levels=sqlx::query_scalar::<_,f64>("SELECT CAST(on_hand AS DOUBLE) FROM stock_levels WHERE owner_id=? AND business_id=? AND product_id=? ORDER BY location_id FOR UPDATE")
+        .bind(b).bind(b).bind(product).fetch_all(&mut *conn).await?;
+    sqlx::query("SELECT id FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
+        .bind(b)
+        .bind(product)
+        .fetch_one(&mut *conn)
+        .await?;
+    let change = target - levels.iter().sum::<f64>();
+    if change != 0.0 {
+        single(
+            conn,
+            &Movement {
+                business_id: b,
+                location_id: loc,
+                product_id: product,
+                entry_type: "adjustment",
+                change,
+                reference_id: None,
+                reference_type: "pos_menu",
+                transfer_group: None,
+                channel: "pos",
+                note: "POS menu stock edit",
+                employee: None,
+                allow_negative: false,
+            },
+        )
+        .await
+        .map_err(sqlx::Error::Protocol)?;
+    }
+    Ok(())
+}
 pub use manual::{record, StockError};
 
 #[cfg(test)]

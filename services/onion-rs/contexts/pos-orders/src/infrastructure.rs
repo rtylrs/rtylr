@@ -5,6 +5,7 @@ use crate::{
 use sqlx::MySqlPool;
 mod adjustments;
 mod checkout;
+pub use checkout::menu_addons;
 mod create;
 pub mod delivery;
 mod history;
