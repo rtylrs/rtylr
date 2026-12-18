@@ -16,5 +16,6 @@ onion-platform = { path = "../../crates/platform" }
 serde.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
+tokio.workspace = true
 url.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

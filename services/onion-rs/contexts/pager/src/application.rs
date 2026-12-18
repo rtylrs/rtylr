@@ -4,6 +4,7 @@ use crate::domain::{PagerError, Scan, Settings, Venue};
 use chrono::NaiveDateTime;
 use onion_platform::{auth::AuthUser, tenant::TenantResolver};
 use std::sync::Arc;
+mod push;
 
 pub struct View {
     pub ticket: Ticket,
@@ -22,6 +23,12 @@ pub fn can_manage_orders(user: &AuthUser) -> bool {
 
 #[async_trait::async_trait]
 pub trait Venues: Send + Sync {
+    async fn remind(&self, t: &Ticket, now: NaiveDateTime) -> Result<(), PagerError>;
+    async fn browsers(
+        &self,
+        t: &Ticket,
+    ) -> Result<Vec<(i64, onion_platform::webpush::Subscription)>, PagerError>;
+    async fn delete_browser(&self, business: i64, id: i64) -> Result<(), PagerError>;
     async fn staff_ticket(&self, business: i64, id: i64) -> Result<Ticket, PagerError>;
     async fn label(
         &self,
@@ -80,12 +87,32 @@ pub trait Venues: Send + Sync {
 
 #[derive(Clone)]
 pub struct Pager {
+    sender: Option<Arc<onion_platform::webpush::Sender>>,
+    rounds: push::Rounds,
     venues: Arc<dyn Venues>,
     tenant: Arc<dyn TenantResolver>,
     pub(crate) push_key: String,
 }
 
 impl Pager {
+    pub async fn remind(&self, user: &AuthUser, id: i64) -> Result<Ticket, PagerError> {
+        let business = self.business(user).await?;
+        let now = chrono::Utc::now().naive_utc();
+        let t = self.staff_ticket(business, id, now).await?;
+        if t.order.is_some() && !can_manage_orders(user) {
+            return Err(PagerError::Forbidden);
+        }
+        if t.status != "ready" || t.kind.is_empty() {
+            return Err(PagerError::InvalidTransition);
+        }
+        self.venues.remind(&t, now).await?;
+        let updated = self.staff_ticket(business, id, now).await?;
+        if updated.status != "ready" {
+            return Err(PagerError::InvalidTransition);
+        }
+        self.notify(&updated, "remind", true);
+        Ok(updated)
+    }
     async fn staff_ticket(
         &self,
         business: i64,
@@ -138,7 +165,9 @@ impl Pager {
             return Err(PagerError::InvalidTransition);
         }
         self.venues.eta(&t, minutes, now).await?;
-        self.staff_ticket(business, id, now).await
+        let updated = self.staff_ticket(business, id, now).await?;
+        self.notify(&updated, "eta", false);
+        Ok(updated)
     }
     pub async fn subscribe(
         &self,
@@ -287,6 +316,8 @@ impl Pager {
             venues,
             tenant,
             push_key,
+            sender: onion_platform::webpush::Sender::from_env().map(Arc::new),
+            rounds: Default::default(),
         }
     }
     async fn business(&self, user: &AuthUser) -> Result<i64, PagerError> {

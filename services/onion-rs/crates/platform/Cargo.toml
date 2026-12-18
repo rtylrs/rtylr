@@ -25,3 +25,4 @@ sqlx.workspace = true
 subtle.workspace = true
 tokio.workspace = true
 url.workspace = true
+web-push-native = { version = "0.6", default-features = false, features = ["vapid"] }

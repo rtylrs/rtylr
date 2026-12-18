@@ -59,6 +59,9 @@ jobs:
       - name: Pager domain
         run: cargo test --locked -p onion-pager --lib
 
+      - name: Web Push encryption
+        run: cargo test --locked -p onion-platform --lib webpush::tests
+
       - name: CDN delivery authorization
         run: cargo test --locked -p onion-cdn --lib
 

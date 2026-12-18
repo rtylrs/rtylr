@@ -22,6 +22,7 @@ pub fn staff_router(service: Pager) -> Router {
         .route("/pager/v1/settings", get(settings).put(update))
         .route("/pager/v1/stats", get(stats))
         .route("/pager/v1/tickets", get(board))
+        .route("/pager/v1/tickets/{id}/remind", axum::routing::post(remind))
         .route("/pager/v1/tickets/{id}/label", axum::routing::post(label))
         .route("/pager/v1/tickets/{id}/eta", axum::routing::post(eta))
         .route("/pager/v1/busy", axum::routing::post(busy))
@@ -32,6 +33,26 @@ fn timestamp(value: Option<chrono::NaiveDateTime>) -> String {
     value
         .map(|date| date.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .unwrap_or_default()
+}
+
+async fn remind(
+    State(service): State<Pager>,
+    axum::Extension(user): axum::Extension<onion_platform::auth::AuthUser>,
+    Path(id): Path<String>,
+    request: axum::extract::Request,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::pager::v1::types::{RemindTicketRequest, RemindTicketResponse};
+    let mut body: RemindTicketRequest = onion_platform::http::contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    body.id = checks.positive_path_id("id", &id)?;
+    checks.finish()?;
+    let ticket = service.remind(&user, body.id).await.map_err(pager_error)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &RemindTicketResponse {
+            ticket: Some(Box::new(wire_ticket(ticket))),
+        },
+    ))
 }
 
 async fn label(

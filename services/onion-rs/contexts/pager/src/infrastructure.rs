@@ -7,7 +7,7 @@ use chrono::{Duration, NaiveDateTime};
 use sqlx::{MySqlPool, Row};
 
 const TICKETS:&str="SELECT id,business_id,label,label_kind,COALESCE(match_number,match_word,match_code,'') AS code,
-    status,created_at,ready_at,reminded_at,acknowledged_at,expected_ready_at,phone_seen_at,
+    status,public_token,created_at,ready_at,reminded_at,acknowledged_at,expected_ready_at,phone_seen_at,
     source,pos_order_id,order_status,alert_at,cancel_reason FROM pager_tickets";
 
 fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
@@ -16,6 +16,7 @@ fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
             .map(Option::unwrap_or_default)
     };
     Ok(Ticket {
+        token: r.try_get("public_token")?,
         id: r.try_get("id")?,
         business: r.try_get("business_id")?,
         label: text("label")?,
@@ -56,6 +57,29 @@ impl SqlxVenues {
 
 #[async_trait::async_trait]
 impl Venues for SqlxVenues {
+    async fn remind(&self, t: &Ticket, now: NaiveDateTime) -> Result<(), PagerError> {
+        sqlx::query("UPDATE pager_tickets SET reminded_at=?,acknowledged_at=NULL WHERE id=? AND business_id=? AND status='ready' AND created_at>=?")
+            .bind(now).bind(t.id).bind(t.business).bind(t.since(now)).execute(&self.0).await.map_err(|_|PagerError::Internal)?;
+        Ok(())
+    }
+    async fn browsers(
+        &self,
+        t: &Ticket,
+    ) -> Result<Vec<(i64, onion_platform::webpush::Subscription)>, PagerError> {
+        sqlx::query("SELECT id,endpoint,p256dh,auth FROM pager_push_subscriptions WHERE business_id=? AND ticket_id=? ORDER BY id")
+            .bind(t.business).bind(t.id).try_map(|r:sqlx::mysql::MySqlRow|Ok((r.try_get("id")?,onion_platform::webpush::Subscription{
+                endpoint:r.try_get("endpoint")?,p256dh:r.try_get("p256dh")?,auth:r.try_get("auth")?,
+            }))).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
+    }
+    async fn delete_browser(&self, business: i64, id: i64) -> Result<(), PagerError> {
+        sqlx::query("DELETE FROM pager_push_subscriptions WHERE id=? AND business_id=?")
+            .bind(id)
+            .bind(business)
+            .execute(&self.0)
+            .await
+            .map_err(|_| PagerError::Internal)?;
+        Ok(())
+    }
     async fn staff_ticket(&self, business: i64, id: i64) -> Result<Ticket, PagerError> {
         sqlx::query(&format!("{TICKETS} WHERE business_id=? AND id=?"))
             .bind(business)

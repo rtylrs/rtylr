@@ -1,7 +1,8 @@
 use chrono::{Duration, NaiveDateTime};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Ticket {
+    pub token: String,
     pub id: i64,
     pub business: i64,
     pub label: String,
