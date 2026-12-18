@@ -800,6 +800,22 @@ async fn run_server() -> Result<(), String> {
         push_key,
     );
     let public_pager = onion_pager::api::public_router(pager.clone());
+    let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
+        catalog: Arc::new(onion_cdn::infrastructure::SqlCatalog(
+            state.database.pool().clone(),
+        )),
+        analyzer: Arc::new(onion_cdn::infrastructure::Sidecar::from_env()),
+        tenant: identity_adapter.clone(),
+        jwt: onion_platform::auth::JwtHelper::new(
+            config.jwt_secret.clone(),
+            "onion-platform",
+            config.jwt_duration,
+        ),
+        secret: std::env::var("CDN_API_KEY")
+            .ok()
+            .filter(|key| !key.is_empty())
+            .unwrap_or_else(|| config.jwt_secret.clone()),
+    });
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
@@ -807,7 +823,7 @@ async fn run_server() -> Result<(), String> {
         .route("/version", get(version))
         .with_state(state)
         .merge(cache_router)
-        .merge(onion_cdn::api::router())
+        .merge(cdn)
         .merge(websitelead_router)
         .merge(activity_router)
         .merge(quota_router)

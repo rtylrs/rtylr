@@ -12,6 +12,8 @@ base64.workspace = true
 chrono.workspace = true
 jsonwebtoken.workspace = true
 ipnet = "2"
+object_store = { version = "0.12", default-features = false, features = ["aws"] }
+futures-util = "0.3"
 percent-encoding.workspace = true
 regex.workspace = true
 redis = { version = "0.32", default-features = false, features = ["tokio-rustls-comp", "connection-manager"] }
@@ -23,6 +25,3 @@ sqlx.workspace = true
 subtle.workspace = true
 tokio.workspace = true
 url.workspace = true
-
-[dev-dependencies]
-futures-util = "0.3"

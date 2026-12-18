@@ -56,6 +56,9 @@ jobs:
       - name: Notification actions
         run: cargo test --locked -p onion-notifications --lib
 
+      - name: CDN delivery authorization
+        run: cargo test --locked -p onion-cdn --lib
+
       - name: Redis invalidation and notification delivery
         run: |
           if ! command -v redis-server >/dev/null; then

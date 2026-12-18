@@ -9,3 +9,15 @@ publish.workspace = true
 axum.workspace = true
 onion-platform = { path = "../../crates/platform" }
 serde.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hmac = "0.12"
+percent-encoding.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+tempfile = "3"
+tokio.workspace = true
+url.workspace = true

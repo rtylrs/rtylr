@@ -1,7 +1,96 @@
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use subtle::ConstantTimeEq;
+
+pub enum Access {
+    Signed,
+    PublicOrTenant(Option<i64>),
+}
+
+fn escape(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes())
+        .collect::<String>()
+        .replace('*', "%2A")
+        .replace("%7E", "~")
+}
+
+pub fn signed(secret: &str, path: &str, raw: &str, now: i64) -> Result<bool, &'static str> {
+    let mut pairs: Vec<_> = url::form_urlencoded::parse(raw.as_bytes()).collect();
+    let first = |key: &str| {
+        pairs
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.trim().to_owned())
+            .unwrap_or_default()
+    };
+    let sig = first("sig");
+    let expires = first("expires");
+    if sig.is_empty() && expires.is_empty() {
+        return Ok(false);
+    }
+    if sig.is_empty() || expires.is_empty() {
+        return Err("invalid signed url");
+    }
+    if secret.is_empty() {
+        return Err("signed delivery is not configured");
+    }
+    let expiry = expires
+        .parse::<i64>()
+        .ok()
+        .filter(|v| *v > 0)
+        .ok_or("invalid signed url expiry")?;
+    if now > expiry {
+        return Err("signed url expired");
+    }
+    pairs.retain(|(key, _)| key != "sig");
+    pairs.sort_unstable();
+    let canonical = pairs
+        .iter()
+        .map(|(k, v)| format!("{}={}", escape(k), escape(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(path.as_bytes());
+    mac.update(b"\n");
+    mac.update(canonical.as_bytes());
+    let expected = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+    if !bool::from(sig.as_bytes().ct_eq(expected.as_bytes())) {
+        return Err("invalid signed url");
+    }
+    Ok(true)
+}
+
+pub fn analysis_tag(id: &str, metric: &str) -> String {
+    let hash = Sha256::digest(format!("image-analysis\0{id}\0{metric}\0"));
+    format!("\"{:.32}\"", format!("{hash:x}"))
+}
+
+pub const INPUTS: &[&str] = &[
+    "avif", "gif", "heic", "heif", "jpeg", "jxl", "png", "tiff", "webp",
+];
 
 pub const METRICS: &[&str] = &["info", "blurhash", "average-color", "phash"];
 pub const VIDEO_TYPES: &[&str] = &["video/mp4", "video/webm", "video/quicktime"];
+
+#[cfg(test)]
+mod tests {
+    use super::signed;
+
+    #[test]
+    fn delivery_grant_is_bound_to_resource_query_and_expiry() {
+        let path = "/images/a/analyze";
+        let query = "v=~&metric=phash&v=a%20b&v=*&expires=123&sig=tsjiJKzU0Mr51k9zU90Bt44oc_wXdaRpuLsPWGkHKF4";
+        assert_eq!(signed("test-key", path, query, 123), Ok(true));
+        assert!(signed("test-key", "/images/b/analyze", query, 123).is_err());
+        assert!(signed("test-key", path, &query.replace("phash", "info"), 123).is_err());
+        assert!(signed("test-key", path, query, 124).is_err());
+        assert!(signed("test-key", path, "expires=123", 100).is_err());
+        assert_eq!(signed("test-key", path, "metric=info", 100), Ok(false));
+    }
+}
 
 pub fn presets() -> BTreeMap<&'static str, &'static str> {
     BTreeMap::from([

@@ -1,0 +1,97 @@
+use crate::{
+    application::{Analyzer, Catalog, File},
+    domain::Access,
+};
+use onion_platform::{config::env_or_default, storage::Storage};
+use sqlx::MySqlPool;
+use std::{io, path::PathBuf};
+use tokio::sync::Semaphore;
+
+pub struct SqlCatalog(pub MySqlPool);
+
+#[async_trait::async_trait]
+impl Catalog for SqlCatalog {
+    async fn upload_key(&self, hash: &str) -> Option<(i64, i64)> {
+        sqlx::query_as("SELECT owner_id,business_id FROM hub_api_keys
+            WHERE key_hash=? AND is_active=TRUE AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)
+            AND JSON_CONTAINS(scopes,JSON_QUOTE('upload')) LIMIT 1")
+            .bind(hash).fetch_optional(&self.0).await.ok().flatten()
+    }
+    async fn file(&self, access: Access, id: &str) -> Option<File> {
+        let (signed, business) = match access {
+            Access::Signed => (true, None),
+            Access::PublicOrTenant(id) => (false, id),
+        };
+        let (key, mime) = sqlx::query_as(
+            "SELECT storage_key,mime_type FROM cdn_files
+            WHERE file_uuid=? AND (? OR is_public=TRUE OR business_id=?)",
+        )
+        .bind(id)
+        .bind(signed)
+        .bind(business)
+        .fetch_optional(&self.0)
+        .await
+        .ok()??;
+        Some(File { key, mime })
+    }
+}
+
+pub struct Sidecar {
+    socket: PathBuf,
+    storage: Option<Storage>,
+    slots: Semaphore,
+}
+
+impl Sidecar {
+    pub fn from_env() -> Self {
+        let slots = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(8);
+        Self {
+            socket: env_or_default("MEDIA_ENGINE_PATH", "/run/media-engine/engine.sock").into(),
+            storage: Storage::from_env(),
+            slots: Semaphore::new(slots),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Analyzer for Sidecar {
+    async fn analyze(&self, key: &str, metric: &str, x: &str, y: &str) -> io::Result<Vec<u8>> {
+        let storage = self
+            .storage
+            .as_ref()
+            .ok_or_else(|| io::Error::other("storage unavailable"))?;
+        let _slot = self.slots.acquire().await.map_err(io::Error::other)?;
+        let directory = self
+            .socket
+            .parent()
+            .ok_or_else(|| io::Error::other("missing media directory"))?;
+        let (file, path) = tempfile::NamedTempFile::new_in(directory)?.into_parts();
+        let mut writer = tokio::fs::File::from_std(file);
+        storage.download(key, &mut writer).await?;
+        drop(writer);
+        let input = path
+            .to_str()
+            .ok_or_else(|| io::Error::other("invalid media path"))?;
+        let mut args = vec!["analyze", "--input", input, "--metric", metric];
+        if metric == "blurhash" {
+            for (flag, value) in [("--x", x.trim()), ("--y", y.trim())] {
+                if !value.is_empty() {
+                    if !value.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err(io::Error::other("invalid blurhash dimensions"));
+                    }
+                    args.extend([flag, value]);
+                }
+            }
+        }
+        #[cfg(unix)]
+        {
+            onion_platform::media::run(&self.socket, &args).await
+        }
+        #[cfg(not(unix))]
+        {
+            Err(io::Error::other("media sidecar requires Unix"))
+        }
+    }
+}
