@@ -23,6 +23,7 @@ mod activity;
 mod attachments;
 mod columns;
 mod comments;
+mod cycles;
 mod dashboard;
 mod days;
 mod fields;
@@ -44,6 +45,15 @@ mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route(
+            "/flow/cycle/v1/cycles",
+            get(cycles::legacy_list).post(cycles::legacy_create),
+        )
+        .route(
+            "/flow/cycle/v2/cycles",
+            get(cycles::list).post(cycles::create),
+        )
+        .route("/flow/cycle/v2/cycles/{id}", get(cycles::detail))
         .route(
             "/flow/task/v2/tasks/{task_id}/duplicate",
             axum::routing::post(task_create::duplicate),

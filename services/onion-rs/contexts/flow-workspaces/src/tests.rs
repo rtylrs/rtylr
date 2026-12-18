@@ -49,13 +49,37 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
     request.status = "todo".into();
     request.effort_minutes = None;
     let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap();
-    let cycle=sqlx::query("INSERT INTO flow_cycles(business_id,workspace_id,project_id,name) VALUES(127,0,?,'Launch')").bind(id).execute(&s.0).await?.last_insert_id() as i64;
+    let pair = crate::domain::cycles::dates("2030-01-01", "").unwrap();
+    let launch = s
+        .create_cycle(c, 0, Some(id), "Launch".into(), "Ship".into(), pair)
+        .await
+        .unwrap();
+    assert_eq!(launch.end_date, "2030-01-15");
+    let cycle = launch.id;
     let mut created = s.detail_tasks(127, 21, child).await?.remove(0);
     assert_eq!(created.epic_id, Some(epic));
     assert!(created.completed_at.is_some());
     s.attach_new_task(127, &mut created, None, Some(cycle), Some(8))
         .await;
     let placed = s.task_page(127, 21, &[child]).await?.remove(0);
+    let report = s
+        .project_cycles(127, id, Some(cycle), &Page::new(1, 1))
+        .await?
+        .0
+        .remove(0);
+    assert_eq!(
+        (
+            report.scope,
+            report.completed,
+            report.completed_points,
+            report.estimate_minutes
+        ),
+        (1, 1, 8, 45)
+    );
+    assert_eq!(
+        s.project_cycles(128, id, None, &Page::new(1, 1)).await?.1,
+        0
+    );
     assert_eq!(
         (placed.plan_rank, placed.story_points),
         (Some(1024), Some(8))
