@@ -5,6 +5,7 @@ use crate::{
 use sqlx::Row;
 mod attachments;
 mod comments;
+mod cycle_planning;
 mod cycles;
 mod dashboard;
 mod days;

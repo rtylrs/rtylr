@@ -3,6 +3,7 @@ use onion_identity::application::IdentityService;
 use onion_platform::{auth::AuthUser, backplane::Backplane};
 use std::sync::Arc;
 mod comments;
+mod cycles;
 mod fields;
 mod task_create;
 mod task_events;

@@ -185,7 +185,7 @@ impl Store {
         COALESCE(DATE_FORMAT(t.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(DATE_FORMAT(t.updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(p.name,''),COALESCE(p.color,''),
         (SELECT COUNT(*) FROM flow_tasks st WHERE st.parent_task_id=t.id),(SELECT COUNT(*) FROM flow_tasks st WHERE st.parent_task_id=t.id AND st.status='done'),
         (SELECT COUNT(*) FROM flow_task_comments c WHERE c.task_id=t.id),(SELECT COUNT(*) FROM flow_task_attachments a WHERE a.task_id=t.id),
-        t.section_id,cy.id,cy.name,cy.sort_rank,(SELECT MIN(milestone_id) FROM flow_milestone_tasks WHERE task_id=t.id),t.archived,t.effort_minutes,t.story_points,COALESCE(t.waiting_on,''),COALESCE(t.decision_note,''),
+        t.section_id,cy.id,cy.name,IF(cy.id IS NULL,t.backlog_rank,cy.sort_rank),(SELECT MIN(milestone_id) FROM flow_milestone_tasks WHERE task_id=t.id),t.archived,t.effort_minutes,t.story_points,COALESCE(t.waiting_on,''),COALESCE(t.decision_note,''),
         EXISTS(SELECT 1 FROM flow_task_focus_pins fp WHERE fp.task_id=t.id AND fp.business_id=t.business_id AND fp.user_id=?),
         (SELECT COUNT(*) FROM flow_task_dependencies d JOIN flow_tasks bt ON bt.id=d.depends_on_task_id AND bt.business_id=d.business_id LEFT JOIN flow_statuses bs ON bs.id=bt.status_id WHERE d.task_id=t.id AND d.business_id=t.business_id AND d.link_type='blocks' AND COALESCE(bs.bucket,bt.status,'todo') NOT IN ('done','cancelled')),
         CASE ch.severity WHEN 3 THEN 'failing' WHEN 2 THEN 'running' WHEN 1 THEN 'passing' END,NULLIF(rel.version,''),DATE_FORMAT(rel.released_at,'%Y-%m-%dT%H:%i:%sZ'),

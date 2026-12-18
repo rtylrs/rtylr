@@ -926,6 +926,14 @@ async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()>
         (34, 2, 30, 1)
     );
     assert_eq!(hr.project_cost(42, 981).await?.cents, 0);
+    let from = chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+    let to = chrono::NaiveDate::from_ymd_opt(2024, 1, 3).unwrap();
+    let leave = s.approved_leave_dates(41, &[8], from, to).await?;
+    assert_eq!(leave.get(&8).map(|days| days.len()), Some(3));
+    assert!(s
+        .approved_leave_dates(41, &[99], from, to)
+        .await?
+        .is_empty());
     Ok(())
 }
 
@@ -1254,5 +1262,399 @@ async fn workspace_membership_and_default_are_tenant_scoped() -> sqlx::Result<()
     assert_eq!(result.workspaces[0].name, "First");
     assert_eq!(result.workspaces[0].updated_at, "0001-01-01T00:00:00Z");
     assert!(result.workspaces[0].icon.is_empty());
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
+async fn cycles_plan_move_complete_capacity_and_delete() -> sqlx::Result<()> {
+    use crate::domain::{
+        cycles::{self, Decision, Error as CycleError},
+        Caller,
+    };
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let caller = Caller {
+        business: 144,
+        user: 41,
+        admin: false,
+        team: false,
+    };
+    let pid=sqlx::query("INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,144,41,41,'Cycle Board')").execute(&s.0).await?.last_insert_id() as i64;
+    s.statuses(caller, pid).await.unwrap();
+    sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role) VALUES(?,42,'member')")
+        .bind(pid)
+        .execute(&s.0)
+        .await?;
+    let mut ids = Vec::new();
+    for (title, assignee, status, effort, points) in [
+        ("One", Some(42i64), "todo", Some(60i32), Some(5i32)),
+        ("Two", Some(42), "in_progress", Some(90), Some(8)),
+        ("Three", None, "todo", Some(30), Some(3)),
+    ] {
+        let id = sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,assignee_id,status,effort_minutes,story_points) VALUES(?,0,41,144,?,41,?,?,?,?)")
+            .bind(pid)
+            .bind(title)
+            .bind(assignee)
+            .bind(status)
+            .bind(effort)
+            .bind(points)
+            .execute(&s.0)
+            .await?
+            .last_insert_id() as i64;
+        ids.push(id);
+    }
+    let child = sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,parent_task_id,status) VALUES(?,0,41,144,'Child',41,?,'todo')")
+        .bind(pid)
+        .bind(ids[1])
+        .execute(&s.0)
+        .await?
+        .last_insert_id() as i64;
+    let cycle1 = s
+        .create_cycle(
+            caller,
+            0,
+            Some(pid),
+            "Sprint".into(),
+            "Goal".into(),
+            cycles::dates("2030-01-01", "2030-01-15").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            cycle1.status.as_str(),
+            cycle1.start_date.as_str(),
+            cycle1.end_date.as_str()
+        ),
+        ("upcoming", "2030-01-01", "2030-01-15")
+    );
+    assert_eq!(
+        cycle1
+            .totals
+            .as_ref()
+            .map(|t| (t.backlog, t.active, t.done, t.cancelled)),
+        Some((0, 0, 0, 0))
+    );
+    s.update_cycle_v2(caller, cycle1.id, None, None, "Renamed", Some(""))
+        .await
+        .unwrap();
+    let renamed = s.cycle_by_id(144, cycle1.id).await?.unwrap();
+    assert_eq!(renamed.name, "Renamed");
+    assert!(renamed.goal.is_empty());
+    s.update_cycle_v2(caller, cycle1.id, None, None, "Sprint", Some("Goal"))
+        .await
+        .unwrap();
+    let cycle2 = s
+        .create_cycle(
+            caller,
+            0,
+            Some(pid),
+            "Second".into(),
+            String::new(),
+            cycles::dates("2030-02-01", "2030-02-15").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        s.move_cycle_task(caller, ids[0], cycle1.id, 0, 0)
+            .await
+            .unwrap(),
+        (pid, 1024)
+    );
+    assert_eq!(
+        s.move_cycle_task(caller, ids[1], cycle1.id, 0, 0)
+            .await
+            .unwrap()
+            .1,
+        2048
+    );
+    assert_eq!(
+        s.move_cycle_task(caller, ids[2], cycle1.id, ids[1], 0)
+            .await
+            .unwrap()
+            .1,
+        1536
+    );
+    assert_eq!(
+        s.move_cycle_task(caller, child, cycle1.id, 0, 0)
+            .await
+            .unwrap()
+            .1,
+        3072
+    );
+    assert!(matches!(
+        s.move_cycle_task(caller, ids[0], cycle1.id, ids[1], ids[2])
+            .await,
+        Err(CycleError::InvalidMove)
+    ));
+    assert!(matches!(
+        s.move_cycle_task(caller, ids[0], cycle1.id, 999999, 0)
+            .await,
+        Err(CycleError::RankAnchor)
+    ));
+    assert!(matches!(
+        s.move_cycle_task(caller, ids[0], 999999, 0, 0).await,
+        Err(CycleError::NotFound)
+    ));
+    let moved = s.task_page(144, 41, &[ids[2]]).await?.remove(0);
+    assert_eq!(
+        (moved.cycle_id, moved.cycle_name.as_str(), moved.plan_rank),
+        (Some(cycle1.id), "Sprint", Some(1536))
+    );
+    assert_eq!(
+        s.move_cycle_task(caller, ids[0], 0, 0, 0).await.unwrap().1,
+        1024
+    );
+    let backlog = s.task_page(144, 41, &[ids[0]]).await?.remove(0);
+    assert_eq!((backlog.cycle_id, backlog.plan_rank), (None, Some(1024)));
+    assert_eq!(
+        s.move_cycle_task(caller, ids[0], cycle1.id, 0, 0)
+            .await
+            .unwrap()
+            .1,
+        4096
+    );
+    let (unfinished, total) = s
+        .unfinished_tasks(144, cycle1.id, &Page::new(1, 10))
+        .await
+        .unwrap();
+    assert_eq!(total, 4);
+    assert_eq!(
+        unfinished.iter().map(|t| t.task_id).collect::<Vec<_>>(),
+        vec![ids[2], ids[1], child, ids[0]]
+    );
+    assert_eq!(
+        unfinished
+            .iter()
+            .find(|t| t.task_id == child)
+            .unwrap()
+            .parent_title,
+        "Two"
+    );
+    let data = s.capacity_data(caller, cycle1.id).await.unwrap();
+    assert_eq!(data.project_members, vec![42]);
+    assert_eq!(
+        (data.start_date, data.end_date),
+        (
+            chrono::NaiveDate::from_ymd_opt(2030, 1, 1),
+            chrono::NaiveDate::from_ymd_opt(2030, 1, 15)
+        )
+    );
+    let load42 = data.loads.iter().find(|l| l.user_id == 42).unwrap();
+    assert_eq!((load42.minutes, load42.task_count), (150, 2));
+    let load0 = data.loads.iter().find(|l| l.user_id == 0).unwrap();
+    assert_eq!((load0.minutes, load0.task_count), (30, 2));
+    assert!(matches!(
+        s.capacity_data(
+            Caller {
+                business: 145,
+                ..caller
+            },
+            cycle1.id
+        )
+        .await,
+        Err(CycleError::NotFound)
+    ));
+    let started = s
+        .start_cycle(
+            caller,
+            cycle1.id,
+            Some(chrono::NaiveDate::from_ymd_opt(2030, 1, 1).unwrap()),
+            7,
+            Some("New goal".into()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            started.status.as_str(),
+            started.start_date.as_str(),
+            started.end_date.as_str(),
+            started.goal.as_str()
+        ),
+        ("active", "2030-01-01", "2030-01-08", "New goal")
+    );
+    assert!(!started.started_at.is_empty());
+    assert!(started.completed_at.is_empty());
+    assert!(matches!(
+        s.start_cycle(caller, cycle1.id, None, 0, None).await,
+        Err(CycleError::NotUpcoming)
+    ));
+    assert!(matches!(
+        s.start_cycle(caller, cycle2.id, None, 0, None).await,
+        Err(CycleError::AlreadyActive)
+    ));
+    assert!(matches!(
+        s.complete_cycle(caller, cycle1.id, vec![]).await,
+        Err(CycleError::Undecided(4))
+    ));
+    let unknown = vec![Decision {
+        task_id: 999999,
+        decision: "cancel".into(),
+        to_cycle_id: 0,
+    }];
+    assert!(matches!(
+        s.complete_cycle(caller, cycle1.id, unknown).await,
+        Err(CycleError::Decision { outdated: true, .. })
+    ));
+    let no_target = vec![Decision {
+        task_id: ids[0],
+        decision: "move".into(),
+        to_cycle_id: 0,
+    }];
+    assert!(matches!(
+        s.complete_cycle(caller, cycle1.id, no_target).await,
+        Err(CycleError::Decision {
+            outdated: false,
+            ..
+        })
+    ));
+    let decisions = vec![
+        Decision {
+            task_id: ids[0],
+            decision: "move".into(),
+            to_cycle_id: cycle2.id,
+        },
+        Decision {
+            task_id: ids[1],
+            decision: "cancel".into(),
+            to_cycle_id: 0,
+        },
+        Decision {
+            task_id: ids[2],
+            decision: "backlog".into(),
+            to_cycle_id: 0,
+        },
+        Decision {
+            task_id: child,
+            decision: "backlog".into(),
+            to_cycle_id: 0,
+        },
+    ];
+    let completed = s
+        .complete_cycle(caller, cycle1.id, decisions.clone())
+        .await
+        .unwrap();
+    assert_eq!(completed.status, "completed");
+    assert!(!completed.completed_at.is_empty());
+    assert!(matches!(
+        s.complete_cycle(caller, cycle1.id, vec![]).await,
+        Err(CycleError::Completed)
+    ));
+    let moved = s.task_page(144, 41, &[ids[0]]).await?.remove(0);
+    assert_eq!(
+        (moved.cycle_id, moved.plan_rank),
+        (Some(cycle2.id), Some(1024))
+    );
+    let cancelled = s.task_page(144, 41, &[ids[1]]).await?.remove(0);
+    assert_eq!(
+        (cancelled.status.as_str(), cancelled.cycle_id),
+        ("cancelled", Some(cycle1.id))
+    );
+    assert!(cancelled.status_id.is_some());
+    assert_eq!(cancelled.section_id, cancelled.status_id);
+    assert!(cancelled.completed_at.is_none());
+    let child_backlog = s.task_page(144, 41, &[child]).await?.remove(0);
+    assert_eq!(
+        (child_backlog.cycle_id, child_backlog.plan_rank),
+        (None, Some(1024))
+    );
+    let t3_backlog = s.task_page(144, 41, &[ids[2]]).await?.remove(0);
+    assert_eq!((t3_backlog.cycle_id, t3_backlog.plan_rank), (None, Some(0)));
+    let history=sqlx::query_as::<_,(String,String,String)>("SELECT action,COALESCE(old_value,''),COALESCE(new_value,'') FROM flow_task_activity WHERE task_id=? ORDER BY id")
+        .bind(ids[1]).fetch_all(&s.0).await?;
+    assert!(history
+        .iter()
+        .any(|h| { h.0 == "status_changed" && h.1 == "In Progress" && h.2 == "Cancelled" }));
+    let history=sqlx::query_as::<_,(String,String,String)>("SELECT action,COALESCE(old_value,''),COALESCE(new_value,'') FROM flow_task_activity WHERE task_id=? ORDER BY id")
+        .bind(ids[0]).fetch_all(&s.0).await?;
+    assert!(history
+        .iter()
+        .any(|h| h.0 == "cycle_changed" && h.1 == "Sprint" && h.2 == "Second"));
+    let history=sqlx::query_as::<_,(String,String,String)>("SELECT action,COALESCE(old_value,''),COALESCE(new_value,'') FROM flow_task_activity WHERE task_id=? ORDER BY id")
+        .bind(child).fetch_all(&s.0).await?;
+    assert!(history
+        .iter()
+        .any(|h| h.0 == "cycle_changed" && h.1 == "Sprint" && h.2.is_empty()));
+    let carry: (Option<i64>, String, Option<i64>)=sqlx::query_as("SELECT to_cycle_id,decision,created_by FROM flow_cycle_carryovers WHERE business_id=144 AND cycle_id=? AND task_id=?")
+        .bind(cycle1.id).bind(ids[0]).fetch_one(&s.0).await?;
+    assert_eq!(carry, (Some(cycle2.id), "move".into(), Some(41)));
+    let carried_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM flow_cycle_carryovers WHERE business_id=144 AND cycle_id=?",
+    )
+    .bind(cycle1.id)
+    .fetch_one(&s.0)
+    .await?;
+    assert_eq!(carried_count, 4);
+    let report2 = s
+        .project_cycles(144, pid, Some(cycle2.id), &Page::new(1, 1))
+        .await?
+        .0
+        .remove(0);
+    assert_eq!(
+        (
+            report2.scope,
+            report2.committed_points,
+            report2.estimate_minutes
+        ),
+        (1, 5, 60)
+    );
+    assert_eq!(report2.carried_over.len(), 1);
+    assert_eq!(report2.carried_over[0].from_cycle_id, cycle1.id);
+    assert_eq!(report2.carried_over[0].from_cycle_name, "Sprint");
+    assert_eq!(report2.carried_over[0].task_ids, vec![ids[0]]);
+    let started2 = s
+        .start_cycle(caller, cycle2.id, None, 0, None)
+        .await
+        .unwrap();
+    assert_eq!(started2.status, "active");
+    assert!(matches!(
+        s.complete_cycle(caller,cycle2.id,vec![Decision{task_id:ids[0],decision:"move".into(),to_cycle_id:cycle1.id}]).await,
+        Err(CycleError::Decision{outdated:true,reason}) if reason=="the target cycle is completed"
+    ));
+    let completed2 = s
+        .complete_cycle(
+            caller,
+            cycle2.id,
+            vec![Decision {
+                task_id: ids[0],
+                decision: "cancel".into(),
+                to_cycle_id: 0,
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(completed2.status, "completed");
+    s.delete_cycle(caller, cycle2.id).await.unwrap();
+    assert!(s.cycle_by_id(144, cycle2.id).await?.is_none());
+    let carried: Option<i64>=sqlx::query_scalar("SELECT to_cycle_id FROM flow_cycle_carryovers WHERE business_id=144 AND cycle_id=? AND task_id=?")
+        .bind(cycle1.id).bind(ids[0]).fetch_one(&s.0).await?;
+    assert_eq!(carried, None);
+    let removed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM flow_cycle_carryovers WHERE business_id=144 AND cycle_id=?",
+    )
+    .bind(cycle2.id)
+    .fetch_one(&s.0)
+    .await?;
+    assert_eq!(removed, 0);
+    let after_delete = s.task_page(144, 41, &[ids[0]]).await?.remove(0);
+    assert_eq!(
+        (
+            after_delete.cycle_id,
+            after_delete.plan_rank,
+            after_delete.status.as_str()
+        ),
+        (None, Some(1024), "cancelled")
+    );
+    assert!(matches!(
+        s.delete_cycle(
+            Caller {
+                business: 145,
+                ..caller
+            },
+            cycle1.id
+        )
+        .await,
+        Err(CycleError::NotFound)
+    ));
     Ok(())
 }

@@ -49,11 +49,31 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             "/flow/cycle/v1/cycles",
             get(cycles::legacy_list).post(cycles::legacy_create),
         )
+        .route("/flow/cycle/v1/cycles/{id}", put(cycles::legacy_update))
         .route(
             "/flow/cycle/v2/cycles",
             get(cycles::list).post(cycles::create),
         )
-        .route("/flow/cycle/v2/cycles/{id}", get(cycles::detail))
+        .route("/flow/cycle/v2/cycles/tasks/order", put(cycles::move_task))
+        .route(
+            "/flow/cycle/v2/cycles/{id}",
+            get(cycles::detail)
+                .put(cycles::update)
+                .delete(cycles::delete),
+        )
+        .route(
+            "/flow/cycle/v2/cycles/{id}/start",
+            axum::routing::post(cycles::start),
+        )
+        .route(
+            "/flow/cycle/v2/cycles/{id}/unfinished-tasks",
+            get(cycles::unfinished),
+        )
+        .route(
+            "/flow/cycle/v2/cycles/{id}/complete",
+            axum::routing::post(cycles::complete),
+        )
+        .route("/flow/cycle/v2/cycles/{id}/capacity", get(cycles::capacity))
         .route(
             "/flow/task/v2/tasks/{task_id}/duplicate",
             axum::routing::post(task_create::duplicate),
