@@ -14,10 +14,32 @@ use std::sync::Arc;
 mod customer;
 mod operations;
 mod products;
+mod reports;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
     Router::new()
+        .route(
+            "/insights/report/v1/templates",
+            get(reports::templates).post(reports::create_template),
+        )
+        .route("/insights/report/v1/templates/{id}", get(reports::template))
+        .route(
+            "/insights/report/v1/scheduled",
+            get(reports::list).post(reports::create),
+        )
+        .route(
+            "/insights/report/v1/scheduled/{id}",
+            axum::routing::put(reports::update).delete(reports::delete),
+        )
+        .route(
+            "/insights/report/v1/reports/revenue/export",
+            get(reports::export),
+        )
+        .route(
+            "/insights/report/v1/reports/revenue/generate",
+            axum::routing::post(reports::generate),
+        )
         .route(
             "/insights/product/v1/performance",
             get(products::performance),

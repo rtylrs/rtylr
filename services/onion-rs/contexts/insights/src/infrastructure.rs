@@ -7,6 +7,7 @@ mod customer;
 mod operations;
 mod products;
 mod revenue;
+mod schedules;
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
 pub struct Store(pub sqlx::MySqlPool);
 impl Store {

@@ -53,6 +53,7 @@ pub fn validate_settings(s: &InsightsSettings) -> Result<(), &'static str> {
     }
     Ok(())
 }
+pub mod reports;
 pub struct Ranking {
     pub page: i32,
     pub limit: i32,

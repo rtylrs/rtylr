@@ -9,6 +9,8 @@ publish.workspace = true
 axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4"] }
 onion-platform = { path = "../../crates/platform" }
 onion-finance-reports = { path = "../finance-reports" }
 sqlx.workspace = true

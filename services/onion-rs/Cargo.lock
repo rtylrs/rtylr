@@ -2979,8 +2979,10 @@ dependencies = [
  "chrono-tz",
  "onion-finance-reports",
  "onion-platform",
+ "serde_json",
  "sqlx",
  "tokio",
+ "uuid",
  "voxie-contracts",
 ]
 

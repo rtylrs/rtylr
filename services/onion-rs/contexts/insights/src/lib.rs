@@ -1,3 +1,4 @@
+use voxie_contracts::contracts::insights::report::v1::types as reports;
 pub mod api;
 pub mod application;
 pub mod domain;

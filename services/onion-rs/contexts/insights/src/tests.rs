@@ -137,6 +137,49 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
     assert_eq!(s.operations(1).await?.open_leave_requests, 2);
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Insights schema"]
+async fn schedules_preserve_omitted_activation_and_tenant_ownership() -> sqlx::Result<()> {
+    use crate::{
+        domain::{
+            reports::{templates, ScheduleOrder},
+            Ranking,
+        },
+        reports::CreateScheduledReportRequest,
+    };
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
+    let page = || Ranking::new(1, 1, "", "").unwrap();
+    let catalog = templates(page(), "name", "desc", "revenue").unwrap();
+    assert_eq!(catalog.templates[0].name, "Monthly Revenue");
+    assert_eq!(catalog.pagination.unwrap().total, 2);
+    let input = CreateScheduledReportRequest {
+        template_slug: "revenue-daily".into(),
+        frequency: "weekly".into(),
+        channel: "email".into(),
+        recipient_email: "reader@example.invalid".into(),
+        is_active: false,
+    };
+    let row = s.schedule(3, None, input.clone(), None).await?;
+    assert!(row.is_active);
+    let id = Some(row.id);
+    assert!(matches!(
+        s.schedule(4, id, input.clone(), Some(false)).await,
+        Err(sqlx::Error::RowNotFound)
+    ));
+    assert!(
+        !s.schedule(3, id, input.clone(), Some(false))
+            .await?
+            .is_active
+    );
+    assert!(!s.schedule(3, id, input, None).await?.is_active);
+    assert!(s.delete_schedule(4, row.id).await.is_err());
+    let list = s
+        .schedules(3, page(), ScheduleOrder::new("frequency", "asc").unwrap())
+        .await?;
+    assert_eq!(list.reports[0].template_name, "revenue-daily");
+    s.delete_schedule(3, row.id).await?;
+    Ok(())
+}
 use crate::{domain::period, infrastructure::Store};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
