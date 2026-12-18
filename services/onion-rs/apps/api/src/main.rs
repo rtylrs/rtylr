@@ -81,6 +81,8 @@ use onion_platform::http::{
     cors_middleware, json_response, raw_json_response, recover_middleware,
     security_headers_middleware,
 };
+use onion_pos_cash_movements::application::{CashMovementsService, CashMovementsTenantResolver};
+use onion_pos_cash_movements::infrastructure::SqlxCashMovementRepository;
 use onion_pos_combos::application::{CombosService, CombosTenantResolver};
 use onion_pos_combos::infrastructure::SqlxComboRepository;
 use onion_pos_day_summary::application::{DaySummaryService, DaySummaryTenantResolver};
@@ -293,6 +295,13 @@ impl DaySummaryTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl CombosTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl CashMovementsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -601,6 +610,14 @@ async fn run_server() -> Result<(), String> {
     let combo_repo = Arc::new(SqlxComboRepository::new(state.database.pool().clone()));
     let combo_service = Arc::new(CombosService::new(combo_repo, identity_adapter.clone()));
     let combos_router = onion_pos_combos::api::router(combo_service);
+    let cash_movement_repo = Arc::new(SqlxCashMovementRepository::new(
+        state.database.pool().clone(),
+    ));
+    let cash_movement_service = Arc::new(CashMovementsService::new(
+        cash_movement_repo,
+        identity_adapter.clone(),
+    ));
+    let cash_movements_router = onion_pos_cash_movements::api::router(cash_movement_service);
     let floor_repo = Arc::new(SqlxFloorRepository::new(state.database.pool().clone()));
     let floor_service = Arc::new(FloorsService::new(floor_repo, identity_adapter.clone()));
     let floors_router = onion_pos_floors::api::router(floor_service);
@@ -699,6 +716,7 @@ async fn run_server() -> Result<(), String> {
         .merge(apps_router)
         .merge(day_summary_router)
         .merge(combos_router)
+        .merge(cash_movements_router)
         .merge(floors_router)
         .merge(modifiers_router)
         .merge(canned_router)

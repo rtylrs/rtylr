@@ -1054,6 +1054,7 @@ dependencies = [
  "onion-organization-apps",
  "onion-organization-billing",
  "onion-platform",
+ "onion-pos-cash-movements",
  "onion-pos-combos",
  "onion-pos-day-summary",
  "onion-pos-floors",
@@ -1463,6 +1464,22 @@ dependencies = [
  "subtle",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "onion-pos-cash-movements"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "url",
+ "voxie-contracts",
 ]
 
 [[package]]

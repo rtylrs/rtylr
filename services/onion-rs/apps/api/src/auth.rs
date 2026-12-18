@@ -145,6 +145,18 @@ fn feature_permission_for_request(
     if lower.starts_with("/hub/dashboard") {
         return Some((APP_HUB, "hub:dashboard:view"));
     }
+    if lower.starts_with("/pos/") && lower.contains("/cash") {
+        if lower.contains("/drop") {
+            return Some((APP_POS, "pos:cash:drop"));
+        }
+        if lower.contains("/pickup") {
+            return Some((APP_POS, "pos:cash:pickup"));
+        }
+        if lower.contains("/approve") {
+            return Some((APP_POS, "pos:cash:approve"));
+        }
+        return Some((APP_POS, "pos:cash:view"));
+    }
     if lower.contains("/hr/benefit/") {
         if lower.contains("/benefits/enrollments") {
             // Self-service enrollment resolves the caller from the auth context.
