@@ -51,6 +51,8 @@ use onion_erp_price_lists::infrastructure::SqlxPriceListRepository;
 use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::application::ErpSettingsTenantResolver;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
+use onion_hr_departments::application::{DepartmentsService, DepartmentsTenantResolver};
+use onion_hr_departments::infrastructure::SqlxDepartmentRepository;
 use onion_hr_documents::application::{DocumentsService, DocumentsTenantResolver};
 use onion_hr_documents::infrastructure::SqlxDocumentRepository;
 use onion_hr_one_on_ones::application::{OneOnOnesService, OneOnOnesTenantResolver};
@@ -233,6 +235,13 @@ impl OneOnOnesTenantResolver for IdentityAdapter {
 
 #[async_trait::async_trait]
 impl DocumentsTenantResolver for IdentityAdapter {
+    async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl DepartmentsTenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
     }
@@ -483,6 +492,12 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_document_router = onion_hr_documents::api::router(hr_document_service);
+    let hr_department_repo = Arc::new(SqlxDepartmentRepository::new(state.database.pool().clone()));
+    let hr_department_service = Arc::new(DepartmentsService::new(
+        hr_department_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_department_router = onion_hr_departments::api::router(hr_department_service);
     let training_repo = Arc::new(SqlxTrainingRepository::new(state.database.pool().clone()));
     let training_service = Arc::new(TrainingService::new(
         training_repo,
@@ -572,6 +587,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_timesheet_router)
         .merge(hr_one_on_one_router)
         .merge(hr_document_router)
+        .merge(hr_department_router)
         .merge(hr_training_router)
         .merge(billing_router)
         .merge(canned_router)
