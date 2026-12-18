@@ -523,16 +523,18 @@ async fn run_server() -> Result<(), String> {
         member_location_repo,
         identity_adapter.clone(),
     ));
-    let crm_campaigns_router = onion_crm_campaigns::api::router(Arc::new(
-        onion_crm_campaigns::application::CampaignsService::new(
-            Arc::new(
-                onion_crm_campaigns::infrastructure::SqlxCampaignRepository::new(
-                    state.database.pool().clone(),
-                ),
+    let campaigns = Arc::new(onion_crm_campaigns::application::CampaignsService::new(
+        Arc::new(
+            onion_crm_campaigns::infrastructure::SqlxCampaignRepository::new(
+                state.database.pool().clone(),
             ),
-            identity_adapter.clone(),
         ),
+        identity_adapter.clone(),
+        &config.jwt_secret,
+        backplane.clone(),
     ));
+    let marketing = onion_crm_campaigns::api::public_router(campaigns.clone());
+    let crm_campaigns_router = onion_crm_campaigns::api::router(campaigns);
     let crm_segments_router = onion_crm_segments::api::router(Arc::new(
         onion_crm_segments::application::SegmentsService::new(
             Arc::new(
@@ -1054,6 +1056,7 @@ async fn run_server() -> Result<(), String> {
         .merge(public_orders)
         .merge(public_menu)
         .merge(unsubscribe)
+        .merge(marketing)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(cors_middleware))

@@ -29,10 +29,24 @@ const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 const DEFAULT_LIST_LIMIT: i64 = 20;
 const MAX_LIST_LIMIT: i64 = 100;
+mod delivery;
 mod legacy;
+pub fn public_router(s: Arc<CampaignsService>) -> Router {
+    Router::new()
+        .route(
+            "/crm/public/unsubscribe",
+            get(delivery::confirm).post(delivery::unsubscribe),
+        )
+        .with_state(s)
+}
 
 pub fn router(service: Arc<CampaignsService>) -> Router {
     Router::new()
+        .route("/crm/campaigns/audience", get(delivery::audience))
+        .route(
+            "/crm/campaigns/{id}/send",
+            axum::routing::post(delivery::send),
+        )
         .route("/crm/campaigns", get(legacy::list).post(legacy::create))
         .route(
             "/crm/campaigns/{id}",

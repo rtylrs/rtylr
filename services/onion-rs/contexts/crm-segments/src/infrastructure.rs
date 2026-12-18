@@ -156,7 +156,7 @@ struct ParsedRule {
 }
 
 #[derive(Debug, Clone)]
-enum RuleArg {
+pub enum RuleArg {
     Int(i64),
     Text(String),
     Bool(bool),
@@ -306,7 +306,7 @@ struct RulesDoc {
 pub(crate) fn supports_rule(raw: &str) -> bool {
     parse_rule(raw).is_some_and(|rule| !rule.sql().0.is_empty())
 }
-fn segment_rule_filter(filters: &[u8]) -> Option<(String, Vec<RuleArg>)> {
+pub fn segment_rule_filter(filters: &[u8]) -> Option<(String, Vec<RuleArg>)> {
     if filters.is_empty() {
         return None;
     }
