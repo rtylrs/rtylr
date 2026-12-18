@@ -132,6 +132,7 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowtest'
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v8_time_tracking.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/hr/sql/schema/hr_time/schema.sql
           cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < ../onion/internal/modules/finance/sql/schema/finance/schema.sql

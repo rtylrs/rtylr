@@ -7,7 +7,42 @@ pub struct Workspaces {
     pub store: Store,
     pub backplane: Arc<Backplane>,
 }
+use crate::domain::{Caller, DayError, LineChange};
+impl Caller {
+    pub fn for_user(business: i64, u: &AuthUser) -> Self {
+        let admin = u
+            .effective_access
+            .as_ref()
+            .is_some_and(|a| a.is_owner || a.is_admin);
+        Self {
+            business,
+            user: u.user_id,
+            admin,
+            team: admin || u.has_app_permission("flow", "flow:team:manage"),
+        }
+    }
+}
 impl Workspaces {
+    pub async fn change_line(
+        &self,
+        caller: Caller,
+        change: LineChange,
+    ) -> Result<Option<crate::old::WorkDayLine>, DayError> {
+        let (saved, previous) = self.store.write_line(caller, change).await?;
+        self.backplane
+            .invalidate(&[format!("cache:hr_time:{}:*", caller.business)])
+            .await;
+        let next = saved.as_ref().and_then(|l| l.task_id);
+        for task in previous
+            .into_iter()
+            .chain(next.filter(|_| next != previous))
+        {
+            if let Err(e) = self.store.recalculate(caller, task).await {
+                eprintln!("Flow task hours recalculation failed: {e}")
+            }
+        }
+        Ok(saved)
+    }
     pub async fn admin(&self, b: i64, id: i64, u: &AuthUser) -> bool {
         let bypass = u
             .effective_access

@@ -62,6 +62,113 @@ async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()>
     let projects = s.public_projects(41, 7).await?;
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].name, "Public");
+    work_days(&s).await
+}
+
+async fn work_days(s: &Store) -> sqlx::Result<()> {
+    use crate::{
+        domain::{Caller, DayError, LineChange},
+        time::*,
+    };
+    let caller = Caller {
+        business: 41,
+        user: 7,
+        admin: true,
+        team: true,
+    };
+    let date = "2024-01-02".parse::<chrono::NaiveDate>().unwrap();
+    let input = UpsertWorkDayRequest {
+        date: date.to_string(),
+        timezone: "UTC".into(),
+        work_mode: "onsite".into(),
+        start_time: Some("22:00".into()),
+        end_time: Some("06:00".into()),
+        break_minutes: 60,
+        ..Default::default()
+    };
+    let d = s.save_day(41, 7, date, input.clone()).await?.unwrap();
+    assert_eq!(d.clocked_minutes, 420);
+    assert!(s.work_day(42, 7, date).await?.0.is_none());
+    sqlx::raw_sql("CREATE TABLE businesses(id BIGINT,owner_id BIGINT);
+        CREATE TABLE authorization_business_members(business_id BIGINT,user_id BIGINT,status VARCHAR(32));
+        CREATE TABLE users(id BIGINT,full_name VARCHAR(64));
+        INSERT INTO businesses VALUES(41,7);
+        INSERT INTO users VALUES(7,'Alex A');
+        INSERT INTO flow_projects(id,workspace_id,owner_id,created_by,business_id,name) VALUES(9001,0,7,7,41,'Work');
+        INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,reporter_id,title,assignee_id,start_date,due_date,effort_minutes,status) VALUES(9002,9001,0,7,41,7,'Estimate',7,'2024-01-02','2024-01-04',121,'todo')").execute(&s.0).await?;
+    let fields = UpdateWorkDayLineRequest {
+        project_id: Some(9001),
+        task_id: Some(9002),
+        duration_minutes: Some(90),
+        description: "Example".into(),
+        ..Default::default()
+    };
+    let add = || LineChange::Create(d.id, "retry".into(), fields.clone());
+    assert!(matches!(
+        s.write_line(Caller { user: 8, ..caller }, add()).await,
+        Err(DayError::Missing)
+    ));
+    let saved = s.write_line(caller, add()).await.unwrap().0.unwrap();
+    assert_eq!(
+        s.write_line(caller, add()).await.unwrap().0.unwrap().id,
+        saved.id
+    );
+    s.recalculate(caller, 9002).await?;
+    let (day, lines) = s.work_day(41, 7, date).await?;
+    assert_eq!(lines.len(), 1);
+    assert_eq!(day.unwrap().gap_minutes, 330);
+    let page = Page::new(1, 20);
+    assert_eq!(
+        s.days(41, 7, date, date, &page).await?.0[0].logged_minutes,
+        90
+    );
+    let (team, total) = s.team_days(caller, None, date, date, &page).await?;
+    assert_eq!(total, 2);
+    assert_eq!(team[0].user_id, Some(8));
+    assert_eq!(team[1].user_id, Some(7));
+    let limited = Caller {
+        admin: false,
+        team: false,
+        ..caller
+    };
+    let (projects, people) = s.managed_roster(limited, true).await?;
+    assert_eq!(people, vec![7]);
+    let mut tasks = s.planned_tasks(limited, projects, date, date).await?;
+    let days = crate::domain::planning::distribute(
+        &mut tasks,
+        date,
+        date,
+        crate::domain::planning::weekdays("").unwrap(),
+    );
+    assert_eq!(days[0].planned_minutes, 41);
+    assert_eq!(tasks[0].assignee_name, "Alex A");
+    let edited = s
+        .write_line(
+            caller,
+            LineChange::Edit(
+                saved.id,
+                UpdateWorkDayLineRequest {
+                    duration_minutes: Some(45),
+                    ..fields.clone()
+                },
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.0.unwrap().duration_minutes, 45);
+    s.write_line(caller, LineChange::Remove(saved.id))
+        .await
+        .unwrap();
+    assert!(s.work_day(41, 7, date).await?.1.is_empty());
+    sqlx::query("UPDATE flow_work_days SET status='approved' WHERE id=?")
+        .bind(d.id)
+        .execute(&s.0)
+        .await?;
+    assert!(s.save_day(41, 7, date, input).await?.is_none());
+    assert!(matches!(
+        s.write_line(caller, add()).await,
+        Err(DayError::Locked)
+    ));
     Ok(())
 }
 #[tokio::test]

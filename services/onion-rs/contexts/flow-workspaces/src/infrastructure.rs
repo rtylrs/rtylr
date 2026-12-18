@@ -3,6 +3,7 @@ use crate::{
     wire::*,
 };
 use sqlx::Row;
+mod days;
 mod labels;
 mod people;
 mod work_types;

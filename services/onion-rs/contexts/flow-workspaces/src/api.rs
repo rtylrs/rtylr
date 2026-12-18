@@ -19,10 +19,40 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+mod days;
 mod labels;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/time/v1/work-days/team", get(days::team::<false>))
+        .route("/flow/time/v2/work-days/team", get(days::team::<true>))
+        .route("/flow/time/v2/work-days/planned", get(days::planned))
+        .route(
+            "/flow/time/v1/work-days/{work_day_id}/lines",
+            axum::routing::post(days::add),
+        )
+        .route(
+            "/flow/time/v2/work-days/{work_day_id}/lines",
+            axum::routing::post(days::add),
+        )
+        .route(
+            "/flow/time/v1/work-days/lines/{id}",
+            axum::routing::patch(days::edit).delete(days::remove),
+        )
+        .route(
+            "/flow/time/v2/work-days/lines/{id}",
+            axum::routing::patch(days::edit).delete(days::remove),
+        )
+        .route(
+            "/flow/time/v1/work-days",
+            get(days::read::<false>).put(days::save::<false>),
+        )
+        .route(
+            "/flow/time/v2/work-days",
+            get(days::read::<true>).put(days::save::<true>),
+        )
+        .route("/flow/time/v1/work-days/range", get(days::range::<false>))
+        .route("/flow/time/v2/work-days/range", get(days::range::<true>))
         .route(
             "/flow/time/v1/work-types",
             get(work_types::list::<false>).post(work_types::create::<false>),

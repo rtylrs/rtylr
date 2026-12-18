@@ -1,4 +1,50 @@
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
+pub mod planning;
+pub fn clocked(start: &str, end: &str, pause: i32) -> i32 {
+    fn clock(s: &str) -> Option<i32> {
+        let [a, b, b':', c, d] = *s.as_bytes() else {
+            return None;
+        };
+        if ![a, b, c, d].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        let h = (a - b'0') * 10 + (b - b'0');
+        let m = (c - b'0') * 10 + (d - b'0');
+        (h < 24 && m < 60).then_some(i32::from(h) * 60 + i32::from(m))
+    }
+    match (clock(start), clock(end)) {
+        (Some(a), Some(b)) => (b - a).rem_euclid(1440).wrapping_sub(pause).max(0),
+        _ => 0,
+    }
+}
+pub enum LineChange {
+    Create(i64, String, crate::time::UpdateWorkDayLineRequest),
+    Edit(i64, crate::time::UpdateWorkDayLineRequest),
+    Remove(i64),
+}
+#[derive(Debug)]
+pub enum DayError {
+    Missing,
+    MissingLine,
+    Locked,
+    Denied,
+    Database(sqlx::Error),
+}
+impl From<sqlx::Error> for DayError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Database(e)
+    }
+}
+#[derive(Clone, Copy)]
+pub struct Caller {
+    pub business: i64,
+    pub user: i64,
+    pub admin: bool,
+    pub team: bool,
+}
+pub fn valid_mode(s: &str) -> bool {
+    matches!(s, "onsite" | "hybrid" | "remote")
+}
 pub fn initials(name: &str) -> String {
     let mut words = name.split_whitespace();
     let Some(first) = words.next() else {
