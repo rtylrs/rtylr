@@ -4,6 +4,16 @@ use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn leads(
+        &self,
+        b: i64,
+        f: crate::domain::search::Filter,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListLeadsResponse, SalesError>;
+    async fn stats(
+        &self,
+        b: i64,
+        f: crate::domain::search::Filter,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::GetLeadStatsResponse, SalesError>;
     async fn counts(
         &self,
         b: i64,

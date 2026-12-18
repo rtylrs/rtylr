@@ -46,6 +46,7 @@ fn record(row: sqlx::mysql::MySqlRow) -> sqlx::Result<Record> {
     })
 }
 pub struct SqlSales(pub MySqlPool);
+mod search;
 mod work;
 use crate::domain::SalesError;
 async fn write(
@@ -232,6 +233,71 @@ mod tests {
         assert_eq!(worked.attempt_count, 1);
         assert_eq!(worked.next_follow_up.as_deref(), Some("2027-01-02"));
         let today = crate::domain::work::today("2027-01-02");
+        use crate::domain::search::Filter;
+        use voxie_contracts::contracts::crm::sales::v1::types::ListLeadsRequest;
+        for sort in ["newest", "follow_up", "company", "recent_activity"] {
+            let mut request = ListLeadsRequest {
+                sort: sort.into(),
+                limit: 1,
+                ..Default::default()
+            };
+            let first = repo
+                .leads(1, Filter::parse(request.clone()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(first.total, 2);
+            assert!(!first.next_cursor.is_empty());
+            request.cursor = first.next_cursor;
+            let second = repo
+                .leads(1, Filter::parse(request).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(second.total, 2);
+            assert_ne!(first.leads[0].id, second.leads[0].id);
+            assert!(second.next_cursor.is_empty());
+        }
+        let query = ListLeadsRequest {
+            reps: "10".into(),
+            contacted: "yes".into(),
+            today: "2023-11-14".into(),
+            attempts_min: Some(1),
+            ..Default::default()
+        };
+        let stats = repo.stats(1, Filter::parse(query).unwrap()).await.unwrap();
+        assert_eq!((stats.calls_today, stats.connected_today), (1, 0));
+        assert_eq!(
+            stats
+                .by_status
+                .iter()
+                .find(|s| s.status == "attempting")
+                .unwrap()
+                .count,
+            1
+        );
+        let literal = ListLeadsRequest {
+            search: "%".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            repo.leads(1, Filter::parse(literal).unwrap())
+                .await
+                .unwrap()
+                .total,
+            0
+        );
+        let unassigned = ListLeadsRequest {
+            reps: "0".into(),
+            sources: r#"["rennili"]"#.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            repo.leads(1, Filter::parse(unassigned).unwrap())
+                .await
+                .unwrap()
+                .leads[0]
+                .id,
+            id
+        );
         assert_eq!(repo.counts(1, Some(10), today).await.unwrap().due_today, 1);
         assert_eq!(repo.counts(1, Some(0), today).await.unwrap().due_today, 0);
         let mut filter = voxie_contracts::contracts::crm::sales::v1::types::ListSalesTasksRequest {
@@ -323,6 +389,22 @@ mod tests {
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn leads(
+        &self,
+        b: i64,
+        f: crate::domain::search::Filter,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::ListLeadsResponse, SalesError>
+    {
+        search::leads(&self.0, b, f).await
+    }
+    async fn stats(
+        &self,
+        b: i64,
+        f: crate::domain::search::Filter,
+    ) -> Result<voxie_contracts::contracts::crm::sales::v1::types::GetLeadStatsResponse, SalesError>
+    {
+        search::stats(&self.0, b, f).await
+    }
     async fn counts(
         &self,
         b: i64,
@@ -700,10 +782,9 @@ impl Repository for SqlSales {
             &lead.email
         };
         if !search.is_empty() {
-            let pattern = format!("%{search}%");
-            let phone = digits(search);
+            let (pattern, phone) = search::patterns(search);
             let matches=sqlx::query_as::<_,(String,String)>("SELECT COALESCE(email,''),company_name FROM crm_leads WHERE business_id=? AND source=? AND (company_name LIKE ? OR CONCAT_WS(' ',first_name,last_name) LIKE ? OR email LIKE ? OR job_title LIKE ? OR phone_digits LIKE ?) ORDER BY created_at DESC,id DESC LIMIT 20")
-                .bind(business).bind(&lead.source).bind(&pattern).bind(&pattern).bind(&pattern).bind(&pattern).bind((phone.len()>=3).then(||format!("%{phone}%"))).fetch_all(&mut *tx).await?;
+                .bind(business).bind(&lead.source).bind(&pattern).bind(&pattern).bind(&pattern).bind(&pattern).bind(phone).fetch_all(&mut *tx).await?;
             if matches.iter().any(|(email, company)| {
                 if lead.email.is_empty() {
                     company.to_lowercase() == lead.company.to_lowercase()

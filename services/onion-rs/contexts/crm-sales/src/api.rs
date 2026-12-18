@@ -34,7 +34,11 @@ pub fn router(sales: Arc<Sales>) -> Router {
             axum::routing::delete(delete_activity),
         )
         .route("/crm/sales/v1/leads/facets", get(facets))
-        .route("/crm/sales/v1/leads", axum::routing::post(create).put(bulk))
+        .route(
+            "/crm/sales/v1/leads",
+            get(search::<false>).post(create).put(bulk),
+        )
+        .route("/crm/sales/v1/leads/stats", get(search::<true>))
         .route(
             "/crm/sales/v1/leads/{id}",
             get(lead).put(edit).delete(remove),
@@ -233,6 +237,78 @@ fn fail(e: SalesError, op: &str) -> Response {
     }
 }
 mod work;
+async fn search<const STATS: bool>(
+    State(s): State<Arc<Sales>>,
+    Extension(u): Extension<AuthUser>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Result<Response, Response> {
+    use onion_platform::http::{first_query_value, parse_query_i32, parse_query_i64};
+    use voxie_contracts::contracts::crm::sales::v1::types::ListLeadsRequest;
+    let q = raw.as_deref();
+    let get = |key: &str| first_query_value(q, key).unwrap_or_default();
+    let integer = |key: &str| {
+        first_query_value(q, key)
+            .map(|_| parse_query_i32(q, key))
+            .transpose()
+    };
+    let f = ListLeadsRequest {
+        statuses: if STATS {
+            String::new()
+        } else {
+            get("statuses")
+        },
+        reps: get("reps"),
+        sources: get("sources"),
+        industries: get("industries"),
+        sizes: get("sizes"),
+        countries: get("countries"),
+        cities: get("cities"),
+        billing: get("billing"),
+        import_id: first_query_value(q, "import_id")
+            .map(|_| parse_query_i64(q, "import_id"))
+            .transpose()?,
+        follow_up: get("follow_up"),
+        has_phone: get("has_phone"),
+        has_email: get("has_email"),
+        has_website: get("has_website"),
+        has_linkedin: get("has_linkedin"),
+        has_company: get("has_company"),
+        has_value: get("has_value"),
+        contacted: get("contacted"),
+        attempts_min: integer("attempts_min")?,
+        attempts_max: integer("attempts_max")?,
+        value_min: get("value_min"),
+        value_max: get("value_max"),
+        created_from: get("created_from"),
+        created_to: get("created_to"),
+        active_from: get("active_from"),
+        active_to: get("active_to"),
+        search: get("search"),
+        sort: if STATS { String::new() } else { get("sort") },
+        cursor: get("cursor"),
+        limit: if STATS {
+            0
+        } else {
+            parse_query_i32(q, "limit")?
+        },
+        today: get("today"),
+        utc_offset_minutes: parse_query_i32(q, "utc_offset_minutes")?,
+    };
+    let b = caller(&s, &u, "crm:customers:view").await?;
+    let op = if STATS {
+        "load lead stats"
+    } else {
+        "list leads"
+    };
+    let filter = crate::domain::search::Filter::parse(f).map_err(|e| fail(e, op))?;
+    if STATS {
+        let result = s.repo.stats(b, filter).await.map_err(|e| fail(e, op))?;
+        Ok(json_response(StatusCode::OK, &result))
+    } else {
+        let result = s.repo.leads(b, filter).await.map_err(|e| fail(e, op))?;
+        Ok(json_response(StatusCode::OK, &result))
+    }
+}
 async fn remove(
     State(s): State<Arc<Sales>>,
     Extension(u): Extension<AuthUser>,

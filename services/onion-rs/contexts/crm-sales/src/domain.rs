@@ -129,6 +129,7 @@ pub enum SalesError {
     Invalid(String),
     Storage,
 }
+pub mod search;
 pub mod timeline;
 pub mod work;
 impl From<sqlx::Error> for SalesError {
