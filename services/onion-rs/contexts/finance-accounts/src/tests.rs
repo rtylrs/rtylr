@@ -1,6 +1,42 @@
 use crate::{infrastructure::Store, wire::UpdateAccountBody};
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
+async fn bank_account_sorting_and_ownership() -> sqlx::Result<()> {
+    use crate::{bank::*, domain::bank_input};
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?);
+    let mut input = CreateBankAccountRequest {
+        name: " Till ".into(),
+        account_type: "cash".into(),
+        last_four: "001x".into(),
+        currency: " usd ".into(),
+        balance: Some(12.34),
+        ..Default::default()
+    };
+    assert!(bank_input(input.clone()).is_err());
+    input.last_four = "0012".into();
+    let (bank, cents) = bank_input(input).unwrap();
+    let id = s.add_bank(1, &bank, cents).await?;
+    assert!(matches!(s.bank(2, id).await, Err(sqlx::Error::RowNotFound)));
+    let second = s.add_bank(1, &bank, cents).await?;
+    let (rows, total) = s
+        .banks(
+            1,
+            &ListBankAccountsRequest {
+                page: 1,
+                limit: 1,
+                sort_by: "balance".into(),
+                sort_dir: "DESC".into(),
+            },
+        )
+        .await?;
+    assert_eq!(total, 2);
+    assert_eq!(rows[0].id, second);
+    assert_eq!(rows[0].currency, "USD");
+    assert_eq!(rows[0].last_four, "0012");
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
 async fn concurrent_postings_preserve_precision_and_tenant_boundaries() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?;
     let s = Store(pool.clone());

@@ -1,6 +1,42 @@
 use crate::wire::ChartOfAccountsNode as Node;
 use onion_platform::money::{format_cents, from_string};
 use std::collections::HashMap;
+pub fn bank_input(
+    f: crate::bank::CreateBankAccountRequest,
+) -> Result<(crate::bank::BankAccount, i64), String> {
+    let cents = from_string(&f.balance.unwrap_or_default().to_string()).ok_or("invalid balance")?;
+    let name = f.name.trim();
+    if name.is_empty() {
+        return Err("name is required".into());
+    }
+    if cents < 0 {
+        return Err("balance must not be negative".into());
+    }
+    let kind = f.account_type.trim();
+    if !matches!(
+        kind,
+        "" | "checking" | "savings" | "credit" | "cash" | "loan" | "other"
+    ) {
+        return Err(format!("invalid account_type {kind:?}"));
+    }
+    let last = f.last_four.trim();
+    if !last.is_empty() && (last.len() != 4 || !last.bytes().all(|c| c.is_ascii_digit())) {
+        return Err("last_four must be 4 digits".into());
+    }
+    Ok((
+        crate::bank::BankAccount {
+            name: name.into(),
+            bank_name: f.bank_name.trim().into(),
+            account_type: kind.into(),
+            last_four: last.into(),
+            currency: f.currency.trim().to_uppercase(),
+            balance: cents as f64 / 100.,
+            is_primary: f.is_primary,
+            ..Default::default()
+        },
+        cents,
+    ))
+}
 pub struct Posting {
     pub account: i64,
     pub debit: i64,
