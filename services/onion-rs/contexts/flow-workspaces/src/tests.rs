@@ -5,6 +5,30 @@ use crate::{
 };
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
+async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()> {
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    sqlx::raw_sql(r#"CREATE TABLE hr_employees(id BIGINT,business_id BIGINT,user_id BIGINT,first_name VARCHAR(24),last_name VARCHAR(24),status VARCHAR(24),created_at DATETIME,location_id BIGINT);
+        INSERT INTO hr_employees VALUES(1,41,7,'Alex','A','active','2024-01-01',NULL),(2,41,8,'Sam','B','probation','2024-01-02',NULL),(3,42,9,'Other','C','active','2024-01-03',NULL);
+        CREATE TABLE hr_roles(id BIGINT,business_id BIGINT,permissions JSON);
+        CREATE TABLE hr_employee_roles(employee_id BIGINT,business_id BIGINT,role_id BIGINT);
+        INSERT INTO hr_roles VALUES(1,41,'{"view_directory":true}');
+        INSERT INTO hr_employee_roles VALUES(1,41,1);
+        CREATE TABLE hr_leave_requests(id BIGINT,owner_id BIGINT,business_id BIGINT,employee_id BIGINT,leave_type_id BIGINT,start_date DATE,end_date DATE,total_days DECIMAL(10,2),notes TEXT,status VARCHAR(32),current_approval_level INT,rejection_reason TEXT,created_at DATETIME,updated_at DATETIME);
+        INSERT INTO hr_leave_requests VALUES(1,41,41,2,1,'2024-01-01','2024-01-03',3,'','approved',1,'',NULL,NULL);
+        INSERT INTO flow_work_days(business_id,employee_id,date,timezone,work_mode) VALUES(41,2,'2024-01-02','UTC','remote');
+        INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by,visibility) VALUES(0,7,41,'Public',7,'public'),(0,7,41,'Private',7,'private'),(0,7,42,'Other',7,'public')"#).execute(&s.0).await?;
+    assert!(s.presence(41, 8, "2024-01-02").await?.is_none());
+    let entries = s.presence(41, 7, "2024-01-02").await?.unwrap().presence;
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].status, "on_leave");
+    assert_eq!(entries[1].status, "not_started");
+    let projects = s.public_projects(41, 7).await?;
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].name, "Public");
+    Ok(())
+}
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
 async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx::Result<()> {
     use crate::domain::LabelChange::*;
     let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);

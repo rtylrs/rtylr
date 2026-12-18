@@ -133,6 +133,22 @@ impl IdentityService {
             .await
     }
 
+    pub async fn member_contact(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<Option<(String, String)>, String> {
+        match self.effective_access(business_id, user_id).await {
+            Ok(_) => {}
+            Err(e) if e == "forbidden" => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        Ok(self
+            .repository
+            .get_user_auth(user_id)
+            .await?
+            .map(|u| (u.full_name, u.email)))
+    }
     pub async fn business_user_name(
         &self,
         business_id: i64,

@@ -1,4 +1,20 @@
 use voxie_contracts::contracts::common::pagination::v1::types::PaginationResponse;
+pub fn initials(name: &str) -> String {
+    let mut words = name.split_whitespace();
+    let Some(first) = words.next() else {
+        return String::new();
+    };
+    let letters = if let Some(last) = words.next_back() {
+        first
+            .chars()
+            .take(1)
+            .chain(last.chars().take(1))
+            .collect::<String>()
+    } else {
+        first.chars().take(2).collect()
+    };
+    letters.to_uppercase()
+}
 pub struct Page {
     pub page: i32,
     pub limit: i32,

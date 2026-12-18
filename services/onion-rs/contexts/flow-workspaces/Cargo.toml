@@ -9,6 +9,7 @@ publish.workspace = true
 axum.workspace = true
 chrono.workspace = true
 onion-identity = { path = "../identity" }
+onion-hr-leave = { path = "../hr-leave" }
 onion-platform = { path = "../../crates/platform" }
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

@@ -22,6 +22,8 @@ use std::sync::Arc;
 mod labels;
 pub fn router(s: Arc<Workspaces>) -> Router {
     Router::new()
+        .route("/flow/presence/today", get(presence))
+        .route("/flow/profile/v1/profile/{user_id}", get(profile))
         .route("/flow/label/v1/tasks/labels", put(labels::set::<false>))
         .route("/flow/label/v2/tasks/labels", put(labels::set::<true>))
         .route(
@@ -60,6 +62,56 @@ fn denied() -> Response {
         StatusCode::FORBIDDEN,
         "You don't have permission to access this resource",
     )
+}
+async fn presence(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    let b = business(&s, &u).await?;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let result = s
+        .store
+        .presence(b, u.user_id, &today)
+        .await
+        .map_err(|_| failure("Failed to load presence"))?
+        .ok_or_else(denied)?;
+    Ok(json_response(StatusCode::OK, &result))
+}
+async fn profile(
+    State(s): State<Arc<Workspaces>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    use voxie_contracts::contracts::flow::profile::v1::types::*;
+    let mut c = ContractChecks::default();
+    let user_id = c.positive_path_id("user_id", &raw)?;
+    c.finish()?;
+    let b = business(&s, &u).await?;
+    let (name, email) = s
+        .identity
+        .member_contact(b, user_id)
+        .await
+        .map_err(|_| failure("Failed to load profile"))?
+        .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Profile not found"))?;
+    let public_projects = s
+        .store
+        .public_projects(b, user_id)
+        .await
+        .map_err(|_| failure("Failed to load profile"))?;
+    let profile = Profile {
+        user_id,
+        initials: crate::domain::initials(&name),
+        name,
+        email,
+        public_projects,
+        ..Default::default()
+    };
+    Ok(json_response(
+        StatusCode::OK,
+        &GetProfileResponse {
+            profile: Some(Box::new(profile)),
+        },
+    ))
 }
 fn failure(message: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, message)

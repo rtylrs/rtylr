@@ -4,6 +4,7 @@ use crate::{
 };
 use sqlx::Row;
 mod labels;
+mod people;
 pub struct Store(pub sqlx::MySqlPool);
 pub async fn manages_project<'a>(
     db: impl sqlx::Executor<'a, Database = sqlx::MySql>,
