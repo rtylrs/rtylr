@@ -56,11 +56,16 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 use voxie_contracts::contracts::crm::sales::v1::types::{
     GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
 };
+mod imports;
 mod pipelines;
 mod search;
 mod work;
+use crate::domain::Chunk;
 use crate::domain::SalesError;
 use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDealResponse};
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
+};
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 async fn write(
     conn: &mut sqlx::MySqlConnection,
@@ -68,6 +73,7 @@ async fn write(
     actor: i64,
     id: Option<i64>,
     lead: &Lead,
+    batch: Option<i64>,
 ) -> sqlx::Result<i64> {
     let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
         "UPDATE crm_leads SET "
@@ -75,6 +81,9 @@ async fn write(
         "INSERT INTO crm_leads SET "
     });
     if id.is_none() {
+        if let Some(batch) = batch {
+            q.push("import_batch_id=").push_bind(batch).push(",");
+        }
         q.push("business_id=")
             .push_bind(business)
             .push(",owner_id=")
@@ -640,11 +649,117 @@ mod tests {
             .await?,
             1
         );
+        sqlx::query("CREATE TABLE crm_import_batches(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,created_by BIGINT,file_name TEXT,total_rows INT,created_count INT DEFAULT 0,updated_count INT DEFAULT 0,skipped_count INT DEFAULT 0,failed_count INT DEFAULT 0,status ENUM('running','completed','undone') DEFAULT 'running',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,completed_at TIMESTAMP NULL)").execute(&pool).await?;
+        let batch = repo.start(1, 10, "fixture.csv".into(), 5).await.unwrap();
+        let first = || Lead {
+            company: "North".into(),
+            email: "a@example.invalid".into(),
+            assigned: Some(20),
+            ..Default::default()
+        };
+        let chunk = |rows, fill| Chunk {
+            assigned: Some(10),
+            source: "csv".into(),
+            rows,
+            fill,
+        };
+        let results = repo
+            .chunk(
+                1,
+                10,
+                batch.id,
+                chunk(
+                    vec![
+                        (1, first()),
+                        (2, first()),
+                        (3, Lead::default()),
+                        (
+                            4,
+                            Lead {
+                                company: "South".into(),
+                                ..Default::default()
+                            },
+                        ),
+                    ],
+                    false,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(results[0].row, 3);
+        assert_eq!(results[1].lead_id, results[2].lead_id);
+        let imported = results[1].lead_id.unwrap();
+        let fill = Lead {
+            phone: "555 0100".into(),
+            company: "Changed".into(),
+            ..first()
+        };
+        repo.chunk(1, 10, batch.id, chunk(vec![(5, fill)], true))
+            .await
+            .unwrap();
+        let filled = repo.lead(1, imported).await?.unwrap();
+        assert_eq!(filled.company_name, "North");
+        assert_eq!(filled.phone, "555 0100");
+        assert_eq!(repo.shares(1, batch.id).await?, [(10, 2)]);
+        let done = repo.finish(1, batch.id).await.unwrap();
+        assert_eq!(
+            (done.created, done.skipped, done.failed, done.updated),
+            (2, 1, 1, 1)
+        );
+        assert!(matches!(
+            repo.chunk(1, 10, batch.id, chunk(vec![(6, first())], false))
+                .await,
+            Err(SalesError::ImportClosed)
+        ));
+        assert!(matches!(
+            repo.undo(2, batch.id).await,
+            Err(SalesError::MissingImport)
+        ));
+        sqlx::query("UPDATE crm_leads SET status='connected' WHERE id=?")
+            .bind(imported)
+            .execute(&pool)
+            .await?;
+        let undo = repo.undo(1, batch.id).await.unwrap();
+        assert_eq!((undo.removed, undo.kept), (1, 1));
+        assert!(matches!(
+            repo.undo(1, batch.id).await,
+            Err(SalesError::ImportClosed)
+        ));
         Ok(())
     }
 }
 #[async_trait::async_trait]
 impl Repository for SqlSales {
+    async fn imports(&self, b: i64) -> Result<Vec<LeadImport>, SalesError> {
+        imports::list(&self.0, b).await
+    }
+    async fn start(
+        &self,
+        b: i64,
+        actor: i64,
+        name: String,
+        total: i32,
+    ) -> Result<LeadImport, SalesError> {
+        imports::start(&self.0, b, actor, name, total).await
+    }
+    async fn chunk(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        chunk: Chunk,
+    ) -> Result<Vec<ImportLeadRowResult>, SalesError> {
+        imports::rows(&self.0, b, actor, id, chunk).await
+    }
+    async fn finish(&self, b: i64, id: i64) -> Result<LeadImport, SalesError> {
+        imports::finish(&self.0, b, id).await
+    }
+    async fn shares(&self, b: i64, id: i64) -> sqlx::Result<Vec<(i64, i64)>> {
+        sqlx::query_as("SELECT assigned_to,COUNT(*) FROM crm_leads WHERE business_id=? AND import_batch_id=? AND assigned_to IS NOT NULL GROUP BY assigned_to ORDER BY assigned_to LIMIT 500").bind(b).bind(id).fetch_all(&self.0).await
+    }
+    async fn undo(&self, b: i64, id: i64) -> Result<UndoLeadImportResponse, SalesError> {
+        imports::undo(&self.0, b, id).await
+    }
     async fn activity(
         &self,
         b: i64,
@@ -1001,7 +1116,7 @@ impl Repository for SqlSales {
         } else {
             None
         };
-        let id = write(&mut tx, business, actor, id, &lead).await?;
+        let id = write(&mut tx, business, actor, id, &lead, None).await?;
         tx.commit().await?;
         Ok((
             previous,
@@ -1152,7 +1267,7 @@ impl Repository for SqlSales {
                 return Ok(None);
             }
         }
-        let id = write(&mut tx, business, owner, None, &lead).await?;
+        let id = write(&mut tx, business, owner, None, &lead, None).await?;
         tx.commit().await?;
         Ok(Some((business, id, lead)))
     }

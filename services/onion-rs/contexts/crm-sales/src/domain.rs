@@ -120,6 +120,8 @@ impl Lead {
 }
 #[derive(Debug)]
 pub enum SalesError {
+    MissingImport,
+    ImportClosed,
     DealHasContract,
     MissingContract,
     MissingPipeline,
@@ -141,6 +143,12 @@ pub mod pipelines;
 pub mod search;
 pub mod timeline;
 pub mod work;
+pub struct Chunk {
+    pub rows: Vec<(i32, Lead)>,
+    pub fill: bool,
+    pub assigned: Option<i64>,
+    pub source: String,
+}
 impl From<sqlx::Error> for SalesError {
     fn from(_: sqlx::Error) -> Self {
         Self::Storage

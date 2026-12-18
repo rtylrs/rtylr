@@ -1,4 +1,5 @@
 use crate::domain::deals::Board;
+use crate::domain::Chunk;
 use crate::domain::Lead;
 use crate::domain::SalesError;
 use onion_platform::tenant::TenantResolver;
@@ -10,9 +11,30 @@ use voxie_contracts::contracts::crm::sales::v1::types::{Deal, DealFields, GetDea
 use voxie_contracts::contracts::crm::sales::v1::types::{
     GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
 };
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
+};
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
+    async fn imports(&self, b: i64) -> Result<Vec<LeadImport>, SalesError>;
+    async fn start(
+        &self,
+        b: i64,
+        actor: i64,
+        name: String,
+        total: i32,
+    ) -> Result<LeadImport, SalesError>;
+    async fn chunk(
+        &self,
+        b: i64,
+        actor: i64,
+        id: i64,
+        chunk: Chunk,
+    ) -> Result<Vec<ImportLeadRowResult>, SalesError>;
+    async fn finish(&self, b: i64, id: i64) -> Result<LeadImport, SalesError>;
+    async fn shares(&self, b: i64, id: i64) -> sqlx::Result<Vec<(i64, i64)>>;
+    async fn undo(&self, b: i64, id: i64) -> Result<UndoLeadImportResponse, SalesError>;
     async fn activity(
         &self,
         b: i64,
@@ -163,6 +185,15 @@ pub trait Repository: Send + Sync {
 }
 #[async_trait::async_trait]
 pub trait Notices: Send + Sync {
+    async fn imported(
+        &self,
+        b: i64,
+        actor: i64,
+        user: i64,
+        id: i64,
+        file: &str,
+        count: i64,
+    ) -> Result<(), String>;
     async fn moved(
         &self,
         b: i64,
@@ -204,6 +235,28 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn finish_import(&self, b: i64, id: i64) -> Result<LeadImport, SalesError> {
+        let batch = self.repo.finish(b, id).await?;
+        if batch.status == "completed" {
+            match self.repo.shares(b, id).await {
+                Ok(rows) => {
+                    for (user, count) in rows {
+                        if user != batch.created_by
+                            && self
+                                .notices
+                                .imported(b, batch.created_by, user, id, &batch.file_name, count)
+                                .await
+                                .is_err()
+                        {
+                            eprintln!("crm sales: failed to send import summary")
+                        }
+                    }
+                }
+                Err(_) => eprintln!("crm sales: failed to count leads per rep"),
+            }
+        }
+        Ok(batch)
+    }
     pub async fn convert(
         &self,
         b: i64,

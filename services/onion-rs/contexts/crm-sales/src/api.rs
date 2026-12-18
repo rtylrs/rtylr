@@ -24,6 +24,18 @@ pub fn router(sales: Arc<Sales>) -> Router {
             axum::routing::put(work::complete),
         )
         .route("/crm/sales/v1/reps", get(reps))
+        .route(
+            "/crm/sales/v1/lead-imports",
+            get(imports::list).post(imports::start),
+        )
+        .route(
+            "/crm/sales/v1/lead-imports/{id}",
+            axum::routing::put(imports::finish).delete(imports::undo),
+        )
+        .route(
+            "/crm/sales/v1/lead-imports/{id}/rows",
+            axum::routing::post(imports::rows),
+        )
         .route("/crm/sales/v1/activity", get(work::activity))
         .route(
             "/crm/sales/v1/leads/{id}/conversion",
@@ -260,6 +272,12 @@ async fn delete_activity(
 }
 fn fail(e: SalesError, op: &str) -> Response {
     match e {
+        SalesError::MissingImport => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Import not found")
+        }
+        SalesError::ImportClosed => {
+            onekit_error_response(StatusCode::CONFLICT, "This import is no longer running")
+        }
         SalesError::DealHasContract => {
             onekit_error_response(StatusCode::CONFLICT, "This deal has a contract")
         }
@@ -299,6 +317,7 @@ fn fail(e: SalesError, op: &str) -> Response {
 }
 mod contracts;
 mod deals;
+mod imports;
 mod pipelines;
 mod work;
 fn path(raw: &str) -> Result<i64, Response> {

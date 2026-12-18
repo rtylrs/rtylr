@@ -31,6 +31,34 @@ impl Notices {
 }
 #[async_trait::async_trait]
 impl onion_crm_sales::application::Notices for Notices {
+    async fn imported(
+        &self,
+        business: i64,
+        actor: i64,
+        user: i64,
+        id: i64,
+        file: &str,
+        count: i64,
+    ) -> Result<(), String> {
+        self.deliver(
+            user,
+            Event {
+                business,
+                actor,
+                app: "crm".into(),
+                event: "crm.lead.imported".into(),
+                subject_type: "crm_lead_import".into(),
+                subject_id: id,
+                subject_title: file.into(),
+                title: "Leads imported for you".into(),
+                body: count.to_string(),
+                link: format!("/crm/sales/leads?import={id}"),
+                dedupe: format!("crm-import:{id}"),
+                ..Default::default()
+            },
+        )
+        .await
+    }
     async fn moved(
         &self,
         business: i64,
