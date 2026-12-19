@@ -19,7 +19,7 @@ const PLAN_SELECT: &str =
     COALESCE(tier_order, 100) AS tier_order, \
     CAST(COALESCE(is_solo, FALSE) AS SIGNED) AS is_solo, \
     CAST(COALESCE(is_featured, FALSE) AS SIGNED) AS is_featured, \
-    CAST(is_active AS SIGNED) AS is_active, created_at \
+    CAST(is_active AS SIGNED) AS is_active, CAST(created_at AS DATETIME) AS created_at \
     FROM plans";
 
 #[derive(Clone)]
@@ -171,8 +171,9 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
         let row = sqlx::query(
             "SELECT s.id, s.business_id, s.plan_id, p.name, p.slug, \
              COALESCE(p.ai_credits_per_month, 0), CAST(p.apps AS CHAR), p.price_per_seat_cents, \
-             CAST(s.status AS CHAR), s.seat_count, s.trial_ends_at, s.next_billing_date, \
-             s.current_period_ends_at, s.paddle_subscription_id, s.paddle_customer_id, s.created_at \
+             CAST(s.status AS CHAR), s.seat_count, CAST(s.trial_ends_at AS DATETIME), \
+             s.next_billing_date, CAST(s.current_period_ends_at AS DATETIME), \
+             s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) \
              FROM subscriptions s JOIN plans p ON p.id = s.plan_id \
              WHERE s.business_id = ?",
         )
@@ -213,7 +214,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             ..Default::default()
         };
         let grant = sqlx::query(
-            "SELECT expires_at FROM manual_access_grants \
+            "SELECT CAST(expires_at AS DATETIME) FROM manual_access_grants \
              WHERE business_id = ? AND plan_id = ? AND revoked_at IS NULL \
                AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) \
              ORDER BY created_at DESC LIMIT 1",
@@ -374,9 +375,10 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             AND mag.created_at < ? \
             AND (mag.expires_at IS NULL OR mag.expires_at >= ?)";
         let sql = format!(
-            "SELECT ba.addon_id, a.name, CAST(a.price AS CHAR), ba.enabled_at, ba.disabled_at, \
+            "SELECT ba.addon_id, a.name, CAST(a.price AS CHAR), CAST(ba.enabled_at AS DATETIME), \
+             CAST(ba.disabled_at AS DATETIME), \
              CASE WHEN EXISTS (SELECT 1 FROM manual_addon_grants mag WHERE {grant_predicate}) THEN 1 ELSE 0 END AS is_granted, \
-             (SELECT mag.expires_at FROM manual_addon_grants mag WHERE {grant_predicate} \
+             (SELECT CAST(mag.expires_at AS DATETIME) FROM manual_addon_grants mag WHERE {grant_predicate} \
               ORDER BY mag.created_at DESC LIMIT 1) AS grant_expires_at \
              FROM business_addons ba \
              JOIN addons a ON a.id = ba.addon_id \
