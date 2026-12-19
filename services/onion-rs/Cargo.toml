@@ -42,6 +42,7 @@ members = [
     "contexts/hr-shifts",
     "contexts/hr-time",
     "contexts/hr-work-schedules",
+    "contexts/hub-admin",
     "contexts/hub-onboarding",
     "contexts/hub-menu",
     "contexts/hr-timesheets",

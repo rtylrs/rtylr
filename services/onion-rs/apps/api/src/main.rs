@@ -570,6 +570,13 @@ async fn run_server() -> Result<(), String> {
     );
     let hub_menu_router = onion_hub_menu::api::router(hub_menu_service.clone());
     let hub_menu_public_router = onion_hub_menu::api::public_router(hub_menu_service);
+    let hub_admin = onion_hub_admin::api::HubAdmin::new(
+        state.database.pool().clone(),
+        backplane.clone(),
+        identity_adapter.clone(),
+        config.auth_app_url.clone(),
+    );
+    let hub_admin_router = hub_admin.router();
     let hr_document_repo = Arc::new(SqlxDocumentRepository::new(state.database.pool().clone()));
     let hr_document_service = Arc::new(DocumentsService::new(
         hr_document_repo,
@@ -1249,6 +1256,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_setup_router)
         .merge(hub_onboarding_router)
         .merge(hub_menu_router)
+        .merge(hub_admin_router)
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)
