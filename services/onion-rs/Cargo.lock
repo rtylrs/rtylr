@@ -2115,6 +2115,7 @@ dependencies = [
  "onion-hr-setup",
  "onion-hr-timesheets",
  "onion-hr-training",
+ "onion-hub-menu",
  "onion-hub-onboarding",
  "onion-identity",
  "onion-insights",
@@ -3007,6 +3008,22 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-menu"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "regex",
  "serde",
  "serde_json",
  "sqlx",

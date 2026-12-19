@@ -38,6 +38,7 @@ members = [
     "contexts/hr-reviews",
     "contexts/hr-setup",
     "contexts/hub-onboarding",
+    "contexts/hub-menu",
     "contexts/hr-timesheets",
     "contexts/hr-training",
     "contexts/integrations",

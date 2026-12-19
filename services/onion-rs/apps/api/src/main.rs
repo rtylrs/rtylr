@@ -60,6 +60,11 @@ use onion_hr_timesheets::application::TimesheetsService;
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::TrainingService;
 use onion_hr_training::infrastructure::SqlxTrainingRepository;
+use onion_hub_menu::application::HubMenuService;
+use onion_hub_menu::infrastructure::{
+    SqlFeatureFlagChecker, SqlGuestCapturer, SqlHostResolver, SqlMenuRepository,
+    SqlTenantValidator, WebhookEventDispatcher,
+};
 use onion_hub_onboarding::application::OnboardingService;
 use onion_hub_onboarding::infrastructure::SqlxOnboardingRepository;
 use onion_identity::application::IdentityService;
@@ -507,6 +512,31 @@ async fn run_server() -> Result<(), String> {
         Arc::new(SqlxOnboardingRepository::new(state.database.pool().clone()));
     let hub_onboarding_service = Arc::new(OnboardingService::new(hub_onboarding_repo));
     let hub_onboarding_router = onion_hub_onboarding::api::router(hub_onboarding_service);
+    let hub_menu_service = Arc::new(
+        HubMenuService::new(
+            Arc::new(SqlMenuRepository::new(state.database.pool().clone())),
+            identity_adapter.clone(),
+            backplane.clone(),
+        )
+        .with_host_resolver(Arc::new(SqlHostResolver::new(
+            state.database.pool().clone(),
+        )))
+        .with_event_dispatcher(Arc::new(WebhookEventDispatcher::new(
+            state.database.pool().clone(),
+        )))
+        .with_tenant_validator(Arc::new(SqlTenantValidator::new(
+            state.database.pool().clone(),
+        )))
+        .with_feature_flag_checker(Arc::new(SqlFeatureFlagChecker::new(
+            state.database.pool().clone(),
+        )))
+        .with_guest_capturer(Arc::new(SqlGuestCapturer::new(
+            state.database.pool().clone(),
+            backplane.clone(),
+        ))),
+    );
+    let hub_menu_router = onion_hub_menu::api::router(hub_menu_service.clone());
+    let hub_menu_public_router = onion_hub_menu::api::public_router(hub_menu_service);
     let hr_document_repo = Arc::new(SqlxDocumentRepository::new(state.database.pool().clone()));
     let hr_document_service = Arc::new(DocumentsService::new(
         hr_document_repo,
@@ -1116,6 +1146,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_reviews_router)
         .merge(hr_setup_router)
         .merge(hub_onboarding_router)
+        .merge(hub_menu_router)
         .merge(hr_document_router)
         .merge(hr_department_router)
         .merge(hr_dashboard_router)
@@ -1194,6 +1225,7 @@ async fn run_server() -> Result<(), String> {
         .merge(public_pager)
         .merge(public_orders)
         .merge(public_menu)
+        .merge(hub_menu_public_router)
         .merge(unsubscribe)
         .merge(marketing)
         .layer(axum::extract::DefaultBodyLimit::max(4 << 20))

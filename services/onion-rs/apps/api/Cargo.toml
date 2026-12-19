@@ -71,6 +71,7 @@ onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
 onion-hr-reviews = { path = "../../contexts/hr-reviews" }
 onion-hr-setup = { path = "../../contexts/hr-setup" }
 onion-hub-onboarding = { path = "../../contexts/hub-onboarding" }
+onion-hub-menu = { path = "../../contexts/hub-menu" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }
