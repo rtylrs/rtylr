@@ -16,12 +16,14 @@ const TIME_ENTRY_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), 
     CAST(project_id AS SIGNED), CAST(task_id AS SIGNED), CAST(category_id AS SIGNED), \
     CAST(date AS CHAR), CAST(duration_minutes AS SIGNED), start_time, end_time, description, \
     CAST(is_billable AS SIGNED), status, rejection_reason, CAST(approved_by AS SIGNED), \
-    source, CAST(billable_invoice_id AS SIGNED), created_at, updated_at";
+    source, CAST(billable_invoice_id AS SIGNED), \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const TIMESHEET_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(period_start AS CHAR), \
-    CAST(period_end AS CHAR), status, CAST(current_approval_level AS SIGNED), submitted_at, \
-    CAST(total_minutes AS SIGNED), rejection_reason, created_at, updated_at";
+    CAST(period_end AS CHAR), status, CAST(current_approval_level AS SIGNED), \
+    CAST(submitted_at AS DATETIME), CAST(total_minutes AS SIGNED), rejection_reason, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxTimeRepository {

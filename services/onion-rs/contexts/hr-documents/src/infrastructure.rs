@@ -100,7 +100,8 @@ impl DocumentRepository for SqlxDocumentRepository {
     ) -> Result<Vec<Document>, DocumentError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    staff_id, name, type, file_url, CAST(expiry_date AS CHAR), created_at \
+                    staff_id, name, type, file_url, CAST(expiry_date AS CHAR), \
+                    CAST(created_at AS DATETIME) \
              FROM hr_documents WHERE business_id = ? \
              ORDER BY created_at DESC LIMIT ? OFFSET ?",
         )
@@ -356,7 +357,7 @@ impl DocumentRepository for SqlxDocumentRepository {
 const LEGACY_DOCUMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), document_type, title, \
     storage_mode, file_url, external_url, CAST(expiry_date AS CHAR), \
-    CAST(uploaded_by AS SIGNED), created_at, updated_at";
+    CAST(uploaded_by AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn legacy_other(error: impl std::fmt::Display) -> LegacyDocumentError {
     LegacyDocumentError::Other(error.to_string())

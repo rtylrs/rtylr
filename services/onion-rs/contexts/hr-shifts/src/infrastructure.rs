@@ -15,22 +15,24 @@ use crate::domain::{
 const SHIFT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), staff_id, department_id, CAST(date AS CHAR), \
     CAST(start_time AS CHAR), CAST(end_time AS CHAR), break_duration_minutes, status, \
-    clock_in_at, clock_out_at, CAST(hours_worked AS CHAR), CAST(overtime_hours AS CHAR), \
-    notes, location_id, name, color, created_at, updated_at";
+    CAST(clock_in_at AS DATETIME), CAST(clock_out_at AS DATETIME), \
+    CAST(hours_worked AS CHAR), CAST(overtime_hours AS CHAR), \
+    notes, location_id, name, color, CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const ASSIGNMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(shift_id AS SIGNED), \
-    CAST(date AS CHAR), status, CAST(published AS SIGNED), created_at, updated_at";
+    CAST(date AS CHAR), status, CAST(published AS SIGNED), \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const AVAILABILITY_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(staff_id AS SIGNED), CAST(day_of_week AS SIGNED), \
     CAST(specific_date AS CHAR), CAST(start_time AS CHAR), CAST(end_time AS CHAR), \
-    CAST(is_available AS SIGNED), created_at, updated_at";
+    CAST(is_available AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const BREAK_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(staff_id AS SIGNED), \
-    staff_name, break_type, started_at, ended_at, CAST(duration_minutes AS SIGNED), \
-    created_at, updated_at";
+    staff_name, break_type, CAST(started_at AS DATETIME), CAST(ended_at AS DATETIME), \
+    CAST(duration_minutes AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxShiftRepository {

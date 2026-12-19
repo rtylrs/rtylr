@@ -54,7 +54,7 @@ impl WorkScheduleRepository for SqlxWorkScheduleRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, CAST(schedule_data AS CHAR), CAST(is_default AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME) \
              FROM hr_work_schedules WHERE business_id = ? \
              ORDER BY name ASC LIMIT ? OFFSET ?",
         )

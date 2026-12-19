@@ -13,22 +13,25 @@ use crate::domain::{
 const CONFIG_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), rating_scale_type, CAST(rating_min AS SIGNED), \
     CAST(rating_max AS SIGNED), COALESCE(CAST(rating_labels AS CHAR), '[]'), \
-    CAST(peer_feedback_enabled AS SIGNED), created_at, updated_at";
+    CAST(peer_feedback_enabled AS SIGNED), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 const CYCLE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, cycle_type, CAST(period_start AS CHAR), \
-    CAST(period_end AS CHAR), status, created_at, updated_at";
+    CAST(period_end AS CHAR), status, CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 const REVIEW_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), \
     CAST(review_cycle_id AS SIGNED), CAST(reviewer_employee_id AS SIGNED), \
-    review_type, overall_rating, narrative, status, shared_with_employee_at, \
-    created_at, updated_at";
+    review_type, overall_rating, narrative, status, \
+    CAST(shared_with_employee_at AS DATETIME), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 const GOAL_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), \
     CAST(review_cycle_id AS SIGNED), title, description, CAST(weight AS CHAR), \
-    success_criteria, status, created_at, updated_at";
+    success_criteria, status, CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxPerformanceRepository {

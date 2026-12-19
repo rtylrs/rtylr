@@ -21,7 +21,7 @@ impl SetupRepository for SqlxSetupRepository {
     async fn list_setup_steps(&self, business_id: i64) -> Result<Vec<SetupStep>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    step_key, completed_at \
+                    step_key, CAST(completed_at AS DATETIME) \
              FROM hr_setup_steps WHERE business_id = ? ORDER BY id ASC LIMIT 500",
         )
         .bind(business_id)
