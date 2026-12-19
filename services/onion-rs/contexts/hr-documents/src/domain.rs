@@ -1,10 +1,47 @@
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DocumentError {
     NotFound,
     StaffNotFound,
     Other(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LegacyDocumentError {
+    NotFound,
+    StorageModeInvalid,
+    Other(String),
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LegacyDocumentRecord {
+    pub id: i64,
+    pub owner_id: i64,
+    pub business_id: i64,
+    pub employee_id: i64,
+    pub document_type: String,
+    pub title: String,
+    pub storage_mode: String,
+    pub file_url: String,
+    pub external_url: String,
+    pub expiry_date: Option<NaiveDate>,
+    pub uploaded_by: i64,
+    pub employee_name: String,
+    pub created_at: Option<NaiveDateTime>,
+    pub updated_at: Option<NaiveDateTime>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LegacyCreateDocumentParams {
+    pub employee_id: i64,
+    pub document_type: String,
+    pub title: String,
+    pub storage_mode: String,
+    pub file_url: String,
+    pub external_url: String,
+    pub expiry_date: Option<NaiveDate>,
+    pub uploaded_by: i64,
 }
 
 impl From<String> for DocumentError {

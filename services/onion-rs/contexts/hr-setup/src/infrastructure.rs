@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use sqlx::mysql::MySqlPool;
+use sqlx::Row;
 
 use crate::application::SetupRepository;
+use crate::domain::SetupStep;
 
 #[derive(Clone)]
 pub struct SqlxSetupRepository {
@@ -16,6 +18,32 @@ impl SqlxSetupRepository {
 
 #[async_trait]
 impl SetupRepository for SqlxSetupRepository {
+    async fn list_setup_steps(&self, business_id: i64) -> Result<Vec<SetupStep>, String> {
+        let rows = sqlx::query(
+            "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
+                    step_key, completed_at \
+             FROM hr_setup_steps WHERE business_id = ? ORDER BY id ASC LIMIT 500",
+        )
+        .bind(business_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        let mut steps = Vec::with_capacity(rows.len());
+        for row in rows {
+            steps.push(SetupStep {
+                id: row.try_get(0).map_err(|e| e.to_string())?,
+                owner_id: row.try_get(1).map_err(|e| e.to_string())?,
+                business_id: row.try_get(2).map_err(|e| e.to_string())?,
+                step_key: row
+                    .try_get::<Option<String>, _>(3)
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default(),
+                completed_at: row.try_get(4).map_err(|e| e.to_string())?,
+            });
+        }
+        Ok(steps)
+    }
+
     async fn upsert_setup_step(
         &self,
         business_id: i64,

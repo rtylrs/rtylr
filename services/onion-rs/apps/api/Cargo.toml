@@ -68,8 +68,12 @@ onion-hr-dashboard = { path = "../../contexts/hr-dashboard" }
 onion-hr-departments = { path = "../../contexts/hr-departments" }
 onion-hr-documents = { path = "../../contexts/hr-documents" }
 onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
+onion-hr-performance = { path = "../../contexts/hr-performance" }
 onion-hr-reviews = { path = "../../contexts/hr-reviews" }
 onion-hr-setup = { path = "../../contexts/hr-setup" }
+onion-hr-shifts = { path = "../../contexts/hr-shifts" }
+onion-hr-time = { path = "../../contexts/hr-time" }
+onion-hr-work-schedules = { path = "../../contexts/hr-work-schedules" }
 onion-hub-onboarding = { path = "../../contexts/hub-onboarding" }
 onion-hub-menu = { path = "../../contexts/hub-menu" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }

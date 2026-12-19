@@ -52,14 +52,22 @@ use onion_hr_documents::application::DocumentsService;
 use onion_hr_documents::infrastructure::SqlxDocumentRepository;
 use onion_hr_one_on_ones::application::OneOnOnesService;
 use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
+use onion_hr_performance::application::PerformanceService as HrPerformanceService;
+use onion_hr_performance::infrastructure::SqlxPerformanceRepository;
 use onion_hr_reviews::application::ReviewsService;
 use onion_hr_reviews::infrastructure::SqlxReviewRepository;
 use onion_hr_setup::application::SetupService;
 use onion_hr_setup::infrastructure::SqlxSetupRepository;
+use onion_hr_shifts::application::ShiftService;
+use onion_hr_shifts::infrastructure::SqlxShiftRepository;
+use onion_hr_time::application::TimeService as HrTimeService;
+use onion_hr_time::infrastructure::SqlxTimeRepository;
 use onion_hr_timesheets::application::TimesheetsService;
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::TrainingService;
 use onion_hr_training::infrastructure::SqlxTrainingRepository;
+use onion_hr_work_schedules::application::WorkScheduleService;
+use onion_hr_work_schedules::infrastructure::SqlxWorkScheduleRepository;
 use onion_hub_menu::application::HubMenuService;
 use onion_hub_menu::infrastructure::{
     SqlFeatureFlagChecker, SqlGuestCapturer, SqlHostResolver, SqlMenuRepository,
@@ -186,6 +194,22 @@ impl onion_pos_receipts::application::ReceiptEmailSender for ReceiptMailer {
 impl onion_platform::tenant::TenantResolver for IdentityAdapter {
     async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
         self.0.resolve_business_id(business_id, user_id).await
+    }
+}
+
+struct FinanceInvoiceExistence(sqlx::MySqlPool);
+
+#[async_trait::async_trait]
+impl onion_hr_time::application::InvoiceExistenceProvider for FinanceInvoiceExistence {
+    async fn invoice_exists(&self, business_id: i64, invoice_id: i64) -> Result<bool, String> {
+        let row =
+            sqlx::query("SELECT 1 FROM finance_invoices WHERE business_id = ? AND id = ? LIMIT 1")
+                .bind(business_id)
+                .bind(invoice_id)
+                .fetch_optional(&self.0)
+                .await
+                .map_err(|error| error.to_string())?;
+        Ok(row.is_some())
     }
 }
 
@@ -577,6 +601,31 @@ async fn run_server() -> Result<(), String> {
         identity_adapter.clone(),
     ));
     let hr_training_router = onion_hr_training::api::router(training_service);
+    let hr_performance_repo = Arc::new(SqlxPerformanceRepository::new(
+        state.database.pool().clone(),
+    ));
+    let hr_performance_service = Arc::new(HrPerformanceService::new(
+        hr_performance_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_performance_router = onion_hr_performance::api::router(hr_performance_service);
+    let hr_work_schedule_repo = Arc::new(SqlxWorkScheduleRepository::new(
+        state.database.pool().clone(),
+    ));
+    let hr_work_schedule_service = Arc::new(WorkScheduleService::new(
+        hr_work_schedule_repo,
+        identity_adapter.clone(),
+    ));
+    let hr_work_schedule_router = onion_hr_work_schedules::api::router(hr_work_schedule_service);
+    let hr_shift_repo = Arc::new(SqlxShiftRepository::new(state.database.pool().clone()));
+    let hr_shift_service = Arc::new(ShiftService::new(hr_shift_repo, identity_adapter.clone()));
+    let hr_shift_router = onion_hr_shifts::api::router(hr_shift_service);
+    let hr_time_repo = Arc::new(SqlxTimeRepository::new(state.database.pool().clone()));
+    let mut hr_time_service = HrTimeService::new(hr_time_repo, identity_adapter.clone());
+    hr_time_service.set_invoice_existence_provider(Arc::new(FinanceInvoiceExistence(
+        state.database.pool().clone(),
+    )));
+    let hr_time_router = onion_hr_time::api::router(Arc::new(hr_time_service));
     let billing_repo = Arc::new(SqlxBillingRepository::new(state.database.pool().clone()));
     let billing_service = Arc::new(BillingService::new(billing_repo));
     let billing_router = onion_organization_billing::api::router(billing_service);
@@ -1168,6 +1217,10 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_dashboard_router)
         .merge(hr_benefits_router)
         .merge(hr_training_router)
+        .merge(hr_performance_router)
+        .merge(hr_work_schedule_router)
+        .merge(hr_shift_router)
+        .merge(hr_time_router)
         .merge(billing_router)
         .merge(console_router)
         .merge(subscription_router)
