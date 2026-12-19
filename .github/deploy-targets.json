@@ -122,8 +122,8 @@
   {
     "app": "onion-api",
     "type": "ecs",
-    "paths": ["services/onion-rs/", "voxie/"],
-    "dockerfile": "services/onion-rs/Dockerfile",
+    "paths": ["services/onion/", "voxie/"],
+    "dockerfile": "services/onion/Dockerfile",
     "image_repository": "voxire/onion",
     "cluster": "voxire-prod",
     "service": "api",
@@ -135,8 +135,8 @@
   {
     "app": "onion-worker",
     "type": "ecs",
-    "paths": ["services/onion-rs/", "voxie/"],
-    "dockerfile": "services/onion-rs/Dockerfile.worker",
+    "paths": ["services/onion/", "voxie/"],
+    "dockerfile": "services/onion/Dockerfile.worker",
     "image_repository": "voxire/onion-worker",
     "cluster": "voxire-prod",
     "service": "api",

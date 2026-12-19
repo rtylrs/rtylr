@@ -8,7 +8,7 @@ name: Rust backend images
 on:
   pull_request:
     paths:
-      - 'services/onion-rs/**'
+      - 'services/onion/**'
       - 'services/media-engine/**'
       - 'voxie/**'
       - '.github/workflows/rust-images.yml'
@@ -26,9 +26,9 @@ jobs:
       matrix:
         include:
           - name: api
-            dockerfile: services/onion-rs/Dockerfile
+            dockerfile: services/onion/Dockerfile
           - name: worker
-            dockerfile: services/onion-rs/Dockerfile.worker
+            dockerfile: services/onion/Dockerfile.worker
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,8 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx build \
-            --cache-from type=gha,scope=onion-rs-${{ matrix.name }} \
-            --cache-to type=gha,scope=onion-rs-${{ matrix.name }},mode=max \
+            --cache-from type=gha,scope=onion-${{ matrix.name }} \
+            --cache-to type=gha,scope=onion-${{ matrix.name }},mode=max \
             -f "${{ matrix.dockerfile }}" \
             --build-arg VERSION=ci \
             --build-arg COMMIT="$(git rev-parse --short=7 HEAD)" \

@@ -38,7 +38,7 @@ test.describe('Flow - Auth & Guard Verification', () => {
   test('FLOW-BUG-001: backend ships a local database default, not a remote one', async () => {
     const backendDir =
       process.env.ONION_DIR ??
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../services/onion-rs');
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../services/onion');
     const envExample = path.join(backendDir, '.env.example');
     const configSource = path.join(backendDir, 'crates/platform/src/config.rs');
 

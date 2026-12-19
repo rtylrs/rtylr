@@ -15,9 +15,9 @@ ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 ENV VERSION=${VERSION} COMMIT=${COMMIT} BUILD_TIME=${BUILD_TIME}
 WORKDIR /src
-COPY services/onion-rs ./services/onion-rs
+COPY services/onion ./services/onion
 COPY --from=contracts /src/voxie/gen ./voxie/gen
-WORKDIR /src/services/onion-rs
+WORKDIR /src/services/onion
 RUN cargo build --locked --release -p onion-api
 
 FROM debian:bookworm-slim
@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && install -d -m 0700 -o app /run/media-engine
 
 WORKDIR /app
-COPY --from=builder /src/services/onion-rs/target/release/onion-api /app/api
+COPY --from=builder /src/services/onion/target/release/onion-api /app/api
 
 ENV TMPDIR=/run/media-engine
 ENV MEDIA_ENGINE_PATH=/run/media-engine/engine.sock

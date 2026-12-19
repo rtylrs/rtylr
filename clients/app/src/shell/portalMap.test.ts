@@ -15,7 +15,7 @@ import { RAIL_BOTTOM, railItems } from './railItems';
 // navigation from it, so it has to describe this Portal exactly.
 const catalog = path.resolve(
   import.meta.dirname,
-  '../../../../services/onion-rs/internal/modules/portal/internal/catalog'
+  '../../../../services/onion/internal/modules/portal/internal/catalog'
 );
 const read = <T>(file: string): T =>
   JSON.parse(fs.readFileSync(path.join(catalog, file), 'utf8')) as T;
