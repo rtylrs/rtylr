@@ -1,4 +1,5 @@
 mod auth;
+mod hr;
 mod probe;
 mod sales;
 mod subscriptions;
@@ -43,8 +44,12 @@ use onion_erp_settings::application::ErpSettingsService;
 use onion_erp_settings::infrastructure::SqlxErpSettingsRepository;
 use onion_flow_settings::application::FlowSettingsService;
 use onion_flow_settings::infrastructure::SqlxSettingsRepository as SqlxFlowSettingsRepository;
+use onion_hr_attendance::application::AttendanceService as HrAttendanceService;
+use onion_hr_attendance::infrastructure::SqlxAttendanceRepository as SqlxHrAttendanceRepository;
 use onion_hr_benefits::application::BenefitsService;
 use onion_hr_benefits::infrastructure::SqlxBenefitRepository;
+use onion_hr_core::application::CoreService as HrCoreService;
+use onion_hr_core::infrastructure::SqlxCoreRepository as SqlxHrCoreRepository;
 use onion_hr_dashboard::application::HrDashboardService;
 use onion_hr_dashboard::infrastructure::SqlxHrDashboardRepository;
 use onion_hr_departments::application::DepartmentsService;
@@ -53,16 +58,24 @@ use onion_hr_documents::application::DocumentsService;
 use onion_hr_documents::infrastructure::SqlxDocumentRepository;
 use onion_hr_one_on_ones::application::OneOnOnesService;
 use onion_hr_one_on_ones::infrastructure::SqlxOneOnOneRepository;
+use onion_hr_payroll::application::PayrollService as HrPayrollService;
+use onion_hr_payroll::infrastructure::SqlxPayrollRepository as SqlxHrPayrollRepository;
 use onion_hr_performance::application::PerformanceService as HrPerformanceService;
 use onion_hr_performance::infrastructure::SqlxPerformanceRepository;
+use onion_hr_reports::application::ReportService as HrReportService;
+use onion_hr_reports::infrastructure::SqlxReportRepository as SqlxHrReportRepository;
 use onion_hr_reviews::application::ReviewsService;
 use onion_hr_reviews::infrastructure::SqlxReviewRepository;
 use onion_hr_setup::application::SetupService;
 use onion_hr_setup::infrastructure::SqlxSetupRepository;
 use onion_hr_shifts::application::ShiftService;
 use onion_hr_shifts::infrastructure::SqlxShiftRepository;
+use onion_hr_staff::application::StaffService as HrStaffService;
+use onion_hr_staff::infrastructure::SqlxStaffRepository as SqlxHrStaffRepository;
 use onion_hr_time::application::TimeService as HrTimeService;
 use onion_hr_time::infrastructure::SqlxTimeRepository;
+use onion_hr_time_off::application::TimeOffService as HrTimeOffService;
+use onion_hr_time_off::infrastructure::SqlxTimeOffRepository as SqlxHrTimeOffRepository;
 use onion_hr_timesheets::application::TimesheetsService;
 use onion_hr_timesheets::infrastructure::SqlxTimesheetRepository;
 use onion_hr_training::application::TrainingService;
@@ -538,8 +551,58 @@ async fn run_server() -> Result<(), String> {
     let review_repo = Arc::new(SqlxReviewRepository::new(state.database.pool().clone()));
     let review_service = Arc::new(ReviewsService::new(review_repo, identity_adapter.clone()));
     let hr_reviews_router = onion_hr_reviews::api::router(review_service);
+    let hr_core_repo = Arc::new(SqlxHrCoreRepository::new(state.database.pool().clone()));
+    let hr_core_service = Arc::new(HrCoreService::new(hr_core_repo, identity_adapter.clone()));
+    let hr_core_router = onion_hr_core::api::router(hr_core_service.clone());
+    let hr_staff_repo = Arc::new(SqlxHrStaffRepository::new(state.database.pool().clone()));
+    let hr_staff_service = Arc::new(HrStaffService::new(
+        hr_staff_repo,
+        identity_adapter.clone(),
+        Some(hr_core_service.clone()),
+    ));
+    let hr_staff_router = onion_hr_staff::api::router(hr_staff_service);
+    let hr_attendance_repo = Arc::new(SqlxHrAttendanceRepository::new(
+        state.database.pool().clone(),
+    ));
+    let hr_attendance_service = Arc::new(HrAttendanceService::new(
+        hr_attendance_repo,
+        identity_adapter.clone(),
+        Some(hr_core_service.clone()),
+    ));
+    let hr_attendance_router = onion_hr_attendance::api::router(hr_attendance_service);
+    let hr_payroll_repo = Arc::new(SqlxHrPayrollRepository::new(state.database.pool().clone()));
+    let mut hr_payroll_service = HrPayrollService::new(
+        hr_payroll_repo.clone(),
+        identity_adapter.clone(),
+        Some(hr_core_service.clone()),
+    );
+    let hr_payroll_poster: Arc<dyn onion_hr_payroll::application::FinanceJournalPoster> =
+        hr_payroll_repo.clone();
+    hr_payroll_service.set_finance_poster(hr_payroll_poster);
+    let hr_payroll_service = Arc::new(hr_payroll_service);
+    let hr_payroll_router = onion_hr_payroll::api::router(hr_payroll_service);
+    let hr_report_repo = Arc::new(SqlxHrReportRepository::new(state.database.pool().clone()));
+    let hr_report_service = Arc::new(HrReportService::new(
+        hr_report_repo,
+        identity_adapter.clone(),
+        Some(hr_core_service.clone()),
+    ));
+    let hr_report_router = onion_hr_reports::api::router(hr_report_service);
+    let hr_time_off_repo = Arc::new(SqlxHrTimeOffRepository::new(state.database.pool().clone()));
+    let hr_time_off_service = Arc::new(
+        HrTimeOffService::new(hr_time_off_repo, identity_adapter.clone()).with_notifier(Arc::new(
+            hr::TimeOffNotices {
+                inbox: inbox.clone(),
+                identity: identity_service.clone(),
+            },
+        )),
+    );
+    let hr_time_off_router = onion_hr_time_off::api::router(hr_time_off_service);
     let hr_setup_repo = Arc::new(SqlxSetupRepository::new(state.database.pool().clone()));
-    let hr_setup_service = Arc::new(SetupService::new(hr_setup_repo, identity_adapter.clone()));
+    let hr_setup_service = Arc::new(
+        SetupService::new(hr_setup_repo, identity_adapter.clone())
+            .with_core(hr_core_service.clone()),
+    );
     let hr_setup_router = onion_hr_setup::api::router(hr_setup_service);
     let hub_onboarding_repo =
         Arc::new(SqlxOnboardingRepository::new(state.database.pool().clone()));
@@ -1279,6 +1342,12 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_one_on_one_router)
         .merge(hr_reviews_router)
         .merge(hr_setup_router)
+        .merge(hr_core_router)
+        .merge(hr_staff_router)
+        .merge(hr_attendance_router)
+        .merge(hr_payroll_router)
+        .merge(hr_report_router)
+        .merge(hr_time_off_router)
         .merge(hub_onboarding_router)
         .merge(hub_menu_router)
         .merge(hub_admin_router)

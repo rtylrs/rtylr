@@ -6,6 +6,7 @@ use onion_caret::{
 };
 use onion_hr_leave::{application::LeaveService, infrastructure::SqlxLeaveRepository};
 use onion_hr_overtime::{application::OvertimeService, infrastructure::SqlxOvertimeRepository};
+use onion_hr_payroll::{application::PayrollService, infrastructure::SqlxPayrollRepository};
 use onion_notifications::{
     application::clean_unsubscribe_links, infrastructure::SqlxUnsubscribeLinks,
 };
@@ -49,10 +50,11 @@ enum Job {
     UnsubmittedTimesheetReminder,
     TeamTerminatedAccessReconciliation,
     VoxhireProcessCvs,
+    PayrollPeriodNotifications,
 }
 
 impl Job {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 24] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -76,6 +78,7 @@ impl Job {
         Self::UnsubmittedTimesheetReminder,
         Self::TeamTerminatedAccessReconciliation,
         Self::VoxhireProcessCvs,
+        Self::PayrollPeriodNotifications,
     ];
 
     fn name(self) -> &'static str {
@@ -103,6 +106,7 @@ impl Job {
             Self::UnsubmittedTimesheetReminder => "hr_time.unsubmitted_timesheet_reminder",
             Self::TeamTerminatedAccessReconciliation => "team.terminated_access_reconciliation",
             Self::VoxhireProcessCvs => "voxhire.process_cvs",
+            Self::PayrollPeriodNotifications => "hr_payroll.period_open_notifications",
         }
     }
 
@@ -150,6 +154,9 @@ impl Job {
                 "0 3 * * *",
             ),
             Self::VoxhireProcessCvs => ("VOXHIRE_PROCESS_CVS_SCHEDULE", "*/10 * * * *"),
+            Self::PayrollPeriodNotifications => {
+                ("HR_PAYROLL_PERIOD_OPEN_NOTIFICATIONS_SCHEDULE", "0 9 * * *")
+            }
         };
         let raw = env_trimmed(key);
         let expression = if raw.is_empty() {
@@ -180,6 +187,7 @@ fn enabled(key: &str, default: bool) -> bool {
 
 struct Worker {
     invoices: onion_finance_invoices::application::Invoices,
+    identity: Arc<onion_identity::application::IdentityService>,
     database: Database,
     backplane: Arc<Backplane>,
     mailer: Mailer,
@@ -422,6 +430,14 @@ impl Worker {
                 Job::VoxhireProcessCvs => onion_recruit_voxhire::process_cvs(pool)
                     .await
                     .map_err(|err| err.to_string()),
+                Job::PayrollPeriodNotifications => PayrollService::new(
+                    Arc::new(SqlxPayrollRepository::new(pool.clone())),
+                    self.identity.clone(),
+                    None,
+                )
+                .notify_payroll_period_open()
+                .await
+                .map_err(|err| err.to_string()),
             }
         })
         .await;
@@ -536,9 +552,10 @@ async fn main() -> Result<(), String> {
             store: onion_finance_invoices::infrastructure::Store(pool),
             inbox,
             tenant: identity.clone(),
-            identity,
+            identity: identity.clone(),
             backplane: backplane.clone(),
         },
+        identity,
         database,
         backplane,
         delivery: std::sync::Arc::new(Mailer::new(cfg.resend_key.clone())),

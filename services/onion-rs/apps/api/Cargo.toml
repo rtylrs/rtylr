@@ -66,6 +66,12 @@ onion-flow-notifications = { path = "../../contexts/flow-notifications" }
 onion-flow-settings = { path = "../../contexts/flow-settings" }
 onion-flow-workspaces = { path = "../../contexts/flow-workspaces" }
 onion-hr-benefits = { path = "../../contexts/hr-benefits" }
+onion-hr-time-off = { path = "../../contexts/hr-time-off" }
+onion-hr-staff = { path = "../../contexts/hr-staff" }
+onion-hr-reports = { path = "../../contexts/hr-reports" }
+onion-hr-payroll = { path = "../../contexts/hr-payroll" }
+onion-hr-core = { path = "../../contexts/hr-core" }
+onion-hr-attendance = { path = "../../contexts/hr-attendance" }
 onion-hr-dashboard = { path = "../../contexts/hr-dashboard" }
 onion-hr-departments = { path = "../../contexts/hr-departments" }
 onion-hr-documents = { path = "../../contexts/hr-documents" }
