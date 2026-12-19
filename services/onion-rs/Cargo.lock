@@ -2119,6 +2119,7 @@ dependencies = [
  "onion-hr-timesheets",
  "onion-hr-training",
  "onion-hr-work-schedules",
+ "onion-hub-admin",
  "onion-hub-menu",
  "onion-hub-onboarding",
  "onion-identity",
@@ -2156,6 +2157,8 @@ dependencies = [
  "onion-pos-tables",
  "onion-pos-terminals",
  "onion-pos-users",
+ "onion-recruit-careers",
+ "onion-recruit-voxhire",
  "onion-store-categories",
  "onion-store-checkout",
  "onion-store-orders",
@@ -3088,6 +3091,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-hub-admin"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "bcrypt",
+ "chrono",
+ "hex",
+ "onion-platform",
+ "rand 0.8.8",
+ "regex",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "subtle",
+ "tokio",
+ "url",
+ "uuid",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-hub-menu"
 version = "0.1.0"
 dependencies = [
@@ -3716,6 +3743,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-recruit-careers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "futures-util",
+ "image",
+ "multer",
+ "onion-cdn",
+ "onion-identity",
+ "onion-notifications",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "url",
+ "uuid",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-recruit-voxhire"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bcrypt",
+ "chrono",
+ "flate2",
+ "futures-util",
+ "jsonwebtoken",
+ "multer",
+ "onion-platform",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "onion-store-categories"
 version = "0.1.0"
 dependencies = [
@@ -3969,6 +4042,7 @@ dependencies = [
  "onion-hr-leave",
  "onion-hr-overtime",
  "onion-hr-time",
+ "onion-hub-admin",
  "onion-identity",
  "onion-notifications",
  "onion-organization-currency",
@@ -3977,6 +4051,7 @@ dependencies = [
  "onion-platform",
  "onion-pos-gift-cards",
  "onion-pos-orders",
+ "onion-recruit-voxhire",
  "onion-webhooks",
  "onion-websitelead",
  "sqlx",
