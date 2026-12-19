@@ -12,6 +12,7 @@ croner = "3"
 onion-platform = { path = "../../crates/platform" }
 onion-activity = { path = "../../contexts/activity" }
 onion-automations = { path = "../../contexts/automations" }
+onion-caret = { path = "../../contexts/caret" }
 onion-crm-customers = { path = "../../contexts/crm-customers" }
 onion-crm-sales = { path = "../../contexts/crm-sales" }
 onion-erp-inventory = { path = "../../contexts/erp-inventory" }

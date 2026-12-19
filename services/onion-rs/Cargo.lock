@@ -4032,6 +4032,7 @@ dependencies = [
  "croner",
  "onion-activity",
  "onion-automations",
+ "onion-caret",
  "onion-crm-customers",
  "onion-crm-sales",
  "onion-erp-inventory",
