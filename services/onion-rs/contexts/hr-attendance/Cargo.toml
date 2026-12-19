@@ -1,0 +1,20 @@
+[package]
+name = "onion-hr-attendance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+bcrypt = "0.15"
+chrono.workspace = true
+onion-hr-core = { path = "../hr-core" }
+onion-platform = { path = "../../crates/platform" }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+uuid = { version = "1", features = ["v4"] }
+voxie-contracts = { path = "../../crates/voxie" }

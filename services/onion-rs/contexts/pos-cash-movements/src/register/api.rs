@@ -1,0 +1,144 @@
+use super::*;
+use axum::extract::RawQuery;
+use onion_platform::http::{first_query_value, parse_query_i64};
+use voxie_contracts::contracts::pos::cash::v1::types::{
+    CashAdjustRequest, CashAdjustResponse, CashDropRequest, CashDropResponse, CashPickupRequest,
+    CashPickupResponse, ListCashMovementsResponse, ListSafeBalancesResponse, SafeBalance,
+};
+
+fn denied() -> Response {
+    ApiError::permission_denied().into_response()
+}
+fn query(raw: Option<&str>, key: &str) -> Result<i64, Response> {
+    let id = parse_query_i64(raw, key)?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive(key, first_query_value(raw, key).map(|_| id));
+    checks.finish()?;
+    Ok(id)
+}
+pub(super) async fn safe(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let loc = query(raw.as_deref(), "location_id")?;
+    let b = s
+        .cash_business(&u, "pos:cash:view")
+        .await
+        .ok_or_else(denied)?;
+    let rows = infrastructure::balances(&s.ledger.0, b, loc)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list safe balances").into_response())?;
+    let balances = rows
+        .into_iter()
+        .map(|(currency, value)| SafeBalance {
+            currency,
+            amount: value.float64(),
+        })
+        .collect();
+    Ok(json_response(
+        StatusCode::OK,
+        &ListSafeBalancesResponse { balances },
+    ))
+}
+pub(super) async fn movements(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let session = query(raw.as_deref(), "session_id")?;
+    let b = s
+        .cash_business(&u, "pos:cash:view")
+        .await
+        .ok_or_else(denied)?;
+    let mut movements = infrastructure::list(&s.ledger.0, b, session)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list cash movements").into_response())?;
+    for movement in &mut movements {
+        s.sign(movement).await;
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &ListCashMovementsResponse { movements },
+    ))
+}
+
+macro_rules! cash_action {
+    ($handler:ident,$request:ty,$response:ident,$kind:literal,$permission:literal,$label:literal,$error:literal) => {
+        pub(super) async fn $handler(
+            State(s): State<Arc<Register>>,
+            Extension(u): Extension<AuthUser>,
+            request: Request,
+        ) -> Result<Response, Response> {
+            let r: $request = contract_body(request).await?;
+            let mut checks = ContractChecks::default();
+            checks.required_positive("branch_id", r.branch_id);
+            checks.required_positive("terminal_id", r.terminal_id);
+            checks.required_positive("session_id", r.session_id);
+            checks.required_positive("employee_id", r.employee_id);
+            checks.required_positive_amount("amount", r.amount);
+            checks.required("reason", &r.reason);
+            checks.finish()?;
+            let b = s.cash_business(&u, $permission).await.ok_or_else(denied)?;
+            if $kind == "cash_in" && r.reason.trim().is_empty() {
+                return Err(
+                    ApiError::bad_request("reason is required for adjustments").into_response()
+                );
+            }
+            let amount =
+                CurrencyAmount::from_float64(r.amount.unwrap_or_default()).map_err(|_| {
+                    ApiError::bad_request("Amount must have at most three decimal places")
+                        .into_response()
+                })?;
+            let input = Input {
+                branch_id: r.branch_id,
+                terminal_id: r.terminal_id,
+                session_id: r.session_id,
+                r#type: Some($kind.into()),
+                reason: Some(r.reason),
+                ..Default::default()
+            };
+            let movement_id = s
+                .legacy(b, u.user_id, input, amount)
+                .await
+                .map_err(|e| match e {
+                    Failure::Storage => ApiError::internal($error).into_response(),
+                    other => failure(other),
+                })?;
+            Ok(json_response(
+                StatusCode::OK,
+                &$response {
+                    movement_id,
+                    message: $label.into(),
+                },
+            ))
+        }
+    };
+}
+cash_action!(
+    drop_cash,
+    CashDropRequest,
+    CashDropResponse,
+    "drop",
+    "pos:cash:drop",
+    "Cash drop recorded successfully",
+    "Failed to create cash drop"
+);
+cash_action!(
+    pickup,
+    CashPickupRequest,
+    CashPickupResponse,
+    "cash_out",
+    "pos:cash:pickup",
+    "Cash pickup recorded successfully",
+    "Failed to create cash pickup"
+);
+cash_action!(
+    adjust,
+    CashAdjustRequest,
+    CashAdjustResponse,
+    "cash_in",
+    "pos:cash:approve",
+    "Cash adjustment recorded successfully",
+    "Failed to create cash adjustment"
+);

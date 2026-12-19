@@ -1,0 +1,40 @@
+[package]
+name = "onion-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+croner = "3"
+onion-platform = { path = "../../crates/platform" }
+onion-activity = { path = "../../contexts/activity" }
+onion-automations = { path = "../../contexts/automations" }
+onion-caret = { path = "../../contexts/caret" }
+onion-crm-customers = { path = "../../contexts/crm-customers" }
+onion-crm-sales = { path = "../../contexts/crm-sales" }
+onion-erp-inventory = { path = "../../contexts/erp-inventory" }
+onion-finance-accounts = { path = "../../contexts/finance-accounts" }
+onion-finance-expenses = { path = "../../contexts/finance-expenses" }
+onion-finance-recurring = { path = "../../contexts/finance-recurring" }
+onion-finance-invoices = { path = "../../contexts/finance-invoices" }
+onion-identity = { path = "../../contexts/identity" }
+onion-pager = { path = "../../contexts/pager" }
+onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
+onion-notifications = { path = "../../contexts/notifications" }
+onion-hr-leave = { path = "../../contexts/hr-leave" }
+onion-hr-overtime = { path = "../../contexts/hr-overtime" }
+onion-hr-payroll = { path = "../../contexts/hr-payroll" }
+onion-hr-time = { path = "../../contexts/hr-time" }
+onion-hub-admin = { path = "../../contexts/hub-admin" }
+onion-organization-currency = { path = "../../contexts/organization-currency" }
+onion-organization-subscriptions = { path = "../../contexts/organization-subscriptions" }
+onion-recruit-voxhire = { path = "../../contexts/recruit-voxhire" }
+onion-webhooks = { path = "../../contexts/webhooks" }
+onion-websitelead = { path = "../../contexts/websitelead" }
+serde_json.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+tokio.workspace = true

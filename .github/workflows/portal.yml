@@ -44,13 +44,6 @@ jobs:
         name: Checkout
         uses: actions/checkout@v4
 
-      - &setup-go
-        name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: services/onion/go.mod
-          cache: false
-
       - &setup-pnpm
         name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -95,7 +88,6 @@ jobs:
         working-directory: clients
     steps:
       - *checkout
-      - *setup-go
       - *setup-pnpm
       - *setup-node
       - *install

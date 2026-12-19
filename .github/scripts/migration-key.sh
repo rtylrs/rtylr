@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Prints a key for the migrations services/onion/scripts/migrate.sh applies at
+# Prints a key for the migrations services/onion-rs/scripts/migrate.sh applies at
 # <commit>: the schema registry, every file it lists, the module-owned
 # migration_*.sql files it discovers, and migrate.sh itself (it holds the skip
 # list). Two commits with the same key apply exactly the same migrations.
@@ -10,7 +10,7 @@ set -euo pipefail
 #   migration-key.sh [commit]   (default HEAD)
 
 commit="${1:-HEAD}"
-root=services/onion
+root=services/onion-rs
 registry="$root/internal/platform/database/schema_registry.tsv"
 listing="$(mktemp)"
 trap 'rm -f "$listing"' EXIT

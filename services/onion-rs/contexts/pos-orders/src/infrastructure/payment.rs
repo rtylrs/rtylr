@@ -1,0 +1,210 @@
+use super::settlement::{fact, inventory};
+use crate::domain::{
+    cash::{Cash, Payment, Quotes},
+    resume::Failure,
+    settlement::tender,
+};
+use serde_json::json;
+use sqlx::{MySqlConnection, MySqlPool, Row};
+
+async fn quotes(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<Quotes, Failure> {
+    let (base,location,threshold)=sqlx::query_as::<_,(String,String,String)>("SELECT UPPER(TRIM(b.currency)),UPPER(TRIM(COALESCE(l.currency,''))),CAST(COALESCE(s.register_rate_gap_percent,5) AS CHAR)
+        FROM pos_orders o JOIN businesses b ON b.id=o.business_id
+        LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=o.location_id
+        LEFT JOIN business_currency_settings s ON s.business_id=b.id WHERE b.id=? AND o.id=?")
+        .bind(business).bind(id).fetch_one(&mut *conn).await?;
+    Ok(load_quotes(conn, business, base, location, threshold).await?)
+}
+pub async fn load_quotes(
+    conn: &mut MySqlConnection,
+    business: i64,
+    base: String,
+    location: String,
+    threshold: String,
+) -> sqlx::Result<Quotes> {
+    let accepted=sqlx::query_as::<_,(String,Option<String>)>("SELECT c.code,CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
+        FROM business_currencies c LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
+        WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200")
+        .bind(business).fetch_all(conn).await?.into_iter().collect();
+    Ok(Quotes {
+        base,
+        location,
+        threshold,
+        accepted,
+    })
+}
+
+async fn save_cash(
+    conn: &mut MySqlConnection,
+    business: i64,
+    id: i64,
+    session: Option<i64>,
+    cash: &Cash,
+) -> Result<(), Failure> {
+    for l in &cash.lines {
+        sqlx::query("INSERT INTO pos_order_cash_lines
+            (business_id,order_id,session_id,direction,currency,amount,exchange_rate,server_exchange_rate,rate_flag,base_amount,
+             order_currency,order_exchange_rate,order_server_exchange_rate,order_rate_flag) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+            .bind(business).bind(id).bind(session).bind(l.direction).bind(&l.code).bind(l.amount.format(3))
+            .bind(&l.rate.value).bind(&l.rate.server).bind(l.rate.flag).bind(l.base.format(3))
+            .bind(&cash.code).bind(&cash.rate.value).bind(&cash.rate.server).bind(cash.rate.flag).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
+async fn charge(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<(), Failure> {
+    let row=sqlx::query("SELECT o.customer_id,o.location_id,o.order_number,COALESCE(NULLIF(UPPER(TRIM(l.currency)),''),b.currency) currency,
+        DATE_FORMAT(o.paid_at,'%Y-%m-%d') charged_on,CAST(o.subtotal AS CHAR) subtotal,CAST(o.discount_amount AS CHAR) discount_amount,
+        CAST(o.tax_amount AS CHAR) tax_amount,CAST(o.total AS CHAR) total
+        FROM pos_orders o JOIN businesses b ON b.id=o.business_id LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=o.location_id
+        WHERE o.business_id=? AND o.id=?").bind(business).bind(id).fetch_one(&mut *conn).await?;
+    let customer = row
+        .try_get::<Option<i64>, _>("customer_id")?
+        .filter(|v| *v > 0)
+        .ok_or(Failure::Invalid(
+            "Add a customer to put this order on account",
+        ))?;
+    let rows=sqlx::query_as::<_,(String,String,String,String,String)>("SELECT name,TRIM(COALESCE(variant_name,'')),CAST(quantity AS CHAR),CAST(unit_price AS CHAR),CAST(total AS CHAR)
+        FROM pos_order_items WHERE order_id=? AND (status IS NULL OR status!='cancelled') ORDER BY id")
+        .bind(id).fetch_all(&mut *conn).await?;
+    let mut lines = Vec::new();
+    for (mut description, variant, quantity, unit_price, total) in rows {
+        if !variant.is_empty() {
+            description.push_str(&format!(" ({variant})"))
+        }
+        lines.push(json!({"description":description,"quantity":quantity,"unit_price":unit_price,"total":total}));
+    }
+    let location = row
+        .try_get::<Option<i64>, _>("location_id")?
+        .unwrap_or_default();
+    let mut payload = json!({"customer_id":customer,"location_id":location,"lines":lines});
+    for key in [
+        "order_number",
+        "currency",
+        "charged_on",
+        "subtotal",
+        "discount_amount",
+        "tax_amount",
+        "total",
+    ] {
+        payload[key] = row
+            .try_get::<Option<String>, _>(key)?
+            .unwrap_or_default()
+            .into();
+    }
+    fact(conn, business, id, "pos_order_charged_to_account", payload).await
+}
+
+pub(super) async fn settle(
+    pool: &MySqlPool,
+    business: i64,
+    recorder: i64,
+    p: &Payment,
+) -> Result<Option<i64>, Failure> {
+    let id = p.order_id;
+    let mut tx = pool.begin().await?;
+    let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
+        .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
+    let cash = if p.cash_tendered.is_empty() && p.change_given.is_empty() {
+        None
+    } else {
+        Some(quotes(&mut tx, business, id).await?.reconcile(p)?)
+    };
+    let session = row.try_get::<Option<i64>, _>("session_id")?;
+    let total = row
+        .try_get::<Option<String>, _>("total")?
+        .unwrap_or_default()
+        .parse()
+        .unwrap_or_default();
+    let payment = row
+        .try_get::<Option<String>, _>("payment_status")?
+        .unwrap_or_default();
+    let amounts = tender(
+        row.try_get("status")?,
+        &payment,
+        total,
+        &p.payment_method,
+        p.amount_paid.unwrap_or_default(),
+        p.cash_amount,
+    )?;
+    if let Some(c) = &cash {
+        c.covers(amounts.drawer)?
+    }
+    let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?
+        WHERE business_id=? AND id=? AND payment_status<>'paid'")
+        .bind(&p.payment_method).bind(format!("{:.2}",amounts.paid)).bind(format!("{:.2}",amounts.change))
+        .bind(format!("{:.2}",amounts.drawer)).bind(chrono::Utc::now().naive_utc()).bind(business).bind(id).execute(&mut *tx).await?;
+    if updated.rows_affected() == 0 {
+        return Err(Failure::Conflict("Order is already paid"));
+    }
+    let branch = row
+        .try_get::<Option<i64>, _>("location_id")?
+        .unwrap_or_default();
+    let employee = row
+        .try_get::<Option<i64>, _>("staff_id")?
+        .filter(|n| *n > 0)
+        .unwrap_or(recorder);
+    if let Some(c) = &cash {
+        save_cash(&mut tx, business, id, session, c).await?
+    }
+    if let Some(table) = row
+        .try_get::<Option<i64>, _>("table_id")?
+        .filter(|n| *n > 0)
+    {
+        if row.try_get::<Option<String>, _>("type")?.as_deref() == Some("dine_in") {
+            sqlx::query("UPDATE pos_tables SET status='available',current_session_order_id=NULL WHERE id=? AND business_id=?")
+                .bind(table).bind(business).execute(&mut *tx).await?;
+        }
+    }
+    inventory(&mut tx, business, id, "pos_order_paid").await?;
+    if p.payment_method == "on_account" {
+        charge(&mut tx, business, id).await?
+    }
+    tx.commit().await?;
+    if let Some(cash) = cash {
+        let order = (!cash.lines.iter().any(|l| l.code == cash.code))
+            .then_some(("order", &cash.code, &cash.rate, None));
+        let lines = cash.lines.iter().map(|l| {
+            (
+                l.direction,
+                &l.code,
+                &l.rate,
+                Some(
+                    l.amount
+                        .format(onion_pos_sessions::domain::minor_units(&l.code)),
+                ),
+            )
+        });
+        for (direction, code, rate, amount) in lines.chain(order) {
+            let Some(flag) = rate.flag else { continue };
+            let mut state = json!({"direction":direction,"currency":code,"exchange_rate":rate.value,"flag":flag});
+            if let Some(amount) = amount {
+                state["amount"] = json!(amount)
+            }
+            if let Some(server) = &rate.server {
+                state["server_exchange_rate"] = json!(server)
+            }
+            if let Some(gap) = &rate.gap {
+                state["gap_percent"] = json!(gap)
+            }
+            if sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,action,
+                entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
+                VALUES (?,?,?,?,?,'sale.cash.rate_flagged','order',?,'{}',?,'','{}',?,?) ON DUPLICATE KEY UPDATE id=id")
+                .bind(business).bind(branch).bind(session).bind(employee).bind(recorder).bind(id).bind(flag)
+                .bind(state.to_string()).bind(format!("sale.cash.rate_flagged:{id}:{direction}:{code}")).execute(pool).await.is_err(){
+                eprintln!("payment recorded but cash rate history failed")
+            }
+        }
+    }
+    Ok(session.filter(|n| *n > 0))
+}
+
+pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {
+    sqlx::query("UPDATE pos_sessions s JOIN (
+        SELECT COALESCE(SUM(total),0) sales,COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) cash,
+        COALESCE(SUM(IF(payment_method='card',total,0)),0) card,COALESCE(SUM(IF(payment_method='online',total,0)),0) online_sales,COUNT(*) orders_count
+        FROM pos_orders WHERE business_id=? AND session_id=? AND payment_status='paid') t ON TRUE
+        SET s.total_sales=t.sales,s.total_cash_sales=t.cash,s.total_card_sales=t.card,s.total_online_sales=t.online_sales,s.total_orders=t.orders_count
+        WHERE s.business_id=? AND s.id=?").bind(business).bind(session).bind(business).bind(session).execute(pool).await?;
+    Ok(())
+}

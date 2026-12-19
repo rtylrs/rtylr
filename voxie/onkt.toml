@@ -2,14 +2,11 @@ module = "github.com/voxire/voxie/gen/go"
 schema_root = "api"
 allow_legacy_contracts = true
 
-[generate.go-server]
-out = "gen/go"
-
-[generate.go-client]
-out = "gen/go"
-
 [generate.ts-client]
 out = "gen/ts"
+
+[generate.rust-server]
+out = "gen/rust"
 
 [generate.openapi]
 out = "gen/openapi"

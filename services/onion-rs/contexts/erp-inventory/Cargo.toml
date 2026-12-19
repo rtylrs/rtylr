@@ -1,0 +1,17 @@
+[package]
+name = "onion-erp-inventory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
+sqlx.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true

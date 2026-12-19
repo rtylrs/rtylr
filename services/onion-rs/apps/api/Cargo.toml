@@ -1,0 +1,145 @@
+[package]
+name = "onion-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+onion-pager = { path = "../../contexts/pager" }
+onion-notifications = { path = "../../contexts/notifications" }
+onion-pos-sessions = { path = "../../contexts/pos-sessions" }
+onion-recruit-careers = { path = "../../contexts/recruit-careers" }
+onion-recruit-voxhire = { path = "../../contexts/recruit-voxhire" }
+onion-pos-receipts = { path = "../../contexts/pos-receipts" }
+onion-pos-reasons = { path = "../../contexts/pos-reasons" }
+onion-pos-manager = { path = "../../contexts/pos-manager" }
+onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
+onion-hr-overtime = { path = "../../contexts/hr-overtime" }
+onion-hr-onboarding = { path = "../../contexts/hr-onboarding" }
+onion-hr-leave = { path = "../../contexts/hr-leave" }
+onion-hr-equipment = { path = "../../contexts/hr-equipment" }
+onion-finance-quotes = { path = "../../contexts/finance-quotes" }
+onion-finance-bills = { path = "../../contexts/finance-bills" }
+onion-finance-accounts = { path = "../../contexts/finance-accounts" }
+onion-finance-reports = { path = "../../contexts/finance-reports" }
+onion-finance-recurring = { path = "../../contexts/finance-recurring" }
+onion-finance-invoices = { path = "../../contexts/finance-invoices" }
+onion-insights = { path = "../../contexts/insights" }
+onion-finance-expenses = { path = "../../contexts/finance-expenses" }
+onion-erp-warehouses = { path = "../../contexts/erp-warehouses" }
+onion-erp-variants = { path = "../../contexts/erp-variants" }
+onion-erp-recipes = { path = "../../contexts/erp-recipes" }
+onion-erp-inventory = { path = "../../contexts/erp-inventory" }
+onion-erp-purchases = { path = "../../contexts/erp-purchases" }
+onion-erp-products = { path = "../../contexts/erp-products" }
+onion-erp-suppliers = { path = "../../contexts/erp-suppliers" }
+onion-erp-stock-transfers = { path = "../../contexts/erp-stock-transfers" }
+onion-erp-stock-takes = { path = "../../contexts/erp-stock-takes" }
+onion-erp-categories = { path = "../../contexts/erp-categories" }
+onion-erp-brands = { path = "../../contexts/erp-brands" }
+onion-crm-segments = { path = "../../contexts/crm-segments" }
+onion-crm-sales = { path = "../../contexts/crm-sales" }
+onion-crm-customers = { path = "../../contexts/crm-customers" }
+onion-automations = { path = "../../contexts/automations" }
+onion-crm-campaigns = { path = "../../contexts/crm-campaigns" }
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+onion-activity = { path = "../../contexts/activity" }
+onion-aiquota = { path = "../../contexts/aiquota" }
+onion-booking-appointments = { path = "../../contexts/booking-appointments" }
+onion-booking-calendar = { path = "../../contexts/booking-calendar" }
+onion-booking-dashboard = { path = "../../contexts/booking-dashboard" }
+onion-booking-reminders = { path = "../../contexts/booking-reminders" }
+onion-booking-resources = { path = "../../contexts/booking-resources" }
+onion-booking-services = { path = "../../contexts/booking-services" }
+onion-booking-waitlist = { path = "../../contexts/booking-waitlist" }
+onion-cache = { path = "../../contexts/cache" }
+onion-cdn = { path = "../../contexts/cdn" }
+onion-crm-feedback = { path = "../../contexts/crm-feedback" }
+onion-crm-settings = { path = "../../contexts/crm-settings" }
+onion-crm-templates = { path = "../../contexts/crm-templates" }
+onion-erp-price-lists = { path = "../../contexts/erp-price-lists" }
+onion-erp-settings = { path = "../../contexts/erp-settings" }
+onion-flow-notifications = { path = "../../contexts/flow-notifications" }
+onion-flow-settings = { path = "../../contexts/flow-settings" }
+onion-flow-workspaces = { path = "../../contexts/flow-workspaces" }
+onion-hr-benefits = { path = "../../contexts/hr-benefits" }
+onion-hr-time-off = { path = "../../contexts/hr-time-off" }
+onion-hr-staff = { path = "../../contexts/hr-staff" }
+onion-hr-reports = { path = "../../contexts/hr-reports" }
+onion-hr-payroll = { path = "../../contexts/hr-payroll" }
+onion-hr-core = { path = "../../contexts/hr-core" }
+onion-hr-attendance = { path = "../../contexts/hr-attendance" }
+onion-hr-dashboard = { path = "../../contexts/hr-dashboard" }
+onion-hr-departments = { path = "../../contexts/hr-departments" }
+onion-hr-documents = { path = "../../contexts/hr-documents" }
+onion-hr-one-on-ones = { path = "../../contexts/hr-one-on-ones" }
+onion-hr-performance = { path = "../../contexts/hr-performance" }
+onion-hr-reviews = { path = "../../contexts/hr-reviews" }
+onion-hr-setup = { path = "../../contexts/hr-setup" }
+onion-hr-shifts = { path = "../../contexts/hr-shifts" }
+onion-hr-time = { path = "../../contexts/hr-time" }
+onion-hr-work-schedules = { path = "../../contexts/hr-work-schedules" }
+onion-hub-admin = { path = "../../contexts/hub-admin" }
+onion-hub-onboarding = { path = "../../contexts/hub-onboarding" }
+onion-hub-menu = { path = "../../contexts/hub-menu" }
+onion-hub-user = { path = "../../contexts/hub-user" }
+onion-hub-business = { path = "../../contexts/hub-business" }
+onion-hub-currency = { path = "../../contexts/hub-currency" }
+onion-hub-dashboard = { path = "../../contexts/hub-dashboard" }
+onion-hub-caret = { path = "../../contexts/hub-caret" }
+onion-hub-settings = { path = "../../contexts/hub-settings" }
+onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
+onion-hr-training = { path = "../../contexts/hr-training" }
+onion-identity = { path = "../../contexts/identity" }
+onion-integrations = { path = "../../contexts/integrations" }
+onion-organization-addons = { path = "../../contexts/organization-addons" }
+onion-organization-apps = { path = "../../contexts/organization-apps" }
+onion-organization-billing = { path = "../../contexts/organization-billing" }
+onion-organization-console = { path = "../../contexts/organization-console" }
+onion-organization-subscriptions = { path = "../../contexts/organization-subscriptions" }
+onion-pos-access = { path = "../../contexts/pos-access" }
+onion-pos-users = { path = "../../contexts/pos-users" }
+onion-pos-register = { path = "../../contexts/pos-register" }
+onion-pos-audit = { path = "../../contexts/pos-audit" }
+onion-pos-store-credit = { path = "../../contexts/pos-store-credit" }
+onion-pos-cash-movements = { path = "../../contexts/pos-cash-movements" }
+onion-pos-combos = { path = "../../contexts/pos-combos" }
+onion-pos-dashboard = { path = "../../contexts/pos-dashboard" }
+onion-pos-day-summary = { path = "../../contexts/pos-day-summary" }
+onion-pos-floors = { path = "../../contexts/pos-floors" }
+onion-pos-kds = { path = "../../contexts/pos-kds" }
+onion-pos-orders = { path = "../../contexts/pos-orders" }
+onion-pos-locations = { path = "../../contexts/pos-locations" }
+onion-pos-loyalty = { path = "../../contexts/pos-loyalty" }
+onion-pos-modifiers = { path = "../../contexts/pos-modifiers" }
+onion-pos-settings = { path = "../../contexts/pos-settings" }
+onion-pos-tables = { path = "../../contexts/pos-tables" }
+onion-pos-terminals = { path = "../../contexts/pos-terminals" }
+onion-platform = { path = "../../crates/platform" }
+onion-support-canned = { path = "../../contexts/support-canned" }
+onion-support-customers = { path = "../../contexts/support-customers" }
+onion-support-inbox = { path = "../../contexts/support-inbox" }
+onion-support-knowledge = { path = "../../contexts/support-knowledge" }
+onion-support-tickets = { path = "../../contexts/support-tickets" }
+onion-store-categories = { path = "../../contexts/store-categories" }
+onion-store-checkout = { path = "../../contexts/store-checkout" }
+onion-store-products = { path = "../../contexts/store-products" }
+onion-store-orders = { path = "../../contexts/store-orders" }
+onion-store-payments = { path = "../../contexts/store-payments" }
+onion-store-shipping = { path = "../../contexts/store-shipping" }
+onion-store-storefronts = { path = "../../contexts/store-storefronts" }
+onion-store-themes = { path = "../../contexts/store-themes" }
+onion-support-settings = { path = "../../contexts/support-settings" }
+onion-portal = { path = "../../contexts/portal" }
+onion-emailtest = { path = "../../contexts/emailtest" }
+onion-caret = { path = "../../contexts/caret" }
+onion-websitelead = { path = "../../contexts/websitelead" }
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

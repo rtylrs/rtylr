@@ -124,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --depth 1 origin "$TOOLING_SHA"
-          git checkout "$TOOLING_SHA" -- services/onion/scripts services/onion/Dockerfile.migrate \
+          git checkout "$TOOLING_SHA" -- services/onion-rs/scripts services/onion-rs/Dockerfile.migrate \
             .github/scripts/migration-key.sh
           echo "Migration tooling taken from $TOOLING_SHA"
           echo "Schema set remains at ${{ inputs.release_tag }}"
@@ -132,7 +132,7 @@ jobs:
       - name: Confirm the schema set is present
         run: |
           set -euo pipefail
-          registry=services/onion/internal/platform/database/schema_registry.tsv
+          registry=services/onion-rs/internal/platform/database/schema_registry.tsv
           if [ ! -f "$registry" ]; then
             echo "The schema set is missing from the checkout; there is nothing to apply." >&2
             exit 1
@@ -141,7 +141,7 @@ jobs:
           cut -f1 "$registry" | sed '/^#/d; /^$/d'
 
       - name: Check the DSN parser still holds
-        run: bash services/onion/scripts/dsn_test.sh
+        run: bash services/onion-rs/scripts/dsn_test.sh
 
       - name: Require AWS credentials
         env:
@@ -172,7 +172,7 @@ jobs:
         run: |
           set -euo pipefail
           IMAGE_URI="$ECR_REGISTRY/$IMAGE_REPOSITORY:${RELEASE_TAG}-migrate"
-          docker build -f services/onion/Dockerfile.migrate -t "$IMAGE_URI" services/onion
+          docker build -f services/onion-rs/Dockerfile.migrate -t "$IMAGE_URI" services/onion-rs
           docker push "$IMAGE_URI"
           echo "IMAGE_URI=$IMAGE_URI" >> "$GITHUB_ENV"
 

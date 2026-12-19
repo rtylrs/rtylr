@@ -1,0 +1,80 @@
+use onion_platform::backplane::Backplane;
+use sqlx::mysql::MySqlPool;
+
+pub async fn create_notification(
+    pool: &MySqlPool,
+    backplane: &Backplane,
+    owner_id: i64,
+    business_id: i64,
+    user_id: i64,
+    title: &str,
+    body: &str,
+    notification_type: &str,
+    link: &str,
+) -> Result<(), String> {
+    if owner_id <= 0 || business_id <= 0 || user_id <= 0 {
+        return Err("notification owner, business, and recipient are required".into());
+    }
+    if title.is_empty() || notification_type.is_empty() {
+        return Err("notification title and type are required".into());
+    }
+    sqlx::query(
+        "INSERT INTO hub_notifications (owner_id, business_id, user_id, title, body, type, link) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(owner_id)
+    .bind(business_id)
+    .bind(user_id)
+    .bind(title)
+    .bind((!body.is_empty()).then_some(body))
+    .bind(notification_type)
+    .bind((!link.is_empty()).then_some(link))
+    .execute(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    backplane
+        .invalidate(&[
+            format!("cache:user:{user_id}:*"),
+            format!("cache:notifications:{business_id}:user:{user_id}*"),
+        ])
+        .await;
+    Ok(())
+}
+
+pub async fn record_team_audit(
+    pool: &MySqlPool,
+    business_id: i64,
+    actor_id: i64,
+    entity_type: &str,
+    entity_id: i64,
+    action: &str,
+    description: &str,
+) {
+    if business_id <= 0 || entity_id <= 0 {
+        return;
+    }
+    let payload = serde_json::json!({
+        "app": "hub",
+        "actor_id": actor_id,
+        "action": action,
+        "description": description,
+        "old_values": null,
+        "new_values": null,
+        "ip_address": "",
+    });
+    let dedupe = format!("mutation:{}", uuid::Uuid::new_v4());
+    let now = chrono::Utc::now().naive_utc();
+    let _ = sqlx::query(
+        "INSERT INTO team_outbox (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) \
+         VALUES (?, 'entity_mutated', ?, ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE id = id",
+    )
+    .bind(business_id)
+    .bind(entity_type)
+    .bind(entity_id)
+    .bind(payload.to_string())
+    .bind(dedupe)
+    .bind(now)
+    .execute(pool)
+    .await;
+}
