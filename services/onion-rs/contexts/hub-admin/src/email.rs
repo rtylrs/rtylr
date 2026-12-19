@@ -1,11 +1,8 @@
-const BASE_TEMPLATE: &str =
-    include_str!("../../../../onion/internal/platform/email/templates/base.html");
-const INVITATION_TEMPLATE: &str = include_str!(
-    "../../../../onion/internal/platform/email/templates/templates/team/invitation.html"
-);
-const ACCESS_REQUEST_TEMPLATE: &str = include_str!(
-    "../../../../onion/internal/platform/email/templates/templates/team/access_request.html"
-);
+const BASE_TEMPLATE: &str = include_str!("../../../internal/platform/email/templates/base.html");
+const INVITATION_TEMPLATE: &str =
+    include_str!("../../../internal/platform/email/templates/templates/team/invitation.html");
+const ACCESS_REQUEST_TEMPLATE: &str =
+    include_str!("../../../internal/platform/email/templates/templates/team/access_request.html");
 
 fn escape(value: &str) -> String {
     value

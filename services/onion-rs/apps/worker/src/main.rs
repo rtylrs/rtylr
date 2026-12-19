@@ -25,6 +25,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
+mod probe;
+
 #[derive(Clone, Copy)]
 enum Job {
     Overdue,
@@ -530,6 +532,8 @@ async fn main() -> Result<(), String> {
     let key = env_trimmed("RESEND_AUDIENCE_KEY");
     let duration = env_trimmed("JOB_TIMEOUT");
     let database = Database::connect(&cfg).await?;
+    let probe_stop = std::sync::Arc::new(tokio::sync::Notify::new());
+    let _probe_handle = probe::start(database.clone(), probe_stop).await?;
     let backplane = std::sync::Arc::new(onion_platform::backplane::Backplane::from_env()?);
     let pool = database.pool().clone();
     let identity = std::sync::Arc::new(onion_identity::application::IdentityService::new(

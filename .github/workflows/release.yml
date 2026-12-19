@@ -77,7 +77,7 @@ jobs:
               clients/pos|clients/pos/*) echo pos ;;
               clients/packages|clients/packages/*) echo packages ;;
               clients|clients/*) echo clients ;;
-              services/onion|services/onion/*) echo onion ;;
+              services/onion-rs|services/onion-rs/*) echo onion-rs ;;
               services/searxng|services/searxng/*) echo searxng ;;
               services/media-engine|services/media-engine/*) echo media-engine ;;
               voxie|voxie/*) echo contracts ;;
@@ -118,7 +118,7 @@ jobs:
               pos) echo clients/pos ;;
               packages) echo clients/packages ;;
               clients) echo clients ;;
-              onion) echo services/onion ;;
+              onion-rs) echo services/onion-rs ;;
               searxng) echo services/searxng ;;
               media-engine) echo services/media-engine ;;
               contracts) echo voxie ;;

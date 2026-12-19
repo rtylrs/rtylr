@@ -117,55 +117,55 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE purchasing'
           cargo test --locked -p onion-erp-purchases --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE products'
-          erp=../onion/internal/modules/erp
+          erp=internal/modules/erp
           for schema in schema product_extras warehouses stock_core inventory_cost_layers; do
             docker exec -i settlement-mysql mysql -uroot -pfixture products < "$erp/sql/schema/erp/$schema.sql"
           done
           docker exec -i settlement-mysql mysql -uroot -pfixture products < "$erp/internal/outbox/sql/migration_20261004_outbox.sql"
           cargo test --locked -p onion-erp-products --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE expenses'
-          docker exec -i settlement-mysql mysql -uroot -pfixture expenses < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture expenses < ../onion/internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture expenses < internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture expenses < internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
           cargo test --locked -p onion-finance-expenses --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE accounts'
-          docker exec -i settlement-mysql mysql -uroot -pfixture accounts < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture accounts < internal/modules/finance/sql/schema/finance/schema.sql
           for schema in schema_v4_bank_feeds schema_v5_reconciliation zz_finance_reconciliation_constraints; do
-            docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "../onion/internal/modules/finance/sql/schema/finance/$schema.sql"
+            docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
-          docker exec -i settlement-mysql mysql -uroot -pfixture reports < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
           cargo test --locked -p onion-finance-reports --lib -- --include-ignored
-          docker exec -i settlement-mysql mysql -uroot -pfixture reports < ../onion/internal/modules/insights/sql/schema/insights/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/insights/sql/schema/insights/schema.sql
           cargo test --locked -p onion-insights --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowtest'
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/schema.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v8_time_tracking.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v12_status_columns.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v14_task_links.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v15_github.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v16_github_links.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < ../onion/internal/modules/hr/sql/schema/hr_time/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v8_time_tracking.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v12_status_columns.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v14_task_links.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v15_github.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v16_github_links.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
           cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
-          docker exec -i settlement-mysql mysql -uroot -pfixture recurring < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture recurring < internal/modules/finance/sql/schema/finance/schema.sql
           cargo test --locked -p onion-finance-recurring --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE invoices'
-          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/finance/sql/schema/finance/schema.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/modules/hr/sql/schema/hr_time/schema.sql
-          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < ../onion/internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/sql/schema/finance/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/hr/sql/schema/hr_time/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
           cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE subscriptions'
           for schema in businesses users user_groups subscriptions addons zz_plan_region_prices zz_authorization; do
-            docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "../onion/internal/modules/organization/sql/schema/shared/$schema.sql"
+            docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
 

@@ -4218,6 +4218,7 @@ dependencies = [
 name = "onion-worker"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "croner",
  "onion-activity",
@@ -4245,7 +4246,9 @@ dependencies = [
  "onion-recruit-voxhire",
  "onion-webhooks",
  "onion-websitelead",
+ "serde_json",
  "sqlx",
+ "subtle",
  "tokio",
 ]
 

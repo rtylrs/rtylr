@@ -60,12 +60,6 @@ jobs:
           curl -fsS https://pos-downloads.rtylr.com/latest.json -o live.json
           node scripts/release-version.mjs --newer-than live.json
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: services/onion/go.mod
-          cache: false
-
       - name: Generate contracts
         run: make -C voxie generate
 

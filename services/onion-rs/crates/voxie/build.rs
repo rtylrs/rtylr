@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 fn main() {
+    println!("cargo:rerun-if-changed=../../../../voxie/gen/rust");
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let contracts_root = manifest_dir.join("../../../../voxie/gen/rust");
     if !contracts_root.exists() {
