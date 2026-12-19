@@ -6,9 +6,9 @@ use crate::{
 use chrono::{Duration, NaiveDateTime};
 use sqlx::{MySqlPool, Row};
 
-const TICKETS:&str="SELECT id,business_id,label,label_kind,COALESCE(match_number,match_word,match_code,'') AS code,
-    status,public_token,CAST(created_at AS DATETIME) AS created_at,CAST(ready_at AS DATETIME) AS ready_at,CAST(reminded_at AS DATETIME) AS reminded_at,CAST(acknowledged_at AS DATETIME) AS acknowledged_at,CAST(expected_ready_at AS DATETIME) AS expected_ready_at,CAST(phone_seen_at AS DATETIME) AS phone_seen_at,
-    source,pos_order_id,order_status,CAST(alert_at AS DATETIME) AS alert_at,CAST(accepted_at AS DATETIME) AS accepted_at,cancel_reason FROM pager_tickets";
+const TICKETS:&str="SELECT id,business_id,label,CAST(label_kind AS CHAR) AS label_kind,COALESCE(CAST(match_number AS CHAR),CAST(match_word AS CHAR),CAST(match_code AS CHAR),'') AS code,
+    status,CAST(public_token AS CHAR) AS public_token,CAST(created_at AS DATETIME) AS created_at,CAST(ready_at AS DATETIME) AS ready_at,CAST(reminded_at AS DATETIME) AS reminded_at,CAST(acknowledged_at AS DATETIME) AS acknowledged_at,CAST(expected_ready_at AS DATETIME) AS expected_ready_at,CAST(phone_seen_at AS DATETIME) AS phone_seen_at,
+    source,pos_order_id,CAST(order_status AS CHAR) AS order_status,CAST(alert_at AS DATETIME) AS alert_at,CAST(accepted_at AS DATETIME) AS accepted_at,cancel_reason FROM pager_tickets";
 
 fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
     let text = |field: &str| {
@@ -154,7 +154,7 @@ impl Venues for SqlxVenues {
         &self,
         t: &Ticket,
     ) -> Result<Vec<(i64, onion_platform::webpush::Subscription)>, PagerError> {
-        sqlx::query("SELECT id,endpoint,p256dh,auth FROM pager_push_subscriptions WHERE business_id=? AND ticket_id=? ORDER BY id")
+        sqlx::query("SELECT id,CAST(endpoint AS CHAR),CAST(p256dh AS CHAR),CAST(auth AS CHAR) FROM pager_push_subscriptions WHERE business_id=? AND ticket_id=? ORDER BY id")
             .bind(t.business).bind(t.id).try_map(|r:sqlx::mysql::MySqlRow|Ok((r.try_get("id")?,onion_platform::webpush::Subscription{
                 endpoint:r.try_get("endpoint")?,p256dh:r.try_get("p256dh")?,auth:r.try_get("auth")?,
             }))).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
@@ -370,7 +370,7 @@ impl Venues for SqlxVenues {
         business: i64,
         since: chrono::NaiveDateTime,
     ) -> Result<Vec<String>, PagerError> {
-        sqlx::query_scalar("SELECT COALESCE(match_number,match_word,match_code,'') FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at>=?")
+        sqlx::query_scalar("SELECT CAST(COALESCE(match_number,match_word,match_code,'') AS CHAR) FROM pager_tickets WHERE business_id=? AND status IN ('waiting','ready') AND label_kind IS NULL AND created_at>=?")
             .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
     }
     async fn insert_scan(
@@ -414,8 +414,8 @@ impl Venues for SqlxVenues {
             .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
     }
     async fn settings(&self, business: i64) -> Result<Settings, PagerError> {
-        sqlx::query("SELECT enabled,label_mode,review_url,prep_minutes,customer_numbers,ringtone,
-            menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,CAST(busy_until AS DATETIME) AS busy_until
+        sqlx::query("SELECT enabled,CAST(label_mode AS CHAR) AS label_mode,review_url,prep_minutes,customer_numbers,CAST(ringtone AS CHAR) AS ringtone,
+            menu_orders,CAST(menu_order_types AS CHAR) AS menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,CAST(busy_until AS DATETIME) AS busy_until
             FROM pager_settings WHERE business_id=?")
             .bind(business).try_map(|r:sqlx::mysql::MySqlRow|Ok(Settings{
                 enabled:r.try_get("enabled")?,label_mode:r.try_get("label_mode")?,

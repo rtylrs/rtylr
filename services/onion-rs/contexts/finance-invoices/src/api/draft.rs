@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::draft::Error;
 use axum::extract::Request;
-use onion_platform::http::contract_body;
+use onion_platform::http::{contract_body, contract_optional_body};
 fn fields(f: &CreateInvoiceRequest, update: bool) -> ContractChecks {
     let mut c = ContractChecks::default();
     if update {
@@ -34,10 +34,10 @@ pub async fn update(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let r: UpdateInvoiceRequest = contract_body(req).await?;
+    let body: Option<Box<UpdateInvoiceBody>> = contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    let f = r.body.map(|body| CreateInvoiceRequest {
+    let f = body.map(|body| CreateInvoiceRequest {
         client_name: body.client_name,
         client_email: body.client_email,
         client_address: body.client_address,

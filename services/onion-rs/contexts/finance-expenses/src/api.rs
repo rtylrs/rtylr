@@ -13,7 +13,9 @@ use axum::{
 use onion_platform::{
     auth::AuthUser,
     authorization::APP_FINANCE,
-    http::{contract_body, json_response, onekit_error_response, ContractChecks},
+    http::{
+        contract_body, contract_optional_body, json_response, onekit_error_response, ContractChecks,
+    },
 };
 use std::sync::Arc;
 mod records;
@@ -132,17 +134,18 @@ async fn update(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let f: UpdateExpenseCategoryRequest = contract_body(req).await?;
+    let body: Option<Box<UpdateExpenseCategoryBody>> =
+        contract_optional_body(req).await?.map(Box::new);
     let mut checks = ContractChecks::default();
     let id = checks.positive_path_id("id", &raw)?;
-    if let Some(body) = &f.body {
+    if let Some(body) = &body {
         let mut nested = ContractChecks::default();
         nested.required("name", &body.name);
         checks.nested("body", nested)
     }
     checks.finish()?;
     let b = caller(&s, &u, CREATE).await?;
-    let body = f.body.ok_or_else(|| bad("Category body is required"))?;
+    let body = body.ok_or_else(|| bad("Category body is required"))?;
     let error = |e| failure(e, "Failed to update expense category");
     s.store
         .rename(

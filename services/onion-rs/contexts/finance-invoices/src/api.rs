@@ -9,7 +9,8 @@ use axum::{
 use onion_platform::{
     auth::AuthUser,
     http::{
-        first_query_value, json_response, onekit_error_response, parse_query_i64, ContractChecks,
+        contract_optional_body, first_query_value, json_response, onekit_error_response,
+        parse_query_i64, ContractChecks,
     },
 };
 use std::sync::Arc;
@@ -60,10 +61,11 @@ async fn status(
     Path(raw): Path<String>,
     req: axum::extract::Request,
 ) -> Result<Response, Response> {
-    let f: UpdateInvoiceStatusRequest = onion_platform::http::contract_body(req).await?;
+    let body: Option<Box<UpdateInvoiceStatusBody>> =
+        contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    if let Some(body) = &f.body {
+    if let Some(body) = &body {
         let mut fields = ContractChecks::default();
         fields.required("status", &body.status);
         c.nested("body", fields);
@@ -71,7 +73,7 @@ async fn status(
     c.finish()?;
     let b = access(&s, &u, "finance:invoices:create").await?;
     let bad = |m: &str| onekit_error_response(StatusCode::BAD_REQUEST, m);
-    let to = f.body.ok_or_else(|| bad("Status is required"))?.status;
+    let to = body.ok_or_else(|| bad("Status is required"))?.status;
     crate::domain::validate_status(&to).map_err(bad)?;
     let result = s.store.status(b, id, &to).await;
     s.invalidate(b).await;
@@ -200,10 +202,10 @@ async fn project(
     req: axum::extract::Request,
 ) -> Result<Response, Response> {
     use crate::domain::ProjectError;
-    let f: SetInvoiceProjectRequest = onion_platform::http::contract_body(req).await?;
+    let f: Option<Box<SetInvoiceProjectBody>> = contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    let project = f.body.and_then(|body| body.project_id);
+    let project = f.and_then(|body| body.project_id);
     c.finish()?;
     if project.is_some_and(|v| v < 0) {
         return Err(onion_platform::http::validation_error_response(vec![

@@ -507,6 +507,23 @@ pub async fn contract_body<T: serde::de::DeserializeOwned + Default>(
         .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))
 }
 
+/// Decodes a generated request body object, distinguishing absent or null
+/// payloads so handlers can preserve explicit body-required errors.
+pub async fn contract_optional_body<T: serde::de::DeserializeOwned>(
+    request: Request,
+) -> Result<Option<T>, Response> {
+    let bytes = read_limited_body(request.into_body(), 4 << 20)
+        .await
+        .map_err(|_| {
+            onekit_error_response(StatusCode::PAYLOAD_TOO_LARGE, "request body too large")
+        })?;
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(None);
+    }
+    serde_json::from_slice::<Option<T>>(&bytes)
+        .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))
+}
+
 pub async fn read_limited_body(body: Body, limit: usize) -> Result<Vec<u8>, BodyReadError> {
     match axum::body::to_bytes(body, limit).await {
         Ok(bytes) => Ok(bytes.to_vec()),
@@ -657,10 +674,16 @@ impl ContractChecks {
         }
     }
     pub fn finish(self) -> Result<(), Response> {
+        self.finish_with(validation_error_response)
+    }
+    pub fn finish_with(
+        self,
+        make_error: impl FnOnce(Vec<String>) -> Response,
+    ) -> Result<(), Response> {
         if self.0.is_empty() {
             Ok(())
         } else {
-            Err(validation_error_response(self.0))
+            Err(make_error(self.0))
         }
     }
 }

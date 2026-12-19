@@ -13,10 +13,9 @@ use onion_platform::http::{
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use voxie_contracts::contracts::hr::shift::v1::types::{
-    AvailabilityPayload, CreateShiftAssignmentResponse, CreateShiftRequest, CreateShiftResponse,
-    DeleteAvailabilityResponse, DeleteShiftResponse, GetRosterResponse, ListAvailabilityResponse,
-    ListShiftsResponse, PublishRosterResponse, SetAvailabilityResponse, ShiftAssignmentPayload,
-    ShiftPayload, UpdateShiftRequest, UpdateShiftResponse,
+    AvailabilityPayload, CreateShiftAssignmentResponse, CreateShiftRequest,
+    DeleteAvailabilityResponse, ListAvailabilityResponse, SetAvailabilityResponse,
+    ShiftAssignmentPayload, ShiftPayload, UpdateShiftRequest,
 };
 
 use crate::application::ShiftService;
@@ -1575,92 +1574,36 @@ async fn end_break(
 }
 
 async fn list_shifts_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
-    let mut location_id = 0i64;
     if first_query_value(raw_query.as_deref(), "location_id").is_some() {
-        location_id = match parse_query_i64(raw_query.as_deref(), "location_id") {
-            Ok(value) => value,
-            Err(response) => return response,
-        };
-    }
-    let mut staff_id = 0i64;
-    if first_query_value(raw_query.as_deref(), "staff_id").is_some() {
-        staff_id = match parse_query_i64(raw_query.as_deref(), "staff_id") {
-            Ok(value) => value,
-            Err(response) => return response,
-        };
-    }
-    let date = first_query_value(raw_query.as_deref(), "date").unwrap_or_default();
-    let kind = first_query_value(raw_query.as_deref(), "kind").unwrap_or_default();
-    let mut limit = 0i32;
-    if first_query_value(raw_query.as_deref(), "limit").is_some() {
-        limit = match parse_query_i32(raw_query.as_deref(), "limit") {
-            Ok(value) => value,
-            Err(response) => return response,
-        };
-    }
-    let mut offset = 0i32;
-    if first_query_value(raw_query.as_deref(), "offset").is_some() {
-        offset = match parse_query_i32(raw_query.as_deref(), "offset") {
-            Ok(value) => value,
-            Err(response) => return response,
-        };
-    }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    if !matches!(kind.as_str(), "" | "template" | "attendance") {
-        return onekit_error_response(
-            StatusCode::BAD_REQUEST,
-            "kind must be either template or attendance",
-        );
-    }
-    if limit <= 0 {
-        limit = DEFAULT_LIST_LIMIT;
-    }
-    if limit > MAX_LIST_LIMIT {
-        limit = MAX_LIST_LIMIT;
-    }
-    let (shifts, total) = match service
-        .list_shifts(
-            business_id,
-            ListShiftsParams {
-                limit,
-                offset,
-                staff_id,
-                date,
-                location_id,
-                kind,
-            },
-        )
-        .await
-    {
-        Ok(value) => value,
-        Err(_) => {
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to list shifts",
-            )
+        if let Err(response) = parse_query_i64(raw_query.as_deref(), "location_id") {
+            return response;
         }
-    };
-    json_response(
-        StatusCode::OK,
-        &ListShiftsResponse {
-            shifts: shifts.into_iter().map(shift_payload).collect(),
-            total,
-            limit,
-            offset,
-        },
-    )
+    }
+    if first_query_value(raw_query.as_deref(), "staff_id").is_some() {
+        if let Err(response) = parse_query_i64(raw_query.as_deref(), "staff_id") {
+            return response;
+        }
+    }
+    if first_query_value(raw_query.as_deref(), "limit").is_some() {
+        if let Err(response) = parse_query_i32(raw_query.as_deref(), "limit") {
+            return response;
+        }
+    }
+    if first_query_value(raw_query.as_deref(), "offset").is_some() {
+        if let Err(response) = parse_query_i32(raw_query.as_deref(), "offset") {
+            return response;
+        }
+    }
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 async fn create_shift_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
     let bytes = match read_body_bytes(request).await {
@@ -1681,63 +1624,12 @@ async fn create_shift_v1(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let location_id = req.location_id.unwrap_or(0);
-    let staff_id = req.staff_id.unwrap_or(0);
-    let name = req.name.unwrap_or_default();
-    let date = req.date.unwrap_or_default();
-    let status = req.status.unwrap_or_default();
-    let color = req.color.unwrap_or_default();
-    let (start_time, end_time, date, status) = match validate_create_shift(
-        location_id,
-        &name,
-        &req.start_time,
-        &req.end_time,
-        &color,
-        staff_id,
-        &date,
-        &status,
-    ) {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    let created = match service
-        .create_shift(
-            business_id,
-            ShiftRecord {
-                location_id,
-                name,
-                start_time,
-                end_time,
-                color,
-                staff_id,
-                department_id: req.department_id.unwrap_or(0),
-                date,
-                break_duration_minutes: req.break_duration_minutes.unwrap_or(0),
-                status,
-                notes: req.notes.unwrap_or_default(),
-                ..Default::default()
-            },
-        )
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return shift_create_error(error),
-    };
-    json_response(
-        StatusCode::OK,
-        &CreateShiftResponse {
-            shift: Some(Box::new(shift_payload(created))),
-        },
-    )
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 async fn update_shift_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
     let bytes = match read_body_bytes(request).await {
@@ -1751,47 +1643,12 @@ async fn update_shift_v1(
     if req.id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    if req.id == 0 {
-        return onekit_error_response(StatusCode::BAD_REQUEST, "id is required");
-    }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    let updated = match service
-        .update_shift(
-            business_id,
-            ShiftRecord {
-                id: req.id,
-                location_id: req.location_id.unwrap_or(0),
-                name: req.name.unwrap_or_default(),
-                start_time: req.start_time.unwrap_or_default(),
-                end_time: req.end_time.unwrap_or_default(),
-                color: req.color.unwrap_or_default(),
-                department_id: req.department_id.unwrap_or(0),
-                date: req.date.unwrap_or_default(),
-                break_duration_minutes: req.break_duration_minutes.unwrap_or(0),
-                status: req.status.unwrap_or_default(),
-                notes: req.notes.unwrap_or_default(),
-                ..Default::default()
-            },
-        )
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return shift_update_error(error),
-    };
-    json_response(
-        StatusCode::OK,
-        &UpdateShiftResponse {
-            shift: Some(Box::new(shift_payload(updated))),
-        },
-    )
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 async fn delete_shift_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let id = match parse_query_i64(raw_query.as_deref(), "id") {
@@ -1801,19 +1658,7 @@ async fn delete_shift_v1(
     if id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    match service.delete_shift(business_id, id).await {
-        Ok(()) => json_response(StatusCode::OK, &DeleteShiftResponse { success: true }),
-        Err(ShiftError::ShiftNotFound) => {
-            onekit_error_response(StatusCode::NOT_FOUND, "Shift not found")
-        }
-        Err(_) => {
-            onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to delete shift")
-        }
-    }
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 #[derive(Default, Deserialize)]
@@ -1827,8 +1672,8 @@ struct CreateAssignmentV1Body {
 }
 
 async fn create_assignment_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
     let bytes = match read_body_bytes(request).await {
@@ -1876,27 +1721,12 @@ async fn create_assignment_v1(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let employee_id = employee_id.unwrap_or(0);
-    let shift_id = shift_id.unwrap_or(0);
-    if employee_id == 0 {
-        return onekit_error_response(StatusCode::BAD_REQUEST, "employee_id is required");
-    }
-    if shift_id == 0 {
-        return onekit_error_response(StatusCode::BAD_REQUEST, "shift_id is required");
-    }
-    if parse_date_strict(&req.date).is_none() {
-        return onekit_error_response(StatusCode::BAD_REQUEST, "date must be in YYYY-MM-DD format");
-    }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    handle_create_assignment(&service, business_id, employee_id, shift_id, req.date, true).await
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 async fn get_roster_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     Path(raw_location_id): Path<String>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
@@ -1920,35 +1750,7 @@ async fn get_roster_v1(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    let (assignments, conflicts) = match service
-        .get_roster(
-            business_id,
-            RosterParams {
-                location_id,
-                week_start,
-            },
-        )
-        .await
-    {
-        Ok(value) => value,
-        Err(_) => {
-            return onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to get roster")
-        }
-    };
-    json_response(
-        StatusCode::OK,
-        &GetRosterResponse {
-            assignments: assignments.into_iter().map(assignment_payload).collect(),
-            conflicts: conflicts
-                .into_iter()
-                .map(|conflict| conflict.description)
-                .collect(),
-        },
-    )
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
 #[derive(Default, Deserialize)]
@@ -1960,8 +1762,8 @@ struct PublishRosterV1Body {
 }
 
 async fn publish_roster_v1(
-    State(service): State<Arc<ShiftService>>,
-    Extension(auth_user): Extension<AuthUser>,
+    State(_service): State<Arc<ShiftService>>,
+    Extension(_auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
     let bytes = match read_body_bytes(request).await {
@@ -1972,31 +1774,13 @@ async fn publish_roster_v1(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let location_id = match req.location_id.as_deref() {
-        None => 0,
-        Some(raw) => match raw.parse::<i64>() {
-            Ok(value) => value,
-            Err(_) => {
-                return onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body")
-            }
-        },
-    };
+    if let Some(raw) = req.location_id.as_deref() {
+        if raw.parse::<i64>().is_err() {
+            return onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body");
+        }
+    }
     if req.week_start.is_empty() {
         return validation_error_response(vec!["week_start is required".to_string()]);
     }
-    let business_id = match shift_business(&service, &auth_user).await {
-        Ok(id) => id,
-        Err(response) => return response,
-    };
-    if service
-        .publish_roster(business_id, location_id, &req.week_start)
-        .await
-        .is_err()
-    {
-        return onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to publish roster",
-        );
-    }
-    json_response(StatusCode::OK, &PublishRosterResponse { success: true })
+    onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }

@@ -327,7 +327,7 @@ impl RefreshStore for SqlxRefreshStore {
         .ok_or_else(|| CurrencyError::Other("sql: no rows in result set".to_string()))?;
         let base = base.trim().to_uppercase();
         let rows = sqlx::query_scalar::<_, String>(
-            "SELECT code FROM business_currencies \
+            "SELECT CAST(code AS CHAR) FROM business_currencies \
              WHERE business_id = ? AND removed_at IS NULL \
              ORDER BY position, id LIMIT 200",
         )

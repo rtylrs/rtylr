@@ -105,7 +105,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
         region: &str,
     ) -> Result<Vec<RegionPrice>, SubscriptionError> {
         let rows = sqlx::query(
-            "SELECT plan_id, region, currency, price_per_seat_cents, annual_price_per_seat_cents, \
+            "SELECT plan_id, CAST(region AS CHAR), CAST(currency AS CHAR), price_per_seat_cents, annual_price_per_seat_cents, \
              COALESCE(paddle_price_id, '') AS paddle_price_id \
              FROM plan_region_prices \
              WHERE region = ? AND is_active = TRUE AND COALESCE(paddle_price_id, '') <> '' \
@@ -124,7 +124,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
         region: &str,
     ) -> Result<RegionPrice, SubscriptionError> {
         let row = sqlx::query(
-            "SELECT plan_id, region, currency, price_per_seat_cents, annual_price_per_seat_cents, \
+            "SELECT plan_id, CAST(region AS CHAR), CAST(currency AS CHAR), price_per_seat_cents, annual_price_per_seat_cents, \
              COALESCE(paddle_price_id, '') AS paddle_price_id \
              FROM plan_region_prices \
              WHERE plan_id = ? AND region = ? AND is_active = TRUE \

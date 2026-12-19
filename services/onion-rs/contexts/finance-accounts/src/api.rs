@@ -8,7 +8,10 @@ use axum::{
 };
 use onion_platform::{
     auth::AuthUser,
-    http::{contract_body, json_response, onekit_error_response, parse_query_i64, ContractChecks},
+    http::{
+        contract_body, contract_optional_body, json_response, onekit_error_response,
+        parse_query_i64, ContractChecks,
+    },
 };
 use std::sync::Arc;
 mod bank;
@@ -137,10 +140,10 @@ async fn update(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let f: UpdateAccountRequest = contract_body(req).await?;
+    let body: Option<Box<UpdateAccountBody>> = contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    if let Some(body) = &f.body {
+    if let Some(body) = &body {
         let mut fields = ContractChecks::default();
         fields.required("name", &body.name);
         fields.required("type", &body.r#type);
@@ -149,7 +152,7 @@ async fn update(
     }
     c.finish()?;
     let b = business(&s, &u).await?;
-    let body = f.body.ok_or_else(|| {
+    let body = body.ok_or_else(|| {
         onekit_error_response(StatusCode::BAD_REQUEST, "Account body is required")
     })?;
     s.store

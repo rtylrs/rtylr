@@ -209,7 +209,7 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         owner_id: i64,
         params: &UpsertConfigParams,
     ) -> Result<PerformanceConfigRecord, PerformanceError> {
-        let labels = optional_text(&params.rating_labels);
+        let labels = &params.rating_labels;
         sqlx::query(
             "INSERT INTO hr_performance_config \
                (owner_id, business_id, rating_scale_type, rating_min, rating_max, \

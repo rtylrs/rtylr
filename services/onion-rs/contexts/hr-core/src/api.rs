@@ -55,19 +55,7 @@ pub fn router(service: Arc<CoreService>) -> Router {
         )
         .route(
             "/hr/employee/v1/employees",
-            get(employees::list_employees_v1).post(employees::create_employee_v1),
-        )
-        .route(
-            "/hr/employee/v1/employees/{id}",
-            axum::routing::put(employees::update_employee_v1),
-        )
-        .route(
-            "/hr/employee/v1/employees/invite",
-            axum::routing::post(employees::invite_employee_v1),
-        )
-        .route(
-            "/hr/employee/v1/employees/invite/accept",
-            axum::routing::post(employees::accept_invite_v1),
+            get(employees::list_employees_v1),
         )
         .route(
             "/hr/company-config",
@@ -89,33 +77,9 @@ pub fn router(service: Arc<CoreService>) -> Router {
             "/hr/locations/{id}",
             axum::routing::put(organizations::update_location),
         )
-        .route(
-            "/hr/location/v1/locations",
-            axum::routing::post(organizations::create_location_v1),
-        )
-        .route(
-            "/hr/location/v1/locations/{id}",
-            axum::routing::put(organizations::update_location_v1),
-        )
         .route("/hr/roles", get(roles::list_roles).post(roles::create_role))
         .route("/hr/roles/{id}", axum::routing::put(roles::update_role))
         .route("/hr/permissions", get(roles::list_permissions))
-        .route(
-            "/hr/role/v1/roles",
-            axum::routing::post(roles::create_role_v1),
-        )
-        .route(
-            "/hr/role/v1/roles/{id}",
-            axum::routing::put(roles::update_role_v1),
-        )
-        .route(
-            "/hr/role/v1/roles/assign",
-            axum::routing::post(roles::assign_role_v1),
-        )
-        .route(
-            "/hr/approval-chain/v1/approval-chains",
-            axum::routing::put(approvals::upsert_approval_chain),
-        )
         .with_state(service)
 }
 

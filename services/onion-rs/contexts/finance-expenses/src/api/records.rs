@@ -113,10 +113,10 @@ pub async fn update(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let req: UpdateExpenseRequest = contract_body(req).await?;
+    let body: Option<Box<UpdateExpenseBody>> = contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    let f = req.body.map(|body| {
+    let f = body.map(|body| {
         let UpdateExpenseBody {
             category_id,
             amount,
@@ -190,17 +190,18 @@ pub async fn status(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let req: UpdateExpenseStatusRequest = contract_body(req).await?;
+    let body: Option<Box<UpdateExpenseStatusBody>> =
+        contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    if let Some(body) = &req.body {
+    if let Some(body) = &body {
         let mut nested = ContractChecks::default();
         nested.required("status", &body.status);
         c.nested("body", nested);
     }
     c.finish()?;
     let b = caller(&s, &u, "finance:expenses:approve").await?;
-    let next = req.body.ok_or_else(|| bad("Status is required"))?.status;
+    let next = body.ok_or_else(|| bad("Status is required"))?.status;
     if !matches!(next.as_str(), "pending" | "approved" | "rejected") {
         return Err(bad("Invalid expense status"));
     }

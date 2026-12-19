@@ -7,9 +7,7 @@ use axum::Extension;
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
 use serde::{Deserialize, Serialize};
-use voxie_contracts::contracts::hr::department::v1::types::{
-    DepartmentPayload, ListDepartmentsResponse as LegacyListDepartmentsResponse,
-};
+use voxie_contracts::contracts::hr::department::v1::types::DepartmentPayload;
 use voxie_contracts::contracts::hr::location::v1::types::{
     CreateLocationRequest, CreateLocationResponse, LocationPayload, UpdateLocationBody,
     UpdateLocationRequest, UpdateLocationResponse,
@@ -31,6 +29,11 @@ struct LegacyListDepartmentsRequest {
 #[derive(Serialize)]
 struct LegacyDepartmentResponse {
     department: DepartmentPayload,
+}
+
+#[derive(Serialize)]
+struct LegacyListDepartmentsResponse {
+    departments: Vec<DepartmentPayload>,
 }
 
 fn department_payload(department: &DepartmentRecord) -> DepartmentPayload {

@@ -44,10 +44,11 @@ pub async fn submit(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let f: ReviewRegisterExpenseRequest = contract_body(req).await?;
+    let body: Option<Box<ReviewRegisterExpenseBody>> =
+        contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", &raw)?;
-    if let Some(body) = &f.body {
+    if let Some(body) = &body {
         let mut fields = ContractChecks::default();
         fields.required("action", &body.action);
         fields.range("review_version", body.review_version, 0, i32::MAX);
@@ -55,8 +56,7 @@ pub async fn submit(
     }
     c.finish()?;
     let b = caller(&s, &u, "finance:expenses:approve").await?;
-    let body = f
-        .body
+    let body = body
         .filter(|f| f.review_version.is_some())
         .ok_or_else(|| bad("The review version is required"))?;
     let body = normalize(*body).map_err(error)?;

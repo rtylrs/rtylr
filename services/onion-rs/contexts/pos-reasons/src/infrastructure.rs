@@ -24,7 +24,7 @@ async fn read_items(
     version: i64,
 ) -> Result<List, ReasonError> {
     let rows = sqlx::query(
-        "SELECT COALESCE(code, ''), COALESCE(label, '') \
+        "SELECT CAST(COALESCE(code, '') AS CHAR), COALESCE(label, '') \
          FROM pos_reason_list_items \
          WHERE business_id = ? AND list_id = ? \
          ORDER BY position \

@@ -132,7 +132,7 @@ impl IdentityRepository {
 
     pub async fn get_business_apps(&self, business_id: i64) -> Result<Vec<String>, String> {
         let subscribed = sqlx::query_scalar::<_, Option<String>>(
-            "SELECT p.apps FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
+            "SELECT CAST(p.apps AS CHAR) FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
         )
         .bind(business_id)
         .fetch_optional(&self.pool)
@@ -142,7 +142,7 @@ impl IdentityRepository {
         let apps_json = match subscribed {
             Some(value) => Some(value),
             None => sqlx::query_scalar::<_, Option<String>>(
-                "SELECT apps FROM plans WHERE slug = 'free'",
+                "SELECT CAST(apps AS CHAR) FROM plans WHERE slug = 'free'",
             )
             .fetch_optional(&self.pool)
             .await

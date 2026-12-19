@@ -29,10 +29,6 @@ const PERMISSION_DENIED: &str = "You don't have permission to access this resour
 pub fn router(service: Arc<ReportService>) -> Router {
     Router::new()
         .route("/hr/reports/generate", post(generate_report_legacy))
-        .route(
-            "/hr/report/v1/reports/generate",
-            post(generate_report_contract),
-        )
         .with_state(service)
 }
 

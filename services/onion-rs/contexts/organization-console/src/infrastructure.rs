@@ -1530,7 +1530,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
 
     async fn list_plan_region_prices(&self) -> Result<Vec<PlanRegionPriceRow>, ConsoleError> {
         let rows = sqlx::query(
-            "SELECT CAST(plan_id AS SIGNED), region, currency, \
+            "SELECT CAST(plan_id AS SIGNED), CAST(region AS CHAR), CAST(currency AS CHAR), \
                     CAST(price_per_seat_cents AS SIGNED), \
                     CAST(annual_price_per_seat_cents AS SIGNED), \
                     COALESCE(paddle_price_id, ''), CAST(is_active AS SIGNED) \

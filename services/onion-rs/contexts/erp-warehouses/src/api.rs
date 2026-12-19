@@ -8,13 +8,13 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_ERP;
 use onion_platform::http::{
-    json_response, onekit_error_response, parse_query_i64, validation_error_response,
+    contract_body, json_response, onekit_error_response, parse_query_i64, validation_error_response,
 };
 use serde::Serialize;
 use voxie_contracts::contracts::erp::warehouse::v1::types::{
     CreateWarehouseRequest, CreateWarehouseResponse, DeleteWarehouseRequest,
-    DeleteWarehouseResponse, ListWarehousesRequest, ListWarehousesResponse, UpdateWarehouseBody,
-    UpdateWarehouseRequest, UpdateWarehouseResponse, Warehouse,
+    DeleteWarehouseResponse, ListWarehousesRequest, ListWarehousesResponse, UpdateWarehouseRequest,
+    UpdateWarehouseResponse, Warehouse,
 };
 
 use crate::application::WarehouseService;
@@ -244,22 +244,6 @@ fn decode_json<T: serde::de::DeserializeOwned + Default>(bytes: &[u8]) -> Result
     }
 }
 
-fn decode_optional_boxed_body<T: serde::de::DeserializeOwned>(
-    bytes: &[u8],
-) -> Result<Option<Box<T>>, Response> {
-    if is_blank(bytes) {
-        return Ok(None);
-    }
-    match serde_json::from_slice::<Option<T>>(bytes) {
-        Ok(Some(value)) => Ok(Some(Box::new(value))),
-        Ok(None) => Ok(None),
-        Err(_) => Err(onekit_error_response(
-            StatusCode::BAD_REQUEST,
-            "invalid request body",
-        )),
-    }
-}
-
 fn parse_path_id(raw: &str) -> Result<i64, Response> {
     raw.parse::<i64>().map_err(|_| {
         onekit_error_response(
@@ -373,11 +357,7 @@ async fn update_warehouse(
     Path(raw_id): Path<String>,
     request: Request,
 ) -> Response {
-    let bytes = match read_body_bytes(request).await {
-        Ok(bytes) => bytes,
-        Err(response) => return response,
-    };
-    let body: Option<Box<UpdateWarehouseBody>> = match decode_optional_boxed_body(&bytes) {
+    let req: UpdateWarehouseRequest = match contract_body(request).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -385,7 +365,7 @@ async fn update_warehouse(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let req = UpdateWarehouseRequest { id, body };
+    let req = UpdateWarehouseRequest { id, body: req.body };
     let mut violations = Vec::new();
     if req.id <= 0 {
         violations.push("id must be greater than 0".to_string());

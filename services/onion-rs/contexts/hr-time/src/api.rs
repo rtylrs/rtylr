@@ -1070,19 +1070,17 @@ async fn mark_invoiced_v1(
     let Some(body) = body else {
         return onekit_error_response(StatusCode::BAD_REQUEST, "invoice_id must be positive");
     };
-    let mut violations = Vec::new();
+    let mut nested = Vec::new();
     if body.entry_ids.is_empty() {
-        violations.push("entry_ids must have at least 1 items".to_string());
+        nested.push("entry_ids must have at least 1 items".to_string());
     }
     match body.invoice_id {
-        None => violations.push("invoice_id is required".to_string()),
-        Some(value) if value <= 0 => {
-            violations.push("invoice_id must be greater than 0".to_string())
-        }
+        None => nested.push("invoice_id is required".to_string()),
+        Some(value) if value <= 0 => nested.push("invoice_id must be greater than 0".to_string()),
         Some(_) => {}
     }
-    if !violations.is_empty() {
-        return validation_error_response(violations);
+    if !nested.is_empty() {
+        return validation_error_response(vec![format!("body: {}", nested.join("; "))]);
     }
     let invoice_id = body.invoice_id.unwrap_or(0);
     if let Err(response) = validate_mark_invoiced(invoice_id, &body.entry_ids) {

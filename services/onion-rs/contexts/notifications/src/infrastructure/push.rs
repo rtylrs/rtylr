@@ -22,7 +22,7 @@ impl PushStore for SqlxInbox {
         self.delivery_settings(r).await
     }
     async fn devices(&self, user: i64) -> sqlx::Result<Vec<(i64, Subscription)>> {
-        Ok(sqlx::query_as::<_,(i64,String,String,String)>("SELECT id,endpoint,p256dh,auth FROM hub_notification_push_subscriptions WHERE user_id=? ORDER BY updated_at DESC,id DESC")
+        Ok(sqlx::query_as::<_,(i64,String,String,String)>("SELECT id,CAST(endpoint AS CHAR),CAST(p256dh AS CHAR),CAST(auth AS CHAR) FROM hub_notification_push_subscriptions WHERE user_id=? ORDER BY updated_at DESC,id DESC")
             .bind(user).fetch_all(&self.0).await?.into_iter().map(|(id,endpoint,p256dh,auth)|(id,Subscription{endpoint,p256dh,auth})).collect())
     }
     async fn forget(&self, user: i64, id: i64) -> sqlx::Result<()> {
@@ -34,13 +34,13 @@ impl PushStore for SqlxInbox {
         Ok(())
     }
     async fn language(&self, user: i64) -> sqlx::Result<String> {
-        Ok(
-            sqlx::query_scalar("SELECT language FROM hub_notification_profiles WHERE user_id=?")
-                .bind(user)
-                .fetch_optional(&self.0)
-                .await?
-                .unwrap_or_default(),
+        Ok(sqlx::query_scalar(
+            "SELECT CAST(language AS CHAR) FROM hub_notification_profiles WHERE user_id=?",
         )
+        .bind(user)
+        .fetch_optional(&self.0)
+        .await?
+        .unwrap_or_default())
     }
     async fn update(&self, r: Recipient, rows: &[&Notice], change: Update) -> sqlx::Result<u64> {
         self.change_delivery(r, rows, change, false).await

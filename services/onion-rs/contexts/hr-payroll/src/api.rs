@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Extension, Router};
 use chrono::NaiveDate;
 use onion_platform::auth::AuthUser;
@@ -44,22 +44,6 @@ pub fn router(service: Arc<PayrollService>) -> Router {
         .route("/hr/payroll/runs/{id}/export", post(export_payroll_run))
         .route("/hr/payroll/my-runs", get(list_my_payroll_runs))
         .route("/hr/payroll/my-runs/{id}", get(get_my_payroll_run))
-        .route(
-            "/hr/employees/payroll/runs/v1/runs",
-            get(list_contract_payroll_runs),
-        )
-        .route(
-            "/hr/employees/payroll/runs/v1/runs/trigger",
-            post(contract_trigger_payroll_run),
-        )
-        .route(
-            "/hr/employees/payroll/runs/v1/runs/{id}/approve",
-            patch(contract_approve_payroll_run),
-        )
-        .route(
-            "/hr/employees/payroll/runs/v1/runs/export",
-            post(contract_export_payroll),
-        )
         .route("/hr/payroll/v1/payroll", get(list_payroll_records))
         .route("/hr/payroll/v1/payroll/run", post(run_payroll))
         .route(

@@ -48,11 +48,6 @@ pub fn router(service: Arc<Service>) -> Router {
                 .put(update_career)
                 .delete(delete_career),
         )
-        .route("/recruit/career/v1/submissions", get(list_submissions_v1))
-        .route(
-            "/recruit/career/v1/submissions/status",
-            axum::routing::patch(update_submission_status_v1),
-        )
         .route(
             "/recruit/customization",
             get(get_customization).put(put_customization),

@@ -46,7 +46,7 @@ impl Store {
         .await?;
         snapshot.cycle_time = average.map(round1).unwrap_or(0.0);
         let rows = sqlx::query_as::<_, (String, i64, i64)>(
-            "SELECT COALESCE(DATE_FORMAT(DATE_SUB(MIN(day), INTERVAL WEEKDAY(MIN(day)) DAY), '%Y-%m-%d'), ''),
+            "SELECT COALESCE(DATE_FORMAT(DATE_SUB(MIN(day), INTERVAL WEEKDAY(MIN(day)) DAY), '%Y-%m-%d'), '') AS week_start,
        COUNT(CASE WHEN kind = 2 THEN 1 END), COUNT(*)
 FROM (
     SELECT CAST(created_at AS DATETIME) AS day, 1 AS kind
@@ -79,7 +79,7 @@ ORDER BY week_start ASC",
             });
         }
         let activity = sqlx::query_as::<_, (String, i64, i64)>(
-            "SELECT COALESCE(CAST(DATE(day) AS CHAR), ''),
+            "SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day,
        COUNT(CASE WHEN kind = 1 THEN 1 END),
        COUNT(CASE WHEN kind = 2 THEN 1 END)
 FROM (
@@ -94,7 +94,7 @@ FROM (
       AND flow_tasks.completed_at IS NOT NULL
       AND flow_tasks.completed_at >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
 ) events
-GROUP BY DATE(day)
+GROUP BY DATE_FORMAT(day, '%Y-%m-%d')
 ORDER BY day ASC",
         )
         .bind(workspace)

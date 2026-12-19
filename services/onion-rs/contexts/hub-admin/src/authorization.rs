@@ -61,7 +61,7 @@ pub fn valid_app_id(app_id: &str) -> bool {
 
 pub async fn get_business_apps(pool: &MySqlPool, business_id: i64) -> Result<Vec<String>, String> {
     let subscribed = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT p.apps FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
+        "SELECT CAST(p.apps AS CHAR) FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
     )
     .bind(business_id)
     .fetch_optional(pool)
@@ -70,13 +70,13 @@ pub async fn get_business_apps(pool: &MySqlPool, business_id: i64) -> Result<Vec
     .flatten();
     let apps_json = match subscribed {
         Some(value) => Some(value),
-        None => {
-            sqlx::query_scalar::<_, Option<String>>("SELECT apps FROM plans WHERE slug = 'free'")
-                .fetch_optional(pool)
-                .await
-                .map_err(|error| error.to_string())?
-                .flatten()
-        }
+        None => sqlx::query_scalar::<_, Option<String>>(
+            "SELECT CAST(apps AS CHAR) FROM plans WHERE slug = 'free'",
+        )
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| error.to_string())?
+        .flatten(),
     };
     let Some(apps_json) = apps_json else {
         return Err("sql: no rows in result set".to_string());

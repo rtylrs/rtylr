@@ -63,6 +63,9 @@ const ANONYMOUS_EXACT_ROUTES: &[&str] = &[
     "/common/auth/v1/email-exists",
     "/common/auth/v1/google/authorize",
     "/recruit/public/og",
+    "/recruit/public/branding",
+    "/recruit/public/careers",
+    "/recruit/public/career",
     "/recruit/public/resume-upload-url",
     "/recruit/public/resume-upload",
     "/recruit/public/apply",
@@ -232,6 +235,9 @@ mod tests {
         assert!(!is_anonymous_route("/pos/orders/v1/orders/7"));
         assert!(!is_anonymous_route("/hub/security/v1/state"));
         assert!(is_anonymous_route("/careers/apply"));
+        assert!(is_anonymous_route("/recruit/public/branding"));
+        assert!(is_anonymous_route("/recruit/public/careers"));
+        assert!(is_anonymous_route("/recruit/public/career"));
         assert!(is_anonymous_route("/recruit/public/resume-upload"));
         assert!(is_anonymous_route("/voxhire/admin/cv-jobs/careers/7/retry"));
         assert!(!is_anonymous_route("/voxhire/admin/unknown"));

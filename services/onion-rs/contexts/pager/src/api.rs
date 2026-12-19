@@ -61,7 +61,7 @@ macro_rules! transition {
             let mut body: $input = onion_platform::http::contract_body(request).await?;
             let mut checks = ContractChecks::default();
             body.id = checks.positive_path_id("id", &id)?;
-            checks.finish()?;
+            checks.finish_with(validation_error)?;
             let ticket = service
                 .transition(&user, body.id, crate::domain::ticket::Action::$action)
                 .await
@@ -96,7 +96,7 @@ async fn counter(
     let mut body: OpenOrderTicketRequest = onion_platform::http::contract_body(request).await?;
     let mut checks = ContractChecks::default();
     body.order_id = checks.positive_path_id("order_id", &id)?;
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let ticket = service
         .counter(&user, body.order_id)
         .await
@@ -125,7 +125,7 @@ async fn order_status(
     checks.required("status", &body.status);
     checks.length("status", Some(&body.status), 1, 16);
     checks.length("reason", body.reason.as_deref(), 0, 120);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let ticket = service
         .order_status(
             &user,
@@ -153,7 +153,7 @@ async fn remind(
     let mut body: RemindTicketRequest = onion_platform::http::contract_body(request).await?;
     let mut checks = ContractChecks::default();
     body.id = checks.positive_path_id("id", &id)?;
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let ticket = service.remind(&user, body.id).await.map_err(pager_error)?;
     Ok(json_response(
         StatusCode::OK,
@@ -176,7 +176,7 @@ async fn label(
     checks.required("label", &body.label);
     checks.length("label", Some(&body.label), 1, 64);
     checks.range("prep_minutes", body.prep_minutes, 0, 120);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let t = service
         .label(&user, body.id, &body.label, body.prep_minutes)
         .await
@@ -200,7 +200,7 @@ async fn eta(
     let mut checks = ContractChecks::default();
     body.id = checks.positive_path_id("id", &id)?;
     checks.range("minutes", Some(body.minutes), 1, 120);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let t = service
         .eta(&user, body.id, body.minutes)
         .await
@@ -271,7 +271,7 @@ async fn update(
     checks.range("orders_per_15min", body.orders_per_15min, 0, 50);
     checks.range("busy_extra_minutes", body.busy_extra_minutes, 0, 20);
     checks.range("busy_for_minutes", body.busy_for_minutes, 0, 60);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let s = service.update(&user, body).await.map_err(pager_error)?;
     Ok(json_response(
         StatusCode::OK,
@@ -301,7 +301,7 @@ async fn busy(
     let body: SetBusyModeRequest = onion_platform::http::contract_body(request).await?;
     let mut checks = ContractChecks::default();
     checks.range("extra_minutes", Some(body.extra_minutes), 0, 20);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     let settings = service
         .busy(&user, body.extra_minutes, body.for_minutes)
         .await
@@ -431,6 +431,13 @@ struct ErrorBody {
     code: &'static str,
 }
 
+#[derive(serde::Serialize)]
+struct ValidationErrorBody {
+    code: &'static str,
+    message: String,
+    violations: Vec<String>,
+}
+
 async fn view(
     State(service): State<Pager>,
     Path(token): Path<String>,
@@ -480,7 +487,7 @@ async fn subscribe(
         checks.required(key, value);
         checks.length(key, Some(value), 1, max);
     }
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     service
         .subscribe(
             &token,
@@ -522,7 +529,7 @@ async fn join(
     let mut checks = ContractChecks::default();
     checks.required("number", &body.number);
     checks.length("number", Some(&body.number), 1, 32);
-    checks.finish()?;
+    checks.finish_with(validation_error)?;
     body.slug = slug;
     let ticket = service
         .join(&body.slug, &body.number)
@@ -570,6 +577,18 @@ async fn venue(State(service): State<Pager>, Path(slug): Path<String>) -> Respon
         ),
         Err(error) => pager_error(error),
     }
+}
+
+fn validation_error(violations: Vec<String>) -> Response {
+    let message = violations.join("; ");
+    json_response(
+        StatusCode::BAD_REQUEST,
+        &ValidationErrorBody {
+            code: "validation_failed",
+            message,
+            violations,
+        },
+    )
 }
 
 fn pager_error(error: PagerError) -> Response {

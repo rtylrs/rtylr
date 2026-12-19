@@ -8,8 +8,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Body;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -1486,6 +1487,8 @@ async fn run_server() -> Result<(), String> {
         .merge(hub_business_public_router)
         .merge(unsubscribe)
         .merge(marketing)
+        .fallback(go_not_found)
+        .method_not_allowed_fallback(go_method_not_allowed)
         .layer(axum::extract::DefaultBodyLimit::disable())
         // Applied innermost first; runtime order outer -> inner is:
         // recover, security headers, CORS, compression, body limit, global
@@ -1595,4 +1598,22 @@ async fn version() -> Response {
             go_version: GO_RUNTIME_VERSION,
         },
     )
+}
+
+async fn go_not_found() -> Response {
+    Response::builder()
+        .status(StatusCode::NOT_FOUND)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header("x-content-type-options", "nosniff")
+        .body(Body::from("404 page not found\n"))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn go_method_not_allowed() -> Response {
+    Response::builder()
+        .status(StatusCode::METHOD_NOT_ALLOWED)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header("x-content-type-options", "nosniff")
+        .body(Body::from("Method Not Allowed\n"))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }

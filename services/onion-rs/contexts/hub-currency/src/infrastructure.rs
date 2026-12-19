@@ -116,7 +116,7 @@ impl Store for SqlxCurrencyRepository {
 
     async fn list(&self, business_id: i64) -> Result<Vec<AcceptedCurrency>, CurrencyError> {
         let rows = sqlx::query_as::<_, (String, i64)>(
-            "SELECT code, CAST(minor_units AS SIGNED) \
+            "SELECT CAST(code AS CHAR), CAST(minor_units AS SIGNED) \
              FROM business_currencies \
              WHERE business_id = ? AND removed_at IS NULL \
              ORDER BY position, id LIMIT 200",
@@ -165,7 +165,7 @@ impl Store for SqlxCurrencyRepository {
         .execute(&mut *tx)
         .await?;
         let row = sqlx::query_as::<_, (String, i64)>(
-            "SELECT code, CAST(minor_units AS SIGNED) \
+            "SELECT CAST(code AS CHAR), CAST(minor_units AS SIGNED) \
              FROM business_currencies \
              WHERE business_id = ? AND code = ? AND removed_at IS NULL",
         )
@@ -188,7 +188,7 @@ impl Store for SqlxCurrencyRepository {
         code: &str,
     ) -> Result<(), CurrencyError> {
         let existing = sqlx::query_as::<_, (String, i64)>(
-            "SELECT code, CAST(minor_units AS SIGNED) \
+            "SELECT CAST(code AS CHAR), CAST(minor_units AS SIGNED) \
              FROM business_currencies \
              WHERE business_id = ? AND code = ? AND removed_at IS NULL",
         )
@@ -218,7 +218,7 @@ impl Store for SqlxCurrencyRepository {
                 Option<NaiveDateTime>,
             ),
         >(
-            "SELECT code, CAST(auto_rate AS CHAR), auto_rate_at, \
+            "SELECT CAST(code AS CHAR), CAST(auto_rate AS CHAR), auto_rate_at, \
                     CAST(manual_rate AS CHAR), manual_rate_at \
              FROM business_exchange_rates WHERE business_id = ? LIMIT 200",
         )
@@ -383,7 +383,7 @@ impl SqlxCurrencyRepository {
                 Option<NaiveDateTime>,
             ),
         >(
-            "SELECT code, CAST(auto_rate AS CHAR), auto_rate_at, \
+            "SELECT CAST(code AS CHAR), CAST(auto_rate AS CHAR), auto_rate_at, \
                     CAST(manual_rate AS CHAR), manual_rate_at \
              FROM business_exchange_rates \
              WHERE business_id = ? AND code = ? FOR UPDATE",

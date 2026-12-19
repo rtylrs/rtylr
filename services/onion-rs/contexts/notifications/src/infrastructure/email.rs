@@ -24,7 +24,7 @@ impl MailStore for SqlxInbox {
         )
     }
     async fn targets(&self, offset: i64) -> sqlx::Result<Vec<Target>> {
-        let rows=sqlx::query_as::<_,(i64,i64,String,String,Option<NaiveDateTime>,Option<NaiveDateTime>)>("SELECT business_id,user_id,digest_time,timezone,CAST(last_digest_at AS DATETIME),CAST(paused_until AS DATETIME) FROM hub_notification_settings WHERE email_mode='digest' ORDER BY business_id,user_id LIMIT 200 OFFSET ?").bind(offset).fetch_all(&self.0).await?;
+        let rows=sqlx::query_as::<_,(i64,i64,String,String,Option<NaiveDateTime>,Option<NaiveDateTime>)>("SELECT business_id,user_id,CAST(digest_time AS CHAR),CAST(timezone AS CHAR),CAST(last_digest_at AS DATETIME),CAST(paused_until AS DATETIME) FROM hub_notification_settings WHERE email_mode='digest' ORDER BY business_id,user_id LIMIT 200 OFFSET ?").bind(offset).fetch_all(&self.0).await?;
         Ok(rows
             .into_iter()
             .map(

@@ -10,7 +10,17 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 pub struct SqlxInbox(pub MySqlPool);
 mod page;
-const NOTICE_SELECT:&str="SELECT n.*,CAST(n.created_at AS DATETIME(6)) creation_time,CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,
+const NOTICE_SELECT:&str="SELECT n.id,n.owner_id,n.business_id,n.user_id,\
+        CAST(n.app AS CHAR) AS app,CAST(n.event_type AS CHAR) AS event_type,\
+        n.title,n.body,n.`type`,n.actor_id,\
+        CAST(n.subject_type AS CHAR) AS subject_type,n.subject_id,n.subject_title,\
+        n.context_label,CAST(n.context_color AS CHAR) AS context_color,\
+        CAST(n.dedupe_key AS CHAR) AS dedupe_key,\
+        n.is_read,n.needs_action,n.resolved_at,n.snoozed_until,n.show_in_app,\
+        n.email_wanted,n.email_due_at,n.emailed_at,n.push_wanted,n.push_due_at,\
+        n.pushed_at,n.breakthrough,n.link,n.created_at,\
+        CAST(n.created_at AS DATETIME(6)) creation_time,\
+        CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,\
         (SELECT COALESCE(NULLIF(u.full_name,''),u.email) FROM users u JOIN businesses b ON b.id=n.business_id
          WHERE u.id=n.actor_id AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) display_name";
 mod email;
@@ -24,8 +34,8 @@ mod tests;
 
 impl SqlxInbox {
     async fn delivery_settings(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
-        let delivery=sqlx::query_as::<_,(String,String,String,bool,String,String,i64,Option<String>)>("SELECT email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,CAST(quiet_days AS SIGNED),
-            IF(paused_until>UTC_TIMESTAMP(),DATE_FORMAT(paused_until,'%Y-%m-%dT%H:%i:%sZ'),NULL) FROM hub_notification_settings WHERE business_id=? AND user_id=?")
+        let delivery=sqlx::query_as::<_,(String,String,String,bool,String,String,i64,Option<String>)>("SELECT CAST(email_mode AS CHAR),CAST(digest_time AS CHAR),CAST(timezone AS CHAR),quiet_enabled,CAST(quiet_start AS CHAR),CAST(quiet_end AS CHAR),CAST(quiet_days AS SIGNED),
+            CAST(IF(paused_until>UTC_TIMESTAMP(),DATE_FORMAT(paused_until,'%Y-%m-%dT%H:%i:%sZ'),NULL) AS CHAR) FROM hub_notification_settings WHERE business_id=? AND user_id=?")
             .bind(r.business).bind(r.user).fetch_optional(&self.0).await?.map(|(email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,days,paused_until)|
                 DeliverySettings{email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days:days as i32,paused_until}).unwrap_or_else(defaults);
         Ok(delivery)
@@ -156,14 +166,14 @@ impl InboxStore for SqlxInbox {
         token: &str,
         after: chrono::NaiveDateTime,
     ) -> sqlx::Result<Option<(Recipient, String, String)>> {
-        Ok(sqlx::query_as::<_,(i64,i64,String,String)>("SELECT t.business_id,t.user_id,t.event_type,COALESCE(p.language,'en')
+        Ok(sqlx::query_as::<_,(i64,i64,String,String)>("SELECT t.business_id,t.user_id,CAST(t.event_type AS CHAR),CAST(COALESCE(p.language,'en') AS CHAR)
             FROM hub_notification_unsubscribe_tokens t LEFT JOIN hub_notification_profiles p ON p.user_id=t.user_id WHERE t.token_hash=? AND t.created_at>? LIMIT 1")
             .bind(secret_hash(token)).bind(after).fetch_optional(&self.0).await?.map(|(business,user,event,lang)|(Recipient{business,user},event,lang)))
     }
     async fn settings(&self, r: Recipient) -> sqlx::Result<(Choices, Choices, DeliverySettings)> {
-        let own=sqlx::query_as("SELECT event_type,channel,enabled FROM hub_notification_preferences WHERE business_id=? AND user_id=?").bind(r.business).bind(r.user).fetch_all(&self.0).await?;
+        let own=sqlx::query_as("SELECT CAST(event_type AS CHAR),CAST(channel AS CHAR),enabled FROM hub_notification_preferences WHERE business_id=? AND user_id=?").bind(r.business).bind(r.user).fetch_all(&self.0).await?;
         let workspace = sqlx::query_as(
-            "SELECT event_type,channel,enabled FROM hub_notification_defaults WHERE business_id=?",
+            "SELECT CAST(event_type AS CHAR),CAST(channel AS CHAR),enabled FROM hub_notification_defaults WHERE business_id=?",
         )
         .bind(r.business)
         .fetch_all(&self.0)
@@ -217,7 +227,7 @@ impl InboxStore for SqlxInbox {
         page::list(&self.0, r, filter, cursor).await
     }
     async fn levels(&self, r: Recipient) -> sqlx::Result<Vec<NotificationLevel>> {
-        Ok(sqlx::query_as::<_,(String,String,i64,String)>("SELECT app,scope_type,scope_id,level FROM hub_notification_levels WHERE business_id=? AND user_id=? ORDER BY app,scope_type,scope_id LIMIT 1000")
+        Ok(sqlx::query_as::<_,(String,String,i64,String)>("SELECT CAST(app AS CHAR),CAST(scope_type AS CHAR),scope_id,CAST(level AS CHAR) FROM hub_notification_levels WHERE business_id=? AND user_id=? ORDER BY app,scope_type,scope_id LIMIT 1000")
             .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(app,scope_type,scope_id,level)|NotificationLevel{app,scope_type,scope_id,level}).collect())
     }
     async fn save_level(&self, r: Recipient, l: &NotificationLevel) -> sqlx::Result<bool> {
@@ -238,9 +248,9 @@ impl InboxStore for SqlxInbox {
         Ok(true)
     }
     async fn mutes(&self, r: Recipient) -> sqlx::Result<ListMutesResponse> {
-        let mutes=sqlx::query_as::<_,(String,String,i64,String,String,String)>("SELECT app,subject_type,subject_id,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notification_mutes WHERE business_id=? AND user_id=? ORDER BY created_at DESC LIMIT 200")
+        let mutes=sqlx::query_as::<_,(String,String,i64,String,String,String)>("SELECT CAST(app AS CHAR),CAST(subject_type AS CHAR),subject_id,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notification_mutes WHERE business_id=? AND user_id=? ORDER BY created_at DESC LIMIT 200")
             .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(app,subject_type,subject_id,subject_title,context_label,created_at)|Mute{app,subject_type,subject_id,subject_title,context_label,created_at}).collect();
-        let snoozed=sqlx::query_as::<_,(i64,String,String,String,String,String)>("SELECT id,app,title,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(snoozed_until,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notifications WHERE business_id=? AND user_id=? AND snoozed_until>CURRENT_TIMESTAMP ORDER BY snoozed_until LIMIT 200")
+        let snoozed=sqlx::query_as::<_,(i64,String,String,String,String,String)>("SELECT id,CAST(app AS CHAR),title,COALESCE(subject_title,''),COALESCE(context_label,''),DATE_FORMAT(snoozed_until,'%Y-%m-%dT%H:%i:%sZ') FROM hub_notifications WHERE business_id=? AND user_id=? AND snoozed_until>CURRENT_TIMESTAMP ORDER BY snoozed_until LIMIT 200")
             .bind(r.business).bind(r.user).fetch_all(&self.0).await?.into_iter().map(|(id,app,title,subject_title,context_label,until)|SnoozedNotification{id,app,title,subject_title,context_label,until}).collect();
         Ok(ListMutesResponse { mutes, snoozed })
     }
@@ -427,11 +437,13 @@ impl ProfileStore for SqlxProfiles {
         Ok(())
     }
     async fn language(&self, user: i64) -> Result<Option<String>, ProfileError> {
-        sqlx::query_scalar("SELECT language FROM hub_notification_profiles WHERE user_id = ?")
-            .bind(user)
-            .fetch_optional(&self.0)
-            .await
-            .map_err(|_| ProfileError::Storage)
+        sqlx::query_scalar(
+            "SELECT CAST(language AS CHAR) FROM hub_notification_profiles WHERE user_id = ?",
+        )
+        .bind(user)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| ProfileError::Storage)
     }
     async fn save(&self, user: i64, language: &str) -> Result<(), ProfileError> {
         sqlx::query("INSERT INTO hub_notification_profiles (user_id, language) VALUES (?, ?) ON DUPLICATE KEY UPDATE language = VALUES(language)")

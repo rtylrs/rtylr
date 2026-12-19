@@ -14,8 +14,8 @@ use onion_platform::{
     auth::AuthUser,
     authorization::APP_ERP,
     http::{
-        contract_body, first_query_value, json_response, onekit_error_response, parse_query_i32,
-        ContractChecks,
+        contract_body, contract_optional_body, first_query_value, json_response,
+        onekit_error_response, parse_query_i32, ContractChecks,
     },
 };
 use std::sync::Arc;
@@ -226,10 +226,11 @@ async fn status(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let request: UpdatePurchaseOrderStatusRequest = contract_body(req).await?;
+    let body: Option<Box<UpdatePurchaseOrderStatusBody>> =
+        contract_optional_body(req).await?.map(Box::new);
     let mut checks = ContractChecks::default();
     let id = checks.positive_path_id("id", &raw)?;
-    if let Some(f) = &request.body {
+    if let Some(f) = &body {
         let mut body = ContractChecks::default();
         body.required("status", &f.status);
         if f.warehouse_id.is_some() {
@@ -239,7 +240,7 @@ async fn status(
     }
     checks.finish()?;
     let actor = caller(&s, &u, "erp:purchasing:create").await?;
-    let f = *request.body.ok_or_else(|| bad("Status is required"))?;
+    let f = body.ok_or_else(|| bad("Status is required"))?;
     if !matches!(
         f.status.as_str(),
         "draft" | "sent" | "approved" | "partial" | "received" | "cancelled"
@@ -253,7 +254,7 @@ async fn status(
     } else {
         "Failed to update purchase order status"
     };
-    s.change(actor, id, f, false)
+    s.change(actor, id, *f, false)
         .await
         .map_err(|e| failure(e, msg, false))?;
     Ok(json_response(
