@@ -85,6 +85,12 @@ onion-hr-work-schedules = { path = "../../contexts/hr-work-schedules" }
 onion-hub-admin = { path = "../../contexts/hub-admin" }
 onion-hub-onboarding = { path = "../../contexts/hub-onboarding" }
 onion-hub-menu = { path = "../../contexts/hub-menu" }
+onion-hub-user = { path = "../../contexts/hub-user" }
+onion-hub-business = { path = "../../contexts/hub-business" }
+onion-hub-currency = { path = "../../contexts/hub-currency" }
+onion-hub-dashboard = { path = "../../contexts/hub-dashboard" }
+onion-hub-caret = { path = "../../contexts/hub-caret" }
+onion-hub-settings = { path = "../../contexts/hub-settings" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }

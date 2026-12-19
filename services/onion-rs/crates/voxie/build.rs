@@ -128,9 +128,10 @@ fn skip_function_for_type(type_name: &str) -> Option<&'static str> {
 }
 
 fn patch_serde_omissions(content: &str) -> String {
-    let field_attribute =
-        Regex::new(r"(?m)^    #\[serde\(([^\n]*)\)\]\n    pub (\w+):(?: |\n        )([^,\n]+),\n")
-            .expect("serde field regex");
+    let field_attribute = Regex::new(
+        r"(?m)^    #\[serde\(([^\n]*)\)\]\n    pub ((?:r#)?\w+):(?: |\n        )([^,\n]+),\n",
+    )
+    .expect("serde field regex");
     let mut output = String::with_capacity(content.len() + 1024);
     let mut last = 0;
     let mut helpers = HashSet::new();
@@ -171,30 +172,30 @@ fn patch_serde_omissions(content: &str) -> String {
     }
     output.push_str(&content[last..]);
 
-    if !helpers.is_empty() {
+    if !helpers.is_empty() && !output.contains("fn __onk_is_false(") {
         output.push_str(
             "\n#[allow(dead_code)]\nfn __onk_is_false(value: &bool) -> bool {\n    !*value\n}\n",
         );
-        for (suffix, type_name) in [
-            ("i8", "i8"),
-            ("i16", "i16"),
-            ("i32", "i32"),
-            ("i64", "i64"),
-            ("u8", "u8"),
-            ("u16", "u16"),
-            ("u32", "u32"),
-            ("u64", "u64"),
-            ("usize", "usize"),
-            ("isize", "isize"),
-            ("f32", "f32"),
-            ("f64", "f64"),
-        ] {
-            let helper = format!("__onk_is_zero_{suffix}");
-            if helpers.contains(helper.as_str()) {
-                output.push_str(&format!(
-                    "#[allow(dead_code)]\nfn {helper}(value: &{type_name}) -> bool {{\n    *value == 0 as {type_name}\n}}\n"
-                ));
-            }
+    }
+    for (suffix, type_name) in [
+        ("i8", "i8"),
+        ("i16", "i16"),
+        ("i32", "i32"),
+        ("i64", "i64"),
+        ("u8", "u8"),
+        ("u16", "u16"),
+        ("u32", "u32"),
+        ("u64", "u64"),
+        ("usize", "usize"),
+        ("isize", "isize"),
+        ("f32", "f32"),
+        ("f64", "f64"),
+    ] {
+        let helper = format!("__onk_is_zero_{suffix}");
+        if helpers.contains(helper.as_str()) && !output.contains(&format!("fn {helper}(")) {
+            output.push_str(&format!(
+                "#[allow(dead_code)]\nfn {helper}(value: &{type_name}) -> bool {{\n    *value == 0 as {type_name}\n}}\n"
+            ));
         }
     }
     output

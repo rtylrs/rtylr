@@ -2126,8 +2126,14 @@ dependencies = [
  "onion-hr-training",
  "onion-hr-work-schedules",
  "onion-hub-admin",
+ "onion-hub-business",
+ "onion-hub-caret",
+ "onion-hub-currency",
+ "onion-hub-dashboard",
  "onion-hub-menu",
  "onion-hub-onboarding",
+ "onion-hub-settings",
+ "onion-hub-user",
  "onion-identity",
  "onion-insights",
  "onion-integrations",
@@ -3218,6 +3224,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-hub-business"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-hub-user",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-caret"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-currency"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-dashboard"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "sqlx",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-hub-menu"
 version = "0.1.0"
 dependencies = [
@@ -3244,6 +3301,36 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-settings"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-hub-user"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bcrypt",
+ "chrono",
+ "jsonwebtoken",
+ "onion-identity",
+ "onion-platform",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "url",
  "voxie-contracts",
 ]
 

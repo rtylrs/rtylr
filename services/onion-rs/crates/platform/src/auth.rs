@@ -178,6 +178,29 @@ impl AuthUser {
         false
     }
 
+    /// Mirrors Go auth.HasBusinessWideAppPermission: the permission must be
+    /// held with no resource scope restriction, or the user is an owner/admin.
+    pub fn has_business_wide_app_permission(&self, app_id: &str, permission: &str) -> bool {
+        if !self.has_app_permission(app_id, permission) {
+            return false;
+        }
+        let Some(access) = &self.effective_access else {
+            return false;
+        };
+        if access.is_owner || access.is_admin {
+            return true;
+        }
+        access.apps.iter().any(|app| {
+            app.app_id == app_id
+                && app.licensed
+                && app.has_access
+                && app
+                    .permission_scopes
+                    .get(permission)
+                    .is_some_and(|scopes| scopes.is_empty())
+        })
+    }
+
     pub fn provisioning_state(&self) -> Option<&ProvisioningState> {
         self.provisioning_status
             .as_ref()

@@ -1,0 +1,16 @@
+[package]
+name = "onion-hub-business"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+onion-hub-user = { path = "../hub-user" }
+onion-platform = { path = "../../crates/platform" }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

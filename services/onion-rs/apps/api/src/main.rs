@@ -82,6 +82,13 @@ use onion_hr_training::application::TrainingService;
 use onion_hr_training::infrastructure::SqlxTrainingRepository;
 use onion_hr_work_schedules::application::WorkScheduleService;
 use onion_hr_work_schedules::infrastructure::SqlxWorkScheduleRepository;
+use onion_hub_business::application::BusinessService as HubBusinessService;
+use onion_hub_business::infrastructure::SqlxBusinessRepository;
+use onion_hub_caret::application::CaretService as HubCaretService;
+use onion_hub_currency::application::CurrencyService as HubCurrencyService;
+use onion_hub_currency::infrastructure::SqlxCurrencyRepository;
+use onion_hub_dashboard::application::DashboardService as HubDashboardService;
+use onion_hub_dashboard::infrastructure::SqlxKpiRepository;
 use onion_hub_menu::application::HubMenuService;
 use onion_hub_menu::infrastructure::{
     SqlFeatureFlagChecker, SqlGuestCapturer, SqlHostResolver, SqlMenuRepository,
@@ -89,6 +96,9 @@ use onion_hub_menu::infrastructure::{
 };
 use onion_hub_onboarding::application::OnboardingService;
 use onion_hub_onboarding::infrastructure::SqlxOnboardingRepository;
+use onion_hub_settings::application::EmailTestService as HubEmailTestService;
+use onion_hub_user::application::UserService as HubUserService;
+use onion_hub_user::infrastructure::SqlxUserRepository;
 use onion_identity::application::IdentityService;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_integrations::application::IntegrationsService;
@@ -489,6 +499,33 @@ async fn run_server() -> Result<(), String> {
         .unwrap_or_else(|| "https://api.voxire.com".into())
         .trim_end_matches('/')
         .to_owned();
+    let hub_user_service = Arc::new(HubUserService::new(
+        Arc::new(SqlxUserRepository::new(state.database.pool().clone())),
+        identity_service.clone(),
+        config.jwt_secret.clone(),
+        config.jwt_duration,
+        cdn_base.clone(),
+    ));
+    let hub_user_router = onion_hub_user::api::router(hub_user_service.clone());
+    let hub_business_service = Arc::new(HubBusinessService::new(
+        Arc::new(SqlxBusinessRepository::new(state.database.pool().clone())),
+        hub_user_service,
+        identity_adapter.clone(),
+    ));
+    let hub_business_router = onion_hub_business::api::router(hub_business_service.clone());
+    let hub_business_public_router = onion_hub_business::api::public_router(hub_business_service);
+    let hub_currency_service = Arc::new(HubCurrencyService::new(
+        Arc::new(SqlxCurrencyRepository::new(state.database.pool().clone())),
+        identity_adapter.clone(),
+    ));
+    let hub_currency_router = onion_hub_currency::api::router(hub_currency_service);
+    let hub_dashboard_service = Arc::new(HubDashboardService::new(
+        Arc::new(SqlxKpiRepository::new(state.database.pool().clone())),
+        identity_adapter.clone(),
+    ));
+    let hub_dashboard_router = onion_hub_dashboard::api::router(hub_dashboard_service);
+    let hub_caret_router = onion_hub_caret::api::router(Arc::new(HubCaretService::new()));
+    let hub_settings_router = onion_hub_settings::api::router(Arc::new(HubEmailTestService::new()));
     let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
         onion_flow_workspaces::application::Workspaces {
             files: onion_cdn::file_links::FileLinks {
@@ -1425,6 +1462,12 @@ async fn run_server() -> Result<(), String> {
         .merge(store_categories_router)
         .merge(store_products_router)
         .merge(store_orders_router)
+        .merge(hub_user_router)
+        .merge(hub_business_router)
+        .merge(hub_currency_router)
+        .merge(hub_dashboard_router)
+        .merge(hub_caret_router)
+        .merge(hub_settings_router)
         .merge(onion_pager::api::staff_router(pager))
         .merge(order_router)
         .merge(recruit_careers_router)
@@ -1440,6 +1483,7 @@ async fn run_server() -> Result<(), String> {
         .merge(public_orders)
         .merge(public_menu)
         .merge(hub_menu_public_router)
+        .merge(hub_business_public_router)
         .merge(unsubscribe)
         .merge(marketing)
         .layer(axum::extract::DefaultBodyLimit::disable())
