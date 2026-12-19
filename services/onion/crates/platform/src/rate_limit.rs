@@ -27,7 +27,7 @@ struct Windows {
 
 pub struct RouteLimit {
     /// Test/composition override for trusted proxy networks. Production leaves
-    /// this unset so TRUSTED_PROXY_CIDRS is read like Go's config helper.
+    /// this unset so TRUSTED_PROXY_CIDRS is read like the legacy config helper.
     trusted: Option<Vec<IpNet>>,
     limit: usize,
     window: Duration,
@@ -37,7 +37,7 @@ pub struct RouteLimit {
 }
 
 /// Resolves the client address using the same trusted-proxy boundary as the
-/// route limiter and Go device extraction.
+/// route limiter and legacy device extraction.
 pub fn resolve_client_ip(peer: Option<IpAddr>, headers: &axum::http::HeaderMap) -> Option<IpAddr> {
     let peer = peer?;
     Some(trusted_proxy::client_ip(peer, headers))
@@ -59,7 +59,7 @@ impl RouteLimit {
     }
 
     /// Global per-IP guardrail: one bucket per client across every path and
-    /// Go's global rate-limit response message.
+    /// the legacy global rate-limit response message.
     pub fn global(limit: usize, window: Duration) -> Self {
         Self {
             per_path: false,
@@ -166,7 +166,7 @@ pub fn parse_route_rate_limit(spec: &str) -> Result<(usize, Duration), String> {
     Ok((limit as usize, window))
 }
 
-/// Mirrors Go RouteRateLimitMiddleware: routes declared with
+/// Mirrors legacy RouteRateLimitMiddleware: routes declared with
 /// @meta("rate_limit", "<count>/<s|m|h>") are enforced per concrete path and
 /// client; malformed budgets fail closed with a 500.
 pub struct MetaRateLimitTable {
@@ -246,7 +246,7 @@ pub async fn meta_rate_limit_middleware(
     }
 }
 
-/// Exact Go authRouteLimiters table including the pattern routes.
+/// Exact legacy authRouteLimiters table including the pattern routes.
 pub const AUTH_ROUTE_LIMITS: &[(&str, &str)] = &[
     ("/common/auth/v1/login", "5/m"),
     ("/common/auth/v1/register", "3/m"),
@@ -339,7 +339,7 @@ pub async fn auth_route_rate_limit_middleware(
 }
 
 /// Pager and websitelead contract routes declare @meta("rate_limit", ...) in
-/// voxie/api. Kept in one table so both contract surfaces use Go's budgets.
+/// voxie/api. Kept in one table so both contract surfaces share the legacy budgets.
 pub const CONTRACT_META_RATE_LIMITS: &[(&str, &str)] = &[
     ("/pager/v1/public/venues/{slug}", "60/m"),
     ("/pager/v1/public/venues/{slug}/scan", "60/m"),

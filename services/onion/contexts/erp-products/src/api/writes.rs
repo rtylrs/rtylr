@@ -106,7 +106,7 @@ pub async fn update(
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    // Go's custom PUT masks even validation failures and tracks field presence.
+    // The custom PUT masks even validation failures and tracks field presence.
     let bad = || masked(StatusCode::BAD_REQUEST);
     let id = raw.parse::<i64>().ok().filter(|v| *v > 0).ok_or_else(bad)?;
     let bytes = axum::body::to_bytes(req.into_body(), 8 << 20)

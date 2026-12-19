@@ -401,7 +401,7 @@ pub fn public_router(service: Pager) -> Router {
             "/pager/v1/public/venues/{slug}/scan",
             axum::routing::post(scan),
         )
-        // Go's scanBudget limits scan/join per venue to 20 over 15 minutes on
+        // The legacy scanBudget limits scan/join per venue to 20 over 15 minutes on
         // top of the contract's per-minute @meta budget.
         .route_layer(from_fn_with_state(
             Arc::new(RouteLimit::new(20, Duration::from_secs(900))),

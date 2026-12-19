@@ -78,7 +78,7 @@ pub fn price(f: &mut CreateInvoiceRequest) -> Result<Totals, Error> {
         for v in &mut bases {
             *v = round(*v * taxable / subtotal);
         }
-        // Go assigns each residual cent to the largest remaining base, first on ties.
+        // Each residual cent is assigned to the largest remaining base, first on ties.
         for _ in 0..=2 * bases.len() {
             let diff = round(taxable - bases.iter().sum::<f64>());
             if diff == 0. {

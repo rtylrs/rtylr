@@ -2,9 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::Duration;
-use onion_platform::authorization::{
-    permissions_for_role, resolve, AssignmentSource, EffectiveAccess,
-};
+use onion_platform::authorization::{resolve, AssignmentSource, EffectiveAccess};
 use onion_platform::backplane::Backplane;
 use onion_platform::tenant::TenantResolver;
 
@@ -1507,13 +1505,4 @@ fn paginate_team(page: i64, page_size: i64) -> (i64, i64) {
 
 fn quote(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| format!("\"{value}\""))
-}
-
-// Keep helper referenced for parity with the role resolver surface.
-#[allow(dead_code)]
-fn role_permissions_for(
-    role_id: i64,
-    roles: &[onion_platform::authorization::Role],
-) -> Vec<String> {
-    permissions_for_role(role_id, roles)
 }

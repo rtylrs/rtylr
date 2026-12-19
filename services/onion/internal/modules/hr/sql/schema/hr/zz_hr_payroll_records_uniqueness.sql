@@ -11,9 +11,9 @@
 -- Reconciling duplicates already in a deployed database is an operational
 -- decision - which row survived, and whether it was already paid - so this
 -- migration fails closed instead of deleting or rewriting payroll rows. It
--- prints the offending groups, then aborts before the ALTER. sqlc parses
--- migration files as semicolon-delimited statements, so the abort uses a
--- conditional invalid statement rather than a stored procedure.
+-- prints the offending groups, then aborts before the ALTER. The migration
+-- runner feeds files to the mysql CLI as semicolon-delimited statements, so the
+-- abort uses a conditional invalid statement rather than a stored procedure.
 --
 -- To reconcile, inspect each printed group, keep the row that was actually
 -- paid, and delete the rest before re-running:

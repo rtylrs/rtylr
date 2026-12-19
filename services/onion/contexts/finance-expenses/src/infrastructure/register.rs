@@ -10,17 +10,9 @@ use std::sync::Arc;
 #[derive(serde::Deserialize, Default, Clone)]
 struct RecordedRegisterEntry {
     #[serde(default)]
-    location_id: i64,
-    #[serde(default)]
     location_name: String,
-    #[serde(default)]
-    session_id: i64,
     #[serde(default, rename = "type")]
     entry_type: String,
-    #[serde(default)]
-    from: String,
-    #[serde(default)]
-    to: String,
     #[serde(default)]
     amount: String,
     #[serde(default)]
@@ -373,11 +365,8 @@ mod db_tests {
         .fetch_one(&pool)
         .await?;
         let entry = RecordedRegisterEntry {
-            location_id: 3,
             location_name: "Cafe".into(),
             entry_type: "expense".into(),
-            from: "drawer".into(),
-            to: "outside".into(),
             amount: "4.125".into(),
             currency: "KWD".into(),
             occurred_on: "2026-01-01".into(),

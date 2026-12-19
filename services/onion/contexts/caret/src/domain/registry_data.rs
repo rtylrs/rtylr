@@ -1,4 +1,4 @@
-// Generated from the Caret tool registry definitions; keep names, scopes, and hints aligned with the Go source.
+// Generated from the Caret tool registry definitions; keep names, scopes, and hints aligned with the canonical tool registry.
 use super::tools::ToolDef;
 
 pub const CORE_TOOL_DEFS: &[ToolDef] = &[

@@ -17,7 +17,7 @@ impl SqlxGiftCardRepository {
         Self { pool }
     }
 
-    /// Mirrors the CRM customer link event handler in the Go module.
+    /// Mirrors the CRM customer link event handler.
     pub async fn link_customer_to_gift_card(
         &self,
         business_id: i64,

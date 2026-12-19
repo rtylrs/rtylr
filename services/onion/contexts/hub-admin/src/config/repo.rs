@@ -1,4 +1,3 @@
-use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
@@ -392,6 +391,3 @@ impl ConfigRepository {
         Ok(())
     }
 }
-
-#[allow(dead_code)]
-fn unused(_: NaiveDateTime) {}

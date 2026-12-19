@@ -160,7 +160,7 @@ fn base32_decode_no_padding(value: &str) -> Option<Vec<u8>> {
             out.push(((buffer >> bits) & 0xff) as u8);
         }
     }
-    // Go's base32 decoder with no padding accepts valid leftover bits.
+    // The legacy base32 decoder with no padding accepts valid leftover bits.
     let remainder = data_chars % 8;
     if matches!(remainder, 1 | 3 | 6) {
         return None;

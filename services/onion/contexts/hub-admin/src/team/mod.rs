@@ -8,7 +8,7 @@ pub use repo::TeamRepository;
 pub use service::TeamService;
 
 /// Deactivates app permissions still active for terminated employees.
-/// Job name in Go: `team.terminated_access_reconciliation`.
+/// Job name: `team.terminated_access_reconciliation`.
 pub async fn run_terminated_access_reconciliation(
     pool: &sqlx::mysql::MySqlPool,
 ) -> Result<(), String> {

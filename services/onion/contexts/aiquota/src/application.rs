@@ -187,7 +187,7 @@ impl QuotaService {
         ))
     }
 
-    /// Applies actual-vs-reserved delta with the same retry cadence as the Go
+    /// Applies actual-vs-reserved delta with the same retry cadence as the
     /// worker path.
     pub async fn reconcile(
         &self,

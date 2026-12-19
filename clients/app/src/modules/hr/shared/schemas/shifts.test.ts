@@ -153,7 +153,7 @@ describe('availabilitySchema', () => {
     expect(result.dayOfWeek).toBeUndefined();
   });
 
-  // The generated Go server tags every scalar omitempty, so a false
+  // The generated backend server tags every scalar omitempty, so a false
   // is_available never reaches the client. An absent key means false, and
   // reading it as undefined would render a blocked window as available.
   it('reads an absent isAvailable as false', () => {

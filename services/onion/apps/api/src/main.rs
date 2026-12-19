@@ -174,8 +174,6 @@ use onion_support_tickets::application::SupportTicketsService;
 use onion_support_tickets::infrastructure::SqlxTicketRepository;
 use serde::Serialize;
 
-const GO_RUNTIME_VERSION: &str = "go1.27.3";
-
 #[derive(Clone)]
 struct AppState {
     config: Arc<AppConfig>,
@@ -279,7 +277,6 @@ struct VersionResponse {
     version: &'static str,
     commit: &'static str,
     build_time: &'static str,
-    go_version: &'static str,
 }
 
 #[tokio::main]
@@ -1595,7 +1592,6 @@ async fn version() -> Response {
             version: build_version(),
             commit: build_commit(),
             build_time: build_time(),
-            go_version: GO_RUNTIME_VERSION,
         },
     )
 }

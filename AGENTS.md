@@ -16,8 +16,8 @@ This is `rtylrs/rtylr`, a pnpm monorepo. Inspect the checkout, branch, status an
 | `clients/desktop/`     | Native GPUI desktop app (Portal + POS, Rust Cargo workspace); see its `AGENTS.md`                      |
 | `clients/mcp/`         | MCP server and tool integration                                                                       |
 | `clients/packages/`    | Shared `@voxire/*` libraries and the generated contracts package; changes can affect several products |
-| `voxie/`               | API contracts (TypeSpec, compiled by onekit's `onkt`) and generated Go/TypeScript/OpenAPI output      |
-| `services/onion/`      | Go backend: modules, platform packages, sqlc, worker                                                  |
+| `voxie/`               | API contracts (TypeSpec, compiled by onekit's `onkt`) and generated Rust/TypeScript/OpenAPI output      |
+| `services/onion/`      | Rust backend: contexts, platform crates, API and worker                                              |
 | `services/searxng/`    | SearXNG image and settings                                                                            |
 | `.github/`             | Release and deployment automation                                                                     |
 
@@ -30,7 +30,7 @@ Deployment repositories (`rtylrs/infra`, `rtylrs/pipelines`) are separate. A fro
 - Follow nearby structure and reuse existing components, hooks, API helpers and styling. **Always search for and reuse existing modules, hooks, components, utilities, and canonical data sources before writing new code — never duplicate functionality that already exists or split shared business entities across parallel tables/endpoints.** Put shared behavior in the right package instead of copying it between apps.
 - Keep TypeScript types meaningful. Do not use `any`, unsafe assertions or suppressed errors in place of understanding a contract.
 - Use the generated client, transport helpers and existing result/error conventions. Do not invent request fields or hand-edit generated code.
-- Contract changes belong in `voxie/api/`. Run `make -C voxie generate` so the contract, its generated consumers and the Go handlers land in one change. `voxie/gen/` is generated and gitignored: never commit or edit it (`pnpm -C clients --filter @rtylr/portal typecheck` also generates it when missing).
+- Contract changes belong in `voxie/api/`. Run `make -C voxie generate` so the contract, its generated consumers and the Rust handlers land in one change. `voxie/gen/` is generated and gitignored: never commit or edit it (`pnpm -C clients --filter @rtylr/portal typecheck` also generates it when missing).
 - Preserve tenant boundaries, authorization, offline behavior and session handling. Client-side visibility is not server-side authorization. Surface failures honestly instead of showing them as empty or successful results.
 - Keep user-facing text in the locale system. Update English, French and Arabic together, preserve interpolation and check RTL where relevant. Do not enable an unshipped locale because its strings exist.
 - Preserve accessible names, keyboard behavior, focus, semantic markup and loading/error states when changing UI.

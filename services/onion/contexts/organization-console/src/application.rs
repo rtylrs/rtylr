@@ -8,13 +8,12 @@ use onion_platform::backplane::Backplane;
 use serde_json::Value;
 
 use crate::domain::{
-    is_writable_column, normalize_region, normalize_region_price, parse_optional_time,
-    AddonCatalogRow, AddonGrantRow, AddonGrantScopeRow, AiCacheAnalyticsSnapshot, AiCacheBreakdown,
-    AiCacheEvent, AiCacheEventRow, AiCachePolicyStatus, AiCacheTotals, BusinessRef, BusinessRow,
-    ConsoleError, CreateBusinessOwnerInput, CreateBusinessOwnerParams, CreateBusinessOwnerResult,
-    CreateBusinessOwnerRow, DeletedUser, GrantRow, PlanRegionPriceRow, PlanRow, ResourceColumnRow,
-    ResourceRowsResult, ResourceTableRow, StatsRow, SubscriptionRow, SubscriptionWriteInput,
-    SubscriptionWriteParams, UserRow, FREE_INCLUDED_SEAT_LIMIT,
+    normalize_region, normalize_region_price, AddonCatalogRow, AddonGrantRow, AddonGrantScopeRow,
+    AiCacheAnalyticsSnapshot, AiCacheBreakdown, AiCacheEvent, AiCacheEventRow,
+    AiCachePolicyStatus, AiCacheTotals, BusinessRow, ConsoleError, CreateBusinessOwnerInput,
+    CreateBusinessOwnerParams, CreateBusinessOwnerResult, CreateBusinessOwnerRow, DeletedUser,
+    GrantRow, PlanRegionPriceRow, PlanRow, ResourceColumnRow, ResourceRowsResult, ResourceTableRow,
+    StatsRow, SubscriptionRow, SubscriptionWriteInput, SubscriptionWriteParams, UserRow,
 };
 
 const AI_CACHE_VERSION: &str = "exact-v5";
@@ -1432,12 +1431,4 @@ fn with_analytics_source(
     snapshot.analytics_source = source.to_string();
     snapshot.analytics_durable = durable;
     snapshot
-}
-
-#[allow(dead_code)]
-fn _unused_imports() {
-    let _ = is_writable_column;
-    let _ = parse_optional_time;
-    let _ = FREE_INCLUDED_SEAT_LIMIT;
-    let _ = BusinessRef::default();
 }

@@ -19,7 +19,7 @@ const CRM_URL = process.env.CRM_URL ?? 'http://localhost:5197/crm';
 
 // Keys land as snake_case on the wire and are converted to camelCase by the
 // shared axios interceptor before the hooks see them. Stubs mirror the
-// Go backend shape so the conversion layer exercises the same code path it
+// backend shape so the conversion layer exercises the same code path it
 // does in production.
 const FAKE_USER = {
   id: 1,

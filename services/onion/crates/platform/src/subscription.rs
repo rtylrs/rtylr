@@ -81,7 +81,7 @@ pub trait SubscriptionAccessReader: Send + Sync {
     ) -> Result<Option<SubscriptionAccess>, String>;
 }
 
-/// Checks that a business is active, matching Go tenant.ActiveBusinessID.
+/// Checks that a business is active, matching the legacy tenant.ActiveBusinessID lookup.
 /// Missing/inactive businesses return Ok(None); read failures return Err.
 #[async_trait::async_trait]
 pub trait ActiveBusinessReader: Send + Sync {
@@ -163,7 +163,7 @@ impl ActiveBusinessReader for SqlActiveBusinessReader {
     }
 }
 
-/// Mirrors Go subscriptionAccessAllowed exactly.
+/// Mirrors legacy subscriptionAccessAllowed exactly.
 pub fn subscription_access_allowed(access: &SubscriptionAccess, now: DateTime<Utc>) -> bool {
     if access.granted {
         return true;

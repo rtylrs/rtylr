@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 /**
  * The `hr.employees.payroll.runs.v1.RunsService` proto exists but is never
- * registered as an onekit service in onion (see hr_payroll/module.go - only
+ * registered as an onekit service in onion (see services/onion/contexts/hr-payroll - only
  * `RegisterRoutes` is implemented, no `RegisterAPI`). Approval is served by
  * the legacy chi route only, with a body shape that doesn't match the
  * generated `ApprovePayrollRunRequest` (which assumes a live onekit rpc).

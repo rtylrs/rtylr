@@ -21,7 +21,7 @@ use crate::backplane::Backplane;
 
 pub const IDEMPOTENCY_HEADER: &str = "Idempotency-Key";
 pub const IDEMPOTENCY_TTL: Duration = Duration::from_secs(30 * 60);
-/// Mirrors Go idempotencyClaimTTL = 2 * RequestTimeout. Required by Go tests:
+/// Mirrors legacy idempotencyClaimTTL = 2 * RequestTimeout. Required by parity tests:
 /// the lease must exceed the request deadline so only crashed holders expire.
 pub const IDEMPOTENCY_CLAIM_TTL: Duration = Duration::from_secs(60);
 pub const IDEMPOTENCY_RETRY_AFTER_SECONDS: u32 = 2;

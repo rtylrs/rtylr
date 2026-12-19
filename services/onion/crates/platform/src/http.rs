@@ -15,7 +15,7 @@ use crate::json::{encode_go_json, encode_go_json_preserving_numbers};
 use crate::metrics;
 use crate::origins;
 
-/// Builds a JSON response with Go-compatible encoding and trailing newline.
+/// Builds a JSON response with legacy wire-compatible encoding and trailing newline.
 pub fn json_response<T: Serialize>(status: StatusCode, value: &T) -> Response {
     match encode_go_json(value) {
         Ok(body) => Response::builder()
@@ -49,7 +49,7 @@ pub fn json_response_preserving_numbers<T: Serialize>(status: StatusCode, value:
 }
 
 /// Builds a raw JSON response for hand-written platform routes whose body does
-/// not include a trailing newline in the Go implementation.
+/// not include a trailing newline in the legacy implementation.
 pub fn raw_json_response(status: StatusCode, body: &'static str) -> Response {
     Response::builder()
         .status(status)
@@ -490,7 +490,7 @@ pub fn internal_token_valid(headers: &HeaderMap, expected: &str) -> bool {
     actual.as_bytes().ct_eq(expected.as_bytes()).into()
 }
 
-/// Go initializes an empty request for both EOF and JSON null.
+/// The legacy server initializes an empty request for both EOF and JSON null.
 pub async fn contract_body<T: serde::de::DeserializeOwned + Default>(
     request: Request,
 ) -> Result<T, Response> {
@@ -536,7 +536,7 @@ pub enum BodyReadError {
     TooLargeOrInvalid,
 }
 
-/// Returns the first query value for `key`, matching Go's url.Values.Get.
+/// Returns the first query value for `key`, matching the legacy url.Values.Get behavior.
 pub fn first_query_value(raw: Option<&str>, key: &str) -> Option<String> {
     let raw = raw?;
     url::form_urlencoded::parse(raw.as_bytes()).find_map(|(name, value)| {
@@ -548,7 +548,7 @@ pub fn first_query_value(raw: Option<&str>, key: &str) -> Option<String> {
     })
 }
 
-/// Decodes an optional integer query parameter using OneKit's Go error text.
+/// Decodes an optional integer query parameter using OneKit's legacy error text.
 pub fn parse_query_i32(raw: Option<&str>, key: &str) -> Result<i32, Response> {
     match first_query_value(raw, key) {
         None => Ok(0),
@@ -561,7 +561,7 @@ pub fn parse_query_i32(raw: Option<&str>, key: &str) -> Result<i32, Response> {
     }
 }
 
-/// Decodes an optional 64-bit integer query parameter using OneKit's Go error text.
+/// Decodes an optional 64-bit integer query parameter using OneKit's legacy error text.
 pub fn parse_query_i64(raw: Option<&str>, key: &str) -> Result<i64, Response> {
     match first_query_value(raw, key) {
         None => Ok(0),

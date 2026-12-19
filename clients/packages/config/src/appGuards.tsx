@@ -7,7 +7,7 @@ import { resolveApiBase } from './serviceUrls';
  *
  * Order:
  *   1. Server-side Super-Admin flag (authoritative platform kill-switch
- *      matching the Go backend): `POST /hub/feature/v1/features/me` for a
+ *      matching the backend): `POST /hub/feature/v1/features/me` for a
  *      signed-in user, so flags turned on for their business or for them
  *      apply, otherwise `POST /hub/feature/v1/features`
  *   2. VITE_APP_*_ENABLED env var from the build

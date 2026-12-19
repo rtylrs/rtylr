@@ -2,9 +2,9 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{DateTime, Utc};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
-use ring::constant_time;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 const API_VERSION: &str = "2022-11-28";
 const PER_PAGE: usize = 100;
@@ -164,7 +164,7 @@ impl Client {
 
     pub fn verify_state_mac(&self, payload: &str, signature: &str) -> bool {
         let expected = self.state_mac(payload);
-        constant_time::verify_slices_are_equal(expected.as_bytes(), signature.as_bytes()).is_ok()
+        expected.as_bytes().ct_eq(signature.as_bytes()).into()
     }
 
     pub fn code_verifier(&self, state: &str) -> String {

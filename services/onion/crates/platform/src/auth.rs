@@ -127,7 +127,7 @@ impl AuthUser {
             .any(|app| app.app_id == app_id && app.licensed && app.has_access)
     }
 
-    /// Mirrors Go auth.HasAnyAppScope: whether the user has any resource
+    /// Mirrors legacy auth.HasAnyAppScope: whether the user has any resource
     /// access within an app. Scoped apps require at least one scope.
     pub fn has_any_app_scope(&self, app_id: &str) -> bool {
         if !self.has_active_provisioning() {
@@ -178,7 +178,7 @@ impl AuthUser {
         false
     }
 
-    /// Mirrors Go auth.HasBusinessWideAppPermission: the permission must be
+    /// Mirrors legacy auth.HasBusinessWideAppPermission: the permission must be
     /// held with no resource scope restriction, or the user is an owner/admin.
     pub fn has_business_wide_app_permission(&self, app_id: &str, permission: &str) -> bool {
         if !self.has_app_permission(app_id, permission) {

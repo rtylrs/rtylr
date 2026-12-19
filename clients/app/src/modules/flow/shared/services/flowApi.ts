@@ -416,7 +416,7 @@ export interface ApiProjectColumn {
   /**
    * An int64 on the wire (flow/project/v2 `id: int64`), so a JSON number.
    *
-   * This was annotated `string`, which the contract and the Go handler's
+   * This was annotated `string`, which the contract and the backend handler's
    * `Id int64` both contradict, and which hid a real defect: comparing it to a
    * task's stringified `sectionId` matched `"5"` against `5` - always false -
    * so every task fell out of its column. Callers that need a string key for
@@ -560,7 +560,7 @@ const toViewPayload = (data: Partial<ApiView>) => ({
   icon: data.icon,
   // The flow/view/v1 contract wire-encodes `filters` as a JSON string (the
   // .tsp model documents it as "JSON-encoded filter criteria"; the generated
-  // Go struct field is `Filters string`) - sending the raw object fails
+  // wire struct field is `Filters string`) - sending the raw object fails
   // json.Unmarshal server-side and 400s on every request.
   filters: data.filters !== undefined ? JSON.stringify(data.filters) : undefined,
   groupBy: data.groupBy,
@@ -968,7 +968,7 @@ export const flowApi = {
 
   // Backend: project_id is optional. When omitted, the handler resolves the
   // caller's auto-provisioned "Inbox" project in the target workspace
-  // (task_handlers.go CreateTaskHandler.Serve). This powers quick-create from
+  // (services/onion/contexts/flow-workspaces). This powers quick-create from
   // My Tasks / the command bar where no project is selected.
   // v2 create: no workspace_id, and title is the only required field, which is
   // what lets quick-add post a task with nothing else filled in.

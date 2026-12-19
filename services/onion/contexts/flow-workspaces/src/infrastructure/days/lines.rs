@@ -124,7 +124,7 @@ impl Store {
         Ok((Some(saved), previous))
     }
     pub async fn recalculate(&self, c: Caller, id: i64) -> sqlx::Result<()> {
-        // Go's GetTaskBusinessID resolves through the workspace, even for v2 tasks.
+        // Task business lookup resolves through the workspace, even for v2 tasks.
         sqlx::query("UPDATE flow_tasks t JOIN flow_workspaces ws ON ws.id=t.workspace_id SET t.actual_hours=ROUND((
             COALESCE((SELECT SUM(duration_minutes) FROM flow_time_logs WHERE task_id=t.id AND time_entry_id IS NULL),0)+
             COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries WHERE task_id=t.id AND business_id=ws.business_id AND source='flow'),0))/60,2)

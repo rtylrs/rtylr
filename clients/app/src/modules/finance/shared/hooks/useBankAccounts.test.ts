@@ -68,7 +68,7 @@ describe('useBankAccounts', () => {
     expect(result.current.data).toEqual([]);
   });
 
-  it('normalizes omitted zero-value fields from the Go wire response', async () => {
+  it('normalizes omitted zero-value fields from the wire response', async () => {
     listBankAccountsMock.mockResolvedValue({
       accounts: [{ id: '4', name: 'Operating Account', currency: 'USD' }],
       pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },

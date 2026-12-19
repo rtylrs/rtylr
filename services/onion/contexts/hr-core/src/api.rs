@@ -1,15 +1,13 @@
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_HR;
-use onion_platform::http::{
-    first_query_value, json_response, onekit_error_response, validation_error_response,
-};
+use onion_platform::http::{first_query_value, onekit_error_response};
 use voxie_contracts::contracts::hr::staff::v1::types::Staff;
 
 use crate::application::CoreService;
@@ -17,7 +15,6 @@ use crate::domain::{
     DepartmentRecord, EmployeeRecord, HrConfigRecord, LocationRecord, PermissionRecord, RoleRecord,
 };
 
-mod approvals;
 mod config;
 mod employees;
 mod organizations;
@@ -145,38 +142,9 @@ pub(super) fn decode_legacy_json<T: serde::de::DeserializeOwned + Default>(
         .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid request"))
 }
 
-pub(super) fn decode_contract_json<T: serde::de::DeserializeOwned + Default>(
-    bytes: &[u8],
-) -> Result<T, Response> {
-    if is_empty_json(bytes) {
-        return Ok(T::default());
-    }
-    serde_json::from_slice::<T>(bytes)
-        .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))
-}
-
-pub(super) fn decode_optional_contract_json<T: serde::de::DeserializeOwned>(
-    bytes: &[u8],
-) -> Result<Option<T>, Response> {
-    if is_empty_json(bytes) {
-        return Ok(None);
-    }
-    serde_json::from_slice::<Option<T>>(bytes)
-        .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))
-}
-
 pub(super) fn parse_legacy_path_id(raw: &str, message: &str) -> Result<i64, Response> {
     raw.parse::<i64>()
         .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, message))
-}
-
-pub(super) fn parse_contract_path_id(raw: &str) -> Result<i64, Response> {
-    raw.parse::<i64>().map_err(|_| {
-        onekit_error_response(
-            StatusCode::BAD_REQUEST,
-            "invalid path parameter id: must be an integer",
-        )
-    })
 }
 
 fn legacy_query_int_error(key: &str, value: &str, error: &impl std::fmt::Display) -> Response {
@@ -233,14 +201,6 @@ pub(super) fn unix_time(value: Option<chrono::NaiveDateTime>) -> i64 {
         .unwrap_or(ZERO_TIMESTAMP)
 }
 
-pub(super) fn nonzero_i64(value: i64) -> Option<i64> {
-    if value == 0 {
-        None
-    } else {
-        Some(value)
-    }
-}
-
 pub(super) fn dollars_to_cents(dollars: f64) -> i64 {
     (dollars * 100.0).round() as i64
 }
@@ -290,23 +250,4 @@ pub(super) fn staff_payload(employee: &EmployeeRecord, include_sensitive: bool) 
         created_at: format_timestamp(employee.created_at),
         updated_at: format_timestamp(employee.updated_at),
     }
-}
-
-pub(super) fn validation_failed(violations: Vec<String>) -> Response {
-    validation_error_response(violations)
-}
-
-#[allow(dead_code)]
-pub(super) fn roles_catalog() -> Vec<crate::domain::PermissionRecord> {
-    crate::domain::all_permissions()
-}
-
-#[allow(dead_code)]
-pub(super) fn json_ok<T: serde::Serialize>(value: &T) -> Response {
-    json_response(StatusCode::OK, value)
-}
-
-#[allow(dead_code)]
-pub(super) fn state_service(state: &State<Arc<CoreService>>) -> Arc<CoreService> {
-    state.0.clone()
 }

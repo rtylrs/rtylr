@@ -1,3 +1,4 @@
+# The module field is required by onkt; only TS, Rust and OpenAPI emitters are configured.
 module = "github.com/voxire/voxie/gen/go"
 schema_root = "api"
 allow_legacy_contracts = true

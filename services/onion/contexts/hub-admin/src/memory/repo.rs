@@ -1,6 +1,5 @@
-use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
-use sqlx::{MySql, Row, Transaction};
+use sqlx::Row;
 
 use crate::memory::domain::{ChatMessage, ChatSession, MemoryError, Project, UserMemory};
 
@@ -648,6 +647,3 @@ impl MemoryRepository {
         Ok(())
     }
 }
-
-#[allow(dead_code)]
-fn unused(_: NaiveDateTime, _: &mut Transaction<'_, MySql>) {}

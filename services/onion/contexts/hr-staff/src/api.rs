@@ -5,7 +5,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
-use onion_hr_core::domain::CoreError;
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_HR;
 use onion_platform::http::{first_query_value, json_response, valid_email};
@@ -969,6 +968,3 @@ pub(super) async fn update_my_contact(
         ),
     }
 }
-
-#[allow(dead_code)]
-fn _core_error_marker(_error: CoreError) {}

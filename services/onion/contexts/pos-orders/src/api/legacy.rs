@@ -7,7 +7,7 @@ use axum::extract::RawQuery;
 use onion_platform::http::first_query_value;
 use serde::{ser::SerializeSeq, Serialize, Serializer};
 
-// The legacy endpoint serializes the Go domain payload with numeric IDs and explicit zeros.
+// The legacy endpoint serializes the domain payload with numeric IDs and explicit zeros.
 #[derive(Serialize)]
 #[serde(remote = "OrderItem")]
 struct ItemPayload {

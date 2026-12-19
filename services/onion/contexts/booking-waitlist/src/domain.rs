@@ -60,7 +60,7 @@ pub struct WaitlistInput {
     pub status: String,
 }
 
-/// Parses an optional YYYY-MM-DD date, matching Go's strict time.Parse layout.
+/// Parses an optional YYYY-MM-DD date, matching the legacy strict time.Parse layout.
 pub fn parse_preferred_date(raw: &str) -> Result<Option<NaiveDate>, WaitlistError> {
     if raw.is_empty() {
         return Ok(None);

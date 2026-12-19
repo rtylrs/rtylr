@@ -18,8 +18,6 @@ struct RecordedRegisterEntry {
     location_id: i64,
     #[serde(default)]
     location_name: String,
-    #[serde(default)]
-    session_id: i64,
     #[serde(default, rename = "type")]
     entry_type: String,
     #[serde(default, rename = "from")]

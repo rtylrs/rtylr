@@ -44,7 +44,7 @@ export const FLAG_KEYS = {
   APP_FLOW_PREVIEW_ROUTES: 'app.flow.previewRoutes',
   /**
    * Flow features that ship switched off and are turned on per business or
-   * user. The API checks the same keys (onion flow domain/feature_flags.go).
+   * user. The API checks the same keys (services/onion/crates/platform/src/feature_flags.rs).
    */
   APP_FLOW_LABEL_CREATE: 'app.flow.labelCreate',
   APP_FLOW_PREVIEWS: 'app.flow.previews',

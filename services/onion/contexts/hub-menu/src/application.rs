@@ -1506,7 +1506,6 @@ mod tests {
         currencies: Vec<MenuCurrency>,
         stamp_cards: Vec<StampCard>,
         table_actions: Vec<TableAction>,
-        events: Vec<MenuEventInput>,
         reviews: Vec<MenuReview>,
         banners: Vec<Banner>,
         created_banner_id: i64,

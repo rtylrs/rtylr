@@ -66,20 +66,19 @@ interface DemoService {
  * emits. `extra` appends operations that no committed TypeSpec contract declares, which is
  * the orphan-route defect.
  */
-const serverGenGo = (extra = '') =>
-  `package v1
-
-func (o *DemoServiceServer) RegisterService(mux *http.ServeMux) {
-	mux.Handle("GET /demo/v1/widget", o.wrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	})), RequestMetadata{Service: "DemoService", Method: "getWidget", HTTPMethod: "GET", Route: "/demo/v1/widget", AuthSchemes: nil}))
-	mux.Handle("PUT /demo/v1/widget", o.wrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	})), RequestMetadata{Service: "DemoService", Method: "putWidget", HTTPMethod: "PUT", Route: "/demo/v1/widget", AuthSchemes: nil}))
+const serverGenRust = (extra = '') =>
+  `pub trait DemoService: Send + Sync + 'static {
+    fn get_widget(&self, context: RequestContext, req: GetWidgetRequest) -> impl std::future::Future<Output = Result<GetWidgetResponse, DemoServiceGetWidgetServerError>> + Send;
+    fn put_widget(
+        &self,
+        context: RequestContext,
+        req: PutWidgetRequest,
+    ) -> impl std::future::Future<Output = Result<PutWidgetResponse, DemoServicePutWidgetServerError>> + Send;
 ${extra}}
 `;
 
-/** The orphan: a route and operation that service.tsp above never declares. */
-const ORPHAN_ROUTE = `	mux.Handle("PATCH /demo/v1/organization/mfa", o.wrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	})), RequestMetadata{Service: "DemoService", Method: "updateOrganizationMFAEnforcement", HTTPMethod: "PATCH", Route: "/demo/v1/organization/mfa", AuthSchemes: nil}))`;
+/** The orphan: a generated operation that service.tsp above never declares. */
+const ORPHAN_METHOD = `    fn update_organization_mfa_enforcement(&self, context: RequestContext, req: BodyRequest) -> impl std::future::Future<Output = Result<JsonResponse, DemoServiceUpdateOrganizationMfaEnforcementServerError>> + Send;`;
 
 /**
  * A repository laid out like the real one. `extra` is appended to the generated
@@ -99,9 +98,9 @@ function makeRepo({ extra = '', omitGenerated = false } = {}) {
   writeFileSync(join(api, 'service.tsp'), SERVICE_TSP);
 
   if (!omitGenerated) {
-    const gen = join(repo, 'voxie/gen/go/demo/v1');
+    const gen = join(repo, 'voxie/gen/rust/demo/v1');
     mkdirSync(gen, { recursive: true });
-    writeFileSync(join(gen, 'server.gen.go'), serverGenGo(extra));
+    writeFileSync(join(gen, 'server.rs'), serverGenRust(extra));
     mkdirSync(join(repo, 'clients/packages/contracts/src/demo/v1'), { recursive: true });
     writeFileSync(
       join(repo, 'clients/packages/contracts/src/demo/v1/client.ts'),
@@ -136,15 +135,15 @@ test('a fresh generated tree matching the TypeSpec contract sources passes', () 
 });
 
 test('a STALE tree with an orphan route fails: the original existence check passed this', () => {
-  withRepo({ extra: `${ORPHAN_ROUTE}\n` }, (repo) => {
+  withRepo({ extra: `${ORPHAN_METHOD}\n` }, (repo) => {
     const result = runCheck(repo, ['--no-generate']);
     assert.equal(result.status, 1, `orphan route was not caught: ${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /\(orphan route\): updateOrganizationMFAEnforcement/);
+    assert.match(result.stderr, /\(orphan route\): update_organization_mfa_enforcement/);
   });
 });
 
 test('the stale failure names the remedy', () => {
-  withRepo({ extra: `${ORPHAN_ROUTE}\n` }, (repo) => {
+  withRepo({ extra: `${ORPHAN_METHOD}\n` }, (repo) => {
     const result = runCheck(repo, ['--no-generate']);
     assert.match(result.stderr, /make -C voxie clean generate/);
   });
@@ -153,10 +152,10 @@ test('the stale failure names the remedy', () => {
 test('a declared operation missing from the generated server fails', () => {
   withRepo({}, (repo) => {
     // Drop the putWidget registration: the TypeSpec contract still declares it.
-    const gen = join(repo, 'voxie/gen/go/demo/v1/server.gen.go');
+    const gen = join(repo, 'voxie/gen/rust/demo/v1/server.rs');
     const trimmed = readFileSync(gen, 'utf8')
       .split('\n')
-      .filter((line) => !line.includes('putWidget'))
+      .filter((line) => !line.includes('put_widget'))
       .join('\n');
     writeFileSync(gen, trimmed);
 
@@ -169,15 +168,15 @@ test('a declared operation missing from the generated server fails', () => {
 test('a generated server with no committed TypeSpec contract fails: an orphan in the other direction', () => {
   withRepo({}, (repo) => {
     // An extra generated package the contracts never declared.
-    const orphanGen = join(repo, 'voxie/gen/go/ghost/v1');
+    const orphanGen = join(repo, 'voxie/gen/rust/ghost/v1');
     mkdirSync(orphanGen, { recursive: true });
-    writeFileSync(join(orphanGen, 'server.gen.go'), serverGenGo());
+    writeFileSync(join(orphanGen, 'server.rs'), serverGenRust());
 
     const result = runCheck(repo, ['--no-generate']);
     assert.equal(result.status, 1, `unbacked generated service was not caught: ${result.stdout}`);
     assert.match(
       result.stderr,
-      /ghost\/v1\/server\.gen\.go is generated but no service\.tsp declares it/
+      /ghost\/v1\/server\.rs is generated but no service\.tsp declares it/
     );
   });
 });
@@ -189,7 +188,7 @@ test('a declared service with no generated server fails', () => {
 
     const result = runCheck(repo, ['--no-generate']);
     assert.equal(result.status, 1, `ungenerated service was not caught: ${result.stdout}`);
-    assert.match(result.stderr, /gen\/go\/other\/v1\/server\.gen\.go is missing/);
+    assert.match(result.stderr, /gen\/rust\/other\/v1\/server\.rs is missing/);
   });
 });
 
@@ -202,11 +201,11 @@ test('a tree with no generated output fails instead of passing as a no-op', () =
 });
 
 test('a missing generator tool is a distinguishable exit 3, not a silent pass', () => {
-  withRepo({ extra: `${ORPHAN_ROUTE}\n` }, (repo) => {
-    // A PATH carrying everything the parity check needs (git, find, sort, comm,
-    // mktemp, grep, sed, dirname) but not the generator toolchain (make, node, npm, python3).
-    // Regeneration is impossible, so the check must say so rather than quietly
-    // reporting success.
+  withRepo({ extra: `${ORPHAN_METHOD}\n` }, (repo) => {
+    // A PATH carrying everything the parity check needs (python3, git, find,
+    // grep, sed, tr, cat, rm, wc) but not the generator toolchain (make, node,
+    // npm). Regeneration is impossible, so the check must say so rather than
+    // quietly reporting success.
     const bin = mkdtempSync(join(tmpdir(), 'ensure-contracts-bin-'));
     try {
       for (const tool of [
@@ -221,6 +220,8 @@ test('a missing generator tool is a distinguishable exit 3, not a silent pass', 
         'cat',
         'dirname',
         'rm',
+        'python3',
+        'wc',
       ]) {
         const resolved = execFileSync('sh', ['-c', `command -v ${tool}`], {
           encoding: 'utf8',
@@ -269,29 +270,29 @@ test('a generator that leaves no output exits 4', () => {
 });
 
 test('regeneration runs when the tree is stale and the result is re-verified', () => {
-  withRepo({ extra: `${ORPHAN_ROUTE}\n` }, (repo) => {
+  withRepo({ extra: `${ORPHAN_METHOD}\n` }, (repo) => {
     // A stand-in generator that rewrites the tree the way voxie/Makefile does:
     // rm -rf first, then emit only what the TypeSpec contract declares.
-    const genFile = join(repo, 'voxie/gen/go/demo/v1/server.gen.go');
+    const genFile = join(repo, 'voxie/gen/rust/demo/v1/server.rs');
     // A stand-in generator that rewrites the tree the way voxie/Makefile does:
     // rm -rf first, then emit only what the TypeSpec contract declares. make runs with
     // $(CURDIR) at voxie/, so the fixture source is addressed from there.
     writeFileSync(
       join(repo, 'voxie/Makefile'),
-      'generate:\n\trm -rf gen ../clients/packages/contracts/src\n\tmkdir -p gen/go/demo/v1 ../clients/packages/contracts/src/demo/v1\n\tcp $(CURDIR)/../.fixture-server.gen.go gen/go/demo/v1/server.gen.go\n\ttouch ../clients/packages/contracts/src/demo/v1/client.ts\n'
+      'generate:\n\trm -rf gen ../clients/packages/contracts/src\n\tmkdir -p gen/rust/demo/v1 ../clients/packages/contracts/src/demo/v1\n\tcp $(CURDIR)/../.fixture-server.rs gen/rust/demo/v1/server.rs\n\ttouch ../clients/packages/contracts/src/demo/v1/client.ts\n'
     );
-    writeFileSync(join(repo, '.fixture-server.gen.go'), serverGenGo());
+    writeFileSync(join(repo, '.fixture-server.rs'), serverGenRust());
 
     const result = runCheck(repo);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
     assert.match(result.stderr, /Generating Voxie contracts/);
     // The orphan is gone: the generator removed it and the check confirmed it.
-    assert.doesNotMatch(readFileSync(genFile, 'utf8'), /updateOrganizationMFAEnforcement/);
+    assert.doesNotMatch(readFileSync(genFile, 'utf8'), /update_organization_mfa_enforcement/);
   });
 });
 
 test('regeneration that leaves the drift in place still fails', () => {
-  withRepo({ extra: `${ORPHAN_ROUTE}\n` }, (repo) => {
+  withRepo({ extra: `${ORPHAN_METHOD}\n` }, (repo) => {
     // Generation "succeeds" but leaves the stale content in place, which is the
     // case a green `make` would otherwise hide. The re-verification must catch
     // it, so this is exit 1 (stale), not 0.

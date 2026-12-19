@@ -170,8 +170,9 @@ while IFS=$'\t' read -r filename source_paths; do
     apply_migration "$filename" "$MIGRATION_SQL_FILE"
 done < "$SCHEMA_REGISTRY"
 
-# Module-owned migrations live beside their sqlc input, including capabilities
-# nested beneath bounded-context roots. Apply them after canonical schemas.
+# Module-owned migrations live under internal/modules beside their schemas,
+# including capabilities nested beneath bounded-context roots. Apply them after
+# canonical schemas.
 while IFS= read -r f; do
     apply_migration "${f#"$PROJECT_ROOT/"}" "$f"
 done < <(find "$PROJECT_ROOT/internal/modules" -type f -path '*/sql/migration_*.sql' | sort)

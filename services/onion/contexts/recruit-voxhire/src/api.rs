@@ -2,9 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{Body, Bytes};
 use axum::extract::{Path, RawQuery, Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, StatusCode};
 use axum::middleware::{self, from_fn_with_state, Next};
 use axum::response::Response;
 use axum::routing::{get, post, put};
@@ -2293,9 +2292,6 @@ async fn update_application_review(
         Err(_) => failed("Failed to update review"),
     }
 }
-
-#[allow(dead_code)]
-fn _unused_bytes(_: Bytes, _: HeaderMap, _: Body) {}
 
 #[cfg(test)]
 mod tests {

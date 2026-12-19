@@ -89,7 +89,7 @@ pub fn patterns_for(kind: InvalidationType, id: &str) -> Vec<String> {
 }
 
 /// Validates an invalidation group request and returns the key patterns that
-/// would be wiped. Mirrors the default groups registered by the Go platform.
+/// would be wiped. Mirrors the default groups registered by the legacy platform.
 pub fn resolve_group_patterns(
     raw_type: &str,
     ids: &[String],

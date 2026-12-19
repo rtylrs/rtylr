@@ -36,8 +36,8 @@ function isAlreadyPaid(error: unknown): boolean {
  * Total the server will compute from the same line items, used for entries
  * persisted before the tender moved onto the queue entry.
  *
- * Mirrors ComputeTotals in services/onion/internal/modules/pos_orders/internal/
- * domain/order_totals.go operation for operation, because the two have to agree
+ * Mirrors `Edit::totals` in `services/onion/contexts/pos-orders/src/domain/resume.rs`
+ * operation for operation, because the two have to agree
  * to the cent: the server compares this figure against its own total with no
  * tolerance (ComputeChange rejects amountPaid < total), so a cent out in either
  * direction either strands the sale as "payment insufficient" or overstates the
@@ -48,7 +48,7 @@ function isAlreadyPaid(error: unknown): boolean {
  * because CreateOrderItemInput carries no discount_amount, so that branch is
  * unreachable for this payload.
  *
- * The server persists the total as DECIMAL via fmt.Sprintf("%.2f"), so the
+ * The server persists the total as DECIMAL after two-decimal formatting, so the
  * figure is converted to a 2-decimal number the same way rather than by
  * Math.round(x * 100), whose double rounding can land a cent away.
  */

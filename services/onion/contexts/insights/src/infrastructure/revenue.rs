@@ -58,7 +58,7 @@ impl Store {
         annual: bool,
         label: String,
     ) -> sqlx::Result<GetRevenueComparisonResponse> {
-        // Go's AddDate normalizes a leap day into March of the preceding year.
+        // The legacy AddDate normalizes a leap day into March of the preceding year.
         let prior = |d: NaiveDate| {
             d.with_year(d.year() - 1)
                 .unwrap_or_else(|| d.succ_opt().unwrap().with_year(d.year() - 1).unwrap())

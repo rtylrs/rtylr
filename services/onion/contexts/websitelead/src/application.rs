@@ -44,7 +44,7 @@ pub trait LeadRepository: Send + Sync {
 }
 
 /// Side-effect port for internal lead notifications and spreadsheet mirroring.
-/// The HTTP response does not wait for these detached tasks, matching the Go
+/// The HTTP response does not wait for these detached tasks, matching the legacy
 /// service's fire-and-forget behavior.
 pub trait LeadNotifier: Send + Sync {
     fn lead_submitted(&self, id: i64, input: LeadInput);

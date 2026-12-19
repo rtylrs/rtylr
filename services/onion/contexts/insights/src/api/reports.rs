@@ -188,7 +188,7 @@ pub async fn generate(
 ) -> Result<Response, Response> {
     let _: GenerateRevenueReportRequest = contract_body(req).await?;
     business(&s, &u, CREATE).await?;
-    // The Go endpoint only returns a receipt; it creates no durable job.
+    // This endpoint only returns a receipt; it creates no durable job.
     Ok(json_response(
         StatusCode::OK,
         &GenerateRevenueReportResponse {

@@ -1,14 +1,14 @@
 use serde::Serialize;
 
-/// Encodes JSON the way Go's encoding/json does for API responses: compact JSON,
-/// HTML-sensitive characters escaped, Go float formatting, and one trailing newline.
+/// Encodes JSON in the legacy wire format for API responses: compact JSON,
+/// HTML-sensitive characters escaped, legacy float formatting, and one trailing newline.
 pub fn encode_go_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
     let raw = serde_json::to_vec(value)?;
     let raw = normalize_json_numbers(&raw);
     encode_go_json_bytes(&raw)
 }
 
-/// Encodes JSON with Go's string escaping and trailing newline while preserving
+/// Encodes JSON with the legacy string escaping and trailing newline while preserving
 /// numeric tokens serialized by custom `Serialize` implementations.
 pub fn encode_go_json_preserving_numbers<T: Serialize>(
     value: &T,
@@ -124,7 +124,7 @@ fn normalize_json_numbers(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Serializes a float the way Go's encoding/json does for whole values.
+/// Serializes a float the way the legacy wire encoder does for whole values.
 pub struct GoFloat(pub f64);
 
 impl Serialize for GoFloat {

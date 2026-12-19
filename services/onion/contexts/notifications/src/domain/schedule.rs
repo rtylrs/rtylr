@@ -4,7 +4,7 @@ use voxie_contracts::contracts::hub::notification::v1::types::DeliverySettings;
 
 fn at(zone: Tz, day: NaiveDate, clock: &str) -> DateTime<Utc> {
     let local = day.and_time(NaiveTime::parse_from_str(clock, "%H:%M").unwrap_or_default());
-    // Go's time.Date probes the offset twice when a transition straddles the local time.
+    // The legacy time.Date probes the offset twice when a transition straddles the local time.
     let first = zone.offset_from_utc_datetime(&local).fix();
     let offset = zone.offset_from_utc_datetime(&(local - first)).fix();
     (local - offset).and_utc()

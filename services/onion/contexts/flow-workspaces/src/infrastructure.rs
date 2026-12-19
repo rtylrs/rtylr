@@ -93,7 +93,7 @@ impl Store {
     ) -> sqlx::Result<Workspace> {
         let is_default = self.count(b).await? == 0;
         let id=sqlx::query("INSERT INTO flow_workspaces(owner_id,business_id,name,description,icon,color,is_default,created_by) VALUES(?,?,?,NULLIF(?,''),?,?,?,?)").bind(user).bind(b).bind(&f.name).bind(&f.description).bind(&f.icon).bind(&f.color).bind(is_default).bind(user).execute(&self.0).await?.last_insert_id() as i64;
-        // Go returns the in-memory input before reading database timestamps.
+        // Return the in-memory input before reading database timestamps.
         let zero = "0001-01-01T00:00:00Z";
         Ok(Workspace {
             id,

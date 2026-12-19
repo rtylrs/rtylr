@@ -137,7 +137,7 @@ pub(super) async fn product(
     }))
 }
 
-// Go dispatches these direct menu events without a persisted eventbus ID.
+// These direct menu events are dispatched without a persisted eventbus ID.
 async fn dispatch(pool: &MySqlPool, business: i64, event: &str) -> sqlx::Result<()> {
     sqlx::query("INSERT INTO webhook_deliveries (business_id,webhook_id,event_id)
         SELECT business_id,id,0 FROM hub_webhooks WHERE business_id=? AND is_active=TRUE AND JSON_CONTAINS(events,JSON_QUOTE(?))

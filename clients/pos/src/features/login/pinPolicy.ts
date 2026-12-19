@@ -1,5 +1,5 @@
 // Single source of truth for the POS operator PIN policy, mirrored from the
-// server: services/onion/internal/modules/pos_users/internal/domain/validate.go
+// server: services/onion/contexts/pos-users
 // sets MinPINLength=6, MaxPINLength=12 and ASCII digits on Create, Update and
 // SetPIN. A change to that policy must land here too or the client will offer
 // PINs the server refuses (onboarding fails) or refuse PINs the server accepts.

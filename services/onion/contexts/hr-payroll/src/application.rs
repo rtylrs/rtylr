@@ -8,7 +8,7 @@ use onion_platform::tenant::TenantResolver;
 
 use crate::domain::{
     calculate_annual_base_pay, calculate_monthly_base_pay, calculate_overtime_pay,
-    calculate_pay_cents, cents_to_dollars, dollars_to_cents, round_to_cents, EmployeePayInfo,
+    calculate_pay_cents, cents_to_dollars, round_to_cents, EmployeePayInfo,
     LegacyPayrollRecord, NotificationEvent, OvertimeSummary, PayrollConfigRecord,
     PayrollEntryRecord, PayrollError, PayrollJournalEntry, PayrollRecordInput, PayrollRunRecord,
     ShiftSummary, StaffPayRates, TimesheetSummary,
@@ -785,9 +785,4 @@ impl PayrollService {
 
 pub async fn notify_payroll_period_open(service: &PayrollService) -> Result<(), PayrollError> {
     service.notify_payroll_period_open().await
-}
-
-#[allow(dead_code)]
-fn _unused_money_marker(_value: f64) -> i64 {
-    dollars_to_cents(_value)
 }

@@ -95,7 +95,7 @@ pub fn extract_ip(remote_addr: &str, headers: &HeaderMap) -> String {
     trusted_proxy::remote_host(remote_addr)
 }
 
-/// Mirrors Go extractCountry: only a trusted proxy may supply CF-IPCountry,
+/// Mirrors legacy extractCountry: only a trusted proxy may supply CF-IPCountry,
 /// and XX / T1 are "unknown" rather than countries.
 pub fn extract_country(remote_addr: &str, headers: &HeaderMap) -> String {
     if !trusted_proxy::is_trusted_proxy_remote_addr(remote_addr) {
@@ -371,7 +371,7 @@ pub fn anonymous_device() -> Device {
     }
 }
 
-/// Mirrors Go DeviceCtx fallback: a stored Device extension wins, otherwise an
+/// Mirrors legacy DeviceCtx fallback: a stored Device extension wins, otherwise an
 /// AuthUser extension becomes an authenticated Device, otherwise anonymous.
 pub fn device_from_extensions(extensions: &Extensions) -> Device {
     if let Some(device) = extensions.get::<Device>() {

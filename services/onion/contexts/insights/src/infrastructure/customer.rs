@@ -58,7 +58,7 @@ impl Store {
             ("5k-10k", 5000, 10000),
             ("10k+", 10000, 0),
         ];
-        // The Go response adds half the upper bound to the lower bound.
+        // The legacy response adds half the upper bound to the lower bound.
         let segments = ranges
             .into_iter()
             .zip(counts)

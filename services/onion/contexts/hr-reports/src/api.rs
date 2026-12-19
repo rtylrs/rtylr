@@ -9,12 +9,9 @@ use axum::{Extension, Router};
 use chrono::{NaiveDate, Utc};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_HR;
-use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
+use onion_platform::http::{json_response, onekit_error_response};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-use voxie_contracts::contracts::hr::report::v1::types::{
-    GenerateReportRequest, GenerateReportResponse, ReportPayload, ReportRequestPayload,
-};
+use serde_json::Value;
 
 use crate::application::ReportService;
 use crate::domain::{
@@ -449,102 +446,4 @@ async fn generate_report_legacy(
             rows,
         },
     )
-}
-
-fn contract_request_to_data(req: &ReportRequestPayload) -> ReportRequestData {
-    ReportRequestData {
-        report_type: req.report_type.clone(),
-        date_from: req.date_from.clone(),
-        date_to: req.date_to.clone(),
-        location_id: req.location_id,
-        department_id: req.department_id,
-        employee_id: req.employee_id,
-        format: req.format.clone(),
-    }
-}
-
-async fn generate_report_contract(
-    State(service): State<Arc<ReportService>>,
-    Extension(auth_user): Extension<AuthUser>,
-    request: Request,
-) -> Response {
-    let bytes = match read_body_bytes(request).await {
-        Ok(bytes) => bytes,
-        Err(response) => return response,
-    };
-    let body: GenerateReportRequest =
-        if bytes.iter().all(|byte| byte.is_ascii_whitespace()) || bytes.as_slice() == b"null" {
-            GenerateReportRequest::default()
-        } else {
-            match serde_json::from_slice(&bytes) {
-                Ok(value) => value,
-                Err(_) => {
-                    return onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body")
-                }
-            }
-        };
-    let Some(report_request) = body.request.as_deref() else {
-        return validation_error_response(vec!["request is required".to_string()]);
-    };
-    let business_id = match ensure_report_access(&service, &auth_user).await {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let data = contract_request_to_data(report_request);
-    let (report_type, _from, _to, date_from, date_to) = match validated_params(&data) {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let params = ReportParams {
-        actor_id: auth_user.user_id,
-        owner_id: auth_user.user_id,
-        business_id,
-        date_from: Some(date_from),
-        date_to: Some(date_to),
-        location_id: data.location_id,
-        department_id: data.department_id,
-        employee_id: data.employee_id,
-        format: data.format.clone(),
-    };
-    let rows = match service
-        .generate_report(business_id, &report_type, params)
-        .await
-    {
-        Ok(rows) => rows,
-        Err(error) => return map_report_error(error),
-    };
-    let generated_at = Utc::now().timestamp();
-    let format = if data.format.is_empty() {
-        "json".to_string()
-    } else {
-        data.format.clone()
-    };
-    let payload_bytes = if format == "csv" {
-        csv_bytes(&rows)
-    } else {
-        let columns = report_columns_for(&report_type, &rows);
-        serde_json::to_vec(&LegacyReportJsonResponse {
-            report_type: report_type.clone(),
-            generated_at,
-            columns,
-            rows,
-        })
-        .unwrap_or_default()
-    };
-    json_response(
-        StatusCode::OK,
-        &GenerateReportResponse {
-            report: Some(Box::new(ReportPayload {
-                report_type,
-                generated_at,
-                data: payload_bytes,
-                format,
-            })),
-        },
-    )
-}
-
-#[allow(dead_code)]
-fn _map_type() -> Map<String, Value> {
-    Map::new()
 }

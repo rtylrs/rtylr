@@ -27,7 +27,7 @@ const ANONYMOUS_EXACT_ROUTES: &[&str] = &[
     "/videos/info",
     "/purge",
     "/sign",
-    // Go modules register these public customer endpoints as anonymous.
+    // The legacy modules registered these public customer endpoints as anonymous.
     "/flow/github/webhook",
     "/hub/business/v1/businesses/by-slug",
     "/hub/business/v1/businesses/public",
@@ -114,7 +114,7 @@ const ANONYMOUS_PATTERN_ROUTES: &[&str] = &[
     "/voxhire/admin/shortlists/{id}/items",
 ];
 
-/// Mirrors Go routePatternMatchesPath. Only `{...}` segments make a route a
+/// Mirrors legacy routePatternMatchesPath. Only `{...}` segments make a route a
 /// pattern; every segment must match and parameter segments consume exactly
 /// one non-empty path segment.
 pub fn route_pattern_matches_path(route: &str, path: &str) -> bool {
@@ -142,7 +142,7 @@ fn split_route_path(path: &str) -> Vec<&str> {
     path.trim_matches('/').split('/').collect()
 }
 
-/// Mirrors Go RouteAccessPolicy for the routes this API exposes, preserving
+/// Mirrors legacy RouteAccessPolicy for the routes this API exposes, preserving
 /// the normalized trailing-slash/case handling the Rust middleware already
 /// relied on for CDN delivery paths.
 pub fn is_anonymous_route(path: &str) -> bool {

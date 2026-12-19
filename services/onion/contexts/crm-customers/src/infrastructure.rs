@@ -329,7 +329,7 @@ impl Repository for SqlCustomers {
         rows.into_iter()
             .map(|r| {
                 let name: String = r.try_get("name")?;
-                // Go converts the first UTF-8 byte of each word to a rune.
+                // Convert the first UTF-8 byte of each word to a rune.
                 let initials = name
                     .split_whitespace()
                     .take(2)

@@ -179,7 +179,7 @@ async fn expiry(
 ) -> Result<Response, Response> {
     parse_query_i32(q.as_deref(), "days_ahead")?;
     caller(&s, &u, VIEW).await?;
-    // Go returns an empty report until batch-level expiry is tracked.
+    // Return an empty report until batch-level expiry is tracked.
     Ok(json_response(
         StatusCode::OK,
         &ListExpiringItemsResponse::default(),

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::{NaiveDate, NaiveDateTime, Utc};
+use chrono::Utc;
 use onion_hr_core::application::CoreService;
 use onion_platform::tenant::TenantResolver;
 
@@ -372,6 +372,3 @@ fn haversine_distance(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
     let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
     earth_radius_m * c
 }
-
-#[allow(dead_code)]
-fn _date_marker(_date: NaiveDate, _time: NaiveDateTime) {}

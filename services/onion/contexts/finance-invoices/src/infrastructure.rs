@@ -114,7 +114,7 @@ impl Store {
         if !crate::domain::transition(&from, to) {
             return Ok(false);
         }
-        // Go accepts transitions from partial but its payment guard leaves the row unchanged.
+        // Transitions from partial are accepted, but the payment guard leaves the row unchanged.
         if from != "partial" {
             sqlx::query("UPDATE finance_invoices SET status=? WHERE business_id=? AND id=?")
                 .bind(to)

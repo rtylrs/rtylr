@@ -136,7 +136,7 @@ fn wrap_words(text: &str, max_chars: usize) -> Vec<String> {
 }
 
 pub fn etag(custom: &Customization) -> String {
-    // Go's ogCardETag writes a NUL delimiter after every field except template.
+    // The legacy ogCardETag writes a NUL delimiter after every field except template.
     let mut hasher = Sha256::new();
     hasher.update(custom.brand_name.as_bytes());
     hasher.update([0]);

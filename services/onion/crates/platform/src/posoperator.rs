@@ -34,7 +34,7 @@ pub fn token_from(extensions: &Extensions) -> String {
         .unwrap_or_default()
 }
 
-/// Mirrors Go posoperator.BodyOrHeader: a non-empty trimmed body token wins,
+/// Mirrors legacy posoperator.BodyOrHeader: a non-empty trimmed body token wins,
 /// otherwise the header token from the request context is used.
 pub fn body_or_header(token: Option<&PosOperatorToken>, body_token: &str) -> String {
     let body_token = body_token.trim();

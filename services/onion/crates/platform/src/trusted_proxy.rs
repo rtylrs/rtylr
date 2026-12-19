@@ -30,7 +30,7 @@ const DEFAULT_TRUSTED_PROXY_CIDRS: &[&str] = &[
     "2c0f:f248::/32",
 ];
 
-/// Returns the configured proxy networks. Mirrors Go GetTrustedProxyCIDRs:
+/// Returns the configured proxy networks. Mirrors legacy GetTrustedProxyCIDRs:
 /// an empty setting uses Cloudflare's published networks, "none" disables
 /// header trust, and invalid entries are ignored rather than widening trust.
 pub fn trusted_proxy_cidrs() -> Vec<IpNet> {
@@ -58,7 +58,7 @@ pub fn is_trusted_proxy_ip(ip: IpAddr) -> bool {
         .any(|network| network.contains(&ip))
 }
 
-/// Splits an HTTP RemoteAddr host the way Go's net.SplitHostPort does for
+/// Splits an HTTP RemoteAddr host the way the legacy net.SplitHostPort did for
 /// IPv4, bracketed IPv6 and bare-host inputs.
 pub fn remote_host(remote_addr: &str) -> String {
     let value = remote_addr.trim();
@@ -97,7 +97,7 @@ pub fn header_trimmed<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str>
         .map(str::trim)
 }
 
-/// Mirrors Go getClientKey: CF-Connecting-IP is honored only when the socket
+/// Mirrors legacy getClientKey: CF-Connecting-IP is honored only when the socket
 /// peer belongs to a configured trusted proxy network.
 pub fn client_ip(peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     if is_trusted_proxy_ip(peer) {
