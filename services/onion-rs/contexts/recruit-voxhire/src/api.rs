@@ -1,15 +1,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::middleware::{self, Next};
+use axum::middleware::{self, from_fn_with_state, Next};
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Extension, Router};
 use chrono::{NaiveDate, NaiveDateTime};
 use onion_platform::http::{json_response, onekit_error_response};
+use onion_platform::rate_limit::{enforce, RouteLimit};
 use onion_platform::storage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -41,11 +43,27 @@ struct AdminAuth {
 }
 
 pub fn router(service: Arc<Service>) -> Router {
-    let public = Router::new()
-        .route("/voxhire/admin/login", post(admin_login))
+    let contact = Router::new()
         .route("/voxhire/contact", post(contact))
+        .layer(from_fn_with_state(
+            Arc::new(RouteLimit::new(10, Duration::from_secs(60))),
+            enforce,
+        ))
+        .with_state(service.clone());
+    let applications = Router::new()
         .route("/voxhire/applications", post(applications))
         .route("/voxhire/careers/apply", post(career_apply))
+        .layer(from_fn_with_state(
+            Arc::new(RouteLimit::new(5, Duration::from_secs(60))),
+            enforce,
+        ))
+        .with_state(service.clone());
+    let admin_login = Router::new()
+        .route("/voxhire/admin/login", post(admin_login))
+        .layer(from_fn_with_state(
+            Arc::new(RouteLimit::new(10, Duration::from_secs(60))),
+            enforce,
+        ))
         .with_state(service.clone());
 
     let admin = Router::new()
@@ -93,7 +111,11 @@ pub fn router(service: Arc<Service>) -> Router {
         .route_layer(middleware::from_fn_with_state(service.clone(), admin_auth))
         .with_state(service);
 
-    Router::new().merge(public).merge(admin)
+    Router::new()
+        .merge(contact)
+        .merge(applications)
+        .merge(admin_login)
+        .merge(admin)
 }
 
 async fn admin_auth(

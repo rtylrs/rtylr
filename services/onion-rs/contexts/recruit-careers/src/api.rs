@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{RawQuery, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_RECRUIT;
 use onion_platform::http::{json_response, onekit_error_response};
+use onion_platform::rate_limit::{enforce, RouteLimit};
 use onion_platform::storage;
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::recruit::career::v1::types::{
@@ -31,6 +34,12 @@ const MAX_BODY_BYTES: usize = 4 << 20;
 const MAX_RESUME_UPLOAD_MULTIPART_BYTES: usize = (10 << 20) + (512 << 10);
 
 pub fn router(service: Arc<Service>) -> Router {
+    let apply_limiter = Arc::new(RouteLimit::new(5, Duration::from_secs(60)));
+    let applications = Router::new()
+        .route("/recruit/public/apply", post(public_apply))
+        .route("/careers/apply", post(legacy_apply))
+        .layer(from_fn_with_state(apply_limiter, enforce))
+        .with_state(service.clone());
     Router::new()
         .route(
             "/recruit/careers",
@@ -55,7 +64,6 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/recruit/public/branding", get(public_branding))
         .route("/recruit/public/careers", get(public_careers))
         .route("/recruit/public/career", get(public_career))
-        .route("/recruit/public/apply", post(public_apply))
         .route(
             "/recruit/public/resume-upload-url",
             post(public_resume_upload_url),
@@ -78,8 +86,8 @@ pub fn router(service: Arc<Service>) -> Router {
                 .delete(delete_form_field),
         )
         .route("/careers", get(legacy_careers))
-        .route("/careers/apply", post(legacy_apply))
         .with_state(service)
+        .merge(applications)
 }
 
 // ── helpers ───────────────────────────────────────────────────────────
