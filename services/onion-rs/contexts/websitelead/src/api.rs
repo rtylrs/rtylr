@@ -24,6 +24,10 @@ pub fn router(service: Arc<WebsiteLeadService>) -> Router {
         .route("/contact", post(contact))
         .route("/newsletter", post(subscribe_newsletter))
         .route("/analytics/event", post(record_analytics_event))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(onion_platform::rate_limit::contract_meta_rate_limits()),
+            onion_platform::rate_limit::meta_rate_limit_middleware,
+        ))
         .with_state(service)
 }
 

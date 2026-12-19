@@ -240,6 +240,146 @@ impl Backplane {
         }
     }
 
+    pub fn redis_configured(&self) -> bool {
+        !self.nodes.is_empty()
+    }
+
+    /// Probes Redis with PING. Used for opt-in idempotency storage and the
+    /// status endpoint's cache provider.
+    pub async fn redis_available(&self) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        timeout(Duration::from_secs(2), async {
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    continue;
+                };
+                if let Ok(reply) = redis::cmd("PING").query_async::<String>(&mut conn).await {
+                    if reply.eq_ignore_ascii_case("pong") {
+                        return true;
+                    }
+                }
+            }
+            false
+        })
+        .await
+        .unwrap_or(false)
+    }
+
+    pub async fn set_nx_raw(&self, key: &str, value: &[u8], ttl: Duration) -> Result<bool, String> {
+        if self.nodes.is_empty() {
+            return Err("Redis is not configured".to_string());
+        }
+        let ttl_ms = ttl.as_millis().max(1) as u64;
+        timeout(Duration::from_secs(3), async {
+            let mut last_error = None;
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    last_error = Some("Redis connection failed".to_string());
+                    continue;
+                };
+                match redis::cmd("SET")
+                    .arg(key)
+                    .arg(value)
+                    .arg("PX")
+                    .arg(ttl_ms)
+                    .arg("NX")
+                    .query_async::<Option<String>>(&mut conn)
+                    .await
+                {
+                    Ok(result) => return Ok(result.is_some()),
+                    Err(error) => last_error = Some(error.to_string()),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| "Redis SET NX failed".to_string()))
+        })
+        .await
+        .unwrap_or_else(|_| Err("Redis operation timed out".to_string()))
+    }
+
+    pub async fn get_raw(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        if self.nodes.is_empty() {
+            return Err("Redis is not configured".to_string());
+        }
+        timeout(Duration::from_secs(3), async {
+            let mut last_error = None;
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    last_error = Some("Redis connection failed".to_string());
+                    continue;
+                };
+                match redis::cmd("GET")
+                    .arg(key)
+                    .query_async::<Option<Vec<u8>>>(&mut conn)
+                    .await
+                {
+                    Ok(value) => return Ok(value),
+                    Err(error) => last_error = Some(error.to_string()),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| "Redis GET failed".to_string()))
+        })
+        .await
+        .unwrap_or_else(|_| Err("Redis operation timed out".to_string()))
+    }
+
+    pub async fn put_raw(&self, key: &str, value: &[u8], ttl: Duration) -> Result<bool, String> {
+        if self.nodes.is_empty() {
+            return Err("Redis is not configured".to_string());
+        }
+        let ttl_ms = ttl.as_millis().max(1) as u64;
+        timeout(Duration::from_secs(3), async {
+            let mut last_error = None;
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    last_error = Some("Redis connection failed".to_string());
+                    continue;
+                };
+                match redis::cmd("SET")
+                    .arg(key)
+                    .arg(value)
+                    .arg("PX")
+                    .arg(ttl_ms)
+                    .query_async::<()>(&mut conn)
+                    .await
+                {
+                    Ok(()) => return Ok(true),
+                    Err(error) => last_error = Some(error.to_string()),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| "Redis SET failed".to_string()))
+        })
+        .await
+        .unwrap_or_else(|_| Err("Redis operation timed out".to_string()))
+    }
+
+    pub async fn delete_raw(&self, key: &str) -> Result<(), String> {
+        if self.nodes.is_empty() {
+            return Err("Redis is not configured".to_string());
+        }
+        timeout(Duration::from_secs(3), async {
+            let mut last_error = None;
+            for node in &self.nodes {
+                let Ok(mut conn) = node.connection().await else {
+                    last_error = Some("Redis connection failed".to_string());
+                    continue;
+                };
+                match redis::cmd("DEL")
+                    .arg(key)
+                    .query_async::<i64>(&mut conn)
+                    .await
+                {
+                    Ok(_) => return Ok(()),
+                    Err(error) => last_error = Some(error.to_string()),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| "Redis DEL failed".to_string()))
+        })
+        .await
+        .unwrap_or_else(|_| Err("Redis operation timed out".to_string()))
+    }
+
     pub async fn notification_updated(&self, user: i64) {
         self.publish(&format!("user:{user}"), "notification.updated", user)
             .await

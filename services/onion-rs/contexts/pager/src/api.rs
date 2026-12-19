@@ -9,7 +9,7 @@ use axum::{
 };
 use onion_platform::{
     http::{json_response, ContractChecks},
-    rate_limit::{enforce, RouteLimit},
+    rate_limit::{contract_meta_rate_limits, enforce, meta_rate_limit_middleware, RouteLimit},
 };
 use std::{sync::Arc, time::Duration};
 use voxie_contracts::contracts::pager::v1::types::{
@@ -401,6 +401,8 @@ pub fn public_router(service: Pager) -> Router {
             "/pager/v1/public/venues/{slug}/scan",
             axum::routing::post(scan),
         )
+        // Go's scanBudget limits scan/join per venue to 20 over 15 minutes on
+        // top of the contract's per-minute @meta budget.
         .route_layer(from_fn_with_state(
             Arc::new(RouteLimit::new(20, Duration::from_secs(900))),
             enforce,
@@ -416,9 +418,9 @@ pub fn public_router(service: Pager) -> Router {
             axum::routing::post(acknowledge),
         )
         .route("/pager/v1/public/push-key", get(push_key))
-        .route_layer(from_fn_with_state(
-            Arc::new(RouteLimit::new(60, Duration::from_secs(60))),
-            enforce,
+        .layer(from_fn_with_state(
+            Arc::new(contract_meta_rate_limits()),
+            meta_rate_limit_middleware,
         ))
         .with_state(service)
 }

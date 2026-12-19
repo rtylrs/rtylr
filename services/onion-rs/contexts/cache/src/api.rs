@@ -19,7 +19,7 @@ pub struct CacheApiState {
     pub internal_token: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct InvalidationRequest {
     #[serde(default, rename = "type")]
     invalidation_type: Option<String>,
@@ -75,20 +75,15 @@ fn decode_request(bytes: &[u8]) -> Result<InvalidationRequest, ()> {
     let trimmed_start = bytes
         .iter()
         .position(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
-    let Some(start) = trimmed_start else {
-        return Ok(InvalidationRequest {
-            invalidation_type: None,
-            ids: None,
-        });
-    };
-    let trimmed = &bytes[start..];
-    if trimmed == b"null" {
+    if trimmed_start.is_none() {
         return Ok(InvalidationRequest {
             invalidation_type: None,
             ids: None,
         });
     }
-    serde_json::from_slice::<InvalidationRequest>(bytes).map_err(|_| ())
+    serde_json::from_slice::<Option<InvalidationRequest>>(bytes)
+        .map(Option::unwrap_or_default)
+        .map_err(|_| ())
 }
 
 pub fn default_router(service: Arc<CacheService>, internal_token: String) -> Router {

@@ -49,6 +49,8 @@ jobs:
 
       - name: Public route client isolation
         run: cargo test --locked -p onion-platform --lib rate_limit::tests
+      - name: Platform middleware parity
+        run: cargo test --locked -p onion-platform --lib
       - name: Single-use realtime tickets
         run: cargo test --locked -p onion-platform --lib backplane::realtime
 

@@ -1,10 +1,12 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 use onion_identity::application::IdentityService;
+use onion_platform::access_policy::is_anonymous_route;
 use onion_platform::auth::{AuthUser, PRODUCT_PLATFORM_HEADER};
 use onion_platform::authorization::{
     APP_CRM, APP_ERP, APP_FINANCE, APP_FLOW, APP_HR, APP_HUB, APP_INSIGHTS, APP_MENU, APP_POS,
@@ -19,35 +21,6 @@ const BUSINESS_MISMATCH_CODE: &str = "business_mismatch";
 const BUSINESS_MISMATCH_MESSAGE: &str =
     "Your active business has changed. Reload the page to continue.";
 
-const ANONYMOUS_ROUTES: &[&str] = &[
-    "/health",
-    "/version",
-    "/invalidate-cache",
-    "/flow/ws",
-    "/flow/github/webhook",
-    "/quote",
-    "/contact",
-    "/newsletter",
-    "/analytics/event",
-    "/metrics",
-    "/hub/subscription/v1/plans",
-    "/oauth/authorize",
-    "/common/auth/v1/register",
-    "/common/auth/v1/login",
-    "/common/auth/v1/register/google",
-    "/common/auth/v1/refresh",
-    "/common/auth/v1/revoke",
-    "/common/auth/v1/password-reset/request",
-    "/common/auth/v1/password-reset/confirm",
-    "/common/auth/v1/verify-email",
-    "/common/auth/v1/resend-verification",
-    "/common/auth/v1/invite/accept",
-    "/common/auth/v1/email-exists",
-    "/common/auth/v1/google/authorize",
-    "/common/oauth/v1/token",
-    "/common/oauth/v1/revoke",
-];
-
 const PROVISIONING_PATHS: &[&str] = &[
     "/hub/user/v1/users/me",
     "/hub/user/v1/users/password",
@@ -55,26 +28,8 @@ const PROVISIONING_PATHS: &[&str] = &[
     "/common/auth/v1/resend-verification",
 ];
 
-fn normalized_path(path: &str) -> String {
+pub(crate) fn normalized_path(path: &str) -> String {
     path.trim_end_matches('/').to_lowercase()
-}
-
-fn is_anonymous(path: &str) -> bool {
-    if ANONYMOUS_ROUTES.contains(&path) {
-        return true;
-    }
-    let normalized = normalized_path(path);
-    normalized == "/metrics"
-        || normalized == "/upload"
-        || normalized == "/upload/plan"
-        || normalized == "/upload/responsive"
-        || normalized == "/upload/variants"
-        || normalized == "/capabilities"
-        || normalized == "/videos/info"
-        || normalized == "/purge"
-        || normalized == "/sign"
-        || normalized.starts_with("/files/")
-        || normalized.starts_with("/images/")
 }
 
 fn is_provisioning_path(path: &str) -> bool {
@@ -235,7 +190,7 @@ pub async fn auth_middleware(
     next: Next,
 ) -> Response {
     let path = request.uri().path().to_string();
-    if is_anonymous(&path) {
+    if is_anonymous_route(&path) {
         return next.run(request).await;
     }
 
@@ -263,6 +218,11 @@ pub async fn auth_middleware(
         .get(PRODUCT_PLATFORM_HEADER)
         .and_then(|value| value.to_str().ok());
 
+    let remote_addr = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.to_string())
+        .unwrap_or_default();
     let mut auth_user = AuthUser {
         user_id: claims.user_id,
         business_id: claims.business_id,
@@ -272,7 +232,7 @@ pub async fn auth_middleware(
         platform_user_id: claims.platform_user_id,
         plan_id: claims.plan_id,
         token,
-        ip: String::new(),
+        ip: remote_addr,
         oauth_client_id: claims.oauth_client_id.clone(),
         oauth_scopes: parse_oauth_scopes(&claims.scope),
         ..Default::default()
@@ -399,7 +359,7 @@ mod tests {
 
     #[test]
     fn flow_github_webhook_is_anonymous() {
-        assert!(is_anonymous("/flow/github/webhook"));
-        assert!(!is_anonymous("/flow/github/v2/connection"));
+        assert!(is_anonymous_route("/flow/github/webhook"));
+        assert!(!is_anonymous_route("/flow/github/v2/connection"));
     }
 }

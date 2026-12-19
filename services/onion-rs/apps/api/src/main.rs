@@ -5,6 +5,7 @@ mod subscriptions;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -1172,6 +1173,42 @@ async fn run_server() -> Result<(), String> {
             "dev" | "development" | "local" | "test"
         ),
     });
+    let status_registry = Arc::new(onion_platform::status::StatusRegistry::default_providers(
+        Some(state.database.pool().clone()),
+        Some(backplane.clone()),
+    ));
+    let status_router = Router::new()
+        .route("/status", get(onion_platform::status::status_handler))
+        .with_state(status_registry);
+    let metrics_auth = onion_platform::metrics::MetricsAuth::new(
+        config.metrics_user.clone(),
+        config.metrics_pass.clone(),
+    );
+    let metrics_router = Router::new()
+        .route("/metrics", get(onion_platform::metrics::metrics_handler))
+        .with_state(metrics_auth);
+    let subscription_state = Arc::new(
+        onion_platform::subscription::SubscriptionEnforcementState::new_with_backplane(
+            state.database.pool().clone(),
+            Some(backplane.clone()),
+        ),
+    );
+    let idempotency_redis = if config::env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true")
+        && backplane.redis_available().await
+    {
+        Some(backplane.clone())
+    } else {
+        None
+    };
+    let idempotency_state = Arc::new(onion_platform::idempotency::IdempotencyState::new(
+        idempotency_redis,
+    ));
+    let global_rate_limit = Arc::new(onion_platform::rate_limit::RouteLimit::global(
+        1000,
+        Duration::from_secs(1),
+    ));
+    let auth_rate_limits = Arc::new(onion_platform::rate_limit::AuthRouteLimitTable::new());
+
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
@@ -1292,7 +1329,8 @@ async fn run_server() -> Result<(), String> {
         .merge(notification_inbox)
         .merge(tickets)
         .merge(identity_router)
-        .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .merge(status_router)
+        .merge(metrics_router)
         .merge(sockets)
         .merge(public_pager)
         .merge(public_orders)
@@ -1300,9 +1338,36 @@ async fn run_server() -> Result<(), String> {
         .merge(hub_menu_public_router)
         .merge(unsubscribe)
         .merge(marketing)
-        .layer(axum::extract::DefaultBodyLimit::max(4 << 20))
-        .layer(from_fn(security_headers_middleware))
+        .layer(axum::extract::DefaultBodyLimit::disable())
+        // Applied innermost first; runtime order outer -> inner is:
+        // recover, security headers, CORS, compression, body limit, global
+        // rate limit, auth-route rate limit, timeout, metrics, auth, device,
+        // subscription enforcement, idempotency, POS operator header.
+        .layer(from_fn(onion_platform::posoperator::header_middleware))
+        .layer(from_fn_with_state(
+            idempotency_state,
+            onion_platform::idempotency::idempotency_middleware,
+        ))
+        .layer(from_fn_with_state(
+            subscription_state,
+            onion_platform::subscription::subscription_enforcement_middleware,
+        ))
+        .layer(from_fn(onion_platform::device::device_middleware))
+        .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .layer(from_fn(onion_platform::metrics::metrics_middleware))
+        .layer(from_fn(onion_platform::http::request_timeout_middleware))
+        .layer(from_fn_with_state(
+            auth_rate_limits,
+            onion_platform::rate_limit::auth_route_rate_limit_middleware,
+        ))
+        .layer(from_fn_with_state(
+            global_rate_limit,
+            onion_platform::rate_limit::enforce,
+        ))
+        .layer(from_fn(onion_platform::http::request_body_limit_middleware))
+        .layer(from_fn(onion_platform::http::compression_middleware))
         .layer(from_fn(cors_middleware))
+        .layer(from_fn(security_headers_middleware))
         .layer(from_fn(recover_middleware));
 
     let port = config::listen_port("9999");
