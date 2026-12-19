@@ -50,7 +50,10 @@ pub fn router(service: Arc<IdentityService>) -> Router {
         .route("/common/auth/v1/revoke", post(auth::revoke))
         .route("/common/oauth/v1/token", post(oauth::token))
         .route("/common/oauth/v1/revoke", post(oauth::revoke))
-        .route("/oauth/authorize", any(oauth::authorize))
+        .route(
+            "/oauth/authorize",
+            get(oauth::authorize).fallback(oauth::authorize),
+        )
         .route_layer(from_fn_with_state(Arc::new(route_limit(30)), enforce));
 
     let unlimited = Router::new()
