@@ -1,9 +1,16 @@
 use chrono::{Local, Utc};
 use croner::Cron;
+use onion_caret::{
+    buddy_enabled, run_buddy_schedule, BuddyEvents, BUDDY_DEFAULT_SCHEDULE, BUDDY_SCHEDULE_ENV,
+    BUDDY_SCHEDULE_JOB_NAME,
+};
 use onion_hr_leave::{application::LeaveService, infrastructure::SqlxLeaveRepository};
 use onion_hr_overtime::{application::OvertimeService, infrastructure::SqlxOvertimeRepository};
 use onion_notifications::{
     application::clean_unsubscribe_links, infrastructure::SqlxUnsubscribeLinks,
+};
+use onion_organization_subscriptions::{
+    application::SubscriptionService, infrastructure::SqlxSubscriptionRepository,
 };
 use onion_platform::eventbus::{Dispatcher, EventSubscriber, FactSource, OutboxSource};
 use onion_platform::{
@@ -36,10 +43,14 @@ enum Job {
     WebhookDeliver,
     WebhookNotifyDead,
     JournalReplay,
+    SubscriptionsExpireTrials,
+    SubscriptionsReconcile,
+    CurrencyRefresh,
+    UnsubmittedTimesheetReminder,
 }
 
 impl Job {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 21] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -57,6 +68,10 @@ impl Job {
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
         Self::JournalReplay,
+        Self::SubscriptionsExpireTrials,
+        Self::SubscriptionsReconcile,
+        Self::CurrencyRefresh,
+        Self::UnsubmittedTimesheetReminder,
     ];
 
     fn name(self) -> &'static str {
@@ -74,10 +89,14 @@ impl Job {
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
             Self::EventDispatch => onion_platform::eventbus::JOB_NAME,
-            Self::CaretBuddy => onion_caret_buddy::JOB_NAME,
+            Self::CaretBuddy => BUDDY_SCHEDULE_JOB_NAME,
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
             Self::WebhookNotifyDead => onion_webhooks::NOTIFY_DEAD_JOB_NAME,
             Self::JournalReplay => "finance.journal.replay_held_register_facts",
+            Self::SubscriptionsExpireTrials => "subscriptions.expire_trials",
+            Self::SubscriptionsReconcile => "subscriptions.reconcile",
+            Self::CurrencyRefresh => "currency.exchange_rate_refresh",
+            Self::UnsubmittedTimesheetReminder => "hr_time.unsubmitted_timesheet_reminder",
         }
     }
 
@@ -101,10 +120,7 @@ impl Job {
                 onion_platform::eventbus::SCHEDULE_ENV,
                 onion_platform::eventbus::DEFAULT_SCHEDULE,
             ),
-            Self::CaretBuddy => (
-                onion_caret_buddy::SCHEDULE_ENV,
-                onion_caret_buddy::DEFAULT_SCHEDULE,
-            ),
+            Self::CaretBuddy => (BUDDY_SCHEDULE_ENV, BUDDY_DEFAULT_SCHEDULE),
             Self::WebhookDeliver => (
                 onion_webhooks::DELIVER_SCHEDULE_ENV,
                 onion_webhooks::DELIVER_DEFAULT_SCHEDULE,
@@ -114,6 +130,15 @@ impl Job {
                 onion_webhooks::NOTIFY_DEAD_DEFAULT_SCHEDULE,
             ),
             Self::JournalReplay => ("JOURNAL_REPLAY_HELD_SCHEDULE", "*/10 * * * *"),
+            Self::SubscriptionsExpireTrials => {
+                ("SUBSCRIPTIONS_EXPIRE_TRIALS_SCHEDULE", "0 2 * * *")
+            }
+            Self::SubscriptionsReconcile => ("SUBSCRIPTIONS_RECONCILE_SCHEDULE", "0 */15 * * * *"),
+            Self::CurrencyRefresh => ("CURRENCY_EXCHANGE_RATE_REFRESH_SCHEDULE", "30 1 * * *"),
+            Self::UnsubmittedTimesheetReminder => (
+                "HR_TIME_UNSUBMITTED_TIMESHEET_REMINDER_SCHEDULE",
+                "0 9 * * MON",
+            ),
         };
         let raw = env_trimmed(key);
         let expression = if raw.is_empty() {
@@ -128,7 +153,7 @@ impl Job {
 
     fn enabled(self) -> bool {
         match self {
-            Self::CaretBuddy => onion_caret_buddy::enabled(),
+            Self::CaretBuddy => buddy_enabled(),
             _ => true,
         }
     }
@@ -157,7 +182,7 @@ impl Worker {
     async fn dispatch_events(&self) -> Result<(), String> {
         let pool = self.database.pool().clone();
         let subscribers: Vec<Arc<dyn EventSubscriber>> = vec![
-            Arc::new(onion_caret_buddy::BuddyEvents::new(pool.clone())),
+            Arc::new(BuddyEvents::new(pool.clone())),
             Arc::new(onion_automations::infrastructure::AutomationsSubscriber::new(pool.clone())),
             Arc::new(onion_webhooks::WebhooksSubscriber::new(pool.clone())),
             Arc::new(
@@ -291,15 +316,7 @@ impl Worker {
         let result = timeout(self.timeout, async {
             match job {
                 Job::EventDispatch => self.dispatch_events().await,
-                Job::CaretBuddy => {
-                    if !onion_caret_buddy::enabled() {
-                        return Ok(());
-                    }
-                    onion_caret_buddy::enqueue_due(pool, 100)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    Ok(())
-                }
+                Job::CaretBuddy => run_buddy_schedule(pool).await.map(|_| ()),
                 Job::WebhookDeliver => onion_webhooks::sender::process_due(pool).await,
                 Job::WebhookNotifyDead => onion_webhooks::notifier::notify_failing(pool).await,
                 Job::JournalReplay => self.replay_register_facts().await,
@@ -365,6 +382,26 @@ impl Worker {
                 }
                 Job::OvertimeDetection => {
                     OvertimeService::run_daily_detection(&SqlxOvertimeRepository::new(pool.clone()))
+                        .await
+                        .map_err(|err| format!("{err:?}"))
+                }
+                Job::SubscriptionsExpireTrials => SubscriptionService::new(Arc::new(
+                    SqlxSubscriptionRepository::new(pool.clone()),
+                ))
+                .expire_trial_subscriptions()
+                .await
+                .map_err(|err| err.to_string()),
+                Job::SubscriptionsReconcile => SubscriptionService::new(Arc::new(
+                    SqlxSubscriptionRepository::new(pool.clone()),
+                ))
+                .reconcile_all_subscriptions()
+                .await
+                .map_err(|err| err.to_string()),
+                Job::CurrencyRefresh => onion_organization_currency::run(pool)
+                    .await
+                    .map_err(|err| err.to_string()),
+                Job::UnsubmittedTimesheetReminder => {
+                    onion_hr_time::run_unsubmitted_timesheet_reminder(pool)
                         .await
                         .map_err(|err| format!("{err:?}"))
                 }

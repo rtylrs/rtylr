@@ -12,7 +12,6 @@ croner = "3"
 onion-platform = { path = "../../crates/platform" }
 onion-activity = { path = "../../contexts/activity" }
 onion-automations = { path = "../../contexts/automations" }
-onion-caret-buddy = { path = "../../contexts/caret-buddy" }
 onion-crm-customers = { path = "../../contexts/crm-customers" }
 onion-crm-sales = { path = "../../contexts/crm-sales" }
 onion-erp-inventory = { path = "../../contexts/erp-inventory" }
@@ -26,6 +25,9 @@ onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
 onion-notifications = { path = "../../contexts/notifications" }
 onion-hr-leave = { path = "../../contexts/hr-leave" }
 onion-hr-overtime = { path = "../../contexts/hr-overtime" }
+onion-hr-time = { path = "../../contexts/hr-time" }
+onion-organization-currency = { path = "../../contexts/organization-currency" }
+onion-organization-subscriptions = { path = "../../contexts/organization-subscriptions" }
 onion-webhooks = { path = "../../contexts/webhooks" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 sqlx.workspace = true

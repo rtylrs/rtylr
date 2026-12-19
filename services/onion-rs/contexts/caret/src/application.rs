@@ -101,12 +101,15 @@ pub const BUDDY_SCHEDULE_JOB_NAME: &str = "caret.buddy_schedule";
 pub const BUDDY_DEFAULT_SCHEDULE: &str = "* * * * *";
 pub const BUDDY_SCHEDULE_BATCH_LIMIT: i64 = 100;
 
-pub fn buddy_enabled() -> bool {
-    let raw = std::env::var(BUDDY_ENABLED_ENV).unwrap_or_default();
+fn buddy_enabled_value(raw: &str) -> bool {
     !matches!(
-        raw.trim().to_lowercase().as_str(),
+        raw.trim().to_ascii_lowercase().as_str(),
         "0" | "f" | "false" | "no" | "off"
     )
+}
+
+pub fn buddy_enabled() -> bool {
+    buddy_enabled_value(&std::env::var(BUDDY_ENABLED_ENV).unwrap_or_default())
 }
 
 pub fn buddy_schedule() -> String {
@@ -1145,4 +1148,19 @@ pub fn format_stamp(value: &NaiveDateTime) -> String {
 
 pub fn format_optional_stamp(value: &Option<NaiveDateTime>) -> String {
     value.as_ref().map(format_stamp).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::buddy_enabled_value;
+
+    #[test]
+    fn kill_switch_matches_go_false_words() {
+        for raw in ["0", "f", "false", "FALSE", "no", "off", " Off "] {
+            assert!(!buddy_enabled_value(raw), "{raw} should disable");
+        }
+        for raw in ["", "1", "true", "yes", "on", "anything"] {
+            assert!(buddy_enabled_value(raw), "{raw} should enable");
+        }
+    }
 }

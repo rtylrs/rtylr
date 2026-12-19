@@ -94,7 +94,7 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE eventbus; CREATE DATABASE webhooks'
           cargo test --locked -p onion-platform --lib eventbus::tests -- --include-ignored
           cargo test --locked -p onion-webhooks --lib -- --include-ignored
-          cargo test --locked -p onion-caret-buddy --lib
+          cargo test --locked -p onion-caret --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
           cargo test --locked -p onion-pos-register --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
