@@ -18,6 +18,12 @@
 
 set -eo pipefail
 
+# Migration tasks borrow the API task's container environment, where TMPDIR
+# points at the shared media volume that this task does not mount.
+if [ -z "${TMPDIR:-}" ] || [ ! -d "$TMPDIR" ]; then
+    export TMPDIR=/tmp
+fi
+
 SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./dsn.sh
 source "$SCRIPT_DIR_EARLY/dsn.sh"
