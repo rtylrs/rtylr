@@ -153,7 +153,7 @@ fn event_from_row(row: &sqlx::mysql::MySqlRow) -> Result<Event, String> {
 }
 
 const EVENT_COLUMNS: &str =
-    "id, business_id, event_type, subject_type, subject_id, occurred_at, CAST(payload AS CHAR)";
+    "id, business_id, event_type, subject_type, subject_id, CAST(occurred_at AS DATETIME), CAST(payload AS CHAR)";
 
 pub async fn get_event(
     pool: &MySqlPool,
@@ -184,7 +184,7 @@ pub async fn list_dispatched(
     limit: i64,
 ) -> Result<Vec<DispatchedEvent>, String> {
     let query = format!(
-        "SELECT {EVENT_COLUMNS}, dispatched_at FROM platform_events \
+        "SELECT {EVENT_COLUMNS}, CAST(dispatched_at AS DATETIME) FROM platform_events \
          WHERE event_type = ? AND dispatched_at >= ? AND id > ? \
          ORDER BY id ASC LIMIT ?"
     );
@@ -244,7 +244,7 @@ impl FactSource for OutboxSource {
     async fn pending(&self, limit: i64) -> Result<Vec<Event>, String> {
         let query = format!(
             "SELECT id, business_id, event_type, subject_type, subject_id, \
-                    CAST(payload AS CHAR), dedupe_key, occurred_at \
+                    CAST(payload AS CHAR), dedupe_key, CAST(occurred_at AS DATETIME) \
              FROM {} WHERE relayed_at IS NULL ORDER BY id LIMIT ?",
             self.table
         );
@@ -526,14 +526,15 @@ mod tests {
         let first = dispatcher.dispatch_batch().await.unwrap();
         assert_eq!(first.dispatched, 0);
         assert!(first.relay_errors.is_empty());
-        let archived: (String, Option<chrono::NaiveDateTime>) =
-            sqlx::query_as("SELECT dedupe_key, dispatched_at FROM platform_events")
-                .fetch_one(&pool)
-                .await?;
+        let archived: (String, Option<chrono::NaiveDateTime>) = sqlx::query_as(
+            "SELECT dedupe_key, CAST(dispatched_at AS DATETIME) FROM platform_events",
+        )
+        .fetch_one(&pool)
+        .await?;
         assert_eq!(archived.0, "booking:same-key");
         assert!(archived.1.is_none());
         let relayed: Option<chrono::NaiveDateTime> =
-            sqlx::query_scalar("SELECT relayed_at FROM booking_outbox")
+            sqlx::query_scalar("SELECT CAST(relayed_at AS DATETIME) FROM booking_outbox")
                 .fetch_one(&pool)
                 .await?;
         assert!(relayed.is_some());
@@ -542,7 +543,7 @@ mod tests {
         assert_eq!(second.dispatched, 1);
         assert_eq!(*subscriber.seen.lock().unwrap(), vec![1, 1]);
         let dispatched_at: Option<chrono::NaiveDateTime> =
-            sqlx::query_scalar("SELECT dispatched_at FROM platform_events")
+            sqlx::query_scalar("SELECT CAST(dispatched_at AS DATETIME) FROM platform_events")
                 .fetch_one(&pool)
                 .await?;
         assert!(dispatched_at.is_some());
