@@ -49,9 +49,14 @@ impl PushStore for SqlxInbox {
 pub(super) fn decode(rows: Vec<sqlx::mysql::MySqlRow>) -> sqlx::Result<Vec<Notice>> {
     rows.into_iter()
         .map(|row| {
-            let text = |key: &str| {
-                row.try_get::<Option<String>, _>(key)
-                    .map(Option::unwrap_or_default)
+            let text = |key: &str| -> sqlx::Result<String> {
+                match row.try_get::<Option<String>, _>(key) {
+                    Ok(value) => Ok(value.unwrap_or_default()),
+                    Err(_) => Ok(row
+                        .try_get::<Option<Vec<u8>>, _>(key)?
+                        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                        .unwrap_or_default()),
+                }
             };
             Ok(Notice {
                 id: row.try_get("id")?,

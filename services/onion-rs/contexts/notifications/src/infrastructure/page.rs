@@ -69,9 +69,14 @@ pub async fn list(
     };
     let mut notifications = Vec::with_capacity(rows.len());
     for row in rows {
-        let text = |key: &str| {
-            row.try_get::<Option<String>, _>(key)
-                .map(Option::unwrap_or_default)
+        let text = |key: &str| -> sqlx::Result<String> {
+            match row.try_get::<Option<String>, _>(key) {
+                Ok(value) => Ok(value.unwrap_or_default()),
+                Err(_) => Ok(row
+                    .try_get::<Option<Vec<u8>>, _>(key)?
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .unwrap_or_default()),
+            }
         };
         let subject_title = text("subject_title")?;
         let body = text("body")?;

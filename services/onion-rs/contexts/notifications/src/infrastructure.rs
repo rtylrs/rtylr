@@ -10,17 +10,7 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
 
 pub struct SqlxInbox(pub MySqlPool);
 mod page;
-const NOTICE_SELECT:&str="SELECT n.id,n.owner_id,n.business_id,n.user_id,\
-        CAST(n.app AS CHAR) AS app,CAST(n.event_type AS CHAR) AS event_type,\
-        n.title,n.body,n.`type`,n.actor_id,\
-        CAST(n.subject_type AS CHAR) AS subject_type,n.subject_id,n.subject_title,\
-        n.context_label,CAST(n.context_color AS CHAR) AS context_color,\
-        CAST(n.dedupe_key AS CHAR) AS dedupe_key,\
-        n.is_read,n.needs_action,n.resolved_at,n.snoozed_until,n.show_in_app,\
-        n.email_wanted,n.email_due_at,n.emailed_at,n.push_wanted,n.push_due_at,\
-        n.pushed_at,n.breakthrough,n.link,n.created_at,\
-        CAST(n.created_at AS DATETIME(6)) creation_time,\
-        CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,\
+const NOTICE_SELECT:&str="SELECT n.*,CAST(n.created_at AS DATETIME(6)) creation_time,CAST(n.resolved_at IS NOT NULL AS SIGNED) handled,
         (SELECT COALESCE(NULLIF(u.full_name,''),u.email) FROM users u JOIN businesses b ON b.id=n.business_id
          WHERE u.id=n.actor_id AND (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) display_name";
 mod email;
