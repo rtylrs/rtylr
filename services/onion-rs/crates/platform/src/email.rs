@@ -26,6 +26,10 @@ impl Mailer {
         }
     }
 
+    pub fn enabled(&self) -> bool {
+        !self.key.is_empty()
+    }
+
     pub async fn send(
         &self,
         to: &str,
@@ -42,6 +46,53 @@ impl Mailer {
         })
         .await
         .map_err(|e| e.message)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn send_with(
+        &self,
+        to: &[String],
+        subject: &str,
+        html: &str,
+        text: &str,
+        from: &str,
+        reply_to: &str,
+    ) -> Result<String, String> {
+        if self.key.is_empty() {
+            return Err("email sending disabled".into());
+        }
+        if to.is_empty() {
+            return Ok(String::new());
+        }
+        self.wait_for_slot().await;
+        let mut body = serde_json::json!({
+            "from": if from.is_empty(){"rtylr <noreply@voxire.com>"}else{from},
+            "to": to,
+            "subject": subject,
+            "html": html,
+            "text": text
+        });
+        if !reply_to.is_empty() {
+            body["reply_to"] = reply_to.into();
+        }
+        let response = self
+            .client
+            .post("https://api.resend.com/emails")
+            .bearer_auth(&self.key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| format!("failed to send email: {err}"))?;
+        if response.status().as_u16() == 429 {
+            return Err("email provider rate limited the request".into());
+        }
+        let response = response
+            .error_for_status()
+            .map_err(|err| format!("failed to send email: {err}"))?;
+        match response.json::<ProviderResponse>().await {
+            Ok(sent) if !sent.id.is_empty() => Ok(sent.id),
+            _ => Err("failed to send email: missing delivery id".into()),
+        }
     }
 
     async fn deliver(&self, message: &queue::Message) -> Result<(), SendError> {

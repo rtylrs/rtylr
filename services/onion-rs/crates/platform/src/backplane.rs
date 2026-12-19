@@ -218,6 +218,22 @@ impl Backplane {
     }
 
     pub async fn invalidate(&self, patterns: &[String]) {
+        {
+            let mut local = self.local_strings.lock().await;
+            let keys: Vec<String> = local
+                .keys()
+                .filter(|key| {
+                    let key = key.strip_prefix("string-").unwrap_or(key);
+                    patterns
+                        .iter()
+                        .any(|pattern| cache_pattern_matches(pattern, key))
+                })
+                .cloned()
+                .collect();
+            for key in keys {
+                local.remove(&key);
+            }
+        }
         for pattern in patterns
             .iter()
             .filter(|p| p.starts_with("cache:") || p.starts_with("crm:dashboard:"))
@@ -413,6 +429,33 @@ impl Backplane {
             eprintln!("Redis event publication failed");
         }
     }
+}
+
+fn cache_pattern_matches(pattern: &str, key: &str) -> bool {
+    let pattern = pattern.as_bytes();
+    let key = key.as_bytes();
+    let (mut p, mut k) = (0usize, 0usize);
+    let (mut star, mut mark) = (None, 0usize);
+    while k < key.len() {
+        if p < pattern.len() && pattern[p] == key[k] {
+            p += 1;
+            k += 1;
+        } else if p < pattern.len() && pattern[p] == b'*' {
+            star = Some(p);
+            p += 1;
+            mark = k;
+        } else if let Some(star_pos) = star {
+            p = star_pos + 1;
+            mark += 1;
+            k = mark;
+        } else {
+            return false;
+        }
+    }
+    while p < pattern.len() && pattern[p] == b'*' {
+        p += 1;
+    }
+    p == pattern.len()
 }
 
 #[cfg(all(test, unix))]

@@ -49,6 +49,8 @@ members = [
     "contexts/hr-training",
     "contexts/integrations",
     "contexts/organization-addons",
+    "contexts/recruit-careers",
+    "contexts/recruit-voxhire",
     "contexts/organization-apps",
     "contexts/organization-billing",
     "contexts/organization-console",

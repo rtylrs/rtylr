@@ -1,6 +1,7 @@
 use sqlx::MySqlPool;
 use url::Url;
 
+#[derive(Clone)]
 pub struct FileLinks {
     pub base: String,
     pub secret: String,

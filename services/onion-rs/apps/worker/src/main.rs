@@ -47,10 +47,12 @@ enum Job {
     SubscriptionsReconcile,
     CurrencyRefresh,
     UnsubmittedTimesheetReminder,
+    TeamTerminatedAccessReconciliation,
+    VoxhireProcessCvs,
 }
 
 impl Job {
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 23] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -72,6 +74,8 @@ impl Job {
         Self::SubscriptionsReconcile,
         Self::CurrencyRefresh,
         Self::UnsubmittedTimesheetReminder,
+        Self::TeamTerminatedAccessReconciliation,
+        Self::VoxhireProcessCvs,
     ];
 
     fn name(self) -> &'static str {
@@ -97,6 +101,8 @@ impl Job {
             Self::SubscriptionsReconcile => "subscriptions.reconcile",
             Self::CurrencyRefresh => "currency.exchange_rate_refresh",
             Self::UnsubmittedTimesheetReminder => "hr_time.unsubmitted_timesheet_reminder",
+            Self::TeamTerminatedAccessReconciliation => "team.terminated_access_reconciliation",
+            Self::VoxhireProcessCvs => "voxhire.process_cvs",
         }
     }
 
@@ -139,6 +145,11 @@ impl Job {
                 "HR_TIME_UNSUBMITTED_TIMESHEET_REMINDER_SCHEDULE",
                 "0 9 * * MON",
             ),
+            Self::TeamTerminatedAccessReconciliation => (
+                "TEAM_TERMINATED_ACCESS_RECONCILIATION_SCHEDULE",
+                "0 3 * * *",
+            ),
+            Self::VoxhireProcessCvs => ("VOXHIRE_PROCESS_CVS_SCHEDULE", "*/10 * * * *"),
         };
         let raw = env_trimmed(key);
         let expression = if raw.is_empty() {
@@ -405,6 +416,12 @@ impl Worker {
                         .await
                         .map_err(|err| format!("{err:?}"))
                 }
+                Job::TeamTerminatedAccessReconciliation => {
+                    onion_hub_admin::team::run_terminated_access_reconciliation(pool).await
+                }
+                Job::VoxhireProcessCvs => onion_recruit_voxhire::process_cvs(pool)
+                    .await
+                    .map_err(|err| err.to_string()),
             }
         })
         .await;

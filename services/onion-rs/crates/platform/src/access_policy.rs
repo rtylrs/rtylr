@@ -62,10 +62,26 @@ const ANONYMOUS_EXACT_ROUTES: &[&str] = &[
     "/common/auth/v1/invite/accept",
     "/common/auth/v1/email-exists",
     "/common/auth/v1/google/authorize",
-    "/recruit/public/branding",
-    "/recruit/public/careers",
-    "/recruit/public/career",
+    "/recruit/public/og",
+    "/recruit/public/resume-upload-url",
+    "/recruit/public/resume-upload",
     "/recruit/public/apply",
+    "/careers",
+    "/careers/apply",
+    "/voxhire/contact",
+    "/voxhire/applications",
+    "/voxhire/careers/apply",
+    "/voxhire/admin/login",
+    "/voxhire/admin/admins",
+    "/voxhire/admin/me",
+    "/voxhire/admin/analytics",
+    "/voxhire/admin/openings",
+    "/voxhire/admin/careers",
+    "/voxhire/admin/leads",
+    "/voxhire/admin/candidates",
+    "/voxhire/admin/cv-jobs",
+    "/voxhire/admin/tasks",
+    "/voxhire/admin/shortlists",
 ];
 
 const ANONYMOUS_PATTERN_ROUTES: &[&str] = &[
@@ -83,6 +99,16 @@ const ANONYMOUS_PATTERN_ROUTES: &[&str] = &[
     "/pager/v1/public/tickets/{public_token}/acknowledge",
     "/pager/v1/public/tickets/{public_token}/push",
     "/pos/orders/v1/orders/{order_id}/public-status",
+    "/voxhire/admin/openings/{id}/applications",
+    "/voxhire/admin/careers/{id}",
+    "/voxhire/admin/careers/{id}/active",
+    "/voxhire/admin/applications/{id}/cv",
+    "/voxhire/admin/applications/{id}/timeline",
+    "/voxhire/admin/applications/{id}/status",
+    "/voxhire/admin/applications/{id}/review",
+    "/voxhire/admin/cv-jobs/{source}/{id}/retry",
+    "/voxhire/admin/tasks/{id}",
+    "/voxhire/admin/shortlists/{id}/items",
 ];
 
 /// Mirrors Go routePatternMatchesPath. Only `{...}` segments make a route a
@@ -205,6 +231,10 @@ mod tests {
         assert!(!is_anonymous_route("/pager/v1/tickets"));
         assert!(!is_anonymous_route("/pos/orders/v1/orders/7"));
         assert!(!is_anonymous_route("/hub/security/v1/state"));
+        assert!(is_anonymous_route("/careers/apply"));
+        assert!(is_anonymous_route("/recruit/public/resume-upload"));
+        assert!(is_anonymous_route("/voxhire/admin/cv-jobs/careers/7/retry"));
+        assert!(!is_anonymous_route("/voxhire/admin/unknown"));
     }
 
     #[test]

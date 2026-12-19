@@ -3,15 +3,35 @@ use futures_util::TryStreamExt;
 use object_store::{
     aws::{AmazonS3, AmazonS3Builder},
     path::Path,
-    ObjectStore,
+    signer::Signer,
+    Attribute, GetOptions, ObjectStore,
 };
 use std::io;
+use std::time::Duration;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 pub struct Storage(AmazonS3);
 
+#[derive(Debug, Clone, Default)]
+pub struct ObjectMetadata {
+    pub content_type: String,
+    pub size: i64,
+}
+
 impl Storage {
     pub fn from_env() -> Option<Self> {
+        match Self::from_env_checked() {
+            Ok(storage) => Some(storage),
+            Err(error) => {
+                if error != "s3 storage is not configured" {
+                    eprintln!("object storage configuration failed");
+                }
+                None
+            }
+        }
+    }
+
+    pub fn from_env_checked() -> Result<Self, String> {
         let local = matches!(
             env_trimmed("FLOCI_ENABLED").to_ascii_lowercase().as_str(),
             "true" | "yes" | "1"
@@ -30,7 +50,7 @@ impl Storage {
             )
         };
         if bucket.is_empty() {
-            return None;
+            return Err("s3 storage is not configured".into());
         }
         let mut builder = AmazonS3Builder::from_env()
             .with_bucket_name(bucket)
@@ -41,13 +61,56 @@ impl Storage {
                 .with_endpoint(endpoint)
                 .with_virtual_hosted_style_request(false);
         }
-        match builder.build() {
-            Ok(store) => Some(Self(store)),
-            Err(_) => {
-                eprintln!("object storage configuration failed");
-                None
-            }
-        }
+        builder
+            .build()
+            .map(Self)
+            .map_err(|error| format!("object storage configuration failed: {error}"))
+    }
+
+    pub async fn metadata(&self, key: &str) -> io::Result<ObjectMetadata> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        let result = self
+            .0
+            .get_opts(
+                &path,
+                GetOptions {
+                    head: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(io::Error::other)?;
+        let content_type = result
+            .attributes
+            .get(&Attribute::ContentType)
+            .map(|value| value.as_ref().to_string())
+            .unwrap_or_default();
+        Ok(ObjectMetadata {
+            content_type,
+            size: result.meta.size as i64,
+        })
+    }
+
+    pub async fn presign_upload(
+        &self,
+        key: &str,
+        _content_type: &str,
+        _content_length: i64,
+        expires_in: Duration,
+    ) -> io::Result<String> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        let url = Signer::signed_url(&self.0, reqwest::Method::PUT, &path, expires_in)
+            .await
+            .map_err(io::Error::other)?;
+        Ok(url.to_string())
+    }
+
+    pub async fn presign_download(&self, key: &str, expires_in: Duration) -> io::Result<String> {
+        let path = Path::parse(key).map_err(io::Error::other)?;
+        let url = Signer::signed_url(&self.0, reqwest::Method::GET, &path, expires_in)
+            .await
+            .map_err(io::Error::other)?;
+        Ok(url.to_string())
     }
 
     pub async fn get(&self, key: &str) -> io::Result<object_store::GetResult> {
@@ -100,5 +163,33 @@ impl Storage {
             writer.write_all(&chunk).await?;
         }
         writer.flush().await
+    }
+}
+
+pub const MAX_RESUME_BYTES: i64 = 10 * 1024 * 1024;
+
+pub fn allowed_resume_content_type(content_type: &str) -> bool {
+    matches!(
+        content_type,
+        "application/pdf"
+            | "application/msword"
+            | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+}
+
+pub fn sanitize_object_key(value: &str) -> String {
+    let lower = value.trim().to_lowercase();
+    let mut out = String::with_capacity(lower.len());
+    for ch in lower.chars() {
+        match ch {
+            'a'..='z' | '0'..='9' | '.' | '-' | '_' => out.push(ch),
+            ' ' => out.push('-'),
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        "file".to_string()
+    } else {
+        out
     }
 }

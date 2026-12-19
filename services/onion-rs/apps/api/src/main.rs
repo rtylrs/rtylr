@@ -804,7 +804,7 @@ async fn run_server() -> Result<(), String> {
     let invoices = onion_finance_invoices::api::router(Arc::new(
         onion_finance_invoices::application::Invoices {
             identity: identity_service.clone(),
-            inbox,
+            inbox: inbox.clone(),
             backplane: backplane.clone(),
             tenant: identity_adapter.clone(),
             store: onion_finance_invoices::infrastructure::Store(state.database.pool().clone()),
@@ -1149,6 +1149,31 @@ async fn run_server() -> Result<(), String> {
         });
     let order_router =
         onion_pos_orders::api::router(orders, identity_adapter.clone(), observer, gate);
+    let recruit_mailer = Arc::new(onion_platform::email::Mailer::new(
+        config.resend_key.clone(),
+    ));
+    let recruit_file_links = Arc::new(onion_cdn::file_links::FileLinks {
+        base: cdn_base.clone(),
+        secret: cdn_secret.clone(),
+    });
+    let recruit_careers_router = onion_recruit_careers::api::router(Arc::new(
+        onion_recruit_careers::application::Service::new(
+            onion_recruit_careers::infrastructure::Repository::new(state.database.pool().clone()),
+            identity_service.clone(),
+            inbox.clone(),
+        )
+        .with_mailer(recruit_mailer.clone())
+        .with_file_links(recruit_file_links)
+        .with_backplane(backplane.clone()),
+    ));
+    let recruit_voxhire_router = onion_recruit_voxhire::api::router(Arc::new(
+        onion_recruit_voxhire::application::Service::new(
+            onion_recruit_voxhire::infrastructure::Repository::new(state.database.pool().clone()),
+            config.jwt_secret.clone(),
+        )
+        .with_mailer(recruit_mailer)
+        .with_backplane(backplane.clone()),
+    ));
     let storage = onion_platform::storage::Storage::from_env().map(Arc::new);
     let cdn = onion_cdn::api::router(onion_cdn::application::Delivery {
         transforms: Default::default(),
@@ -1333,6 +1358,8 @@ async fn run_server() -> Result<(), String> {
         .merge(store_orders_router)
         .merge(onion_pager::api::staff_router(pager))
         .merge(order_router)
+        .merge(recruit_careers_router)
+        .merge(recruit_voxhire_router)
         .merge(notifications)
         .merge(notification_inbox)
         .merge(tickets)
