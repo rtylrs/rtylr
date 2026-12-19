@@ -4155,7 +4155,6 @@ dependencies = [
  "onion-pager",
  "onion-platform",
  "onion-pos-gift-cards",
- "onion-pos-orders",
  "onion-recruit-voxhire",
  "onion-webhooks",
  "onion-websitelead",

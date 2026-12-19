@@ -34,7 +34,6 @@ enum Job {
     InstantMail,
     DailySummary,
     NotificationPush,
-    PosSettlement,
     PagerSweep,
     Newsletter,
     CleanUnsubscribeLinks,
@@ -54,7 +53,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 23] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -62,7 +61,6 @@ impl Job {
         Self::InstantMail,
         Self::DailySummary,
         Self::NotificationPush,
-        Self::PosSettlement,
         Self::PagerSweep,
         Self::Newsletter,
         Self::CleanUnsubscribeLinks,
@@ -89,7 +87,6 @@ impl Job {
             Self::InstantMail => "notifications.send_due_emails",
             Self::DailySummary => "notifications.send_daily_summaries",
             Self::NotificationPush => "notifications.send_due_pushes",
-            Self::PosSettlement => "pos.deliver_settlements",
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
@@ -118,7 +115,6 @@ impl Job {
             Self::InstantMail => ("NOTIFICATIONS_EMAIL_SCHEDULE", "* * * * *"),
             Self::DailySummary => ("NOTIFICATIONS_DIGEST_SCHEDULE", "*/5 * * * *"),
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
-            Self::PosSettlement => ("POS_SETTLEMENT_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
@@ -360,7 +356,6 @@ impl Worker {
                     )
                     .await
                 }
-                Job::PosSettlement => onion_pos_orders::infrastructure::delivery::retry(pool).await,
                 Job::Overdue => self
                     .invoices
                     .overdue(Utc::now().date_naive())
