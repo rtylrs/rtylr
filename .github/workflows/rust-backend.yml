@@ -7,6 +7,13 @@ on:
       - 'services/media-engine/**'
       - 'voxie/**'
       - '.github/workflows/rust-backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/onion-rs/**'
+      - 'services/media-engine/**'
+      - 'voxie/**'
+      - '.github/workflows/rust-backend.yml'
   workflow_dispatch:
 
 permissions:
