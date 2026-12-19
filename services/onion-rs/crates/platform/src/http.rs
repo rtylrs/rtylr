@@ -5,12 +5,29 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
-use crate::json::encode_go_json;
+use crate::json::{encode_go_json, encode_go_json_preserving_numbers};
 use crate::origins;
 
 /// Builds a JSON response with Go-compatible encoding and trailing newline.
 pub fn json_response<T: Serialize>(status: StatusCode, value: &T) -> Response {
     match encode_go_json(value) {
+        Ok(body) => Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Err(_) => Response::builder()
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{\"message\":\"internal server error\"}\n"))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+    }
+}
+
+/// Like `json_response`, preserving numeric literal formatting for values whose
+/// custom serializer emits raw JSON numbers.
+pub fn json_response_preserving_numbers<T: Serialize>(status: StatusCode, value: &T) -> Response {
+    match encode_go_json_preserving_numbers(value) {
         Ok(body) => Response::builder()
             .status(status)
             .header(header::CONTENT_TYPE, "application/json")

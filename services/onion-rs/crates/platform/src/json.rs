@@ -5,6 +5,19 @@ use serde::Serialize;
 pub fn encode_go_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
     let raw = serde_json::to_vec(value)?;
     let raw = normalize_json_numbers(&raw);
+    encode_go_json_bytes(&raw)
+}
+
+/// Encodes JSON with Go's string escaping and trailing newline while preserving
+/// numeric tokens serialized by custom `Serialize` implementations.
+pub fn encode_go_json_preserving_numbers<T: Serialize>(
+    value: &T,
+) -> Result<Vec<u8>, serde_json::Error> {
+    let raw = serde_json::to_vec(value)?;
+    encode_go_json_bytes(&raw)
+}
+
+fn encode_go_json_bytes(raw: &[u8]) -> Result<Vec<u8>, serde_json::Error> {
     let mut out = Vec::with_capacity(raw.len() + 1);
     let mut index = 0;
     while index < raw.len() {

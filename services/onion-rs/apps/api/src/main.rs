@@ -77,6 +77,8 @@ use onion_organization_apps::application::AppsService;
 use onion_organization_apps::infrastructure::SqlxAppRepository;
 use onion_organization_billing::application::BillingService;
 use onion_organization_billing::infrastructure::SqlxBillingRepository;
+use onion_organization_console::application::ConsoleService;
+use onion_organization_console::infrastructure::SqlxConsoleRepository;
 use onion_platform::config::{self, AppConfig};
 use onion_platform::database::Database;
 use onion_platform::http::{
@@ -572,6 +574,9 @@ async fn run_server() -> Result<(), String> {
     let billing_repo = Arc::new(SqlxBillingRepository::new(state.database.pool().clone()));
     let billing_service = Arc::new(BillingService::new(billing_repo));
     let billing_router = onion_organization_billing::api::router(billing_service);
+    let console_repo = Arc::new(SqlxConsoleRepository::new(state.database.pool().clone()));
+    let console_service = Arc::new(ConsoleService::new(console_repo, backplane.clone()));
+    let console_router = onion_organization_console::api::router(console_service);
     let addons_repo = Arc::new(SqlxAddonRepository::new(state.database.pool().clone()));
     let addons_service = Arc::new(AddonsService::new(addons_repo));
     let addons_router = onion_organization_addons::api::router(addons_service);
@@ -1153,6 +1158,7 @@ async fn run_server() -> Result<(), String> {
         .merge(hr_benefits_router)
         .merge(hr_training_router)
         .merge(billing_router)
+        .merge(console_router)
         .merge(addons_router)
         .merge(apps_router)
         .merge(day_summary_router)
