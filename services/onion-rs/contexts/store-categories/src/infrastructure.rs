@@ -75,7 +75,7 @@ fn category_from_row(row: &sqlx::mysql::MySqlRow) -> Result<StoreCategory, Store
 }
 
 const SELECT_COLUMNS: &str = "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
-    CAST(business_id AS SIGNED), name, slug, description, image_url, parent_id, sort_order, created_at \
+    CAST(business_id AS SIGNED), name, slug, description, image_url, parent_id, sort_order, CAST(created_at AS DATETIME) AS created_at \
     FROM store_categories";
 
 #[async_trait]

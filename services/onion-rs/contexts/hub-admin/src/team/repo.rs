@@ -407,7 +407,7 @@ impl TeamRepository {
         offset: i64,
     ) -> Result<Vec<StaffUser>, String> {
         let rows = sqlx::query(
-            "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, u.created_at, \
+            "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, CAST(u.created_at AS DATETIME) AS created_at, \
                     member.member_type, member.status AS member_status \
              FROM authorization_business_members AS member \
              JOIN users AS u ON u.id = member.user_id \
@@ -508,7 +508,7 @@ impl TeamRepository {
         user_id: i64,
     ) -> Result<StaffUser, TeamError> {
         let row = sqlx::query(
-            "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, u.created_at, \
+            "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, CAST(u.created_at AS DATETIME) AS created_at, \
                     member.member_type, member.status AS member_status \
              FROM authorization_business_members AS member \
              JOIN users AS u ON u.id = member.user_id \
@@ -546,7 +546,7 @@ impl TeamRepository {
 
     pub async fn get_group(&self, business_id: i64, group_id: i64) -> Result<Group, String> {
         let row = sqlx::query(
-            "SELECT id, business_id, name, COALESCE(description,'') AS description, color, created_at, updated_at \
+            "SELECT id, business_id, name, COALESCE(description,'') AS description, color, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM user_groups WHERE id = ? AND business_id = ?",
         )
         .bind(group_id)
@@ -627,7 +627,7 @@ impl TeamRepository {
     pub async fn list_groups(&self, business_id: i64) -> Result<Vec<Group>, String> {
         let rows = sqlx::query(
             "SELECT g.id, g.business_id, g.name, COALESCE(g.description,'') AS description, g.color, \
-                    g.created_at, g.updated_at, COUNT(m.user_id) \
+                    CAST(g.created_at AS DATETIME) AS created_at, CAST(g.updated_at AS DATETIME) AS updated_at, COUNT(m.user_id) \
              FROM user_groups g \
              LEFT JOIN user_group_members m ON m.group_id = g.id AND m.business_id = g.business_id \
              WHERE g.business_id = ? \
@@ -996,7 +996,7 @@ impl TeamRepository {
     ) -> Result<GroupDetail, String> {
         let group = self.get_group(business_id, group_id).await?;
         let rows = sqlx::query(
-            "SELECT m.user_id, u.email, COALESCE(u.full_name,'') AS full_name, m.added_at \
+            "SELECT m.user_id, u.email, COALESCE(u.full_name,'') AS full_name, CAST(m.added_at AS DATETIME) AS added_at \
              FROM user_group_members m \
              JOIN users u ON u.id = m.user_id \
              WHERE m.group_id = ? AND m.business_id = ? \
@@ -1066,7 +1066,7 @@ impl TeamRepository {
 
     pub async fn lookup_invite_token(&self, token: &str) -> Result<InviteTokenLookup, String> {
         let row = sqlx::query(
-            "SELECT user_id, business_id, expires_at, used_at FROM invite_tokens WHERE token = ?",
+            "SELECT user_id, business_id, CAST(expires_at AS DATETIME) AS expires_at, CAST(used_at AS DATETIME) AS used_at FROM invite_tokens WHERE token = ?",
         )
         .bind(token)
         .fetch_optional(&self.pool)
@@ -1455,7 +1455,7 @@ impl TeamRepository {
         business_id: i64,
     ) -> Result<Vec<AccessRequest>, String> {
         let rows = sqlx::query(
-            "SELECT ar.id, ar.user_id, ar.app, ar.status, ar.created_at, \
+            "SELECT ar.id, ar.user_id, ar.app, ar.status, CAST(ar.created_at AS DATETIME) AS created_at, \
                     COALESCE(u.full_name,'') AS requester_name, COALESCE(u.email,'') AS requester_email \
              FROM access_requests ar JOIN users u ON u.id = ar.user_id \
              WHERE ar.business_id = ? AND ar.status = 'pending' \

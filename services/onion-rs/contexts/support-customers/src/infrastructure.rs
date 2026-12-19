@@ -74,7 +74,7 @@ impl CustomerRepository for SqlxCustomerRepository {
             .map_err(|e| CustomerError::Other(e.to_string()))?;
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), name, email, phone, \
-                    customer_id, total_tickets, last_ticket_at, created_at \
+                    customer_id, total_tickets, CAST(last_ticket_at AS DATETIME) AS last_ticket_at, CAST(created_at AS DATETIME) AS created_at \
              FROM support_customers WHERE business_id = ? \
              ORDER BY created_at DESC LIMIT ? OFFSET ?",
         )
@@ -94,7 +94,7 @@ impl CustomerRepository for SqlxCustomerRepository {
     async fn get_by_id(&self, business_id: i64, id: i64) -> Result<Customer, CustomerError> {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), name, email, phone, \
-                    customer_id, total_tickets, last_ticket_at, created_at \
+                    customer_id, total_tickets, CAST(last_ticket_at AS DATETIME) AS last_ticket_at, CAST(created_at AS DATETIME) AS created_at \
              FROM support_customers WHERE business_id = ? AND id = ?",
         )
         .bind(business_id)

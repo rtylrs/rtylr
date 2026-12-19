@@ -42,7 +42,7 @@ impl TerminalRepository for SqlxTerminalRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Terminal>, TerminalError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), CAST(branch_id AS SIGNED), \
-                    name, device_id, CAST(is_active AS SIGNED), last_seen_at, created_at \
+                    name, device_id, CAST(is_active AS SIGNED), CAST(last_seen_at AS DATETIME) AS last_seen_at, CAST(created_at AS DATETIME) AS created_at \
              FROM pos_terminals WHERE business_id = ? ORDER BY name",
         )
         .bind(business_id)

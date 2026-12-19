@@ -48,8 +48,8 @@ impl DeveloperRepository {
 
     pub async fn list_api_keys(&self, business_id: i64) -> Result<Vec<ApiKeyRecord>, String> {
         let rows = sqlx::query(
-            "SELECT id, name, key_prefix, CAST(scopes AS CHAR), last_used_at, expires_at, \
-                    CAST(is_active AS SIGNED), created_at \
+            "SELECT id, name, key_prefix, CAST(scopes AS CHAR), CAST(last_used_at AS DATETIME) AS last_used_at, CAST(expires_at AS DATETIME) AS expires_at, \
+                    CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM hub_api_keys WHERE business_id = ? AND is_active = TRUE \
              ORDER BY created_at DESC",
         )
@@ -113,8 +113,8 @@ impl DeveloperRepository {
 
     pub async fn list_webhooks(&self, business_id: i64) -> Result<Vec<WebhookRecord>, String> {
         let rows = sqlx::query(
-            "SELECT id, url, CAST(events AS CHAR), CAST(is_active AS SIGNED), created_at, \
-                    last_triggered_at \
+            "SELECT id, url, CAST(events AS CHAR), CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at, \
+                    CAST(last_triggered_at AS DATETIME) AS last_triggered_at \
              FROM hub_webhooks WHERE business_id = ? ORDER BY created_at DESC",
         )
         .bind(business_id)
@@ -166,8 +166,8 @@ impl DeveloperRepository {
         webhook_id: i64,
     ) -> Result<Option<WebhookRecord>, DeveloperError> {
         let row = sqlx::query(
-            "SELECT id, url, CAST(events AS CHAR), CAST(is_active AS SIGNED), created_at, \
-                    last_triggered_at \
+            "SELECT id, url, CAST(events AS CHAR), CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at, \
+                    CAST(last_triggered_at AS DATETIME) AS last_triggered_at \
              FROM hub_webhooks WHERE id = ? AND business_id = ?",
         )
         .bind(webhook_id)
@@ -268,8 +268,8 @@ impl DeveloperRepository {
         let rows = sqlx::query(
             "SELECT CAST(d.id AS SIGNED), d.webhook_id, CAST(d.event_id AS SIGNED), d.status, \
                     CAST(d.attempts AS SIGNED), CAST(d.max_attempts AS SIGNED), \
-                    CAST(d.response_status AS SIGNED), d.last_error, d.next_attempt_at, \
-                    d.delivered_at, d.created_at \
+                    CAST(d.response_status AS SIGNED), d.last_error, CAST(d.next_attempt_at AS DATETIME) AS next_attempt_at, \
+                    CAST(d.delivered_at AS DATETIME) AS delivered_at, CAST(d.created_at AS DATETIME) AS created_at \
              FROM webhook_deliveries d \
              WHERE d.business_id = ? \
                AND (? = 0 OR d.webhook_id = ?) \

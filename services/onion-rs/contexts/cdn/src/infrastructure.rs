@@ -52,7 +52,7 @@ impl Catalog for SqlCatalog {
             Access::PublicOrTenant(id) => (false, id),
         };
         let row = sqlx::query_as(
-            "SELECT storage_key,mime_type,file_uuid,original_filename,size,created_at,business_id FROM cdn_files
+            "SELECT storage_key,mime_type,file_uuid,original_filename,size,CAST(created_at AS DATETIME) AS created_at,business_id FROM cdn_files
             WHERE file_uuid=? AND (? OR is_public=TRUE OR business_id=?)",
         )
         .bind(id)

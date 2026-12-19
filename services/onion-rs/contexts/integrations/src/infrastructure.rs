@@ -22,7 +22,7 @@ impl IntegrationRepository for SqlxIntegrationRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Integration>, IntegrationError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    provider, status, CAST(config AS CHAR), connected_at, created_at \
+                    provider, status, CAST(config AS CHAR), CAST(connected_at AS DATETIME) AS connected_at, CAST(created_at AS DATETIME) AS created_at \
              FROM hub_integrations WHERE business_id = ? \
              ORDER BY created_at DESC LIMIT 200",
         )

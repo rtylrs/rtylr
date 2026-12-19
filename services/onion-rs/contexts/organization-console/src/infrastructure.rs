@@ -687,7 +687,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         let mut list_query = QueryBuilder::<MySql>::new(
             "SELECT CAST(id AS SIGNED), email, full_name, CAST(business_id AS SIGNED), \
                     CAST(is_console_admin AS SIGNED), CAST(is_banned AS SIGNED), \
-                    ban_reason, banned_at, created_at FROM users",
+                    ban_reason, CAST(banned_at AS DATETIME) AS banned_at, CAST(created_at AS DATETIME) AS created_at FROM users",
         );
         let mut count_first = true;
         let mut list_first = true;
@@ -742,7 +742,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), email, full_name, CAST(business_id AS SIGNED), \
                     CAST(is_console_admin AS SIGNED), CAST(is_banned AS SIGNED), \
-                    ban_reason, banned_at, created_at \
+                    ban_reason, CAST(banned_at AS DATETIME) AS banned_at, CAST(created_at AS DATETIME) AS created_at \
              FROM users WHERE id = ? ORDER BY id ASC LIMIT 1",
         )
         .bind(id)
@@ -757,7 +757,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), email, full_name, CAST(business_id AS SIGNED), \
                     CAST(is_console_admin AS SIGNED), CAST(is_banned AS SIGNED), \
-                    ban_reason, banned_at, created_at \
+                    ban_reason, CAST(banned_at AS DATETIME) AS banned_at, CAST(created_at AS DATETIME) AS created_at \
              FROM users WHERE email = ? ORDER BY email ASC LIMIT 1",
         )
         .bind(email)
@@ -1134,7 +1134,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
     ) -> Result<(Vec<BusinessRow>, i64), ConsoleError> {
         let mut count_query = QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM businesses");
         let mut list_query = QueryBuilder::<MySql>::new(
-            "SELECT CAST(id AS SIGNED), name, CAST(owner_id AS SIGNED), created_at FROM businesses",
+            "SELECT CAST(id AS SIGNED), name, CAST(owner_id AS SIGNED), CAST(created_at AS DATETIME) AS created_at FROM businesses",
         );
         let mut count_first = true;
         let mut list_first = true;
@@ -1187,7 +1187,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
 
     async fn get_business_by_id(&self, id: i64) -> Result<BusinessRow, ConsoleError> {
         let row = sqlx::query(
-            "SELECT CAST(id AS SIGNED), name, CAST(owner_id AS SIGNED), created_at \
+            "SELECT CAST(id AS SIGNED), name, CAST(owner_id AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM businesses WHERE id = ? ORDER BY id ASC LIMIT 1",
         )
         .bind(id)
@@ -1203,7 +1203,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         owner_id: i64,
     ) -> Result<Vec<BusinessRow>, ConsoleError> {
         let rows = sqlx::query(
-            "SELECT CAST(b.id AS SIGNED), b.name, CAST(b.owner_id AS SIGNED), b.created_at \
+            "SELECT CAST(b.id AS SIGNED), b.name, CAST(b.owner_id AS SIGNED), CAST(b.created_at AS DATETIME) AS created_at \
              FROM businesses b LEFT JOIN users u ON u.id = b.owner_id \
              WHERE b.owner_id = ? AND COALESCE(b.is_active, TRUE) = TRUE \
              ORDER BY (b.id = u.business_id) DESC, b.id ASC LIMIT 100",
@@ -1403,9 +1403,9 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(s.id AS SIGNED), CAST(s.business_id AS SIGNED), b.name, \
                     CAST(COALESCE(b.owner_id, 0) AS SIGNED), COALESCE(u.full_name, ''), u.email, \
                     CAST(s.plan_id AS SIGNED), p.name, COALESCE(CAST(s.status AS CHAR), ''), \
-                    CAST(s.seat_count AS SIGNED), s.trial_ends_at, \
-                    CAST(s.next_billing_date AS DATETIME), s.current_period_ends_at, \
-                    s.paddle_subscription_id, s.paddle_customer_id, s.created_at, s.updated_at \
+                    CAST(s.seat_count AS SIGNED), CAST(s.trial_ends_at AS DATETIME) AS trial_ends_at, \
+                    CAST(s.next_billing_date AS DATETIME), CAST(s.current_period_ends_at AS DATETIME) AS current_period_ends_at, \
+                    s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
              FROM subscriptions s \
              JOIN plans p ON p.id = s.plan_id \
              LEFT JOIN businesses b ON b.id = s.business_id \
@@ -1449,9 +1449,9 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(s.id AS SIGNED), CAST(s.business_id AS SIGNED), b.name, \
                     CAST(b.owner_id AS SIGNED), COALESCE(u.full_name, ''), u.email, \
                     CAST(s.plan_id AS SIGNED), p.name, COALESCE(CAST(s.status AS CHAR), ''), \
-                    CAST(s.seat_count AS SIGNED), s.trial_ends_at, \
-                    CAST(s.next_billing_date AS DATETIME), s.current_period_ends_at, \
-                    s.paddle_subscription_id, s.paddle_customer_id, s.created_at, s.updated_at \
+                    CAST(s.seat_count AS SIGNED), CAST(s.trial_ends_at AS DATETIME) AS trial_ends_at, \
+                    CAST(s.next_billing_date AS DATETIME), CAST(s.current_period_ends_at AS DATETIME) AS current_period_ends_at, \
+                    s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
              FROM subscriptions s \
              JOIN plans p ON p.id = s.plan_id \
              JOIN businesses b ON b.id = s.business_id \
@@ -1492,7 +1492,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     CAST(max_seats AS SIGNED), CAST(max_locations AS SIGNED), \
                     CAST(COALESCE(is_active, FALSE) AS SIGNED), \
                     CAST(is_solo AS SIGNED), CAST(is_featured AS SIGNED), \
-                    CAST(tier_order AS SIGNED), tagline, created_at \
+                    CAST(tier_order AS SIGNED), tagline, CAST(created_at AS DATETIME) AS created_at \
              FROM plans ORDER BY tier_order ASC LIMIT 100",
         )
         .fetch_all(&self.pool)
@@ -1612,7 +1612,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(g.id AS SIGNED), CAST(g.business_id AS SIGNED), b.name, \
                     CAST(b.owner_id AS SIGNED), COALESCE(u.full_name, ''), u.email, \
                     CAST(g.plan_id AS SIGNED), p.name, CAST(g.granted_by AS SIGNED), \
-                    adm.full_name, g.note, g.expires_at, g.revoked_at, g.created_at \
+                    adm.full_name, g.note, CAST(g.expires_at AS DATETIME) AS expires_at, CAST(g.revoked_at AS DATETIME) AS revoked_at, CAST(g.created_at AS DATETIME) AS created_at \
              FROM manual_access_grants g \
              JOIN plans p ON p.id = g.plan_id \
              LEFT JOIN businesses b ON b.id = g.business_id \
@@ -1669,7 +1669,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(g.id AS SIGNED), CAST(g.business_id AS SIGNED), b.name, \
                     CAST(b.owner_id AS SIGNED), COALESCE(u.full_name, ''), u.email, \
                     CAST(g.plan_id AS SIGNED), p.name, CAST(g.granted_by AS SIGNED), \
-                    adm.full_name, g.note, g.expires_at, g.revoked_at, g.created_at \
+                    adm.full_name, g.note, CAST(g.expires_at AS DATETIME) AS expires_at, CAST(g.revoked_at AS DATETIME) AS revoked_at, CAST(g.created_at AS DATETIME) AS created_at \
              FROM manual_access_grants g \
              JOIN plans p ON p.id = g.plan_id \
              LEFT JOIN businesses b ON b.id = g.business_id \
@@ -1797,8 +1797,8 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(g.id AS SIGNED), CAST(g.business_id AS SIGNED), \
                     COALESCE(b.name, ''), b.owner_id, COALESCE(u.full_name, ''), u.email, \
                     g.addon_id, a.name, CAST(a.price AS CHAR), CAST(g.granted_by AS SIGNED), \
-                    adm.full_name, g.note, g.expires_at, g.revoked_at, \
-                    CAST(g.enabled_by_grant AS SIGNED), g.created_at \
+                    adm.full_name, g.note, CAST(g.expires_at AS DATETIME) AS expires_at, CAST(g.revoked_at AS DATETIME) AS revoked_at, \
+                    CAST(g.enabled_by_grant AS SIGNED), CAST(g.created_at AS DATETIME) AS created_at \
              FROM manual_addon_grants g \
              JOIN addons a ON a.id = g.addon_id \
              LEFT JOIN businesses b ON b.id = g.business_id \
@@ -1860,8 +1860,8 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(g.id AS SIGNED), CAST(g.business_id AS SIGNED), \
                     COALESCE(b.name, ''), b.owner_id, COALESCE(u.full_name, ''), u.email, \
                     g.addon_id, a.name, CAST(a.price AS CHAR), CAST(g.granted_by AS SIGNED), \
-                    adm.full_name, g.note, g.expires_at, g.revoked_at, \
-                    CAST(g.enabled_by_grant AS SIGNED), g.created_at \
+                    adm.full_name, g.note, CAST(g.expires_at AS DATETIME) AS expires_at, CAST(g.revoked_at AS DATETIME) AS revoked_at, \
+                    CAST(g.enabled_by_grant AS SIGNED), CAST(g.created_at AS DATETIME) AS created_at \
              FROM manual_addon_grants g \
              JOIN addons a ON a.id = g.addon_id \
              LEFT JOIN businesses b ON b.id = g.business_id \
@@ -2022,7 +2022,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         limit: i64,
     ) -> Result<Vec<AiCacheEventRow>, ConsoleError> {
         let rows = sqlx::query(
-            "SELECT occurred_at, outcome, mode, provider, reason, cache_key_preview, \
+            "SELECT CAST(occurred_at AS DATETIME) AS occurred_at, outcome, mode, provider, reason, cache_key_preview, \
                     business_id, user_id, prompt_chars, response_chars, provider_tokens, \
                     estimated_savings_tokens, latency_ms \
              FROM ai_cache_events WHERE occurred_at >= ? \

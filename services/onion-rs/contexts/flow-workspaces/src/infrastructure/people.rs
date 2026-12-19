@@ -24,7 +24,7 @@ impl Store {
             return Ok(None);
         }
         let rows=sqlx::query_as::<_,(i64,i64,String,String,String)>("SELECT e.id,COALESCE(e.user_id,0),e.first_name,e.last_name,COALESCE(NULLIF(d.work_mode,''),'not_started')
-            FROM (SELECT id,business_id,user_id,first_name,last_name,status,created_at FROM hr_employees WHERE business_id=? ORDER BY created_at DESC LIMIT 5000) e
+            FROM (SELECT id,business_id,user_id,first_name,last_name,status,CAST(created_at AS DATETIME) AS created_at FROM hr_employees WHERE business_id=? ORDER BY created_at DESC LIMIT 5000) e
             LEFT JOIN flow_work_days d ON d.business_id=e.business_id AND d.employee_id=e.id AND d.date=?
             WHERE e.status IN ('active','probation') ORDER BY e.created_at DESC").bind(b).bind(date).fetch_all(&self.0).await?;
         let leave = hr

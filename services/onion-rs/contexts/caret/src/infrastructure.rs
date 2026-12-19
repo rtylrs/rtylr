@@ -226,7 +226,7 @@ impl CaretRepository for SqlxCaretRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), trigger_kind, status, COALESCE(report, ''), \
                     COALESCE(error, ''), CAST(tool_calls AS SIGNED), CAST(tokens AS SIGNED), \
-                    created_at, started_at, finished_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(started_at AS DATETIME) AS started_at, CAST(finished_at AS DATETIME) AS finished_at \
              FROM caret_buddy_runs WHERE business_id = ? ORDER BY id DESC LIMIT 100",
         )
         .bind(business_id)
@@ -266,7 +266,7 @@ impl CaretRepository for SqlxCaretRepository {
             sqlx::query(
                 "SELECT CAST(id AS SIGNED), CAST(run_id AS SIGNED), tool_name, \
                         CAST(input AS CHAR), status, CAST(COALESCE(decided_by, 0) AS SIGNED), \
-                        CAST(result AS CHAR), expires_at, created_at, decided_at \
+                        CAST(result AS CHAR), CAST(expires_at AS DATETIME) AS expires_at, CAST(created_at AS DATETIME) AS created_at, CAST(decided_at AS DATETIME) AS decided_at \
                  FROM caret_buddy_actions WHERE business_id = ? ORDER BY id DESC LIMIT 100",
             )
             .bind(business_id)
@@ -277,7 +277,7 @@ impl CaretRepository for SqlxCaretRepository {
             sqlx::query(
                 "SELECT CAST(id AS SIGNED), CAST(run_id AS SIGNED), tool_name, \
                         CAST(input AS CHAR), status, CAST(COALESCE(decided_by, 0) AS SIGNED), \
-                        CAST(result AS CHAR), expires_at, created_at, decided_at \
+                        CAST(result AS CHAR), CAST(expires_at AS DATETIME) AS expires_at, CAST(created_at AS DATETIME) AS created_at, CAST(decided_at AS DATETIME) AS decided_at \
                  FROM caret_buddy_actions WHERE business_id = ? AND status = ? \
                  ORDER BY id DESC LIMIT 100",
             )
@@ -294,7 +294,7 @@ impl CaretRepository for SqlxCaretRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(run_id AS SIGNED), tool_name, \
                     CAST(input AS CHAR), status, CAST(COALESCE(decided_by, 0) AS SIGNED), \
-                    CAST(result AS CHAR), expires_at, created_at, decided_at \
+                    CAST(result AS CHAR), CAST(expires_at AS DATETIME) AS expires_at, CAST(created_at AS DATETIME) AS created_at, CAST(decided_at AS DATETIME) AS decided_at \
              FROM caret_buddy_actions WHERE id = ? AND business_id = ? LIMIT 1",
         )
         .bind(id)
@@ -362,7 +362,7 @@ impl CaretRepository for SqlxCaretRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(buddy_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(user_id AS SIGNED), name, instructions, CAST(every_minutes AS SIGNED), \
-                    CAST(enabled AS SIGNED), next_run_at, last_run_at \
+                    CAST(enabled AS SIGNED), CAST(next_run_at AS DATETIME) AS next_run_at, CAST(last_run_at AS DATETIME) AS last_run_at \
              FROM caret_buddy_routines WHERE business_id = ? AND user_id = ? ORDER BY id",
         )
         .bind(business_id)
@@ -422,7 +422,7 @@ impl CaretRepository for SqlxCaretRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(buddy_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(user_id AS SIGNED), name, instructions, CAST(every_minutes AS SIGNED), \
-                    CAST(enabled AS SIGNED), next_run_at, last_run_at \
+                    CAST(enabled AS SIGNED), CAST(next_run_at AS DATETIME) AS next_run_at, CAST(last_run_at AS DATETIME) AS last_run_at \
              FROM caret_buddy_routines WHERE id = ? AND business_id = ? AND user_id = ? LIMIT 1",
         )
         .bind(id)
@@ -575,7 +575,7 @@ impl CaretRepository for SqlxCaretRepository {
 
     async fn latest_assistant_at(&self, session_id: &str) -> Result<Option<NaiveDateTime>, String> {
         let row = sqlx::query(
-            "SELECT created_at FROM conversation_messages \
+            "SELECT CAST(created_at AS DATETIME) AS created_at FROM conversation_messages \
              WHERE session_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1",
         )
         .bind(session_id)
@@ -592,7 +592,7 @@ impl CaretRepository for SqlxCaretRepository {
     async fn session_messages(&self, session_id: &str) -> Result<Vec<ConversationMessage>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), session_id, CAST(user_id AS SIGNED), role, content, \
-                    COALESCE(tokens_used, 0), COALESCE(CAST(metadata AS CHAR), ''), created_at \
+                    COALESCE(tokens_used, 0), COALESCE(CAST(metadata AS CHAR), ''), CAST(created_at AS DATETIME) AS created_at \
              FROM conversation_messages WHERE session_id = ? ORDER BY created_at ASC",
         )
         .bind(session_id)
@@ -607,7 +607,7 @@ impl CaretRepository for SqlxCaretRepository {
             "SELECT CAST(id AS SIGNED), session_id, CAST(user_id AS SIGNED), role, content, \
                     COALESCE(tokens_used, 0), \
                     CAST(COALESCE(JSON_REMOVE(metadata, '$.images'), JSON_OBJECT()) AS CHAR), \
-                    created_at \
+                    CAST(created_at AS DATETIME) AS created_at \
              FROM conversation_messages WHERE session_id = ? ORDER BY id DESC LIMIT 400",
         )
         .bind(session_id)

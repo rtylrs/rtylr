@@ -148,7 +148,7 @@ impl SecurityRepository {
             last_verified_at: None,
         };
         let last_verified = sqlx::query_scalar::<_, Option<chrono::NaiveDateTime>>(
-            "SELECT last_mfa_verified_at FROM user_provisioning_states WHERE user_id = ?",
+            "SELECT CAST(last_mfa_verified_at AS DATETIME) AS last_mfa_verified_at FROM user_provisioning_states WHERE user_id = ?",
         )
         .bind(user_id)
         .fetch_optional(&self.pool)
@@ -205,7 +205,7 @@ impl SecurityRepository {
             .map_err(map_error)?;
         let rows = sqlx::query(
             "SELECT id, email, method, COALESCE(ip_address, ''), COALESCE(user_agent, ''), \
-                    CAST(COALESCE(success, FALSE) AS SIGNED), created_at \
+                    CAST(COALESCE(success, FALSE) AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM login_history WHERE user_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         )

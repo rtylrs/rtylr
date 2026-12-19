@@ -69,7 +69,7 @@ impl DashboardRepository for SqlxHrDashboardRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(role_id AS SIGNED), widget_type, position_x, position_y, width, height, \
-                    CAST(config AS CHAR), created_at, updated_at \
+                    CAST(config AS CHAR), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hr_dashboard_widgets WHERE business_id = ? \
              ORDER BY position_y ASC, position_x ASC LIMIT 500",
         )

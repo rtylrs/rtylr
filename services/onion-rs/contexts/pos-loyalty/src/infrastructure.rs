@@ -44,7 +44,7 @@ impl LoyaltyRepository for SqlxLoyaltyRepository {
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(is_enabled AS SIGNED), CAST(points_per_dollar AS CHAR), \
                     CAST(redemption_rate AS CHAR), CAST(min_redeem_points AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM pos_loyalty_config WHERE business_id = ?",
         )
         .bind(business_id)
@@ -121,7 +121,7 @@ impl LoyaltyRepository for SqlxLoyaltyRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(customer_id AS SIGNED), order_id, type, points, balance_after, note, \
-                    created_at \
+                    CAST(created_at AS DATETIME) AS created_at \
              FROM pos_loyalty_transactions \
              WHERE business_id = ? AND customer_id = ? \
              ORDER BY created_at DESC LIMIT 100",

@@ -347,7 +347,7 @@ impl MenuRepository for SqlMenuRepository {
         let rows = sqlx::query(
             "SELECT id, business_id, title, COALESCE(body, '') AS body, \
                     COALESCE(image_url, '') AS image_url, COALESCE(link_url, '') AS link_url, \
-                    position, is_active, starts_at, ends_at, created_at, updated_at \
+                    position, is_active, CAST(starts_at AS DATETIME) AS starts_at, CAST(ends_at AS DATETIME) AS ends_at, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_banners WHERE business_id = ? \
              ORDER BY position ASC, id ASC LIMIT 200",
         )
@@ -361,7 +361,7 @@ impl MenuRepository for SqlMenuRepository {
         let rows = sqlx::query(
             "SELECT id, business_id, title, COALESCE(body, '') AS body, \
                     COALESCE(image_url, '') AS image_url, COALESCE(link_url, '') AS link_url, \
-                    position, is_active, starts_at, ends_at, created_at, updated_at \
+                    position, is_active, CAST(starts_at AS DATETIME) AS starts_at, CAST(ends_at AS DATETIME) AS ends_at, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_banners \
              WHERE business_id = ? AND is_active = 1 \
                AND (starts_at IS NULL OR starts_at <= CURRENT_TIMESTAMP) \
@@ -434,7 +434,7 @@ impl MenuRepository for SqlMenuRepository {
         let row = sqlx::query(
             "SELECT id, business_id, title, COALESCE(body, '') AS body, \
                     COALESCE(image_url, '') AS image_url, COALESCE(link_url, '') AS link_url, \
-                    position, is_active, starts_at, ends_at, created_at, updated_at \
+                    position, is_active, CAST(starts_at AS DATETIME) AS starts_at, CAST(ends_at AS DATETIME) AS ends_at, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_banners WHERE business_id = ? AND id = ? ORDER BY id ASC LIMIT 1",
         )
         .bind(business_id)
@@ -500,8 +500,8 @@ impl MenuRepository for SqlMenuRepository {
                     COALESCE(published_custom_css, '') AS published_custom_css, \
                     white_label_hide_badge, default_locale, \
                     CAST(enabled_locales AS CHAR) AS enabled_locales, \
-                    default_currency, is_published, published_at, cloned_from_location_id, \
-                    created_at, updated_at \
+                    default_currency, is_published, CAST(published_at AS DATETIME) AS published_at, cloned_from_location_id, \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_profiles WHERE business_id = ? AND location_id = ? LIMIT 1",
         )
         .bind(business_id)
@@ -715,7 +715,7 @@ impl MenuRepository for SqlMenuRepository {
     async fn list_menu_presets(&self, business_id: i64) -> Result<Vec<MenuPreset>, MenuError> {
         let rows = sqlx::query(
             "SELECT id, business_id, name, CAST(config AS CHAR) AS config, is_system, \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_presets WHERE business_id = ? ORDER BY id ASC LIMIT 100",
         )
         .bind(business_id)
@@ -741,7 +741,7 @@ impl MenuRepository for SqlMenuRepository {
     async fn get_menu_preset(&self, business_id: i64, id: i64) -> Result<MenuPreset, MenuError> {
         let row = sqlx::query(
             "SELECT id, business_id, name, CAST(config AS CHAR) AS config, is_system, \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_presets WHERE business_id = ? AND id = ? LIMIT 1",
         )
         .bind(business_id)
@@ -824,7 +824,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(allergens AS CHAR) AS allergens, calories, \
                     CAST(media_urls AS CHAR) AS media_urls, \
                     CAST(upsell_item_ids AS CHAR) AS upsell_item_ids, prep_minutes, \
-                    updated_at \
+                    CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_branch_items \
              WHERE business_id = ? AND location_id = ? \
              ORDER BY display_order ASC, id ASC LIMIT 1000",
@@ -925,7 +925,7 @@ impl MenuRepository for SqlMenuRepository {
     ) -> Result<Vec<MenuTranslation>, MenuError> {
         let rows = sqlx::query(
             "SELECT id, business_id, location_id, entity_type, entity_id, locale, field, value, \
-                    CAST(source AS CHAR) AS source, updated_at \
+                    CAST(source AS CHAR) AS source, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_translations \
              WHERE business_id = ? AND location_id = ? AND (? = '' OR locale = ?) \
              ORDER BY entity_type ASC, entity_id ASC, locale ASC, field ASC LIMIT 5000",
@@ -1054,7 +1054,7 @@ impl MenuRepository for SqlMenuRepository {
                     stamps_required, CAST(reward_type AS CHAR) AS reward_type, reward_label, \
                     reward_item_id, CAST(reward_value AS CHAR) AS reward_value, \
                     CAST(qualifying_min_amount AS CHAR) AS qualifying_min_amount, \
-                    is_active, created_at, updated_at \
+                    is_active, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_stamp_cards \
              WHERE business_id = ? AND (location_id = ? OR location_id = 0) \
              ORDER BY id ASC LIMIT 50",
@@ -1072,7 +1072,7 @@ impl MenuRepository for SqlMenuRepository {
                     stamps_required, CAST(reward_type AS CHAR) AS reward_type, reward_label, \
                     reward_item_id, CAST(reward_value AS CHAR) AS reward_value, \
                     CAST(qualifying_min_amount AS CHAR) AS qualifying_min_amount, \
-                    is_active, created_at, updated_at \
+                    is_active, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_stamp_cards WHERE business_id = ? AND id = ? LIMIT 1",
         )
         .bind(business_id)
@@ -1206,7 +1206,7 @@ impl MenuRepository for SqlMenuRepository {
         let rows = sqlx::query(
             "SELECT id, business_id, location_id, table_id, table_label, \
                     CAST(action_type AS CHAR) AS action_type, CAST(status AS CHAR) AS status, \
-                    COALESCE(note, '') AS note, created_at, updated_at \
+                    COALESCE(note, '') AS note, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_table_actions \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
              ORDER BY created_at DESC LIMIT 200",
@@ -1329,7 +1329,7 @@ impl MenuRepository for SqlMenuRepository {
     ) -> Result<Vec<MenuReview>, MenuError> {
         let rows = sqlx::query(
             "SELECT id, business_id, location_id, author_name, rating, comment, \
-                    CAST(status AS CHAR) AS status, created_at, updated_at \
+                    CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
              ORDER BY created_at DESC, id DESC LIMIT 200",
@@ -1351,7 +1351,7 @@ impl MenuRepository for SqlMenuRepository {
     ) -> Result<Vec<MenuReview>, MenuError> {
         let rows = sqlx::query(
             "SELECT id, business_id, location_id, author_name, rating, comment, \
-                    CAST(status AS CHAR) AS status, created_at, updated_at \
+                    CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (location_id = ? OR location_id = 0) AND status = 'approved' \
              ORDER BY created_at DESC, id DESC LIMIT 100",

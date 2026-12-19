@@ -75,7 +75,7 @@ impl TemplateRepository for SqlxTemplateRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, type, subject, body, CAST(variables AS CHAR), CAST(is_active AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM crm_templates WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC",
         )

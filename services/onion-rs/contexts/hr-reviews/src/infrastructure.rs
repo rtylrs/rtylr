@@ -71,7 +71,7 @@ impl ReviewRepository for SqlxReviewRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(staff_id AS SIGNED), reviewer_id, period, CAST(rating AS CHAR), \
                     CAST(goals_rating AS CHAR), CAST(values_rating AS CHAR), \
-                    CAST(skills_rating AS CHAR), notes, status, created_at, updated_at \
+                    CAST(skills_rating AS CHAR), notes, status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hr_reviews WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT 500",
         )

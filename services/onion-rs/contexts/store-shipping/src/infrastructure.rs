@@ -27,7 +27,7 @@ impl ShippingMethodRepository for SqlxShippingMethodRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, CAST(price AS CHAR), CAST(estimated_days AS SIGNED), \
-                    CAST(is_active AS SIGNED), created_at \
+                    CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM store_shipping_methods WHERE business_id = ? \
              ORDER BY name ASC LIMIT 200",
         )

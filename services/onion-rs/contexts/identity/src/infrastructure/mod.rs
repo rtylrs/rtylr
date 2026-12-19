@@ -167,7 +167,7 @@ impl IdentityRepository {
                     CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED), \
                     CAST(provisioning.mfa_enrolled AS SIGNED), \
                     CAST(provisioning.recovery_available AS SIGNED), \
-                    provisioning.last_mfa_verified_at \
+                    CAST(provisioning.last_mfa_verified_at AS DATETIME) AS last_mfa_verified_at \
              FROM user_provisioning_states AS provisioning \
              LEFT JOIN businesses AS business ON business.id = CASE WHEN ? > 0 THEN ? ELSE provisioning.business_id END \
              WHERE provisioning.user_id = ?",
@@ -217,7 +217,7 @@ impl IdentityRepository {
             "SELECT \
                 CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED), \
                 CAST(provisioning.mfa_enrolled AS SIGNED), \
-                provisioning.last_mfa_verified_at \
+                CAST(provisioning.last_mfa_verified_at AS DATETIME) AS last_mfa_verified_at \
              FROM user_provisioning_states AS provisioning \
              LEFT JOIN businesses AS business ON business.id = CASE WHEN ? > 0 THEN ? ELSE provisioning.business_id END \
              WHERE provisioning.user_id = ?",
@@ -487,7 +487,7 @@ impl IdentityRepository {
                 Option<NaiveDateTime>,
             ),
         >(
-            "SELECT app_id, source, status, group_id, granted_at, revoked_at \
+            "SELECT app_id, source, status, group_id, CAST(granted_at AS DATETIME) AS granted_at, CAST(revoked_at AS DATETIME) AS revoked_at \
              FROM authorization_license_assignments \
              WHERE business_id = ? AND status = 'active' \
                AND (user_id = ? OR group_id IN ( \

@@ -432,7 +432,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(daily_threshold_minutes AS SIGNED), CAST(default_multiplier AS CHAR), \
-                    CAST(auto_detect_enabled AS SIGNED), created_at, updated_at \
+                    CAST(auto_detect_enabled AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hr_overtime_config WHERE business_id = ?",
         )
         .bind(business_id)

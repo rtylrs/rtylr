@@ -62,7 +62,7 @@ impl SettingsRepository for SqlxSettingsRepository {
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), business_profile, theme, \
-                    CAST(features AS CHAR), receipt_footer, created_at, updated_at \
+                    CAST(features AS CHAR), receipt_footer, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM pos_business_settings WHERE business_id = ? LIMIT 1",
         )
         .bind(business_id)

@@ -84,7 +84,7 @@ impl Store {
     }
     pub async fn epic_rollups(&self, b: i64, p: i64) -> sqlx::Result<Vec<EpicRollup>> {
         sqlx::query("WITH epics AS (
-          SELECT id,title,epic_color,status,sort_order,created_at FROM flow_tasks
+          SELECT id,title,epic_color,status,sort_order,CAST(created_at AS DATETIME) AS created_at FROM flow_tasks
           WHERE project_id=? AND business_id=? AND task_type='epic' AND NOT COALESCE(archived,FALSE)
           ORDER BY sort_order,created_at,id LIMIT 500
         ), children AS (

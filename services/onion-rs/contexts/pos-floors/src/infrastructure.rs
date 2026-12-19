@@ -22,7 +22,7 @@ impl FloorRepository for SqlxFloorRepository {
     async fn list(&self, business_id: i64, branch_id: i64) -> Result<Vec<Floor>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), CAST(branch_id AS SIGNED), \
-                    name, CAST(sort_order AS SIGNED), CAST(is_active AS SIGNED), created_at \
+                    name, CAST(sort_order AS SIGNED), CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM pos_floors \
              WHERE business_id = ? AND branch_id = ? AND is_active = TRUE \
              ORDER BY sort_order LIMIT 200",

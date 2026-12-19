@@ -503,7 +503,7 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
                     store_order_items.name, store_order_items.quantity, \
                     CAST(store_order_items.price AS CHAR) AS price, \
                     CAST(store_order_items.total AS CHAR) AS total, \
-                    store_order_items.created_at \
+                    CAST(store_order_items.created_at AS DATETIME) AS created_at \
              FROM store_order_items \
              INNER JOIN store_orders ON store_order_items.order_id = store_orders.id \
              WHERE store_orders.business_id = ? AND store_order_items.order_id = ? \

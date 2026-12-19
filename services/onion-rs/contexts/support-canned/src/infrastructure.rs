@@ -30,7 +30,7 @@ impl CannedResponseRepository for SqlxCannedResponseRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<CannedResponse>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), name, body, category, \
-                    shortcut, created_at \
+                    shortcut, CAST(created_at AS DATETIME) AS created_at \
              FROM support_canned_responses WHERE business_id = ? \
              ORDER BY name ASC LIMIT 200",
         )

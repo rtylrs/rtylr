@@ -361,7 +361,7 @@ impl TicketRepository for SqlxTicketRepository {
     ) -> Result<Vec<Message>, TicketError> {
         let rows = sqlx::query(
             "SELECT m.id, m.ticket_id, m.sender_type, m.sender_name, m.body, \
-                    CAST(m.is_internal AS SIGNED), m.created_at \
+                    CAST(m.is_internal AS SIGNED), CAST(m.created_at AS DATETIME) AS created_at \
              FROM support_messages m \
              JOIN support_tickets t ON t.id = m.ticket_id \
              WHERE m.ticket_id = ? AND t.business_id = ? \

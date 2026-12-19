@@ -24,7 +24,7 @@ impl SettingsRepository for SqlxErpSettingsRepository {
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), currency, tax_rate, \
                     low_stock_threshold, CAST(default_warehouse_id AS SIGNED), \
                     CAST(notify_on_low_stock AS SIGNED), CAST(notify_on_expiry AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM erp_business_settings WHERE business_id = ? LIMIT 1",
         )
         .bind(business_id)

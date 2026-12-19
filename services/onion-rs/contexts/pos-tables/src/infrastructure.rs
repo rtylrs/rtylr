@@ -37,7 +37,7 @@ impl TableRepository for SqlxTableRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Table>, TableError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    location_id, name, capacity, status, created_at, updated_at \
+                    location_id, name, capacity, status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM pos_tables WHERE business_id = ? ORDER BY name",
         )
         .bind(business_id)

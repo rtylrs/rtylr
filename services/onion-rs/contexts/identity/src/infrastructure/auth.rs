@@ -464,7 +464,7 @@ impl IdentityRepository {
         token: &str,
     ) -> Result<Option<InviteTokenRow>, UserError> {
         let row = sqlx::query(
-            "SELECT user_id, business_id, expires_at, used_at FROM invite_tokens WHERE token = ?",
+            "SELECT user_id, business_id, CAST(expires_at AS DATETIME) AS expires_at, CAST(used_at AS DATETIME) AS used_at FROM invite_tokens WHERE token = ?",
         )
         .bind(token)
         .fetch_optional(&self.pool)

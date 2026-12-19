@@ -44,10 +44,10 @@ impl InboxRepository for SqlxInboxRepository {
         let rows = sqlx::query(
             "SELECT t.id, t.customer_name, t.customer_email, t.subject, t.status, t.priority, \
                     t.channel, last_message.body AS last_message, \
-                    last_message.created_at AS last_message_at, \
+                    CAST(last_message.created_at AS DATETIME) AS last_message_at, \
                     COALESCE(message_stats.message_count, 0) AS message_count \
              FROM ( \
-                 SELECT id, customer_name, customer_email, subject, status, priority, channel, updated_at \
+                 SELECT id, customer_name, customer_email, subject, status, priority, channel, CAST(updated_at AS DATETIME) AS updated_at \
                  FROM support_tickets tickets \
                  WHERE tickets.business_id = ? AND tickets.status IN ('open','pending') \
                  ORDER BY updated_at DESC, id DESC \

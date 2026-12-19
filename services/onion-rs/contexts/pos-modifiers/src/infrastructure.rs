@@ -40,7 +40,7 @@ impl ModifierRepository for SqlxModifierRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), name, \
                     CAST(price_delta AS CHAR), group_name, CAST(is_required AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM pos_modifiers WHERE business_id = ? ORDER BY group_name, name",
         )
         .bind(business_id)

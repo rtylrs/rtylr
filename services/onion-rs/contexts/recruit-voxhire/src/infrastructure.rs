@@ -890,7 +890,7 @@ impl Repository {
                        COALESCE(a.cv_processing_error, '') AS cv_processing_error, \
                        COALESCE(a.cv_summary, '') AS cv_summary, \
                        COALESCE(a.cv_profile_json, '') AS cv_profile_json, \
-                       a.created_at, a.cv_processed_at, \
+                       CAST(a.created_at AS DATETIME) AS created_at, CAST(a.cv_processed_at AS DATETIME) AS cv_processed_at, \
                        COALESCE(a.cv_extracted_text, '') AS cv_extracted_text, \
                        COALESCE(a.phone, '') AS phone, COALESCE(a.location, '') AS location, \
                        COALESCE(a.status, 'new') AS status, COALESCE(c.title, '') AS opening_title, \
@@ -905,7 +905,7 @@ impl Repository {
                        COALESCE(t.cv_processing_error, '') AS cv_processing_error, \
                        COALESCE(t.cv_summary, '') AS cv_summary, \
                        COALESCE(t.cv_profile_json, '') AS cv_profile_json, \
-                       t.created_at, t.cv_processed_at, \
+                       CAST(t.created_at AS DATETIME) AS created_at, CAST(t.cv_processed_at AS DATETIME) AS cv_processed_at, \
                        COALESCE(t.cv_extracted_text, '') AS cv_extracted_text, \
                        COALESCE(t.phone, '') AS phone, \
                        COALESCE(t.country_of_residence, '') AS location, \
@@ -1497,12 +1497,12 @@ impl Repository {
             "SELECT kind, id, primary_text, secondary_text, meta, CAST(created_at AS DATETIME) AS created_at FROM ( \
                 SELECT 'application' AS kind, a.id AS id, c.title AS primary_text, \
                        a.name AS secondary_text, COALESCE(a.status, 'new') AS meta, \
-                       a.created_at AS created_at \
+                       CAST(a.created_at AS DATETIME) AS created_at \
                   FROM voxire_career_applications a \
                   JOIN careers c ON c.id = a.job_id AND c.owner_id = ? \
                 UNION ALL \
                 SELECT 'lead' AS kind, id, company_name AS primary_text, COALESCE(role, '') AS secondary_text, \
-                       COALESCE(timeline, '') AS meta, created_at \
+                       COALESCE(timeline, '') AS meta, CAST(created_at AS DATETIME) AS created_at \
                   FROM voxhire_company_leads \
              ) recent ORDER BY created_at DESC, id DESC LIMIT 10",
         )
@@ -1724,7 +1724,7 @@ const CANDIDATE_UNION: &str = "SELECT 'career' AS source, a.id, a.id AS applicat
     COALESCE(a.cv_processing_error, '') AS cv_processing_error, \
     COALESCE(a.cv_summary, '') AS cv_summary, \
     COALESCE(a.cv_extracted_text, '') AS cv_extracted_text, \
-    COALESCE(a.cv_profile_json, '') AS cv_profile_json, a.created_at, a.cv_processed_at \
+    COALESCE(a.cv_profile_json, '') AS cv_profile_json, CAST(a.created_at AS DATETIME) AS created_at, CAST(a.cv_processed_at AS DATETIME) AS cv_processed_at \
     FROM voxire_career_applications a LEFT JOIN careers c ON c.id = a.job_id \
     WHERE c.owner_id = ? \
     UNION ALL \
@@ -1737,7 +1737,7 @@ const CANDIDATE_UNION: &str = "SELECT 'career' AS source, a.id, a.id AS applicat
     COALESCE(t.cv_processing_error, '') AS cv_processing_error, \
     COALESCE(t.cv_summary, '') AS cv_summary, \
     COALESCE(t.cv_extracted_text, '') AS cv_extracted_text, \
-    COALESCE(t.cv_profile_json, '') AS cv_profile_json, t.created_at, t.cv_processed_at \
+    COALESCE(t.cv_profile_json, '') AS cv_profile_json, CAST(t.created_at AS DATETIME) AS created_at, CAST(t.cv_processed_at AS DATETIME) AS cv_processed_at \
     FROM voxhire_talent_applications t";
 
 fn candidate_filter_where(filter: &CandidateFilter) -> (String, Vec<String>) {

@@ -11,7 +11,7 @@ use crate::permission::domain::{
 const ROLE_WITH_PEOPLE_SQL: &str = "SELECT r.id, r.business_id, r.app_id, r.role_key, r.display_name, \
     r.description, CAST(r.scope_rules AS CHAR), CAST(r.level AS SIGNED), r.parent_role_id, \
     CAST(r.is_system AS SIGNED), CAST(r.is_archived AS SIGNED), r.lifecycle, CAST(r.version AS SIGNED), \
-    r.created_at, r.updated_at, \
+    CAST(r.created_at AS DATETIME) AS created_at, CAST(r.updated_at AS DATETIME) AS updated_at, \
     COUNT(DISTINCT COALESCE(a.user_id, gm.user_id)) \
     FROM authorization_roles r \
     LEFT JOIN authorization_role_assignments a \
@@ -889,7 +889,7 @@ impl PermissionRepository {
         }
         .map_err(|error| PermissionError::from(error.to_string()))?;
         let mut query = String::from(
-            "SELECT id, role_id, app_id, user_id, group_id, status, source, CAST(is_primary AS SIGNED), granted_at \
+            "SELECT id, role_id, app_id, user_id, group_id, status, source, CAST(is_primary AS SIGNED), CAST(granted_at AS DATETIME) AS granted_at \
              FROM authorization_role_assignments WHERE business_id = ? AND status = 'active'",
         );
         if filter.role_id.is_some() {
@@ -1086,7 +1086,7 @@ impl PermissionRepository {
         assignment_id: i64,
     ) -> Result<RoleAssignment, PermissionError> {
         let row = sqlx::query(
-            "SELECT id, role_id, app_id, user_id, group_id, status, source, CAST(is_primary AS SIGNED), granted_at \
+            "SELECT id, role_id, app_id, user_id, group_id, status, source, CAST(is_primary AS SIGNED), CAST(granted_at AS DATETIME) AS granted_at \
              FROM authorization_role_assignments WHERE id = ? AND business_id = ?",
         )
         .bind(assignment_id)
@@ -1229,7 +1229,7 @@ impl PermissionRepository {
         .map_err(|error| PermissionError::from(error.to_string()))?;
         let mut query = String::from(
             "SELECT id, action, app_id, role_id, actor_user_id, target_user_id, \
-                    target_group_id, CAST(before_json AS CHAR), CAST(after_json AS CHAR), reason, created_at \
+                    target_group_id, CAST(before_json AS CHAR), CAST(after_json AS CHAR), reason, CAST(created_at AS DATETIME) AS created_at \
              FROM authorization_audit_events WHERE business_id = ?",
         );
         if filter.role_id.is_some() {

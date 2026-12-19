@@ -67,8 +67,8 @@ impl OneOnOneRepository for SqlxOneOnOneRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<OneOnOne>, OneOnOneError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    CAST(manager_id AS SIGNED), CAST(staff_id AS SIGNED), scheduled_at, notes, \
-                    CAST(action_items AS CHAR), status, created_at \
+                    CAST(manager_id AS SIGNED), CAST(staff_id AS SIGNED), CAST(scheduled_at AS DATETIME) AS scheduled_at, notes, \
+                    CAST(action_items AS CHAR), status, CAST(created_at AS DATETIME) AS created_at \
              FROM hr_one_on_ones WHERE business_id = ? \
              ORDER BY scheduled_at DESC LIMIT 200",
         )

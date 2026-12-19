@@ -226,7 +226,7 @@ impl StoreProductRepository for SqlxStoreProductRepository {
             "WITH store_product_page AS ( \
                 SELECT id, owner_id, business_id, product_id, title, slug, description, \
                        images, price, compare_at_price, is_published, sort_order, \
-                       created_at, updated_at \
+                       CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
                 FROM store_products store_product \
                 WHERE store_product.business_id = ? \
                   AND NOT EXISTS ( \
@@ -260,7 +260,7 @@ impl StoreProductRepository for SqlxStoreProductRepository {
                     CAST(COALESCE(ep.compare_at_price, sp.compare_at_price) AS CHAR) AS compare_at_price, \
                     CAST(sp.is_published AS SIGNED) AS is_published, \
                     CAST(sp.sort_order AS SIGNED) AS sort_order, \
-                    sp.created_at, sp.updated_at \
+                    CAST(sp.created_at AS DATETIME) AS created_at, CAST(sp.updated_at AS DATETIME) AS updated_at \
              FROM store_product_page sp \
              LEFT JOIN erp_products ep \
                ON ep.business_id = sp.business_id AND ep.id = sp.product_id \

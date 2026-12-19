@@ -129,7 +129,7 @@ impl MemberLocationRepository for SqlxMemberLocationRepository {
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), CAST(user_id AS SIGNED), \
                     CAST(location_id AS SIGNED), CAST(can_manage_pos_users AS SIGNED), \
                     CAST(can_manage_terminals AS SIGNED), CAST(can_view_reports AS SIGNED), \
-                    created_at \
+                    CAST(created_at AS DATETIME) AS created_at \
              FROM pos_member_locations WHERE business_id = ? AND user_id = ?",
         )
         .bind(business_id)

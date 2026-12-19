@@ -83,7 +83,7 @@ impl FeedbackRepository for SqlxFeedbackRepository {
         let mut list_query = QueryBuilder::<MySql>::new(
             "SELECT f.id, f.owner_id, f.business_id, f.customer_id, \
                     COALESCE(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''), \
-                    f.type, f.score, f.comment, f.source, f.created_at \
+                    f.type, f.score, f.comment, f.source, CAST(f.created_at AS DATETIME) AS created_at \
              FROM crm_feedback f \
              LEFT JOIN crm_customers c ON c.id = f.customer_id \
              WHERE ",

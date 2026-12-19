@@ -31,7 +31,7 @@ impl DepartmentRepository for SqlxDepartmentRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Department>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    name, description, manager_staff_id, created_at, updated_at \
+                    name, description, manager_staff_id, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hr_departments WHERE business_id = ? ORDER BY name ASC LIMIT 100",
         )
         .bind(business_id)

@@ -65,7 +65,7 @@ impl IdentityRepository {
     ) -> Result<Option<OAuthAuthCode>, OAuthError> {
         let row = sqlx::query(
             "SELECT code, client_id, user_id, redirect_uri, scope, code_challenge, \
-                    code_challenge_method, expires_at, CAST(used AS SIGNED) \
+                    code_challenge_method, CAST(expires_at AS DATETIME) AS expires_at, CAST(used AS SIGNED) \
              FROM oauth_auth_codes WHERE code = ? LIMIT 1",
         )
         .bind(code)
@@ -132,7 +132,7 @@ impl IdentityRepository {
     ) -> Result<Option<OAuthTokenRow>, OAuthError> {
         let row = sqlx::query(
             "SELECT id, access_token, refresh_token, client_id, user_id, scope, \
-                    expires_at, CAST(revoked AS SIGNED) \
+                    CAST(expires_at AS DATETIME) AS expires_at, CAST(revoked AS SIGNED) \
              FROM oauth_tokens WHERE refresh_token = ? LIMIT 1",
         )
         .bind(refresh_token)

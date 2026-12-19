@@ -7,7 +7,7 @@ use std::collections::HashMap;
 const SELECT:&str="SELECT id,owner_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,staff_id,
     CAST(subtotal AS CHAR) subtotal,CAST(discount_amount AS CHAR) discount_amount,CAST(tax_amount AS CHAR) tax_amount,
     CAST(total AS CHAR) total,payment_method,payment_status,CAST(amount_paid AS CHAR) amount_paid,CAST(change_due AS CHAR) change_due,
-    notes,kitchen_notes,created_at,updated_at,paid_at FROM pos_orders o WHERE business_id=";
+    notes,kitchen_notes,CAST(created_at AS DATETIME) AS created_at,CAST(updated_at AS DATETIME) AS updated_at,CAST(paid_at AS DATETIME) AS paid_at FROM pos_orders o WHERE business_id=";
 
 fn text(row: &MySqlRow, key: &str) -> sqlx::Result<String> {
     row.try_get::<Option<String>, _>(key)
@@ -66,7 +66,7 @@ async fn items(
     }
     let mut sql=QueryBuilder::<MySql>::new("SELECT i.id,i.order_id,i.menu_item_id,i.name,i.sku,CAST(i.quantity AS CHAR) quantity,CAST(i.unit_price AS CHAR) unit_price,
         CAST(i.discount_pct AS CHAR) discount_pct,CAST(i.discount_amount AS CHAR) discount_amount,CAST(i.tax_rate AS CHAR) tax_rate,CAST(i.total AS CHAR) total,
-        i.notes,i.status,i.created_at FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id=");
+        i.notes,i.status,CAST(i.created_at AS DATETIME) AS created_at FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id=");
     sql.push_bind(business).push(" AND i.order_id IN (");
     let mut ids = sql.separated(",");
     for o in orders.iter() {

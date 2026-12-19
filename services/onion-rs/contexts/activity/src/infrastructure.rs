@@ -56,7 +56,7 @@ impl ActivityRepository for SqlxActivityRepository {
 
         let rows = sqlx::query(
             "SELECT a.id, a.owner_id, a.business_id, a.app, a.entity_type, a.entity_id, \
-                    a.action, a.description, a.user_id, a.created_at \
+                    a.action, a.description, a.user_id, CAST(a.created_at AS DATETIME) AS created_at \
              FROM activity_log a \
              WHERE a.business_id = ? AND (? = '' OR a.app = ?) \
              ORDER BY a.created_at DESC \

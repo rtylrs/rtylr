@@ -32,7 +32,7 @@ impl SettingsRepository for SqlxCrmSettingsRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(COALESCE(default_consent, 1) AS SIGNED), \
                     from_email, from_name, sms_sender_id, COALESCE(timezone, 'UTC'), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM crm_settings WHERE business_id = ?",
         )
         .bind(business_id)

@@ -24,7 +24,7 @@ impl Reader<'_> {
     pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
         // Flow's sidebar and Insights' public list each have their own 500-project cap.
         let sql=format!("{MANAGED}, available AS (
-            SELECT p.id,p.name,COALESCE(p.status,'active') status,p.visibility,p.created_at,p.owner_id,p.created_by,
+            SELECT p.id,p.name,COALESCE(p.status,'active') status,p.visibility,CAST(p.created_at AS DATETIME) AS created_at,p.owner_id,p.created_by,
             EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?) member_of
             FROM flow_projects p WHERE p.business_id=? AND p.is_personal=FALSE AND p.archived_at IS NULL
         ), direct AS (SELECT id FROM available WHERE status<>'archived' AND

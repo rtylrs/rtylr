@@ -32,7 +32,7 @@ impl Logs {
         let r = f.req;
         let mut q=QueryBuilder::new("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
             l.action,l.entity_type,l.entity_id,CAST(l.details AS CHAR) details,l.reason,l.note,CAST(l.before_state AS CHAR) before_state,
-            CAST(l.after_state AS CHAR) after_state,l.corrects_id,l.ip_address,l.created_at,pu.name employee_name FROM pos_audit_log l
+            CAST(l.after_state AS CHAR) after_state,l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name FROM pos_audit_log l
             LEFT JOIN pos_users pu ON pu.business_id=l.business_id AND pu.user_id=l.employee_id AND pu.location_id=l.branch_id WHERE l.business_id=");
         q.push_bind(b)
             .push(" AND l.created_at>=")

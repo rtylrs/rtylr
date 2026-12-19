@@ -129,7 +129,7 @@ impl MemoryRepository {
     ) -> Result<Option<ChatSession>, MemoryError> {
         let row = sqlx::query(
             "SELECT id, user_id, session_id, title, summary, CAST(metadata AS CHAR), \
-                    created_at, updated_at, last_activity \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at, CAST(last_activity AS DATETIME) AS last_activity \
              FROM chat_sessions WHERE session_id = ? AND user_id = ?",
         )
         .bind(session_id)
@@ -183,7 +183,7 @@ impl MemoryRepository {
             let legacy = self.default_business(user_id).await?;
             let rows = sqlx::query(
                 "SELECT id, user_id, session_id, title, summary, CAST(metadata AS CHAR), \
-                        created_at, updated_at, last_activity \
+                        CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at, CAST(last_activity AS DATETIME) AS last_activity \
                  FROM chat_sessions WHERE user_id = ? AND session_id NOT LIKE 'buddy-%' AND ( \
                      CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.business_id')) AS UNSIGNED) = ? OR \
                      ((metadata IS NULL OR JSON_EXTRACT(metadata,'$.business_id') IS NULL) AND ? = ?)) \
@@ -202,7 +202,7 @@ impl MemoryRepository {
         } else {
             let rows = sqlx::query(
                 "SELECT id, user_id, session_id, title, summary, CAST(metadata AS CHAR), \
-                        created_at, updated_at, last_activity \
+                        CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at, CAST(last_activity AS DATETIME) AS last_activity \
                  FROM chat_sessions WHERE user_id = ? AND session_id NOT LIKE 'buddy-%' \
                  ORDER BY last_activity DESC LIMIT ? OFFSET ?",
             )
@@ -265,7 +265,7 @@ impl MemoryRepository {
         let rows = sqlx::query(
             "SELECT id, session_id, user_id, role, content, CAST(tokens_used AS SIGNED), \
                     CAST(COALESCE(JSON_REMOVE(metadata, '$.images'), JSON_OBJECT()) AS CHAR), \
-                    created_at \
+                    CAST(created_at AS DATETIME) AS created_at \
              FROM conversation_messages WHERE session_id = ? \
              ORDER BY id DESC LIMIT ?",
         )
@@ -368,7 +368,7 @@ impl MemoryRepository {
         business_id: i64,
     ) -> Result<Vec<Project>, MemoryError> {
         let rows = sqlx::query(
-            "SELECT id, name, icon, color, context, updated_at FROM caret_projects \
+            "SELECT id, name, icon, color, context, CAST(updated_at AS DATETIME) AS updated_at FROM caret_projects \
              WHERE user_id = ? AND business_id = ? AND archived = FALSE \
              ORDER BY updated_at DESC, id",
         )
@@ -387,7 +387,7 @@ impl MemoryRepository {
         business_id: i64,
     ) -> Result<Project, MemoryError> {
         let row = sqlx::query(
-            "SELECT id, name, icon, color, context, updated_at FROM caret_projects \
+            "SELECT id, name, icon, color, context, CAST(updated_at AS DATETIME) AS updated_at FROM caret_projects \
              WHERE id = ? AND user_id = ? AND business_id = ? AND archived = FALSE",
         )
         .bind(id)
@@ -527,7 +527,7 @@ impl MemoryRepository {
     ) -> Result<Option<UserMemory>, MemoryError> {
         let row = sqlx::query(
             "SELECT m.id, m.user_id, m.memory_type, m.`key`, m.value, m.confidence, \
-                    m.source_session, m.created_at, m.updated_at \
+                    m.source_session, CAST(m.created_at AS DATETIME) AS created_at, CAST(m.updated_at AS DATETIME) AS updated_at \
              FROM user_memory m WHERE m.id = ? AND m.user_id = ? AND m.confidence > 0.7 AND ( \
                  m.memory_type IN ('preference','interest','lesson') OR EXISTS ( \
                      SELECT 1 FROM chat_sessions source_chat \
@@ -553,7 +553,7 @@ impl MemoryRepository {
         let legacy_business = self.default_business(user_id).await?;
         let rows = sqlx::query(
             "SELECT m.id, m.user_id, m.memory_type, m.`key`, m.value, m.confidence, \
-                    m.source_session, m.created_at, m.updated_at \
+                    m.source_session, CAST(m.created_at AS DATETIME) AS created_at, CAST(m.updated_at AS DATETIME) AS updated_at \
              FROM user_memory m WHERE m.user_id = ? AND m.confidence > 0.7 AND ( \
                  m.memory_type IN ('preference','interest','lesson') OR EXISTS ( \
                      SELECT 1 FROM chat_sessions source_chat \

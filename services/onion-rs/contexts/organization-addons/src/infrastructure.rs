@@ -76,7 +76,7 @@ impl AddonRepository for SqlxAddonRepository {
 
     async fn list_for_business(&self, business_id: i64) -> Result<Vec<BusinessAddon>, AddonError> {
         let rows = sqlx::query(
-            "SELECT ba.addon_id, CAST(ba.is_enabled AS SIGNED), ba.enabled_at, ba.disabled_at, \
+            "SELECT ba.addon_id, CAST(ba.is_enabled AS SIGNED), CAST(ba.enabled_at AS DATETIME) AS enabled_at, CAST(ba.disabled_at AS DATETIME) AS disabled_at, \
                     a.name, a.description, a.icon, CAST(a.price AS CHAR), \
                     CAST(a.is_free AS SIGNED) \
              FROM business_addons ba \

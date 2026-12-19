@@ -7,8 +7,8 @@ use chrono::{Duration, NaiveDateTime};
 use sqlx::{MySqlPool, Row};
 
 const TICKETS:&str="SELECT id,business_id,label,label_kind,COALESCE(match_number,match_word,match_code,'') AS code,
-    status,public_token,created_at,ready_at,reminded_at,acknowledged_at,expected_ready_at,phone_seen_at,
-    source,pos_order_id,order_status,alert_at,accepted_at,cancel_reason FROM pager_tickets";
+    status,public_token,CAST(created_at AS DATETIME) AS created_at,CAST(ready_at AS DATETIME) AS ready_at,CAST(reminded_at AS DATETIME) AS reminded_at,CAST(acknowledged_at AS DATETIME) AS acknowledged_at,CAST(expected_ready_at AS DATETIME) AS expected_ready_at,CAST(phone_seen_at AS DATETIME) AS phone_seen_at,
+    source,pos_order_id,order_status,CAST(alert_at AS DATETIME) AS alert_at,CAST(accepted_at AS DATETIME) AS accepted_at,cancel_reason FROM pager_tickets";
 
 fn ticket(r: sqlx::mysql::MySqlRow) -> Result<Ticket, sqlx::Error> {
     let text = |field: &str| {
@@ -410,12 +410,12 @@ impl Venues for SqlxVenues {
         business: i64,
         since: chrono::NaiveDateTime,
     ) -> Result<Vec<crate::domain::stats::TicketTimes>, PagerError> {
-        sqlx::query_as("SELECT created_at,ready_at FROM pager_tickets WHERE business_id=? AND label_kind IS NOT NULL AND created_at>=? ORDER BY id LIMIT 50000")
+        sqlx::query_as("SELECT CAST(created_at AS DATETIME) AS created_at,CAST(ready_at AS DATETIME) AS ready_at FROM pager_tickets WHERE business_id=? AND label_kind IS NOT NULL AND created_at>=? ORDER BY id LIMIT 50000")
             .bind(business).bind(since).fetch_all(&self.0).await.map_err(|_|PagerError::Internal)
     }
     async fn settings(&self, business: i64) -> Result<Settings, PagerError> {
         sqlx::query("SELECT enabled,label_mode,review_url,prep_minutes,customer_numbers,ringtone,
-            menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,busy_until
+            menu_orders,menu_order_types,counter_orders,orders_per_15min,busy_extra_minutes,CAST(busy_until AS DATETIME) AS busy_until
             FROM pager_settings WHERE business_id=?")
             .bind(business).try_map(|r:sqlx::mysql::MySqlRow|Ok(Settings{
                 enabled:r.try_get("enabled")?,label_mode:r.try_get("label_mode")?,

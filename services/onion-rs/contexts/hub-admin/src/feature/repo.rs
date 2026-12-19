@@ -76,7 +76,7 @@ impl FeatureRepository {
 
     pub async fn list_targets_by_owner(&self, owner_id: i64) -> Result<Vec<Target>, String> {
         let rows = sqlx::query(
-            "SELECT id, feature_key, owner_id, CAST(enabled AS SIGNED), variant, created_at, updated_at \
+            "SELECT id, feature_key, owner_id, CAST(enabled AS SIGNED), variant, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM feature_targets WHERE owner_id = ?",
         )
         .bind(owner_id)
@@ -96,7 +96,7 @@ impl FeatureRepository {
 
     pub async fn list_targets_by_key(&self, key: &str) -> Result<Vec<Target>, String> {
         let rows = sqlx::query(
-            "SELECT id, feature_key, owner_id, CAST(enabled AS SIGNED), variant, created_at, updated_at \
+            "SELECT id, feature_key, owner_id, CAST(enabled AS SIGNED), variant, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM feature_targets WHERE feature_key = ? ORDER BY owner_id ASC",
         )
         .bind(key)
@@ -147,7 +147,7 @@ impl FeatureRepository {
 
     pub async fn list_rules_by_key(&self, key: &str) -> Result<Vec<Rule>, String> {
         let rule_rows = sqlx::query(
-            "SELECT id, feature_key, priority, description, variant, rollout_percentage, CAST(enabled AS SIGNED), created_at, updated_at \
+            "SELECT id, feature_key, priority, description, variant, rollout_percentage, CAST(enabled AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM feature_rules WHERE feature_key = ? ORDER BY priority ASC, id ASC",
         )
         .bind(key)
@@ -158,7 +158,7 @@ impl FeatureRepository {
         let mut conditions_by_rule: HashMap<i64, Vec<Condition>> = HashMap::new();
         if !rule_ids.is_empty() {
             let mut query = QueryBuilder::<MySql>::new(
-                "SELECT id, rule_id, attribute, operator, value, created_at \
+                "SELECT id, rule_id, attribute, operator, value, CAST(created_at AS DATETIME) AS created_at \
                  FROM feature_rule_conditions WHERE rule_id IN (",
             );
             {
@@ -205,14 +205,14 @@ impl FeatureRepository {
 
     pub async fn list_enabled_rules(&self) -> Result<Vec<Rule>, String> {
         let rule_rows = sqlx::query(
-            "SELECT id, feature_key, priority, description, variant, rollout_percentage, CAST(enabled AS SIGNED), created_at, updated_at \
+            "SELECT id, feature_key, priority, description, variant, rollout_percentage, CAST(enabled AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM feature_rules WHERE enabled = 1 ORDER BY feature_key ASC, priority ASC, id ASC",
         )
         .fetch_all(&self.pool)
         .await
         .map_err(|error| error.to_string())?;
         let condition_rows = sqlx::query(
-            "SELECT id, rule_id, attribute, operator, value, created_at FROM feature_rule_conditions",
+            "SELECT id, rule_id, attribute, operator, value, CAST(created_at AS DATETIME) AS created_at FROM feature_rule_conditions",
         )
         .fetch_all(&self.pool)
         .await

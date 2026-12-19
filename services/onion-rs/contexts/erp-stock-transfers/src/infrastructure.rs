@@ -67,7 +67,7 @@ impl SqlxStockTransferRepository {
 
         let item_rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(transfer_id AS SIGNED), \
-                    CAST(product_id AS SIGNED), CAST(quantity AS CHAR), created_at \
+                    CAST(product_id AS SIGNED), CAST(quantity AS CHAR), CAST(created_at AS DATETIME) AS created_at \
              FROM erp_stock_transfer_items \
              WHERE transfer_id = ? ORDER BY id ASC",
         )
@@ -237,7 +237,7 @@ async fn get_transfer_items_batch(
     let placeholders = vec!["?"; transfer_ids.len()].join(",");
     let query = format!(
         "SELECT CAST(id AS SIGNED), CAST(transfer_id AS SIGNED), \
-                CAST(product_id AS SIGNED), CAST(quantity AS CHAR), created_at \
+                CAST(product_id AS SIGNED), CAST(quantity AS CHAR), CAST(created_at AS DATETIME) AS created_at \
          FROM erp_stock_transfer_items \
          WHERE transfer_id IN ({placeholders}) ORDER BY id ASC"
     );

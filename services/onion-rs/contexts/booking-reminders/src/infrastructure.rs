@@ -22,7 +22,7 @@ impl ReminderRepository for SqlxReminderRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Reminder>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    appointment_id, type, scheduled_at, sent_at, created_at \
+                    appointment_id, type, CAST(scheduled_at AS DATETIME) AS scheduled_at, CAST(sent_at AS DATETIME) AS sent_at, CAST(created_at AS DATETIME) AS created_at \
              FROM booking_reminders WHERE business_id = ? \
              ORDER BY scheduled_at DESC LIMIT 100",
         )

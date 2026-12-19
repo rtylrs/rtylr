@@ -109,7 +109,7 @@ impl LocationRepository for SqlxLocationRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Location>, LocationError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    name, address, phone, CAST(is_active AS SIGNED), created_at \
+                    name, address, phone, CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM pos_locations WHERE business_id = ? ORDER BY name",
         )
         .bind(business_id)

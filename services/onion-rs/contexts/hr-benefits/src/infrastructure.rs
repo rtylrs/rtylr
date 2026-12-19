@@ -70,7 +70,7 @@ impl BenefitRepository for SqlxBenefitRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), name, type, provider, \
                     CAST(cost_employer AS CHAR), CAST(cost_employee AS CHAR), \
-                    CAST(is_active AS SIGNED), created_at \
+                    CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM hr_benefit_plans WHERE business_id = ? ORDER BY name ASC LIMIT 100",
         )
         .bind(business_id)
@@ -189,7 +189,7 @@ impl BenefitRepository for SqlxBenefitRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(employee_id AS SIGNED), CAST(plan_id AS SIGNED), status, \
-                    enrolled_at, cancelled_at \
+                    CAST(enrolled_at AS DATETIME) AS enrolled_at, CAST(cancelled_at AS DATETIME) AS cancelled_at \
              FROM hr_benefit_enrollments WHERE business_id = ? AND id = ?",
         )
         .bind(business_id)
@@ -210,7 +210,7 @@ impl BenefitRepository for SqlxBenefitRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(employee_id AS SIGNED), CAST(plan_id AS SIGNED), status, \
-                    enrolled_at, cancelled_at \
+                    CAST(enrolled_at AS DATETIME) AS enrolled_at, CAST(cancelled_at AS DATETIME) AS cancelled_at \
              FROM hr_benefit_enrollments \
              WHERE business_id = ? AND employee_id = ? \
              ORDER BY enrolled_at DESC, id DESC LIMIT ? OFFSET ?",

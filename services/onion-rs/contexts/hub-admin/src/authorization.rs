@@ -267,7 +267,7 @@ async fn load_licenses(
             Option<NaiveDateTime>,
         ),
     >(
-        "SELECT app_id, source, status, group_id, granted_at, revoked_at \
+        "SELECT app_id, source, status, group_id, CAST(granted_at AS DATETIME) AS granted_at, CAST(revoked_at AS DATETIME) AS revoked_at \
          FROM authorization_license_assignments \
          WHERE business_id = ? AND status = 'active' \
            AND (user_id = ? OR group_id IN ( \

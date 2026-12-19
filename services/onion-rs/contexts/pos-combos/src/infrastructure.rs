@@ -43,7 +43,7 @@ impl ComboRepository for SqlxComboRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, description, CAST(price AS CHAR), CAST(items AS CHAR), \
-                    CAST(is_active AS SIGNED), created_at, updated_at \
+                    CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM pos_combos WHERE business_id = ? ORDER BY name LIMIT 200",
         )
         .bind(business_id)

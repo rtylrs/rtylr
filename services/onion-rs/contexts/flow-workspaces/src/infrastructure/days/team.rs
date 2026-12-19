@@ -12,7 +12,7 @@ impl Store {
             return Ok((vec![], vec![]));
         }
         let rows=sqlx::query_as::<_,(i64,i64,Option<i64>)>("WITH direct AS (
-            SELECT p.id,p.created_by,p.created_at,p.owner_id,p.workspace_id,m.role FROM flow_projects p
+            SELECT p.id,p.created_by,CAST(p.created_at AS DATETIME) AS created_at,p.owner_id,p.workspace_id,m.role FROM flow_projects p
             LEFT JOIN flow_project_members m ON m.project_id=p.id AND m.user_id=?
             WHERE p.business_id=? AND NOT p.is_personal AND p.archived_at IS NULL AND (p.created_by=? OR m.user_id IS NOT NULL)
             ORDER BY p.created_at DESC,p.id DESC LIMIT 500),

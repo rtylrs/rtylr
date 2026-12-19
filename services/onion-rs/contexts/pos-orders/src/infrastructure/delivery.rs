@@ -45,7 +45,7 @@ async fn apply(pool: &MySqlPool, b: i64, order: i64, kind: &str) -> sqlx::Result
     }
     // Leave platform dispatch pending for other subscribers.
     sqlx::query("INSERT INTO platform_events(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at)
-        SELECT business_id,event_type,subject_type,subject_id,payload,CONCAT('pos:',dedupe_key),occurred_at FROM pos_outbox WHERE business_id=? AND id=?
+        SELECT business_id,event_type,subject_type,subject_id,payload,CONCAT('pos:',dedupe_key),CAST(occurred_at AS DATETIME) AS occurred_at FROM pos_outbox WHERE business_id=? AND id=?
         ON DUPLICATE KEY UPDATE id=platform_events.id")
         .bind(b).bind(id).execute(&mut *tx).await?;
     sqlx::query("UPDATE pos_outbox SET relayed_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=? AND relayed_at IS NULL")

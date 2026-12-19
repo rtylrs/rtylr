@@ -49,11 +49,11 @@ impl Store {
             "SELECT COALESCE(DATE_FORMAT(DATE_SUB(MIN(day), INTERVAL WEEKDAY(MIN(day)) DAY), '%Y-%m-%d'), ''),
        COUNT(CASE WHEN kind = 2 THEN 1 END), COUNT(*)
 FROM (
-    SELECT created_at AS day, 1 AS kind
+    SELECT CAST(created_at AS DATETIME) AS day, 1 AS kind
     FROM flow_tasks
     WHERE flow_tasks.workspace_id = ? AND flow_tasks.created_at >= DATE_SUB(NOW(), INTERVAL 8 WEEK)
     UNION ALL
-    SELECT completed_at AS day, 2 AS kind
+    SELECT CAST(completed_at AS DATETIME) AS day, 2 AS kind
     FROM flow_tasks
     WHERE flow_tasks.workspace_id = ? AND flow_tasks.status = 'done' AND flow_tasks.completed_at IS NOT NULL
       AND completed_at >= DATE_SUB(NOW(), INTERVAL 8 WEEK)
@@ -83,12 +83,12 @@ ORDER BY week_start ASC",
        COUNT(CASE WHEN kind = 1 THEN 1 END),
        COUNT(CASE WHEN kind = 2 THEN 1 END)
 FROM (
-    SELECT created_at AS day, 1 AS kind
+    SELECT CAST(created_at AS DATETIME) AS day, 1 AS kind
     FROM flow_tasks
     WHERE flow_tasks.workspace_id = ? AND flow_tasks.parent_task_id IS NULL AND flow_tasks.status != 'cancelled'
       AND flow_tasks.created_at >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
     UNION ALL
-    SELECT completed_at AS day, 2 AS kind
+    SELECT CAST(completed_at AS DATETIME) AS day, 2 AS kind
     FROM flow_tasks
     WHERE flow_tasks.workspace_id = ? AND flow_tasks.parent_task_id IS NULL AND flow_tasks.status = 'done'
       AND flow_tasks.completed_at IS NOT NULL

@@ -49,7 +49,7 @@ impl CategoryRepository for SqlxCategoryRepository {
     async fn list_categories(&self, business_id: i64) -> Result<Vec<Category>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
-                    CAST(business_id AS SIGNED), name, description, created_at, updated_at \
+                    CAST(business_id AS SIGNED), name, description, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM erp_categories \
              WHERE business_id = ? \
              ORDER BY name ASC, id ASC \
@@ -74,7 +74,7 @@ impl CategoryRepository for SqlxCategoryRepository {
     ) -> Result<Vec<Category>, String> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
-                    CAST(business_id AS SIGNED), name, description, created_at, updated_at \
+                    CAST(business_id AS SIGNED), name, description, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM erp_categories \
              WHERE business_id = ? \
              ORDER BY name ASC, id ASC \

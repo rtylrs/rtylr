@@ -31,7 +31,7 @@ impl BookingServiceRepository for SqlxBookingServiceRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, description, duration_minutes, CAST(price AS CHAR), color, \
-                    CAST(is_active AS SIGNED), created_at, updated_at \
+                    CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM booking_services WHERE business_id = ? ORDER BY name ASC LIMIT 100",
         )
         .bind(business_id)

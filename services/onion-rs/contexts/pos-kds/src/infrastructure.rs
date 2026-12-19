@@ -77,7 +77,7 @@ impl KdsRepository for SqlxKdsRepository {
     async fn list_active_orders(&self, business_id: i64) -> Result<Vec<KdsOrder>, KdsError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), order_number, type, status, table_id, customer_name, \
-                    kitchen_notes, notes, created_at, CAST(owner_id AS SIGNED), \
+                    kitchen_notes, notes, CAST(created_at AS DATETIME) AS created_at, CAST(owner_id AS SIGNED), \
                     CAST(business_id AS SIGNED) \
              FROM pos_orders \
              WHERE business_id = ? AND status IN ('confirmed','preparing','ready') \

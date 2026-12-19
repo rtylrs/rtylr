@@ -33,7 +33,7 @@ const LIST_TEMPLATE_ITEMS_SQL: &str =
     "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
             CAST(template_id AS SIGNED), title, description, assignee_role, \
             CAST(due_offset_days AS SIGNED), CAST(requires_attachment AS SIGNED), \
-            created_at, updated_at \
+            CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
      FROM hr_onboarding_checklist_items \
      WHERE business_id = ? AND template_id = ? \
      ORDER BY due_offset_days ASC, id ASC";
@@ -42,15 +42,15 @@ const LIST_EMPLOYEE_CHECKLIST_ITEMS_SQL: &str =
     "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
             CAST(employee_checklist_id AS SIGNED), CAST(checklist_item_id AS SIGNED), \
             CAST(assigned_to_employee_id AS SIGNED), CAST(due_date AS CHAR), status, \
-            completed_at, CAST(completed_by AS SIGNED), attachment_url, created_at, updated_at \
+            CAST(completed_at AS DATETIME) AS completed_at, CAST(completed_by AS SIGNED), attachment_url, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
      FROM hr_onboarding_employee_checklist_items \
      WHERE business_id = ? AND employee_checklist_id = ? \
      ORDER BY due_date ASC, id ASC";
 
 const LIST_EMPLOYEE_CHECKLISTS_SQL: &str =
     "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-            CAST(employee_id AS SIGNED), CAST(template_id AS SIGNED), status, triggered_at, \
-            created_at, updated_at \
+            CAST(employee_id AS SIGNED), CAST(template_id AS SIGNED), status, CAST(triggered_at AS DATETIME) AS triggered_at, \
+            CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
      FROM hr_onboarding_employee_checklists \
      WHERE business_id = ? AND employee_id = ? \
      ORDER BY triggered_at DESC, id DESC \

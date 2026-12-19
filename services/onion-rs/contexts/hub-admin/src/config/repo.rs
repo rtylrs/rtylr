@@ -266,7 +266,7 @@ impl ConfigRepository {
     ) -> Result<Option<CustomDomain>, DomainError> {
         let row = sqlx::query(
             "SELECT id, owner_id, business_id, domain, status, verification_token, \
-                    ssl_status, verified_at, created_at, updated_at \
+                    ssl_status, CAST(verified_at AS DATETIME) AS verified_at, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM custom_domains WHERE business_id = ? LIMIT 1",
         )
         .bind(business_id)
@@ -282,7 +282,7 @@ impl ConfigRepository {
     ) -> Result<Option<CustomDomain>, DomainError> {
         let row = sqlx::query(
             "SELECT id, owner_id, business_id, domain, status, verification_token, \
-                    ssl_status, verified_at, created_at, updated_at \
+                    ssl_status, CAST(verified_at AS DATETIME) AS verified_at, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM custom_domains WHERE domain = ? AND status = 'verified' LIMIT 1",
         )
         .bind(domain)

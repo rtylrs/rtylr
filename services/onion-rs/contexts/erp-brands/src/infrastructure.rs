@@ -55,7 +55,7 @@ impl BrandRepository for SqlxBrandRepository {
         let rows = sqlx::query(
             "WITH brand_page AS ( \
                  SELECT b.id, b.owner_id, b.business_id, b.name, b.logo_url, b.description, \
-                        b.created_at, b.updated_at \
+                        CAST(b.created_at AS DATETIME) AS created_at, CAST(b.updated_at AS DATETIME) AS updated_at \
                  FROM erp_brands b \
                  WHERE b.business_id = ? \
              ), product_counts AS ( \
@@ -67,7 +67,7 @@ impl BrandRepository for SqlxBrandRepository {
              SELECT CAST(b.id AS SIGNED), CAST(b.owner_id AS SIGNED), \
                     CAST(b.business_id AS SIGNED), b.name, b.logo_url, b.description, \
                     CAST(COALESCE(pc.product_count, 0) AS SIGNED), \
-                    b.created_at, b.updated_at \
+                    CAST(b.created_at AS DATETIME) AS created_at, CAST(b.updated_at AS DATETIME) AS updated_at \
              FROM brand_page b \
              LEFT JOIN product_counts pc ON pc.brand_id = b.id \
              ORDER BY b.name ASC, b.id ASC",
@@ -92,7 +92,7 @@ impl BrandRepository for SqlxBrandRepository {
         let rows = sqlx::query(
             "WITH brand_page AS ( \
                  SELECT b.id, b.owner_id, b.business_id, b.name, b.logo_url, b.description, \
-                        b.created_at, b.updated_at \
+                        CAST(b.created_at AS DATETIME) AS created_at, CAST(b.updated_at AS DATETIME) AS updated_at \
                  FROM erp_brands b \
                  WHERE b.business_id = ? \
                  ORDER BY b.name ASC, b.id ASC \
@@ -106,7 +106,7 @@ impl BrandRepository for SqlxBrandRepository {
              SELECT CAST(b.id AS SIGNED), CAST(b.owner_id AS SIGNED), \
                     CAST(b.business_id AS SIGNED), b.name, b.logo_url, b.description, \
                     CAST(COALESCE(pc.product_count, 0) AS SIGNED), \
-                    b.created_at, b.updated_at \
+                    CAST(b.created_at AS DATETIME) AS created_at, CAST(b.updated_at AS DATETIME) AS updated_at \
              FROM brand_page b \
              LEFT JOIN product_counts pc ON pc.brand_id = b.id \
              ORDER BY b.name ASC, b.id ASC",

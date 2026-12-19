@@ -89,7 +89,7 @@ impl ArticleRepository for SqlxArticleRepository {
             .map_err(|e| ArticleError::Other(e.to_string()))?;
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), title, slug, body, category, \
-                    CAST(is_published AS SIGNED), views, created_at, updated_at \
+                    CAST(is_published AS SIGNED), views, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM support_articles WHERE business_id = ? \
              ORDER BY created_at DESC LIMIT ? OFFSET ?",
         )

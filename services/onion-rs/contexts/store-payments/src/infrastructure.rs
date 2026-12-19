@@ -31,7 +31,7 @@ impl PaymentMethodRepository for SqlxPaymentMethodRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     provider, COALESCE(CAST(config AS CHAR), '{}'), CAST(is_active AS SIGNED), \
-                    created_at \
+                    CAST(created_at AS DATETIME) AS created_at \
              FROM store_payment_methods WHERE business_id = ? \
              ORDER BY provider ASC LIMIT 200",
         )

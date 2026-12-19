@@ -33,8 +33,8 @@ impl SqlxStockTakeRepository {
     ) -> Result<(Vec<StockTake>, bool), StockTakeError> {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
-                    CAST(warehouse_id AS SIGNED), CAST(status AS CHAR), notes, started_at, \
-                    completed_at, created_at \
+                    CAST(warehouse_id AS SIGNED), CAST(status AS CHAR), notes, CAST(started_at AS DATETIME) AS started_at, \
+                    CAST(completed_at AS DATETIME) AS completed_at, CAST(created_at AS DATETIME) AS created_at \
              FROM erp_stock_takes \
              WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC \

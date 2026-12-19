@@ -100,7 +100,7 @@ impl Store {
         limit: i64,
     ) -> sqlx::Result<Vec<MergedPullRequest>> {
         let rows = sqlx::query(
-            "SELECT DISTINCT gpr.number, gpr.merge_commit_sha, gpr.merged_at
+            "SELECT DISTINCT gpr.number, gpr.merge_commit_sha, CAST(gpr.merged_at AS DATETIME) AS merged_at
   FROM flow_github_pull_requests gpr
   JOIN flow_task_links l
     ON l.business_id = gpr.business_id AND l.kind = ? AND l.ref = CONCAT(gpr.repo_full_name, '#', gpr.number)

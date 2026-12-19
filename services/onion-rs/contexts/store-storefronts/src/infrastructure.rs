@@ -39,7 +39,7 @@ impl StorefrontRepository for SqlxStorefrontRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, domain, logo_url, theme_id, CAST(is_published AS SIGNED), \
-                    created_at, updated_at \
+                    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM store_sites WHERE business_id = ? ORDER BY name ASC LIMIT 200",
         )
         .bind(business_id)

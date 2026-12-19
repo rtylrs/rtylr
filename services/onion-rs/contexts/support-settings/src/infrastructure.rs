@@ -25,7 +25,7 @@ impl SettingsRepository for SqlxSupportSettingsRepository {
                     CAST(COALESCE(auto_assign, 0) AS SIGNED), \
                     CAST(COALESCE(sla_hours, 24) AS SIGNED), \
                     CAST(COALESCE(business_hours, JSON_OBJECT()) AS CHAR), \
-                    notification_email, created_at, updated_at \
+                    notification_email, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM support_settings WHERE business_id = ?",
         )
         .bind(business_id)
