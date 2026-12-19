@@ -298,11 +298,15 @@ async fn run_server() -> Result<(), String> {
         Arc::new(onion_websitelead::application::NoopLeadNotifier),
     ));
     let websitelead_router = onion_websitelead::api::router(websitelead_service);
-    let identity_service = Arc::new(IdentityService::new(
-        IdentityRepository::new(state.database.pool().clone()),
-        config.jwt_secret.clone(),
-        config.jwt_duration,
-    ));
+    let identity_service = Arc::new(
+        IdentityService::new(
+            IdentityRepository::new(state.database.pool().clone()),
+            config.jwt_secret.clone(),
+            config.jwt_duration,
+        )
+        .with_backplane(backplane.clone()),
+    );
+    let identity_router = onion_identity::api::router(identity_service.clone());
     let identity_adapter = Arc::new(IdentityAdapter(identity_service.clone()));
     let topics = Arc::new(subscriptions::Topics {
         pool: state.database.pool().clone(),
@@ -1234,6 +1238,7 @@ async fn run_server() -> Result<(), String> {
         .merge(notifications)
         .merge(notification_inbox)
         .merge(tickets)
+        .merge(identity_router)
         .layer(from_fn_with_state(identity_service, auth::auth_middleware))
         .merge(sockets)
         .merge(public_pager)

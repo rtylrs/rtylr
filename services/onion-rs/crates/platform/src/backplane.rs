@@ -126,6 +126,50 @@ impl Backplane {
         };
         timeout(Duration::from_secs(3), lookup).await.ok().flatten()
     }
+    /// Stores a one-time value in Redis only (no local fallback). Returns false
+    /// when Redis is disabled or every node fails.
+    pub async fn redis_set_ex(&self, key: &str, value: &[u8], ttl: Duration) -> bool {
+        for node in &self.nodes {
+            let Ok(mut conn) = node.connection().await else {
+                continue;
+            };
+            let result = timeout(Duration::from_secs(3), async {
+                redis::cmd("SET")
+                    .arg(key)
+                    .arg(value)
+                    .arg("PX")
+                    .arg(ttl.as_millis() as u64)
+                    .query_async::<()>(&mut conn)
+                    .await
+            })
+            .await;
+            if matches!(result, Ok(Ok(()))) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Atomically reads and removes a one-time value from Redis only.
+    pub async fn redis_get_del(&self, key: &str) -> Option<Vec<u8>> {
+        for node in &self.nodes {
+            let Ok(mut conn) = node.connection().await else {
+                continue;
+            };
+            let result = timeout(Duration::from_millis(500), async {
+                redis::cmd("GETDEL")
+                    .arg(key)
+                    .query_async::<Option<Vec<u8>>>(&mut conn)
+                    .await
+            })
+            .await;
+            if let Ok(Ok(value)) = result {
+                return value;
+            }
+        }
+        None
+    }
+
     pub fn from_env() -> Result<Self, String> {
         if !env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true") {
             return Ok(Self::new(Vec::new()));

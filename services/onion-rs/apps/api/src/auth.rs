@@ -31,6 +31,21 @@ const ANONYMOUS_ROUTES: &[&str] = &[
     "/analytics/event",
     "/metrics",
     "/hub/subscription/v1/plans",
+    "/oauth/authorize",
+    "/common/auth/v1/register",
+    "/common/auth/v1/login",
+    "/common/auth/v1/register/google",
+    "/common/auth/v1/refresh",
+    "/common/auth/v1/revoke",
+    "/common/auth/v1/password-reset/request",
+    "/common/auth/v1/password-reset/confirm",
+    "/common/auth/v1/verify-email",
+    "/common/auth/v1/resend-verification",
+    "/common/auth/v1/invite/accept",
+    "/common/auth/v1/email-exists",
+    "/common/auth/v1/google/authorize",
+    "/common/oauth/v1/token",
+    "/common/oauth/v1/revoke",
 ];
 
 const PROVISIONING_PATHS: &[&str] = &[

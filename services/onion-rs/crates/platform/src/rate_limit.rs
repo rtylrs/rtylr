@@ -30,6 +30,36 @@ pub struct RouteLimit {
     windows: Mutex<Windows>,
 }
 
+fn trusted_proxy_ranges() -> Vec<IpNet> {
+    let raw = env_trimmed("TRUSTED_PROXY_CIDRS");
+    let ranges = if raw.is_empty() {
+        CLOUDFLARE
+    } else {
+        raw.as_str()
+    };
+    ranges
+        .split(',')
+        .filter_map(|cidr| cidr.trim().parse().ok())
+        .collect()
+}
+
+/// Resolves the client address using the same trusted-proxy boundary as the
+/// route limiter and Go device extraction.
+pub fn resolve_client_ip(peer: Option<IpAddr>, headers: &axum::http::HeaderMap) -> Option<IpAddr> {
+    let peer = peer?;
+    if trusted_proxy_ranges().iter().any(|net| net.contains(&peer)) {
+        if let Some(ip) = headers
+            .get("cf-connecting-ip")
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .and_then(|value| value.parse::<IpAddr>().ok())
+        {
+            return Some(ip);
+        }
+    }
+    Some(peer)
+}
+
 impl RouteLimit {
     pub fn new(limit: usize, window: Duration) -> Self {
         let raw = env_trimmed("TRUSTED_PROXY_CIDRS");
@@ -91,11 +121,15 @@ impl RouteLimit {
 
 pub async fn enforce(
     State(limit): State<Arc<RouteLimit>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    if limit.allow(peer.ip(), &request) {
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|connect| connect.0.ip())
+        .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+    if limit.allow(peer, &request) {
         return next.run(request).await;
     }
     let mut response = raw_json_response(

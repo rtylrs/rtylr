@@ -19,15 +19,14 @@ pub struct UserAuthRow {
     pub token_epoch: i64,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct UserAccessState {
-    pub has_permissions: bool,
-    pub has_active_access: bool,
-}
+pub use crate::domain::UserAccessState;
+
+mod auth;
+mod oauth;
 
 #[derive(Clone)]
 pub struct IdentityRepository {
-    pool: MySqlPool,
+    pub(crate) pool: MySqlPool,
 }
 
 impl IdentityRepository {

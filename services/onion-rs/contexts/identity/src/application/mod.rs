@@ -1,16 +1,24 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use onion_platform::auth::{JwtHelper, TokenClaims};
 use onion_platform::authorization::{
     resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus,
 };
+use onion_platform::backplane::Backplane;
+use onion_platform::config::AUTH_APP_URL;
 
 use crate::infrastructure::IdentityRepository;
+
+mod auth;
+mod oauth;
 
 pub struct IdentityService {
     repository: IdentityRepository,
     session_jwt: JwtHelper,
     oauth_jwt: JwtHelper,
+    auth_app_url: String,
+    backplane: Option<Arc<Backplane>>,
 }
 
 #[async_trait::async_trait]
@@ -29,11 +37,27 @@ impl IdentityService {
         jwt_duration: Duration,
     ) -> Self {
         let secret = jwt_secret.into();
+        let jwt_duration = if jwt_duration.is_zero() {
+            Duration::from_secs(24 * 60 * 60)
+        } else {
+            jwt_duration
+        };
+        let auth_app_url = onion_platform::config::global()
+            .map(|config| config.auth_app_url.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| AUTH_APP_URL.to_string());
         Self {
             repository,
             session_jwt: JwtHelper::new(secret.clone(), "onion-platform", jwt_duration),
             oauth_jwt: JwtHelper::new(secret, "rtylr", jwt_duration),
+            auth_app_url,
+            backplane: None,
         }
+    }
+
+    pub fn with_backplane(mut self, backplane: Arc<Backplane>) -> Self {
+        self.backplane = Some(backplane);
+        self
     }
 
     pub async fn validate_token(&self, token: &str) -> Result<TokenClaims, String> {

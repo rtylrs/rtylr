@@ -3052,12 +3052,24 @@ name = "onion-identity"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bcrypt",
  "chrono",
+ "getrandom 0.3.4",
+ "jsonwebtoken",
  "onion-platform",
+ "regex",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "subtle",
  "tokio",
+ "url",
+ "uuid",
+ "voxie-contracts",
 ]
 
 [[package]]
