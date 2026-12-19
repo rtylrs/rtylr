@@ -1,25 +1,37 @@
 use super::{allocate_invoice_number, publish_contact};
 use chrono::{Datelike, NaiveDate};
 use onion_platform::money::{format_cents, from_string};
-use sqlx::mysql::MySqlTransaction;
+use sqlx::mysql::{MySqlPool, MySqlTransaction};
 
 #[derive(serde::Deserialize)]
 pub struct Charge {
+    #[serde(default)]
     customer_id: i64,
+    #[serde(default)]
     order_number: String,
+    #[serde(default)]
     currency: String,
     charged_on: NaiveDate,
+    #[serde(default)]
     subtotal: String,
+    #[serde(default)]
     discount_amount: String,
+    #[serde(default)]
     tax_amount: String,
+    #[serde(default)]
     total: String,
+    #[serde(default)]
     lines: Vec<Line>,
 }
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Default)]
 struct Line {
+    #[serde(default)]
     description: String,
+    #[serde(default)]
     quantity: String,
+    #[serde(default)]
     unit_price: String,
+    #[serde(default)]
     total: String,
 }
 
@@ -86,3 +98,18 @@ pub async fn invoice(
         .map_err(|e| sqlx::Error::Protocol(format!("invoice contact: {e:?}")))
 }
 pub mod payment;
+
+/// Creates the invoice of a POS order put on account from its platform fact.
+/// Idempotent per order through the invoice source unique key.
+pub async fn apply_charge_payload(
+    pool: &MySqlPool,
+    business: i64,
+    order: i64,
+    payload: &str,
+) -> sqlx::Result<()> {
+    let charge: Charge =
+        serde_json::from_str(payload).map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+    let mut tx = pool.begin().await?;
+    invoice(&mut tx, business, order, charge).await?;
+    tx.commit().await
+}

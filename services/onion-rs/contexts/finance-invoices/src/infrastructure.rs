@@ -2,6 +2,7 @@ use crate::{domain::Page, wire::*};
 use onion_platform::search;
 use sqlx::{mysql::MySqlRow, MySqlPool, QueryBuilder, Row};
 mod draft;
+pub mod pos_charge;
 pub struct Store(pub MySqlPool);
 const SUMMARY: &str = "SELECT id,invoice_number,client_name,COALESCE(status,'') status,
  DATE_FORMAT(issue_date,'%Y-%m-%d') issued,DATE_FORMAT(due_date,'%Y-%m-%d') due,

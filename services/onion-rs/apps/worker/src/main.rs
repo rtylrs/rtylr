@@ -5,12 +5,15 @@ use onion_hr_overtime::{application::OvertimeService, infrastructure::SqlxOverti
 use onion_notifications::{
     application::clean_unsubscribe_links, infrastructure::SqlxUnsubscribeLinks,
 };
+use onion_platform::eventbus::{Dispatcher, EventSubscriber, FactSource, OutboxSource};
 use onion_platform::{
+    backplane::Backplane,
     config::{self, env_trimmed},
     database::Database,
     email::Mailer,
 };
 use onion_websitelead::{application::sync_audience, infrastructure::SqlxLeadRepository};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
@@ -19,6 +22,7 @@ enum Job {
     Overdue,
     Recurring,
     Automations,
+    EventDispatch,
     InstantMail,
     DailySummary,
     NotificationPush,
@@ -28,13 +32,18 @@ enum Job {
     CleanUnsubscribeLinks,
     LeaveAccrual,
     OvertimeDetection,
+    CaretBuddy,
+    WebhookDeliver,
+    WebhookNotifyDead,
+    JournalReplay,
 }
 
 impl Job {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 17] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
+        Self::EventDispatch,
         Self::InstantMail,
         Self::DailySummary,
         Self::NotificationPush,
@@ -44,6 +53,10 @@ impl Job {
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
         Self::OvertimeDetection,
+        Self::CaretBuddy,
+        Self::WebhookDeliver,
+        Self::WebhookNotifyDead,
+        Self::JournalReplay,
     ];
 
     fn name(self) -> &'static str {
@@ -60,6 +73,11 @@ impl Job {
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
+            Self::EventDispatch => onion_platform::eventbus::JOB_NAME,
+            Self::CaretBuddy => onion_caret_buddy::JOB_NAME,
+            Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
+            Self::WebhookNotifyDead => onion_webhooks::NOTIFY_DEAD_JOB_NAME,
+            Self::JournalReplay => "finance.journal.replay_held_register_facts",
         }
     }
 
@@ -79,6 +97,23 @@ impl Job {
             Self::CleanUnsubscribeLinks => {
                 ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
             }
+            Self::EventDispatch => (
+                onion_platform::eventbus::SCHEDULE_ENV,
+                onion_platform::eventbus::DEFAULT_SCHEDULE,
+            ),
+            Self::CaretBuddy => (
+                onion_caret_buddy::SCHEDULE_ENV,
+                onion_caret_buddy::DEFAULT_SCHEDULE,
+            ),
+            Self::WebhookDeliver => (
+                onion_webhooks::DELIVER_SCHEDULE_ENV,
+                onion_webhooks::DELIVER_DEFAULT_SCHEDULE,
+            ),
+            Self::WebhookNotifyDead => (
+                onion_webhooks::NOTIFY_DEAD_SCHEDULE_ENV,
+                onion_webhooks::NOTIFY_DEAD_DEFAULT_SCHEDULE,
+            ),
+            Self::JournalReplay => ("JOURNAL_REPLAY_HELD_SCHEDULE", "*/10 * * * *"),
         };
         let raw = env_trimmed(key);
         let expression = if raw.is_empty() {
@@ -89,6 +124,13 @@ impl Job {
         expression
             .parse::<Cron>()
             .map_err(|e| format!("{key}: {e}"))
+    }
+
+    fn enabled(self) -> bool {
+        match self {
+            Self::CaretBuddy => onion_caret_buddy::enabled(),
+            _ => true,
+        }
     }
 }
 
@@ -103,13 +145,134 @@ fn enabled(key: &str, default: bool) -> bool {
 struct Worker {
     invoices: onion_finance_invoices::application::Invoices,
     database: Database,
+    backplane: Arc<Backplane>,
     mailer: Mailer,
     delivery: std::sync::Arc<Mailer>,
     audience: String,
     timeout: Duration,
+    journal_replay: tokio::sync::Mutex<Option<chrono::DateTime<Utc>>>,
 }
 
 impl Worker {
+    async fn dispatch_events(&self) -> Result<(), String> {
+        let pool = self.database.pool().clone();
+        let subscribers: Vec<Arc<dyn EventSubscriber>> = vec![
+            Arc::new(onion_caret_buddy::BuddyEvents::new(pool.clone())),
+            Arc::new(onion_automations::infrastructure::AutomationsSubscriber::new(pool.clone())),
+            Arc::new(onion_webhooks::WebhooksSubscriber::new(pool.clone())),
+            Arc::new(
+                onion_crm_customers::capture::CustomerCaptureSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
+                onion_crm_sales::infrastructure::LinkedCustomerSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
+                onion_pos_gift_cards::infrastructure::GiftCardLinkSubscriber::new(pool.clone()),
+            ),
+            Arc::new(onion_erp_inventory::events::InventorySubscriber::new(
+                pool.clone(),
+                self.backplane.clone(),
+            )),
+            Arc::new(
+                onion_finance_invoices::infrastructure::pos_charge::PosChargeSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
+                onion_finance_accounts::infrastructure::register::RegisterEntrySubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
+                onion_finance_expenses::infrastructure::register::ExpensesSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
+                pool.clone(),
+            )),
+        ];
+        let sources: Vec<Arc<dyn FactSource>> = vec![
+            Arc::new(OutboxSource::new(
+                pool.clone(),
+                "booking_outbox",
+                "booking:",
+            )),
+            Arc::new(OutboxSource::new(pool.clone(), "crm_outbox", "crm:")),
+            Arc::new(OutboxSource::new(pool.clone(), "erp_outbox", "erp:")),
+            Arc::new(OutboxSource::new(
+                pool.clone(),
+                "finance_outbox",
+                "finance:",
+            )),
+            Arc::new(OutboxSource::new(pool.clone(), "pos_outbox", "pos:")),
+            Arc::new(OutboxSource::new(pool.clone(), "store_outbox", "store:")),
+            Arc::new(OutboxSource::new(
+                pool.clone(),
+                "support_outbox",
+                "support:",
+            )),
+            Arc::new(OutboxSource::new(pool.clone(), "team_outbox", "team:")),
+            Arc::new(OutboxSource::new(pool.clone(), "flow_outbox", "flow:")),
+        ];
+        let outcome = Dispatcher::new(pool, subscribers)
+            .with_sources(sources)
+            .dispatch_batch()
+            .await?;
+        if outcome.dispatched > 0 {
+            eprintln!("eventbus: expanded {} events", outcome.dispatched);
+        }
+        if !outcome.relay_errors.is_empty() {
+            return Err(outcome.relay_errors.join("; "));
+        }
+        Ok(())
+    }
+
+    async fn replay_register_facts(&self) -> Result<(), String> {
+        let default_since = chrono::NaiveDate::from_ymd_opt(2026, 12, 15)
+            .and_then(|date| date.and_hms_opt(0, 0, 0))
+            .expect("valid replay start")
+            .and_utc();
+        let since = {
+            let state = self.journal_replay.lock().await;
+            state.clone().unwrap_or(default_since)
+        };
+        let started = Utc::now();
+        let outcome = onion_finance_accounts::infrastructure::register::replay_held_register_facts(
+            self.database.pool(),
+            since.naive_utc(),
+        )
+        .await;
+        if outcome.result.posted > 0 || outcome.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held register facts posted={} failed={}",
+                outcome.result.posted, outcome.result.failed
+            );
+        }
+        if !outcome.result.businesses.is_empty() {
+            let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
+            for business in &outcome.result.businesses {
+                patterns.push(format!("cache:journal:{business}:*"));
+                patterns.push(format!("cache:accounts:{business}:*"));
+            }
+            self.backplane.invalidate(&patterns).await;
+        }
+        if !outcome.errors.is_empty() {
+            return Err(outcome.errors.join("; "));
+        }
+        *self.journal_replay.lock().await = Some(started - chrono::Duration::minutes(15));
+        Ok(())
+    }
+
     async fn run(&self, job: Job) -> Result<(), String> {
         let name = job.name();
         let pool = self.database.pool();
@@ -127,6 +290,19 @@ impl Worker {
         }
         let result = timeout(self.timeout, async {
             match job {
+                Job::EventDispatch => self.dispatch_events().await,
+                Job::CaretBuddy => {
+                    if !onion_caret_buddy::enabled() {
+                        return Ok(());
+                    }
+                    onion_caret_buddy::enqueue_due(pool, 100)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    Ok(())
+                }
+                Job::WebhookDeliver => onion_webhooks::sender::process_due(pool).await,
+                Job::WebhookNotifyDead => onion_webhooks::notifier::notify_failing(pool).await,
+                Job::JournalReplay => self.replay_register_facts().await,
                 Job::InstantMail => {
                     onion_notifications::application::email::instant(
                         &onion_notifications::infrastructure::SqlxInbox(pool.clone()),
@@ -215,7 +391,10 @@ impl Worker {
             self.delivery.clone(),
             receiver.clone(),
         ));
-        for job in Job::ALL.into_iter().filter(|_| scheduled) {
+        for job in Job::ALL
+            .into_iter()
+            .filter(|job| scheduled && job.enabled())
+        {
             let cron = job.schedule()?;
             let worker = self.clone();
             let watch = receiver.clone();
@@ -304,9 +483,10 @@ async fn main() -> Result<(), String> {
             inbox,
             tenant: identity.clone(),
             identity,
-            backplane,
+            backplane: backplane.clone(),
         },
         database,
+        backplane,
         delivery: std::sync::Arc::new(Mailer::new(cfg.resend_key.clone())),
         mailer: Mailer::new(if key.is_empty() { cfg.resend_key } else { key }),
         audience: env_trimmed("RESEND_AUDIENCE_ID"),
@@ -315,6 +495,7 @@ async fn main() -> Result<(), String> {
             .or_else(|| duration.parse().ok().map(Duration::from_secs))
             .filter(|d| !d.is_zero())
             .unwrap_or(Duration::from_secs(1800)),
+        journal_replay: tokio::sync::Mutex::new(None),
     });
     let result = match selected {
         Some(job) => worker.run(job).await,

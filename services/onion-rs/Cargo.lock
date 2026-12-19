@@ -2321,6 +2321,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-caret-buddy"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "onion-platform",
+ "sqlx",
+]
+
+[[package]]
 name = "onion-cdn"
 version = "0.1.0"
 dependencies = [
@@ -2504,6 +2513,7 @@ dependencies = [
 name = "onion-erp-inventory"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "onion-erp-stock-transfers",
  "onion-platform",
@@ -2660,11 +2670,13 @@ dependencies = [
 name = "onion-finance-accounts"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-platform",
  "onion-pos-sessions",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "sqlx",
  "tokio",
@@ -2690,6 +2702,7 @@ dependencies = [
 name = "onion-finance-expenses"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-activity",
@@ -2697,6 +2710,7 @@ dependencies = [
  "onion-platform",
  "onion-pos-orders",
  "onion-pos-sessions",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",
@@ -2707,6 +2721,7 @@ dependencies = [
 name = "onion-finance-invoices"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-finance-quotes",
@@ -3834,6 +3849,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-webhooks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "hex",
+ "hmac 0.12.1",
+ "onion-platform",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "onion-websitelead"
 version = "0.1.0"
 dependencies = [
@@ -3853,7 +3886,14 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "croner",
+ "onion-activity",
  "onion-automations",
+ "onion-caret-buddy",
+ "onion-crm-customers",
+ "onion-crm-sales",
+ "onion-erp-inventory",
+ "onion-finance-accounts",
+ "onion-finance-expenses",
  "onion-finance-invoices",
  "onion-finance-recurring",
  "onion-hr-leave",
@@ -3862,7 +3902,9 @@ dependencies = [
  "onion-notifications",
  "onion-pager",
  "onion-platform",
+ "onion-pos-gift-cards",
  "onion-pos-orders",
+ "onion-webhooks",
  "onion-websitelead",
  "sqlx",
  "tokio",

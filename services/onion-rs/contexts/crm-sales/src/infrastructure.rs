@@ -1284,3 +1284,98 @@ async fn validate_assignee(
     }
     Ok(())
 }
+
+#[derive(serde::Deserialize, Default)]
+struct CustomerLinkedEvent {
+    #[serde(default)]
+    source_type: String,
+    #[serde(default)]
+    source_id: i64,
+    #[serde(default)]
+    customer_id: i64,
+}
+
+/// Records the customer a converted lead's person became on the lead, its
+/// deals and their contracts, once per link.
+pub async fn link_lead_customer(
+    pool: &MySqlPool,
+    business_id: i64,
+    lead_id: i64,
+    customer_id: i64,
+) -> sqlx::Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE crm_leads SET customer_id = ? WHERE id = ? AND business_id = ?")
+        .bind(customer_id)
+        .bind(lead_id)
+        .bind(business_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE crm_deals SET customer_id = ? \
+         WHERE business_id = ? AND lead_id = ? AND customer_id IS NULL",
+    )
+    .bind(customer_id)
+    .bind(business_id)
+    .bind(lead_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE crm_contracts SET customer_id = ? \
+         WHERE business_id = ? AND customer_id IS NULL AND deal_id IN ( \
+           SELECT d.id FROM crm_deals d WHERE d.business_id = ? AND d.lead_id = ? \
+         )",
+    )
+    .bind(customer_id)
+    .bind(business_id)
+    .bind(business_id)
+    .bind(lead_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+pub struct LinkedCustomerSubscriber {
+    pool: MySqlPool,
+    backplane: std::sync::Arc<onion_platform::backplane::Backplane>,
+}
+
+impl LinkedCustomerSubscriber {
+    pub fn new(
+        pool: MySqlPool,
+        backplane: std::sync::Arc<onion_platform::backplane::Backplane>,
+    ) -> Self {
+        Self { pool, backplane }
+    }
+}
+
+#[async_trait::async_trait]
+impl onion_platform::eventbus::EventSubscriber for LinkedCustomerSubscriber {
+    async fn dispatch_event(&self, event: &onion_platform::eventbus::Event) -> Result<(), String> {
+        if event.event_type != "crm_customer_linked" {
+            return Ok(());
+        }
+        let linked: CustomerLinkedEvent = serde_json::from_str(&event.payload)
+            .map_err(|error| format!("decode crm customer link event: {error}"))?;
+        if linked.source_type != "crm_lead" {
+            return Ok(());
+        }
+        if event.business_id <= 0 || linked.source_id <= 0 || linked.customer_id <= 0 {
+            return Err(
+                "crm customer link event requires positive business, source, and customer ids"
+                    .to_string(),
+            );
+        }
+        link_lead_customer(
+            &self.pool,
+            event.business_id,
+            linked.source_id,
+            linked.customer_id,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        self.backplane
+            .invalidate(&[format!("cache:crm_sales:{}:*", event.business_id)])
+            .await;
+        Ok(())
+    }
+}

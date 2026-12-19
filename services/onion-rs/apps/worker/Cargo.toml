@@ -10,14 +10,23 @@ onion-pos-orders = { path = "../../contexts/pos-orders" }
 chrono.workspace = true
 croner = "3"
 onion-platform = { path = "../../crates/platform" }
+onion-activity = { path = "../../contexts/activity" }
 onion-automations = { path = "../../contexts/automations" }
+onion-caret-buddy = { path = "../../contexts/caret-buddy" }
+onion-crm-customers = { path = "../../contexts/crm-customers" }
+onion-crm-sales = { path = "../../contexts/crm-sales" }
+onion-erp-inventory = { path = "../../contexts/erp-inventory" }
+onion-finance-accounts = { path = "../../contexts/finance-accounts" }
+onion-finance-expenses = { path = "../../contexts/finance-expenses" }
 onion-finance-recurring = { path = "../../contexts/finance-recurring" }
 onion-finance-invoices = { path = "../../contexts/finance-invoices" }
 onion-identity = { path = "../../contexts/identity" }
 onion-pager = { path = "../../contexts/pager" }
+onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
 onion-notifications = { path = "../../contexts/notifications" }
 onion-hr-leave = { path = "../../contexts/hr-leave" }
 onion-hr-overtime = { path = "../../contexts/hr-overtime" }
+onion-webhooks = { path = "../../contexts/webhooks" }
 onion-websitelead = { path = "../../contexts/websitelead" }
 sqlx.workspace = true
 tokio.workspace = true

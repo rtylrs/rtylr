@@ -8,6 +8,8 @@ members = [
     "contexts/websitelead",
     "contexts/identity",
     "contexts/activity",
+    "contexts/caret-buddy",
+    "contexts/webhooks",
     "contexts/aiquota",
     "contexts/booking-appointments",
     "contexts/booking-calendar",

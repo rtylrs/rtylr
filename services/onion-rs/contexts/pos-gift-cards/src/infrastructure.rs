@@ -485,3 +485,48 @@ impl GiftCardRepository for SqlxGiftCardRepository {
         Ok(card)
     }
 }
+
+#[derive(serde::Deserialize, Default)]
+struct GiftCardLinkedEvent {
+    #[serde(default)]
+    source_type: String,
+    #[serde(default)]
+    source_id: i64,
+    #[serde(default)]
+    customer_id: i64,
+}
+
+pub struct GiftCardLinkSubscriber {
+    repository: SqlxGiftCardRepository,
+}
+
+impl GiftCardLinkSubscriber {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self {
+            repository: SqlxGiftCardRepository::new(pool),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl onion_platform::eventbus::EventSubscriber for GiftCardLinkSubscriber {
+    async fn dispatch_event(&self, event: &onion_platform::eventbus::Event) -> Result<(), String> {
+        if event.event_type != "crm_customer_linked" {
+            return Ok(());
+        }
+        let linked: GiftCardLinkedEvent = serde_json::from_str(&event.payload)
+            .map_err(|error| format!("decode crm customer link event: {error}"))?;
+        if linked.source_type != "pos_gift_card" {
+            return Ok(());
+        }
+        if event.business_id <= 0 || linked.source_id <= 0 || linked.customer_id <= 0 {
+            return Err(
+                "crm customer link event requires positive business, source, and customer ids"
+                    .to_string(),
+            );
+        }
+        self.repository
+            .link_customer_to_gift_card(event.business_id, linked.source_id, linked.customer_id)
+            .await
+    }
+}

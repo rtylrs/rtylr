@@ -135,3 +135,104 @@ impl ActivityRepository for SqlxActivityRepository {
         Ok(ActivityPage { entries, total })
     }
 }
+
+#[derive(serde::Deserialize)]
+struct MutationPayload {
+    #[serde(default)]
+    app: String,
+    #[serde(default)]
+    actor_id: i64,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    old_values: Option<serde_json::Value>,
+    #[serde(default)]
+    new_values: Option<serde_json::Value>,
+    #[serde(default)]
+    ip_address: String,
+}
+
+fn audit_app_allowed(app: &str) -> bool {
+    matches!(app, "erp" | "pos" | "hub" | "flow")
+}
+
+fn nullable_json(value: Option<serde_json::Value>) -> Option<String> {
+    match value {
+        None | Some(serde_json::Value::Null) => None,
+        Some(value) => Some(value.to_string()),
+    }
+}
+
+/// Commits the Activity projection of an `entity_mutated` fact. Event identity
+/// makes retries idempotent through `activity_log.source_event_id`.
+pub async fn record_fact(
+    pool: &MySqlPool,
+    event: &onion_platform::eventbus::Event,
+) -> Result<(), String> {
+    if event.event_type != "entity_mutated" {
+        return Ok(());
+    }
+    let source_event_id = i64::try_from(event.id)
+        .ok()
+        .filter(|id| *id != 0)
+        .ok_or_else(|| "invalid mutation fact identity".to_string())?;
+    if event.business_id <= 0 || event.subject_id <= 0 {
+        return Err("invalid mutation fact identity".to_string());
+    }
+    let payload: MutationPayload =
+        serde_json::from_str(&event.payload).map_err(|error| error.to_string())?;
+    if !audit_app_allowed(&payload.app) || payload.action.is_empty() {
+        return Err("invalid mutation fact payload".to_string());
+    }
+    let occurred_at = if event.occurred_at == NaiveDateTime::default() {
+        chrono::Utc::now().naive_utc()
+    } else {
+        event.occurred_at
+    };
+    let description = (!payload.description.is_empty()).then_some(payload.description);
+    let user_id = (payload.actor_id > 0).then_some(payload.actor_id);
+    let ip_address = (!payload.ip_address.is_empty()).then_some(payload.ip_address);
+    sqlx::query(
+        "INSERT INTO activity_log \
+           (owner_id, business_id, app, entity_type, entity_id, action, description, \
+            user_id, old_values, new_values, ip_address, created_at, source_event_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE id = id",
+    )
+    .bind(event.business_id)
+    .bind(event.business_id)
+    .bind(&payload.app)
+    .bind(&event.subject_type)
+    .bind(event.subject_id)
+    .bind(&payload.action)
+    .bind(description)
+    .bind(user_id)
+    .bind(nullable_json(payload.old_values))
+    .bind(nullable_json(payload.new_values))
+    .bind(ip_address)
+    .bind(occurred_at)
+    .bind(source_event_id)
+    .execute(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub struct ActivitySubscriber {
+    pool: MySqlPool,
+}
+
+impl ActivitySubscriber {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait::async_trait]
+impl onion_platform::eventbus::EventSubscriber for ActivitySubscriber {
+    async fn dispatch_event(&self, event: &onion_platform::eventbus::Event) -> Result<(), String> {
+        record_fact(&self.pool, event).await
+    }
+}

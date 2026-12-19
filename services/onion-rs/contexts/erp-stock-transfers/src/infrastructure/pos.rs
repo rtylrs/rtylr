@@ -2,14 +2,18 @@ use super::{warehouse_location_id, Movement};
 use sqlx::MySqlConnection;
 use std::collections::BTreeMap;
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Default)]
 pub struct Sale {
+    #[serde(default)]
     branch_id: i64,
+    #[serde(default)]
     items: Vec<Item>,
 }
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Default)]
 struct Item {
+    #[serde(default)]
     product_id: i64,
+    #[serde(default)]
     quantity: f64,
 }
 
@@ -196,6 +200,21 @@ pub async fn apply(
     }
     Ok(())
 }
+
+/// Applies a recorded POS sale or refund fact payload (`{"branch_id":..,
+/// "items":[{product_id,quantity}]}`).
+pub async fn apply_payload(
+    conn: &mut MySqlConnection,
+    b: i64,
+    order: i64,
+    payload: &str,
+    refund: bool,
+) -> sqlx::Result<()> {
+    let sale: Sale =
+        serde_json::from_str(payload).map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+    apply(conn, b, order, sale, refund).await
+}
+
 async fn expand(
     conn: &mut MySqlConnection,
     b: i64,

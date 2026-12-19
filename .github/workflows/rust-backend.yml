@@ -89,6 +89,10 @@ jobs:
           cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE tills'
           cargo test --locked -p onion-pos-cash-movements --lib register::tests -- --ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE eventbus; CREATE DATABASE webhooks'
+          cargo test --locked -p onion-platform --lib eventbus::tests -- --include-ignored
+          cargo test --locked -p onion-webhooks --lib -- --include-ignored
+          cargo test --locked -p onion-caret-buddy --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
           cargo test --locked -p onion-pos-register --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
@@ -97,6 +101,7 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE sales'
           VOXIRE_CRM_BUSINESS_ID='' VOXIRE_CRM_BUSINESS_SLUG=voxire cargo test --locked -p onion-crm-sales --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE customers'
+          cargo test --locked -p onion-crm-customers --lib capture::tests
           cargo test --locked -p onion-crm-customers --lib -- --ignored
           cargo test --locked -p onion-crm-segments --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE automations'

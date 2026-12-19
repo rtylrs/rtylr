@@ -1,7 +1,4 @@
-use super::{
-    history::{compact, formatted},
-    CashMovement,
-};
+use super::{history::formatted, CashMovement};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -15,13 +12,43 @@ pub async fn publish(
     zone: String,
 ) -> sqlx::Result<()> {
     let (day, description) = details(e, &zone)?;
-    let payload = compact(
-        json!({"location_id":e.branch_id,"location_name":name,"session_id":e.session_id,"type":e.r#type,
-        "from":e.from_place,"to":e.to_place,"amount":formatted(e.amount,3)?,"currency":e.currency,"occurred_on":day.to_string(),
-        "description":description,"category_id":e.category_id,"reference_number":e.reference_number,"receipt_name":e.receipt_name,
-        "receipt_url":e.attachment_url,"base_amount":e.base_amount.map(|a|formatted(a,3)).transpose()?,
-        "base_currency":e.base_amount.map(|_|&e.base_currency),"exchange_rate":e.exchange_rate}),
-    );
+    let mut payload = json!({
+        "location_id": e.branch_id,
+        "location_name": name,
+        "session_id": e.session_id,
+        "type": e.r#type,
+        "from": e.from_place.as_deref().unwrap_or_default(),
+        "to": e.to_place.as_deref().unwrap_or_default(),
+        "amount": formatted(e.amount, 3)?,
+        "currency": e.currency,
+        "occurred_on": day.to_string(),
+        "description": description,
+    });
+    let object = payload.as_object_mut().expect("fact object");
+    if let Some(category_id) = e.category_id.filter(|value| *value != 0) {
+        object.insert("category_id".into(), json!(category_id));
+    }
+    for (key, value) in [
+        (
+            "reference_number",
+            e.reference_number.as_deref().map(str::trim),
+        ),
+        ("receipt_name", e.receipt_name.as_deref().map(str::trim)),
+        ("receipt_url", e.attachment_url.as_deref().map(str::trim)),
+    ] {
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
+            object.insert(key.into(), json!(value));
+        }
+    }
+    if let Some(base_amount) = e.base_amount {
+        object.insert("base_amount".into(), json!(formatted(base_amount, 3)?));
+        if !e.base_currency.is_empty() {
+            object.insert("base_currency".into(), json!(e.base_currency));
+        }
+        if let Some(exchange_rate) = e.exchange_rate.as_deref().filter(|value| !value.is_empty()) {
+            object.insert("exchange_rate".into(), json!(exchange_rate));
+        }
+    }
     sqlx::query("INSERT INTO pos_outbox(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at)
         VALUES(?,'pos_register_entry_recorded','pos_register_entry',?,?,?,UTC_TIMESTAMP())")
         .bind(e.business_id).bind(e.id).bind(payload.to_string()).bind(format!("pos_register_entry_recorded:pos_register_entry:{}",e.id)).execute(conn).await?;

@@ -4,6 +4,40 @@ use crate::{
     wire::CreateInvoiceRequest,
 };
 use onion_finance_quotes::infrastructure::allocate_invoice_number;
+use onion_platform::booking_outbox::{contact_dedupe_key, contact_payload, CustomerContact};
+
+async fn publish_invoice_contact(
+    tx: &mut sqlx::mysql::MySqlTransaction<'_>,
+    business_id: i64,
+    invoice_id: i64,
+    name: &str,
+    email: &str,
+) -> Result<(), Error> {
+    let contact = CustomerContact {
+        name,
+        email,
+        phone: "",
+    };
+    let payload = contact_payload(&contact);
+    let dedupe_key = contact_dedupe_key("finance_invoice", invoice_id, &payload);
+    if dedupe_key.len() > 183 {
+        return Err(Error::Storage);
+    }
+    sqlx::query(
+        "INSERT INTO finance_outbox \
+           (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) \
+         VALUES (?, 'customer_contact_captured', 'finance_invoice', ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE id = id",
+    )
+    .bind(business_id)
+    .bind(invoice_id)
+    .bind(payload)
+    .bind(dedupe_key)
+    .bind(chrono::Utc::now().naive_utc())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
 impl Store {
     pub async fn save(
         &self,
@@ -43,6 +77,8 @@ impl Store {
                 .ok_or(Error::Project)?;
         }
         let totals = price(&mut f)?;
+        let contact_name = f.client_name.clone();
+        let contact_email = f.client_email.clone();
         let fields="client_name=?,client_email=NULLIF(?,''),client_address=NULLIF(?,''),client_tax_id=NULLIF(?,''),customer_id=?,project_id=?,issue_date=?,due_date=?,currency=?,subtotal=?,discount_type=?,discount_value=?,discount_amount=?,tax_rate=?,tax_amount=?,total=?,amount_due=?,notes=NULLIF(?,''),terms=NULLIF(?,'')";
         let statement = if id.is_some() {
             format!("UPDATE finance_invoices SET {fields} WHERE business_id=? AND id=? AND status='draft'")
@@ -93,6 +129,7 @@ impl Store {
         for item in f.items {
             sqlx::query("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) VALUES(?,?,?,?,?,?,?,?,?)").bind(id).bind(item.description).bind(money(item.quantity)).bind(item.unit).bind(money(item.unit_price)).bind(money(item.tax_rate)).bind(money(item.discount_pct)).bind(money(item.total)).bind(item.sort_order).execute(&mut *tx).await?;
         }
+        publish_invoice_contact(&mut tx, b, id, &contact_name, &contact_email).await?;
         tx.commit().await?;
         Ok(id)
     }

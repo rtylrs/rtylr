@@ -41,3 +41,22 @@ impl Repository for SqlAutomations {
         )
     }
 }
+
+pub struct AutomationsSubscriber {
+    pool: MySqlPool,
+}
+
+impl AutomationsSubscriber {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait::async_trait]
+impl onion_platform::eventbus::EventSubscriber for AutomationsSubscriber {
+    async fn dispatch_event(&self, event: &onion_platform::eventbus::Event) -> Result<(), String> {
+        runs::dispatch(&self.pool, event.business_id, event.id, &event.event_type)
+            .await
+            .map_err(|error| error.to_string())
+    }
+}

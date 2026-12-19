@@ -2,6 +2,7 @@ use crate::{domain::CategoryError, wire::ExpenseCategory};
 use sqlx::{mysql::MySqlRow, MySqlPool, Row};
 pub struct Store(pub MySqlPool);
 pub mod records;
+pub mod register;
 pub mod review;
 const CATEGORIES:&str="SELECT id,owner_id,name,COALESCE(color,''),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM finance_expense_categories WHERE business_id=?";
 fn category(r: MySqlRow) -> sqlx::Result<ExpenseCategory> {
