@@ -30,6 +30,7 @@ const ANONYMOUS_ROUTES: &[&str] = &[
     "/newsletter",
     "/analytics/event",
     "/metrics",
+    "/hub/subscription/v1/plans",
 ];
 
 const PROVISIONING_PATHS: &[&str] = &[

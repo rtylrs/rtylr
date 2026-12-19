@@ -46,6 +46,7 @@ members = [
     "contexts/organization-apps",
     "contexts/organization-billing",
     "contexts/organization-console",
+    "contexts/organization-subscriptions",
     "contexts/pos-cash-movements",
     "contexts/pos-combos",
     "contexts/pos-access",

@@ -58,6 +58,9 @@ jobs:
       - name: Notification actions
         run: cargo test --locked -p onion-notifications --lib
 
+      - name: Subscription billing and route rules
+        run: cargo test --locked -p onion-organization-subscriptions --lib
+
       - name: Pager domain
         run: cargo test --locked -p onion-pager --lib
       - name: POS order totals and fulfillment
@@ -152,6 +155,11 @@ jobs:
           cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE subscriptions'
+          for schema in businesses users user_groups subscriptions addons zz_plan_region_prices zz_authorization; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "../onion/internal/modules/organization/sql/schema/shared/$schema.sql"
+          done
+          cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
 
       - name: Web Push encryption
         run: cargo test --locked -p onion-platform --lib webpush::tests

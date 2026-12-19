@@ -80,6 +80,7 @@ onion-organization-addons = { path = "../../contexts/organization-addons" }
 onion-organization-apps = { path = "../../contexts/organization-apps" }
 onion-organization-billing = { path = "../../contexts/organization-billing" }
 onion-organization-console = { path = "../../contexts/organization-console" }
+onion-organization-subscriptions = { path = "../../contexts/organization-subscriptions" }
 onion-pos-access = { path = "../../contexts/pos-access" }
 onion-pos-users = { path = "../../contexts/pos-users" }
 onion-pos-register = { path = "../../contexts/pos-register" }
