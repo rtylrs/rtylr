@@ -110,7 +110,7 @@ impl Store {
   LEFT JOIN flow_release_tasks rt ON rt.business_id = t.business_id AND rt.task_id = t.id
  WHERE gpr.business_id = ? AND gpr.repository_id = ? AND gpr.state = 'merged'
    AND gpr.merged_at IS NOT NULL AND gpr.merged_at <= ? AND rt.task_id IS NULL
- ORDER BY gpr.merged_at DESC
+ ORDER BY merged_at DESC
  LIMIT ?",
         )
         .bind("github_pr")
