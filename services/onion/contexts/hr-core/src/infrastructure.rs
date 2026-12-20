@@ -30,7 +30,8 @@ const LOCATION_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
 
 const ROLE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, description, CAST(permissions AS CHAR), \
-    CAST(is_system AS SIGNED), created_at, updated_at";
+    CAST(is_system AS SIGNED), \
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 #[derive(Clone)]
 pub struct SqlxCoreRepository {
