@@ -1,0 +1,213 @@
+use super::*;
+use crate::infrastructure::SqlxLeaveRepository;
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+use sqlx::mysql::MySqlPoolOptions;
+
+struct TestTenant;
+
+#[async_trait]
+impl TenantResolver for TestTenant {
+    async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {
+        Ok(business_id)
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL with CREATE DATABASE privilege"]
+async fn future_allowances_recover_once_and_roll_back_failed_grants() {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    // Both connections must see the trigger and the same balances.
+    let id: u64 = sqlx::query_scalar("SELECT UUID_SHORT()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let db = format!("leave_test_{id}");
+    sqlx::raw_sql(&format!(
+        "CREATE DATABASE {db};
+      CREATE TABLE {db}.hr_leave_balances LIKE hr_leave_balances;
+      CREATE TABLE {db}.hr_leave_types LIKE hr_leave_types;
+      CREATE TABLE {db}.hr_employees LIKE hr_employees;
+      CREATE TABLE {db}.hr_roles LIKE hr_roles;
+      CREATE TABLE {db}.hr_employee_roles LIKE hr_employee_roles;"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let admin = pool;
+    let pool = MySqlPoolOptions::new()
+        .max_connections(2)
+        .min_connections(2)
+        .connect_with((*admin.connect_options()).clone().database(&db))
+        .await
+        .unwrap();
+    let result = tokio::spawn(check_future_balances(pool.clone())).await;
+    pool.close().await;
+    sqlx::raw_sql(&format!("DROP DATABASE {db}"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    result.unwrap();
+}
+
+async fn check_future_balances(pool: sqlx::MySqlPool) {
+    let year = current_leave_year() + 1;
+    sqlx::raw_sql(&format!("INSERT INTO hr_employees(id,business_id,owner_id,user_id,first_name,last_name,email)
+        VALUES(1,71,7,9,'A','A','a@example.test'),(2,71,7,10,'B','B','b@example.test'),(3,72,7,11,'C','C','c@example.test');
+        INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,is_active)
+        VALUES(1,71,7,'Annual','annual',15,1),(2,71,7,'Monthly','monthly',1.5,1),
+        (3,71,7,'Partial','annual',20,1),(4,71,7,'Inactive','annual',10,0),(5,72,7,'Other','annual',12,1),(6,71,7,'Manual','annual',18,1);
+        INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,used_days,pending_days,last_accrual_month)
+        VALUES(71,71,1,1,{year},0,0,0,0),(71,71,1,2,{year},3,2,1,-1),
+        (71,71,1,3,{year},4,0,0,3),(71,71,1,4,{year},0,0,0,0),
+        (71,71,2,1,{year},0,0,0,0),(72,72,3,5,{year},0,0,0,0),(71,71,1,6,{year},9,0,0,0);"))
+        .execute(&pool).await.unwrap();
+    let service = LeaveService::new(
+        Arc::new(SqlxLeaveRepository::new(pool.clone())),
+        Arc::new(TestTenant),
+    );
+    tokio::try_join!(
+        service.ensure_leave_balances_for_year(71, 1, year),
+        service.ensure_leave_balances_for_year(71, 1, year),
+    )
+    .unwrap();
+    service
+        .ensure_leave_balances_for_year(71, 1, year)
+        .await
+        .unwrap();
+    let rows: Vec<(String, String, String, i32)> = sqlx::query_as(
+        "SELECT CAST(entitled_days AS CHAR), CAST(used_days AS CHAR),
+                CAST(pending_days AS CHAR), last_accrual_month
+         FROM hr_leave_balances ORDER BY id LIMIT 8",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.0.as_str(), r.1.as_str(), r.2.as_str(), r.3))
+            .collect::<Vec<_>>(),
+        [
+            ("15.00", "0.00", "0.00", 12),
+            ("21.00", "2.00", "1.00", 12),
+            ("4.00", "0.00", "0.00", 3),
+            ("0.00", "0.00", "0.00", 0),
+            ("0.00", "0.00", "0.00", 0),
+            ("0.00", "0.00", "0.00", 0),
+            ("9.00", "0.00", "0.00", 0)
+        ]
+    );
+    sqlx::raw_sql(
+        "CREATE TRIGGER fail_grant BEFORE UPDATE ON hr_leave_balances
+         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'grant interrupted'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (is_owner, is_admin, approve) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (false, false, false),
+    ] {
+        let user = AuthUser {
+            user_id: 9,
+            business_id: 71,
+            effective_access: Some(EffectiveAccess {
+                business_id: 71,
+                is_owner,
+                is_admin,
+                apps: vec![EffectiveAppAccess {
+                    app_id: APP_HR.into(),
+                    licensed: true,
+                    has_access: true,
+                    permissions: if approve {
+                        vec![DASH_PERMISSION_APPROVE_TIME_OFF.into()]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let employee = service.scope_leave_requests(&user, 71, 9, 2).await.unwrap();
+        assert_eq!(
+            employee,
+            if is_owner || is_admin || approve {
+                2
+            } else {
+                1
+            }
+        );
+        let err = service
+            .get_leave_balances_with_total(&user, 71, 9, 2, year + 1)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("grant interrupted"), "{err}");
+        if is_owner {
+            let date = format!("{}-03-01", year + 1);
+            let err = service
+                .create_leave_request(
+                    &user,
+                    71,
+                    9,
+                    LeaveRequestRecord {
+                        employee_id: 1,
+                        leave_type_id: 1,
+                        start_date: date.clone(),
+                        end_date: date,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("grant interrupted"), "{err}");
+        }
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM hr_leave_balances WHERE year = ?")
+        .bind(year + 1)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    sqlx::raw_sql("DROP TRIGGER fail_grant")
+        .execute(&pool)
+        .await
+        .unwrap();
+    tokio::try_join!(
+        service.ensure_leave_balances_for_year(71, 0, year + 1),
+        service.ensure_leave_balances_for_year(71, 0, year + 1)
+    )
+    .unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM hr_leave_balances WHERE year = ? AND last_accrual_month = 12",
+    )
+    .bind(year + 1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 8);
+    sqlx::raw_sql(
+        "INSERT INTO hr_leave_types(owner_id,business_id,name)
+        WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 496)
+        SELECT 7,71,CONCAT('Unpaid ',n) FROM seq;
+        INSERT INTO hr_leave_types(owner_id,business_id,name,accrual_rule,accrual_amount)
+        VALUES (7,71,'Last','annual',16);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    service
+        .ensure_leave_balances_for_year(71, 1, year)
+        .await
+        .unwrap();
+    let days: String = sqlx::query_scalar("SELECT CAST(entitled_days AS CHAR) FROM hr_leave_balances
+        WHERE business_id = 71 AND employee_id = 1 AND year = ? ORDER BY leave_type_id DESC LIMIT 1")
+        .bind(year).fetch_one(&pool).await.unwrap();
+    assert_eq!(days, "16.00");
+}

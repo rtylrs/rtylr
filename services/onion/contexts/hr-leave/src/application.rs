@@ -1377,3 +1377,6 @@ pub fn leave_status_canceled() -> &'static str {
 pub fn remaining_balance_days(balance: &LeaveBalanceRecord) -> f64 {
     remaining_balance(balance)
 }
+
+#[cfg(test)]
+mod future_tests;
