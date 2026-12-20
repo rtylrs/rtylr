@@ -108,7 +108,13 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
     );
     sqlx::raw_sql(
         "CREATE TRIGGER fail_grant BEFORE UPDATE ON hr_leave_balances
-         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'grant interrupted'",
+         FOR EACH ROW BEGIN
+           IF NEW.leave_type_id = 1 THEN
+             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'grant interrupted';
+           ELSE
+             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'selected grant failed';
+           END IF;
+         END",
     )
     .execute(&pool)
     .await
@@ -164,7 +170,7 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
                     9,
                     LeaveRequestRecord {
                         employee_id: 1,
-                        leave_type_id: 1,
+                        leave_type_id: 2,
                         start_date: date.clone(),
                         end_date: date,
                         ..Default::default()
@@ -172,7 +178,7 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
                 )
                 .await
                 .unwrap_err();
-            assert!(err.to_string().contains("grant interrupted"), "{err}");
+            assert!(err.to_string().contains("selected grant failed"), "{err}");
         }
     }
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM hr_leave_balances WHERE year = ?")
