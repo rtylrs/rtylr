@@ -229,3 +229,6 @@ pub(super) async fn list_permissions(
         },
     )
 }
+
+#[cfg(test)]
+mod tests;
