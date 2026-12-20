@@ -5,6 +5,9 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
     ListNotificationsResponse, Notification,
 };
 
+// MySQL TIMESTAMP starts one second after the epoch. Reserve the epoch for undated rows in cursors.
+const UNDATED: NaiveDateTime = chrono::DateTime::UNIX_EPOCH.naive_utc();
+
 fn conditions(q: &mut QueryBuilder<MySql>, r: Recipient, f: &Filter) {
     q.push(" FROM hub_notifications n WHERE n.business_id=").push_bind(r.business).push(" AND n.user_id=").push_bind(r.user)
         .push(" AND n.show_in_app=TRUE AND (n.snoozed_until IS NULL OR n.snoozed_until<=CURRENT_TIMESTAMP)");
@@ -39,11 +42,15 @@ pub async fn list(
     let mut q = QueryBuilder::<MySql>::new(super::NOTICE_SELECT);
     conditions(&mut q, r, &f);
     if let Some((at, id)) = cursor {
-        q.push(" AND (n.created_at,n.id)<(")
-            .push_bind(at)
-            .push(",")
-            .push_bind(id)
-            .push(")");
+        if at == UNDATED {
+            q.push(" AND n.created_at IS NULL AND n.id<").push_bind(id);
+        } else {
+            q.push(" AND (n.created_at IS NULL OR (n.created_at,n.id)<(")
+                .push_bind(at)
+                .push(",")
+                .push_bind(id)
+                .push("))");
+        }
     }
     q.push(" ORDER BY n.created_at DESC,n.id DESC LIMIT ")
         .push_bind(f.limit + 1);
@@ -52,8 +59,11 @@ pub async fn list(
     if rows.len() > f.limit as usize {
         rows.pop();
         if let Some(last) = rows.last() {
-            next_cursor =
-                onion_platform::cursor::encode(last.try_get("creation_time")?, last.try_get("id")?);
+            next_cursor = onion_platform::cursor::encode(
+                last.try_get::<Option<NaiveDateTime>, _>("creation_time")?
+                    .unwrap_or(UNDATED),
+                last.try_get("id")?,
+            );
         }
     }
     let needs_you_count = if f.needs_you {
@@ -94,9 +104,9 @@ pub async fn list(
             link: text("link")?,
             event_type: text("event_type")?,
             created_at: row
-                .try_get::<NaiveDateTime, _>("creation_time")?
-                .format("%Y-%m-%dT%H:%M:%SZ")
-                .to_string(),
+                .try_get::<Option<NaiveDateTime>, _>("creation_time")?
+                .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+                .unwrap_or_default(),
             actor_id: row
                 .try_get::<Option<i64>, _>("actor_id")?
                 .unwrap_or_default(),
