@@ -90,29 +90,37 @@ async fn prepare_future_year(
     business_id: i64,
     employee_id: i64,
     year: i32,
+    selected_type: Option<i64>,
 ) -> Result<(), LeaveError> {
     let employee = nullable_id(employee_id);
     lock_balance_employees(tx, business_id, employee).await?;
-    sqlx::query(&format!("INSERT {LEAVE_BALANCE_SEED}"))
-        .bind(year)
-        .bind(business_id)
-        .bind(employee)
-        .bind(employee)
-        .bind(year)
-        .execute(&mut **tx)
-        .await
-        .map_err(other)?;
+    sqlx::query(&format!(
+        "INSERT {LEAVE_BALANCE_SEED} AND (? IS NULL OR leave_type.id = ?)"
+    ))
+    .bind(year)
+    .bind(business_id)
+    .bind(employee)
+    .bind(employee)
+    .bind(year)
+    .bind(selected_type)
+    .bind(selected_type)
+    .execute(&mut **tx)
+    .await
+    .map_err(other)?;
 
     // An earlier attempt may have seeded the row without granting the allowance.
     let query = format!(
         "SELECT {LEAVE_TYPE_COLUMNS} FROM hr_leave_types \
-         WHERE business_id = ? AND is_active = TRUE AND id > ? ORDER BY id LIMIT 500 FOR SHARE"
+         WHERE business_id = ? AND is_active = TRUE AND id > ? AND (? IS NULL OR id = ?) \
+         ORDER BY id LIMIT 500 FOR SHARE"
     );
     let mut after = 0_i64;
     loop {
         let rows = sqlx::query(&query)
             .bind(business_id)
             .bind(after)
+            .bind(selected_type)
+            .bind(selected_type)
             .fetch_all(&mut **tx)
             .await
             .map_err(other)?;
@@ -702,7 +710,14 @@ impl LeaveRepository for SqlxLeaveRepository {
         let mut tx = self.pool.begin().await.map_err(other)?;
         let outcome: Result<LeaveRequestRecord, LeaveError> = async {
             for &year in future_years {
-                prepare_future_year(&mut tx, owner_id, request.employee_id, year).await?;
+                prepare_future_year(
+                    &mut tx,
+                    owner_id,
+                    request.employee_id,
+                    year,
+                    Some(request.leave_type_id),
+                )
+                .await?;
             }
 
             for allocation in allocations {
@@ -1306,7 +1321,7 @@ impl LeaveRepository for SqlxLeaveRepository {
         year: i32,
     ) -> Result<(), LeaveError> {
         let mut tx = self.pool.begin().await.map_err(other)?;
-        prepare_future_year(&mut tx, business_id, employee_id, year).await?;
+        prepare_future_year(&mut tx, business_id, employee_id, year, None).await?;
         tx.commit().await.map_err(other)
     }
 
