@@ -252,6 +252,9 @@ impl ShiftService {
         let week_start =
             parse_date_strict(&params.week_start).ok_or(ShiftError::InvalidScheduleDate)?;
         let week_end = week_start + Duration::days(7);
+        if week_start.year() < 1000 || week_end.year() > 9999 {
+            return Err(ShiftError::InvalidScheduleDate);
+        }
         let week_end_text = week_end.format("%Y-%m-%d").to_string();
         let assignments = self
             .repository
