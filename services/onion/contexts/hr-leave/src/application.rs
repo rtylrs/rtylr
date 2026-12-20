@@ -10,12 +10,12 @@ use onion_platform::authorization::APP_HR;
 use crate::domain::{
     apply_leave_type_patch, format_leave_days, leave_day_allocations, parse_leave_date,
     remaining_balance, total_allocated_days, validate_date_range, validate_leave_type,
-    yearly_allowance, ApprovalChainInfo, EmployeeRef, FutureYearSeed, LeaveBalanceError,
-    LeaveBalanceRecord, LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord,
-    LeaveTypePatch, LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
-    ACCRUAL_RULE_ANNUAL, ACCRUAL_RULE_MONTHLY, ACCRUAL_RULE_NONE, DASH_PERMISSION_APPROVE_TIME_OFF,
-    LEAVE_NOTICE_APPROVED, LEAVE_NOTICE_REJECTED, LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED,
-    LEAVE_STATUS_CANCELED, LEAVE_STATUS_PENDING, PERMISSION_APPROVE_TIME_OFF,
+    ApprovalChainInfo, EmployeeRef, LeaveBalanceError, LeaveBalanceRecord, LeaveCalendarParams,
+    LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch, LeaveTypeRecord,
+    ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL, ACCRUAL_RULE_MONTHLY,
+    ACCRUAL_RULE_NONE, DASH_PERMISSION_APPROVE_TIME_OFF, LEAVE_NOTICE_APPROVED,
+    LEAVE_NOTICE_REJECTED, LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED, LEAVE_STATUS_CANCELED,
+    LEAVE_STATUS_PENDING, PERMISSION_APPROVE_TIME_OFF,
 };
 
 const MAX_LEAVE_APPROVER_SCAN: usize = 500;
@@ -74,7 +74,7 @@ pub trait LeaveRepository: Send + Sync {
         owner_id: i64,
         request: &LeaveRequestRecord,
         allocations: &[LeaveDayAllocation],
-        seeds: &[FutureYearSeed],
+        future_years: &[i32],
     ) -> Result<LeaveRequestRecord, LeaveError>;
     async fn approve_leave_request(&self, owner_id: i64, request_id: i64)
         -> Result<(), LeaveError>;
@@ -183,6 +183,13 @@ pub trait LeaveRepository: Send + Sync {
         year: i32,
         days: f64,
     ) -> Result<(), LeaveError>;
+    async fn prepare_future_balances(
+        &self,
+        business_id: i64,
+        employee_id: i64,
+        year: i32,
+    ) -> Result<(), LeaveError>;
+
     async fn seed_missing_leave_balances(
         &self,
         business_id: i64,
@@ -455,13 +462,20 @@ impl LeaveService {
         request.status = LEAVE_STATUS_PENDING.to_string();
         request.current_approval_level = 0;
 
-        let seeds = self
-            .leave_balance_seeds(owner_id, request.employee_id, &allocations)
-            .await?;
+        let current_year = current_leave_year();
+        let mut future_years = Vec::new();
+        for allocation in &allocations {
+            if allocation.year > current_year {
+                future_years.push(allocation.year);
+            } else if allocation.year == current_year {
+                self.ensure_leave_balances(owner_id, request.employee_id)
+                    .await?;
+            }
+        }
 
         let created = match self
             .repository
-            .create_leave_request_with_balance(owner_id, &request, &allocations, &seeds)
+            .create_leave_request_with_balance(owner_id, &request, &allocations, &future_years)
             .await
         {
             Ok(created) => created,
@@ -692,9 +706,15 @@ impl LeaveService {
         }
         let current_year = current_leave_year();
         if year >= current_year && year <= current_year + 5 {
-            let _ = self
+            if let Err(error) = self
                 .ensure_leave_balances_for_year(business_id, scoped_employee_id, year)
-                .await;
+                .await
+            {
+                eprintln!("Failed to prepare leave balances for business {business_id}, year {year}: {error:?}");
+                if year > current_year {
+                    return Err(error);
+                }
+            }
         }
         let items = self
             .repository
@@ -983,42 +1003,6 @@ impl LeaveService {
             .collect()
     }
 
-    async fn leave_balance_seeds(
-        &self,
-        owner_id: i64,
-        employee_id: i64,
-        allocations: &[LeaveDayAllocation],
-    ) -> Result<Vec<FutureYearSeed>, LeaveError> {
-        let current_year = current_leave_year();
-        let mut seeds = Vec::new();
-        let mut allowances: Option<HashMap<i64, f64>> = None;
-        for allocation in allocations {
-            if allocation.year <= current_year {
-                self.ensure_leave_balances_for_year(owner_id, employee_id, allocation.year)
-                    .await?;
-                continue;
-            }
-            if allowances.is_none() {
-                let leave_types = self
-                    .repository
-                    .list_all_active_leave_types_for_owner(owner_id)
-                    .await?;
-                let mut map = HashMap::with_capacity(leave_types.len());
-                for leave_type in leave_types {
-                    if let Some(days) = yearly_allowance(&leave_type) {
-                        map.insert(leave_type.id, days);
-                    }
-                }
-                allowances = Some(map);
-            }
-            seeds.push(FutureYearSeed {
-                year: allocation.year,
-                allowances: allowances.clone().unwrap_or_default(),
-            });
-        }
-        Ok(seeds)
-    }
-
     async fn ensure_leave_balances_for_year(
         &self,
         business_id: i64,
@@ -1032,73 +1016,9 @@ impl LeaveService {
         if year == current_year {
             return self.ensure_leave_balances(business_id, employee_id).await;
         }
-        let seeded = self
-            .repository
-            .seed_missing_leave_balances(business_id, employee_id, year)
-            .await?;
-        if seeded == 0 {
-            return Ok(());
-        }
-        self.grant_yearly_allowance_for_future_year(business_id, year)
+        self.repository
+            .prepare_future_balances(business_id, employee_id, year)
             .await
-    }
-
-    async fn grant_yearly_allowance_for_future_year(
-        &self,
-        owner_id: i64,
-        year: i32,
-    ) -> Result<(), LeaveError> {
-        let leave_types = self
-            .repository
-            .list_all_active_leave_types_for_owner(owner_id)
-            .await?;
-        let balances = self
-            .repository
-            .list_balances_for_accrual(owner_id, year, 12)
-            .await?;
-        let mut balances_by_type: HashMap<i64, Vec<LeaveBalanceRecord>> = HashMap::new();
-        for balance in balances {
-            balances_by_type
-                .entry(balance.leave_type_id)
-                .or_default()
-                .push(balance);
-        }
-        let mut errors = Vec::new();
-        for leave_type in leave_types {
-            let Some(yearly_allowance) = yearly_allowance(&leave_type) else {
-                continue;
-            };
-            let Some(type_balances) = balances_by_type.get(&leave_type.id) else {
-                continue;
-            };
-            for balance in type_balances {
-                if balance.last_accrual_month > 0 {
-                    continue;
-                }
-                if let Err(error) = self
-                    .repository
-                    .add_to_entitled_days(
-                        owner_id,
-                        balance.employee_id,
-                        leave_type.id,
-                        year,
-                        yearly_allowance,
-                        12,
-                    )
-                    .await
-                {
-                    errors.push(format!(
-                        "grant future-year allowance for owner {owner_id}, employee {}, leave type {}, year {year}: {error}",
-                        balance.employee_id, leave_type.id
-                    ));
-                }
-            }
-        }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(LeaveError::Other(errors.join("\n")))
-        }
     }
 
     async fn ensure_leave_balances(

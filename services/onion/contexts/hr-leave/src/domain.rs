@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fmt;
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
@@ -313,12 +312,6 @@ pub struct ApprovalLevelInfo {
 pub struct EmployeeRef {
     pub id: i64,
     pub user_id: i64,
-}
-
-#[derive(Debug, Clone)]
-pub struct FutureYearSeed {
-    pub year: i32,
-    pub allowances: HashMap<i64, f64>,
 }
 
 pub fn yearly_allowance(leave_type: &LeaveTypeRecord) -> Option<f64> {

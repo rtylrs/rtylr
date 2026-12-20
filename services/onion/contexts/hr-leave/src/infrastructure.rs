@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use crate::application::LeaveRepository;
 use crate::domain::{
-    ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, FutureYearSeed, LeaveBalanceError,
+    yearly_allowance, ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError,
     LeaveBalanceRecord, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
     LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
 };
@@ -35,7 +35,7 @@ const LEAVE_BALANCE_COLUMNS: &str = "CAST(lb.id AS SIGNED), CAST(lb.owner_id AS 
 const EMPLOYEE_NAME_COLUMN: &str =
     "CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, ''))";
 
-const SEED_MISSING_LEAVE_BALANCES_SQL: &str = "INSERT IGNORE INTO hr_leave_balances \
+const LEAVE_BALANCE_SEED: &str = "INTO hr_leave_balances \
        (owner_id, business_id, employee_id, leave_type_id, year) \
      SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ? \
      FROM hr_employees AS employee \
@@ -62,6 +62,80 @@ pub struct SqlxLeaveRepository {
 impl SqlxLeaveRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
+    }
+}
+
+async fn prepare_future_year(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    employee_id: i64,
+    year: i32,
+) -> Result<(), LeaveError> {
+    let employee = nullable_id(employee_id);
+    // Lock employees before checking missing balances so simultaneous first reads
+    // cannot both take gap locks on the same absent balance.
+    sqlx::query(
+        "SELECT COUNT(*) FROM hr_employees WHERE business_id = ? \
+                 AND (? IS NULL OR id = ?) AND status <> 'terminated' FOR UPDATE",
+    )
+    .bind(business_id)
+    .bind(employee)
+    .bind(employee)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(other)?;
+    sqlx::query(&format!("INSERT {LEAVE_BALANCE_SEED}"))
+        .bind(year)
+        .bind(business_id)
+        .bind(employee)
+        .bind(employee)
+        .bind(year)
+        .execute(&mut **tx)
+        .await
+        .map_err(other)?;
+
+    // An earlier attempt may have seeded the row without granting the allowance.
+    let query = format!(
+        "SELECT {LEAVE_TYPE_COLUMNS} FROM hr_leave_types \
+         WHERE business_id = ? AND is_active = TRUE AND id > ? ORDER BY id LIMIT 500 FOR SHARE"
+    );
+    let mut after = 0_i64;
+    loop {
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .bind(after)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(other)?;
+        for row in &rows {
+            let leave_type = leave_type_from_row(row)?;
+            after = leave_type.id;
+            let Some(days) = yearly_allowance(&leave_type) else {
+                continue;
+            };
+            sqlx::query(
+                "UPDATE hr_leave_balances AS lb \
+                 JOIN hr_employees AS e ON e.business_id = lb.business_id AND e.id = lb.employee_id \
+                 SET lb.entitled_days = lb.entitled_days + ?, lb.last_accrual_month = 12, \
+                     lb.updated_at = NOW() \
+                 WHERE lb.business_id = ? AND (? IS NULL OR lb.employee_id = ?) \
+                   AND lb.leave_type_id = ? AND lb.year = ? AND (lb.last_accrual_month = -1 \
+                   OR (lb.last_accrual_month = 0 AND lb.entitled_days = 0)) \
+                   AND e.status <> 'terminated'",
+            )
+            .bind(float_decimal(days))
+            .bind(business_id)
+            .bind(employee)
+            .bind(employee)
+            .bind(leave_type.id)
+            .bind(year)
+            .execute(&mut **tx)
+            .await
+            .map_err(other)?;
+        }
+        if rows.len() < 500 {
+            return Ok(());
+        }
     }
 }
 
@@ -610,45 +684,14 @@ impl LeaveRepository for SqlxLeaveRepository {
         owner_id: i64,
         request: &LeaveRequestRecord,
         allocations: &[LeaveDayAllocation],
-        seeds: &[FutureYearSeed],
+        future_years: &[i32],
     ) -> Result<LeaveRequestRecord, LeaveError> {
         let start_date = parse_db_date(&request.start_date)?;
         let end_date = parse_db_date(&request.end_date)?;
         let mut tx = self.pool.begin().await.map_err(other)?;
         let outcome: Result<LeaveRequestRecord, LeaveError> = async {
-            let employee_opt = nullable_id(request.employee_id);
-            for seed in seeds {
-                let seed_result = sqlx::query(SEED_MISSING_LEAVE_BALANCES_SQL)
-                    .bind(seed.year)
-                    .bind(owner_id)
-                    .bind(employee_opt)
-                    .bind(employee_opt)
-                    .bind(seed.year)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(other)?;
-                if seed_result.rows_affected() == 0 {
-                    continue;
-                }
-                for (leave_type_id, days) in &seed.allowances {
-                    sqlx::query(
-                        "UPDATE hr_leave_balances \
-                         SET entitled_days = entitled_days + ?, last_accrual_month = ?, \
-                             updated_at = NOW() \
-                         WHERE business_id = ? AND employee_id = ? AND leave_type_id = ? \
-                           AND year = ? AND last_accrual_month < ?",
-                    )
-                    .bind(float_decimal(*days))
-                    .bind(12_i32)
-                    .bind(owner_id)
-                    .bind(request.employee_id)
-                    .bind(*leave_type_id)
-                    .bind(seed.year)
-                    .bind(12_i32)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(other)?;
-                }
+            for &year in future_years {
+                prepare_future_year(&mut tx, owner_id, request.employee_id, year).await?;
             }
 
             for allocation in allocations {
@@ -1245,6 +1288,17 @@ impl LeaveRepository for SqlxLeaveRepository {
         Ok(())
     }
 
+    async fn prepare_future_balances(
+        &self,
+        business_id: i64,
+        employee_id: i64,
+        year: i32,
+    ) -> Result<(), LeaveError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        prepare_future_year(&mut tx, business_id, employee_id, year).await?;
+        tx.commit().await.map_err(other)
+    }
+
     async fn seed_missing_leave_balances(
         &self,
         business_id: i64,
@@ -1252,7 +1306,7 @@ impl LeaveRepository for SqlxLeaveRepository {
         year: i32,
     ) -> Result<i64, LeaveError> {
         let employee = nullable_id(employee_id);
-        let result = sqlx::query(SEED_MISSING_LEAVE_BALANCES_SQL)
+        let result = sqlx::query(&format!("INSERT IGNORE {LEAVE_BALANCE_SEED}"))
             .bind(year)
             .bind(business_id)
             .bind(employee)
