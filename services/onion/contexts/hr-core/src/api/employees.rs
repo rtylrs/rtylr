@@ -233,11 +233,12 @@ pub(super) async fn list_employees(
         .await
     {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list employees for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list employees",
-            )
+            );
         }
     };
     let include_sensitive = auth_user.has_app_permission(
@@ -896,7 +897,10 @@ pub(super) async fn list_employees_v1(
     let currency = match service.get_hr_config(business_id).await {
         Ok(config) => config.default_currency.trim().to_string(),
         Err(crate::domain::CoreError::SetupNotComplete) => String::new(),
-        Err(_) => String::new(),
+        Err(error) => {
+            eprintln!("Failed to load employee currency for business {business_id}: {error:?}");
+            String::new()
+        }
     };
     let limit = if limit <= 0 {
         20
@@ -918,11 +922,12 @@ pub(super) async fn list_employees_v1(
         .await
     {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list employees v1 for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list employees",
-            )
+            );
         }
     };
     json_response(
