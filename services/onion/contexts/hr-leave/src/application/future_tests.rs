@@ -26,9 +26,21 @@ async fn future_allowances_recover_once_and_roll_back_failed_grants() {
         .await
         .unwrap();
     let db = format!("leave_test_{id}");
+    sqlx::raw_sql(&format!("CREATE DATABASE {db}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let result = tokio::spawn(run_in_test_database(pool.clone(), db.clone())).await;
+    sqlx::raw_sql(&format!("DROP DATABASE {db}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    result.unwrap();
+}
+
+async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
     sqlx::raw_sql(&format!(
-        "CREATE DATABASE {db};
-      CREATE TABLE {db}.hr_leave_balances LIKE hr_leave_balances;
+        "CREATE TABLE {db}.hr_leave_balances LIKE hr_leave_balances;
       CREATE TABLE {db}.hr_leave_types LIKE hr_leave_types;
       CREATE TABLE {db}.hr_employees LIKE hr_employees;
       CREATE TABLE {db}.hr_roles LIKE hr_roles;
@@ -37,20 +49,13 @@ async fn future_allowances_recover_once_and_roll_back_failed_grants() {
     .execute(&pool)
     .await
     .unwrap();
-    let admin = pool;
     let pool = MySqlPoolOptions::new()
         .max_connections(2)
         .min_connections(2)
-        .connect_with((*admin.connect_options()).clone().database(&db))
+        .connect_with((*pool.connect_options()).clone().database(&db))
         .await
         .unwrap();
-    let result = tokio::spawn(check_future_balances(pool.clone())).await;
-    pool.close().await;
-    sqlx::raw_sql(&format!("DROP DATABASE {db}"))
-        .execute(&admin)
-        .await
-        .unwrap();
-    result.unwrap();
+    check_future_balances(pool).await;
 }
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
