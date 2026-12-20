@@ -98,11 +98,13 @@ async fn list(
     let cursor =
         onion_platform::cursor::decode(&first_query_value(raw, "cursor").unwrap_or_default())
             .map_err(|e| onekit_error_response(StatusCode::BAD_REQUEST, e))?;
-    let page = s
-        .store
-        .list(r, filter, cursor)
-        .await
-        .map_err(|_| preference_error(PreferenceError::Storage, "list notifications"))?;
+    let page = s.store.list(r, filter, cursor).await.map_err(|error| {
+        eprintln!(
+            "notifications: list failed for business {} and user {}: {error}",
+            r.business, r.user
+        );
+        preference_error(PreferenceError::Storage, "list notifications")
+    })?;
     Ok(json_response(StatusCode::OK, &page))
 }
 async fn levels(
