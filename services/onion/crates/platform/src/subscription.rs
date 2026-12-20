@@ -126,12 +126,10 @@ impl SubscriptionAccessReader for SqlSubscriptionAccessReader {
         };
         let status: String = row.try_get(0).map_err(|error| error.to_string())?;
         let granted: i64 = row.try_get(1).map_err(|error| error.to_string())?;
-        let trial_end: Option<chrono::NaiveDateTime> =
-            row.try_get(2).map_err(|error| error.to_string())?;
         Ok(Some(SubscriptionAccess {
             status,
             granted: granted != 0,
-            trial_end: trial_end.map(|value| value.and_utc()),
+            trial_end: row.try_get(2).map_err(|error| error.to_string())?,
         }))
     }
 }
@@ -343,22 +341,24 @@ pub async fn subscription_enforcement_middleware(
         Ok(_) => {
             return subscription_error(StatusCode::FORBIDDEN, "No active business for this session")
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("subscription enforcement: active business lookup failed: {error}");
             return subscription_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Subscription status is temporarily unavailable",
-            )
+            );
         }
     }
 
     let access = match state.cached_access(business_id).await {
         Ok(Some(access)) => access,
         Ok(None) => return next.run(request).await,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("subscription enforcement: subscription access lookup failed: {error}");
             return subscription_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Subscription status is temporarily unavailable",
-            )
+            );
         }
     };
     if !subscription_access_allowed(&access, Utc::now()) {
@@ -474,6 +474,79 @@ mod tests {
                     subscription_enforcement_middleware,
                 ));
         app.oneshot(request).await.unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+    async fn reads_trial_deadlines_and_enforces_them_per_business() {
+        use crate::authorization::EffectiveAccess;
+
+        // Keep the temporary copies of the migrated tables on one connection.
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TEMPORARY TABLE trial_subscriptions LIKE subscriptions;
+             INSERT INTO trial_subscriptions (business_id, plan_id, status, trial_ends_at)
+             VALUES (42, 1, 'trial', CURRENT_TIMESTAMP + INTERVAL 1 DAY),
+                    (43, 1, 'trial', '2001-01-01 00:00:00'),
+                    (44, 1, 'trial', NULL);
+             ALTER TABLE trial_subscriptions RENAME TO subscriptions;
+             CREATE TEMPORARY TABLE trial_grants LIKE manual_access_grants;
+             ALTER TABLE trial_grants RENAME TO manual_access_grants;",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let reader = SqlSubscriptionAccessReader::new(pool);
+        assert_eq!(
+            reader.subscription_access(43).await.unwrap(),
+            Some(SubscriptionAccess::new(
+                "trial",
+                false,
+                Some("2001-01-01T00:00:00Z".parse().unwrap())
+            ))
+        );
+        assert_eq!(
+            reader.subscription_access(44).await.unwrap(),
+            Some(SubscriptionAccess::new("trial", false, None))
+        );
+        assert_eq!(reader.subscription_access(45).await.unwrap(), None);
+
+        let state = Arc::new(SubscriptionEnforcementState::with_readers(
+            Arc::new(reader),
+            Arc::new(MockBusiness(Mutex::new(Ok(Some(7))))),
+        ));
+        for (business_id, expected) in [(42, StatusCode::OK), (43, StatusCode::PAYMENT_REQUIRED)] {
+            for (user_id, is_owner, is_admin, dash_permissions) in [
+                (7, true, false, vec![]),
+                (8, false, true, vec![]),
+                (9, false, false, vec!["hub:billing:view".into()]),
+                (10, false, false, vec![]),
+            ] {
+                let auth = AuthUser {
+                    user_id,
+                    business_id,
+                    effective_access: Some(EffectiveAccess {
+                        business_id,
+                        is_owner,
+                        is_admin,
+                        dash_permissions,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                };
+                let response = run(state.clone(), request("/other", Some(auth))).await;
+                assert_eq!(
+                    response.status(),
+                    expected,
+                    "business {business_id}, user {user_id}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
