@@ -86,14 +86,27 @@ jobs:
         run: cargo test --locked -p onion-pos-register --lib
       - name: POS recipe inventory
         run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
-      - name: POS settlement delivery and replay
+      - name: Start MySQL fixtures
+        id: mysql
         run: |
           docker run -d --name settlement-mysql -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=fixture -e MYSQL_DATABASE=settlement mysql:8.4
-          trap 'docker rm -f settlement-mysql' EXIT
           for i in {1..60}; do
             if docker exec settlement-mysql mysql -h127.0.0.1 -uroot -pfixture settlement -e 'SELECT 1' >/dev/null 2>&1; then break; fi
             sleep 1
           done
+      - name: Employee, leave type and Flow notification lists on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          if ! command -v mysql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y mysql-client
+          fi
+          MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -e 'CREATE DATABASE readregression'
+          env -i PATH="$PATH" DATABASE_URL="$ONION_TEST_DATABASE_URL" bash scripts/migrate.sh
+          cargo test --locked -p onion-hr-core -p onion-hr-leave -p onion-flow-notifications --lib -- --ignored
+      - name: POS settlement delivery and replay
+        run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
           cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE tills'
@@ -175,6 +188,10 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
+
+      - name: Remove MySQL fixtures
+        if: always() && steps.mysql.outcome == 'success'
+        run: docker rm -f settlement-mysql
 
       - name: Web Push encryption
         run: cargo test --locked -p onion-platform --lib webpush::tests
