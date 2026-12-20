@@ -477,14 +477,14 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
     async fn reads_trial_deadlines_and_enforces_them_per_business() {
         use crate::authorization::EffectiveAccess;
 
         // Keep the temporary copies of the migrated tables on one connection.
         let pool = sqlx::mysql::MySqlPoolOptions::new()
             .max_connections(1)
-            .connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
         sqlx::raw_sql(
