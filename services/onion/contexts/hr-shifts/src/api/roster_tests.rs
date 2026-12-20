@@ -89,11 +89,11 @@ async fn roster_repository_failures_stay_generic() {
 }
 
 #[tokio::test]
-#[ignore = "requires TEST_DATABASE_URL pointing to migrated MySQL"]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn roster_reads_only_the_requested_business_and_week() {
     let pool = MySqlPoolOptions::new()
         .max_connections(1)
-        .connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
     let mut connection = pool.acquire().await.unwrap();
