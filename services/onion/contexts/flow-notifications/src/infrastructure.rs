@@ -75,9 +75,9 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "requires FLOW_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
     async fn lists_flow_notices_for_only_the_current_recipient() -> Result<(), String> {
-        let url = std::env::var("FLOW_TEST_DATABASE_URL").expect("missing fixture URL");
+        let url = std::env::var("ONION_TEST_DATABASE_URL").expect("missing fixture URL");
         let pool = sqlx::mysql::MySqlPoolOptions::new()
             .max_connections(1)
             .connect(&url)
