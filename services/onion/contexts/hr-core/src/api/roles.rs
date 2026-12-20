@@ -93,7 +93,10 @@ pub(super) async fn list_roles(
                 roles: roles.iter().map(legacy_role_payload).collect(),
             },
         ),
-        Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to list roles"),
+        Err(error) => {
+            eprintln!("Failed to list roles for business {business_id}: {error:?}");
+            onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to list roles")
+        }
     }
 }
 
