@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use crate::application::LeaveRepository;
 use crate::domain::{
-    ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, FutureYearSeed, LeaveBalanceError,
+    yearly_allowance, ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError,
     LeaveBalanceRecord, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
     LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
 };
@@ -35,9 +35,9 @@ const LEAVE_BALANCE_COLUMNS: &str = "CAST(lb.id AS SIGNED), CAST(lb.owner_id AS 
 const EMPLOYEE_NAME_COLUMN: &str =
     "CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, ''))";
 
-const SEED_MISSING_LEAVE_BALANCES_SQL: &str = "INSERT IGNORE INTO hr_leave_balances \
-       (owner_id, business_id, employee_id, leave_type_id, year) \
-     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ? \
+const LEAVE_BALANCE_SEED: &str = "INTO hr_leave_balances \
+       (owner_id, business_id, employee_id, leave_type_id, year, carryover_applied) \
+     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ?, FALSE \
      FROM hr_employees AS employee \
      JOIN hr_leave_types AS leave_type \
        ON leave_type.business_id = employee.business_id \
@@ -62,6 +62,99 @@ pub struct SqlxLeaveRepository {
 impl SqlxLeaveRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
+    }
+}
+
+async fn lock_balance_employees(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    employee: Option<i64>,
+) -> Result<(), LeaveError> {
+    // Lock employees before checking missing balances so simultaneous first reads
+    // cannot both take gap locks on the same absent balance.
+    sqlx::query(
+        "SELECT COUNT(*) FROM hr_employees WHERE business_id = ? \
+                 AND (? IS NULL OR id = ?) AND status <> 'terminated' FOR UPDATE",
+    )
+    .bind(business_id)
+    .bind(employee)
+    .bind(employee)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(other)?;
+    Ok(())
+}
+
+async fn prepare_future_year(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    employee_id: i64,
+    year: i32,
+    selected_type: Option<i64>,
+) -> Result<(), LeaveError> {
+    let employee = nullable_id(employee_id);
+    lock_balance_employees(tx, business_id, employee).await?;
+    sqlx::query(&format!(
+        "INSERT {LEAVE_BALANCE_SEED} AND (? IS NULL OR leave_type.id = ?)"
+    ))
+    .bind(year)
+    .bind(business_id)
+    .bind(employee)
+    .bind(employee)
+    .bind(year)
+    .bind(selected_type)
+    .bind(selected_type)
+    .execute(&mut **tx)
+    .await
+    .map_err(other)?;
+
+    // An earlier attempt may have seeded the row without granting the allowance.
+    let query = format!(
+        "SELECT {LEAVE_TYPE_COLUMNS} FROM hr_leave_types \
+         WHERE business_id = ? AND is_active = TRUE AND id > ? AND (? IS NULL OR id = ?) \
+         ORDER BY id LIMIT 500 FOR SHARE"
+    );
+    let mut after = 0_i64;
+    loop {
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .bind(after)
+            .bind(selected_type)
+            .bind(selected_type)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(other)?;
+        for row in &rows {
+            let leave_type = leave_type_from_row(row)?;
+            after = leave_type.id;
+            let Some(days) = yearly_allowance(&leave_type) else {
+                continue;
+            };
+            sqlx::query(
+                "UPDATE hr_leave_balances AS lb \
+                 SET lb.entitled_days = lb.entitled_days + ?, \
+                     lb.carryover_applied = (lb.last_accrual_month = -1), \
+                     lb.last_accrual_month = 12, \
+                     lb.updated_at = NOW() \
+                 WHERE lb.business_id = ? AND (? IS NULL OR lb.employee_id = ?) \
+                   AND lb.leave_type_id = ? AND lb.year = ? AND (lb.last_accrual_month = -1 \
+                   OR (lb.last_accrual_month = 0 AND lb.entitled_days = 0)) \
+                   AND EXISTS (SELECT 1 FROM hr_employees AS e WHERE e.business_id = lb.business_id \
+                       AND e.id = lb.employee_id AND e.status <> 'terminated')",
+            )
+            .bind(float_decimal(days))
+            .bind(business_id)
+            .bind(employee)
+            .bind(employee)
+            .bind(leave_type.id)
+            .bind(year)
+            .execute(&mut **tx)
+            .await
+            .map_err(other)?;
+        }
+        if rows.len() < 500 {
+            return Ok(());
+        }
     }
 }
 
@@ -610,45 +703,21 @@ impl LeaveRepository for SqlxLeaveRepository {
         owner_id: i64,
         request: &LeaveRequestRecord,
         allocations: &[LeaveDayAllocation],
-        seeds: &[FutureYearSeed],
+        future_years: &[i32],
     ) -> Result<LeaveRequestRecord, LeaveError> {
         let start_date = parse_db_date(&request.start_date)?;
         let end_date = parse_db_date(&request.end_date)?;
         let mut tx = self.pool.begin().await.map_err(other)?;
         let outcome: Result<LeaveRequestRecord, LeaveError> = async {
-            let employee_opt = nullable_id(request.employee_id);
-            for seed in seeds {
-                let seed_result = sqlx::query(SEED_MISSING_LEAVE_BALANCES_SQL)
-                    .bind(seed.year)
-                    .bind(owner_id)
-                    .bind(employee_opt)
-                    .bind(employee_opt)
-                    .bind(seed.year)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(other)?;
-                if seed_result.rows_affected() == 0 {
-                    continue;
-                }
-                for (leave_type_id, days) in &seed.allowances {
-                    sqlx::query(
-                        "UPDATE hr_leave_balances \
-                         SET entitled_days = entitled_days + ?, last_accrual_month = ?, \
-                             updated_at = NOW() \
-                         WHERE business_id = ? AND employee_id = ? AND leave_type_id = ? \
-                           AND year = ? AND last_accrual_month < ?",
-                    )
-                    .bind(float_decimal(*days))
-                    .bind(12_i32)
-                    .bind(owner_id)
-                    .bind(request.employee_id)
-                    .bind(*leave_type_id)
-                    .bind(seed.year)
-                    .bind(12_i32)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(other)?;
-                }
+            for &year in future_years {
+                prepare_future_year(
+                    &mut tx,
+                    owner_id,
+                    request.employee_id,
+                    year,
+                    Some(request.leave_type_id),
+                )
+                .await?;
             }
 
             for allocation in allocations {
@@ -1245,6 +1314,17 @@ impl LeaveRepository for SqlxLeaveRepository {
         Ok(())
     }
 
+    async fn prepare_future_balances(
+        &self,
+        business_id: i64,
+        employee_id: i64,
+        year: i32,
+    ) -> Result<(), LeaveError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        prepare_future_year(&mut tx, business_id, employee_id, year, None).await?;
+        tx.commit().await.map_err(other)
+    }
+
     async fn seed_missing_leave_balances(
         &self,
         business_id: i64,
@@ -1252,7 +1332,7 @@ impl LeaveRepository for SqlxLeaveRepository {
         year: i32,
     ) -> Result<i64, LeaveError> {
         let employee = nullable_id(employee_id);
-        let result = sqlx::query(SEED_MISSING_LEAVE_BALANCES_SQL)
+        let result = sqlx::query(&format!("INSERT IGNORE {LEAVE_BALANCE_SEED}"))
             .bind(year)
             .bind(business_id)
             .bind(employee)
@@ -1323,35 +1403,80 @@ impl LeaveRepository for SqlxLeaveRepository {
         previous_year: i32,
         current_year: i32,
     ) -> Result<(), LeaveError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        lock_balance_employees(&mut tx, owner_id, None).await?;
+        // The unique key includes owner_id, which can differ across years.
+        let ambiguous: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM ( \
+                 SELECT lb.employee_id, lb.leave_type_id FROM hr_leave_balances AS lb \
+                 JOIN hr_leave_types AS lt ON lt.business_id = lb.business_id AND lt.id = lb.leave_type_id \
+                 WHERE lb.business_id = ? AND lb.year IN (?, ?) AND lt.is_active = TRUE \
+                 GROUP BY lb.employee_id, lb.leave_type_id \
+                 HAVING SUM(lb.year = ?) > 0 AND COUNT(*) > COUNT(DISTINCT lb.year) \
+             ) AS duplicates",
+        )
+        .bind(owner_id)
+        .bind(previous_year)
+        .bind(current_year)
+        .bind(previous_year)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(other)?;
+        if ambiguous > 0 {
+            eprintln!(
+                "Skipping carryover for {ambiguous} duplicate leave balance groups in business {owner_id} from {previous_year} to {current_year}"
+            );
+        }
+
         sqlx::query(
-            "INSERT INTO hr_leave_balances \
-               (owner_id, business_id, employee_id, leave_type_id, year, \
-                entitled_days, used_days, pending_days, last_accrual_month) \
-             SELECT previous.owner_id, previous.business_id, previous.employee_id, \
-                    previous.leave_type_id, ?, \
-                    LEAST(GREATEST(previous.entitled_days - previous.used_days - \
-                    previous.pending_days, 0), leave_type.max_carryover_days), \
-                    0, 0, -1 \
+            "INSERT INTO hr_leave_balances (owner_id, business_id, employee_id, leave_type_id, year) \
+             SELECT previous.business_id, previous.business_id, previous.employee_id, previous.leave_type_id, ? \
              FROM hr_leave_balances AS previous \
              JOIN hr_leave_types AS leave_type \
-               ON leave_type.business_id = previous.business_id \
-              AND leave_type.id = previous.leave_type_id \
-             WHERE previous.business_id = ? AND previous.year = ? \
-               AND leave_type.is_active = TRUE \
-             ON DUPLICATE KEY UPDATE \
-               entitled_days = hr_leave_balances.entitled_days + \
-                 IF(hr_leave_balances.last_accrual_month = 0, VALUES(entitled_days), 0), \
-               last_accrual_month = IF(hr_leave_balances.last_accrual_month = 0, -1, \
-                 hr_leave_balances.last_accrual_month), \
-               updated_at = NOW()",
+               ON leave_type.business_id = previous.business_id AND leave_type.id = previous.leave_type_id \
+             WHERE previous.business_id = ? AND previous.year = ? AND leave_type.is_active = TRUE \
+               AND NOT EXISTS (SELECT 1 FROM hr_leave_balances AS existing \
+                    WHERE existing.business_id = previous.business_id AND existing.employee_id = previous.employee_id \
+                      AND existing.leave_type_id = previous.leave_type_id AND existing.year = ?) \
+             GROUP BY previous.business_id, previous.employee_id, previous.leave_type_id \
+             HAVING COUNT(*) = 1",
         )
         .bind(current_year)
         .bind(owner_id)
         .bind(previous_year)
-        .execute(&self.pool)
+        .bind(current_year)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
-        Ok(())
+
+        // A legacy positive marker cannot tell us whether the allowance includes carryover.
+        sqlx::query(
+            "UPDATE hr_leave_balances AS lb \
+             JOIN hr_leave_balances AS previous \
+               ON previous.business_id = lb.business_id AND previous.employee_id = lb.employee_id \
+              AND previous.leave_type_id = lb.leave_type_id AND previous.year = ? \
+             JOIN hr_leave_types AS leave_type \
+               ON leave_type.business_id = lb.business_id AND leave_type.id = lb.leave_type_id \
+             LEFT JOIN hr_leave_balances AS extra \
+               ON extra.business_id = lb.business_id AND extra.employee_id = lb.employee_id \
+              AND extra.leave_type_id = lb.leave_type_id AND extra.year IN (previous.year, lb.year) \
+              AND extra.id NOT IN (previous.id, lb.id) \
+             SET lb.entitled_days = lb.entitled_days + LEAST(GREATEST(previous.entitled_days \
+                 - previous.used_days - previous.pending_days, 0), \
+                 GREATEST(COALESCE(leave_type.max_carryover_days, 0), 0)), \
+                 lb.last_accrual_month = IF(lb.last_accrual_month = 0, -1, lb.last_accrual_month), \
+                 lb.carryover_applied = TRUE, lb.updated_at = NOW() \
+             WHERE lb.business_id = ? AND lb.year = ? AND leave_type.is_active = TRUE \
+               AND extra.id IS NULL AND (lb.carryover_applied = FALSE OR \
+                    (lb.carryover_applied IS NULL AND lb.last_accrual_month = 0))",
+        )
+        .bind(previous_year)
+        .bind(owner_id)
+        .bind(current_year)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_approval_chain(

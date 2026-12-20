@@ -884,11 +884,12 @@ async fn create_leave_request(
                 "Insufficient notice period for this leave type",
             )
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to create leave request for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to create leave request",
-            )
+            );
         }
     };
     let response = CreateLeaveRequestResponse {
