@@ -30,7 +30,7 @@ const LEAVE_BALANCE_COLUMNS: &str = "CAST(lb.id AS SIGNED), CAST(lb.owner_id AS 
     CAST(lb.leave_type_id AS SIGNED), CAST(lb.year AS SIGNED), \
     CAST(lb.entitled_days AS CHAR), CAST(lb.used_days AS CHAR), \
     CAST(lb.pending_days AS CHAR), CAST(lb.last_accrual_month AS SIGNED), \
-    lb.created_at, lb.updated_at";
+    CAST(lb.created_at AS DATETIME) AS created_at, CAST(lb.updated_at AS DATETIME) AS updated_at";
 
 const EMPLOYEE_NAME_COLUMN: &str =
     "CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, ''))";
