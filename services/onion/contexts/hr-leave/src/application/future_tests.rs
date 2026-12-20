@@ -41,6 +41,7 @@ async fn future_allowances_recover_once_and_roll_back_failed_grants() {
 async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
     sqlx::raw_sql(&format!(
         "CREATE TABLE {db}.hr_leave_balances LIKE hr_leave_balances;
+      CREATE TABLE {db}.hr_leave_requests LIKE hr_leave_requests;
       CREATE TABLE {db}.hr_leave_types LIKE hr_leave_types;
       CREATE TABLE {db}.hr_employees LIKE hr_employees;
       CREATE TABLE {db}.hr_roles LIKE hr_roles;
@@ -206,6 +207,79 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
     .await
     .unwrap();
     assert_eq!(count, 8);
+    let user = AuthUser {
+        user_id: 9,
+        business_id: 71,
+        effective_access: Some(EffectiveAccess {
+            business_id: 71,
+            is_owner: true,
+            apps: vec![EffectiveAppAccess {
+                app_id: APP_HR.into(),
+                licensed: true,
+                has_access: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    sqlx::query(
+        "INSERT INTO hr_leave_balances (business_id,owner_id,employee_id,leave_type_id,year)
+        VALUES (71,71,2,2,?)",
+    )
+    .bind(year)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER fail_unrelated BEFORE UPDATE ON hr_leave_balances
+        FOR EACH ROW BEGIN IF NEW.leave_type_id = 2 THEN
+          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unrelated grant failed';
+        END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let date = format!("{year}-02-02");
+    service
+        .create_leave_request(
+            &user,
+            71,
+            9,
+            LeaveRequestRecord {
+                employee_id: 2,
+                leave_type_id: 1,
+                start_date: date.clone(),
+                end_date: date,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM hr_leave_balances WHERE business_id=71 AND employee_id=2 AND year=?",
+    )
+    .bind(year)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 2);
+    let err = service
+        .get_leave_balances_with_total(&user, 71, 9, 2, year)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("unrelated grant failed"), "{err}");
+    sqlx::raw_sql("DROP TRIGGER fail_unrelated")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (balances, _) = service
+        .get_leave_balances_with_total(&user, 71, 9, 2, year)
+        .await
+        .unwrap();
+    let annual = balances.iter().find(|r| r.leave_type_id == 1).unwrap();
+    assert_eq!((annual.entitled_days, annual.pending_days), (15.0, 1.0));
+
     sqlx::raw_sql(
         "INSERT INTO hr_leave_types(owner_id,business_id,name)
         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 496)

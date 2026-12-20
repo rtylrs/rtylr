@@ -1356,11 +1356,12 @@ async fn list_leave_balances(
         Err(LeaveError::LeaveAccessDenied) => {
             return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list leave balances for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to get leave balances",
-            )
+            );
         }
     };
     let response = ListLeaveBalancesResponse {
