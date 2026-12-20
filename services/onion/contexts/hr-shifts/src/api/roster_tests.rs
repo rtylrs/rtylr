@@ -58,6 +58,7 @@ async fn invalid_roster_weeks_are_client_errors_after_authorization() {
         None,
         Some("week_start="),
         Some("week_start=2026-02-29"),
+        Some("week_start=0999-12-31"),
         Some("week_start=9999-12-31"),
     ] {
         for role in ["owner", "admin", "scheduler"] {
