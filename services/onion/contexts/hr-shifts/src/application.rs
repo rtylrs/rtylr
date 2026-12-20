@@ -249,8 +249,8 @@ impl ShiftService {
         business_id: i64,
         params: RosterParams,
     ) -> Result<(Vec<ShiftAssignmentRecord>, Vec<ConflictInfo>), ShiftError> {
-        let week_start = parse_date_strict(&params.week_start)
-            .ok_or_else(|| ShiftError::Other("invalid week_start".to_string()))?;
+        let week_start =
+            parse_date_strict(&params.week_start).ok_or(ShiftError::InvalidScheduleDate)?;
         let week_end = week_start + Duration::days(7);
         let week_end_text = week_end.format("%Y-%m-%d").to_string();
         let assignments = self
