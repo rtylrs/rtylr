@@ -15,7 +15,8 @@ const EMPLOYEE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     first_name, last_name, email, phone, employment_type, status, \
     CAST(salary AS CHAR), CAST(hourly_rate AS CHAR), CAST(overtime_rate AS CHAR), \
     CAST(start_date AS CHAR), CAST(end_date AS CHAR), address, emergency_contact_name, \
-    emergency_contact_phone, notes, created_at, updated_at";
+    emergency_contact_phone, notes, \
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 const DEPARTMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(location_id AS SIGNED), \
