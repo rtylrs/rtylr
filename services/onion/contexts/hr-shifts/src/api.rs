@@ -1791,3 +1791,6 @@ async fn publish_roster_v1(
     }
     onekit_error_response(StatusCode::NOT_FOUND, "Not found")
 }
+
+#[cfg(test)]
+mod roster_tests;
