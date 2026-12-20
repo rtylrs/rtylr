@@ -57,7 +57,8 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
         .unwrap();
     check_future_balances(pool.clone()).await;
     check_carryover(pool.clone()).await;
-    check_ambiguous_carryover(pool).await;
+    check_ambiguous_carryover(pool.clone()).await;
+    check_current_year_accrual(pool).await;
 }
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
@@ -321,6 +322,55 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
             (812, "3.00".into(), 0, None),
             (813, "0.00".into(), -1, Some(true)),
             (814, "3.00".into(), -1, Some(true)),
+        ]
+    );
+}
+
+async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
+    let year = current_leave_year();
+    let prev = year - 1;
+    sqlx::raw_sql(&format!(
+        "INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
+         VALUES(7,75,7,'G','G','g@example.test'),(8,75,7,'H','H','h@example.test');
+         INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,max_carryover_days)
+         VALUES(820,75,7,'Yearly','annual',15,5);
+         INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
+         VALUES(75,7,7,820,{prev},6,12),(75,7,8,820,{prev},3,12);"
+    )).execute(&pool).await.unwrap();
+    let repo = SqlxLeaveRepository::new(pool.clone());
+    repo.seed_missing_leave_balances(75, 0, year).await.unwrap();
+    repo.add_to_entitled_days(75, 7, 820, year, 15.0, 12)
+        .await
+        .unwrap();
+    repo.apply_year_end_carryover(75, prev, year).await.unwrap();
+    let query = "SELECT CAST(entitled_days AS CHAR),last_accrual_month,carryover_applied
+        FROM hr_leave_balances WHERE business_id=75 AND year=? ORDER BY employee_id LIMIT 3";
+    let rows: Vec<(String, i32, Option<bool>)> = sqlx::query_as(query)
+        .bind(year)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("20.00".into(), 12, Some(true)),
+            ("3.00".into(), -1, Some(true))
+        ]
+    );
+    repo.add_to_entitled_days(75, 8, 820, year, 15.0, 12)
+        .await
+        .unwrap();
+    repo.apply_year_end_carryover(75, prev, year).await.unwrap();
+    let rows: Vec<(String, i32, Option<bool>)> = sqlx::query_as(query)
+        .bind(year)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("20.00".into(), 12, Some(true)),
+            ("18.00".into(), 12, Some(true))
         ]
     );
 }
