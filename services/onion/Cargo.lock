@@ -2802,6 +2802,7 @@ dependencies = [
  "onion-notifications",
  "onion-platform",
  "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 
