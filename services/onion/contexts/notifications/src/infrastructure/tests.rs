@@ -218,3 +218,65 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     assert!(inbox.resolve(&resolution).await?.is_empty());
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires INBOX_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn inbox_pages_include_undated_notifications_for_only_the_recipient() -> sqlx::Result<()> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("INBOX_TEST_DATABASE_URL").expect("set INBOX_TEST_DATABASE_URL"))
+        .await?;
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE inbox_fixture LIKE hub_notifications;
+         INSERT INTO inbox_fixture
+             (id, owner_id, business_id, user_id, title, app, subject_type, context_color, created_at)
+         VALUES
+             (1,1,1,1,'First','flow','task','blue','2020-01-02 12:00:00'),
+             (2,1,1,1,'Older','flow','task','blue',NULL),
+             (3,1,1,1,'Undated','flow','task','blue',NULL),
+             (4,2,2,1,'Other business','flow','task','blue',NULL),
+             (5,1,1,2,'Other user','flow','task','blue',NULL);
+         ALTER TABLE inbox_fixture RENAME TO hub_notifications;",
+    )
+    .execute(&pool)
+    .await?;
+    let inbox = SqlxInbox(pool);
+    let filter = |limit| crate::domain::Filter {
+        app: String::new(),
+        kind: String::new(),
+        unread: false,
+        done: false,
+        needs_you: false,
+        limit,
+    };
+    let owner = Recipient {
+        business: 1,
+        user: 1,
+    };
+    let page = inbox.list(owner, filter(100), None).await?;
+    assert_eq!(page.notifications.len(), 3);
+    let first = &page.notifications[0];
+    assert_eq!(first.created_at, "2020-01-02T12:00:00Z");
+    assert_eq!(first.subject_type, "task");
+    assert_eq!(first.context_color, "blue");
+    assert!(page.notifications[1].created_at.is_empty());
+
+    let mut cursor = None;
+    for id in [1, 3, 2] {
+        let page = inbox.list(owner, filter(1), cursor).await?;
+        assert_eq!(page.notifications.len(), 1);
+        assert_eq!(page.notifications[0].id, id);
+        cursor = onion_platform::cursor::decode(&page.next_cursor).unwrap();
+        assert_eq!(cursor.is_some(), id != 2);
+    }
+    for (business, user, expected) in [(2, 1, vec![4]), (1, 2, vec![5]), (2, 2, vec![])] {
+        let page = inbox
+            .list(Recipient { business, user }, filter(100), None)
+            .await?;
+        assert_eq!(
+            page.notifications.iter().map(|n| n.id).collect::<Vec<_>>(),
+            expected
+        );
+    }
+    Ok(())
+}
