@@ -429,10 +429,8 @@ impl ShiftRepository for SqlxShiftRepository {
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<ShiftAssignmentRecord>, ShiftError> {
-        let ws = parse_date_strict(week_start)
-            .ok_or_else(|| ShiftError::Other("invalid week start".to_string()))?;
-        let we = parse_date_strict(week_end)
-            .ok_or_else(|| ShiftError::Other("invalid week end".to_string()))?;
+        let ws = parse_date_strict(week_start).ok_or(ShiftError::InvalidScheduleDate)?;
+        let we = parse_date_strict(week_end).ok_or(ShiftError::InvalidScheduleDate)?;
         let query = format!(
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
              WHERE business_id = ? AND date >= ? AND date < ? \
