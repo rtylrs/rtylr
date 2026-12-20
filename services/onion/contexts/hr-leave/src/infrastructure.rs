@@ -65,13 +65,11 @@ impl SqlxLeaveRepository {
     }
 }
 
-async fn prepare_future_year(
+async fn lock_balance_employees(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
-    employee_id: i64,
-    year: i32,
+    employee: Option<i64>,
 ) -> Result<(), LeaveError> {
-    let employee = nullable_id(employee_id);
     // Lock employees before checking missing balances so simultaneous first reads
     // cannot both take gap locks on the same absent balance.
     sqlx::query(
@@ -84,6 +82,17 @@ async fn prepare_future_year(
     .fetch_one(&mut **tx)
     .await
     .map_err(other)?;
+    Ok(())
+}
+
+async fn prepare_future_year(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    employee_id: i64,
+    year: i32,
+) -> Result<(), LeaveError> {
+    let employee = nullable_id(employee_id);
+    lock_balance_employees(tx, business_id, employee).await?;
     sqlx::query(&format!("INSERT {LEAVE_BALANCE_SEED}"))
         .bind(year)
         .bind(business_id)
@@ -115,13 +124,15 @@ async fn prepare_future_year(
             };
             sqlx::query(
                 "UPDATE hr_leave_balances AS lb \
-                 JOIN hr_employees AS e ON e.business_id = lb.business_id AND e.id = lb.employee_id \
-                 SET lb.entitled_days = lb.entitled_days + ?, lb.last_accrual_month = 12, \
+                 SET lb.entitled_days = lb.entitled_days + ?, \
+                     lb.carryover_applied = (lb.last_accrual_month = -1), \
+                     lb.last_accrual_month = 12, \
                      lb.updated_at = NOW() \
                  WHERE lb.business_id = ? AND (? IS NULL OR lb.employee_id = ?) \
                    AND lb.leave_type_id = ? AND lb.year = ? AND (lb.last_accrual_month = -1 \
                    OR (lb.last_accrual_month = 0 AND lb.entitled_days = 0)) \
-                   AND e.status <> 'terminated'",
+                   AND EXISTS (SELECT 1 FROM hr_employees AS e WHERE e.business_id = lb.business_id \
+                       AND e.id = lb.employee_id AND e.status <> 'terminated')",
             )
             .bind(float_decimal(days))
             .bind(business_id)
@@ -1377,35 +1388,51 @@ impl LeaveRepository for SqlxLeaveRepository {
         previous_year: i32,
         current_year: i32,
     ) -> Result<(), LeaveError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        lock_balance_employees(&mut tx, owner_id, None).await?;
+        // The unique key includes owner_id, which can differ across years.
         sqlx::query(
-            "INSERT INTO hr_leave_balances \
-               (owner_id, business_id, employee_id, leave_type_id, year, \
-                entitled_days, used_days, pending_days, last_accrual_month) \
-             SELECT previous.owner_id, previous.business_id, previous.employee_id, \
-                    previous.leave_type_id, ?, \
-                    LEAST(GREATEST(previous.entitled_days - previous.used_days - \
-                    previous.pending_days, 0), leave_type.max_carryover_days), \
-                    0, 0, -1 \
+            "INSERT INTO hr_leave_balances (owner_id, business_id, employee_id, leave_type_id, year) \
+             SELECT previous.business_id, previous.business_id, previous.employee_id, previous.leave_type_id, ? \
              FROM hr_leave_balances AS previous \
              JOIN hr_leave_types AS leave_type \
-               ON leave_type.business_id = previous.business_id \
-              AND leave_type.id = previous.leave_type_id \
-             WHERE previous.business_id = ? AND previous.year = ? \
-               AND leave_type.is_active = TRUE \
-             ON DUPLICATE KEY UPDATE \
-               entitled_days = hr_leave_balances.entitled_days + \
-                 IF(hr_leave_balances.last_accrual_month = 0, VALUES(entitled_days), 0), \
-               last_accrual_month = IF(hr_leave_balances.last_accrual_month = 0, -1, \
-                 hr_leave_balances.last_accrual_month), \
-               updated_at = NOW()",
+               ON leave_type.business_id = previous.business_id AND leave_type.id = previous.leave_type_id \
+             WHERE previous.business_id = ? AND previous.year = ? AND leave_type.is_active = TRUE \
+               AND NOT EXISTS (SELECT 1 FROM hr_leave_balances AS existing \
+                    WHERE existing.business_id = previous.business_id AND existing.employee_id = previous.employee_id \
+                      AND existing.leave_type_id = previous.leave_type_id AND existing.year = ?)",
         )
         .bind(current_year)
         .bind(owner_id)
         .bind(previous_year)
-        .execute(&self.pool)
+        .bind(current_year)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
-        Ok(())
+
+        // A legacy positive marker cannot tell us whether the allowance includes carryover.
+        sqlx::query(
+            "UPDATE hr_leave_balances AS lb \
+             JOIN hr_leave_balances AS previous \
+               ON previous.business_id = lb.business_id AND previous.employee_id = lb.employee_id \
+              AND previous.leave_type_id = lb.leave_type_id AND previous.year = ? \
+             JOIN hr_leave_types AS leave_type \
+               ON leave_type.business_id = lb.business_id AND leave_type.id = lb.leave_type_id \
+             SET lb.entitled_days = lb.entitled_days + LEAST(GREATEST(previous.entitled_days \
+                 - previous.used_days - previous.pending_days, 0), leave_type.max_carryover_days), \
+                 lb.last_accrual_month = IF(lb.last_accrual_month = 0, -1, lb.last_accrual_month), \
+                 lb.carryover_applied = TRUE, lb.updated_at = NOW() \
+             WHERE lb.business_id = ? AND lb.year = ? AND leave_type.is_active = TRUE \
+               AND (lb.carryover_applied = FALSE OR \
+                    (lb.carryover_applied IS NULL AND lb.last_accrual_month = 0))",
+        )
+        .bind(previous_year)
+        .bind(owner_id)
+        .bind(current_year)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_approval_chain(
