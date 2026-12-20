@@ -251,3 +251,6 @@ pub(super) fn staff_payload(employee: &EmployeeRecord, include_sensitive: bool) 
         updated_at: format_timestamp(employee.updated_at),
     }
 }
+
+#[cfg(test)]
+mod list_tests;
