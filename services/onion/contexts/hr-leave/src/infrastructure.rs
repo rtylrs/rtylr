@@ -36,8 +36,8 @@ const EMPLOYEE_NAME_COLUMN: &str =
     "CONCAT(COALESCE(employee.first_name, ''), ' ', COALESCE(employee.last_name, ''))";
 
 const LEAVE_BALANCE_SEED: &str = "INTO hr_leave_balances \
-       (owner_id, business_id, employee_id, leave_type_id, year) \
-     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ? \
+       (owner_id, business_id, employee_id, leave_type_id, year, carryover_applied) \
+     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ?, FALSE \
      FROM hr_employees AS employee \
      JOIN hr_leave_types AS leave_type \
        ON leave_type.business_id = employee.business_id \
