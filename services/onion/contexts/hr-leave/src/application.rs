@@ -692,9 +692,12 @@ impl LeaveService {
         }
         let current_year = current_leave_year();
         if year >= current_year && year <= current_year + 5 {
-            let _ = self
+            if let Err(error) = self
                 .ensure_leave_balances_for_year(business_id, scoped_employee_id, year)
-                .await;
+                .await
+            {
+                eprintln!("Failed to prepare leave balances for business {business_id}, year {year}: {error:?}");
+            }
         }
         let items = self
             .repository
