@@ -1406,6 +1406,28 @@ impl LeaveRepository for SqlxLeaveRepository {
         let mut tx = self.pool.begin().await.map_err(other)?;
         lock_balance_employees(&mut tx, owner_id, None).await?;
         // The unique key includes owner_id, which can differ across years.
+        let ambiguous: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM ( \
+                 SELECT lb.employee_id, lb.leave_type_id FROM hr_leave_balances AS lb \
+                 JOIN hr_leave_types AS lt ON lt.business_id = lb.business_id AND lt.id = lb.leave_type_id \
+                 WHERE lb.business_id = ? AND lb.year IN (?, ?) AND lt.is_active = TRUE \
+                 GROUP BY lb.employee_id, lb.leave_type_id \
+                 HAVING SUM(lb.year = ?) > 0 AND COUNT(*) > COUNT(DISTINCT lb.year) \
+             ) AS duplicates",
+        )
+        .bind(owner_id)
+        .bind(previous_year)
+        .bind(current_year)
+        .bind(previous_year)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(other)?;
+        if ambiguous > 0 {
+            eprintln!(
+                "Skipping carryover for {ambiguous} duplicate leave balance groups in business {owner_id} from {previous_year} to {current_year}"
+            );
+        }
+
         sqlx::query(
             "INSERT INTO hr_leave_balances (owner_id, business_id, employee_id, leave_type_id, year) \
              SELECT previous.business_id, previous.business_id, previous.employee_id, previous.leave_type_id, ? \
@@ -1415,7 +1437,9 @@ impl LeaveRepository for SqlxLeaveRepository {
              WHERE previous.business_id = ? AND previous.year = ? AND leave_type.is_active = TRUE \
                AND NOT EXISTS (SELECT 1 FROM hr_leave_balances AS existing \
                     WHERE existing.business_id = previous.business_id AND existing.employee_id = previous.employee_id \
-                      AND existing.leave_type_id = previous.leave_type_id AND existing.year = ?)",
+                      AND existing.leave_type_id = previous.leave_type_id AND existing.year = ?) \
+             GROUP BY previous.business_id, previous.employee_id, previous.leave_type_id \
+             HAVING COUNT(*) = 1",
         )
         .bind(current_year)
         .bind(owner_id)
@@ -1433,12 +1457,17 @@ impl LeaveRepository for SqlxLeaveRepository {
               AND previous.leave_type_id = lb.leave_type_id AND previous.year = ? \
              JOIN hr_leave_types AS leave_type \
                ON leave_type.business_id = lb.business_id AND leave_type.id = lb.leave_type_id \
+             LEFT JOIN hr_leave_balances AS extra \
+               ON extra.business_id = lb.business_id AND extra.employee_id = lb.employee_id \
+              AND extra.leave_type_id = lb.leave_type_id AND extra.year IN (previous.year, lb.year) \
+              AND extra.id NOT IN (previous.id, lb.id) \
              SET lb.entitled_days = lb.entitled_days + LEAST(GREATEST(previous.entitled_days \
-                 - previous.used_days - previous.pending_days, 0), leave_type.max_carryover_days), \
+                 - previous.used_days - previous.pending_days, 0), \
+                 GREATEST(COALESCE(leave_type.max_carryover_days, 0), 0)), \
                  lb.last_accrual_month = IF(lb.last_accrual_month = 0, -1, lb.last_accrual_month), \
                  lb.carryover_applied = TRUE, lb.updated_at = NOW() \
              WHERE lb.business_id = ? AND lb.year = ? AND leave_type.is_active = TRUE \
-               AND (lb.carryover_applied = FALSE OR \
+               AND extra.id IS NULL AND (lb.carryover_applied = FALSE OR \
                     (lb.carryover_applied IS NULL AND lb.last_accrual_month = 0))",
         )
         .bind(previous_year)
