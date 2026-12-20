@@ -46,7 +46,10 @@ async fn list(
         parse_query_i32(query.as_deref(), "limit")?,
     );
     let recipient = inbox.recipient(&auth).await.map_err(denied)?;
-    let (rows, total) = inbox.store.list(recipient, &page).await.map_err(internal)?;
+    let (rows, total) = inbox.store.list(recipient, &page).await.map_err(|error| {
+        eprintln!("Failed to list Flow notifications: {error}");
+        internal(error)
+    })?;
     let limit = i64::from(page.limit);
     let pagination = PaginationResponse {
         page: page.number,

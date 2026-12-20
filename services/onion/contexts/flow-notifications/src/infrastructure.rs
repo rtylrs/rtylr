@@ -21,8 +21,9 @@ impl NotificationStore for SqlxInbox {
         .await
         .map_err(|e| e.to_string())?;
         let query = format!("SELECT n.id, n.type, n.title, COALESCE(n.body,'') AS body,
-            n.actor_id, n.subject_type, n.subject_id, n.subject_title, n.context_label,
-            n.context_color, n.is_read, CAST(n.created_at AS DATETIME) AS created_at,
+            n.actor_id, CAST(n.subject_type AS CHAR) AS subject_type, n.subject_id,
+            n.subject_title, n.context_label, CAST(n.context_color AS CHAR) AS context_color,
+            n.is_read, CAST(n.created_at AS DATETIME) AS created_at,
             COALESCE(NULLIF(u.full_name,''),u.email,'') AS actor_name
             FROM hub_notifications n LEFT JOIN users u ON u.id = n.actor_id AND u.id > 0
             AND EXISTS (SELECT 1 FROM businesses b WHERE b.id = n.business_id AND
