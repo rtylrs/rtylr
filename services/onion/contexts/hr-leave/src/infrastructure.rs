@@ -23,7 +23,8 @@ const LEAVE_REQUEST_COLUMNS: &str = "CAST(lr.id AS SIGNED), CAST(lr.owner_id AS 
     CAST(lr.business_id AS SIGNED), CAST(lr.employee_id AS SIGNED), \
     CAST(lr.leave_type_id AS SIGNED), CAST(lr.start_date AS CHAR), CAST(lr.end_date AS CHAR), \
     CAST(lr.total_days AS CHAR), lr.notes, lr.status, \
-    CAST(lr.current_approval_level AS SIGNED), lr.rejection_reason, lr.created_at, lr.updated_at";
+    CAST(lr.current_approval_level AS SIGNED), lr.rejection_reason, \
+    CAST(lr.created_at AS DATETIME) AS created_at, CAST(lr.updated_at AS DATETIME) AS updated_at";
 
 const LEAVE_BALANCE_COLUMNS: &str = "CAST(lb.id AS SIGNED), CAST(lb.owner_id AS SIGNED), \
     CAST(lb.business_id AS SIGNED), CAST(lb.employee_id AS SIGNED), \
