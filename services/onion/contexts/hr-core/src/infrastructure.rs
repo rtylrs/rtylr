@@ -21,12 +21,14 @@ const EMPLOYEE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
 const DEPARTMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(location_id AS SIGNED), \
     CAST(parent_department_id AS SIGNED), name, \
-    CAST(default_work_schedule_id AS SIGNED), created_at, updated_at";
+    CAST(default_work_schedule_id AS SIGNED), \
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 const LOCATION_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, slug, address, city, country, timezone, \
     CAST(latitude AS DOUBLE), CAST(longitude AS DOUBLE), CAST(is_default AS SIGNED), \
-    CAST(is_active AS SIGNED), created_at, updated_at";
+    CAST(is_active AS SIGNED), \
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 const ROLE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, description, CAST(permissions AS CHAR), \

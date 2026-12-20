@@ -91,10 +91,13 @@ pub(super) async fn list_core_departments(
                 departments: departments.iter().map(department_payload).collect(),
             },
         ),
-        Err(_) => onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to list departments",
-        ),
+        Err(error) => {
+            eprintln!("Failed to list departments for business {business_id}: {error:?}");
+            onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to list departments",
+            )
+        }
     }
 }
 
@@ -274,10 +277,13 @@ pub(super) async fn list_locations(
                 locations: locations.iter().map(legacy_location_payload).collect(),
             },
         ),
-        Err(_) => onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to list locations",
-        ),
+        Err(error) => {
+            eprintln!("Failed to list locations for business {business_id}: {error:?}");
+            onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to list locations",
+            )
+        }
     }
 }
 
