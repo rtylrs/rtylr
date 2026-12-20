@@ -17,7 +17,7 @@ const LEAVE_TYPE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), 
     CAST(requires_approval AS SIGNED), accrual_rule, CAST(accrual_amount AS CHAR), \
     CAST(max_carryover_days AS SIGNED), CAST(min_notice_days AS SIGNED), \
     CAST(requires_documentation_after_days AS SIGNED), CAST(is_active AS SIGNED), \
-    created_at, updated_at";
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 const LEAVE_REQUEST_COLUMNS: &str = "CAST(lr.id AS SIGNED), CAST(lr.owner_id AS SIGNED), \
     CAST(lr.business_id AS SIGNED), CAST(lr.employee_id AS SIGNED), \

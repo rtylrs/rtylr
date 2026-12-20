@@ -1077,11 +1077,12 @@ async fn list_leave_types(
             };
             return json_response(StatusCode::OK, &go_list_leave_types_response(&response));
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list leave types for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list leave types",
-            )
+            );
         }
     };
     let response = ListLeaveTypesResponse {
@@ -1442,3 +1443,6 @@ async fn get_leave_calendar(
     };
     json_response(StatusCode::OK, &payload)
 }
+
+#[cfg(test)]
+mod list_tests;
