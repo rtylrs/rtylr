@@ -55,7 +55,8 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
         .connect_with((*pool.connect_options()).clone().database(&db))
         .await
         .unwrap();
-    check_future_balances(pool).await;
+    check_future_balances(pool.clone()).await;
+    check_carryover(pool).await;
 }
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
@@ -215,4 +216,68 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
         WHERE business_id = 71 AND employee_id = 1 AND year = ? ORDER BY leave_type_id DESC LIMIT 1")
         .bind(year).fetch_one(&pool).await.unwrap();
     assert_eq!(days, "16.00");
+}
+
+async fn check_carryover(pool: sqlx::MySqlPool) {
+    let year = current_leave_year() + 1;
+    let prev = year - 1;
+    sqlx::raw_sql(&format!("INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
+        VALUES(4,73,7,'D','D','d@example.test'),(5,73,7,'E','E','e@example.test');
+        INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,max_carryover_days)
+        VALUES(800,73,7,'Vacation','annual',15,5),(801,73,7,'Sick','monthly',1,4),
+              (802,73,7,'Legacy','annual',10,4),(803,73,7,'No surplus','annual',8,2);
+        INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,used_days,pending_days,last_accrual_month)
+        VALUES(73,7,4,800,{prev},10,2,1,12),(73,7,4,801,{prev},6,2,1,12),
+              (73,7,4,802,{prev},10,0,0,12),(73,7,4,803,{prev},9,7,2,12),
+              (73,7,5,800,{prev},6,0,0,12),(73,7,5,801,{prev},3,0,0,12),
+              (73,73,4,800,{year},0,0,0,0),(73,73,4,802,{year},12,0,0,12),
+              (73,73,5,800,{year},0,0,0,0);"))
+        .execute(&pool).await.unwrap();
+    let repo = SqlxLeaveRepository::new(pool.clone());
+    repo.prepare_future_balances(73, 4, year).await.unwrap();
+    let pending: Option<bool> = sqlx::query_scalar(
+        "SELECT carryover_applied FROM hr_leave_balances WHERE business_id=73 AND employee_id=4 AND leave_type_id=800 AND year=?"
+    ).bind(year).fetch_one(&pool).await.unwrap();
+    assert_eq!(pending, Some(false));
+    for _ in 0..2 {
+        repo.apply_year_end_carryover(73, prev, year).await.unwrap();
+    }
+    let query = "SELECT employee_id,leave_type_id,CAST(entitled_days AS CHAR),last_accrual_month,carryover_applied
+        FROM hr_leave_balances WHERE business_id=73 AND year=? ORDER BY employee_id,leave_type_id LIMIT 10";
+    type Balance = (i64, i64, String, i32, Option<bool>);
+    let rows: Vec<Balance> = sqlx::query_as(query)
+        .bind(year)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (4, 800, "20.00".into(), 12, Some(true)),
+            (4, 801, "15.00".into(), 12, Some(true)),
+            (4, 802, "12.00".into(), 12, None),
+            (4, 803, "8.00".into(), 12, Some(true)),
+            (5, 800, "5.00".into(), -1, Some(true)),
+            (5, 801, "3.00".into(), -1, Some(true)),
+        ]
+    );
+    sqlx::query("UPDATE hr_leave_balances SET used_days=0 WHERE business_id=73 AND leave_type_id=803 AND year=?")
+        .bind(prev).execute(&pool).await.unwrap();
+    for _ in 0..2 {
+        repo.prepare_future_balances(73, 5, year).await.unwrap();
+        repo.apply_year_end_carryover(73, prev, year).await.unwrap();
+    }
+    let after: Vec<Balance> = sqlx::query_as(query)
+        .bind(year)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(&after[..4], &rows[..4]);
+    assert_eq!(
+        &after[4..6],
+        &[
+            (5, 800, "20.00".into(), 12, Some(true)),
+            (5, 801, "15.00".into(), 12, Some(true))
+        ]
+    );
 }
