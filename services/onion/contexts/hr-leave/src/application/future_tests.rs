@@ -56,7 +56,8 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
         .await
         .unwrap();
     check_future_balances(pool.clone()).await;
-    check_carryover(pool).await;
+    check_carryover(pool.clone()).await;
+    check_ambiguous_carryover(pool).await;
 }
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
@@ -284,6 +285,42 @@ async fn check_carryover(pool: sqlx::MySqlPool) {
         &[
             (5, 800, "20.00".into(), 12, Some(true)),
             (5, 801, "15.00".into(), 12, Some(true))
+        ]
+    );
+}
+
+async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
+    let year = current_leave_year() + 1;
+    let prev = year - 1;
+    sqlx::raw_sql(&format!(
+        "INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
+         VALUES(6,74,7,'F','F','f@example.test');
+         INSERT INTO hr_leave_types(id,business_id,owner_id,name,max_carryover_days)
+         VALUES(810,74,7,'Duplicate source',5),(811,74,7,'Existing target',5),
+               (812,74,7,'Duplicate target',5),(813,74,7,'Negative cap',-1),
+               (814,74,7,'Regular',3);
+         INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
+         VALUES(74,7,6,810,{prev},8,12),(74,74,6,810,{prev},4,12),
+               (74,7,6,811,{prev},7,12),(74,74,6,811,{prev},4,12),(74,74,6,811,{year},0,0),
+               (74,7,6,812,{prev},7,12),(74,7,6,812,{year},2,0),(74,74,6,812,{year},3,0),
+               (74,7,6,813,{prev},6,12),(74,7,6,814,{prev},6,12);"
+    )).execute(&pool).await.unwrap();
+    let repo = SqlxLeaveRepository::new(pool.clone());
+    for _ in 0..2 {
+        repo.apply_year_end_carryover(74, prev, year).await.unwrap();
+    }
+    let rows: Vec<(i64, String, i32, Option<bool>)> = sqlx::query_as(
+        "SELECT leave_type_id,CAST(entitled_days AS CHAR),last_accrual_month,carryover_applied
+         FROM hr_leave_balances WHERE business_id=74 AND year=? ORDER BY leave_type_id,owner_id LIMIT 8",
+    ).bind(year).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (811, "0.00".into(), 0, None),
+            (812, "2.00".into(), 0, None),
+            (812, "3.00".into(), 0, None),
+            (813, "0.00".into(), -1, Some(true)),
+            (814, "3.00".into(), -1, Some(true)),
         ]
     );
 }
