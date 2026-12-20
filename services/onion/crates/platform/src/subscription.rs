@@ -126,12 +126,10 @@ impl SubscriptionAccessReader for SqlSubscriptionAccessReader {
         };
         let status: String = row.try_get(0).map_err(|error| error.to_string())?;
         let granted: i64 = row.try_get(1).map_err(|error| error.to_string())?;
-        let trial_end: Option<chrono::NaiveDateTime> =
-            row.try_get(2).map_err(|error| error.to_string())?;
         Ok(Some(SubscriptionAccess {
             status,
             granted: granted != 0,
-            trial_end: trial_end.map(|value| value.and_utc()),
+            trial_end: row.try_get(2).map_err(|error| error.to_string())?,
         }))
     }
 }
@@ -343,22 +341,24 @@ pub async fn subscription_enforcement_middleware(
         Ok(_) => {
             return subscription_error(StatusCode::FORBIDDEN, "No active business for this session")
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("subscription enforcement: active business lookup failed: {error}");
             return subscription_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Subscription status is temporarily unavailable",
-            )
+            );
         }
     }
 
     let access = match state.cached_access(business_id).await {
         Ok(Some(access)) => access,
         Ok(None) => return next.run(request).await,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("subscription enforcement: subscription access lookup failed: {error}");
             return subscription_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Subscription status is temporarily unavailable",
-            )
+            );
         }
     };
     if !subscription_access_allowed(&access, Utc::now()) {
