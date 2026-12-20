@@ -4,30 +4,23 @@ import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
-  ArrowRight,
   CalendarDays,
   Check,
   CheckCircle2,
   Clock,
-  CreditCard,
   Download,
-  Loader2,
   ReceiptText,
   Sparkles,
   Users,
   WalletCards,
   XCircle,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { APP_CONFIG, APP_URLS } from '@voxire/config';
 import type { AppId } from '@voxire/config';
 import { EmptyState } from '../../shared/components/dash/EmptyState';
-import { useUserStore } from '../../shared/stores/userStore';
-import { isAllowedCheckoutUrl } from '../../shared/utils/checkoutUrl';
 import {
   useBillingDetail,
   useBillingHistory,
-  useCheckout,
   useListPlans,
   useMySubscription,
   centsToDisplay,
@@ -325,124 +318,13 @@ const BillingSummary: React.FC<{
   );
 };
 
-const PlanAction: React.FC<{
-  plan: PlanPayload;
-  cycle?: BillingCycle;
-  seatCount?: number;
-  isCurrent: boolean;
-  isCancelled?: boolean;
-  isGranted?: boolean;
-  currentTier?: number;
-  ownerEmail: string;
-  disabled?: boolean;
-  disabledLabel?: string;
-}> = ({
-  plan,
-  cycle = 'monthly',
-  seatCount,
-  isCurrent,
-  isCancelled = false,
-  isGranted,
-  currentTier,
-  ownerEmail,
-  disabled = false,
-  disabledLabel = 'Unavailable',
-}) => {
-  const checkout = useCheckout();
-  const { t } = useTranslation();
-  const checkoutFailedMessage = t(
-    'billing.checkoutFailed',
-    'Failed to start checkout. Please try again.'
-  );
-
-  const navigateToCheckoutUrl = (checkoutUrl: unknown): void => {
-    if (!isAllowedCheckoutUrl(checkoutUrl)) {
-      toast.error(checkoutFailedMessage);
-      return;
-    }
-    window.location.href = checkoutUrl;
-  };
-
-  const handleCheckout = (): void => {
-    if ((isCurrent && !isCancelled) || disabled || checkout.isPending) return;
-    checkout.mutate(
-      {
-        planSlug: plan.slug,
-        billingCycle: cycle,
-        seatCount,
-        email: ownerEmail || undefined,
-      },
-      {
-        onSuccess: (data) => {
-          navigateToCheckoutUrl(data.checkoutUrl);
-        },
-        onError: () => {
-          toast.error(checkoutFailedMessage);
-        },
-      }
-    );
-  };
-
-  const actionLabel = useMemo(() => {
-    if (!isCurrent && disabled) return disabledLabel;
-    if (isCurrent && isGranted) return 'Granted';
-    if (isCurrent && isCancelled) return 'Resubscribe';
-    if (isCurrent) return 'Current plan';
-    if (currentTier === undefined) return 'Choose plan';
-    return plan.tierOrder > currentTier ? 'Upgrade' : 'Switch';
-  }, [currentTier, disabled, disabledLabel, isCurrent, isCancelled, isGranted, plan.tierOrder]);
-
-  const isDisabled = (isCurrent && !isCancelled) || disabled || checkout.isPending;
-
-  return (
-    <button
-      type="button"
-      onClick={handleCheckout}
-      disabled={isDisabled}
-      className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-70"
-      style={{
-        background:
-          (isCurrent && !isCancelled) || disabled ? 'var(--dash-hover)' : 'var(--dash-active)',
-        color:
-          (isCurrent && !isCancelled) || disabled ? 'var(--dash-text-muted)' : 'var(--dash-text)',
-        border:
-          (isCurrent && !isCancelled) || disabled
-            ? '1px solid var(--dash-border)'
-            : '1px solid transparent',
-      }}
-    >
-      {checkout.isPending ? <Loader2 size={12} className="animate-spin" /> : null}
-      {checkout.isPending ? 'Opening...' : actionLabel}
-      {(!isCurrent || isCancelled) && !disabled && !checkout.isPending ? (
-        <ArrowRight size={12} className="shrink-0" />
-      ) : null}
-    </button>
-  );
-};
-
 const SuitePlanCard: React.FC<{
   plan: PlanPayload;
   cycle: BillingCycle;
   isCurrent: boolean;
-  isCancelled?: boolean;
-  currentTier?: number;
   seats: number;
   includedSeatLimit: number;
-  ownerEmail: string;
-  isGranted?: boolean;
-  planActionsDisabled?: boolean;
-}> = ({
-  plan,
-  cycle,
-  isCurrent,
-  isCancelled = false,
-  currentTier,
-  seats,
-  includedSeatLimit,
-  ownerEmail,
-  isGranted,
-  planActionsDisabled = false,
-}) => {
+}> = ({ plan, cycle, isCurrent, seats, includedSeatLimit }) => {
   const price = planPrice(plan, cycle);
   const seatSplit = splitIncludedSeats(seats, includedSeatLimit);
   const cycleTotal = price * seatSplit.billable;
@@ -479,18 +361,6 @@ const SuitePlanCard: React.FC<{
             </p>
           ) : null}
         </div>
-        <PlanAction
-          plan={plan}
-          cycle={cycle}
-          seatCount={seats}
-          isCurrent={isCurrent}
-          isCancelled={isCancelled}
-          isGranted={isGranted}
-          currentTier={currentTier}
-          ownerEmail={ownerEmail}
-          disabled={planActionsDisabled}
-          disabledLabel="Trial mode"
-        />
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -561,10 +431,7 @@ const SuitePlanCard: React.FC<{
 const SoloPlanCard: React.FC<{
   plan: PlanPayload;
   isCurrent: boolean;
-  isGranted?: boolean;
-  ownerEmail: string;
-  planActionsDisabled?: boolean;
-}> = ({ plan, isCurrent, isGranted, ownerEmail, planActionsDisabled = false }) => {
+}> = ({ plan, isCurrent }) => {
   const app = plan.apps[0] ?? plan.slug;
 
   return (
@@ -584,14 +451,6 @@ const SoloPlanCard: React.FC<{
             {plan.tagline}
           </p>
         </div>
-        <PlanAction
-          plan={plan}
-          isCurrent={isCurrent}
-          isGranted={isGranted}
-          ownerEmail={ownerEmail}
-          disabled={planActionsDisabled}
-          disabledLabel="Trial mode"
-        />
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-lg font-bold" style={{ color: 'var(--dash-text)' }}>
@@ -610,7 +469,6 @@ const PlansSection: React.FC<{
   loading: boolean;
 }> = ({ sub, billing, plans, loading }) => {
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
-  const ownerEmail = useUserStore((s) => s.user?.email ?? '');
   const suitePlans = useMemo(
     () => plans.filter((plan) => !plan.isSolo).sort((a, b) => a.tierOrder - b.tierOrder),
     [plans]
@@ -619,11 +477,8 @@ const PlansSection: React.FC<{
     () => plans.filter((plan) => plan.isSolo).sort((a, b) => a.tierOrder - b.tierOrder),
     [plans]
   );
-  const currentTier = suitePlans.find((plan) => plan.slug === sub?.planSlug)?.tierOrder;
   const seats = billing?.currentSeatCount ?? sub?.seatCount ?? 1;
   const includedSeatLimit = billing?.includedSeatLimit ?? sub?.includedSeatLimit ?? 10;
-  const isGranted = Boolean(sub?.isGranted ?? billing?.isGranted);
-  const isCancelled = sub?.status === 'cancelled' || billing?.status === 'cancelled';
   const planActionsDisabled = sub?.status === 'trial' || billing?.status === 'trial';
 
   return (
@@ -668,13 +523,8 @@ const PlansSection: React.FC<{
                 plan={plan}
                 cycle={cycle}
                 isCurrent={plan.slug === sub?.planSlug}
-                isCancelled={isCancelled}
-                isGranted={isGranted && plan.slug === sub?.planSlug}
-                currentTier={currentTier}
                 seats={seats}
                 includedSeatLimit={includedSeatLimit}
-                ownerEmail={ownerEmail}
-                planActionsDisabled={planActionsDisabled}
               />
             ))}
           </div>
@@ -699,14 +549,7 @@ const PlansSection: React.FC<{
         ) : soloPlans.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {soloPlans.map((plan) => (
-              <SoloPlanCard
-                key={plan.id}
-                plan={plan}
-                isCurrent={plan.slug === sub?.planSlug}
-                isGranted={isGranted && plan.slug === sub?.planSlug}
-                ownerEmail={ownerEmail}
-                planActionsDisabled={planActionsDisabled}
-              />
+              <SoloPlanCard key={plan.id} plan={plan} isCurrent={plan.slug === sub?.planSlug} />
             ))}
           </div>
         ) : (
@@ -725,38 +568,7 @@ const PlansSection: React.FC<{
 const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefined }> = ({
   sub,
 }) => {
-  const ownerEmail = useUserStore((s) => s.user?.email ?? '');
-  const checkout = useCheckout();
-  const { t } = useTranslation();
-  const checkoutFailedMessage = t(
-    'billing.checkoutFailed',
-    'Failed to start checkout. Please try again.'
-  );
   const hasPayment = !!sub?.paddleSubscriptionId;
-
-  const navigateToCheckoutUrl = (checkoutUrl: unknown): void => {
-    if (!isAllowedCheckoutUrl(checkoutUrl)) {
-      toast.error(checkoutFailedMessage);
-      return;
-    }
-    window.location.href = checkoutUrl;
-  };
-
-  const handleAddPayment = (): void => {
-    if (!sub) {
-      toast.info('Choose a plan first');
-      return;
-    }
-    checkout.mutate(
-      { planSlug: sub.planSlug, email: ownerEmail || undefined },
-      {
-        onSuccess: (data) => {
-          navigateToCheckoutUrl(data.checkoutUrl);
-        },
-        onError: () => toast.error(checkoutFailedMessage),
-      }
-    );
-  };
 
   return (
     <section className="space-y-3">
@@ -776,9 +588,7 @@ const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefi
             {hasPayment ? 'Payment method on file' : 'No payment method'}
           </p>
           <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-muted)' }}>
-            {hasPayment
-              ? 'Your card is managed securely by Paddle.'
-              : 'Add a payment method when you activate or change a paid plan.'}
+            {hasPayment ? 'Your card is managed securely by Paddle.' : 'No payment method on file.'}
           </p>
         </div>
         {hasPayment ? (
@@ -788,22 +598,7 @@ const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefi
           >
             Managed by Paddle
           </span>
-        ) : (
-          <button
-            type="button"
-            onClick={handleAddPayment}
-            disabled={checkout.isPending}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60"
-            style={{ background: 'var(--accent)', color: 'var(--dash-on-accent)' }}
-          >
-            {checkout.isPending ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : (
-              <CreditCard size={12} />
-            )}
-            {checkout.isPending ? 'Opening...' : 'Add payment method'}
-          </button>
-        )}
+        ) : null}
       </div>
     </section>
   );

@@ -90,7 +90,6 @@ onion-hub-business = { path = "../../contexts/hub-business" }
 onion-hub-currency = { path = "../../contexts/hub-currency" }
 onion-hub-dashboard = { path = "../../contexts/hub-dashboard" }
 onion-hub-caret = { path = "../../contexts/hub-caret" }
-onion-hub-settings = { path = "../../contexts/hub-settings" }
 onion-hr-timesheets = { path = "../../contexts/hr-timesheets" }
 onion-hr-training = { path = "../../contexts/hr-training" }
 onion-identity = { path = "../../contexts/identity" }

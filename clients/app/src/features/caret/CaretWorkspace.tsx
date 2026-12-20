@@ -13,7 +13,6 @@ import {
 import { usePortalHeaderActions } from '../../shell/PortalHeaderActions';
 import { useCaretInstall } from './useCaretInstall';
 import BuddyRoutines, { buddyClient, buddySystemContext } from './Buddy';
-import BuddyPerch from './BuddyPerch';
 import BuddySprite from './BuddySprite';
 import { useBuddyMood } from './useBuddyMood';
 import { BUDDY_COLORS, useBuddyColor } from './useBuddyColor';
@@ -156,9 +155,6 @@ export default function CaretWorkspace() {
         workspace={{
           sidebarOpen,
           pollSessionId: buddyActive ? (activeSessionId ?? undefined) : undefined,
-          composerAccessory: buddyActive ? (
-            <BuddyPerch mood={buddyMood} label={t('common.caret.buddy.title')} color={buddyColor} />
-          ) : undefined,
           onSelectChat: () => {
             setRoutinesOpen(false);
             if (window.matchMedia('(max-width: 700px)').matches) setSidebarOpen(false);
@@ -251,33 +247,18 @@ export default function CaretWorkspace() {
             </header>
           ),
           welcome: buddyActive ? (
-            (send: (prompt: string) => void) => (
-              <div className="caret-workspace-welcome">
-                <BuddySprite
-                  size={96}
-                  color={buddyColor}
-                  mood={buddyMood}
-                  pokeable
-                  title={t('common.caret.buddy.title')}
-                  className="caret-buddy-hero"
-                />
-                <h1>{t('common.caret.buddy.welcome')}</h1>
-                <p>{t('common.caret.buddy.welcomeHint')}</p>
-                <div className="caret-buddy-starters">
-                  {(
-                    ['starterCheckIn', 'starterSupport', 'starterInvoices', 'starterWhat'] as const
-                  ).map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => send(t(`common.caret.buddy.${key}`))}
-                    >
-                      {t(`common.caret.buddy.${key}`)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
+            <div className="caret-workspace-welcome">
+              <BuddySprite
+                size={96}
+                color={buddyColor}
+                mood={buddyMood}
+                pokeable
+                title={t('common.caret.buddy.title')}
+                className="caret-buddy-hero"
+              />
+              <h1>{t('common.caret.buddy.welcome')}</h1>
+              <p>{t('common.caret.buddy.welcomeHint')}</p>
+            </div>
           ) : (
             <div className="caret-workspace-welcome">
               <CaretIcon size={38} />
@@ -285,9 +266,6 @@ export default function CaretWorkspace() {
               <p>{t('common.caret.welcomeHint')}</p>
             </div>
           ),
-          composerPlaceholder: buddyActive
-            ? t('common.caret.buddy.composer')
-            : t('common.caret.composer'),
           historyLabels: {
             heading: t('common.caret.recents'),
             description: '',

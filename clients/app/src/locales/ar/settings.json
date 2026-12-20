@@ -279,13 +279,9 @@
     "notificationsTitle": "إشعارات البريد",
     "notificationsDescription": "يختار كل شخص في إعدادات الإشعارات ما يصله ومتى يُرسل البريد.",
     "senderRequired": "بريد المُرسل مطلوب",
-    "smtpVerified": "تم التحقق من الاتصال بـ {{host}}:{{port}}",
-    "smtpTestFailed": "فشل اختبار اتصال SMTP",
-    "smtpHostUserRequired": "مضيف SMTP واسم المستخدم مطلوبان",
     "smtpHostRequired": "مضيف SMTP مطلوب",
     "useCustomSmtp": "استخدام خادم SMTP مخصص",
     "sendThroughCustomServer": "إرسال رسائل البريد الإلكتروني عبر خادمك الخاص",
-    "testConnection": "اختبار الاتصال",
     "notificationsOpen": "فتح إعدادات الإشعارات"
   },
   "aiUsage": {

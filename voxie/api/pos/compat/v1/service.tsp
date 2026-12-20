@@ -17,10 +17,6 @@ interface CompatibilityService {
   createCompatOrder(...BodyRequest): JsonResponse;
 
   @post
-  @route("/orders/{id}/pay")
-  payOrder(...PathIdBodyRequest): JsonResponse;
-
-  @post
   @route("/orders/{id}/refund/approve")
   approveOrderRefund(...PathIdBodyRequest): JsonResponse;
 
@@ -44,11 +40,6 @@ interface CompatibilityService {
   @route("/ws")
   @Onkt.http
   listWs(...EmptyRequest): EmptyResponse;
-
-  @post
-  @route("/payments/webhook")
-  @Onkt.http
-  createPaymentsWebhook(...EmptyRequest): EmptyResponse;
 
   @post
   @route("/ws-ticket")

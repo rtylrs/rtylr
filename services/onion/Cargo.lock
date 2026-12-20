@@ -2132,7 +2132,6 @@ dependencies = [
  "onion-hub-dashboard",
  "onion-hub-menu",
  "onion-hub-onboarding",
- "onion-hub-settings",
  "onion-hub-user",
  "onion-identity",
  "onion-insights",
@@ -3302,17 +3301,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
- "voxie-contracts",
-]
-
-[[package]]
-name = "onion-hub-settings"
-version = "0.1.0"
-dependencies = [
- "axum",
- "onion-platform",
- "serde",
- "serde_json",
  "voxie-contracts",
 ]
 

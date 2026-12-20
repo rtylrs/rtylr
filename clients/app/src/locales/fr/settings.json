@@ -279,13 +279,9 @@
     "notificationsTitle": "Notifications par e-mail",
     "notificationsDescription": "Chacun choisit dans les paramètres de notification ce qu’il reçoit et quand partent les e-mails.",
     "senderRequired": "Un e-mail d'expéditeur est requis",
-    "smtpVerified": "Connexion SMTP à {{host}}:{{port}} vérifiée",
-    "smtpTestFailed": "Échec du test de connexion SMTP",
-    "smtpHostUserRequired": "Un hôte SMTP et un utilisateur sont requis",
     "smtpHostRequired": "Un hôte SMTP est requis",
     "useCustomSmtp": "Utiliser un serveur SMTP personnalisé",
     "sendThroughCustomServer": "Envoyez des e-mails via votre propre serveur de messagerie",
-    "testConnection": "Tester la connexion",
     "notificationsOpen": "Ouvrir les paramètres de notification"
   },
   "aiUsage": {

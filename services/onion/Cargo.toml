@@ -56,7 +56,6 @@ members = [
     "contexts/hub-currency",
     "contexts/hub-dashboard",
     "contexts/hub-caret",
-    "contexts/hub-settings",
     "contexts/hr-timesheets",
     "contexts/hr-training",
     "contexts/integrations",

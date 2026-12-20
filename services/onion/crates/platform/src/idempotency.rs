@@ -131,7 +131,6 @@ pub fn required_idempotency_key(path: &str) -> bool {
                 || (path.starts_with("/finance/invoices/v1/invoices/") && path.ends_with("/send"))
                 || (path.starts_with("/erp/stock-transfer/v1/stock-transfers/")
                     && path.ends_with("/status"))
-                || (path.starts_with("/pos/orders/") && path.ends_with("/pay"))
         }
     }
 }
@@ -540,7 +539,6 @@ mod tests {
     fn required_routes_match_go_table() {
         for path in [
             "/pos/orders/payment",
-            "/pos/orders/42/pay",
             "/pos/orders/42/payment/",
             "/pos/stock/v1/transfer",
             "/finance/invoices/payment",

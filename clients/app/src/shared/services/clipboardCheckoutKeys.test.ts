@@ -22,7 +22,6 @@ const LANGUAGES = ['en', 'ar', 'fr'] as const;
 
 const FAILURE_PATH_KEYS = [
   'common.copyFailed',
-  'billing.checkoutFailed',
   'developer.apiKeys.copied',
   'developer.apiKeys.copyFailed',
   'developer.apiKeys.previewCopied',
@@ -39,7 +38,6 @@ const CALL_SITES: Record<string, readonly string[]> = {
     'developer.apiKeys.copied',
     'developer.apiKeys.copyFailed',
   ],
-  'src/features/billing/Billing.tsx': ['billing.checkoutFailed'],
 };
 
 describe('clipboard and checkout failure copy is localized', () => {

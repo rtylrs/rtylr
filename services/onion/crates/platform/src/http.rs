@@ -282,14 +282,10 @@ pub fn is_long_lived_request(request: &Request) -> bool {
     {
         return true;
     }
-    if headers
+    headers
         .get(header::ACCEPT)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.contains("text/event-stream"))
-    {
-        return true;
-    }
-    request.uri().path().ends_with("/generate-text-stream")
 }
 
 pub async fn request_timeout_middleware(request: Request, next: Next) -> Response {
@@ -928,13 +924,6 @@ mod tests {
                     "ok"
                 }),
             )
-            .route(
-                "/ai/generate-text-stream",
-                get(|| async {
-                    tokio::time::sleep(Duration::from_millis(80)).await;
-                    "stream"
-                }),
-            )
             .layer(axum::middleware::from_fn_with_state(
                 RequestTimeoutDuration(Duration::from_millis(20)),
                 request_timeout_middleware_with_duration,
@@ -958,17 +947,6 @@ mod tests {
                 HttpRequest::builder()
                     .uri("/slow")
                     .header(header::ACCEPT, "text/event-stream")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-
-        let response = app
-            .oneshot(
-                HttpRequest::builder()
-                    .uri("/ai/generate-text-stream")
                     .body(Body::empty())
                     .unwrap(),
             )

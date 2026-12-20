@@ -97,7 +97,6 @@ use onion_hub_menu::infrastructure::{
 };
 use onion_hub_onboarding::application::OnboardingService;
 use onion_hub_onboarding::infrastructure::SqlxOnboardingRepository;
-use onion_hub_settings::application::EmailTestService as HubEmailTestService;
 use onion_hub_user::application::UserService as HubUserService;
 use onion_hub_user::infrastructure::SqlxUserRepository;
 use onion_identity::application::IdentityService;
@@ -523,7 +522,6 @@ async fn run_server() -> Result<(), String> {
     ));
     let hub_dashboard_router = onion_hub_dashboard::api::router(hub_dashboard_service);
     let hub_caret_router = onion_hub_caret::api::router(Arc::new(HubCaretService::new()));
-    let hub_settings_router = onion_hub_settings::api::router(Arc::new(HubEmailTestService::new()));
     let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
         onion_flow_workspaces::application::Workspaces {
             files: onion_cdn::file_links::FileLinks {
@@ -1465,7 +1463,6 @@ async fn run_server() -> Result<(), String> {
         .merge(hub_currency_router)
         .merge(hub_dashboard_router)
         .merge(hub_caret_router)
-        .merge(hub_settings_router)
         .merge(onion_pager::api::staff_router(pager))
         .merge(order_router)
         .merge(recruit_careers_router)
