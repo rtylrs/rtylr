@@ -997,8 +997,15 @@ async fn get_roster_legacy(
         .await
     {
         Ok(value) => value,
-        Err(_) => {
-            return onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to get roster")
+        Err(error @ ShiftError::InvalidScheduleDate) => {
+            return onekit_error_response(StatusCode::BAD_REQUEST, &error.message());
+        }
+        Err(error) => {
+            eprintln!("Failed to get roster for business {business_id}: {error:?}");
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to get roster",
+            );
         }
     };
     json_response(
