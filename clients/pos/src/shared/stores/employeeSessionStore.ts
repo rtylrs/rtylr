@@ -1,8 +1,17 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { createOneKitClient } from '@voxire/api';
+import {
+  createOneKitClient,
+  readTokenFromCookie,
+  readTokenUserId,
+  resolveTenantBusinessId,
+} from '@voxire/api';
 import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import {
+  getActiveLocationScope,
+  posBusinessStorage,
+  withPersistenceSuppressed,
+} from '../services/storage/posTenantStorage';
 import { TranslatableError } from '../utils/translatableError';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
@@ -16,19 +25,14 @@ export interface EmployeeCapabilities {
 }
 
 export interface Employee {
-  /** Team users.id — the unified identity behind the PIN. */
+  /** The team user behind the PIN. */
   id: string;
   posUserId: string;
   locationId: number;
   name: string;
   role: string;
   capabilities: EmployeeCapabilities;
-  /**
-   * Signed by the server at PIN sign-in. Register entries carry it so they are
-   * recorded under this employee and not the account the device is logged in
-   * with. Null or absent when the server issued none, and on an employee
-   * persisted by an older version of the POS.
-   */
+  /** Signed at PIN sign-in and required for active sessions. Older stored rows may lack it. */
   operatorToken?: string | null;
   /** When operatorToken stops being accepted for new entries (ISO 8601). */
   operatorTokenExpiresAt?: string | null;
@@ -60,9 +64,9 @@ function isForbidden(error: unknown): boolean {
 }
 
 function positiveId(value: unknown): string | null {
-  const numeric = typeof value === 'string' ? Number(value.trim()) : Number(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return null;
-  return String(Math.floor(numeric));
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? String(numeric) : null;
 }
 
 function trimmedText(value: unknown): string | null {
@@ -80,55 +84,63 @@ function asNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// Backend VerifyPINResponse (camelCased by @voxire/api): user_id, pos_user_id,
-// location_id, role, display_name, capability flags and the operator token.
-// The PIN is never echoed. The operator token is persisted so a reload keeps
-// the employee signed in; it only works from this device's account, at this
-// location, and for one shift.
-function normalizeVerifyResponse(raw: unknown): Employee {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error(INVALID_EMPLOYEE_ERROR);
-  }
-  const r = raw as Record<string, unknown>;
-  const id = positiveId(r.userId ?? r.user_id);
-  const name = trimmedText(r.displayName ?? r.display_name ?? r.name);
-  const role = trimmedText(r.role) ?? 'cashier';
-  if (!id || !name) {
-    throw new Error(INVALID_EMPLOYEE_ERROR);
-  }
-  return {
-    id,
-    posUserId: positiveId(r.posUserId ?? r.pos_user_id) ?? '0',
-    locationId: asNumber(r.locationId ?? r.location_id),
-    name,
-    role,
-    capabilities: {
-      canVoid: asBool(r.canVoid ?? r.can_void),
-      canRefund: asBool(r.canRefund ?? r.can_refund),
-      canOpenDrawer: asBool(r.canOpenDrawer ?? r.can_open_drawer),
-      canApplyDiscount: asBool(r.canApplyDiscount ?? r.can_apply_discount),
-      maxDiscountPct: asNumber(r.maxDiscountPct ?? r.max_discount_pct),
-    },
-    operatorToken: trimmedText(r.operatorToken ?? r.operator_token),
-    operatorTokenExpiresAt: trimmedText(r.operatorTokenExpiresAt ?? r.operator_token_expires_at),
-  };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * Milliseconds until the employee's PIN sign-in stops being accepted, or null
- * when it never expires on its own (no token was issued).
- */
+// Stored employees nest the capability flags. A fresh PIN response has them at the top level.
+function readEmployee(raw: unknown, source: 'pin' | 'storage'): Employee | null {
+  if (!isRecord(raw)) return null;
+  const stored = source === 'storage';
+  const id = positiveId(stored ? raw.id : (raw.userId ?? raw.user_id));
+  const posUserId = positiveId(raw.posUserId ?? raw.pos_user_id);
+  const locationId = positiveId(raw.locationId ?? raw.location_id);
+  const name = trimmedText(raw.displayName ?? raw.display_name ?? raw.name);
+  const flags = stored ? raw.capabilities : raw;
+  if (!id || !posUserId || !locationId || !name || !isRecord(flags)) return null;
+
+  const employee = {
+    id,
+    posUserId,
+    locationId: Number(locationId),
+    name,
+    role: trimmedText(raw.role) ?? 'cashier',
+    capabilities: {
+      canVoid: asBool(flags.canVoid ?? flags.can_void),
+      canRefund: asBool(flags.canRefund ?? flags.can_refund),
+      canOpenDrawer: asBool(flags.canOpenDrawer ?? flags.can_open_drawer),
+      canApplyDiscount: asBool(flags.canApplyDiscount ?? flags.can_apply_discount),
+      maxDiscountPct: asNumber(flags.maxDiscountPct ?? flags.max_discount_pct),
+    },
+    operatorToken: trimmedText(raw.operatorToken ?? raw.operator_token),
+    operatorTokenExpiresAt: trimmedText(
+      raw.operatorTokenExpiresAt ?? raw.operator_token_expires_at
+    ),
+  };
+  const location = getActiveLocationScope();
+  if (employee.locationId !== location) return null;
+  return pinSignInRemainingMs(employee, Date.now()) === 0 ? null : employee;
+}
+
+/** Null means signed out. Incomplete sessions need a fresh PIN immediately. */
 export function pinSignInRemainingMs(employee: Employee | null, now: number): number | null {
-  const expiresAt = employee?.operatorTokenExpiresAt;
-  if (!expiresAt) return null;
+  if (!employee) return null;
+  const expiresAt = trimmedText(employee.operatorTokenExpiresAt);
+  if (!trimmedText(employee.operatorToken) || !expiresAt) return 0;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(expiresAt)) {
+    return 0;
+  }
   const at = Date.parse(expiresAt);
   if (!Number.isFinite(at)) return 0;
+  // Date.parse normalizes dates such as February 30 into the following month.
+  const date = expiresAt.slice(0, 10);
+  if (new Date(date).toISOString().slice(0, 10) !== date) return 0;
   return Math.max(0, at - now);
 }
 
 export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSessionActions>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       employee: null,
       isActive: false,
       loading: false,
@@ -142,20 +154,48 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
           throw new Error(BLANK_PIN_ERROR);
         }
 
+        const businessId = resolveTenantBusinessId();
+        const deviceUser = readTokenUserId(readTokenFromCookie());
+        const accountChanged = () =>
+          resolveTenantBusinessId() !== businessId ||
+          readTokenUserId(readTokenFromCookie()) !== deviceUser;
         set({ loading: true, error: null, errorKey: null });
+        // Sign-out, rehydration or another sign-in supersedes this request.
+        const pending = get();
         try {
           const data = await userClient.verifyPOSUserPIN({
             locationId: String(locationId),
             userId: String(userId),
             pin: normalizedPin,
           });
-          const employee = normalizeVerifyResponse(data);
+          const employee = readEmployee(data, 'pin');
+          if (
+            get() !== pending ||
+            !businessId ||
+            !deviceUser ||
+            !employee ||
+            employee.id !== String(userId) ||
+            employee.locationId !== locationId ||
+            accountChanged()
+          ) {
+            throw new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
+          }
           set({ employee, isActive: true, loading: false, error: null });
         } catch (err) {
+          if (get() !== pending) throw err;
+          if (accountChanged()) {
+            withPersistenceSuppressed(() =>
+              set({ loading: false, employee: null, isActive: false })
+            );
+            throw err;
+          }
           // A wrong PIN is a 401. A 403 is about the device's own account, so
           // trying the PIN again would never help.
-          if (isForbidden(err)) {
-            const refusal = new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
+          if (isForbidden(err) || err instanceof TranslatableError) {
+            const refusal =
+              err instanceof TranslatableError
+                ? err
+                : new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
             set({
               loading: false,
               employee: null,
@@ -165,25 +205,37 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             });
             throw refusal;
           }
-          const message =
-            err instanceof Error && err.message === INVALID_EMPLOYEE_ERROR
-              ? err.message
-              : 'Incorrect PIN';
-          set({ loading: false, employee: null, isActive: false, error: message });
+          set({ loading: false, employee: null, isActive: false, error: 'Incorrect PIN' });
           throw err;
         }
       },
 
       endSession: () => {
-        set({ employee: null, isActive: false, error: null, errorKey: null });
+        set({ employee: null, isActive: false, loading: false, error: null, errorKey: null });
       },
 
-      clearError: () => set({ error: null, errorKey: null }),
+      clearError: () => {
+        if (!get().loading) set({ error: null, errorKey: null });
+      },
     }),
     {
       name: 'employee-session',
       storage: posBusinessStorage,
       skipHydration: true,
+      merge: (saved, current) => {
+        const employee =
+          isRecord(saved) && saved.isActive === true
+            ? readEmployee(saved.employee, 'storage')
+            : null;
+        return {
+          ...current,
+          employee,
+          isActive: employee !== null,
+          loading: false,
+          error: null,
+          errorKey: null,
+        };
+      },
       partialize: (state) => ({
         employee: state.employee,
         isActive: state.isActive,
