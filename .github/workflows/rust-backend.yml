@@ -148,7 +148,7 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE expenses'
           docker exec -i settlement-mysql mysql -uroot -pfixture expenses < internal/modules/finance/sql/schema/finance/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture expenses < internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
-          cargo test --locked -p onion-finance-expenses --lib -- --include-ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-expenses --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE accounts'
           docker exec -i settlement-mysql mysql -uroot -pfixture accounts < internal/modules/finance/sql/schema/finance/schema.sql
           for schema in schema_v4_bank_feeds schema_v5_reconciliation zz_finance_reconciliation_constraints; do
