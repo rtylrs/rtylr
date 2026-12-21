@@ -4,7 +4,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
-use crate::authorization::{EffectiveAccess, ProvisioningState, ProvisioningStatus};
+use crate::authorization::{EffectiveAccess, ProvisioningState, ProvisioningStatus, APP_POS};
 
 pub const PRODUCT_PLATFORM_HEADER: &str = "X-Product-Platform";
 pub const PRODUCT_PLATFORM_RTYLR: &str = "rtylr";
@@ -28,6 +28,12 @@ pub struct AuthUser {
     pub oauth_scopes: Vec<String>,
     pub effective_access: Option<EffectiveAccess>,
     pub provisioning_status: Option<ProvisioningStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PosLocationScope {
+    BusinessWide,
+    Restricted(Vec<i64>),
 }
 
 pub fn has_scoped_app_permission(
@@ -199,6 +205,31 @@ impl AuthUser {
                     .get(permission)
                     .is_some_and(|scopes| scopes.is_empty())
         })
+    }
+
+    /// None means the permission is absent. An empty restricted list grants no locations.
+    pub fn pos_location_scope(&self, permission: &str) -> Option<PosLocationScope> {
+        if self.has_business_wide_app_permission(APP_POS, permission) {
+            return Some(PosLocationScope::BusinessWide);
+        }
+        if !self.has_app_permission(APP_POS, permission) {
+            return None;
+        }
+        let locations = self
+            .effective_access
+            .as_ref()?
+            .apps
+            .iter()
+            .filter(|app| app.app_id == APP_POS && app.licensed && app.has_access)
+            .filter_map(|app| app.permission_scopes.get(permission))
+            .flatten()
+            .filter(|scope| scope.scope_type == "pos_location")
+            .filter_map(|scope| {
+                let id = scope.id.parse::<i64>().ok()?;
+                (id > 0 && id.to_string() == scope.id).then_some(id)
+            })
+            .collect::<Vec<_>>();
+        Some(PosLocationScope::Restricted(locations))
     }
 
     pub fn provisioning_state(&self) -> Option<&ProvisioningState> {
