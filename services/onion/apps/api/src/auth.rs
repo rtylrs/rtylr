@@ -9,8 +9,8 @@ use onion_identity::application::IdentityService;
 use onion_platform::access_policy::is_anonymous_route;
 use onion_platform::auth::{AuthUser, PRODUCT_PLATFORM_HEADER};
 use onion_platform::authorization::{
-    APP_CRM, APP_ERP, APP_FINANCE, APP_FLOW, APP_HR, APP_HUB, APP_INSIGHTS, APP_MENU, APP_POS,
-    APP_RECRUIT,
+    EffectiveAccess, APP_CRM, APP_ERP, APP_FINANCE, APP_FLOW, APP_HR, APP_HUB, APP_INSIGHTS,
+    APP_MENU, APP_POS, APP_RECRUIT,
 };
 use onion_platform::feature_access::{
     alternate_feature_permissions, feature_permission_for_request,
@@ -184,6 +184,16 @@ fn business_mismatch_response() -> Response {
     )
 }
 
+fn bind_business_access(user: &mut AuthUser, access: EffectiveAccess) -> bool {
+    if access.business_id <= 0 || (user.business_id > 0 && user.business_id != access.business_id) {
+        return false;
+    }
+    // A default resolved during authorization must stay fixed for downstream tenant checks.
+    user.business_id = access.business_id;
+    user.effective_access = Some(access);
+    true
+}
+
 pub async fn auth_middleware(
     State(identity): State<Arc<IdentityService>>,
     mut request: Request,
@@ -265,11 +275,25 @@ pub async fn auth_middleware(
         }
     }
 
+    // A late default would change the business key for a retry of an unscoped write.
+    if auth_user.business_id <= 0
+        && matches!(
+            *request.method(),
+            Method::POST | Method::PUT | Method::PATCH
+        )
+    {
+        return business_mismatch_response();
+    }
+
     match identity
         .effective_access(auth_user.business_id, auth_user.user_id)
         .await
     {
-        Ok(access) => auth_user.effective_access = Some(access),
+        Ok(access) => {
+            if !bind_business_access(&mut auth_user, access) {
+                return business_mismatch_response();
+            }
+        }
         Err(_) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, "Authorization unavailable")
         }
@@ -363,3 +387,6 @@ mod tests {
         assert!(!is_anonymous_route("/flow/github/v2/connection"));
     }
 }
+
+#[cfg(test)]
+mod business_access;
