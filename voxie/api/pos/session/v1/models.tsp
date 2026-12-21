@@ -216,3 +216,21 @@ model DrawerCurrencyCash {
 model GetSessionCashResponse {
   cash: SessionCash;
 }
+
+/** Currency precision for a physical drawer count. */
+model SessionCountCurrency {
+  currency: string;
+  minor_units: int32;
+}
+
+model GetSessionCountCurrenciesRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+/** The open drawer's currencies without balances or expected amounts. */
+model GetSessionCountCurrenciesResponse {
+  base_currency: SessionCountCurrency;
+  other_currencies: SessionCountCurrency[];
+}

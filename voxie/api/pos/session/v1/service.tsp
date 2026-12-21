@@ -26,6 +26,11 @@ interface SessionService {
   @route("/sessions/{id}/cash")
   getSessionCash(...GetSessionCashRequest): GetSessionCashResponse;
 
+  /** Lists the currencies a cashier can count without viewing drawer balances. */
+  @get
+  @route("/sessions/{id}/count-currencies")
+  getSessionCountCurrencies(...GetSessionCountCurrenciesRequest): GetSessionCountCurrenciesResponse;
+
   /** Closes an open register session. */
   @post
   @route("/sessions/{id}/close")
