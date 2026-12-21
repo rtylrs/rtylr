@@ -221,3 +221,4 @@ erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql
 pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_cash_lines.sql
 pos/zz_pos_reason_lists.sql	internal/modules/pos/sql/schema/pos/zz_pos_reason_lists.sql
 pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_notes.sql
+erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
