@@ -18,7 +18,7 @@
   background: var(--dash-surface);
   color: var(--dash-text);
   box-shadow: 0 24px 80px rgb(0 0 0 / 18%);
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font-sans);
   animation: none;
 }
 .portal-command-dialog > button {

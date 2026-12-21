@@ -135,8 +135,8 @@
 /* ── Landing: white and neutral greys around one forest green ── */
 
 .rennili-landing {
-  --rl-font-display: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
-  --rl-font-body: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  --rl-font-display: 'Overbuilt Display', 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
+  --rl-font-body: 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
 
   --rl-bg: #ffffff;
   --rl-offwhite: #f7f7f6;
@@ -193,8 +193,8 @@
 
 [dir='rtl'] .rennili-landing,
 .rennili-landing[dir='rtl'] {
-  --rl-font-display: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
-  --rl-font-body: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --rl-font-display: 'Cairo', 'Overbuilt Sans', system-ui, sans-serif;
+  --rl-font-body: 'Cairo', 'Overbuilt Sans', system-ui, sans-serif;
   font-family: var(--rl-font-body);
 }
 
@@ -3210,11 +3210,11 @@
   overflow-y: auto;
   background: var(--dash-bg);
   color: var(--dash-text);
-  font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  font-family: 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
 }
 
 [dir='rtl'] .rennili-staff {
-  font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Cairo', 'Overbuilt Sans', system-ui, sans-serif;
 }
 
 .rennili-staff-header {

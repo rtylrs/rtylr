@@ -14,7 +14,7 @@
 /* Arabic reads in IBM Plex Sans Arabic, a size up so both scripts look the
    same weight; Latin task names inside a sentence keep the Latin face. */
 :lang(ar) .notif-ui {
-  font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'IBM Plex Sans Arabic', 'Overbuilt Sans', system-ui, sans-serif;
 }
 
 .notif-ui {
