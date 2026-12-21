@@ -390,3 +390,59 @@ async fn failed_currency_history_rolls_back_the_entire_close() {
     .unwrap();
     assert_eq!(existing, 1);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn locationless_close_replays_business_currency_counts_without_branch_history() {
+    struct BaseCurrency;
+
+    #[async_trait::async_trait]
+    impl crate::application::SessionBaseCurrencyReader for BaseCurrency {
+        async fn base_currency(&self, _: i64) -> Result<String, String> {
+            Ok("USD".into())
+        }
+    }
+
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(BaseCurrency),
+        )),
+        Arc::new(Tenant),
+    );
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+         VALUES (10,7,1,7,NULL,12.34,'open')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for closing_float in [12.0, 99.0] {
+        let counts = service
+            .close(CloseSessionInput {
+                id: 10,
+                owner_id: 7,
+                business_id: 1,
+                staff_id: 7,
+                closing_float,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[0].currency, "USD");
+        assert_eq!(counts[0].expected, CurrencyAmount(12340));
+        assert_eq!(counts[0].counted, Some(CurrencyAmount(12000)));
+        assert_eq!(counts[0].difference, Some(CurrencyAmount(-340)));
+    }
+    assert!(service.get(1, 10).await.unwrap().is_closed());
+    let history: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, 0);
+}
