@@ -474,6 +474,13 @@ async fn close_before_writer(
         CurrencyAmount::from_cents(1600)
     );
     assert_eq!(open_session?, None);
+    let delivered: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=12
+         AND history_key='session.close.counted:12:EUR'",
+    )
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(delivered, 1);
     Ok(())
 }
 

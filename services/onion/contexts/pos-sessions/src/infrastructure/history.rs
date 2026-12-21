@@ -79,7 +79,7 @@ async fn deliver(
          WHERE c.business_id=? AND c.session_id=? AND c.id=? AND
            (c.history_due_at <= NOW() OR (s.staff_id=? AND c.history_actor_id IS NULL
              AND c.history_branch_id IS NULL AND c.history_due_at IS NULL AND s.location_id > 0))
-         FOR UPDATE",
+         FOR UPDATE OF c FOR SHARE OF s",
     )
     .bind(business)
     .bind(session)
