@@ -23,7 +23,7 @@
   -webkit-overflow-scrolling: touch;
   background: var(--pager-bg);
   color: var(--pager-ink);
-  font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  font-family: 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
 }
 
 [dir='rtl'] .pager-root,
@@ -31,7 +31,7 @@
 [dir='rtl'] .pager-poster,
 [dir='rtl'] .pager-display,
 [dir='rtl'] .pager-board-root {
-  font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Cairo', 'Overbuilt Sans', system-ui, sans-serif;
 }
 
 /* Any positive letter-spacing breaks joined Arabic script; reset it in RTL except on LTR digits. */
@@ -580,7 +580,7 @@
   border-radius: 16px;
   background: #ffffff;
   color: #141b17;
-  font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  font-family: 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
   text-align: center;
 }
 
@@ -759,7 +759,7 @@
   color: #141b17;
   color-scheme: light;
   text-align: center;
-  font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, sans-serif;
+  font-family: 'Overbuilt Sans', 'Cairo', system-ui, sans-serif;
 }
 
 .pager-display__close {

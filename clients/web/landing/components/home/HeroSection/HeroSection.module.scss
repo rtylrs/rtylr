@@ -92,7 +92,7 @@
   font-size: clamp(2.4rem, 5vw, 4.25rem);
   font-weight: 500;
   line-height: 1.04;
-  letter-spacing: -0.045em;
+  letter-spacing: normal;
   color: var(--ink);
   margin: 0;
   max-width: 860px;
@@ -621,7 +621,6 @@
 
   .heroTitle {
     font-size: clamp(1.6rem, 8.5vw, 2.4rem);
-    letter-spacing: -0.04em;
   }
 
   .aiCardTextarea {
